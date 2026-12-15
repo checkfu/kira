@@ -358,6 +358,28 @@ export class RunAutomationAgain extends Command.Service<RunAutomationAgain>()(
 	)
 }
 
+/**
+ * What a run was started with, as the person it runs as reads it: the words, empty when it kept none
+ * or they are not hers to read. Read for a sample of what a webhook delivers.
+ */
+export class ReadRunInput extends Command.Service<ReadRunInput>()("kira/ReadRunInput", {
+	args: { run: Schema.String },
+	success: Schema.String,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ run }) =>
+					UiRpc.wrap(
+						Effect.map(client.AutomationRunGet({ run }), ({ started }) =>
+							started.kind === "input" ? started.words : "",
+						),
+					),
+		),
+	)
+}
+
 /** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
 export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
 	"kira/StopAutomationRun",
@@ -511,6 +533,7 @@ const RunsData = pipe(
 	and(held(RetryAutomationRun)),
 	and(held(StopAutomationRun)),
 	and(held(RunAutomationAgain)),
+	and(held(ReadRunInput)),
 	and(refreshed(AutomationRunOf)),
 	and(refreshed(AutomationRunStepsOf)),
 	and(held(RefreshRunSteps)),
