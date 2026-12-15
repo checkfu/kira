@@ -1224,6 +1224,16 @@ export class ConnectionConfirm extends Rpc.make("ConnectionConfirm", {
 	error: Refused,
 }) {}
 
+/**
+ * Confirms one tool by its name, once the agent service has found it through the connection's
+ * credential: the host can check a tool by name but can't list them. People only.
+ */
+export class ConnectionToolName extends Rpc.make("ConnectionToolName", {
+	payload: { id: Id, tool: Schema.String, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
 /** Whether what a connection reads may carry words from outside. People only. */
 export class ConnectionBringsOutside extends Rpc.make("ConnectionBringsOutside", {
 	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
@@ -2207,6 +2217,7 @@ export const Api = RpcGroup.make(
 	ConnectionGet,
 	ConnectionStart,
 	ConnectionConfirm,
+	ConnectionToolName,
 	ConnectionBringsOutside,
 	ToolPolicySet,
 	ConnectionReconnect,

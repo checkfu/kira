@@ -514,6 +514,73 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				),
 			),
 
+		/**
+		 * What a person may do to a connection by naming a tool on it, checked before the host is
+		 * asked: theirs, not disconnected or broken, and a name a tool has. Answers the connection.
+		 */
+		toolToName: (id: string, name: string, actor: Actor): Connection => {
+			personOnly("Connection", actor)
+			const stored = mine(id, actor)
+			if (stored.state === "broken") {
+				throw refusal("NotAllowedHere", "This connection is broken: connect it again first.")
+			}
+			if (!Schema.is(FoundTool.fields.name)(name)) {
+				throw refusal("BadInput", "A tool's name is letters, digits and . _ - only, up to 64.")
+			}
+			return shaped(stored)
+		},
+
+		/**
+		 * A person confirms a tool by its name, once the host found no problem calling it through the
+		 * connection's credential (the caller asked it): the tool is listed, starting where a write
+		 * does, and the connection works. Never read-only: only a person says that, and none here did.
+		 * Naming it again keeps its policy.
+		 */
+		nameTool: (id: string, name: string, actor: Actor, key: string): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						personOnly("Connection", actor)
+						const stored = mine(id, actor)
+						if (stored.state === "broken") {
+							throw refusal("NotAllowedHere", "This connection is broken: connect it again first.")
+						}
+						if (!Schema.is(FoundTool.fields.name)(name)) {
+							throw refusal(
+								"BadInput",
+								"A tool's name is letters, digits and . _ - only, up to 64.",
+							)
+						}
+						sql.run(
+							`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, created_at, updated_at)
+							VALUES (?, ?, ?, ?, 0, ?, 0, ?, ?)
+							ON CONFLICT (id) DO UPDATE SET archived = 0, updated_at = excluded.updated_at`,
+							toolId(id, name),
+							id,
+							name,
+							"Named by a person; the agent service found it through this connection's credential.",
+							startingPolicy("call", { readOnly: false }),
+							actor.at,
+							actor.at,
+						)
+						const listed = toolsOf(id)
+							.filter((tool) => tool.archived === 0)
+							.map(({ name: each, description, readOnly }) => ({
+								name: each,
+								description,
+								readOnly: readOnly === 1,
+							}))
+						learn(
+							id,
+							{ state: "working", why: null, checked: null, tools_digest: digestOfFound(listed) },
+							actor,
+							key,
+						)
+						return id
+					}),
+				),
+			),
+
 		/** Whether what it reads may carry words from outside. Only a person says no. */
 		bringsOutside: (id: string, was: boolean, to: boolean, actor: Actor, key: string): Connection =>
 			shaped(

@@ -1,6 +1,7 @@
 import { connectionAtOf, covers, toolProblem } from "@kira/board/AutomationTools"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
+import type { Connection } from "@kira/board/Connections"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { CheckfuError } from "./Checkfu.ts"
@@ -61,6 +62,80 @@ const credentialCovers = (
 		))
 
 /**
+ * The credential the host holds for a server, in the vault of the bot the connection belongs to,
+ * found now: exactly one, or why not, in words. Nothing of it is kept.
+ */
+const credentialFor = (
+	board: Board,
+	host: Host,
+	owner: string,
+	server: string,
+): Effect.Effect<
+	| { readonly server: string; readonly vault: string; readonly credential: string }
+	| { readonly why: string },
+	CheckfuError
+> =>
+	Effect.gen(function* () {
+		const on = board.hosted.onHost(owner)
+		if (on === null) {
+			return {
+				why: `The connection to ${server} belongs to a bot that is not on the agent service, so a tool step can't call it.`,
+			}
+		}
+		const credentials = (yield* host.credentials(on.vault)).filter((credential) =>
+			credentialCovers(credential.auth, server),
+		)
+		if (credentials.length !== 1) {
+			return {
+				why:
+					credentials.length === 0
+						? `No credential in the bot's vault on the agent service is for ${server}. Add one there, then turn this on again.`
+						: `${credentials.length} credentials in the bot's vault on the agent service are for ${server}: keep one, so a call can't be signed with the wrong one.`,
+			}
+		}
+		return { server, vault: on.vault, credential: credentials[0]?.id ?? "" }
+	})
+
+/**
+ * Whether the host can call a tool of a connection by its name, with the credential it holds for
+ * the server: null when it can (it lists tools only and makes no call), else why not. A host that
+ * cannot be reached is a reason, said, never a pass: a tool is confirmed only on the host's word.
+ */
+export const checkTool = (
+	board: Board,
+	host: Host,
+	connection: Connection,
+	tool: string,
+): Effect.Effect<string | null> =>
+	Effect.gen(function* () {
+		const given = yield* credentialFor(board, host, connection.owner, connection.server)
+		if ("why" in given) {
+			return given.why
+		}
+		const asked = yield* host.testTools({
+			start: "check",
+			nodes: {
+				check: {
+					type: "tool",
+					target: { type: "mcp", url: given.server, name: tool },
+					vault_id: given.vault,
+					credential_id: given.credential,
+					arguments: {},
+					then: { out: null, error: null },
+				},
+			},
+		})
+		const problem = asked.problems.at(0)
+		return problem === undefined
+			? null
+			: `The agent service can't call ${tool} on ${connection.server}: ${problem.problem}`
+	}).pipe(
+		Effect.catch(() =>
+			Effect.succeed("The agent service couldn't be reached just now, so the tool wasn't checked."),
+		),
+	)
+
+/**
  * The graph with each tool node given the credential the host holds for its connection's server,
  * in the vault of the bot the connection is the bot's own: found now, by the server's address,
  * with exactly one to choose; nothing is kept. Then the host is asked whether it can reach the
@@ -103,28 +178,11 @@ export const withTools = (
 			if (held === undefined) {
 				return { why: `The connection ${connection} is gone: a tool step uses it.` }
 			}
-			const on = board.hosted.onHost(held.owner)
-			if (on === null) {
-				return {
-					why: `The connection to ${held.server} belongs to a bot that is not on the agent service, so a tool step can't call it.`,
-				}
+			const given = yield* credentialFor(board, host, held.owner, held.server)
+			if ("why" in given) {
+				return given
 			}
-			const credentials = (yield* host.credentials(on.vault)).filter((credential) =>
-				credentialCovers(credential.auth, held.server),
-			)
-			if (credentials.length !== 1) {
-				return {
-					why:
-						credentials.length === 0
-							? `No credential in the bot's vault on the agent service is for ${held.server}. Add one there, then turn this on again.`
-							: `${credentials.length} credentials in the bot's vault on the agent service are for ${held.server}: keep one, so a call can't be signed with the wrong one.`,
-				}
-			}
-			found.set(connection, {
-				server: held.server,
-				vault: on.vault,
-				credential: credentials[0]?.id ?? "",
-			})
+			found.set(connection, given)
 		}
 		const tooled: Record<string, Node> = Object.fromEntries(
 			Object.entries(graph.nodes).map(([id, node]) => {

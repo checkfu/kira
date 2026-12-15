@@ -326,6 +326,7 @@ export const REACH = {
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },
 	ConnectionConfirm: { person: "Connection" },
+	ConnectionToolName: { person: "Connection" },
 	ConnectionBringsOutside: { person: "Connection" },
 	ToolPolicySet: { person: "Connection" },
 	ConnectionReconnect: { person: "Connection" },
