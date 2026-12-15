@@ -12,5 +12,4 @@ export const APP_ICONS = {
 	designs: "palette",
 	whiteboards: "shapes",
 	code: "branch",
-	bots: "bot",
 } as const satisfies Readonly<Record<CatalogAppKey, IconName>>

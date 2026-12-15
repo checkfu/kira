@@ -22,6 +22,9 @@ describe("a step's text as runs and chips", () => {
 		assert.strictEqual(said("{{trigger.body.customer.email}}"), "customer › email")
 		assert.strictEqual(said("{{nodes.post.output}}"), "Post")
 		assert.strictEqual(said("{{nodes.post.output.id}}"), "Post › id")
+		// a field of a record is called what a person calls it, never by its column
+		assert.strictEqual(tokenWords("{{trigger.body.created_at}}", known, "issue"), "time made")
+		assert.strictEqual(tokenWords("{{trigger.body.due}}", known, "issue"), "due date")
 		assert.isUndefined(said("{{nodes.gone.output.id}}"))
 		assert.isUndefined(said("{{trigger.day}}"))
 		assert.isUndefined(said("{{whatever}}"))

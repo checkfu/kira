@@ -4,7 +4,7 @@ import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import type { Form, FormEdit } from "./AutomationForm.ts"
 import { allSteps } from "./AutomationFormPaths.ts"
-import { caretKey, caretOf, nameWords } from "./AutomationForm.ts"
+import { caretKey, caretOf, nameWords, recordOf } from "./AutomationForm.ts"
 import {
 	locate,
 	offsetOf,
@@ -120,8 +120,10 @@ const silent = () => Component.noop
 export const saidBy =
 	(form: Form): Said =>
 	(token) =>
-		tokenWords(token, (step) =>
-			allSteps(form).some((each) => each.id === step) ? nameWords(step) : undefined,
+		tokenWords(
+			token,
+			(step) => (allSteps(form).some((each) => each.id === step) ? nameWords(step) : undefined),
+			recordOf(form.trigger),
 		)
 
 export interface PillFieldOptions<M> {

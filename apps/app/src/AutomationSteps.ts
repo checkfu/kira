@@ -1,6 +1,10 @@
 import { filteredAt } from "@kira/board/Automations"
 import type { Definition, Step } from "@kira/board/Automations"
 import { actWords } from "@kira/board/ActCatalog"
+import type { EventOn } from "@kira/board/AutomationEvents"
+import { startedWords } from "@kira/board/FieldWords"
+import { isRecord } from "@kira/board/JsonValues"
+import { RECORD_VIEWS } from "@kira/board/Questions"
 import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
 import { listed } from "./ScheduleWords.ts"
@@ -318,6 +322,8 @@ export interface NamedStep {
 export const pathWords = (
 	path: string,
 	stepNamed: (id: string) => NamedStep | undefined,
+	/** the type of record that starts the run, whose fields are said by name */
+	on?: EventOn,
 ): string => {
 	const [root, id, ...rest] = path.split(".")
 	if (root === "nodes" && id !== undefined) {
@@ -327,9 +333,28 @@ export const pathWords = (
 			: `what ${step.called}, ${step.writes ? "wrote" : "gave"}`
 	}
 	if (root === "trigger" && id === "body") {
-		return rest.length === 0 ? "what started it" : `the ${rest.join(" ")} of what started it`
+		const [field] = rest
+		return field === undefined
+			? "what started it"
+			: `the ${rest.length === 1 ? startedWords(on, field) : rest.join(" ")} of what started it`
 	}
 	return FILLED_WHEN_IT_RUNS
+}
+
+/** The type of record that starts an automation's runs, where one does. */
+const recordStarting = (trigger: Definition["trigger"]): EventOn | undefined => {
+	switch (trigger.kind) {
+		case "event":
+		case "date":
+		case "manual":
+			return trigger.on
+		case "queue":
+			return RECORD_VIEWS[trigger.view]
+		case "webhook":
+		case "email":
+		case "schedule":
+			return undefined
+	}
 }
 
 /**
@@ -338,12 +363,16 @@ export const pathWords = (
  * anything else is a value filled in when it runs.
  */
 export const filledWords = (definition: Definition, path: string): string =>
-	pathWords(path, (id) => {
-		const step = definition.steps[id]
-		return step === undefined
-			? undefined
-			: { called: stepCalled(definition, id), writes: step.kind === "agent" }
-	})
+	pathWords(
+		path,
+		(id) => {
+			const step = definition.steps[id]
+			return step === undefined
+				? undefined
+				: { called: stepCalled(definition, id), writes: step.kind === "agent" }
+		},
+		recordStarting(definition.trigger),
+	)
 
 /** A text with each thing it fills in at run time said in words: never a `{{…}}`. */
 export const inWords = (definition: Definition, text: string): string =>
@@ -386,9 +415,31 @@ const retrying = (step: Step): string =>
 		? `; tried ${step.retries.times === 1 ? "once more" : `${step.retries.times} more times`} if it fails, ${step.retries.backoffSeconds} ${step.retries.backoffSeconds === 1 ? "second" : "seconds"} apart`
 		: ""
 
-const using = (definition: Definition, step: Step): string => {
-	const words = [...new Set(filledIn(step).map((path) => filledWords(definition, path)))]
+const using = (definition: Definition, step: Step, said = ""): string => {
+	const words = [...new Set(filledIn(step).map((path) => filledWords(definition, path)))].filter(
+		(each) => !said.includes(each),
+	)
 	return words.length === 0 ? "" : `, using ${listed(words)}`
+}
+
+/**
+ * What an action does, with what it fills in said in its place, and what its line has no room for
+ * after it. SEEN: "Post a message: Urgent: {{trigger.body.title}}, using the title of what started it"
+ */
+const actSentence = (definition: Definition, step: Extract<Step, { kind: "act" }>): string => {
+	const { input } = step
+	const said = actWords(
+		step.command,
+		isRecord(input)
+			? Object.fromEntries(
+					Object.entries(input).map(([field, value]) => [
+						field,
+						typeof value === "string" ? inWords(definition, value) : value,
+					]),
+				)
+			: input,
+	)
+	return `${said}${using(definition, step, said)}${retrying(step)}`
 }
 
 /** Where a web step sends, by its host; null when the address is filled in when it runs. */
@@ -405,7 +456,7 @@ export const stepSentence = (definition: Definition, step: Step): string => {
 		case "tool":
 			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
 		case "act":
-			return `${actWords(step.command, step.input)}${using(definition, step)}${retrying(step)}`
+			return actSentence(definition, step)
 		case "web":
 			return `Sends a ${step.method} request to ${hostOf(step.url) ?? "an address filled in when it runs"}${using(definition, step)}${retrying(step)}`
 		case "code":
