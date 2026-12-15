@@ -7,7 +7,6 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
-import type { MessageLog } from "effect/ui"
 import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
 import type { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -17,6 +16,7 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { AppRoute } from "../src/routes.ts"
 import { servicesOver } from "../src/services.ts"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { failuresIn } from "./boardApp.ts"
 import { wholeApp } from "./wholeApp.ts"
 import { BEA } from "./world.ts"
 
@@ -224,14 +224,6 @@ const appLayer = (at: string, board = seeded()) => {
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
 }
-
-/**
- * What failed while the app mounted, as its log says: a component, or a layer one was given. A
- * failure a parent handled (drawing an error in its place) does not fail `settle`, so it is read
- * here; one nothing handled fails `settle` first.
- */
-const failuresIn = (log: ReadonlyArray<MessageLog.Entry>) =>
-	TestHost.formatLog(log.filter((entry) => entry._tag === "Failed" || entry._tag === "LayerFailed"))
 
 /**
  * A WebSocket that never opens. The pulse and who-is-here ride one in a browser; while it is down
