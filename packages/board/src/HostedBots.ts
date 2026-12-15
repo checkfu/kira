@@ -193,11 +193,17 @@ export type ChatChange = typeof ChatChange.Type
 const Applied = Schema.Struct({
 	skills: Schema.Array(Schema.String),
 	model: Schema.String,
+	/** its instructions, as its agent held them, or as its conversation was last told them; absent before this was kept */
+	instructions: Schema.optional(Schema.String),
 })
 const AppliedText = Schema.fromJsonString(Applied)
 /** The text a bot's applied state is kept as: the same state is the same text, whatever order skills came in. */
-export const appliedOf = (skills: ReadonlyArray<string>, model: string | null): string =>
-	Schema.encodeSync(AppliedText)({ skills: skills.toSorted(), model: model ?? "" })
+export const appliedOf = (
+	skills: ReadonlyArray<string>,
+	model: string | null,
+	instructions: string,
+): string =>
+	Schema.encodeSync(AppliedText)({ skills: skills.toSorted(), model: model ?? "", instructions })
 const readApplied = Schema.decodeUnknownOption(AppliedText)
 /**
  * What changed of a bot since its conversation began, by what each was kept as: none when either is
@@ -1104,7 +1110,7 @@ export const makeHostedBots = (
 			// made with no skills to tell it, it holds its model and nothing else; with some, it is told them first
 			sql.run(
 				"UPDATE hosted_bots SET applied = ? WHERE bot = ? AND applied IS NULL AND behind = 0",
-				appliedOf([], row(id)?.model ?? null),
+				appliedOf([], row(id)?.model ?? null, row(id)?.instructions ?? ""),
 				id,
 			)
 			beat()
@@ -1513,6 +1519,35 @@ export const makeHostedBots = (
 				id,
 			)
 			beat()
+		},
+		/**
+		 * The instructions its bot has now, when its person changed them since this conversation began or
+		 * last heard them: the conversation's agent keeps what it was made with, so it is told with its next
+		 * message. None when they are as it has them, and for one whose instructions are not known.
+		 */
+		instructionsToTell: (chat: string): string | null => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ madeWith: Schema.NullOr(Schema.String), instructions: Schema.String }),
+				`SELECT c.made_with AS madeWith, h.instructions FROM code_sessions c
+				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ?`,
+				chat,
+			)
+			const made =
+				found === undefined || found.madeWith === null ? undefined : readApplied(found.madeWith)
+			if (found === undefined || made === undefined || made._tag === "None") {
+				return null
+			}
+			const held = made.value.instructions
+			return held === undefined || held === found.instructions ? null : found.instructions
+		},
+		/** The conversation was told these instructions: it holds them now. */
+		instructionsTold: (chat: string, instructions: string): void => {
+			sql.run(
+				"UPDATE code_sessions SET made_with = json_set(made_with, '$.instructions', ?) WHERE id = ? AND made_with IS NOT NULL",
+				instructions,
+				chat,
+			)
 		},
 		/** The host wouldn't start its run. Its person can try again. */
 		failChat: (id: string, why: string, at: number) => {

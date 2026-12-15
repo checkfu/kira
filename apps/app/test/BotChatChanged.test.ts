@@ -22,10 +22,10 @@ const made = (now: ReadonlyArray<string>, model = "kimi") => {
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
 	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-	board.hosted.heard(MAX, 5, appliedOf(["art_1@1"], "kimi"))
+	board.hosted.heard(MAX, 5, appliedOf(["art_1@1"], "kimi", ""))
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello", main: true }, person(BEA, 6))
 	board.hosted.attach(CHAT, "sesn_1", 7)
-	board.hosted.heard(MAX, 8, appliedOf(now, model))
+	board.hosted.heard(MAX, 8, appliedOf(now, model, ""))
 	return { chat: board.hosted.ownChat(CHAT, person(BEA, 9)), bots: board.hosted.of(BEA) }
 }
 

@@ -4,6 +4,7 @@ import type { WaitingMessage } from "@kira/board/CodeWaiting"
 import * as Effect from "effect/Effect"
 import { hostSaid } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import { instructionsNote } from "./InstructionsNote.ts"
 
 // What waits for a session's agent, sent when it rests. One message goes at a time, the oldest, and
 // it goes once: it is claimed in the step that picks it, and sent under a name of its own, which
@@ -30,30 +31,35 @@ const deliver = (
 	message: WaitingMessage & { readonly sentBefore: number | null },
 	run: string,
 ): Effect.Effect<Sending> =>
-	checkfu
-		.message(
-			run,
-			message.text,
-			[],
-			waitingName(message.id),
-			undefined,
-			message.sentWith ?? undefined,
-		)
-		.pipe(
-			Effect.map(() => {
-				board.codeWaiting.delivered(message.id)
-				return "sent" as const
+	Effect.suspend(() => {
+		// a bot's conversation is told what its person changed of its bot's instructions; a coding session has none
+		const instructions = instructionsNote(board, message.session)
+		return checkfu
+			.message(
+				run,
+				message.text,
+				[],
+				waitingName(message.id),
+				undefined,
+				message.sentWith ?? undefined,
+				instructions.notes,
+			)
+			.pipe(Effect.tap(() => Effect.sync(() => instructions.told())))
+	}).pipe(
+		Effect.map(() => {
+			board.codeWaiting.delivered(message.id)
+			return "sent" as const
+		}),
+		Effect.catch((error) =>
+			Effect.sync((): Sending => {
+				if (notTaken(error)) {
+					board.codeWaiting.putBack(message.id, message.sentBefore)
+					return "refused"
+				}
+				return "unsure"
 			}),
-			Effect.catch((error) =>
-				Effect.sync((): Sending => {
-					if (notTaken(error)) {
-						board.codeWaiting.putBack(message.id, message.sentBefore)
-						return "refused"
-					}
-					return "unsure"
-				}),
-			),
-		)
+		),
+	)
 
 /** The oldest message of a session, if it waits for exactly its agent's rest: sent to its run. */
 export const sendNext = (

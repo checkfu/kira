@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
+import { instructionsNote } from "./InstructionsNote.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 import { usedBy } from "./BotUse.ts"
@@ -167,11 +168,23 @@ const botClocksOf = (
 							)
 						: Effect.void
 				}
+				const instructions = instructionsNote(board, where.chat)
 				return checkfu
-					.message(where.host, run.text, [], run.id, undefined, { kira: runNote(run) })
+					.message(
+						where.host,
+						run.text,
+						[],
+						run.id,
+						undefined,
+						{ kira: runNote(run) },
+						instructions.notes,
+					)
 					.pipe(
 						Effect.flatMap(() =>
-							Effect.sync(() => board.conversationRuns.sent(run.id, where.chat, now)),
+							Effect.sync(() => {
+								instructions.told()
+								board.conversationRuns.sent(run.id, where.chat, now)
+							}),
 						),
 						Effect.catch((error) =>
 							Effect.logWarning("bots: a run could not be sent to its conversation", {
