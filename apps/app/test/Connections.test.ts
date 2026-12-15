@@ -101,7 +101,7 @@ describe("the connections screen", () => {
 				.expect(Locator.text("can check a tool by its name, but it can't list", { exact: false }))
 				.toExist()
 			yield* page
-				.expect(Locator.text("keep the tools and policies they started with", { exact: false }))
+				.expect(Locator.text("keeps the tools and rules it started with", { exact: false }))
 				.toExist()
 			// this workspace has no agent service, so nothing can be checked: nothing is listed
 			yield* page.type(HtmlLocator.label("A tool's name"), "search")

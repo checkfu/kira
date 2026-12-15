@@ -111,6 +111,7 @@ const setUp = () => {
 		}>
 	>()
 	const toolsAsked: Array<Graph> = []
+	let toolsChecked: number | undefined
 	let toolProblems: ReadonlyArray<{ readonly node: string; readonly problem: string }> = []
 	const checkfu = {
 		twin: (options: {
@@ -164,7 +165,7 @@ const setUp = () => {
 		testTools: (graph: Graph) =>
 			Effect.sync(() => {
 				toolsAsked.push(graph)
-				return { checked: Object.keys(graph.nodes).length, problems: toolProblems }
+				return { checked: toolsChecked ?? Object.keys(graph.nodes).length, problems: toolProblems }
 			}),
 		automationRun: (checkfuRun: string) =>
 			Effect.andThen(
@@ -216,6 +217,7 @@ const setUp = () => {
 		sent,
 		credentials,
 		toolsAsked,
+		toolsCount: (n: number) => void (toolsChecked = n),
 		toolsSay: (problems: typeof toolProblems) => void (toolProblems = problems),
 		runs,
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
@@ -562,6 +564,17 @@ describe("running automations on Checkfu", () => {
 				)
 				yield* made.runner.pass
 				assert.strictEqual(made.sent.get("a3")?.nodes["call__ask"]?.["type"], "approve")
+			}),
+		)
+
+		it.effect("is not sent when the host checked none of the tools it was sent", () =>
+			Effect.gen(function* () {
+				const none = tooled()
+				none.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
+				none.toolsCount(0)
+				yield* none.runner.pass
+				assert.isUndefined(none.sent.get("a3"))
+				assert.isFalse(on(none.board))
 			}),
 		)
 

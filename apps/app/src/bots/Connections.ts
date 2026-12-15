@@ -403,9 +403,7 @@ export const Connections = Html.component({
 								),
 								h.p
 									.attrs(sx(styles.warn))
-									.children(
-										"Automations already running keep the tools and policies they started with; the next one to start uses what is here.",
-									),
+									.children("A run already under way keeps the tools and rules it started with."),
 							),
 					connection.tools.length === 0
 						? h.div.attrs({ hidden: "" })
