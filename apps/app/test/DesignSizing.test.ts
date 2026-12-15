@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { draggedSize } from "../src/design/Resize.ts"
+import { draggedSize, resizedBy } from "../src/design/Resize.ts"
 import { sizedAs, SIZINGS, sizingOf } from "../src/design/Layers.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
@@ -54,11 +54,36 @@ describe("a layer's sizing", () => {
 		])
 	})
 
+	it("is drawn at the size fixed on it however little room its frame has, and shrinks again after", () => {
+		const held = layer({ width: "400px", "flex-shrink": "0" })
+		assert.deepStrictEqual(sizedAs(layer({ width: "400px" }), row, "width", "fixed", 290), [
+			["width", "400px"],
+			["flex-grow", ""],
+			["flex-basis", ""],
+			["flex-shrink", "0"],
+		])
+		assert.deepInclude(sizedAs(held, row, "width", "fit", 400), ["flex-shrink", ""])
+		assert.deepInclude(sizedAs(held, row, "width", "fill", 400), ["flex-shrink", ""])
+		// a frame shrinks its layers only the way it lays them, and one placed in it not at all
+		const placed = layer({ width: "400px", position: "absolute" })
+		assert.notDeepInclude(sizedAs(held, column, "width", "fixed", 400), ["flex-shrink", "0"])
+		assert.deepStrictEqual(sizedAs(placed, row, "width", "fixed", 400), [["width", "400px"]])
+		// pulled wider by its side, it goes with the pointer
+		const pulled = resizedBy(
+			[{ ...row, id: "row" }, layer({ width: "400px" })],
+			[{ layer: "l", width: 290, height: 20 }],
+			"width",
+			10,
+		)
+		assert.deepInclude(pulled[0]?.styles, { width: "410px", "flex-shrink": "0" })
+	})
+
 	it("fixes a layer at the size it is drawn, and undoes filling when it fits or is fixed", () => {
 		assert.deepStrictEqual(sizedAs(layer({ "flex-grow": "1" }), row, "width", "fixed", 211.6), [
 			["width", "212px"],
 			["flex-grow", ""],
 			["flex-basis", ""],
+			["flex-shrink", "0"],
 		])
 		assert.deepStrictEqual(
 			sizedAs(layer({ "align-self": "stretch" }), column, "width", "fit", null),
