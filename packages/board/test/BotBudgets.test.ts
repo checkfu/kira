@@ -274,6 +274,26 @@ describe("who writes to a bot at its monthly limit", () => {
 		assert.deepStrictEqual(bodies(), [["m1", REPLY]])
 	})
 
+	it("named before the limit was reached and not yet read, is held with the rest, and withdrawn with it", () => {
+		const { b, limited, say } = withChannel()
+		// not at its limit: the bot is named, and has not woken yet
+		say("m1", `@${MAX} what's due?`, NINE)
+		say("m2", `@${MAX} and this?`, NINE + 1)
+		limited(FIVE, FIVE, NINE + 2)
+		// the limit reached: both are held, and their thread is to be told
+		assert.deepStrictEqual(
+			b.botMentions.heldUntold(9).map((each) => each.message),
+			["m1", "m2"],
+		)
+		// one of them is edited to name it no more, and the limit is raised
+		b.messages.edit("m2", "body", `@${MAX} and this?`, "never mind", person(BOB, NINE + 3), "e2")
+		limited(2 * FIVE, FIVE, NINE + 4)
+		assert.strictEqual(b.tasks.wakeNamed(NINE + 5).length, 1)
+		// and the month turns with the other still held: it wakes nobody
+		limited(FIVE, FIVE, NINE + 6)
+		assert.deepStrictEqual(b.tasks.wakeNamed(NEXT_MONTH), [])
+	})
+
 	it("starts nothing as the month turns: what still waits is said, once", () => {
 		const { b, limited, say, told } = withChannel()
 		limited(FIVE, FIVE, NINE)
