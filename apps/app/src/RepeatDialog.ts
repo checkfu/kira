@@ -36,9 +36,10 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: space.md },
+	// wide enough for a time with its AM or PM
 	row: {
 		display: "grid",
-		gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 7rem), 1fr))",
+		gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))",
 		gap: space.sm,
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },

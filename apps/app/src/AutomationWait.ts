@@ -51,6 +51,12 @@ export const waitParts = (seconds: string, chosen: WaitUnit | undefined): WaitPa
 	return { amount: String(whole / SECONDS_IN[unit]), unit }
 }
 
+/** How long a wait waits, as a person says it: "2 hours", "90 seconds". */
+export const waitWords = (seconds: string, chosen?: WaitUnit): string => {
+	const { amount, unit } = waitParts(seconds, chosen)
+	return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`
+}
+
 /** The seconds a number of a unit is; the text as it was typed when it is not a number. */
 export const waitSeconds = (amount: string, unit: WaitUnit): string => {
 	const typed = Number(amount.trim())

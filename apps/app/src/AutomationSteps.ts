@@ -7,6 +7,7 @@ import { isRecord } from "@kira/board/JsonValues"
 import { RECORD_VIEWS } from "@kira/board/Questions"
 import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
+import { waitWords } from "./AutomationWait.ts"
 import { listed } from "./ScheduleWords.ts"
 
 // An automation's steps as a person reads them: in the order a run takes them from its start, each
@@ -476,7 +477,7 @@ export const stepSentence = (
 		case "loop":
 			return `For each of ${inWords(definition, step.items)}, at most ${step.max}`
 		case "wait":
-			return `Waits ${step.seconds} ${step.seconds === 1 ? "second" : "seconds"}`
+			return `Waits ${waitWords(String(step.seconds))}`
 		case "approve":
 			return `Asks a person: ${inWords(definition, step.message)}`
 		case "sub":

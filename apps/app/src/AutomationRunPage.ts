@@ -1,3 +1,4 @@
+import { needsHostAt } from "@kira/board/AutomationLocal"
 import type { AutomationRun } from "@kira/board/Automations"
 import { PageLoading } from "./PageLoading.ts"
 import { stepAskPrefix } from "@kira/board/Approvals"
@@ -10,8 +11,10 @@ import { Html } from "effect/ui/html"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { AskedSaid, BUSY, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { causeWords, money, runRing, wouldWords } from "./AutomationPage.ts"
+import { hostNotice } from "./AutomationsPage.ts"
 import { stepCalled } from "./AutomationSteps.ts"
 import { ENDED, madeFrom, numberOf } from "./AutomationWords.ts"
+import { CodeModels } from "./CodeRun.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
@@ -161,6 +164,8 @@ export const AutomationRunPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		// whether the agent service a step may need is there: said of a run that waits for it
+		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ asked: IDLE, changing: SHUT }),
@@ -294,6 +299,7 @@ export const AutomationRunPage = Html.component({
 		const busy = isBusy(model.asked)
 		const version = detail.versions.find((each) => each.number === run.version)
 		const definition = version?.definition
+		const needsHost = definition === undefined ? null : (needsHostAt(definition) ?? null)
 		const failed =
 			run.endedHow === "failed" && run.why !== null ? runFailed(run.why, definition?.steps) : null
 		// the yes it waits for, which only the person it runs for is shown and may give
@@ -452,7 +458,8 @@ export const AutomationRunPage = Html.component({
 										.children(
 											run.state === "ended"
 												? "It ended before any step ran."
-												: "It waits its turn. Its steps show here once it starts.",
+												: (hostNotice(h.queries.models, needsHost) ??
+														"It waits its turn. Its steps show here once it starts."),
 										)
 								: RunFailure(h, failed)
 							: mine
