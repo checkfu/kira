@@ -147,6 +147,7 @@ const MERGED: ReadonlyArray<string> = [
 	"0c2257e30d1a9562",
 	"495e45ef6e182bac",
 	"de44067c6edfff84",
+	"7a9ce4de9da0eb98",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -444,5 +445,35 @@ describe("migrations", () => {
 				["memory_d", 100_001, "agent_d"],
 			],
 		)
+	})
+
+	// A task or a watch runs where it ran until now: in a chat of its own. New ones run in the conversation.
+	it("keep every task and watch that was set running in a chat of its own", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findIndex((entry) =>
+			entry.includes("CREATE TABLE bot_conversation_runs"),
+		)
+		assert.isAbove(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES ('ada@example.com', 'Ada', 1)")
+		sql.run(
+			"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES ('agent_a', 'Max', 'ada@example.com', 1, 1, 1, 1)",
+		)
+		sql.run(
+			`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, next_at, created_at, updated_at)
+			VALUES ('task_1', 'agent_a', 'ada@example.com', 'p', '0 9 * * *', 'UTC', 0, 5, 1, 1)`,
+		)
+		sql.run(
+			`INSERT INTO bot_watches (id, bot, person, prompt, phrase, seen_at, created_at, updated_at)
+			VALUES ('watch_1', 'agent_a', 'ada@example.com', 'p', 'outage', 1, 1, 1)`,
+		)
+		migrate(sql, MIGRATIONS)
+		const kept = (table: string) =>
+			rows(
+				sql,
+				Schema.Struct({ runsIn: Schema.String }),
+				`SELECT runs_in AS runsIn FROM ${table}`,
+			).map((row) => row.runsIn)
+		assert.deepStrictEqual([kept("bot_tasks"), kept("bot_watches")], [["chat"], ["chat"]])
 	})
 })

@@ -22,6 +22,7 @@ const watch: BotWatch = {
 	prompt: "Look into it.",
 	phrase: "outage",
 	paused: false,
+	runsIn: "chat",
 	lastChat: null,
 	runs: 0,
 	createdAt: 1,
@@ -87,7 +88,12 @@ describe("a bot's watches on its page", () => {
 						.type(HtmlLocator.label("What to do"), "Look into it.")
 						.click(set)
 						.expectExact(
-							AddBotWatch.make({ bot: MAX, prompt: "Look into it.", phrase: "outage" }).pipe(asked),
+							AddBotWatch.make({
+								bot: MAX,
+								prompt: "Look into it.",
+								phrase: "outage",
+								runsIn: "conversation",
+							}).pipe(asked),
 						)
 						.fail(AddBotWatch, new Refused({ tag: "BadInput", message: "A bot keeps at most 10." }))
 						.expect(Locator.text("A bot keeps at most 10."))

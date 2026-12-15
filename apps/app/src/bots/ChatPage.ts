@@ -1,4 +1,5 @@
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
+import { runCardOf } from "@kira/board/ConversationRuns"
 import { browserUsed, CodeEvent, handoffOf } from "@kira/board/CodeFeed"
 import { keptAs } from "../Drafts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -197,6 +198,20 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	/** a task's or a watch's run, which Kira sent: not the person's words */
+	runCard: {
+		alignSelf: "flex-start",
+		maxInlineSize: "min(85%, 560px)",
+		paddingInline: space.lg,
+		paddingBlock: space.sm,
+		borderRadius: corner.card,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	runWords: { margin: 0, marginBlockStart: space.xs, whiteSpace: "pre-wrap", color: color.fg },
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -996,6 +1011,7 @@ const turnView = <M>(
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
+	const run = runCardOf(turn.prompt)
 	return h.article
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
@@ -1003,7 +1019,21 @@ const turnView = <M>(
 		.children(
 			isCarryOn(turn.prompt)
 				? h.div.attrs(sx(styles.carriedOn)).children(CARRIED_ON_WORDS)
-				: h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+				: run !== undefined
+					? h.div
+							.attrs({
+								"aria-label": `${run.what}: ${run.title}, ${run.at}`,
+								...sx(styles.runCard),
+							})
+							.children(
+								h.span.children(`${run.what}: ${run.title}, ${run.at}`),
+								run.rest !== "" &&
+									h.details.children(
+										h.summary.children("What it was asked"),
+										h.p.attrs(sx(styles.runWords)).children(run.rest),
+									),
+							)
+					: h.div.attrs(sx(styles.prompt)).children(turn.prompt),
 			// who answers, above its answer: thinking until it does anything, working while it does
 			bot !== undefined &&
 				h.div.attrs(sx(styles.answerer)).children(

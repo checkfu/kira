@@ -24,6 +24,7 @@ const task = (runs: number): BotTask => ({
 	cron: "0 9 * * 1-5",
 	timezone: "UTC",
 	paused: false,
+	runsIn: "chat",
 	nextAt: null,
 	lastChat: null,
 	runs,
@@ -162,7 +163,7 @@ describe("changing a task from its row", () => {
 						.expectExact(
 							EditBotTask.make({
 								id: TASK,
-								edit: { prompt: "What is stuck?", cron: "30 10 * * 1-5" },
+								edit: { prompt: "What is stuck?", cron: "30 10 * * 1-5", runsIn: "chat" },
 							}).pipe(asked),
 						)
 						.expect(save)
@@ -204,9 +205,40 @@ describe("changing a task from its row", () => {
 						.type(words, "What is stuck?")
 						.click(save)
 						.expectExact(
-							EditBotTask.make({ id: TASK, edit: { prompt: "What is stuck?" } }).pipe(asked),
+							EditBotTask.make({
+								id: TASK,
+								edit: { prompt: "What is stuck?", runsIn: "chat" },
+							}).pipe(asked),
 						)
 						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "0 9 1 * *" })
+				}),
+			),
+		)
+	})
+
+	it("sets a new task to run in the conversation unless it is set to a chat of its own, and says where each runs", () => {
+		const runsIn = HtmlLocator.label("Runs in")
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [
+							task(0),
+							{ ...task(0), id: `task_${"2".repeat(32)}`, runsIn: "conversation" },
+						])
+						.expectMount(DialogFrame({}))
+						// each row says where it runs: what was set before runs in chats of its own
+						.expect(Locator.text("in chats of its own", { exact: false }))
+						.toExist()
+						.expect(Locator.text("in your conversation", { exact: false }))
+						.toExist()
+						// a new one starts in the conversation
+						.expect(runsIn)
+						.toExist()
+						.expect(HtmlLocator.role("option", { name: "Your conversation with it" }))
+						.toHaveAttribute("selected", "")
+						.expect(HtmlLocator.role("option", { name: "A chat of its own" }))
+						.toExist()
 				}),
 			),
 		)
