@@ -107,9 +107,21 @@ export const makeScheduler = (
 			if (due === null) {
 				return
 			}
+			// a clock due "at once" says 0 (a queue never asked): it is due now, brought up to now
+			// before it meets the alarm set, or 0 would always be the sooner and be set again and
+			// again, for a time the platform refuses (setAlarm() takes a time after 0)
+			const at = Math.max(due, now)
 			const set = yield* alarm.get
-			if (set === null || due < set) {
-				yield* alarm.set(due)
+			if (set === null || at < set) {
+				// a refusal must not fail the request that woke the clocks: it is logged, and the next wake tries again
+				yield* alarm
+					.set(at)
+					.pipe(
+						recovering(
+							"scheduler: the alarm could not be set, tried again on the next wake",
+							undefined,
+						),
+					)
 			}
 		}),
 		ring: Effect.gen(function* () {

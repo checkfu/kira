@@ -151,7 +151,11 @@ describe("the clocks of bots that live in Kira", () => {
 				let at: number | null = null
 				const alarm: Alarm = {
 					get: Effect.sync(() => at),
-					set: (to) => Effect.sync(() => void (at = to)),
+					// the platform refuses a time of 0 or less
+					set: (to) =>
+						to <= 0
+							? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
+							: Effect.sync(() => void (at = to)),
 					clear: Effect.sync(() => void (at = null)),
 				}
 				const scheduler = makeScheduler(alarm, [tasks, heard, code])
@@ -184,7 +188,11 @@ describe("the clocks of bots that live in Kira", () => {
 			let at: number | null = null
 			const alarm: Alarm = {
 				get: Effect.sync(() => at),
-				set: (to) => Effect.sync(() => void (at = to)),
+				// the platform refuses a time of 0 or less
+				set: (to) =>
+					to <= 0
+						? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
+						: Effect.sync(() => void (at = to)),
 				clear: Effect.sync(() => void (at = null)),
 			}
 			const scheduler = makeScheduler(alarm, [tasks, heard, code, named])
@@ -220,7 +228,11 @@ describe("the clocks of bots that live in Kira", () => {
 				let at: number | null = null
 				const alarm: Alarm = {
 					get: Effect.sync(() => at),
-					set: (to) => Effect.sync(() => void (at = to)),
+					// the platform refuses a time of 0 or less
+					set: (to) =>
+						to <= 0
+							? Effect.die(new Error("setAlarm() cannot be called with an alarm time <= 0"))
+							: Effect.sync(() => void (at = to)),
 					clear: Effect.sync(() => void (at = null)),
 				}
 				const scheduler = makeScheduler(alarm, [tasks, heard, code, named, said])
