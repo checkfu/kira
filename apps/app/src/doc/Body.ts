@@ -89,6 +89,7 @@ import {
 	Clashes,
 	sentOf,
 	tookOf,
+	readWords,
 	withTheirs,
 	wordsOf,
 	wanted,
@@ -1311,7 +1312,11 @@ export const DocBody = Html.component({
 					.children(
 						InlineNotice(h, { tone: "info", text: DOC_CLASH }),
 						...Object.entries(model.clash).map(([item, theirs]) =>
-							h.blockquote.key(`theirs:${item}`).attrs(sx(styles.theirs)).children(theirs),
+							// as the page reads them: what is quoted here is not edited here
+							h.blockquote
+								.key(`theirs:${item}`)
+								.attrs(sx(styles.theirs))
+								.children(readWords(theirs)),
 						),
 						h.div
 							.attrs(sx(styles.choices))
