@@ -71,4 +71,18 @@ describe("a web request's headers in the builder", () => {
 		assert.include(named("Authorization") ?? "", "carries a secret")
 		assert.isNull(named("X-V"))
 	})
+
+	// KIR-348: only a GET is safe to send again
+	it("is tried again as picked, and a method that isn't GET lets its retries go", () => {
+		const twice = after(form(), { _tag: "SetRetries", index: 0, times: 2 })
+		assert.deepStrictEqual(twice.steps[0]?.retries, { times: 2, backoffSeconds: 5 })
+		const written = definitionOf(twice)
+		assert.deepInclude("definition" in written ? written.definition.steps["read"] : undefined, {
+			retries: { times: 2, backoffSeconds: 5 },
+		})
+		const none = after(twice, { _tag: "SetRetries", index: 0, times: 0 })
+		assert.deepStrictEqual(definitionOf(none), { definition: held })
+		const sent = after(twice, { _tag: "SetStep", index: 0, field: "method", value: "POST" })
+		assert.isUndefined(sent.steps[0]?.retries)
+	})
 })

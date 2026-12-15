@@ -2263,7 +2263,11 @@ describe("an automation's page", () => {
 				page,
 				"Web",
 				Effect.gen(function* () {
+					// a GET can be tried again; a POST isn't, and lets that go
+					yield* page.change(HtmlLocator.label("If Web fails"), "2")
+					yield* page.expect(HtmlLocator.label("If Web fails")).toHaveValue("2")
 					yield* page.change(HtmlLocator.label("Web's method"), "POST")
+					yield* page.expect(HtmlLocator.label("If Web fails")).toBeAbsent()
 					yield* page.type(HtmlLocator.label("Address"), "https://hooks.example.com/bugs")
 					yield* page.click(
 						HtmlLocator.role("button", { name: "Put what the step before gave in Web's body" }),
