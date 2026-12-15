@@ -44,7 +44,7 @@ const more = HtmlLocator.role("button", { name: "More" })
 const duplicate = HtmlLocator.role("menuitem", { name: "Duplicate" })
 
 describe("Duplicate on a doc's page", () => {
-	it("makes a copy under the same doc, with the text, and opens it", async () => {
+	it("makes a copy under the same doc, with the text and the docs inside, and opens it", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")
 			made.docs.create(
@@ -56,6 +56,11 @@ describe("Duplicate on a doc's page", () => {
 				{ id: "doc_a", title: "Plan", text: "First.\n\n- one\n- two\n", home: "doc:top" },
 				person(BEA, 3),
 				"k2",
+			)
+			made.docs.create(
+				{ id: "doc_b", title: "Dates", text: "Friday.", home: "doc:doc_a" },
+				person(BEA, 4),
+				"k3",
 			)
 		})
 		const went = await Effect.gen(function* () {
@@ -72,6 +77,14 @@ describe("Duplicate on a doc's page", () => {
 		assert.strictEqual(read?.text, "First.\n\n- one\n- two\n")
 		assert.strictEqual(read?.home, "doc:top")
 		assert.strictEqual(read?.project, "p1")
+		// what is inside it is copied with it
+		assert.deepStrictEqual(
+			board.docs
+				.list({})
+				.filter((doc) => doc.home === `doc:${copy?.id}`)
+				.map((doc) => doc.title),
+			["Dates"],
+		)
 		// the doc itself is as it was
 		assert.strictEqual(board.docs.get("doc_a")?.title, "Plan")
 	})

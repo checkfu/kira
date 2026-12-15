@@ -1381,6 +1381,8 @@ export const DocBody = Html.component({
 									title: `${$.props.title.slice(0, 251).trimEnd()} copy`,
 									text: $.props.text,
 									copyOf: $.props.id,
+									// the docs inside it too, as a copy of a folder has what is in it
+									inside: true,
 									home: $.props.home,
 									...($.props.home === null ? { project: $.props.projectId } : {}),
 								},
