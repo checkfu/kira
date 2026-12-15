@@ -27,6 +27,8 @@ export const GROUPS_A_PERSON = 20
 /** How many suggestions may wait for a yes in one group. */
 export const PASSES_WAITING_MOST = 6
 export const GROUP_TITLE_MOST = 80
+/** The longest a bot's note on a suggestion may be. */
+export const PASS_NOTE_MOST = 2000
 
 export const GroupTitle = Schema.String.check(
 	Schema.isTrimmed(),
@@ -105,6 +107,39 @@ export const GroupTurn = Schema.Union([
 	}),
 ])
 export type GroupTurn = typeof GroupTurn.Type
+
+/** A bot of a group as its page shows it: who it is, and how its own chat stands. */
+export const GroupMemberView = Schema.Struct({
+	bot: BotId,
+	name: Schema.String,
+	emoji: Schema.String,
+	position: Schema.Int,
+	/** its conversation here, once it has been written to */
+	chat: Schema.NullOr(Schema.String),
+	standing: Schema.NullOr(Schema.Literals(["working", "waiting", "idle"])),
+	/** why its conversation could not start, if it could not */
+	failure: Schema.NullOr(Schema.String),
+})
+export type GroupMemberView = typeof GroupMemberView.Type
+
+/** A group in a list: its name, its bots, and who is answering. */
+export const GroupListed = Schema.Struct({
+	id: GroupId,
+	title: GroupTitle,
+	lead: BotId,
+	updatedAt: Schema.Int,
+	members: Schema.Array(GroupMemberView),
+	speaking: Schema.NullOr(BotId),
+})
+export type GroupListed = typeof GroupListed.Type
+
+/** A group whole, for its page: the bots, what was said and suggested in order, and who is answering. */
+export const GroupView = Schema.Struct({
+	...GroupListed.fields,
+	archived: Schema.Boolean,
+	turns: Schema.Array(GroupTurn),
+})
+export type GroupView = typeof GroupView.Type
 
 /** What the server is to do after a message was kept: start the bot's chat, or send to the one it has. */
 export type GroupSend =
@@ -370,10 +405,51 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 		return { _tag: "Send", chat: existing.id, bot, text }
 	}
 
+	const listed = (group: BotGroup): GroupListed => ({
+		id: group.id,
+		title: group.title,
+		lead: group.lead,
+		updatedAt: group.updatedAt,
+		members: group.members.map((member) => {
+			const bot = hosted.get(member.bot)
+			const chat = member.chat === null ? undefined : hosted.chat(member.chat)
+			return {
+				bot: member.bot,
+				name: bot?.name ?? "A bot",
+				emoji: bot?.emoji ?? "",
+				position: member.position,
+				chat: member.chat,
+				standing: chat?.standing ?? null,
+				failure: chat?.failure ?? null,
+			}
+		}),
+		speaking: speaking(group.id)?.bot ?? null,
+	})
+
 	return {
 		get: read,
 		turns: turnsOf,
 		speaking,
+
+		/** A group of this person's as its page shows it. */
+		view: (id: string, actor: Actor): GroupView => {
+			const group = mine(id, actor)
+			return { ...listed(group), archived: group.archived, turns: turnsOf(id) }
+		},
+
+		/** This person's live groups, as a list shows them. */
+		list: (actor: Actor): ReadonlyArray<GroupListed> => {
+			personOnly("ChatWithBot", actor)
+			return rows(
+				sql,
+				GroupRow,
+				`SELECT ${COLUMNS} FROM bot_groups WHERE person = ? AND archived = 0 ORDER BY updated_at DESC, id`,
+				emailOf(actor.by),
+			).flatMap((row) => {
+				const group = read(row.id)
+				return group === undefined ? [] : [listed(group)]
+			})
+		},
 
 		/** A person's live groups, the newest used first. */
 		of: (person: string): ReadonlyArray<BotGroup> =>
@@ -496,7 +572,7 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 		 * A bot of the group suggests the turn pass to another. It sends nothing: the person is asked,
 		 * and only their yes (`take`) sends. A bot passes only from a conversation of this group.
 		 */
-		offer: (id: string, from: string, to: string, note: string, actor: Actor): number =>
+		offer: (id: string, from: string, target: string, note: string, actor: Actor): number =>
 			sql.atomically(() => {
 				const group = read(id)
 				if (
@@ -508,12 +584,22 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 				) {
 					throw refusal("NotFound", "There's no group like that for this bot.")
 				}
-				if (from === to || !group.members.some((member) => member.bot === to)) {
+				// the other bot by its id, or by its name as the group's bots go by
+				const named = group.members.find(
+					(member) =>
+						member.bot === target ||
+						hostedName(member.bot).toLowerCase() === target.trim().toLowerCase(),
+				)
+				if (named === undefined || named.bot === from) {
 					throw refusal("BadInput", "Pass to another bot of the group.")
 				}
+				const to = named.bot
 				const said = note.trim()
-				if (said === "" || said.length > 500) {
-					throw refusal("BadInput", "Say in a line (500 characters at most) why it should answer.")
+				if (said === "" || said.length > PASS_NOTE_MOST) {
+					throw refusal(
+						"BadInput",
+						`Say why it should answer, and with what, in ${PASS_NOTE_MOST} characters at most.`,
+					)
 				}
 				const [waiting] = rows(
 					sql,

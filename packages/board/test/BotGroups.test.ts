@@ -1,4 +1,6 @@
 import { assert, describe, it } from "vitest"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
 import { framing, passedWords, targetOf } from "../src/BotGroups.ts"
@@ -337,5 +339,41 @@ describe("the words a bot is sent", () => {
 		assert.isAtMost(long.length, 16_000)
 		assert.include(passedWords("Max", "ada@example.com", "n", "a\nb"), "> a\n> b")
 		assert.notInclude(passedWords("Max", "ada@example.com", "n", ""), "quoted")
+	})
+})
+
+describe("a bot's suggestion, through the door", () => {
+	it("is GroupPass: it waits for the person, and says so", () => {
+		const b = board()
+		b.botGroups.create({ id: GROUP, title: "Planning", bots: [MAX, SAM] }, person(ADA, 4), "g1")
+		const one = b.botGroups.say(GROUP, "Plan", person(ADA, 10))
+		b.hosted.attach(one.chat, "run_1", 11)
+		b.hosted.stood(one.chat, "idle", 12)
+		const call = (by: string): DoorCall => ({
+			actor: { by, kind: "agent", for: ADA, door: "mcp", at: 20 },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_1`,
+		})
+		const { act } = makeDoor(b)
+		const done = act(
+			{
+				command: "GroupPass",
+				input: { group: GROUP, to: SAM, note: "Sam has the numbers" },
+				key: "p1",
+			},
+			call(MAX),
+		)
+		assert.include(done.done ?? "", "Nothing is sent to that bot until your person says yes")
+		assert.deepStrictEqual(
+			b.botGroups.turns(GROUP).map((turn) => turn._tag),
+			["Said", "PassOffered"],
+		)
+		// not from a bot with no place in the group
+		refused("NotFound", () =>
+			act(
+				{ command: "GroupPass", input: { group: GROUP, to: MAX, note: "x" }, key: "p2" },
+				call(ZOE),
+			),
+		)
 	})
 })

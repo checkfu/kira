@@ -60,6 +60,7 @@ import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
+import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
@@ -242,6 +243,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectSecretRoutes = makeProjectSecretRoutes(board, checkfu)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = makeCatalogRoutes(board, checkfu)
+				// a person's group conversations with several of their own bots
+				const groupRoutes = makeBotGroupRoutes(
+					board,
+					checkfu,
+					Effect.suspend(() => tell),
+				)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret)
 				// an automation's own address: its secret is its only gate
@@ -630,6 +637,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const keyed = keyRoutes(path, request.method)
 						if (Option.isSome(keyed)) {
 							return yield* keyed.value
+						}
+						const grouped = groupRoutes(path, request.method)
+						if (Option.isSome(grouped)) {
+							return yield* grouped.value
 						}
 						const catalogued = catalogRoutes(path, request.method)
 						if (Option.isSome(catalogued)) {

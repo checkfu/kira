@@ -1724,6 +1724,13 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 				if (call.actor.for === null) {
 					throw refusal("NotYours", "A bot hands work on for its person.")
 				}
+				// in a group a hand-off is only a suggestion: the person's yes sends it, whatever the trust
+				if (given.group !== undefined) {
+					board.botGroups.offer(given.group, call.actor.by, given.bot, given.what, call.actor)
+					return {
+						done: "Suggested it. Nothing is sent to that bot until your person says yes in the group.",
+					}
+				}
 				// the chat is named by the key: the same key again is the hand-off there is
 				const handed = board.handoffs.start(
 					handoffChatId(key),

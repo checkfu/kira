@@ -2438,6 +2438,7 @@ CREATE TABLE bot_handoffs (
 	at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX bot_handoffs_day ON bot_handoffs (from_bot, at);
+`,
 	// group conversations (BotGroups.ts): two to six of a person's own bots, each talking in a chat of
 	// its own (code_sessions.grp names the group that chat belongs to, so it is kept out of the bot's
 	// own list). The turns are what the person said and to whom, and what a bot suggested, in order.
