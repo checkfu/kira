@@ -24,6 +24,8 @@ export const LIMITS = {
 	CALL_LIMIT: { namespaceId: 5_470_002, simple: { limit: 120, period: 60 } },
 	/** Deliveries from other services, which come in bursts from few addresses. */
 	HOOK_LIMIT: { namespaceId: 5_470_003, simple: { limit: 600, period: 60 } },
+	/** A shared design: its page, script, data and each picture; one address may open a few designs a minute. */
+	SHARE_LIMIT: { namespaceId: 5_470_004, simple: { limit: 300, period: 60 } },
 } as const
 export type LimitName = keyof typeof LIMITS
 /** Where a limit's binding is missing, nothing is counted by it. */
@@ -40,13 +42,20 @@ const COUNTED = new Map<string, LimitName>([
 /** The limit a call counts against, if any. */
 export const limitOf = (method: string, path: string): LimitName | undefined =>
 	COUNTED.get(`${method} ${path}`) ??
+	(path.startsWith("/share/") ? "SHARE_LIMIT" : undefined) ??
 	(hookAtDoor({ method, path, length: "0", signed: true })._tag === "Pass"
 		? "HOOK_LIMIT"
 		: undefined)
 
 /** The path as it is counted: an automation's address without the secret that ends it. */
 const countedPath = (path: string) =>
-	path.startsWith(AUTOMATION_HOOK_PATH) ? path.slice(0, path.lastIndexOf("/")) : path
+	// a shared design is counted by address alone, whichever link or picture it asks for: a guess at
+	// links is counted with the rest
+	path.startsWith("/share/")
+		? "/share"
+		: path.startsWith(AUTOMATION_HOOK_PATH)
+			? path.slice(0, path.lastIndexOf("/"))
+			: path
 
 /**
  * Whether this call is one too many. Each address is counted on its own, for each path, so one

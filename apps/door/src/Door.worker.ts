@@ -21,6 +21,7 @@ import {
 	protocolToken,
 } from "@kira/wire/Machine"
 import { tooOften } from "./Limits.ts"
+import { notOn, pageHtml, passedOn, scriptFile, sharedAt, styleFile } from "./Share.ts"
 import type { Limiters } from "./Limits.ts"
 import {
 	CONSENT_PATH,
@@ -388,6 +389,26 @@ export default {
 				status: 429,
 				headers: { "Retry-After": "60" },
 			})
+		}
+		// A link to a design anyone may open: the page, its script and what it reads, with no sign-in.
+		// It never reaches the sign-in's library, and the workspace is asked for nothing else.
+		const shared = sharedAt(request.method, url.pathname)
+		if (shared._tag !== "Elsewhere") {
+			if (shared._tag === "Refused") {
+				return notOn()
+			}
+			if (shared._tag === "Page") {
+				return pageHtml()
+			}
+			if (shared._tag === "Script") {
+				return scriptFile()
+			}
+			if (shared._tag === "Style") {
+				return styleFile()
+			}
+			return passedOn(
+				await env.KIRA.fetch(new Request(new URL(shared.path, "https://kira.internal"))),
+			)
 		}
 		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.
