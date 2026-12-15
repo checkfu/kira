@@ -7,6 +7,7 @@ import { OPERATOR_WORDS, operatorOf, OPERATORS_FOR, valueOf, WAS } from "./Condi
 import type { DocKind } from "./Docs.ts"
 import type { ErrorState } from "./Errors.ts"
 import type { Status } from "./Issues.ts"
+import type { HomeType } from "./Messages.ts"
 import type { ProjectStatus } from "./Projects.ts"
 import type { PullRequestState } from "./PullRequests.ts"
 import type { Priority } from "./Values.ts"
@@ -69,6 +70,15 @@ const PULL_REQUEST_WORDS = {
 	merged: "Merged",
 	closed: "Closed",
 } as const satisfies Readonly<Record<PullRequestState, string>>
+
+/** What a message or a file is in, as "its place is …" says it. */
+const PLACE_WORDS = {
+	channel: "a channel",
+	issue: "an issue",
+	project: "a project",
+	doc: "a doc, a design or a whiteboard",
+	row: "a table's row",
+} as const satisfies Readonly<Record<HomeType, string>>
 
 /** What came of a bot's ask for a yes. */
 const ANSWER_WORDS = {
@@ -242,7 +252,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		offered("resolved", "Resolved", FLAG),
 		ARCHIVED,
 		kept("mentioned", "Mentioning somebody", FLAG),
-		kept("home_type", "Place", TEXT),
+		kept("home_type", "Place", choice(PLACE_WORDS)),
 		kept("parent", "Thread", TEXT),
 		...ITS_OWN,
 	],
@@ -252,7 +262,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		offered("size", "Size in bytes", NUMBER),
 		offered("uploader", "Uploader", named("person")),
 		ARCHIVED,
-		kept("home_type", "Place", TEXT),
+		kept("home_type", "Place", choice(PLACE_WORDS)),
 		kept("home", "Place", TEXT),
 		...ITS_OWN,
 	],
