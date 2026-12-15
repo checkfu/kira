@@ -311,6 +311,8 @@ export const Inspector = <M, R>(
 	options: {
 		/** what is shown in its place: what the tool in hand offers */
 		readonly instead: View.Content<M, R> | false
+		/** the row over its sections: who else is here, and the zoom (PanelTop.ts) */
+		readonly top?: View.Content<M, R> | false
 		readonly layer: Layer | undefined
 		readonly locked: boolean
 		/** the words being typed for a text, kept by the page until they are written */
@@ -415,6 +417,7 @@ export const Inspector = <M, R>(
 			.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
 			.onMount(leaveOnEscape())
 			.children(
+				options.top ?? false,
 				options.page !== undefined &&
 					h.section.attrs({ "aria-label": "Page", ...sx(styles.group) }).children(
 						h.h3.attrs(sx(styles.heading)).children("Page"),
@@ -1015,6 +1018,7 @@ export const Inspector = <M, R>(
 		.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
 		.onMount(leaveOnEscape())
 		.children(
+			options.top ?? false,
 			// what the layer is, over how it looks: its name, the frame it is in, where a click goes
 			group(
 				"Layer",

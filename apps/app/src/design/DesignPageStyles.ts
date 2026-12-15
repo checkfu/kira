@@ -14,6 +14,13 @@ export const styles = stylex.create({
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	// the same, in the header on a phone only: a wider screen has them in the right panel
+	hereOnPhone: {
+		display: { default: "none", [NARROW]: "flex" },
+		alignItems: "center",
+		gap: 4,
+		marginInlineEnd: 8,
+	},
 	// someone else here, pressed to follow them
 	person: {
 		display: "grid",
@@ -98,4 +105,6 @@ export const styles = stylex.create({
 	},
 	// the canvas kit's zoom, in the stage's corner
 	zoom: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
+	// the corner's zoom where the right panel has the zoom: a phone, with the panel put away
+	zoomOnPhone: { display: { default: "none", [NARROW]: "block" } },
 })
