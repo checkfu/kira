@@ -7,6 +7,7 @@ import type { Brought } from "../kira/DesignPictures.ts"
 import type { HeldFile } from "../kira/Messages.ts"
 import { viewBoxOf } from "./Drawing.ts"
 import type { Change } from "./DesignPageRead.ts"
+import { mayHoldLayers } from "./ReadLayers.ts"
 
 // Pictures brought onto a design: pasted, dropped or chosen, and those a pasted page names on
 // other sites. Each is kept with the design first (kira/DesignPictures.ts), since a canvas shows
@@ -30,10 +31,11 @@ export const heldPictures = (files: Iterable<File>): ReadonlyArray<HeldFile> =>
 /**
  * Whether a paste is of the pictures on the clipboard, not of its words: a picture copied from a
  * page comes with the HTML that showed it and no words, one copied as a file with its name and no
- * HTML. A table copied with a picture of itself has both, and is pasted as what it is.
+ * HTML. A table copied with a picture of itself has both, and is pasted as what it is, and so are
+ * another design app's layers.
  */
 export const pastesPictures = (held: { readonly plain: string; readonly rich: string }): boolean =>
-	held.rich === "" || held.plain.trim() === ""
+	!mayHoldLayers(held.rich) && (held.rich === "" || held.plain.trim() === "")
 
 const escaped = (text: string) =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
