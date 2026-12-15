@@ -670,6 +670,17 @@ export type KeyFocus = "canvas" | "panel" | "nothing" | "covered" | "elsewhere"
  */
 export const keysReach = (at: { readonly focus: KeyFocus; readonly hovered: boolean; readonly marked: boolean }): boolean =>
 	at.focus !== "covered" && (at.focus === "canvas" || at.focus === "panel" || (at.focus === "nothing" && at.marked) || at.hovered)
+
+/** The keys that work a focused button, menu or list, or move between them. */
+export const worksControl = (key: string) => key === " " || key === "Enter" || key === "Tab" || key === "Escape" || key.startsWith("Arrow") || key === "Home" || key === "End"
+
+/**
+ * Whether a control that lies on the canvas (its zoom buttons, the bar over some words) keeps a key
+ * pressed on it. A menu or a list keeps them all; a button only those that work it, so a shortcut
+ * still works after a press of one. Space is the hand's, wherever it is pressed.
+ */
+export const controlKeeps = (key: string, on: "button" | "overlay"): boolean => key !== " " && (on === "overlay" || worksControl(key))
+
 /** A world point on the pixel grid: everything drawn lands on whole pixels. */
 export const whole = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) })
 

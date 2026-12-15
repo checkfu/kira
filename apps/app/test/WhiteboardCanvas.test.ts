@@ -10,6 +10,7 @@ import { connectorEnds, indexScene } from "../src/ui/uicontext/components/canvas
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import {
 	CanvasTool,
+	controlKeeps,
 	keysReach,
 	reduce,
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
@@ -405,6 +406,18 @@ describe("a whiteboard's canvas, drawn on", () => {
 		// own, wherever the pointer rests
 		assert.isFalse(keysReach({ focus: "covered", hovered: false, marked: true }))
 		assert.isFalse(keysReach({ focus: "covered", hovered: true, marked: true }))
+	})
+
+	it("hears a shortcut after a press of one of its own buttons, which keep only what works them", () => {
+		// SEEN in a browser: after a press of Zoom in, no key did anything until the board was pressed
+		for (const key of ["r", "0", "1", "z", "Backspace", "?"]) {
+			assert.isFalse(controlKeeps(key, "button"), key)
+			assert.isTrue(controlKeeps(key, "overlay"), key)
+		}
+		for (const key of ["Enter", "Tab", "Escape", "ArrowLeft", "Home"]) {
+			assert.isTrue(controlKeeps(key, "button"), key)
+		}
+		assert.isFalse(controlKeeps(" ", "button"))
 	})
 
 	it("keeps the pen in hand after a stroke, and the stroke's points", () => {
