@@ -203,6 +203,8 @@ describe("a record's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN by a tester: a line's hover actions read "Undo" and "Restore", side by side, as two words
+	// for one thing. The second sets the issue back to how it stood after the line: it says so.
 	it("asks before taking an issue back to a line, and closes when told not to", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
@@ -211,9 +213,11 @@ describe("a record's activity", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(Locator.text("Go back to this")).toExist()
+			yield* page.expect(Locator.text("Restore")).toBeAbsent()
 			yield* page.click(
 				HtmlLocator.role("button", {
-					name: /^Restore it as it was after this change: .*Ship it soon/,
+					name: /^Go back to how it stood after this change: .*Ship it soon/,
 				}),
 			)
 			yield* page.expect(HtmlLocator.role("button", { name: "Cancel" })).toExist()
@@ -223,18 +227,18 @@ describe("a record's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	// the sheet's other action: the same ask as the line's own Restore
+	// the sheet's other action: the same ask as the line's own Go back
 	it("asks before going back from a line's sheet, as from the line", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
 			board.issues.edit("issue_a", "title", "Ship it", "Ship it soon", person(BEA, 3), "k2")
 			board.issues.edit("issue_a", "title", "Ship it soon", "Ship it now", person(BEA, 4), "k3")
 		})
-		const goBack = Locator.make("the sheet's Restore", (root) =>
+		const goBack = Locator.make("the sheet's Go back", (root) =>
 			Locator.elements(root).filter(
 				(node) =>
 					node.tag === "button" &&
-					/^Restore it as it was after this change: .*Ship it soon/u.test(
+					/^Go back to how it stood after this change: .*Ship it soon/u.test(
 						node.attrs?.["aria-label"] ?? "",
 					) &&
 					node.attrs?.["popovertargetaction"] === "hide",
