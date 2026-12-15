@@ -190,9 +190,6 @@ const Search = Tool.make("search", {
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
-/** One of an issue's pictures, in base64: what get shows an agent as an image. */
-const Picture = Schema.Struct({ name: Schema.String, kind: Schema.String, data: Schema.String })
-
 /** The most pictures, and their bytes together, that one get shows: an issue's first ones. */
 export const PICTURES_SHOWN = 6
 export const PICTURE_BYTES_SHOWN = 3_000_000
@@ -253,24 +250,9 @@ const Get = Tool.make("get", {
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
 		waiting: Waiting,
-		pictures: Schema.optional(Schema.Array(Picture)).annotate({
-			description:
-				"An issue's pictures, shown to you as images after the answer: what its people pasted in to show what they mean",
-		}),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
-	// the answer as text, as it always was, then an issue's pictures as images the agent sees
-	toModelOutput: ({ pictures, ...answer }) => [
-		Prompt.makePart("text", { text: JSON.stringify(answer) }),
-		...(pictures ?? []).map((picture) =>
-			Prompt.makePart("file", {
-				mediaType: picture.kind,
-				fileName: picture.name,
-				data: picture.data,
-			}),
-		),
-	],
 })
 	.annotate(Tool.Readonly, true)
 	.annotate(Tool.Idempotent, true)
@@ -548,25 +530,18 @@ export const doorHandlers = (
 		return waiting === undefined ? answer : { ...answer, waiting }
 	}
 
-	/**
-	 * An issue's answer with its pictures, the first few within a size: what its people pasted in to
-	 * show what they mean, for the agent to see. A picture whose bytes can't be read is left out.
-	 */
-	const withPictures = <A extends { readonly issue?: { readonly key: string } | undefined }>(
-		answer: A,
-		caller: DoorCall,
-	) =>
+	/** An issue's first pictures, as images for the agent: what its people pasted in to show what they mean. */
+	const picturesOf = (key: string | undefined, caller: DoorCall) =>
 		Effect.gen(function* () {
-			const key = answer.issue?.key
 			if (bytesOf === undefined || key === undefined) {
-				return answer
+				return []
 			}
 			const number = Number(/(\d+)$/u.exec(key)?.[1])
 			const [listed] = board.issues.list({ numbers: [number], archived: true }, { take: 1 }).entries
 			const shown = (listed === undefined ? [] : board.files.of("issue", listed.id))
 				.filter((file) => SHOWN_PICTURES.has(file.kind))
 				.slice(0, PICTURES_SHOWN)
-			const pictures: Array<typeof Picture.Type> = []
+			const pictures: Array<Prompt.FilePart> = []
 			let total = 0
 			for (const file of shown) {
 				if (total + file.size > PICTURE_BYTES_SHOWN) {
@@ -575,25 +550,36 @@ export const doorHandlers = (
 				const bytes = yield* bytesOf(board.files.bytesOf(file.id, caller.actor).blob)
 				if (bytes !== null) {
 					total += bytes.length
-					pictures.push({ name: file.name, kind: file.kind, data: Base64.encode(bytes) })
+					pictures.push(
+						Prompt.makePart("file", {
+							mediaType: file.kind,
+							fileName: file.name,
+							data: Base64.encode(bytes),
+						}),
+					)
 				}
 			}
-			return pictures.length === 0 ? answer : { ...answer, pictures }
+			return pictures
 		})
 
 	const handlers = DoorTools.toLayer({
 		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),
 		search: (given) => answerRead("search", (caller) => told(caller, door.search(given, caller))),
-		get: (given) =>
-			Effect.flatMap(readingOf(given.code), (reading) =>
-				Effect.flatMap(
-					answerRead("get", (caller) => ({
-						answer: told(caller, door.get(given, caller, reading)),
-						caller,
-					})),
-					({ answer, caller }) => withPictures(answer, caller),
-				),
-			),
+		get: (given, { modelOutput }) =>
+			Effect.gen(function* () {
+				const reading = yield* readingOf(given.code)
+				const { answer, caller } = yield* answerRead("get", (asking) => ({
+					answer: told(asking, door.get(given, asking, reading)),
+					caller: asking,
+				}))
+				const pictures = yield* picturesOf(answer.issue?.key, caller)
+				if (pictures.length > 0) {
+					// beside the answer, never in it: base64 among the words would bury them
+					const said = yield* Schema.encodeEffect(Get.successSchema)(answer).pipe(Effect.orDie)
+					yield* modelOutput([Prompt.makePart("text", { text: JSON.stringify(said) }), ...pictures])
+				}
+				return answer
+			}),
 		describe: (given) => Effect.succeed(describeOf(door.describe(), given.command)),
 		act: (given) => answer((caller) => told(caller, door.act(given, caller))),
 		act_many: (given) => answer((caller) => ({ lines: door.actMany(given, caller) })),
