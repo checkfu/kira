@@ -108,7 +108,7 @@ const KINDS = new Map<string, string>(
 		transform: "Format",
 		loop: "For each",
 		wait: "Wait",
-		approve: "Waits for approval",
+		approve: "Approval",
 		sub: "Another automation",
 		parallel: "Branches at once",
 		end: "End",
@@ -302,7 +302,14 @@ export const stepRows = (
 	inKira = false,
 ): ReadonlyArray<ToolCall> =>
 	steps.map((step, at): ToolCall => {
-		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
+		// an approval step waits only while its run goes and it has no answer yet: a run that ended
+		// has nothing to answer it. SEEN: a stopped run's open question still read "Waits for approval".
+		const kind =
+			step.kind === null
+				? undefined
+				: step.kind === "approve" && step.reached && going && step.output === null
+					? "Waits for approval"
+					: (KINDS.get(step.kind) ?? step.kind)
 		const notes = [
 			kind,
 			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
