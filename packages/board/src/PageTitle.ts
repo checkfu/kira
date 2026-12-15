@@ -106,24 +106,27 @@ const PLAYERS = ["og:video:secure_url", "og:video:url", "twitter:player"]
 export const playerIn = (html: string, page: string): string | undefined => {
 	const tags = [...html.slice(0, LOOKED_IN).matchAll(META)].map(([tag]) => tag)
 	return PLAYERS.flatMap((player) =>
-		tags
-			.filter((tag) => attribute(tag, NAME)?.toLowerCase() === player)
-			.map((tag) => named(attribute(tag, CONTENT), page)),
+		tags.flatMap((tag) =>
+			attribute(tag, NAME)?.toLowerCase() === player ? [named(attribute(tag, CONTENT), page)] : [],
+		),
 	).find((address) => address !== undefined)
 }
 
 /** Where a page says how it is embedded can be asked: its oEmbed link, the JSON one. */
 export const oembedIn = (html: string, page: string): string | undefined =>
 	[...html.slice(0, LOOKED_IN).matchAll(LINK)]
-		.filter(([tag]) => attribute(tag, REL_TYPE)?.toLowerCase() === "application/json+oembed")
-		.map(([tag]) => named(attribute(tag, HREF), page))
+		.flatMap(([tag]) =>
+			attribute(tag, REL_TYPE)?.toLowerCase() === "application/json+oembed"
+				? [named(attribute(tag, HREF), page)]
+				: [],
+		)
 		.find((address) => address !== undefined)
 
 const Oembed = Schema.fromJsonString(Schema.Struct({ html: Schema.String }))
 
 /** The address of the frame an oEmbed answer holds. Nothing else of its HTML is read or kept. */
 export const frameInOembed = (answer: string, page: string): string | undefined => {
-	const read = Schema.decodeUnknownOption(Oembed)(answer)
+	const read = Schema.decodeOption(Oembed)(answer)
 	const frame = read._tag === "Some" ? FRAME.exec(read.value.html)?.[0] : undefined
 	return frame === undefined ? undefined : named(attribute(frame, SRC), page)
 }
