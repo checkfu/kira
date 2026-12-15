@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing"
 import { makeBoard } from "@kira/board/Board"
 import { startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
+import { BrowserLink } from "../src/BrowserPane.ts"
 import { FileOf, FolderOf, FoundIn } from "../src/CodeFiles.ts"
 import {
 	AnswerCodeAsk,
@@ -935,6 +936,77 @@ describe("which turns a bot asked for", () => {
 			[...saidBy(turns.slice(0, 1), [{ field: "said", by: "agent_a", at: 0 }])],
 			[],
 		)
+	})
+
+	it("shows its owner the agent's browser, and its request to take it over: take control, then give it back", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const stored = (seq: number, type: string, more: Record<string, unknown>) => ({
+			seq,
+			id: `e${seq}`,
+			type,
+			at: "2026-01-01T00:00:00Z",
+			text: "",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+			...more,
+		})
+		const client = serving([
+			stored(1, "user.message", { text: "Log in and read the report" }),
+			stored(2, "agent.tool_use", { tool: "browser", text: "open the dashboard" }),
+			stored(3, "agent.tool_use", {
+				tool: "request_browser_handoff",
+				text: JSON.stringify({ instructions: "Sign in to the dashboard" }),
+				gate: "asked",
+			}),
+			stored(4, "session.status_idle", { text: "requires_action" }),
+		])
+		const sent: Array<string> = []
+		const reads = Layer.mergeAll(
+			BrowserLink.toLayer(
+				Effect.succeed(() => Effect.succeed({ url: "https://live.example/view", expiresAt: "x" })),
+			),
+			CodeAsks.toLayer(
+				Effect.succeed(() =>
+					Effect.succeed({
+						asks: [{ id: "e3", tool: "request_browser_handoff", input: "{}" }],
+						owner: BEA,
+						answerable: true,
+					}),
+				),
+			),
+			AnswerCodeAsk.toLayer(
+				Effect.succeed(({ ask, allow }) => Effect.sync(() => void sent.push(`${ask} ${allow}`))),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* TestHost.settle
+			// the request has a card of its own: the page's general card for a held call leaves it out
+			yield* page
+				.expect(Locator.text("The agent needs you in its browser: Sign in to the dashboard"))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Browser" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Take control" }))
+			yield* TestHost.settle
+			// it opens large beside the conversation, and the person has it until they say
+			const panel = HtmlLocator.role("complementary", { name: "Browser" })
+			yield* page.expect(panel).toExist()
+			yield* page
+				.expect(Locator.attr("title", "The browser its agent drives"))
+				.toHaveAttribute("src", "https://live.example/view")
+			yield* page.expect(Locator.text("You have The agent's browser.", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "I'm done" }))
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(sent, ["e3 true"])
 	})
 
 	it("shows the agent's plan as Progress beside the conversation: its steps, and how many are done", async () => {

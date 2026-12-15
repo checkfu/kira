@@ -6,7 +6,8 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { describe, it, vi } from "vitest"
-import { BotChatFiles, ChatFeed, SendToBot, WatchBrowser } from "../src/bots/Chat.ts"
+import { BotChatFiles, ChatFeed, SendToBot } from "../src/bots/Chat.ts"
+import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { FocusDraft } from "../src/ui/uicontext/components/Composer.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -50,7 +51,8 @@ const ThePage = Html.component({
 const layerOf = (running: boolean) =>
 	Layer.mergeAll(
 		SendToBot.layer,
-		WatchBrowser.layer,
+		BrowserLink.layer,
+		AnswerBotAsk.layer,
 		BotChatFiles.layer,
 		Layer.succeed(ChatFeed, { follow: () => Stream.never }),
 	).pipe(

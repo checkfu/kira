@@ -1,7 +1,8 @@
 import { SecureRandom } from "effect/crypto"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { BotChatFiles, HoldForNewChat, SendToBot, WatchBrowser } from "./bots/Chat.ts"
+import { BotChatFiles, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
+import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { KiraClient } from "./kira/Client.ts"
@@ -37,9 +38,11 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CodeCommands.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search
 		CodeFilesReads,
+		// the browser an agent drives: its live view's link, and a bot's chat answering its request to take it over
+		BrowserLink.layer,
+		AnswerBotAsk.layer,
 		// what a person says to their bot in a chat, passed on to its run
 		SendToBot.layer.pipe(Layer.provide(kira)),
-		WatchBrowser.layer.pipe(Layer.provide(kira)),
 		BotChatFiles.layer.pipe(Layer.provide(kira)),
 		HoldForNewChat.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 	).pipe(Layer.provideMerge(FetchHttpClient.layer))
