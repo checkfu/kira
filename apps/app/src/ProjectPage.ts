@@ -28,7 +28,6 @@ import {
 	ProjectPickers,
 	leadField,
 	projectStatusField,
-	sessionHoursField,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
@@ -316,7 +315,6 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 	{ key: "start", label: "Start date", kind: "date" },
 	{ key: "target", label: "Target date", kind: "date" },
 	{ key: "repo", label: "Repository", kind: "url" },
-	sessionHoursField,
 ]
 
 export const ProjectPage = Html.component({
@@ -977,7 +975,6 @@ const projectView = (
 							host: {
 								environment: project.environment,
 								vaults: project.vaults,
-								sessionHours: project.session_hours ?? null,
 								environments: host.environments,
 								vaultsToPick: host.vaults,
 							},
