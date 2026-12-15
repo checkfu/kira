@@ -800,6 +800,65 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 }
 
 /**
+ * Whether its owner may fork this session where its agent runs: a host on an older release makes
+ * forks that remember none of their turns, so none is offered there.
+ */
+export class ForkOffered extends Query.Service<ForkOffered>()("kira/ForkOffered", {
+	args: { id: Schema.String },
+	success: Schema.Boolean,
+	error: Schema.String,
+	staleTime: "5 minutes",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/code/sessions/${id}/fork`),
+						Schema.Struct({ offered: Schema.Boolean }),
+					).pipe(Effect.map(({ offered }) => offered)),
+		),
+	)
+}
+
+/** Makes a session of yours from the turn of another that ended at `at`, with what to do from there. */
+export class ForkCode extends Command.Service<ForkCode>()("kira/ForkCode", {
+	args: { from: Schema.String, at: Schema.Int, prompt: Schema.String },
+	success: CodeStarted,
+	/** the server's words for why not */
+	error: Schema.String,
+	// its issue lists the new session too
+	invalidates: () => [CodeSessions, TeamCodeSessions, IssueGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ from, at, prompt }) =>
+				Effect.gen(function* () {
+					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const key = yield* random.uuidV4()
+					return yield* call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${from}/fork`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								id,
+								title: titleOf(prompt),
+								prompt: prompt.trim(),
+								at,
+								key,
+							}),
+						),
+						CodeStarted,
+					)
+				})
+		}),
+	)
+}
+
+/**
  * What a session on the agents' host changed in its workspace, by its edit tool or its commands:
  * as the host saved it when each turn ended. `rests` moves on when a turn ended, so it is read
  * again then: how many times its feed has seen it rest, or when the session last changed.
@@ -924,6 +983,8 @@ export const CodeCommands = Layer.mergeAll(
 	HostReview.layer,
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+	ForkOffered.layer,
+	ForkCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 
 /**
@@ -1087,6 +1148,8 @@ export interface Turn {
 	readonly prompt: string
 	readonly startedAt: string
 	readonly endedAt: string | null
+	/** where in the session's events it ended, at rest: what a fork is made from; null until it has */
+	readonly endSeq: number | null
 	readonly lastAt: string
 	/**
 	 * `asked`: it rests on a yes its person can give (the host waits for a tool to be allowed).
@@ -1388,6 +1451,7 @@ export const turnsOf = (
 		prompt: string
 		startedAt: string
 		endedAt: string | null
+		endSeq: number | null
 		lastAt: string
 		state: Turn["state"]
 		items: Array<
@@ -1414,6 +1478,7 @@ export const turnsOf = (
 				prompt: turns.length === 0 ? promptOf(event.text) : event.text,
 				startedAt: event.at,
 				endedAt: null,
+				endSeq: null,
 				lastAt: event.at,
 				state: "running",
 				items: [],
@@ -1436,6 +1501,7 @@ export const turnsOf = (
 				}
 				turn.state = "running"
 				turn.endedAt = null
+				turn.endSeq = null
 				// answered by its person, so it goes on: it no longer says it stopped to ask
 				if (asked.delete(turn.id) && yes === "its person") {
 					turn.items = turn.items.filter((item) => !saidAsked.has(item.id))
@@ -1461,6 +1527,7 @@ export const turnsOf = (
 					})
 					break
 				}
+				turn.endSeq = event.seq
 				const stop = stopOf(event.text)
 				const ended = stop.state
 				if (stop.says !== null) {
