@@ -361,4 +361,66 @@ describe("the door's tools", () => {
 				assert.include(answer, '"outside":true')
 			}),
 	)
+
+	it.effect(
+		"get shows an issue's pictures to the agent as images, and leaves out one whose bytes are gone",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				board.issues.file({ id: "i1", title: "Pills look wrong" }, person(ADA, 3), "f1")
+				const picture = (id: string, kind: string) => ({
+					id,
+					name: `${id}.png`,
+					kind,
+					size: 3,
+					digest: "a".repeat(64),
+				})
+				board.files.begin(picture("now", "image/png"), "blob-now", person(ADA, 4))
+				board.files.attach("now", "issue", "i1", person(ADA, 5), "a1")
+				board.files.begin(picture("gone", "image/png"), "blob-gone", person(ADA, 6))
+				board.files.attach("gone", "issue", "i1", person(ADA, 7), "a2")
+				board.files.begin(picture("notes", "text/plain"), "blob-notes", person(ADA, 8))
+				board.files.attach("notes", "issue", "i1", person(ADA, 9), "a3")
+				const bytes: Record<string, Uint8Array> = {
+					"blob-now": new Uint8Array([1, 2, 3]),
+					"blob-notes": new Uint8Array([4, 5, 6]),
+				}
+				const tools = yield* DoorTools.pipe(
+					Effect.provide(
+						doorHandlers(board, PLAIN_HEADERS, false, undefined, (blob) =>
+							Effect.succeed(bytes[blob] ?? null),
+						),
+					),
+				)
+				const results = yield* tools.handle("get", { issue: "KIR-1" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+				const answer = [...results].at(-1)?.result as {
+					readonly issue?: { readonly key: string }
+					readonly pictures?: ReadonlyArray<{ name: string; kind: string; data: string }>
+				}
+				assert.strictEqual(answer.issue?.key, "KIR-1")
+				// the picture with bytes, in base64; not the one whose bytes are gone, nor the text file
+				assert.deepStrictEqual(answer.pictures, [
+					{ name: "now.png", kind: "image/png", data: "AQID" },
+				])
+				// the agent is sent the answer as text, then the picture as an image
+				const parts = DoorTools.tools.get.toModelOutput?.(answer as never) ?? []
+				assert.deepStrictEqual(
+					parts.map((part) => part.type),
+					["text", "file"],
+				)
+				assert.notInclude(JSON.stringify(parts[0]), "AQID")
+			}),
+	)
 })
