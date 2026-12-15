@@ -293,6 +293,26 @@ describe("a table's rows", () => {
 		)
 	})
 
+	it("come back from an undo with their mark, also when it is another cell that was put back", () => {
+		const { tables, records } = tasks()
+		const stranger = { ...person(BOB, 40), outside: true }
+		tables.setCells("r1", { f_name: "Write the post" }, { f_name: "Do this" }, stranger, "k1")
+		tables.setCells("r1", { f_name: "Do this" }, { f_name: "Write it" }, person(ADA, 41), "k2")
+		assert.deepStrictEqual(records.outside("row", "r1"), [])
+		const last = () => records.history("row", "r1").at(-1)?.seq ?? 0
+		records.undo(last(), person(ADA, 42), "k3")
+		assert.deepStrictEqual(records.outside("row", "r1"), ["cells"])
+		// what the stranger wrote undone: the row's words are the team's again
+		records.undo(last(), person(ADA, 43), "k4")
+		assert.deepStrictEqual(records.outside("row", "r1"), [])
+		const size = { ...person(BOB, 44), outside: true }
+		tables.setCells("r1", { f_size: 3 }, { f_size: 5 }, person(ADA, 44), "k5")
+		const ours = last()
+		tables.setCells("r1", { f_name: "Write it" }, { f_name: "Do that" }, size, "k6")
+		records.undo(ours, person(ADA, 45), "k7")
+		assert.deepStrictEqual(records.outside("row", "r1"), ["cells"])
+	})
+
 	it("keep only the written cells in each line, and refuse an undo when one of them moved since", () => {
 		const { tables, records } = tasks()
 		tables.setCells(

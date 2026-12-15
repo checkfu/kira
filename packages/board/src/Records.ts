@@ -1,6 +1,6 @@
 import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
-import { COPIED_OUTSIDE, COPIED_STILL, withCopied } from "./CopiedWords.ts"
+import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
 import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
 import { rows, stored, Value } from "./Sql.ts"
@@ -179,6 +179,7 @@ export const makeRecords = (
 		}
 		type.check?.(field, value)
 	}
+	/** `putBack` is the change whose `was` this line brings back, if it does: its mark comes with it. */
 	const record = (
 		key: string,
 		type: RecordType,
@@ -188,7 +189,13 @@ export const makeRecords = (
 		now: Schema.Json,
 		actor: Actor,
 		undoes: number | null,
+		putBack: number | null = undoes,
 	) => {
+		const parts = type.parts?.field === field
+		const outside =
+			actor.outside === true ||
+			(putBack !== null &&
+				putBackOutside(sql, type.name, id, field, putBack, JSON.stringify(now), parts))
 		sql.run(
 			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -204,7 +211,7 @@ export const makeRecords = (
 			actor.door,
 			actor.at,
 			undoes,
-			actor.outside === true ? 1 : 0,
+			outside ? 1 : 0,
 		)
 		tell({ key, type: type.name, record: id, field, was, now, actor })
 	}
@@ -218,6 +225,7 @@ export const makeRecords = (
 		actor: Actor,
 		key: string,
 		undoes: number | null,
+		putBack: number | null = undoes,
 	) => {
 		accepted(type, field, to)
 		const before = existing(type, id)
@@ -236,7 +244,7 @@ export const makeRecords = (
 			id,
 		)
 		type.follow?.(before, field, to)
-		record(key, type, id, field, was, to, actor, undoes)
+		record(key, type, id, field, was, to, actor, undoes, putBack)
 	}
 	/**
 	 * Changes a field with parts (see `RecordType.parts`): the column takes `full`, and the line
@@ -545,6 +553,46 @@ export const makeRecords = (
 			actor: Actor,
 			key: string,
 		) => change(typeOf(typeName), id, field, was, to, actor, key, null),
+
+		/**
+		 * Sets a field back to what it was before the change `seq`, as a change of its own and no
+		 * undo of one: going back to an earlier version. The words keep the mark they had then.
+		 */
+		setBack: (
+			typeName: string,
+			id: string,
+			field: string,
+			was: Value,
+			to: Value,
+			seq: number,
+			actor: Actor,
+			key: string,
+		) => change(typeOf(typeName), id, field, was, to, actor, key, null, seq),
+
+		/**
+		 * Sets a field to a value it had before, as `setBack` does, for a caller that knows the value
+		 * and not the change it was replaced by: the newest that did. One it never had is an edit.
+		 */
+		bringBack: (
+			typeName: string,
+			id: string,
+			field: string,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		) => {
+			const [left] = rows(
+				sql,
+				Schema.Struct({ seq: Schema.Int }),
+				"SELECT seq FROM changes WHERE type = ? AND record = ? AND field = ? AND was = ? ORDER BY seq DESC LIMIT 1",
+				typeName,
+				id,
+				field,
+				JSON.stringify(to),
+			)
+			change(typeOf(typeName), id, field, was, to, actor, key, null, left?.seq ?? null)
+		},
 
 		/** Changes some parts of a field with parts; see `changeParts` above. */
 		editParts: (
