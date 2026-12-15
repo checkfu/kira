@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { Choice, choiceColors, withColors } from "../src/DataTables.ts"
+import type { LabelColor } from "../src/Labels.ts"
 
 // A choice's colour is the one picked for it, or the one its place gives: so a table made before
 // choices had colours has them, and nothing is written to give it one.
@@ -9,7 +10,11 @@ const status = (...groups: ReadonlyArray<NonNullable<Choice["group"]>>) =>
 	groups.map((group, at) => ({ name: `${at}`, group }))
 
 describe("the colours of a field's choices", () => {
-	for (const { says, choices, colors } of [
+	const made: ReadonlyArray<{
+		readonly says: string
+		readonly choices: ReadonlyArray<Choice>
+		readonly colors: ReadonlyArray<LabelColor>
+	}> = [
 		{
 			says: "a status's follow where each stands in open work",
 			choices: status("todo", "doing", "doing", "done", "dropped"),
@@ -22,17 +27,18 @@ describe("the colours of a field's choices", () => {
 		},
 		{
 			says: "one picked stands, and moves no other's",
-			choices: [{ name: "A" }, { name: "B", color: "red" as const }, { name: "C" }],
+			choices: [{ name: "A" }, { name: "B", color: "red" }, { name: "C" }],
 			colors: ["blue", "red", "yellow"],
 		},
-	]) {
+	]
+	for (const { says, choices, colors } of made) {
 		it(says, () => {
 			assert.deepStrictEqual<ReadonlyArray<string>>(choiceColors(choices), colors)
 		})
 	}
 
 	it("are there for choices kept before they had any", () => {
-		const kept = Schema.decodeUnknownSync(Schema.Array(Choice))([
+		const kept = Schema.decodeSync(Schema.Array(Choice))([
 			{ name: "Not yet", group: "todo" },
 			{ name: "Shipped", group: "done" },
 		])
