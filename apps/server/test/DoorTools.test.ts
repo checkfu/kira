@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
+import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
@@ -25,6 +26,15 @@ const memory = (): Sql => {
 		atomically: (work) => work(),
 	}
 }
+
+/** A three-byte file named for its id. */
+const picture = (id: string, kind: string) => ({
+	id,
+	name: `${id}.png`,
+	kind,
+	size: 3,
+	digest: "a".repeat(64),
+})
 
 describe("the door's tools", () => {
 	it("an external agent gets these eight and no way out: no open, call, ask or finish", () => {
@@ -370,27 +380,20 @@ describe("the door's tools", () => {
 				board.people.join(ADA, "Ada", person(ADA, 1))
 				board.bots.connect(AGENT, "Claude", person(ADA, 2))
 				board.issues.file({ id: "i1", title: "Pills look wrong" }, person(ADA, 3), "f1")
-				const picture = (id: string, kind: string) => ({
-					id,
-					name: `${id}.png`,
-					kind,
-					size: 3,
-					digest: "a".repeat(64),
-				})
 				board.files.begin(picture("now", "image/png"), "blob-now", person(ADA, 4))
 				board.files.attach("now", "issue", "i1", person(ADA, 5), "a1")
 				board.files.begin(picture("gone", "image/png"), "blob-gone", person(ADA, 6))
 				board.files.attach("gone", "issue", "i1", person(ADA, 7), "a2")
 				board.files.begin(picture("notes", "text/plain"), "blob-notes", person(ADA, 8))
 				board.files.attach("notes", "issue", "i1", person(ADA, 9), "a3")
-				const bytes: Record<string, Uint8Array> = {
-					"blob-now": new Uint8Array([1, 2, 3]),
-					"blob-notes": new Uint8Array([4, 5, 6]),
-				}
+				const bytes = new Map([
+					["blob-now", new Uint8Array([1, 2, 3])],
+					["blob-notes", new Uint8Array([4, 5, 6])],
+				])
 				const tools = yield* DoorTools.pipe(
 					Effect.provide(
 						doorHandlers(board, PLAIN_HEADERS, false, undefined, (blob) =>
-							Effect.succeed(bytes[blob] ?? null),
+							Effect.succeed(bytes.get(blob) ?? null),
 						),
 					),
 				)
@@ -405,17 +408,16 @@ describe("the door's tools", () => {
 						),
 					),
 				)
-				const answer = [...results].at(-1)?.result as {
-					readonly issue?: { readonly key: string }
-					readonly pictures?: ReadonlyArray<{ name: string; kind: string; data: string }>
-				}
+				const answer = yield* Schema.decodeUnknownEffect(DoorTools.tools.get.successSchema)(
+					[...results].at(-1)?.encodedResult,
+				)
 				assert.strictEqual(answer.issue?.key, "KIR-1")
 				// the picture with bytes, in base64; not the one whose bytes are gone, nor the text file
 				assert.deepStrictEqual(answer.pictures, [
 					{ name: "now.png", kind: "image/png", data: "AQID" },
 				])
 				// the agent is sent the answer as text, then the picture as an image
-				const parts = DoorTools.tools.get.toModelOutput?.(answer as never) ?? []
+				const parts = DoorTools.tools.get.toModelOutput?.(answer) ?? []
 				assert.deepStrictEqual(
 					parts.map((part) => part.type),
 					["text", "file"],
