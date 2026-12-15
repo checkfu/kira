@@ -32,7 +32,10 @@ const WAITS = "20 seconds"
 
 /** A picture's own size, or null where the browser cannot read it. */
 const sizeOf = (bytes: ArrayBuffer, type: string) =>
-	Effect.tryPromise(() => createImageBitmap(new Blob([bytes], { type }))).pipe(
+	Effect.tryPromise({
+		try: () => createImageBitmap(new Blob([bytes], { type })),
+		catch: () => "unreadable" as const,
+	}).pipe(
 		Effect.map((picture) => {
 			const { width, height } = picture
 			picture.close()

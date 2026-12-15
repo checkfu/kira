@@ -106,10 +106,10 @@ export const another = (settings: ReadonlyArray<ExportSetting>): ExportSetting =
 	if (last === undefined) {
 		return FIRST_EXPORT
 	}
-	const used = settings.flatMap(({ as, size }) =>
-		as === last.as && size._tag === "Times" ? [size.by] : [],
+	const used = new Set(
+		settings.flatMap(({ as, size }) => (as === last.as && size._tag === "Times" ? [size.by] : [])),
 	)
-	const by = [1, 2, 3, 4, 0.5].find((each) => !used.includes(each)) ?? 1
+	const by = [1, 2, 3, 4, 0.5].find((each) => !used.has(each)) ?? 1
 	return { as: last.as, size: ExportSize.Times({ by }), suffix: `@${by}x` }
 }
 

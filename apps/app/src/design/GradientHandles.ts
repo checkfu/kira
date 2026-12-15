@@ -13,6 +13,7 @@ import { unnamed } from "./InspectorColor.ts"
 import type { Palette } from "./InspectorColor.ts"
 import type { Layer } from "./Stage.ts"
 import { along } from "./Turn.ts"
+import { elementOf } from "./Targets.ts"
 
 // While a gradient is open in the inspector its handles are on the layer it fills: the line it
 // runs along, or its center and how far it reaches. They lie and turn as the layer does. The
@@ -75,10 +76,7 @@ export const GradientPullTrack = Mount.makeStream("Design.GradientPull", {}, (no
 					}
 				}
 				const onDown = (event: PointerEvent) => {
-					const handle =
-						event.target instanceof Element
-							? event.target.closest<HTMLElement>("[data-pull]")
-							: null
+					const handle = elementOf(event.target)?.closest<HTMLElement>("[data-pull]")
 					const pull = pullOf(handle?.dataset["pull"])
 					if (event.button !== 0 || pull === undefined) {
 						return

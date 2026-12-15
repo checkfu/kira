@@ -19,6 +19,13 @@ export interface Spot {
 	readonly styles?: Readonly<Record<string, string>>
 }
 
+/** The change that adds copies, the copies asked for, and each copied layer's copy. */
+export interface Copies {
+	readonly changes: ReadonlyArray<Change>
+	readonly made: ReadonlyArray<string>
+	readonly ids: ReadonlyMap<string, string>
+}
+
 /**
  * The changes that put a copy of each layer at its spot. `stem` begins the copies' ids: it must be
  * new to the design. `made` are the copies themselves, in the order of `asked`;
@@ -28,11 +35,7 @@ export const copiesOf = (
 	layers: ReadonlyArray<Layer>,
 	asked: ReadonlyArray<{ readonly layer: Layer; readonly spot: Spot }>,
 	stem: string,
-): {
-	readonly changes: ReadonlyArray<Change>
-	readonly made: ReadonlyArray<string>
-	readonly ids: ReadonlyMap<string, string>
-} => {
+): Copies => {
 	const changes: Array<Change> = []
 	const ids = new Map<string, string>()
 	let count = 0

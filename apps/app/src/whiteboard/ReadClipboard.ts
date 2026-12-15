@@ -12,12 +12,18 @@ import { BoardMessage } from "./BoardMessages.ts"
 
 const OWN: PasteAsk["what"] = { _tag: "Own" }
 
+/** Why a read of the clipboard fails: the browser, or the person it asked, would not. */
+const refused = () => "refused" as const
+
 /** The clipboard's text of one type, or nothing when it holds none. */
 const textOf = (items: ReadonlyArray<ClipboardItem>, type: string) => {
 	const item = items.find((each) => each.types.includes(type))
 	return item === undefined
 		? Effect.succeed("")
-		: Effect.tryPromise(() => item.getType(type).then((blob) => blob.text()))
+		: Effect.tryPromise({
+				try: () => item.getType(type).then((blob) => blob.text()),
+				catch: refused,
+			})
 }
 
 /** The clipboard's picture as a file, or null. */
@@ -25,9 +31,10 @@ const pictureIn = (items: ReadonlyArray<ClipboardItem>) => {
 	for (const item of items) {
 		const type = item.types.find((each) => each.startsWith("image/") && each !== "image/svg+xml")
 		if (type !== undefined) {
-			return Effect.tryPromise(() =>
-				item.getType(type).then((blob) => new File([blob], "image.png", { type })),
-			)
+			return Effect.tryPromise({
+				try: () => item.getType(type).then((blob) => new File([blob], "image.png", { type })),
+				catch: refused,
+			})
 		}
 	}
 	return Effect.succeed(null)
@@ -41,7 +48,10 @@ const measured = (file: File) =>
 	})
 
 const read = Effect.gen(function* () {
-	const items = yield* Effect.tryPromise(() => navigator.clipboard.read())
+	const items = yield* Effect.tryPromise({
+		try: () => navigator.clipboard.read(),
+		catch: refused,
+	})
 	const pasted = readPaste({
 		html: yield* textOf(items, "text/html"),
 		text: yield* textOf(items, "text/plain"),
@@ -58,7 +68,7 @@ const read = Effect.gen(function* () {
 /** Reads the clipboard for the menu's Paste. */
 export const ReadClipboard = Command.make("whiteboard/ReadClipboard", { args: {} }, () =>
 	read.pipe(
-		Effect.catch(() => Effect.succeed(OWN)),
+		Effect.orElseSucceed(() => OWN),
 		Effect.map((what) => BoardMessage.ReadClipboard({ what })),
 	),
 )

@@ -6,6 +6,7 @@ import { Schema } from "effect"
 import { atOnceWords, busyWords, waitingWords } from "./AutomationPaceFields.ts"
 import { STEP_WORDS, stepCalled } from "./AutomationSteps.ts"
 import { capitalized } from "./ScheduleWords.ts"
+import { isRecord } from "@kira/board/JsonValues"
 
 // What one version of an automation has that another does not, step by step: which steps are only in
 // one, and in a step both have, each thing it holds that differs, as it was and as it is. A step is
@@ -46,40 +47,39 @@ type Fields = typeof Fields.Type
 
 /** A step's fields as they are stored: one that is left out is not there. */
 const fieldsOf = (step: Step): Fields =>
-	Schema.decodeUnknownSync(Schema.fromJsonString(Fields))(JSON.stringify(step))
+	Schema.decodeSync(Schema.fromJsonString(Fields))(JSON.stringify(step))
 
 /** A step's fields as a person says them; one not here is said by its own name. */
-const LABELS: Readonly<Record<string, string>> = {
-	kind: "Kind",
-	prompt: "What it asks",
-	bot: "Bot",
-	connection: "App",
-	tool: "Action",
-	command: "Action",
-	input: "Input",
-	url: "Address",
-	script: "Code",
-	next: "Then",
-	failed: "If it fails",
-	yes: "On a yes",
-	no: "On a no",
-	each: "For each item",
-	otherwise: "Otherwise",
-	paths: "Answers",
-	max: "At most",
-}
+const LABELS = new Map(
+	Object.entries({
+		kind: "Kind",
+		prompt: "What it asks",
+		bot: "Bot",
+		connection: "App",
+		tool: "Action",
+		command: "Action",
+		input: "Input",
+		url: "Address",
+		script: "Code",
+		next: "Then",
+		failed: "If it fails",
+		yes: "On a yes",
+		no: "On a no",
+		each: "For each item",
+		otherwise: "Otherwise",
+		paths: "Answers",
+		max: "At most",
+	}),
+)
 
 /** The fields that hold the step a run goes to next. */
 const LEADS: ReadonlySet<string> = new Set(["next", "failed", "yes", "no", "each", "otherwise"])
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
 /** A value as text that is the same for the same value, whatever order its keys were written in. */
-const canonical = (value: unknown, space?: number): string =>
+const canonical = (value: Schema.Json | undefined, space?: number): string =>
 	JSON.stringify(
 		value ?? null,
-		(_key, each: unknown) =>
+		(_key, each: Schema.Json) =>
 			isRecord(each)
 				? Object.fromEntries(Object.entries(each).toSorted(([a], [b]) => (a < b ? -1 : 1)))
 				: each,
@@ -103,7 +103,7 @@ const shownOf = (fields: Fields): Fields =>
 	)
 
 const labelOf = (key: string): string =>
-	LABELS[key] ?? capitalized(key.replaceAll(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`))
+	LABELS.get(key) ?? capitalized(key.replaceAll(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`))
 
 /** A field's value as a person reads it: a step by what it is called, words as they are, the rest as JSON. */
 const said = (
@@ -137,21 +137,26 @@ const stepDiffers = (
 ): ReadonlyArray<Differs> => {
 	const [from, to] = [fieldsOf(before), fieldsOf(after)]
 	const [fromShown, toShown] = [shownOf(from), shownOf(to)]
-	return [...new Set([...Object.keys(from), ...Object.keys(to)])]
-		.filter((key) => canonical(from[key]) !== canonical(to[key]))
-		.map((key) =>
-			key === "kind"
-				? {
+	return [...new Set([...Object.keys(from), ...Object.keys(to)])].flatMap((key) => {
+		if (canonical(from[key]) === canonical(to[key])) {
+			return []
+		}
+		return key === "kind"
+			? [
+					{
 						label: labelOf(key),
 						was: capitalized(STEP_WORDS[before.kind]),
 						now: capitalized(STEP_WORDS[after.kind]),
-					}
-				: {
+					},
+				]
+			: [
+					{
 						label: labelOf(key),
 						was: said(was, words, key, fromShown[key]),
 						now: said(now, words, key, toShown[key]),
 					},
-		)
+				]
+	})
 }
 
 /** Which ends are told and where, in words; a channel by its id, as the definition has it. */

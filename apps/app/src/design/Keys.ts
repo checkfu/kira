@@ -754,20 +754,22 @@ export const keysOf = (action: DesignAction): string | undefined =>
 	BINDINGS.find((binding) => binding.action === action)?.keys
 
 /** The names a key has when pressed, where they are not the letter itself. */
-const NAMED: Readonly<Record<string, { readonly key: string; readonly code: string }>> = {
-	"]": { key: "]", code: "BracketRight" },
-	"[": { key: "[", code: "BracketLeft" },
-	"=": { key: "=", code: "Equal" },
-	"-": { key: "-", code: "Minus" },
-	backspace: { key: "Backspace", code: "Backspace" },
-}
+const NAMED = new Map(
+	Object.entries({
+		"]": { key: "]", code: "BracketRight" },
+		"[": { key: "[", code: "BracketLeft" },
+		"=": { key: "=", code: "Equal" },
+		"-": { key: "-", code: "Minus" },
+		backspace: { key: "Backspace", code: "Backspace" },
+	}),
+)
 
 /** The key an action is bound to, as pressed: what a menu offering it sends, to do what the key does. */
 export const pressOf = (action: DesignAction): Pressed => {
 	const parts = (keysOf(action) ?? "").split("+")
 	const last = parts.at(-1) ?? ""
 	return {
-		...(NAMED[last] ?? {
+		...(NAMED.get(last) ?? {
 			key: last,
 			code: /^\d$/u.test(last) ? `Digit${last}` : `Key${last.toUpperCase()}`,
 		}),

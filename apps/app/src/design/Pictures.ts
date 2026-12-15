@@ -21,9 +21,11 @@ export const isPicture = (type: string): boolean => SHOWN_PICTURES.has(type) || 
 
 /** The pictures among these files, each as the browser holds it until it is kept. */
 export const heldPictures = (files: Iterable<File>): ReadonlyArray<HeldFile> =>
-	[...files]
-		.filter((file) => isPicture(file.type))
-		.map((file) => ({ name: file.name, type: file.type, uri: URL.createObjectURL(file) }))
+	[...files].flatMap((file) =>
+		isPicture(file.type)
+			? [{ name: file.name, type: file.type, uri: URL.createObjectURL(file) }]
+			: [],
+	)
 
 /**
  * Whether a paste is of the pictures on the clipboard, not of its words: a picture copied from a
@@ -113,6 +115,12 @@ const startSize = (
 	return { width, height: Math.round((own.height * width) / own.width) }
 }
 
+/** The change that adds pictures, and the layers that are the pictures themselves. */
+export interface PictureLayers {
+	readonly changes: ReadonlyArray<Change>
+	readonly picked: ReadonlyArray<string>
+}
+
 /**
  * The layers the kept pictures become, as one change: in order, none for one that was not kept.
  * `picked` are the pictures themselves, to be selected.
@@ -130,7 +138,7 @@ export const pictureLayers = (
 		readonly around: Readonly<Record<string, string>>
 		readonly room: number
 	},
-): { readonly changes: ReadonlyArray<Change>; readonly picked: ReadonlyArray<string> } => {
+): PictureLayers => {
 	const changes: Array<Change> = []
 	const picked: Array<string> = []
 	let place = on.last

@@ -44,11 +44,14 @@ const Message = UiSchema.TaggedEnum({
 	Refused: { reason: Schema.String },
 })
 
+/** How a run that was asked for is told: in words, and whether it runs. */
+interface CameTo {
+	readonly title: string
+	readonly ran: boolean
+}
+
 /** What a run asked for came to, as it is said once it is. */
-const cameTo = (
-	title: string,
-	came: Admitted,
-): { readonly title: string; readonly ran: boolean } => {
+const cameTo = (title: string, came: Admitted): CameTo => {
 	switch (came.outcome) {
 		case "admitted":
 			return { title: `${title} is running`, ran: true }

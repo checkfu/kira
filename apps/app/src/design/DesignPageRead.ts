@@ -257,6 +257,12 @@ interface Drawn {
 	readonly height: number
 }
 
+/** The place on the stage that stays where it is as the view zooms. */
+export interface Pivot {
+	readonly x: number
+	readonly y: number
+}
+
 /**
  * The point on the stage a step of the zoom keeps still: the middle of what is picked, or the
  * middle of the stage when nothing is, or when that middle is out of sight (zooming about it would
@@ -265,7 +271,7 @@ interface Drawn {
 export const zoomPivot = (
 	view: { readonly width: number; readonly height: number } | null,
 	picked: ReadonlyArray<Drawn>,
-): { readonly x: number; readonly y: number } => {
+): Pivot => {
 	if (view === null) {
 		return { x: 0, y: 0 }
 	}
