@@ -58,6 +58,7 @@ import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { spoken } from "./CallWords.ts"
 import { askedOf, doorAnswers, madeBy, MadeCards } from "./Made.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord } from "./Chat.ts"
+import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 import { FilesPanel } from "../CodeFiles.ts"
@@ -360,9 +361,12 @@ const ChatMessage = UiSchema.TaggedEnum({
 	/** the chat was put away, or was not and why */
 	Archived: { error: Schema.NullOr(Schema.String) },
 	ClickedRestore: {},
+	/** a command that leaves nothing to say is done: the page moved on, or the file was handed over */
 	Navigated: {},
 	/** Files or Commands pressed: it opens beside the conversation, or closes when it was open */
 	ToggledBeside: { panel: Beside },
+	/** Export pressed: the conversation as shown, as a file of this name */
+	ClickedExport: { title: Schema.String, bot: Schema.String },
 	/** a command's row asked for the turn it ran in */
 	ShowedTurn: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
@@ -638,6 +642,13 @@ export const BotChatPage = Html.component({
 				Navigated: () => $.model,
 				ToggledBeside: ({ panel }) =>
 					$.evolve({ beside: (open) => (open === panel ? "none" : panel) }),
+				ClickedExport: ({ title, bot }) =>
+					$.run(
+						ExportConversation.make({
+							name: exportName(title),
+							text: conversationText(title, bot, turnsOf($.model.events, null)),
+						}).pipe(Command.as(ChatMessage.Navigated())),
+					),
 				// on a phone the panel lies over the conversation: it closes to show the turn
 				ShowedTurn: ({ turn }) =>
 					$.evolve({ beside: $.model.narrow ? "none" : $.model.beside }).run(
@@ -760,18 +771,27 @@ export const BotChatPage = Html.component({
 								.on("click", ChatMessage.ClickedArchive())
 								.children(chat.main === true ? "Reset conversation" : "Archive"),
 				),
-				h.div
-					.attrs(sx(styles.beside))
-					.children(
-						chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
-						h.div
-							.attrs(sx(styles.besideButtons))
-							.children(
-								besideButton(h, "files", model.beside),
-								besideButton(h, "library", model.beside),
-								besideButton(h, "commands", model.beside),
-							),
+				h.div.attrs(sx(styles.beside)).children(
+					chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
+					h.div.attrs(sx(styles.besideButtons)).children(
+						besideButton(h, "files", model.beside),
+						besideButton(h, "library", model.beside),
+						besideButton(h, "commands", model.beside),
+						// not while its feed is broken: the file would miss what came since, and not say so
+						turns.length > 0 &&
+							model.lost === null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ title: "Save this conversation as a markdown file" })
+								.on(
+									"click",
+									ChatMessage.ClickedExport({
+										title: chat.main === true ? `Conversation with ${name}` : chat.title,
+										bot: name,
+									}),
+								)
+								.children("Export"),
 					),
+				),
 				(model.watching || hand._tag !== "Agent") &&
 					h.div.attrs(sx(styles.browser)).children(
 						hand._tag !== "Agent" &&
