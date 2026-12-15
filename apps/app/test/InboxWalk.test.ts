@@ -8,6 +8,7 @@ import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
+import { onwardFrom } from "../src/ui/uicontext/components/Inbox.core.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -136,12 +137,21 @@ describe("done with the open notice", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN by a tester: an approval at the top took every Done back to it, whatever row was open
+	it("goes down the list, and back up only from its end, to what still waits there", () => {
+		const row = (id: string, read: boolean) => ({ id, title: id, time: "", read })
+		const rows = [row("waits", false), row("a", true), row("open", true), row("b", true)]
+		assert.deepStrictEqual(onwardFrom(rows, "open"), ["b", "waits", "a"])
+		assert.deepStrictEqual(onwardFrom(rows, "b"), ["waits", "a", "open"])
+		assert.deepStrictEqual(onwardFrom([...rows, row("c", false)], "open")[0], "c")
+	})
+
 	it("goes to the list's own page when it was the last one", async () => {
 		const { board, layer } = seeded()
 		const open = board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c2")
 		for (const { id, subject } of board.notices.inbox(BEA).entries) {
 			if (subject !== "c2") {
-				board.notices.mark(id, "done", person(BEA, 9), `done-${id}`)
+				board.notices.mark(id, "done", person(BEA, 9))
 			}
 		}
 		const url = await Effect.gen(function* () {
