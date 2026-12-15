@@ -8,16 +8,17 @@ name: check
 # `push` in the same change that turns the queue on.
 on:
   push:
-    branches: [main, "candidate/**"]
+    branches: [main, "candidate/**", "try/**"]
   merge_group:
 
-# One run at a time for each ref: a pull request, main, or a candidate branch. A newer push to the
-# same ref cancels the older run, so a string of merges costs one run on main's newest head, not
-# one for each. A commit meant for a deploy is pushed as candidate/<name>: its run is its own, and
-# merges to main after it do not cancel it.
+# One run at a time for each ref. On main a run goes on to its end, and only the newest of the pushes
+# made meanwhile waits for it: a string of merges costs one run after another, and each one answers
+# (cancelled by every merge, none did). Elsewhere a newer push cancels the older run. A commit meant
+# for a deploy is pushed as candidate/<name>: its run is its own, with every part. Work on its way to
+# a merge is pushed as try/<name>: lint and the type checks alone, the parts too heavy for a laptop.
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -33,32 +34,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: format
-            run: bun run format:check
-          - part: lint
-            # fewer files at once, and its type checker gives memory back before the machine is full
-            run: GOMEMLIMIT=11GiB GOGC=40 bun run lint --threads=2
-          - part: typecheck
-            run: |
-              failed=0
-              bun x effect-tsgo tsc --noEmit || failed=1
-              for part in packages/board packages/wire apps/server apps/door apps/connector; do
-                bun x effect-tsgo tsc --noEmit -p "$part" || failed=1
-              done
-              exit "$failed"
-          - part: typecheck app
-            # on its own machine: after the others, the runner was stopped before it said anything
-            run: GOMEMLIMIT=12GiB GOGC=40 bun x effect-tsgo tsc --noEmit -p apps/app
-          - part: test app
-            run: bun run --cwd apps/app test
-          - part: test the rest
-            run: |
-              failed=0
-              for part in packages/board apps/server apps/door apps/connector; do
-                bun run --cwd "$part" test || failed=1
-              done
-              exit "$failed"
+        part: >-
+          ${{ fromJSON(startsWith(github.ref, 'refs/heads/try/')
+          && '["lint", "typecheck", "typecheck app"]'
+          || '["format", "lint", "typecheck", "typecheck app", "test app", "test the rest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,11 +47,36 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: ${{ matrix.run }}
+      - if: matrix.part == 'format'
+        run: bun run format:check
+      # fewer files at once, and its type checker gives memory back before the machine is full
+      - if: matrix.part == 'lint'
+        run: GOMEMLIMIT=11GiB GOGC=40 bun run lint --threads=2
+      - if: matrix.part == 'typecheck'
+        run: |
+          failed=0
+          bun x effect-tsgo tsc --noEmit || failed=1
+          for part in packages/board packages/wire apps/server apps/door apps/connector; do
+            bun x effect-tsgo tsc --noEmit -p "$part" || failed=1
+          done
+          exit "$failed"
+      # on its own machine: after the others, the runner was stopped before it said anything
+      - if: matrix.part == 'typecheck app'
+        run: GOMEMLIMIT=12GiB GOGC=40 bun x effect-tsgo tsc --noEmit -p apps/app
+      - if: matrix.part == 'test app'
+        run: bun run --cwd apps/app test
+      - if: matrix.part == 'test the rest'
+        run: |
+          failed=0
+          for part in packages/board apps/server apps/door apps/connector; do
+            bun run --cwd "$part" test || failed=1
+          done
+          exit "$failed"
 
   # The official MCP conformance suite against the door on a local address (KIR-128): every
   # server scenario passes but the reviewed list in apps/server/test/conformance/baseline.yml.
   conformance:
+    if: ${{ !startsWith(github.ref, 'refs/heads/try/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -89,7 +93,7 @@ jobs:
   # The one status the merge queue requires: it fails unless every job above it succeeded, a
   # skipped or a cancelled one among them.
   gate:
-    if: always()
+    if: ${{ always() && !startsWith(github.ref, 'refs/heads/try/') }}
     needs: [check, conformance]
     runs-on: ubuntu-latest
     timeout-minutes: 2
