@@ -17,6 +17,7 @@ import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 import { makeConnectionKeyRoutes } from "../src/ConnectionKeyRoutes.ts"
 
 // A key for a connection: typed on Kira's page, sent to the agent service into the bot's own vault,
@@ -95,32 +96,28 @@ const setUp = () =>
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
 		const routes = makeConnectionKeyRoutes(board, checkfu)
-		const secretRoutes = makeAutomationSecretRoutes(board, checkfu)
+		const secretRoutes = builtOf(makeAutomationSecretRoutes(board, checkfu))
 		/** A card's Save: the value to the ask, by its id */
 		const gives = (who: string, ask: string, body: unknown) => {
 			const path = `${SECRETS_PATH}/asked/${ask}`
-			return Option.match(secretRoutes(path, "POST"), {
-				onNone: () => Effect.succeed({ status: 0, said: "" }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${path}`, {
-									method: "POST",
-									headers: { [ACTOR_HEADER]: who },
-									body: JSON.stringify(body),
-								}),
-							),
-						),
-						(response) =>
-							Effect.promise(async () => ({
-								status: response.status,
-								said: await HttpServerResponse.toWeb(response).text(),
-							})),
-					),
-			})
+			return Effect.flatMap(
+				answeredBy(
+					secretRoutes,
+					new Request(`http://kira${path}`, {
+						method: "POST",
+						headers: { [ACTOR_HEADER]: who },
+						body: JSON.stringify(body),
+					}),
+				),
+				Option.match({
+					onNone: () => Effect.succeed({ status: 0, said: "" }),
+					onSome: (response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							said: await HttpServerResponse.toWeb(response).text(),
+						})),
+				}),
+			)
 		}
 		const call = (who: string, method: string, body?: unknown) =>
 			Option.match(routes(PATH, method), {
