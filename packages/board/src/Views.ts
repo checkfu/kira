@@ -96,7 +96,7 @@ export const ViewDisplay = Schema.Struct({
 	hidden: Schema.Array(Schema.String.check(Schema.isMaxLength(40))).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed([])),
 	),
-	subGrouping: ViewGroupingRead.pipe(Schema.withDecodingDefaultKey(Effect.succeedSome(null))),
+	subGrouping: ViewGroupingRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	subIssues: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })

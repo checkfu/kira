@@ -6,7 +6,7 @@ import type { InboxNotice } from "@kira/board/Notices"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import type { RowCard } from "@kira/board/DataTables"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -270,6 +270,12 @@ const heldRow = (
 	}
 }
 
+/** What opens once the open notice is done with: a notice, read as it opens, or a held command. */
+const Next = Schema.Union([
+	Schema.TaggedStruct("Notice", { item: Schema.String, href: Schema.String }),
+	Schema.TaggedStruct("Approval", { href: Schema.String }),
+])
+
 const InboxNoticesMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
 	/**
@@ -284,7 +290,13 @@ const InboxNoticesMessage = UiSchema.TaggedEnum({
 	PickedList: { list: Schema.Literals(["all", "mentions", "assigned", "approvals"]) },
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
 	/** done, with what it was before and what it is called: what Undo needs and what its bar says */
-	Done: { item: Schema.String, was: Schema.Literals(["read", "unread"]), title: Schema.String },
+	Done: {
+		item: Schema.String,
+		was: Schema.Literals(["read", "unread"]),
+		title: Schema.String,
+		/** the open notice was done with: where it was open, and what opens in its place */
+		from: Schema.NullOr(Schema.Struct({ href: Schema.String, next: Schema.NullOr(Next) })),
+	},
 	/** the bar's Undo (or Z), for the notice the bar names */
 	Undone: { item: Schema.String },
 	Marked: { reason: Schema.NullOr(Schema.String) },
@@ -300,6 +312,8 @@ const LastDone = Schema.Union([
 		item: Schema.String,
 		was: Schema.Literals(["read", "unread"]),
 		title: Schema.String,
+		/** where it was open beside the list, for Undo to open it again; null when it was not */
+		href: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 ])
 
@@ -395,51 +409,44 @@ export const InboxNotices = Html.component({
 		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(marked)
+		const follow = (href: string) =>
+			FollowLink.make({ href }).pipe(Command.as(InboxNoticesMessage.Followed()))
 		return InboxNoticesMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
-			Walked: ({ item, href }) =>
-				$.run(
-					FollowLink.make({ href }).pipe(Command.as(InboxNoticesMessage.Followed())),
-					mark(item, "read"),
-				),
-			WalkedToApproval: ({ href }) =>
-				$.run(FollowLink.make({ href }).pipe(Command.as(InboxNoticesMessage.Followed()))),
+			Walked: ({ item, href }) => $.run(follow(href), mark(item, "read")),
+			WalkedToApproval: ({ href }) => $.run(follow(href)),
 			Followed: () => $.model,
-			PickedList: ({ list }) =>
-				$.run(
-					FollowLink.make({ href: inboxHref(list) }).pipe(
-						Command.as(InboxNoticesMessage.Followed()),
-					),
-				),
+			PickedList: ({ list }) => $.run(follow(inboxHref(list))),
 			Read: ({ items, read }) => {
 				const [first, ...rest] = items.map((item) => mark(item, read ? "read" : "unread"))
 				return first === undefined ? $.model : $.run(first, ...rest)
 			},
 			// a second done replaces the first: the bar offers back the last one only
-			Done: ({ item, was, title }) =>
-				// done with the one that is open: its page gives way to the list's own, as the row does
-				$.props.open === item
-					? $.set({ last: { _tag: "Done", item, was, title } })
-							.send(ToastProvider, showToast(doneToast(item, title)))
-							.run(
-								mark(item, "done"),
-								FollowLink.make({ href: inboxHref($.props.shows) }).pipe(
-									Command.as(InboxNoticesMessage.Followed()),
-								),
-							)
-					: $.set({ last: { _tag: "Done", item, was, title } })
-							.send(ToastProvider, showToast(doneToast(item, title)))
-							.run(mark(item, "done")),
+			Done: ({ item, was, title, from }) => {
+				const done = $.set({ last: { _tag: "Done", item, was, title, href: from?.href ?? null } })
+					.send(ToastProvider, showToast(doneToast(item, title)))
+					.run(mark(item, "done"))
+				if (from === null) {
+					return done
+				}
+				// done with the one that is open: the next one that needs something opens in its place,
+				// or, with none left, the list's own page
+				const { next } = from
+				const opened = done.run(follow(next?.href ?? inboxHref($.props.shows)))
+				return next?._tag === "Notice" ? opened.run(mark(next.item, "read")) : opened
+			},
 			// only the notice the bar names; asked for another (a bar that has since changed), nothing
 			Undone: ({ item }) => {
 				const { last } = $.model
-				return last._tag === "Done" && last.item === item
-					? // taken back by the notice's Undo or by z: the notice that offered it goes
-						$.set({ last: { _tag: "None" } })
-							.send(ToastProvider, closeToast(DONE_TOAST))
-							.run(mark(item, last.was))
-					: $.model
+				if (last._tag !== "Done" || last.item !== item) {
+					return $.model
+				}
+				// taken back by the notice's Undo or by z: the notice that offered it goes
+				const back = $.set({ last: { _tag: "None" } })
+					.send(ToastProvider, closeToast(DONE_TOAST))
+					.run(mark(item, last.was))
+				return last.href === null ? back : back.run(follow(last.href))
 			},
 			Marked: ({ reason }) =>
 				reason === null
@@ -478,6 +485,20 @@ export const InboxNotices = Html.component({
 				? []
 				: shown.map((notice) => rowOf(titled(notice), prefix, actors, listed, rowCards))),
 		]
+		const hrefOf = (item: string) => items.find((row) => row.id === item)?.href
+		/** The first of these rows that opens beside the list: a held command, or a notice. */
+		const nextOf = (rows: ReadonlyArray<string>): typeof Next.Type | null => {
+			for (const item of rows) {
+				const href = hrefOf(item)
+				if (href !== undefined && item.startsWith(APPROVAL_ROW)) {
+					return { _tag: "Approval", href }
+				}
+				if (href?.startsWith(noticeHref(listed, item)) === true) {
+					return { _tag: "Notice", item, href }
+				}
+			}
+			return null
+		}
 		// how many of each the filter menu offers, as the list's own address counts them
 		const counts: Record<InboxList, number> = {
 			all: (inbox?.unread.all ?? 0) + waiting.length,
@@ -521,22 +542,22 @@ export const InboxNotices = Html.component({
 				// only a notice that opens beside the list, in the open one's place: one that
 				// opens on a page of its own (an automation, a session) is not walked into
 				RequestedFollow: ({ item }) => {
-					const href = items.find((row) => row.id === item)?.href
-					return href === undefined
+					const to = nextOf([item])
+					return to === null
 						? undefined
-						: item.startsWith(APPROVAL_ROW)
-							? InboxNoticesMessage.WalkedToApproval({ href })
-							: href.startsWith(noticeHref(listed, item))
-								? InboxNoticesMessage.Walked({ item, href })
-								: undefined
+						: to._tag === "Approval"
+							? InboxNoticesMessage.WalkedToApproval({ href: to.href })
+							: InboxNoticesMessage.Walked({ item: to.item, href: to.href })
 				},
 				RequestedRead: ({ items, read }) => InboxNoticesMessage.Read({ items, read }),
-				RequestedDone: ({ item }) => {
+				RequestedDone: ({ item, onward }) => {
+					const href = h.props.open === item ? hrefOf(item) : undefined
 					const notice = shown.find((entry) => String(entry.id) === item)
 					return InboxNoticesMessage.Done({
 						item,
 						was: notice?.state === "unread" ? "unread" : "read",
 						title: notice === undefined ? "a notice" : titled(notice).title,
+						from: href === undefined ? null : { href, next: nextOf(onward) },
 					})
 				},
 				RequestedUndo: ({ id }) => InboxNoticesMessage.Undone({ item: id }),
