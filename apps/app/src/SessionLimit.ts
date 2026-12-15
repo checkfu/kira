@@ -86,6 +86,8 @@ export const SessionLimit = Html.component({
 				props.mine && props.stop !== null ? { id: props.id, tick: props.tick } : undefined,
 		},
 	},
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, saving: false }),
 }).make({
 	init: () => ({ typed: null, saving: false, error: null }),
 	update: ($, message) => {
