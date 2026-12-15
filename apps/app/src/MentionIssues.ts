@@ -1,3 +1,4 @@
+import type { Actor } from "./ui/uicontext/components/domain/Actor.ts"
 import { insertMention, mentionQuery } from "./ui/uicontext/components/Mention.ts"
 import { issueKey } from "./Issue.ts"
 
@@ -67,7 +68,7 @@ export interface Offered {
 
 /** The people, then the issues, an "@" before the caret offers. */
 export const offeredFor = (
-	people: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+	people: ReadonlyArray<Actor>,
 	issues: ReadonlyArray<MentionedIssue>,
 ): ReadonlyArray<Offered> => [
 	...people.map((actor) => ({
