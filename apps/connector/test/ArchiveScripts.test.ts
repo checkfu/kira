@@ -19,8 +19,9 @@ import { join } from "node:path"
 import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "../src/Agreed.ts"
 import { allowing } from "../src/Allowing.ts"
 import { makeArchiveScripts } from "../src/ArchiveScripts.ts"
-import { makePlaces, worktreesPath } from "../src/Places.ts"
+import { worktreesPath } from "../src/Places.ts"
 import { setUpWith } from "./fakeBridge.ts"
+import { makePlaces } from "./here.ts"
 
 // What a project says is done as an archived session's worktree is put away: its script, run here
 // only after a yes typed here, and its branch, deleted only when the remote has all of it. Over git

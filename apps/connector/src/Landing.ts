@@ -7,8 +7,8 @@ import type {
 } from "@kira/wire/Machine"
 import { isRefName } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
-import { execFile } from "node:child_process"
 import type { Places } from "./Places.ts"
+import { Ended, makeRunning } from "./Programs.ts"
 
 /**
  * How a session's work leaves this machine: its branch is pushed and its pull request opened, or
@@ -36,33 +36,27 @@ export type Run = (
 ) => Effect.Effect<Ran>
 
 /** A push may run the repository's own hooks first: it is given longer than it should need. */
-const TIME = 100_000
+const TIME = "100 seconds"
 
 /** Runs as the person, never asking at a prompt. */
-export const runHere: Run = (program, cwd, args) =>
-	Effect.callback<Ran>((resume) => {
-		execFile(
-			program,
-			[...args],
-			{
-				cwd,
-				timeout: TIME,
-				maxBuffer: 4 * 1024 * 1024,
-				env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
-			},
-			(error, out, err) => {
-				const code =
-					error === null
-						? 0
-						: error.code === "ENOENT"
-							? NOT_THERE
-							: typeof error.code === "number"
-								? error.code
-								: -1
-				resume(Effect.succeed({ code, out, err }))
-			},
-		)
-	})
+export const makeRun = Effect.map(
+	makeRunning,
+	(run): Run =>
+		(program, cwd, args) =>
+			Effect.map(
+				run(program, args, {
+					cwd,
+					takes: TIME,
+					env: { GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
+				}),
+				Ended.$match({
+					Exited: ({ code, out, err }) => ({ code, out, err }),
+					TooMuch: ({ out, err }) => ({ code: -1, out, err }),
+					NotThere: () => ({ code: NOT_THERE, out: "", err: "" }),
+					Stopped: ({ out, err }) => ({ code: -1, out, err }),
+				}),
+			),
+)
 
 /** The most of a program's own words that are passed on. */
 const SAID_MOST = 600
@@ -91,7 +85,11 @@ export const defaultIn = (symref: string): string | undefined =>
 
 const PULL = /https:\/\/\S+\/pull\/\d+/u
 
-export const makeLanding = (places: Pick<Places, "landing">, run: Run = runHere) => {
+export const makeLanding = Effect.fnUntraced(function* (
+	places: Pick<Places, "landing">,
+	given?: Run,
+) {
+	const run = given ?? (yield* makeRun)
 	/** Why `gh` can't be used here, or nothing. Asked before anything is pushed. */
 	const notReady = (cwd: string) =>
 		Effect.map(run("gh", cwd, ["auth", "status", "--hostname", "github.com"]), (status) =>
@@ -307,5 +305,5 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run = runHere)
 					: refused("merge_failed", saidBy(merged))
 			}),
 	}
-}
-export type Landing = ReturnType<typeof makeLanding>
+})
+export type Landing = Effect.Success<ReturnType<typeof makeLanding>>

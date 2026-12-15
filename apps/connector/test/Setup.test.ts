@@ -17,9 +17,9 @@ import {
 	keepArchiveAgreed,
 } from "../src/Agreed.ts"
 import { allowing } from "../src/Allowing.ts"
-import { makePlaces } from "../src/Places.ts"
 import { ANSWER_WAITS, nextStep, outputOf } from "../src/Setup.ts"
 import { setUpWith } from "./fakeBridge.ts"
+import { makePlaces } from "./here.ts"
 
 // What makes a new worktree ready before its agent starts. Over git itself and a core held in
 // memory: no script runs here, and what is pinned is which would, where, and after whose word.

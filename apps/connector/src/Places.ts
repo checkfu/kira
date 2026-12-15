@@ -12,7 +12,6 @@ import type {
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { execFile } from "node:child_process"
 import {
 	lstat,
 	mkdir,
@@ -37,6 +36,7 @@ import {
 	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
+import { Ended, makeRunning } from "./Programs.ts"
 import { portOf } from "./Setup.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
@@ -84,29 +84,23 @@ export type Git = (
 ) => Effect.Effect<GitAnswer>
 
 /** git on this machine, as the person: never asking at a prompt, and given half a minute. */
-export const git: Git = (cwd, args, more) =>
-	Effect.callback<GitAnswer>((resume) => {
-		execFile(
-			"git",
-			["-C", cwd, ...args],
-			{
-				timeout: 30_000,
-				maxBuffer: 4 * 1024 * 1024,
-				env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...more },
-			},
-			(error, stdout) => {
-				const code =
-					error === null
-						? 0
-						: typeof error.code === "number"
-							? error.code
-							: error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
-								? SAID_TOO_MUCH
-								: -1
-				resume(Effect.succeed({ code, out: stdout }))
-			},
-		)
-	})
+export const makeGit = Effect.map(
+	makeRunning,
+	(run): Git =>
+		(cwd, args, more) =>
+			Effect.map(
+				run("git", ["-C", cwd, ...args], {
+					takes: "30 seconds",
+					env: { GIT_TERMINAL_PROMPT: "0", ...more },
+				}),
+				Ended.$match({
+					Exited: ({ code, out }) => ({ code, out }),
+					TooMuch: ({ out }) => ({ code: SAID_TOO_MUCH, out }),
+					NotThere: () => ({ code: -1, out: "" }),
+					Stopped: ({ out }) => ({ code: -1, out }),
+				}),
+			),
+)
 
 /**
  * A worktree this program made, as it keeps it:
@@ -212,7 +206,7 @@ const PULL_MOST = 10_000_000
 /**
  * Where a new session begins, as git is told: a commit, and what to say if it is not where the
  * person asked. A name is checked here again, whatever the board checked, and goes to git as an
- * argument of `execFile`, never as part of a shell command; `refs/...` in front keeps one from
+ * argument of its own, never as part of a shell command; `refs/...` in front keeps one from
  * being read as an option.
  */
 type Beginning = {
@@ -371,7 +365,8 @@ const having = (is: (record: Kept) => boolean) =>
 		return found
 	})
 
-export const makePlaces = (run: Git = git) => {
+export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
+	const run = given ?? (yield* makeGit)
 	const checkpoints = makeCheckpoints(run)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
@@ -1044,6 +1039,6 @@ export const makePlaces = (run: Git = git) => {
 					: write(session, { ...record, said: JSON.stringify(place) })
 			}),
 	}
-}
+})
 
-export type Places = ReturnType<typeof makePlaces>
+export type Places = Effect.Success<ReturnType<typeof makePlaces>>
