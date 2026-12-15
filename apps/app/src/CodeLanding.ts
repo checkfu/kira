@@ -7,6 +7,7 @@ import type { PullRequest } from "@kira/board/PullRequests"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { pullStanding } from "./IssuePullRequests.ts"
+import { projectHref } from "./routes.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -42,6 +43,8 @@ export type Landing =
 			readonly why: "no_vault"
 			readonly branch: string
 			readonly repo: string
+			/** the project whose page gives its sessions access */
+			readonly project: string
 	  }
 	| { readonly _tag: "BranchOnly"; readonly branch: string; readonly at: BranchAt }
 	| { readonly _tag: "Open"; readonly pull: PullRequest }
@@ -51,8 +54,12 @@ export type Landing =
 /** What `landingOf` goes by: all of it is on the page already. */
 export interface LandingFacts {
 	readonly session: Pick<CodeSession, "id" | "machine" | "place">
-	/** its project's repository and vaults; null for no project */
-	readonly project: { readonly repo: string | null; readonly vaults?: string | null } | null
+	/** its project: its address, repository and vaults; null for no project */
+	readonly project: {
+		readonly id: string
+		readonly repo: string | null
+		readonly vaults?: string | null
+	} | null
 	/** how many files it changed, as its feed or its machine says */
 	readonly changed: number
 	/** the pull requests from its branch, newest first */
@@ -93,7 +100,7 @@ export const landingOf = ({ session, project, changed, pulls }: LandingFacts): L
 	}
 	const branch = branchOf(session.id)
 	return vaultsOf(project.vaults ?? null).length === 0
-		? { _tag: "CannotPush", why: "no_vault", branch, repo }
+		? { _tag: "CannotPush", why: "no_vault", branch, repo, project: project.id }
 		: { _tag: "BranchOnly", branch, at: { _tag: "Host", repo } }
 }
 
@@ -112,7 +119,7 @@ export const landingWords = (landing: Landing): string | null => {
 			return null
 		}
 		case "CannotPush": {
-			return `Its work is on its branch ${landing.branch}, and its agent cannot open a pull request: this project gives its sessions no vault, and the token for GitHub is a secret a vault holds. Pick one under Vaults on the project's page for sessions started after, or open the pull request yourself.`
+			return `Its work is on its branch ${landing.branch}, and its agent cannot open a pull request: this project gives its sessions no access to its repository. Give it a token under Repository access on the project's page for sessions started after, or open the pull request yourself.`
 		}
 		case "BranchOnly": {
 			return landing.at._tag === "Host"
@@ -327,6 +334,10 @@ export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: string) =>
 						...sx(styles.link),
 					})
 					.children(`Open it yourself on ${repoName(landing.at.repo)}`),
+			landing._tag === "CannotPush" &&
+				h.a
+					.attrs({ href: projectHref(landing.project), ...sx(styles.link) })
+					.children("Give the project access"),
 			landing._tag === "CannotPush" &&
 				h.a
 					.attrs({ href: compareHref(landing.repo, landing.branch), ...out, ...sx(styles.link) })

@@ -1373,7 +1373,7 @@ export const CodeSessionPage = Html.component({
 					: landingOf({
 							session: card,
 							// a project not read (yet) is said as one with no repository
-							project: card.project === null ? null : (project ?? { repo: null }),
+							project: card.project === null ? null : (project ?? { id: card.project, repo: null }),
 							changed,
 							pulls: detail?.pullRequests ?? [],
 						})
