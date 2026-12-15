@@ -488,7 +488,8 @@ export const Watches = Html.component({
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-watch",
-				open: model.removing !== null,
+				// a watch that is gone while it is asked about has nothing left to remove: no question about it
+				open: removing !== undefined,
 				title: `Remove the watch for "${removing?.phrase ?? ""}"?`,
 				description: `It stops for good: ${endsWith(removing?.kind ?? "phrase", h.props.name)} What ${h.props.name} already answered stays.`,
 				confirmLabel: "Remove watch",
