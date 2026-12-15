@@ -1,0 +1,332 @@
+import { CLOUD_SIZES, CloudEnvironment, cloudOf, CloudSize } from "@kira/board/CloudEnvironment"
+import { Effect, Layer, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { SecureRandom } from "effect/crypto"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { call } from "./CodeRun.ts"
+import { ProjectGet, Projects } from "./Kira.ts"
+import {
+	CLOUD_NOTE,
+	cloudFrom,
+	cloudSummary,
+	draftOf,
+	NO_DRAFT,
+	sizeWords,
+} from "./ProjectCloudForm.ts"
+import type { CloudDraft } from "./ProjectCloudForm.ts"
+import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
+import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { Sheet } from "./ui/uicontext/components/Sheet.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A project's cloud environment, set in its page: what each session's machine has installed and how
+// it may reach out. Saving asks Kira's server, which makes the agent service's environment first and
+// sets the project's field only once that is made; if it cannot, the page says so and the project
+// keeps the one it had. Only the lead (or, with none, whoever made it) may save; anyone else is told
+// so, in the server's words. The script is shown and sent, never logged.
+
+/** Sets or takes away a project's cloud environment: the server makes the host's environment, then sets it. */
+export class SaveCloud extends Command.Service<SaveCloud>()("kira/SaveCloud", {
+	args: {
+		id: Schema.String,
+		/** the environment, or null to take it away */
+		cloud: Schema.NullOr(CloudEnvironment),
+		/** the field as the page read it: set only over that */
+		was: Schema.NullOr(Schema.String),
+	},
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: ({ id }) => [Projects, ProjectGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({
+				id,
+				cloud,
+				was,
+			}: {
+				readonly id: string
+				readonly cloud: CloudEnvironment | null
+				readonly was: string | null
+			}) =>
+				Effect.flatMap(random.uuidV4(), (key) =>
+					call(
+						http,
+						HttpClientRequest.put(`/api/code/projects/${encodeURIComponent(id)}/cloud`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								cloud: cloud === null ? null : Schema.encodeSync(CloudEnvironment)(cloud),
+								was,
+								key,
+							}),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+				)
+		}),
+	).pipe(Layer.provide(SecureRandom.layerWebCrypto))
+}
+
+const styles = stylex.create({
+	form: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
+	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	warn: { margin: 0, fontSize: font.sm, color: color.danger, lineHeight: 1.5 },
+	field: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.base },
+	mono: { fontFamily: family.mono, fontSize: font.sm },
+	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+})
+
+const CloudMessage = UiSchema.TaggedEnum({
+	ChangedOpen: { open: Schema.Boolean },
+	Typed: {
+		field: Schema.Literals(["apt", "npm", "pip", "setup", "idle", "hosts"]),
+		value: Schema.String,
+	},
+	PickedSize: { size: CloudSize },
+	PickedNetwork: { network: Schema.Literals(["default", "listed"]) },
+	ToggledBrowser: { on: Schema.Boolean },
+	ClickedSave: {},
+	ClickedRemove: {},
+	Settled: { error: Schema.NullOr(Schema.String) },
+})
+
+const Draft = Schema.Struct({
+	apt: Schema.String,
+	npm: Schema.String,
+	pip: Schema.String,
+	setup: Schema.String,
+	size: CloudSize,
+	idle: Schema.String,
+	network: Schema.Literals(["default", "listed"]),
+	hosts: Schema.String,
+	browser: Schema.Boolean,
+})
+
+/** The project's cloud environment: a row in its side panel, and the sheet that sets it. */
+export const ProjectCloud = Html.component({
+	name: "ProjectCloud",
+	props: Schema.Struct({
+		id: Schema.String,
+		archived: Schema.Boolean,
+		/** the field as stored: JSON text, readable or not, or none */
+		stored: Schema.NullOr(Schema.String),
+	}),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		draft: Draft,
+		saving: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: CloudMessage,
+}).make({
+	init: () => ({ open: false, draft: NO_DRAFT, saving: false, error: null }),
+	update: ($, message) => {
+		const draft = (change: Partial<CloudDraft>) =>
+			$.evolve({ draft: (now) => ({ ...now, ...change }), error: null })
+		const save = (cloud: CloudEnvironment | null) =>
+			$.evolve({ saving: true, error: null }).run(
+				SaveCloud.make({ id: $.props.id, cloud, was: $.props.stored }).pipe(
+					Command.match({
+						onSuccess: () => CloudMessage.Settled({ error: null }),
+						onFailure: (error: string) => CloudMessage.Settled({ error }),
+					}),
+				),
+			)
+		return CloudMessage.match(message, {
+			// opened, the form shows what is stored; one that can't be read shows the empty form, and says so
+			ChangedOpen: ({ open }) => {
+				if (!open) {
+					return $.evolve({ open: false, error: null })
+				}
+				const read = cloudOf($.props.stored)
+				return $.evolve({
+					open: true,
+					saving: false,
+					error: null,
+					draft: read._tag === "Set" ? draftOf(read.stored.cloud) : NO_DRAFT,
+				})
+			},
+			Typed: ({ field, value }) => draft({ [field]: value }),
+			PickedSize: ({ size }) => draft({ size }),
+			PickedNetwork: ({ network }) => draft({ network }),
+			ToggledBrowser: ({ on }) => draft({ browser: on }),
+			ClickedSave: () => {
+				if ($.model.saving) {
+					return $.model
+				}
+				const made = cloudFrom($.model.draft)
+				return made._tag === "Invalid" ? $.evolve({ error: made.why }) : save(made.cloud)
+			},
+			ClickedRemove: () => ($.model.saving ? $.model : save(null)),
+			Settled: ({ error }) =>
+				error === null
+					? $.evolve({ saving: false, open: false, error: null })
+					: $.evolve({ saving: false, error }),
+		})
+	},
+	view: (h, model) => {
+		const read = cloudOf(h.props.stored)
+		const locked = h.props.archived || model.saving
+		const area = (
+			label: string,
+			field: "apt" | "npm" | "pip" | "hosts" | "setup",
+			rows: number,
+			placeholder: string,
+		) =>
+			h.label.attrs(sx(styles.field)).children(
+				label,
+				Textarea(h, { size: "sm", ...(field === "setup" ? { style: styles.mono } : {}) })
+					.attrs({
+						rows: String(rows),
+						placeholder,
+						spellcheck: "false",
+						value: model.draft[field],
+						...(locked ? { disabled: "" } : {}),
+					})
+					.on("input", ({ value }) => CloudMessage.Typed({ field, value })),
+			)
+		return h.div.children(
+			h.button
+				.attrs({
+					type: "button",
+					"aria-label": `Cloud environment: ${cloudSummary(read)}`,
+					title: "What each session's machine has installed, and how it reaches out",
+					...(h.props.archived ? { disabled: "" } : {}),
+					...pickerTrigger("rows"),
+				})
+				.on("click", CloudMessage.ChangedOpen({ open: true }))
+				.children(
+					h.span.attrs(pickerIcon(read._tag === "None")).children(FrameIcon(h, "cube", 14)),
+					h.span
+						.attrs(sx(styles.words))
+						.children(
+							read._tag === "None"
+								? h.span.attrs(pickerEmpty(true)).children("Cloud environment")
+								: cloudSummary(read),
+						),
+				),
+			Sheet(h, {
+				key: "cloud",
+				open: model.open,
+				side: "end",
+				size: "md",
+				title: "Cloud environment",
+				description: CLOUD_NOTE,
+				onOpenChange: (open) => CloudMessage.ChangedOpen({ open }),
+				children: [
+					h.div.attrs(sx(styles.form)).children(
+						read._tag === "Unreadable" &&
+							h.p
+								.attrs({ role: "alert", ...sx(styles.warn) })
+								.children(
+									"The saved cloud environment could not be read, so sessions of this project do not start. Saving here replaces it.",
+								),
+						area("Apt packages", "apt", 3, "ripgrep"),
+						area("npm packages (installed globally)", "npm", 3, "typescript@5.6.2"),
+						area("pip packages", "pip", 3, "httpie"),
+						area("Setup script (bash, up to 16,384 characters)", "setup", 8, "echo ready"),
+						h.label.attrs(sx(styles.field)).children(
+							"Machine size",
+							Select(h, { size: "sm" })
+								.attrs({ "aria-label": "Machine size", ...(locked ? { disabled: "" } : {}) })
+								.on("change", ({ value }) => {
+									const size = (Object.keys(CLOUD_SIZES) as ReadonlyArray<CloudSize>).find(
+										(each) => each === value,
+									)
+									return size === undefined ? undefined : CloudMessage.PickedSize({ size })
+								})
+								.children(
+									(Object.keys(CLOUD_SIZES) as ReadonlyArray<CloudSize>).map((size) =>
+										h.option
+											.key(size)
+											.attrs({ value: size, selected: model.draft.size === size ? "" : undefined })
+											.children(sizeWords(size)),
+									),
+								),
+						),
+						h.label.attrs(sx(styles.field)).children(
+							"Minutes idle before the machine sleeps (1 to 60)",
+							Input(h, { size: "sm" })
+								.attrs({
+									type: "number",
+									inputmode: "numeric",
+									min: "1",
+									max: "60",
+									value: model.draft.idle,
+									...(locked ? { disabled: "" } : {}),
+								})
+								.on("input", ({ value }) => CloudMessage.Typed({ field: "idle", value })),
+						),
+						h.label.attrs(sx(styles.field)).children(
+							"Network",
+							Select(h, { size: "sm" })
+								.attrs({ "aria-label": "Network", ...(locked ? { disabled: "" } : {}) })
+								.on("change", ({ value }) =>
+									value === "default" || value === "listed"
+										? CloudMessage.PickedNetwork({ network: value })
+										: undefined,
+								)
+								.children(
+									h.option
+										.key("default")
+										.attrs({
+											value: "default",
+											selected: model.draft.network === "default" ? "" : undefined,
+										})
+										.children("As the host's default"),
+									h.option
+										.key("listed")
+										.attrs({
+											value: "listed",
+											selected: model.draft.network === "listed" ? "" : undefined,
+										})
+										.children("Only these hosts, plus package registries"),
+								),
+						),
+						model.draft.network === "listed" &&
+							h.div
+								.attrs(sx(styles.form))
+								.children(
+									area("Allowed hosts (one a line, exact names)", "hosts", 4, "github.com"),
+									h.p
+										.attrs(sx(styles.note))
+										.children(
+											"No wildcards. Add github.com for a session to pull and push its repository.",
+										),
+								),
+						Checkbox(h, {
+							key: "browser",
+							checked: model.draft.browser,
+							label: "A browser on the machine",
+							disabled: locked,
+							onToggle: (on) => CloudMessage.ToggledBrowser({ on }),
+						}),
+						model.error !== null &&
+							h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
+					),
+				],
+				footer: [
+					read._tag !== "None" &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-disabled": locked ? "true" : "false" })
+							.on("click", CloudMessage.ClickedRemove())
+							.children("Take it away"),
+					Button(h, { size: "sm" })
+						.attrs({ "aria-disabled": locked ? "true" : "false" })
+						.on("click", CloudMessage.ClickedSave())
+						.children(
+							model.saving ? "Saving…" : read._tag === "Unreadable" ? "Replace it" : "Save",
+						),
+				],
+			}),
+		)
+	},
+})

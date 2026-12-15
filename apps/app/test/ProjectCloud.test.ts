@@ -1,0 +1,165 @@
+import { NO_CLOUD } from "@kira/board/CloudEnvironment"
+import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ProjectCloud, SaveCloud } from "../src/ProjectCloud.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, world } from "./world.ts"
+
+// A project's cloud environment, set from its page: the form, its limits, what it sends, and what it
+// says when the server says no.
+
+const STORED = JSON.stringify({
+	cloud: { ...NO_CLOUD, apt: ["jq"], size: "standard-2" },
+	env: "env_1",
+})
+
+const Stage = (stored: string | null) =>
+	Html.component({
+		name: "CloudStage",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () => ProjectCloud(h, { key: "cloud", props: { id: "p1", archived: false, stored } }),
+			}),
+	})
+
+const saving = (
+	sent: Array<{ cloud: CloudEnvironment | null; was: string | null }>,
+	refuse: string | null = null,
+) =>
+	Layer.merge(
+		world().layer,
+		SaveCloud.toLayer(
+			Effect.succeed(({ cloud, was }) =>
+				refuse === null ? Effect.sync(() => void sent.push({ cloud, was })) : Effect.fail(refuse),
+			),
+		),
+	)
+
+const open = HtmlLocator.role("button", { name: /^Cloud environment/u })
+
+describe("a project's cloud environment, in its page", () => {
+	it("is a row that says what it holds, and the form opens on it", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(STORED), {})
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Cloud environment: standard-2 · 1 package" }))
+				.toExist()
+			yield* page.click(open)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Apt packages")).toHaveValue("jq")
+			yield* page
+				.expect(Locator.text("Don't put secrets in the script", { exact: false }))
+				.toExist()
+			yield* page
+				.expect(Locator.text("keeps the environment it started with", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(saving([])), Effect.runPromise)
+	})
+
+	it("sends what was typed, over what it read, and closes once it is taken", async () => {
+		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(null), {})
+			yield* TestHost.settle
+			yield* page.click(open)
+			yield* TestHost.settle
+			yield* page.type(HtmlLocator.label("Apt packages"), "ripgrep")
+			yield* page.type(
+				HtmlLocator.label("Setup script (bash, up to 16,384 characters)"),
+				"echo ready",
+			)
+			yield* page.change(HtmlLocator.label("Network"), "listed")
+			yield* page.type(HtmlLocator.label("Allowed hosts (one a line, exact names)"), "github.com")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [
+			{
+				cloud: {
+					...NO_CLOUD,
+					apt: ["ripgrep"],
+					setup: "echo ready",
+					network: { _tag: "Listed", hosts: ["github.com"] },
+				},
+				was: null,
+			},
+		])
+	})
+
+	it("says what is wrong with the form and sends nothing", async () => {
+		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(null), {})
+			yield* TestHost.settle
+			yield* page.click(open)
+			yield* TestHost.settle
+			yield* page.type(HtmlLocator.label("Apt packages"), "--allow-unauthenticated")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page
+				.expect(Locator.text("is not a package name from its registry", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [])
+	})
+
+	it("says the server's words when it will not, and stays open to try again", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(STORED), {})
+			yield* TestHost.settle
+			yield* page.click(open)
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* TestHost.settle
+			yield* page
+				.expect(
+					Locator.text("Only this project's lead sets where its sessions run", { exact: false }),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.label("Apt packages")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				saving(
+					[],
+					"Only this project's lead sets where its sessions run, the secrets they get and what their machines hold.",
+				),
+			),
+			Effect.runPromise,
+		)
+	})
+
+	it("says a value it cannot read, never taking it for none, and takes it away on request", async () => {
+		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage('{"v":2}'), {})
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Cloud environment: Could not be read" }))
+				.toExist()
+			yield* page.click(open)
+			yield* TestHost.settle
+			yield* page
+				.expect(
+					Locator.text("could not be read, so sessions of this project do not start", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Take it away" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [{ cloud: null, was: '{"v":2}' }])
+	})
+})
