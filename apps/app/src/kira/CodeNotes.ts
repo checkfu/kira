@@ -17,6 +17,14 @@ export class CodeNotesOf extends UiRpc.QueryService<CodeNotesOf>()("kira/CodeNot
 	staleTime: "1 minute",
 }) {}
 
+/** What people and bots wrote on a session's pull requests at the code host: all of it from outside. */
+export class PullCommentsOf extends UiRpc.QueryService<PullCommentsOf>()("kira/PullCommentsOf", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodePullComments",
+	staleTime: "1 minute",
+}) {}
+
 /** Writes a comment on lines of a file. */
 export class AddCodeComment extends Command.Service<AddCodeComment>()("kira/AddCodeComment", {
 	args: { comment: NewCodeComment.mapFields(({ id: _, ...fields }) => fields) },
@@ -69,6 +77,7 @@ export class SetCodeViewed extends Command.Service<SetCodeViewed>()("kira/SetCod
 export const CodeNotesData = together(
 	// read again by a refresh
 	refreshed(CodeNotesOf),
+	refreshed(PullCommentsOf),
 	// the rest: commands
 	held(AddCodeComment),
 	held(EditCodeComment),

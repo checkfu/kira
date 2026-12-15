@@ -171,6 +171,7 @@ import { RulePlace } from "./TriageOrder.ts"
 import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
 import { NewSla, Sla } from "./Slas.ts"
 import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
+import { PullCommentsRead } from "./PullComments.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
 
@@ -878,6 +879,16 @@ export class CodeReviews extends Rpc.make("CodeReviews", {
 export class CodeNotes extends Rpc.make("CodeNotes", {
 	payload: { session: Id },
 	success: NotesOnCode,
+	error: Refused,
+}) {}
+
+/**
+ * What people and bots wrote on a session's pull requests at the code host, oldest first, and
+ * whether Kira sent the session all it may by itself today. Every word is from outside.
+ */
+export class CodePullComments extends Rpc.make("CodePullComments", {
+	payload: { session: Id },
+	success: PullCommentsRead,
 	error: Refused,
 }) {}
 
@@ -2469,6 +2480,7 @@ export const Api = RpcGroup.make(
 	MilestoneCreate,
 	MilestoneEdit,
 	CodeNotes,
+	CodePullComments,
 	CodeCommentAdd,
 	CodeCommentEdit,
 	CodeViewed,
