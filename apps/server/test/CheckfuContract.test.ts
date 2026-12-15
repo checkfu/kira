@@ -64,6 +64,7 @@ const THING = {
 	recorded_usage: { input_tokens: 1, output_tokens: 1 },
 	unpriced_requests: 1,
 	known_cost_micro_usd: 1,
+	output: null,
 	problems: [],
 	checked: 1,
 	steps: [],
