@@ -126,6 +126,73 @@ export class ShowBrowserNotice extends Command.Service<ShowBrowserNotice>()(
 	)
 }
 
+/** Two soft notes, a third of a second in all. */
+const NOTES = [
+	{ hertz: 660, at: 0 },
+	{ hertz: 880, at: 0.12 },
+] as const
+const NOTE_LASTS = 0.2
+
+/** How long a sound waits for the browser to allow it, in ms. */
+const HELD_BACK_AFTER = 500
+
+/** Plays the notes once; a browser that lets no page make a sound before it is pressed stays quiet. */
+const playNotes = async () => {
+	const audio = new AudioContext()
+	try {
+		// a context the browser holds back never resumes: it is closed, so it can't play late
+		await Promise.race([audio.resume(), new Promise((held) => setTimeout(held, HELD_BACK_AFTER))])
+		if (audio.state !== "running") {
+			return
+		}
+		const ended = NOTES.map(({ hertz, at }) => {
+			const tone = audio.createOscillator()
+			const volume = audio.createGain()
+			const from = audio.currentTime + at
+			tone.frequency.value = hertz
+			volume.gain.setValueAtTime(0.0001, from)
+			volume.gain.exponentialRampToValueAtTime(0.12, from + 0.02)
+			volume.gain.exponentialRampToValueAtTime(0.0001, from + NOTE_LASTS)
+			tone.connect(volume).connect(audio.destination)
+			tone.start(from)
+			tone.stop(from + NOTE_LASTS)
+			return new Promise((resolve) => {
+				tone.addEventListener("ended", resolve, { once: true })
+			})
+		})
+		await Promise.all(ended)
+	} finally {
+		await audio.close()
+	}
+}
+
+/** How long the tab that plays keeps the others quiet: they learn of the same rest a moment apart. */
+const ONE_TAB_FOR = "3 seconds"
+
+/** The short sound of a session coming to rest or asking. With several tabs open, one plays it. */
+export class PlaySessionSound extends Command.Service<PlaySessionSound>()("kira/PlaySessionSound", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			// no sound is never an error: a browser without one, or that forbids it, stays quiet
+			Effect.tryPromise(() =>
+				navigator.locks.request("kira-session-sound", { ifAvailable: true }, (lock) =>
+					lock === null
+						? undefined
+						: Effect.runPromise(
+								Effect.all(
+									[Effect.tryPromise(playNotes).pipe(Effect.ignore), Effect.sleep(ONE_TAB_FOR)],
+									{ concurrency: "unbounded", discard: true },
+								),
+							),
+				),
+			).pipe(Effect.ignore),
+		),
+	)
+}
+
 /** Commands held for a person's yes, oldest first. Every member sees them. */
 export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approvals", {
 	group: Api,
@@ -221,6 +288,7 @@ export const NoticesData = together(
 	held(SetNotifySettings),
 	held(AskNotifyPermission),
 	held(ShowBrowserNotice),
+	held(PlaySessionSound),
 	held(AnswerApproval),
 	held(AnswerApprovals),
 	held(RefreshInbox),
