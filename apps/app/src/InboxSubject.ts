@@ -12,6 +12,7 @@ import { DocPage } from "./DocPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
 import { AppRoute, atMessage, channelAtHref, channelHref, inboxHref, placeHref } from "./routes.ts"
 import { IssuePage } from "./IssuePage.ts"
+import { ThreadPanel } from "./ThreadPanel.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -165,14 +166,13 @@ export const InboxSubject = Html.component({
 					undefined)
 		// on its own page too, it opens at the message behind it (in a channel, with the message's
 		// thread beside it; a direct conversation's opens the conversation: channelNoticeHref)
+		// a direct conversation's message: the one it replies to, if it is a reply in a thread
+		const saidIn = Option.getOrUndefined(AsyncResult.value(h.queries.said))?.message.parent ?? null
 		const href =
 			page === undefined || notice === undefined
 				? undefined
 				: notice.subjectType === "channel"
-					? channelNoticeHref(
-							notice,
-							Option.getOrUndefined(AsyncResult.value(h.queries.said))?.message.parent ?? null,
-						)
+					? channelNoticeHref(notice, saidIn)
 					: `${page}${atMessage(notice.message)}`
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
@@ -228,22 +228,42 @@ export const InboxSubject = Html.component({
 											key: `inbox-row:${notice.subject}`,
 											props: { id: notice.subject },
 										})
-									: notice.subjectType !== "project"
-										? // a channel, or a kind added since this page loaded: it opens on its own page
-											h.p.attrs(sx(styles.gone)).children(
-												href === undefined
-													? "Reload Kira to open this: it is newer than this page."
-													: h.a
-															.attrs({
-																href,
-																...sx(styles.link),
-															})
-															.children(`Open ${notice.title}`),
-											)
-										: ProjectPage(h, {
-												key: `inbox-project:${notice.subject}`,
-												props: { id: notice.subject },
-											}),
+									: notice.subjectType === "channel" && notice.message !== null
+										? // what was said, where it was said: the conversation for a direct message
+											// (channelNoticeHref's rule), else the message's thread, to read and answer
+											ThreadPanel(h, {
+												key: `inbox-channel:${notice.subject}:${notice.message}`,
+												props: {
+													homeType: "channel",
+													home: notice.subject,
+													archived:
+														Option.getOrElse(AsyncResult.value(h.queries.channels), () => []).find(
+															(channel) => channel.id === notice.subject,
+														)?.archived ?? false,
+													place: "inbox",
+													...(saidDirectly(notice) ? { to: notice.title, membersOnly: true } : {}),
+													...(saidDirectly(notice) && saidIn === null
+														? {}
+														: { thread: notice.message }),
+												},
+											})
+										: notice.subjectType !== "project"
+											? // a kind added since this page loaded, or a channel's notice of no message:
+												// it opens on its own page
+												h.p.attrs(sx(styles.gone)).children(
+													href === undefined
+														? "Reload Kira to open this: it is newer than this page."
+														: h.a
+																.attrs({
+																	href,
+																	...sx(styles.link),
+																})
+																.children(`Open ${notice.title}`),
+												)
+											: ProjectPage(h, {
+													key: `inbox-project:${notice.subject}`,
+													props: { id: notice.subject },
+												}),
 			),
 		)
 	},
