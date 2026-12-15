@@ -130,6 +130,17 @@ export const picked = (menu: FilterMenu, chosen: Chosen, value: string): Picked 
 		return { menu, chosen }
 	}
 	if (menu.step === "fields") {
+		// a value found by typing, "status:todo": picked as it is in its own field, and the menu closes
+		const at = value.indexOf(":")
+		if (at > 0) {
+			const found = Schema.decodeUnknownOption(FilterField)(value.slice(0, at))
+			return found._tag === "Some"
+				? {
+						menu: null,
+						chosen: picked({ step: found.value, query: "" }, chosen, value.slice(at + 1)).chosen,
+					}
+				: { menu, chosen }
+		}
 		const field = Schema.decodeUnknownOption(FilterField)(value)
 		return field._tag === "Some"
 			? { menu: { step: field.value, query: "" }, chosen }
@@ -388,6 +399,43 @@ const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
 	},
 ]
 
+/** The most values the menu lists for what is typed: past this, more typing narrows them. */
+const FOUND = 12
+
+/**
+ * The values of every field that hold what is typed, each as "Field › Value" with its own pick
+ * ("status:todo"), so the field menu finds a value without opening its field first.
+ */
+const valuesFound = (
+	fields: ReadonlyArray<Property>,
+	fixed: ReadonlySet<FilterField>,
+	chosen: Chosen,
+	query: string,
+) => {
+	const typed = query.trim().toLowerCase()
+	return typed === ""
+		? []
+		: FilterField.literals
+				.filter((key) => !fixed.has(key) && key !== "archived")
+				.flatMap((key) => {
+					const field = fields.find((f) => f.key === key)
+					return field === undefined
+						? []
+						: choiceItems(
+								{ ...field, required: MANY.has(key) || field.required === true },
+								null,
+								NONE,
+							)
+								.filter((item) => item.label.toLowerCase().includes(typed))
+								.map((item) => ({
+									value: `${key}:${item.value}`,
+									label: `${LABELS[key]} › ${item.label}`,
+									checked: chosen[key].includes(item.value),
+								}))
+				})
+				.slice(0, FOUND)
+}
+
 /** What a chosen value reads as: its option's label, or the field's words for "none". */
 const valueLabel = (fields: ReadonlyArray<Property>, key: FilterField, value: string) => {
 	const field = fields.find((f) => f.key === key)
@@ -492,9 +540,13 @@ export const FilterBar = <M>(
 		menu === null
 			? []
 			: menu.step === "fields"
-				? FilterField.literals
-						.filter((key) => !fixed.has(key))
-						.map((key) => ({ value: key, label: LABELS[key], checked: chosen[key].length > 0 }))
+				? [
+						...FilterField.literals
+							.filter((key) => !fixed.has(key))
+							.map((key) => ({ value: key, label: LABELS[key], checked: chosen[key].length > 0 })),
+						// typing finds a value of any field at once: "Status › Todo"
+						...valuesFound(fields, fixed, chosen, menu.query),
+					]
 				: picking === undefined
 					? []
 					: [
@@ -566,6 +618,8 @@ export const FilterBar = <M>(
 								...ChoicePicker(h, parts, {
 									label: picking?.label ?? "Filter",
 									placeholder: picking === undefined ? "Filter by…" : `${picking.label} is…`,
+									// the key that opens this menu, as the field list says
+									shortcut: menu?.step === "fields" ? "F" : undefined,
 									items,
 									none: NONE,
 									// the field list and the many-value fields stay open for the next pick
