@@ -147,6 +147,10 @@ const Message = UiSchema.TaggedEnum({
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
+/** Goes on to the app's own page, for a connection that is made. */
+const beginSignIn = (id: string) =>
+	BeginSignIn.make({ id }).pipe(Command.map(({ error }) => Message.Settled({ error })))
+
 /** The "Connect an app" button and the sheet it opens. */
 export const ConnectApp = Html.component({
 	name: "ConnectApp",
@@ -161,6 +165,8 @@ export const ConnectApp = Html.component({
 		chosen: Schema.String,
 		owner: Schema.String,
 		settings: Schema.Record(Schema.String, Schema.String),
+		/** the connection made for an account's sign-in that did not begin: pressed again, it is begun for this one */
+		made: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		asked: Asked,
 	}),
 	message: Message,
@@ -189,6 +195,7 @@ export const ConnectApp = Html.component({
 		chosen: "",
 		owner: "",
 		settings: {},
+		made: null,
 		asked: IDLE,
 	}),
 	update: ($, message) =>
@@ -196,17 +203,17 @@ export const ConnectApp = Html.component({
 			ChangedOpen: ({ open }) =>
 				open
 					? $.evolve({ open: true })
-					: $.evolve({ open: false, chosen: "", settings: {}, asked: IDLE }),
+					: $.evolve({ open: false, chosen: "", settings: {}, made: null, asked: IDLE }),
 			TypedSearch: ({ value }) => $.evolve({ typed: value }),
 			SubmittedSearch: () => $.evolve({ query: $.model.typed.trim(), pages: [null] }),
 			ClickedNext: ({ page }) => $.evolve({ pages: [...$.model.pages, page] }),
 			ClickedPrevious: () =>
 				$.evolve({ pages: $.model.pages.length > 1 ? $.model.pages.slice(0, -1) : $.model.pages }),
-			Chose: ({ id }) => $.evolve({ chosen: id, settings: {}, asked: IDLE }),
-			ClickedList: () => $.evolve({ chosen: "", settings: {}, asked: IDLE }),
-			PickedOwner: ({ value }) => $.evolve({ owner: value }),
+			Chose: ({ id }) => $.evolve({ chosen: id, settings: {}, made: null, asked: IDLE }),
+			ClickedList: () => $.evolve({ chosen: "", settings: {}, made: null, asked: IDLE }),
+			PickedOwner: ({ value }) => $.evolve({ owner: value, made: null }),
 			TypedSetting: ({ id, value }) =>
-				$.evolve({ settings: { ...$.model.settings, [id]: value }, asked: IDLE }),
+				$.evolve({ settings: { ...$.model.settings, [id]: value }, made: null, asked: IDLE }),
 			ClickedConnect: ({ owner }) => {
 				const found = Option.getOrUndefined(AsyncResult.value($.queries.entry))
 				if (
@@ -216,6 +223,9 @@ export const ConnectApp = Html.component({
 					!canConnect(found.how)
 				) {
 					return $.model
+				}
+				if ($.model.made !== null) {
+					return $.evolve({ asked: BUSY }).run(beginSignIn($.model.made))
 				}
 				const values = Object.fromEntries(
 					found.settings.map((setting) => [
@@ -257,13 +267,11 @@ export const ConnectApp = Html.component({
 			},
 			Made: ({ id, signIn }) =>
 				signIn
-					? $.evolve({ asked: BUSY }).run(
-							BeginSignIn.make({ id }).pipe(Command.map(({ error }) => Message.Settled({ error }))),
-						)
-					: $.evolve({ open: false, chosen: "", settings: {}, asked: IDLE }),
+					? $.evolve({ made: id, asked: BUSY }).run(beginSignIn(id))
+					: $.evolve({ open: false, chosen: "", settings: {}, made: null, asked: IDLE }),
 			Settled: ({ error }) =>
 				error === null
-					? $.evolve({ open: false, chosen: "", settings: {}, asked: IDLE })
+					? $.evolve({ open: false, chosen: "", settings: {}, made: null, asked: IDLE })
 					: $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
