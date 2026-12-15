@@ -273,6 +273,19 @@ const Metadata = Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Sche
 
 const AgentVersion = Schema.Struct({ version: Schema.Int })
 
+/** An agent's model, and the saved key that pays for it; left out, or null, the host's own key does. */
+const AgentModel = Schema.Struct({
+	id: Schema.String,
+	provider_credential_id: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
+/** An agent as it stands on the host, with what an update of it has to keep. */
+const AgentHeld = Schema.Struct({
+	...AgentVersion.fields,
+	model: Schema.optional(AgentModel),
+	tools: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
+})
+
 /** What the host says of a graph's tool nodes: how many it checked, and what is wrong at which. */
 const ToolReadiness = Schema.Struct({
 	checked: Schema.Int,
@@ -282,6 +295,8 @@ const ToolReadiness = Schema.Struct({
 const Agent = Schema.Struct({
 	id: Schema.String,
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+	version: Schema.optional(Schema.Int),
+	model: Schema.optional(AgentModel),
 	metadata: Metadata,
 })
 
@@ -813,8 +828,11 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 	})
 }
 
-/** Whose key pays for a model: "openrouter/…" names its provider; bare IDs are the built-in catalogs'. */
-const providerOf = (model: string) => {
+/**
+ * Whose key pays for a model, where the host's list does not say (a release before bce2a9f6):
+ * "openrouter/…" names its provider; bare IDs are the built-in catalogs'.
+ */
+const providerFromName = (model: string) => {
 	const slash = model.indexOf("/")
 	if (slash !== -1) {
 		return model.slice(0, slash)
@@ -822,7 +840,11 @@ const providerOf = (model: string) => {
 	return model.startsWith("claude") ? "anthropic" : "openai"
 }
 
-const ModelEntry = Schema.Struct({ id: Schema.String })
+/** A model the host can run with the keys it has. Its provider is said by newer releases only. */
+const ModelEntry = Schema.Struct({ id: Schema.String, provider: Schema.optional(Schema.String) })
+
+/** How long an agent of Code's is used before its provider's saved key is looked at again. */
+const AGENT_KEY_KEPT = 60_000
 
 const SYSTEM = [
 	"You are a coding agent working for a member of a small team, inside Kira's Code.",
@@ -1108,6 +1130,28 @@ export class CantAsk extends Schema.TaggedError<CantAsk, { readonly brand: uniqu
 	"CantAsk",
 	{},
 ) {}
+
+/**
+ * A change of an agent made over the version it was read at. Refused because the agent moved on
+ * meanwhile, it is read and changed once more; refused again, that is the answer.
+ */
+const onceMore = <A>(change: (again: boolean) => Effect.Effect<A, CheckfuError>) =>
+	change(false).pipe(
+		Effect.catchIf(
+			(error) => error.status === 409,
+			() => change(true),
+		),
+	)
+
+/** What an update of a bot's agent says: what it is, or what it is connected to. */
+interface AgentChange {
+	readonly name?: string
+	readonly model?: typeof AgentModel.Type
+	readonly system?: string
+	readonly skills?: ReadonlyArray<{ readonly [field: string]: Schema.Json }>
+	readonly mcp_servers?: ReadonlyArray<{ readonly [field: string]: Schema.Json }>
+	readonly tools: ReadonlyArray<{ readonly [field: string]: Schema.Json }>
+}
 
 /** A failed answer, with what Checkfu said about it. */
 const failed = (response: HttpClientResponse.HttpClientResponse) =>
@@ -1533,18 +1577,22 @@ export const makeCheckfu = (
 
 		// One Checkfu agent per harness and provider (an agent holds one provider's key; each session
 		// names its own model), and one environment, made the first time they're needed.
-		const kept = new Map<string, { readonly turn: Semaphore.Semaphore; id?: string }>()
-		/** A thing of Kira's on the host by name: found or made once, however many ask at one time. */
-		const keptAs = <E>(name: string, find: Effect.Effect<string, E>) =>
+		const kept = new Map<string, { readonly turn: Semaphore.Semaphore; id?: string; at?: number }>()
+		/**
+		 * A thing of Kira's on the host by name: found or made once, however many ask at one time.
+		 * With `lasts`, in ms, it is looked for again after that long.
+		 */
+		const keptAs = <E>(name: string, find: Effect.Effect<string, E>, lasts = Infinity) =>
 			Effect.suspend(() => {
 				const held = kept.get(name) ?? { turn: Semaphore.makeUnsafe(1) }
 				kept.set(name, held)
 				return held.turn.withPermits(1)(
-					Effect.suspend(() =>
-						held.id === undefined
+					Effect.flatMap(Clock.currentTimeMillis, (now) =>
+						held.id === undefined || now - (held.at ?? 0) >= lasts
 							? Effect.tap(find, (id) =>
 									Effect.sync(() => {
 										held.id = id
+										held.at = now
 									}),
 								)
 							: Effect.succeed(held.id),
@@ -1603,34 +1651,60 @@ export const makeCheckfu = (
 		// chooses to: a workspace that never does makes nothing new on the host.
 		// One that has a browser is a third make, for the projects that turned it on.
 		const agentFor = (model: string, asks: AgentMake = "never", browser = false) =>
-			keptAs(
-				["agent", providerOf(model), asks, ...(browser ? ["browser"] : [])].join(":"),
-				findAgent(model, asks, browser),
+			Effect.flatMap(providerOf(model), (provider) =>
+				keptAs(
+					["agent", provider, asks, ...(browser ? ["browser"] : [])].join(":"),
+					findAgent(model, provider, asks, browser),
+					AGENT_KEY_KEPT,
+				),
 			)
 		const findAgent = Effect.fn("Checkfu.agentFor")(function* (
 			model: string,
+			provider: string,
 			asks: AgentMake,
 			browser: boolean,
 		) {
-			const provider = providerOf(model)
-			const existing = (yield* all("/v1/agents", Agent)).find(
-				(agent) =>
-					!agent.archived_at &&
-					agent.metadata?.["kira"] === "code" &&
-					agent.metadata["kira_harness"] === HOSTED_HARNESS &&
-					agent.metadata["kira_provider"] === provider &&
-					(agent.metadata["kira_asks"] ?? "never") === asks &&
-					(agent.metadata["kira_browser"] === "1") === browser &&
-					// one made before the plan tool is not used again: its sessions could not keep a plan
-					agent.metadata["kira_plan"] === PLAN_VERSION,
+			const find = Effect.map(all("/v1/agents", Agent), (agents) =>
+				agents.find(
+					(agent) =>
+						!agent.archived_at &&
+						agent.metadata?.["kira"] === "code" &&
+						agent.metadata["kira_harness"] === HOSTED_HARNESS &&
+						agent.metadata["kira_provider"] === provider &&
+						(agent.metadata["kira_asks"] ?? "never") === asks &&
+						(agent.metadata["kira_browser"] === "1") === browser &&
+						// one made before the plan tool is not used again: its sessions could not keep a plan
+						agent.metadata["kira_plan"] === PLAN_VERSION,
+				),
 			)
+			const existing = yield* find
 			if (existing !== undefined) {
+				// the key it was made with may be gone since, or one saved: it pays with the one there is now
+				yield* onceMore((again) =>
+					Effect.gen(function* () {
+						const held = again ? yield* find : existing
+						if (held?.model === undefined) {
+							return
+						}
+						const pinned = held.model.provider_credential_id ?? null
+						const key = yield* keyFor(provider, pinned)
+						if (key === pinned) {
+							return
+						}
+						yield* send(
+							HttpClientRequest.post(`/v1/agents/${held.id}`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({
+									...(held.version === undefined ? {} : { version: held.version }),
+									model: { id: held.model.id, provider_credential_id: key },
+								}),
+							),
+						)
+					}),
+				)
 				return existing.id
 			}
 			// a saved key for the provider, or none: then the deployment's own key pays
-			const credential = (yield* all("/v1/provider_credentials", Credential)).find(
-				(c) => c.provider === provider && !c.revoked_at,
-			)
+			const key = yield* keyFor(provider)
 			const make = (tools: ReadonlyArray<object> | undefined) =>
 				making(
 					Created,
@@ -1638,10 +1712,7 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({
 							name: `Kira Code (${[provider, ...(AGENT_NAMES[asks] === null ? [] : [AGENT_NAMES[asks]]), ...(browser ? ["browser"] : [])].join(", ")})`,
 							harness: HOSTED_HARNESS,
-							model:
-								credential === undefined
-									? { id: model }
-									: { id: model, provider_credential_id: credential.id },
+							model: key === null ? { id: model } : { id: model, provider_credential_id: key },
 							system:
 								asks === "review"
 									? REVIEW_SYSTEM
@@ -1688,11 +1759,48 @@ export const makeCheckfu = (
 				.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
 		)
 
+		/** Each model's provider, as the host last listed it: a model's never changes. */
+		const providers = new Map<string, string>()
 		/** The models a harness can run here, as Checkfu lists them for the keys it has. */
 		const models = Effect.map(
 			all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }),
-			(entries) => entries.map((entry) => entry.id),
+			(entries) => {
+				for (const { id, provider } of entries) {
+					providers.set(id, provider ?? providerFromName(id))
+				}
+				return entries.map((entry) => entry.id)
+			},
 		)
+		/** Whose key pays for a model: the host's word, or its name's where the host doesn't list it. */
+		const providerOf = (model: string) =>
+			Effect.suspend(() => {
+				const known = providers.get(model)
+				return known === undefined
+					? models.pipe(
+							Effect.map(() => {
+								const provider = providers.get(model) ?? providerFromName(model)
+								providers.set(model, provider)
+								return provider
+							}),
+							Effect.orElseSucceed(() => providerFromName(model)),
+						)
+					: Effect.succeed(known)
+			})
+		/**
+		 * The saved key an agent's model is paid with, by its name on the host; null for the host's
+		 * own. The one it is `pinned` to stays while it is live; gone, or with none, it is one saved
+		 * for the provider.
+		 */
+		const keyFor = (provider: string, pinned: string | null = null) =>
+			Effect.map(all("/v1/provider_credentials", Credential), (credentials) => {
+				const live = credentials.filter((each) => !each.revoked_at)
+				return (
+					(
+						live.find((each) => each.id === pinned) ??
+						live.find((each) => each.provider === provider)
+					)?.id ?? null
+				)
+			})
 
 		const findEnvironment = Effect.gen(function* () {
 			const existing = (yield* all("/v1/environments", Environment)).find(
@@ -2675,7 +2783,7 @@ export const makeCheckfu = (
 		})
 		const botEnvironmentId = keptAs(`environment:${BOT_ENVIRONMENT}`, findBotEnvironment)
 
-		/** A bot's model, and a saved key for its provider when there is one. */
+		/** A bot's model, and whose key pays for it. */
 		const modelOf = (wanted: string | null) =>
 			Effect.gen(function* () {
 				const model = wanted ?? (yield* models)[0]
@@ -2685,13 +2793,7 @@ export const makeCheckfu = (
 						message: "The agent service lists no model to run with.",
 					})
 				}
-				const provider = providerOf(model)
-				const credential = (yield* all("/v1/provider_credentials", Credential)).find(
-					(c) => c.provider === provider && !c.revoked_at,
-				)
-				return credential === undefined
-					? { id: model }
-					: { id: model, provider_credential_id: credential.id }
+				return { id: model, provider: yield* providerOf(model) }
 			})
 
 		/**
@@ -2763,6 +2865,7 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
 				const model = yield* modelOf(bot.model)
+				const modelKey = yield* keyFor(model.provider)
 				// SEEN: made again on a host that kept the first keys, it was refused as a key reused
 				const again = bot.again === undefined || bot.again === null ? "" : `-again-${bot.again}`
 				const vault = yield* doorVault({
@@ -2783,7 +2886,10 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({
 							name: bot.name.slice(0, 200),
 							harness: HOSTED_HARNESS,
-							model,
+							model:
+								modelKey === null
+									? { id: model.id }
+									: { id: model.id, provider_credential_id: modelKey },
 							system: botSystem(bot, doorOnly),
 							metadata: { kira: "bot", kira_bot: bot.kiraId },
 							mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
@@ -3200,32 +3306,27 @@ export const makeCheckfu = (
 			bot: BotOnHost,
 			/**
 			 * The servers its person connected to it: the door, then each, with its tools. Given, the
-			 * agent holds exactly these (so a connection that went is gone from it too); left out, its
-			 * servers are as they were. A host that cannot read tools named so is told the door alone.
+			 * agent holds exactly these (so a connection that went is gone from it too) and nothing else of
+			 * it changes; left out, it is told what it is, and its servers and their tools stay as they
+			 * were. A host that cannot read tools named so is told the door alone.
 			 */
 			apps?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
 		) =>
 			Effect.gen(function* () {
-				const model = yield* modelOf(bot.model)
 				const { tools, doorOnly } = yield* botToolsHere
-				yield* send(
-					HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							name: bot.name.slice(0, 200),
-							model,
-							system: botSystem(bot, doorOnly),
-							...(bot.skills === undefined
-								? {}
-								: {
-										skills: bot.skills.map(({ artifact, version }) => ({
-											type: "skill",
-											artifact_id: artifact,
-											version,
-										})),
-									}),
-							...(apps === undefined
-								? { tools }
-								: doorOnly
+				const change = (version: number, body: AgentChange) =>
+					send(
+						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ version, ...body }),
+						),
+					)
+				const heldNow = json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`))
+				if (apps !== undefined) {
+					yield* onceMore(() =>
+						Effect.flatMap(heldNow, ({ version }) =>
+							change(
+								version,
+								doorOnly
 									? { tools }
 									: {
 											mcp_servers: [
@@ -3237,9 +3338,44 @@ export const makeCheckfu = (
 												...serversOf(apps.connections),
 											],
 											tools: [...tools, ...toolsetsOf(apps.connections)],
-										}),
-						}),
-					),
+										},
+							),
+						),
+					)
+					return
+				}
+				const model = yield* modelOf(bot.model)
+				yield* onceMore(() =>
+					Effect.gen(function* () {
+						const held = yield* heldNow
+						// another model may be another provider's, whose key the one it has is not
+						const pinned =
+							held.model?.id === model.id ? held.model.provider_credential_id : undefined
+						const key = yield* keyFor(model.provider, pinned)
+						yield* change(held.version, {
+							name: bot.name.slice(0, 200),
+							// null, not left out: left out, the host keeps a key that is gone
+							model: { id: model.id, provider_credential_id: key },
+							system: botSystem(bot, doorOnly),
+							...(bot.skills === undefined
+								? {}
+								: {
+										skills: bot.skills.map(({ artifact, version }) => ({
+											type: "skill",
+											artifact_id: artifact,
+											version,
+										})),
+									}),
+							// its connections' tools are told with its connections: they stay as they are
+							tools: [
+								...tools,
+								...(held.tools ?? []).filter(
+									(tool) =>
+										tool["type"] === "mcp_toolset" && tool["mcp_server_name"] !== DOOR_SERVER,
+								),
+							],
+						})
+					}),
 				)
 			})
 
