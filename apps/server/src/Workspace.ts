@@ -260,7 +260,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// where a person gives an automation's secret, which goes on to the agent service
 				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu)
 				// where a person gives a connection its key, which goes on to the bot's own vault
-				const keyRoutes = makeConnectionKeyRoutes(board, checkfu)
+				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -633,9 +633,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(keptSecret)) {
 							return keptSecret.value
 						}
-						const keyed = keyRoutes(path, request.method)
+						const keyed = yield* keyRoutes
 						if (Option.isSome(keyed)) {
-							return yield* keyed.value
+							return keyed.value
 						}
 						const grouped = yield* groupRoutes
 						if (Option.isSome(grouped)) {

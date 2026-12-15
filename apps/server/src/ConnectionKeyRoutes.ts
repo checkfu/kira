@@ -8,12 +8,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
 
 /**
@@ -56,6 +58,24 @@ const unkept = (failed: CheckfuError): Answered =>
 	})
 
 type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
+
+/** What the part of a route's path must look like: one that does not is not this file's. */
+const OfConnection = Schema.Struct({
+	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
+})
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("connections: keeping a key failed", "Kira couldn't keep that key."),
+	)
+const ofConnection = (answer: (id: string) => Answer) =>
+	partsOf(OfConnection).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 
 const shown = (key: unknown) =>
 	HttpServerResponse.jsonUnsafe(key, { headers: { "cache-control": "no-store" } })
@@ -213,36 +233,14 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			return shown((yield* state(found.vault, found.connection.server)).shown)
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		if (!path.startsWith(`${KEY_PATH}/`) || !path.endsWith("/key")) {
-			return undefined
-		}
-		const id = path.slice(KEY_PATH.length + 1, -"/key".length)
-		if (!Schema.is(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)))(id)) {
-			return undefined
-		}
-		return method === "GET"
-			? read(id)
-			: method === "POST"
-				? give(id)
-				: method === "DELETE"
-					? remove(id)
-					: undefined
-	}
-
-	/** Answers a connection key's route, or None when the path is not one. */
-	const routes = (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
-				),
-				answeringFault("connections: keeping a key failed", "Kira couldn't keep that key."),
-			),
-		)
-	return Object.assign(routes, {
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", `${KEY_PATH}/:id/key`, ofConnection(read)),
+		HttpRouter.add("POST", `${KEY_PATH}/:id/key`, ofConnection(give)),
+		HttpRouter.add("DELETE", `${KEY_PATH}/:id/key`, ofConnection(remove)),
+	)
+	return {
+		/** Answers a connection key's call, or None when it is not one. */
+		calls: Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs),
 		/**
 		 * Gives a connection the key a person gave a card for (a bot's ask): the connection as it is
 		 * now, its bot's vault, its address; the header and its prefix are the ask's. The caller has
@@ -255,5 +253,5 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			header: string,
 			before: string,
 		) => Effect.flatMap(mineFor(actor, connection), (found) => keep(found, value, header, before)),
-	})
+	}
 }
