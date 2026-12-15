@@ -189,6 +189,9 @@ const TERMINALS_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
 const WAITING_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/waiting(?:\/([0-9a-z_]{1,64})(\/send)?)?$/u
+/** A yes is not taken here, whoever says it: the machine goes by what was said there. */
+const SETUP_UNREAD =
+	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
@@ -673,13 +676,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			})
 		})
 
-	/** The machine's owner says whether the setup may run there, or what to do after it failed. */
+	/** The machine's owner goes without the setup, or says what to do after it failed. */
 	const setupAnswered = (id: string) =>
 		Effect.gen(function* () {
 			const { request, actor } = yield* asking
 			const answer = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SetupAnswer)),
-				() => new Answered({ status: 400, message: "Say what to do with the setup" }),
+				() => new Answered({ status: 400, message: SETUP_UNREAD }),
 			)
 			const { machine } = yield* askBoard(() => board.codeSetup.answer(id, answer, actor()))
 			yield* hand.poke(machine)

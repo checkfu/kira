@@ -77,6 +77,7 @@ Run Claude Code or Codex on your own machine or container using your local login
 bun ~/.kira/connector/apps/connector/src/main.ts connect <door URL>
 bun ~/.kira/connector/apps/connector/src/main.ts run                         # reconnect
 bun ~/.kira/connector/apps/connector/src/main.ts folder "<project>" <folder> # map project
+bun ~/.kira/connector/apps/connector/src/main.ts setup                       # read a project's setup script and allow it here
 ```
 
 Options: `--dir`, `--name`, `--claude-model`, `--codex-model`. In git repos, each session gets its own worktree (`kira/<session id>`) and never pushes. Diffs skip secret files (`.env*`, keys); terminal output stays in R2 until archived.

@@ -12,8 +12,8 @@ import type { Actor } from "./Values.ts"
 
 // Making a new worktree ready on a machine, before its session's agent starts: what its machine last
 // said of it and what the machine's owner answered (SetupWords.ts), both on the session. The plan is
-// the project's, read as it is now. The machine keeps what was agreed to on its own disk and checks
-// every yes against the text it was given: what is kept here alone never makes it run anything.
+// the project's, read as it is now. The yes is said on the machine and kept on its own disk, so
+// nothing kept or sent here makes it run a text its owner did not allow there.
 //
 // Neither is history or in a backup: they say how one start went.
 
@@ -93,7 +93,7 @@ export const makeCodeSetup = (
 			if (session.archived || session.life._tag !== "Starting" || state === null) {
 				throw refusal("Changed", "This is not asked any more.")
 			}
-			if (answer._tag === "Yes" || answer._tag === "No") {
+			if (answer._tag === "No") {
 				if (state._tag !== "Asks") {
 					throw refusal("Changed", "This is not asked any more.")
 				}

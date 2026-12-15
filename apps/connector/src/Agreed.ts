@@ -10,7 +10,8 @@ import { keptPath } from "./SignIn.ts"
 
 // What this machine's owner agreed may make a project's worktrees ready here: for each project, a
 // hash of the last text they said yes to. Kept on this machine, beside the folders, so Kira can't
-// say that something was agreed to which was not shown. Another text has another hash, and is asked.
+// say that something was agreed to. Written by `kira-connector setup` alone (Allowing.ts). Another
+// text has another hash, and is asked about again.
 
 const Agreed = Schema.Record(Schema.String, Schema.String)
 

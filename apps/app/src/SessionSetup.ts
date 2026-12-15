@@ -1,4 +1,4 @@
-import { SetupAnswer, SetupShown } from "@kira/board/SetupWords"
+import { plainly, SetupAnswer, SetupShown } from "@kira/board/SetupWords"
 import type { SetupPlan, SetupState } from "@kira/board/SetupWords"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
@@ -6,16 +6,18 @@ import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { ALLOW_SETUP } from "./CodeConnect.ts"
 import { call } from "./CodeRun.ts"
 import { CodeGet } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // What makes a session's new worktree ready on a person's machine, on the session's page. Before the
-// agent starts: the machine's owner reads the very text that would run and says yes or no, watches
-// it, and decides when it failed. After, it is the Setup tab: what was copied and what it wrote.
+// agent starts: the machine's owner reads the very text that would run and how to allow it on the
+// machine itself, watches it, and decides when it failed. After, it is the Setup tab: what was copied and what it wrote.
 // Everyone else reads how far it is.
 
 const READ_EVERY = "3 seconds"
@@ -46,7 +48,7 @@ export class CodeSetupOf extends Query.Service<CodeSetupOf>()("kira/CodeSetupOf"
 	)
 }
 
-/** The machine's owner says yes, no, again or anyway. */
+/** The machine's owner says no, again or anyway. A yes is said on the machine. */
 export class AnswerSetup extends Command.Service<AnswerSetup>()("kira/AnswerSetup", {
 	args: { id: Schema.String, answer: SetupAnswer },
 	success: Schema.Void,
@@ -91,21 +93,15 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 	ends: { display: "flex", flexWrap: "wrap", gap: space.sm },
+	command: { display: "flex", alignItems: "center", gap: space.sm },
+	words: {
+		flex: 1,
+		minWidth: 0,
+		fontFamily: family.mono,
+		fontSize: font.sm,
+		overflowWrap: "anywhere",
+	},
 })
-
-/**
- * Letters that don't show, that turn the order of the ones that do, or that only look like a space: a
- * script can hide behind them.
- */
-const UNSEEN =
-	/[^\P{C}\n\t]|[\u00A0\u115F\u1160\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\u3164\uFFA0]/gu
-
-/** A text with every letter that doesn't show said by its number, so what is read is what runs. */
-export const plainly = (text: string): string =>
-	text.replaceAll(
-		UNSEEN,
-		(letter) => `[U+${(letter.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
-	)
 
 /** Which files were copied, in words: their names, never what they hold. Null for none. */
 export const copiedWords = ({ names, count }: { names: ReadonlyArray<string>; count: number }) => {
@@ -121,7 +117,7 @@ export const setupWords = (state: SetupState, machine: string, yours: boolean): 
 	switch (state._tag) {
 		case "Asks": {
 			return yours
-				? `This project makes a new worktree ready before the agent starts. It runs on ${machine} as you, and anyone here can change it, so read it first. If it changes, you're asked again.`
+				? `This project makes a new worktree ready before the agent starts. It runs on ${machine} as you, and anyone here can change it, so read it first. You allow it on ${machine} itself, and again if it changes.`
 				: `Waiting for the owner of ${machine} to allow this project's setup. With no answer in 10 minutes the agent starts without it.`
 		}
 		case "Running": {
@@ -223,6 +219,22 @@ export const SessionSetup = Html.component({
 			asked !== null && asked.script !== null && part("Script to run", asked.script),
 			asked !== null && asked.copy !== null && part("Files to copy into the worktree", asked.copy),
 			asked !== null &&
+				h.div
+					.key("allow")
+					.attrs(sx(styles.part))
+					.children(
+						h.p
+							.attrs(sx(styles.label))
+							.children(`To allow it, run this in a terminal on ${machine}`),
+						h.div.attrs(sx(styles.command)).children(
+							h.code.attrs(sx(styles.words)).children(ALLOW_SETUP),
+							CopyButton(h, {
+								key: "copy-allow",
+								props: { value: ALLOW_SETUP, label: "Copy the command", iconOnly: true },
+							}),
+						),
+					),
+			asked !== null &&
 				h.p
 					.key("without")
 					.attrs(sx(styles.note))
@@ -233,14 +245,7 @@ export const SessionSetup = Html.component({
 				h.div
 					.key("answers")
 					.attrs(sx(styles.ends))
-					.children(
-						press(
-							asked.script === null ? "Copy the files" : `Run on ${machine}`,
-							{ _tag: "Yes", plan: asked },
-							true,
-						),
-						press("Start without it", { _tag: "No", plan: asked }, false),
-					),
+					.children(press("Start without it", { _tag: "No", plan: asked }, false)),
 			state._tag === "Failed" &&
 				shown.yours &&
 				h.div

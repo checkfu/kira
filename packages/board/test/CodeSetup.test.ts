@@ -1,8 +1,9 @@
+import { Option, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
-import { copyRefused } from "../src/SetupWords.ts"
+import { copyRefused, SetupAnswer } from "../src/SetupWords.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -46,15 +47,15 @@ const refusedAs = (work: () => void) => {
 }
 
 describe("what makes a worktree ready", () => {
-	it("is agreed to by the machine's owner alone, as a person", () => {
+	it("is answered by the machine's owner alone, as a person", () => {
 		const { setup } = asked()
-		const yes = { _tag: "Yes", plan: PLAN } as const
+		const no = { _tag: "No", plan: PLAN } as const
 		assert.strictEqual(
-			refusedAs(() => setup.answer("s1", yes, ben(5))),
+			refusedAs(() => setup.answer("s1", no, ben(5))),
 			"NotYours",
 		)
 		assert.strictEqual(
-			refusedAs(() => setup.answer("s1", yes, { ...ada(5), kind: "agent" })),
+			refusedAs(() => setup.answer("s1", no, { ...ada(5), kind: "agent" })),
 			"PeopleOnly",
 		)
 		assert.isNull(setup.wanted("s1").answer)
@@ -64,23 +65,31 @@ describe("what makes a worktree ready", () => {
 			yours: false,
 		})
 		assert.deepStrictEqual(setup.shown("s1", ada(5)).asked, PLAN)
-		assert.deepStrictEqual(setup.answer("s1", yes, ada(6)), { machine: MINI })
-		assert.deepStrictEqual(setup.wanted("s1").answer, yes)
+		assert.deepStrictEqual(setup.answer("s1", no, ada(6)), { machine: MINI })
+		assert.deepStrictEqual(setup.wanted("s1").answer, no)
 	})
 
-	it("is agreed to as it was read: one character changed is refused, and the yes given stays for the old text", () => {
+	it("is gone without as it was read: one character changed is refused, and the no given stays for the old text", () => {
 		const { made, setup } = asked()
-		const yes = { _tag: "Yes", plan: PLAN } as const
-		setup.answer("s1", yes, ada(5))
+		const no = { _tag: "No", plan: PLAN } as const
+		setup.answer("s1", no, ada(5))
 		made.projects.edit("p1", "setup_script", PLAN.script, "bun install;", ben(6), "p4")
 		assert.strictEqual(
-			refusedAs(() => setup.answer("s1", yes, ada(7))),
+			refusedAs(() => setup.answer("s1", no, ada(7))),
 			"Changed",
 		)
-		// what its machine reads: the new text beside a yes that is not for it
+		// what its machine reads: the new text beside a no that is not for it
 		const wanted = setup.wanted("s1")
 		assert.strictEqual(wanted.plan.script, "bun install;")
-		assert.deepStrictEqual(wanted.answer, yes)
+		assert.deepStrictEqual(wanted.answer, no)
+	})
+
+	it("takes no yes: that is said on the machine, and one kept from before reads as none", () => {
+		const { sql, setup } = asked()
+		const yes = JSON.stringify({ _tag: "Yes", plan: PLAN })
+		assert.isTrue(Option.isNone(Schema.decodeUnknownOption(SetupAnswer)(JSON.parse(yes))))
+		sql.run("UPDATE code_sessions SET setup_answer = ? WHERE id = 's1'", yes)
+		assert.isNull(setup.wanted("s1").answer)
 	})
 
 	it("is run again, or gone without, for the run that failed and no other", () => {

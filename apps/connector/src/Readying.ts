@@ -1,4 +1,4 @@
-import { isSamePlan, NAMED_MOST } from "@kira/wire/MachineApi"
+import { isSamePlan, NAMED_MOST, oneLine } from "@kira/wire/MachineApi"
 import type { Copied, SetupPlan, SetupState } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -10,13 +10,9 @@ import { nextStep, NONE_COPIED, outputOf, portOf, RUN_LABEL, SETUP_LABEL } from 
 // Takes the steps Setup.ts names for a session whose agent has not started: asks, copies, runs the
 // script in a terminal of its own, and says when the agent may start.
 
-/** What this machine's owner agreed to before, as this machine keeps it. */
+/** What this machine's owner allowed, as this machine keeps it. Only they add to it (Allowing.ts). */
 export interface Agreements {
 	readonly is: (project: string, plan: SetupPlan) => Effect.Effect<boolean>
-	readonly keep: (
-		project: string,
-		plan: SetupPlan,
-	) => Effect.Effect<void, { readonly message: string }>
 }
 
 /** Whether a session's agent may start now. */
@@ -109,18 +105,13 @@ export const makeReadying = (
 			})
 			const copied = state !== null && "copied" in state ? state.copied : NONE_COPIED
 			const output = state !== null && "output" in state ? state.output : ""
-			/** The yes it goes by is kept here, so the same text is not asked about again. */
-			const keepYes =
-				isKept || agreed === undefined
-					? Effect.void
-					: agreed.keep(project, plan).pipe(Effect.catch((error) => log(error.message)))
 			switch (step._tag) {
 				case "Wait": {
 					if (step.tell !== null && step.tell._tag !== state?._tag) {
 						yield* tell(session.id, step.tell)
 						if (step.tell._tag === "Asks") {
 							yield* log(
-								`"${session.title}" waits for your yes in Kira: its project has files to copy or a script to run here first`,
+								`"${oneLine(session.title)}" waits: its project has files to copy or a script to run here first. To read it and allow it, run on this machine: kira-connector setup`,
 							)
 						}
 					}
@@ -155,7 +146,6 @@ export const makeReadying = (
 					return step.code === 0 ? "now" : "not_yet"
 				}
 				case "Run": {
-					yield* keepYes
 					// agreed to with the script: it may need what is copied
 					const before = state?._tag === "Failed" ? copied : copiedOf(yield* place.copy(plan.copy))
 					const started = yield* Effect.result(
@@ -190,9 +180,6 @@ export const makeReadying = (
 				}
 				case "Start": {
 					askedAt.delete(session.id)
-					if (step.copies === "plan") {
-						yield* keepYes
-					}
 					const now =
 						step.copies === "done"
 							? copied

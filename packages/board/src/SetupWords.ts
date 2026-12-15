@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema"
  * How a new worktree is made ready, in the words Kira and a machine share: which files git ignores
  * are copied in, and a script run before the agent starts. Both are the project's, which anyone in
  * the workspace may change, and both act on one person's computer. So a machine uses neither until
- * its owner was shown that exact text and said yes to it: one character changed is another text.
+ * its owner was shown that exact text there and said yes to it: one character changed is another text.
  *
  * Schemas only, like MachineWords.ts, so the connector takes the words without taking the board.
  */
@@ -70,6 +70,23 @@ export type SetupPlan = typeof SetupPlan.Type
 export const isSamePlan = (one: SetupPlan, other: SetupPlan): boolean =>
 	one.script === other.script && one.copy === other.copy
 
+/**
+ * Letters that don't show, that turn the order of the ones that do, or that only look like a space: a
+ * script can hide behind them.
+ */
+const UNSEEN =
+	/[^\P{C}\n\t]|[\u00A0\u115F\u1160\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\u3164\uFFA0]/gu
+
+/** A text with every letter that doesn't show said by its number, so what is read is what runs. */
+export const plainly = (text: string): string =>
+	text.replaceAll(
+		UNSEEN,
+		(letter) => `[U+${(letter.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
+	)
+
+/** A name someone else wrote, on one line and with nothing in it that a terminal would act on. */
+export const oneLine = (text: string): string => plainly(text).replaceAll(/\s+/gu, " ").trim()
+
 /** The files copied into a worktree: the first names, and how many there are. Never what they hold. */
 export const Copied = Schema.Struct({
 	names: Schema.Array(Schema.String.check(Schema.isMaxLength(1024))).check(
@@ -106,9 +123,12 @@ export const SetupState = Schema.Union([
 ])
 export type SetupState = typeof SetupState.Type
 
-/** What a machine's owner said of it. A yes and a no hold the whole text they were shown. */
+/**
+ * What a machine's owner said of it in Kira. There is no yes here: what may run on a machine is said
+ * on that machine, which keeps it there, so nothing Kira says can allow it. A no holds the whole text
+ * they were shown.
+ */
 export const SetupAnswer = Schema.Union([
-	Schema.TaggedStruct("Yes", { plan: SetupPlan }),
 	Schema.TaggedStruct("No", { plan: SetupPlan }),
 	Schema.TaggedStruct("RunAgain", { run: Schema.Int }),
 	Schema.TaggedStruct("StartAnyway", { run: Schema.Int }),
@@ -118,7 +138,8 @@ export type SetupAnswer = typeof SetupAnswer.Type
 /** What a machine is told of a session that has not started: the plan, and what its owner said. */
 export const SetupWanted = Schema.Struct({
 	plan: SetupPlan,
-	answer: Schema.NullOr(SetupAnswer),
+	/** one this version doesn't know is none */
+	answer: Schema.NullOr(SetupAnswer).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
 	state: Schema.NullOr(SetupState),
 })
 export type SetupWanted = typeof SetupWanted.Type
@@ -127,7 +148,7 @@ export type SetupWanted = typeof SetupWanted.Type
 export const SetupShown = Schema.Struct({
 	/** null where the machine has said nothing, or something a later version knows */
 	state: Schema.NullOr(SetupState).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
-	/** the text to say yes or no to: only to the machine's owner, and only while it is asked */
+	/** the text that waits to be allowed: only to the machine's owner, and only while it is asked */
 	asked: Schema.NullOr(SetupPlan),
 	/** whether the reader is who may answer: the owner of the machine */
 	yours: Schema.Boolean,
