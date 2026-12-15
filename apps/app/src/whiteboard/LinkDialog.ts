@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { linkAddress, LINK_WORDS } from "../ui/uicontext/components/canvas/ShapeLink.ts"
-import { Dialog } from "../ui/uicontext/components/Dialog.ts"
+import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -66,21 +66,24 @@ export const LinkDialog = Html.component({
 			title: `Link on ${h.props.name}`,
 			size: "sm",
 			onSubmit: LinkMessage.Submitted(),
-			children: h.div.attrs(sx(styles.body)).children(
-				h.label.attrs(sx(styles.label)).children(
-					"Link",
-					Input(h)
-						.attrs({
-							placeholder: "https://",
-							inputmode: "url",
-							spellcheck: "false",
-							autocomplete: "off",
-							"aria-invalid": wrong ? "true" : undefined,
-						})
-						.value(model.draft)
-						.on("input", ({ value }) => LinkMessage.Typed({ text: value })),
+			children: DialogBody(
+				h,
+				h.div.attrs(sx(styles.body)).children(
+					h.label.attrs(sx(styles.label)).children(
+						"Link",
+						Input(h)
+							.attrs({
+								placeholder: "https://",
+								inputmode: "url",
+								spellcheck: "false",
+								autocomplete: "off",
+								"aria-invalid": wrong ? "true" : undefined,
+							})
+							.value(model.draft)
+							.on("input", ({ value }) => LinkMessage.Typed({ text: value })),
+					),
+					wrong && h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(LINK_WORDS),
 				),
-				wrong && h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(LINK_WORDS),
 			),
 			footer: [
 				...(h.props.link === null
