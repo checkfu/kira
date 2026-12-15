@@ -385,13 +385,18 @@ describe("the issue list", () => {
 			// a status no list has is dropped, not an error
 			yield* page.expect(Locator.text("Still to do")).toExist()
 			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
-			// what is chosen is a row of chips of its own, a chip to a field: what it filters, what it keeps
-			// and its remove, as one chip (KIR-258)
+			// what is chosen is a bar of its own, a chip to a field: its field, "is", its value and its
+			// remove, as one chip; a "+" adds another, and Clear and Save end the bar (KIR-258)
 			const chips = HtmlLocator.role("group", { name: "Filters" })
-			yield* page.expect(Locator.inside(chips, Locator.text("Status is"))).toExist()
-			yield* page.expect(Locator.inside(chips, Locator.text("Todo"))).toExist()
-			yield* page.expect(Locator.inside(chips, Locator.text("Priority is"))).toExist()
-			yield* page.expect(Locator.inside(chips, Locator.text("Urgent"))).toExist()
+			const inChips = (name: string | RegExp) =>
+				Locator.inside(chips, HtmlLocator.role("button", { name }))
+			yield* page.expect(Locator.inside(chips, Locator.text("Status"))).toExist()
+			yield* page.expect(Locator.inside(chips, Locator.text("is"))).toExist()
+			yield* page.expect(inChips("Change the status filter: Todo")).toExist()
+			yield* page.expect(inChips("Change the priority filter: Urgent")).toExist()
+			yield* page.expect(inChips("Add a filter")).toExist()
+			yield* page.expect(inChips("Clear")).toExist()
+			yield* page.expect(inChips("Save")).toExist()
 			// taking a filter off puts what is left in the address, in place of what was there
 			yield* page.click(HtmlLocator.role("button", { name: "Remove the status filter" }))
 			yield* TestHost.settle
@@ -567,6 +572,44 @@ describe("a project's issue list", () => {
 			// the issue views and the saved views are not rows of its own: they are filters
 			yield* page.expect(HtmlLocator.role("radiogroup", { name: "Views" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Views" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** A button in the filter bar. */
+const inBar = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role("group", { name: "Filters" }),
+		HtmlLocator.role("button", { name }),
+	)
+
+describe("the filter bar's Save and Clear", () => {
+	it("saves the filtered list as the views menu would, and clears what is chosen", async () => {
+		const { layer, board } = world((b) => {
+			b.issues.file(
+				{ id: "issue_a", title: "Still to do", status: "todo", priority: "urgent" },
+				person(BEA, 2),
+				"k1",
+			)
+			b.issues.file({ id: "issue_b", title: "Done and gone", status: "done" }, person(BEA, 2), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TodoIssues, {})
+			yield* page.click(inBar("Save"))
+			const naming = HtmlLocator.role("dialog", { name: "Save view" })
+			yield* page.type(Locator.inside(naming, HtmlLocator.label("View name")), "Urgent to do")
+			yield* page.click(Locator.inside(naming, HtmlLocator.role("button", { name: "Save" })))
+			yield* TestHost.settle
+			const saved = board.views.of(BEA)
+			assert.deepStrictEqual(
+				saved.map((view) => [view.name, view.chosen.status, view.chosen.priority]),
+				[["Urgent to do", ["todo"], ["urgent"]]],
+			)
+			// Clear takes every filter off at once, and the bar with them
+			yield* page.click(inBar("Clear"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Done and gone")).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Filters" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

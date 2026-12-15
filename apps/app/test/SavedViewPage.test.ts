@@ -86,7 +86,9 @@ describe("a saved view's page", () => {
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Stop sharing" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Delete view" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename…" }))
-			yield* page.type(HtmlLocator.label("View name"), "Open work")
+			// the filter bar's Save has a naming dialog of its own, closed: this is the rename one
+			const renaming = HtmlLocator.role("dialog", { name: "Rename view" })
+			yield* page.type(Locator.inside(renaming, HtmlLocator.label("View name")), "Open work")
 			yield* page.click(HtmlLocator.role("button", { name: "Rename" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.views.of(CY)[0]?.name, "Open work")

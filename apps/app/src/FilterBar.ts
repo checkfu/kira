@@ -1,12 +1,15 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
@@ -198,60 +201,96 @@ export interface FilterMessages<M> {
 const styles = stylex.create({
 	// the trigger and its menu: one button in the toolbar
 	bar: { display: "flex", alignItems: "center", gap: 6 },
-	// What is chosen, in a row of its own under the toolbar, from the start edge, wrapping only when
-	// the chips outrun the line. A chip is the kit's chip (a quiet wash of the ink, no outline, a tag's
-	// corner) in parts: what it filters, then what it keeps, then its remove, the parts set apart by
-	// hairlines: one height and one type size on every list.
+	// What is chosen, a full-width bar of its own under the toolbar, only while a filter is set: a chip
+	// per filter, a "+", and at the end Clear and Save. A chip is one round outlined pill split by
+	// hairlines into its field, "is", its value and its remove: one height and one type size on
+	// every list.
 	row: {
 		display: "flex",
 		flexWrap: "wrap",
 		alignItems: "center",
 		gap: space.sm,
 		paddingInline: 10,
-		paddingBlockEnd: space.sm,
+		paddingBlock: space.sm,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+		backgroundColor: color.raised,
+		flexShrink: 0,
+	},
+	chips: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm, minWidth: 0 },
+	ends: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		marginInlineStart: "auto",
 		flexShrink: 0,
 	},
 	chip: {
 		display: "inline-flex",
 		alignItems: "stretch",
-		height: 24,
+		height: 28,
 		maxWidth: "100%",
 		boxSizing: "border-box",
 		overflow: "hidden",
-		borderRadius: corner.tag,
-		backgroundColor: tint.fgWash,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.pill,
+		backgroundColor: color.panel,
 		fontSize: font.sm,
 		whiteSpace: "nowrap",
 	},
 	part: {
 		display: "inline-flex",
 		alignItems: "center",
+		gap: space.sm,
 		minWidth: 0,
 		paddingInline: space.md,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		fontFamily: "inherit",
+		fontSize: "inherit",
+		color: color.fg,
+	},
+	apart: {
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
 	},
 	field: { color: color.muted },
 	value: {
-		borderInlineStartWidth: 1,
-		borderInlineStartStyle: "solid",
-		borderInlineStartColor: tint.fgSoft,
-		color: color.fg,
 		fontWeight: weight.medium,
+		cursor: "pointer",
+		backgroundColor: { default: "transparent", ":hover": tint.fgWash },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outlineOffset: -2,
 	},
 	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
 	remove: {
 		display: "grid",
 		placeItems: "center",
-		width: 24,
+		width: 28,
 		padding: 0,
 		borderWidth: 0,
-		borderInlineStartWidth: 1,
-		borderInlineStartStyle: "solid",
-		borderInlineStartColor: tint.fgSoft,
-		borderRadius: 0,
-		backgroundColor: { default: "transparent", ":hover": tint.fgSoft },
+		backgroundColor: { default: "transparent", ":hover": tint.fgWash },
 		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",
 		flexShrink: 0,
+	},
+	add: {
+		display: "grid",
+		placeItems: "center",
+		width: 28,
+		height: 28,
+		padding: 0,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.pill,
+		backgroundColor: { default: "transparent", ":hover": tint.fgWash },
+		color: color.muted,
+		cursor: "pointer",
 	},
 	positioner: {
 		zIndex: 60,
@@ -276,18 +315,17 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	labels: "Labels",
 }
 
-/** How a chosen filter's chip begins, before what it holds: "Status is Todo", "Sub-issue of KIR-3". */
-const CHIP_SAYS: Readonly<Record<FilterField, string>> = {
-	status: "Status is",
-	priority: "Priority is",
-	assignee: "Assignee is",
-	delegate: "Handed to",
-	project: "Project is",
-	// the chip is the choice's own words: "Only archived"
-	archived: "",
-	parent: "Sub-issue of",
-	outside: "Written by a connected app:",
-	labels: "Labels is",
+/** The mark each field wears on its chip. */
+const FIELD_MARKS: Readonly<Record<FilterField, IconName>> = {
+	status: "circle",
+	priority: "flag",
+	assignee: "person",
+	delegate: "bot",
+	project: "cube",
+	archived: "archive",
+	parent: "branch",
+	outside: "plug",
+	labels: "tag",
 }
 
 /** Words from a bot its person doesn't trust: any of them, or none. */
@@ -359,12 +397,20 @@ const valueLabel = (fields: ReadonlyArray<Property>, key: FilterField, value: st
 }
 
 /**
- * What is chosen, as chips in a row of their own under the toolbar: each says what it keeps and
- * takes itself off. Nothing is drawn while nothing narrows the list.
+ * What is chosen, as a bar of its own under the toolbar: a chip per filter (its field, "is", its
+ * value, its remove), a "+" that adds another, and at the end Clear and Save. Nothing is drawn
+ * while nothing narrows the list. The value reopens the filter's menu at that field.
  */
-export const FilterChips = <M>(
+export const FilterChips = <M, R = never>(
 	h: Html.H<M>,
-	options: FilterData & { readonly removed: (field: FilterField) => M },
+	options: FilterData & {
+		readonly removed: (field: FilterField) => M
+		readonly reopened: (field: FilterField) => M
+		readonly added: M
+		readonly cleared: M
+		/** Save, drawn by the saved views: it keeps this list's state as a view */
+		readonly save: View.Content<M, R> | null
+	},
 ) => {
 	const { chosen } = options
 	const fixed = new Set(options.fixed ?? [])
@@ -373,35 +419,59 @@ export const FilterChips = <M>(
 	return (
 		shown.length > 0 &&
 		h.div.attrs({ role: "group", "aria-label": "Filters", ...sx(styles.row) }).children(
-			...shown.map((key) =>
-				h.span
-					.key(key)
-					.attrs(sx(styles.chip))
-					.children(
-						CHIP_SAYS[key] !== "" &&
-							h.span.attrs(sx(styles.part, styles.field)).children(CHIP_SAYS[key]),
-						h.span
-							.attrs(sx(styles.part, CHIP_SAYS[key] !== "" && styles.value))
-							.children(
-								h.span
-									.attrs(sx(styles.words))
-									.children(
-										key === "archived"
-											? ARCHIVED[archivedChoice(chosen.archived)].label
-											: chosen[key].map((value) => valueLabel(fields, key, value)).join(", "),
-									),
-							),
-						h.button
-							.attrs({
-								type: "button",
-								"aria-label": `Remove the ${LABELS[key].toLowerCase()} filter`,
-								title: `Remove the ${LABELS[key].toLowerCase()} filter`,
-								...sx(styles.remove),
-							})
-							.on("click", options.removed(key))
-							.children(FrameIcon(h, "close", 12)),
-					),
+			h.div.attrs(sx(styles.chips)).children(
+				...shown.map((key) => {
+					const words =
+						key === "archived"
+							? ARCHIVED[archivedChoice(chosen.archived)].label
+							: chosen[key].map((value) => valueLabel(fields, key, value)).join(", ")
+					return h.span
+						.key(key)
+						.attrs(sx(styles.chip))
+						.children(
+							h.span
+								.attrs(sx(styles.part, styles.field))
+								.children(FrameIcon(h, FIELD_MARKS[key], 14), LABELS[key]),
+							// the only operator a filter has; an archived filter's value is its own sentence
+							key !== "archived" &&
+								h.span.attrs(sx(styles.part, styles.apart, styles.field)).children("is"),
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `Change the ${LABELS[key].toLowerCase()} filter: ${words}`,
+									...sx(styles.part, styles.apart, styles.value),
+								})
+								.on("click", options.reopened(key))
+								.children(h.span.attrs(sx(styles.words)).children(words)),
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `Remove the ${LABELS[key].toLowerCase()} filter`,
+									title: `Remove the ${LABELS[key].toLowerCase()} filter`,
+									...sx(styles.remove, styles.apart),
+								})
+								.on("click", options.removed(key))
+								.children(FrameIcon(h, "close", 12)),
+						)
+				}),
+				h.button
+					.attrs({
+						type: "button",
+						"aria-label": "Add a filter",
+						title: "Add a filter",
+						...sx(styles.add),
+					})
+					.on("click", options.added)
+					.children(FrameIcon(h, "plus", 14)),
 			),
+			h.div
+				.attrs(sx(styles.ends))
+				.children(
+					Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", options.cleared)
+						.children("Clear"),
+					options.save,
+				),
 		)
 	)
 }

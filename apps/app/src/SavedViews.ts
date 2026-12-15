@@ -148,6 +148,8 @@ export const SavedViews = Html.component({
 		ordering: Schema.NullOr(ViewOrdering),
 		/** a narrow frame: its icon alone */
 		iconOnly: Schema.optional(Schema.Boolean),
+		/** "save": just a Save button (the filter bar's), keeping the same view as the menu's Save view */
+		trigger: Schema.optional(Schema.Literals(["menu", "save"])),
 	}),
 	model: Schema.Struct({
 		naming: Naming,
@@ -313,70 +315,80 @@ export const SavedViews = Html.component({
 			}).length > 0
 		const naming = model.naming
 		return h.span.children(
-			Menu(h, {
-				key: "menu",
-				props: {
-					...(props.iconOnly === true
-						? { label: current?.name ?? "Views", icon: "layers", iconOnly: true }
-						: { label: current?.name ?? "Views", icon: "chevron", iconOnly: false }),
-					// bright while a saved view is chosen
-					...toolbarTrigger(current !== undefined),
-					entries: [
-						...(here.length === 0
-							? []
-							: [
-									{ _tag: "Label" as const, label: "Saved views" },
-									...here.map((view) => ({
-										_tag: "Item" as const,
-										value: view.id,
-										label: view.name,
-										disabled: view.id === props.current,
-									})),
-									{ _tag: "Separator" as const },
-								]),
-						{
-							_tag: "Item" as const,
-							value: SAVE,
-							label: current === undefined ? "Save view…" : "Save as a new view…",
-						},
-						...(current === undefined || rights === undefined
-							? []
-							: [
-									...(rights.changes && changed
-										? [{ _tag: "Item" as const, value: UPDATE, label: "Save changes to this view" }]
-										: []),
-									...(rights.changes
-										? [{ _tag: "Item" as const, value: RENAME, label: "Rename…" }]
-										: []),
-									...(rights.owns
-										? [
-												current.shared === true
-													? { _tag: "Item" as const, value: UNSHARE, label: "Stop sharing" }
-													: {
+			props.trigger === "save"
+				? Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", SavedViewsMessage.Picked({ value: SAVE }))
+						.children("Save")
+				: Menu(h, {
+						key: "menu",
+						props: {
+							...(props.iconOnly === true
+								? { label: current?.name ?? "Views", icon: "layers", iconOnly: true }
+								: { label: current?.name ?? "Views", icon: "chevron", iconOnly: false }),
+							// bright while a saved view is chosen
+							...toolbarTrigger(current !== undefined),
+							entries: [
+								...(here.length === 0
+									? []
+									: [
+											{ _tag: "Label" as const, label: "Saved views" },
+											...here.map((view) => ({
+												_tag: "Item" as const,
+												value: view.id,
+												label: view.name,
+												disabled: view.id === props.current,
+											})),
+											{ _tag: "Separator" as const },
+										]),
+								{
+									_tag: "Item" as const,
+									value: SAVE,
+									label: current === undefined ? "Save view…" : "Save as a new view…",
+								},
+								...(current === undefined || rights === undefined
+									? []
+									: [
+											...(rights.changes && changed
+												? [
+														{
 															_tag: "Item" as const,
-															value: SHARE,
-															label: "Share with the workspace",
+															value: UPDATE,
+															label: "Save changes to this view",
 														},
-											]
-										: []),
-									{ _tag: "Item" as const, value: LEAVE, label: "Leave this view" },
-									...(rights.owns
-										? [
-												{
-													_tag: "Item" as const,
-													value: DELETE,
-													label: "Delete view",
-													tone: "danger" as const,
-												},
-											]
-										: []),
-								]),
-					],
-				},
-				onEmit: only({
-					RequestedPick: ({ value }) => SavedViewsMessage.Picked({ value }),
-				}),
-			}),
+													]
+												: []),
+											...(rights.changes
+												? [{ _tag: "Item" as const, value: RENAME, label: "Rename…" }]
+												: []),
+											...(rights.owns
+												? [
+														current.shared === true
+															? { _tag: "Item" as const, value: UNSHARE, label: "Stop sharing" }
+															: {
+																	_tag: "Item" as const,
+																	value: SHARE,
+																	label: "Share with the workspace",
+																},
+													]
+												: []),
+											{ _tag: "Item" as const, value: LEAVE, label: "Leave this view" },
+											...(rights.owns
+												? [
+														{
+															_tag: "Item" as const,
+															value: DELETE,
+															label: "Delete view",
+															tone: "danger" as const,
+														},
+													]
+												: []),
+										]),
+							],
+						},
+						onEmit: only({
+							RequestedPick: ({ value }) => SavedViewsMessage.Picked({ value }),
+						}),
+					}),
 			Dialog(h, {
 				key: "naming",
 				open: naming !== null,

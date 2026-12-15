@@ -175,6 +175,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** a row is being opened, among the rows shown: its page goes on to the others */
 	OpenedIssue: { item: Schema.String, among: Schema.Array(Schema.String) },
 	OpenedFilter: {},
+	/** a chip's value was pressed: the menu opens on that field */
+	OpenedFilterField: { field: FilterField },
 	ClosedFilter: {},
 	TypedFilter: { query: Schema.String },
 	PickedFilter: { value: Schema.String },
@@ -660,6 +662,7 @@ const IssuesPageShown = Html.component({
 			FreshFaded: () => $.evolve({ fresh: [] }),
 			OpenedFiled: ({ key }) => $.run(openFiled(key)),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
+			OpenedFilterField: ({ field }) => $.evolve({ filterMenu: { step: field, query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
 			TypedFilter: ({ query }) =>
 				$.evolve({ filterMenu: (menu) => (menu === null ? null : { ...menu, query }) }),
@@ -851,9 +854,9 @@ const IssuesPageShown = Html.component({
 		const projects = liveProjectsOf(h.queries.projects)
 		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
 		// the list's saved views: on a narrow frame its icon alone
-		const savedViews = () =>
+		const savedViews = (trigger: "menu" | "save" = "menu") =>
 			SavedViews(h, {
-				key: "saved-views",
+				key: trigger === "save" ? "save-view" : "saved-views",
 				props: {
 					home: h.props.project ?? (h.props.list === "mine" ? "mine" : "all"),
 					current: h.props.view?.id ?? null,
@@ -862,7 +865,7 @@ const IssuesPageShown = Html.component({
 					layout: h.props.layout,
 					grouping: model.grouping,
 					ordering: model.ordering,
-					...(model.narrow && { iconOnly: true }),
+					...(trigger === "save" ? { trigger } : model.narrow ? { iconOnly: true } : {}),
 				},
 			})
 		// "Only archived" is narrowed here: the board answers archived ones too, or none
@@ -1035,6 +1038,11 @@ const IssuesPageShown = Html.component({
 			FilterChips(h, {
 				...filterData,
 				removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
+				reopened: (field) => IssuesPageMessage.OpenedFilterField({ field }),
+				added: IssuesPageMessage.OpenedFilter(),
+				cleared: IssuesPageMessage.ClearedFilters(),
+				// Save keeps the list as the views menu's Save view does: the same dialog, the same view
+				save: h.props.list === "triage" ? null : savedViews("save"),
 			}),
 			onBoard(h.props.list, h.props.layout)
 				? boardFilter === undefined
