@@ -79,6 +79,7 @@ import {
 	projectViewOf,
 	targetDayField,
 } from "./ProjectDisplay.ts"
+import { onNarrow } from "./Narrow.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 
 type Tab = "all" | "active" | "backlog" | "closed" | "archived"
@@ -117,6 +118,8 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	SubmittedNewProject: {},
 	CreatedProject: { id: Schema.String },
 	FailedCreateProject: { reason: Schema.String },
+	/** the window turned as narrow as the frame's phone layout, or wide again */
+	ChangedWidth: { narrow: Schema.Boolean },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	OpenedFilter: {},
@@ -264,6 +267,8 @@ export const ProjectsPage = Html.component({
 		emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the properties pressed off in Display */
 		hidden: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** the frame is narrow: the views and the buttons share one line, the views scrolling (Narrow.ts) */
+		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: ProjectsPageMessage,
 	restore: (model) => ({ ...model, draft: projectDraftAtRest(model.draft) }),
@@ -284,9 +289,13 @@ export const ProjectsPage = Html.component({
 		ordering: null,
 		emptyGroups: false,
 		hidden: [],
+		narrow: false,
 	}),
 	// F opens the filter, as on the issues
-	subscriptions: () => [pageKeys([{ key: "f", message: ProjectsPageMessage.OpenedFilter() }])],
+	subscriptions: () => [
+		onNarrow((narrow) => ProjectsPageMessage.ChangedWidth({ narrow })),
+		pageKeys([{ key: "f", message: ProjectsPageMessage.OpenedFilter() }]),
+	],
 	update: ($, message) => {
 		const draft = (change: (d: ProjectWriting) => ProjectWriting) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
@@ -318,6 +327,7 @@ export const ProjectsPage = Html.component({
 				$.evolve({
 					ordering: PROJECT_ORDERINGS.some((each) => each.value === value) ? value : null,
 				}),
+			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			ToggledEmptyGroups: () => $.evolve({ emptyGroups: !$.model.emptyGroups }),
 			ToggledProperty: ({ key }) =>
 				$.evolve({
@@ -433,8 +443,8 @@ export const ProjectsPage = Html.component({
 						dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New project")),
 				),
 			},
-			h.div.attrs(sx(listToolbar.bar)).children(
-				h.div.attrs(sx(listToolbar.start)).children(
+			h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
+				h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 					PillRow(h, {
 						key: "views",
 						label: "Views",
@@ -446,7 +456,7 @@ export const ProjectsPage = Html.component({
 							}),
 					}),
 				),
-				h.div.attrs(sx(listToolbar.end)).children(
+				h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
 					ProjectFilterButton(h, {
 						chosen: model.chosen,
 						people,
