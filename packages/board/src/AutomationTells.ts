@@ -56,7 +56,7 @@ export const endWords = (run: {
 				? `Run ${run.number} failed.`
 				: `Run ${run.number} failed. ${asEnd(run.why)}.`
 		case "over_budget":
-			return `Run ${run.number} was stopped: it went over its budget of $${(run.budget / 100).toFixed(2)}.`
+			return `Run ${run.number} was stopped: it went over its budget of $${(run.budget / 100).toFixed(2)}, which counts what its bot steps spend too.`
 		case "done":
 			return `Run ${run.number} is done.`
 	}
