@@ -1047,6 +1047,32 @@ const stepFields = <M>(
 					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, ...where(within), edit }),
 				}),
 				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose", within),
+				// only a GET is safe to send again; one saved on another is shown, to be taken off
+				(step.method === "GET" || step.retries !== undefined) &&
+					h.label.attrs(sx(kit.label)).children(
+						"If it fails",
+						Select(h, { style: styles.fit })
+							.attrs({ "aria-label": `If ${nameWords(step.id)} fails` })
+							.on("change", ({ value }) =>
+								options_.edit({
+									_tag: "SetRetries",
+									index: at,
+									...where(within),
+									times: value === "1" ? 1 : value === "2" ? 2 : 0,
+								}),
+							)
+							.children(
+								options(
+									h,
+									[
+										["0", "Don't try again"],
+										["1", "Try once more"],
+										["2", "Try two more times"],
+									],
+									String(step.retries?.times ?? 0),
+								),
+							),
+					),
 			]
 		case "code":
 			return [
