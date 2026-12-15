@@ -492,6 +492,8 @@ export const rowOf = (
 		activity: withPlan(session, asking(session, standing, activity)),
 		// one of yours that ended and you haven't looked over yet: the list's own unread dot
 		...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
+		// one of yours may be pinned to the top of the list, or let go; someone else's is not yours to
+		...(whose === undefined ? { pinned: session.pinned } : {}),
 		age: ageOf(session.updatedAt, now),
 	}
 }

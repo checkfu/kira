@@ -41,6 +41,7 @@ const WorkspaceListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedNew: { group: Schema.String },
 	ClickedArchive: { workspace: Schema.String },
 	ClickedDone: { workspace: Schema.String },
+	ClickedPin: { workspace: Schema.String },
 	ClickedPick: { workspace: Schema.String },
 	ClickedWorking: { group: Schema.String },
 	PressedJumpKey: { key: Schema.String },
@@ -90,6 +91,15 @@ const WorkspaceListAgent = Agent.contract({
 			description: "Mark a workspace done, by its id",
 			consequential: false,
 			enabled: (_m, props) => actionsOf(props).includes("done"),
+			targetOf: (_m, props, m: { readonly workspace: string }) => {
+				const row = findRow(props, m.workspace)
+				return row === undefined ? null : { workspace: row.id, title: row.title }
+			},
+		},
+		ClickedPin: {
+			description: "Pin a workspace to the top of the list, or let it go, by its id",
+			consequential: false,
+			enabled: (_m, props) => actionsOf(props).includes("pin"),
 			targetOf: (_m, props, m: { readonly workspace: string }) => {
 				const row = findRow(props, m.workspace)
 				return row === undefined ? null : { workspace: row.id, title: row.title }
@@ -271,6 +281,7 @@ const paths = {
 	chevron: "m4 6 4 4 4-4",
 	plus: "M8 3v10M3 8h10",
 	archive: "M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3",
+	pin: "M6 2.5h4M7 2.5v4L4.5 9h7L9 6.5v-4M8 9v4.5",
 }
 
 const Glyph = <M>(h: Html.H<M>, d: string, ...style: ReadonlyArray<Style>) =>
@@ -336,6 +347,10 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 		},
 		ClickedNew: ($, { group }) => ($.props.groups.some((g) => g.id === group && g.readOnly !== true) ? $.emit(WorkspaceListEvents.RequestedNew({ group })) : $.model),
 		ClickedArchive: ($, { workspace }) => (actionsOf($.props).includes("archive") && findRow($.props, workspace) !== undefined ? $.emit(WorkspaceListEvents.RequestedArchive({ workspace })) : $.model),
+		ClickedPin: ($, { workspace }) => {
+			const row = actionsOf($.props).includes("pin") ? findRow($.props, workspace) : undefined
+			return row === undefined || row.pinned === undefined ? $.model : $.emit(WorkspaceListEvents.RequestedPin({ workspace, pinned: row.pinned !== true }))
+		},
 		ClickedDone: ($, { workspace }) => (actionsOf($.props).includes("done") && findRow($.props, workspace) !== undefined ? $.emit(WorkspaceListEvents.RequestedDone({ workspace })) : $.model),
 		ClickedPick: ($, { workspace }) => ($.props.selected !== undefined && findRow($.props, workspace) !== undefined ? $.emit(WorkspaceListEvents.RequestedPick({ workspace, picked: !$.props.selected.includes(workspace) })) : $.model),
 		ClickedWorking: ($, { group }) => $.evolve({ unfolded: (u) => (u.includes(group) ? u : [...u, group]) }),
@@ -402,6 +417,9 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 									actions.includes("done") && h.button.attrs({ type: "button", "aria-label": t(h, "workspaceList.doneTitle", { title: row.title }), title: t(h, "workspaceList.done"), ...sx(styles.action) })
 										.on("click", WorkspaceListMessage.ClickedDone({ workspace: row.id }))
 										.children(Glyph(h, paths.ready)),
+									actions.includes("pin") && row.pinned !== undefined && h.button.attrs({ type: "button", "aria-pressed": `${row.pinned === true}`, "aria-label": t(h, row.pinned === true ? "workspaceList.unpinTitle" : "workspaceList.pinTitle", { title: row.title }), title: t(h, row.pinned === true ? "workspaceList.unpin" : "workspaceList.pin"), ...sx(styles.action) })
+										.on("click", WorkspaceListMessage.ClickedPin({ workspace: row.id }))
+										.children(Glyph(h, paths.pin)),
 									actions.includes("archive") && h.button.attrs({ type: "button", "aria-label": t(h, "workspaceList.archiveTitle", { title: row.title }), title: t(h, "workspaceList.archive"), ...sx(styles.action) })
 										.on("click", WorkspaceListMessage.ClickedArchive({ workspace: row.id }))
 										.children(Glyph(h, paths.archive)),

@@ -2221,4 +2221,8 @@ ALTER TABLE projects ADD COLUMN copy_files TEXT;
 ALTER TABLE code_sessions ADD COLUMN setup TEXT;
 ALTER TABLE code_sessions ADD COLUMN setup_answer TEXT;
 `,
+	// a session its person keeps at the top of their list (1), until they take it off
+	`
+ALTER TABLE code_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+`,
 ]

@@ -114,7 +114,13 @@ export const CodeSessionFields = {
 	title: CodeTitle,
 	project: Schema.NullOr(Id),
 }
-export const CodeSessionField = Schema.Literals(["title", "project", "archived", "reviewed"])
+export const CodeSessionField = Schema.Literals([
+	"title",
+	"project",
+	"archived",
+	"reviewed",
+	"pinned",
+])
 export type CodeSessionField = typeof CodeSessionField.Type
 
 /**
@@ -495,6 +501,8 @@ export const CodeSession = Schema.Struct({
 	issue: Schema.NullOr(Id),
 	/** Whether its person has looked over what it did, once it ended (ReviewedOnlyOnceEnded). */
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Whether its person keeps it at the top of their list. */
+	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
 	endedWhy: EndedWhyRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
@@ -601,6 +609,7 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	failure: Schema.NullOr(HostedStartFailed),
 	archived: Flag,
 	reviewed: Flag,
+	pinned: Flag,
 	/** as JSON, both */
 	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
@@ -609,7 +618,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -717,7 +726,12 @@ const ownedBy = (owner: Value, actor: Actor) => {
 export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
-	fields: { ...CodeSessionFields, reviewed: Schema.Boolean, main: Schema.Boolean },
+	fields: {
+		...CodeSessionFields,
+		reviewed: Schema.Boolean,
+		pinned: Schema.Boolean,
+		main: Schema.Boolean,
+	},
 	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
 	check: (field, value) => {
 		if (
@@ -733,6 +747,10 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 		// what a person looked over is theirs to say: not a bot's, even for them
 		if (field === "reviewed" && actor.kind !== "person") {
 			throw refusal("PeopleOnly", "Only its person says they have looked a session over.")
+		}
+		// what is kept at the top of their list is theirs to say, not a bot's, even for them
+		if (field === "pinned" && actor.kind !== "person") {
+			throw refusal("PeopleOnly", "Only its person pins a session.")
 		}
 	},
 	// looked over only once it is over: a session that ran, and ended
@@ -813,6 +831,7 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			life,
 			archived: row.archived === 1,
 			reviewed: row.reviewed === 1,
+			pinned: row.pinned === 1,
 			place: placeIn(row.place),
 			// what it asks is never in a session as it is read: only `asksTo` puts it there
 			doing: doing === null ? null : { ...doing, message: null },
