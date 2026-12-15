@@ -134,17 +134,15 @@ export const STEP_FAILED = "This step failed."
 /** What went wrong, in plain words: why, when that is known from the raw line, else null. */
 const plainWhy = (raw: string): string | null => (UNREACHED.test(raw) ? COULD_NOT_REACH : null)
 
-/** A failure in plain words, the raw line it came from kept behind Details. */
-const FailureWords = <M>(h: Html.H<M>, raw: string, words: string) =>
-	h.div
-		.attrs(sx(styles.failure))
-		.children(
-			h.p.attrs(sx(styles.failed)).children(words),
-			h.details.children(
-				h.summary.attrs(sx(styles.muted, styles.details)).children("Details"),
-				h.p.attrs(sx(styles.raw)).children(raw),
-			),
-		)
+/** A failure in plain words, the raw lines it came from kept behind one Details. */
+const FailureWords = <M>(h: Html.H<M>, raw: ReadonlyArray<string>, words: string) =>
+	h.div.attrs(sx(styles.failure)).children(
+		h.p.attrs(sx(styles.failed)).children(words),
+		h.details.children(
+			h.summary.attrs(sx(styles.muted, styles.details)).children("Details"),
+			raw.map((line) => h.p.attrs(sx(styles.raw)).children(line)),
+		),
+	)
 
 /**
  * How Kira's own reasons for a failed run begin, as apps/server's AutomationRunner writes them:
@@ -176,6 +174,13 @@ export const runFailedWords = (raw: string, steps: Definition["steps"] | undefin
 		: `Failed at ${stepTitle(named, step.kind)}.${why === null ? "" : ` ${why}`}`
 }
 
+/** What a failed run says, once: its words, and the raw lines behind Details (none: Kira's own). */
+export const RunFailed = Schema.Struct({
+	words: Schema.String,
+	raw: Schema.Array(Schema.String),
+})
+export type RunFailed = typeof RunFailed.Type
+
 /**
  * Why a run failed in a few plain words: Kira's own reason as it is, else what a person can do
  * about it; never the agent host's own line. The runs list says this after a failed run's title
@@ -184,13 +189,35 @@ export const runWhyWords = (raw: string): string =>
 	KIRA_SAYS.some((opening) => raw.startsWith(opening)) ? raw : runFailedWords(raw, undefined)
 
 /**
- * Why a run failed, as its row says it: Kira's own reason as it is, or else plain words with the
- * agent host's line behind Details. `steps` are the version it ran's, to name the step it failed at.
+ * What a failed run says from its own line: Kira's own reason as it is, or else plain words with
+ * the agent host's line behind Details. `steps` are the version it ran's, to name the step it
+ * failed at.
  */
-export const RunFailure = <M>(h: Html.H<M>, raw: string, steps: Definition["steps"] | undefined) =>
+export const runFailed = (raw: string, steps: Definition["steps"] | undefined): RunFailed =>
 	KIRA_SAYS.some((opening) => raw.startsWith(opening))
-		? h.p.attrs(sx(styles.failed)).children(raw)
-		: FailureWords(h, raw, runFailedWords(raw, steps))
+		? { words: raw, raw: [] }
+		: { words: runFailedWords(raw, steps), raw: [raw] }
+
+/**
+ * What a failed run says once its steps are read: the step they failed at, with that step's line
+ * and the run's own behind one Details; else what its own line says. SEEN: a run whose line named
+ * no step said "The run failed before a step finished." over its steps' "Failed at Ask a bot."
+ */
+export const runFailedWithSteps = (
+	failed: RunFailed | null,
+	steps: ReadonlyArray<TraceStep> | undefined,
+): RunFailed | null => {
+	const at = steps === undefined ? undefined : failedAt(steps)
+	return at === undefined
+		? failed
+		: { words: at.words, raw: [...new Set([at.raw, ...(failed?.raw ?? [])])] }
+}
+
+/** A failed run, said once. */
+export const RunFailure = <M>(h: Html.H<M>, failed: RunFailed) =>
+	failed.raw.length === 0
+		? h.p.attrs(sx(styles.failed)).children(failed.words)
+		: FailureWords(h, failed.raw, failed.words)
 
 /** The step a run failed at, and the raw line it failed with; undefined when none failed. */
 export const failedAt = (
@@ -294,6 +321,8 @@ export const RunSteps = Html.component({
 		going: Schema.Boolean,
 		/** when it started, said while it is going and no step has run yet */
 		began: Schema.Int,
+		/** what it failed with, by its own line: said here once, with the step its steps failed at */
+		failed: Schema.NullOr(RunFailed),
 	}),
 	model: Schema.Struct({}),
 	message: RunStepsMessage,
@@ -326,8 +355,9 @@ export const RunSteps = Html.component({
 		const trace = h.queries.trace
 		const read = Option.getOrUndefined(AsyncResult.value(trace))
 		const steps = read?.steps
-		// "Failed at …" only once the run has failed: while it goes, a failed step is tried again
-		const failedLine = steps === undefined || h.props.going ? undefined : failedAt(steps)
+		// "Failed at …" only once the run has failed: while it goes, a failed step is tried again. Once
+		// it has, one line says it: the step its steps failed at, else what its own line says
+		const failedLine = h.props.going ? null : runFailedWithSteps(h.props.failed, steps)
 		const retrying = steps === undefined || !h.props.going ? undefined : tryingAgain(steps)
 		// SEEN: for about 30 seconds a new run said only "No step has run yet."
 		const none = h.props.going ? `Starting… It began at ${beganAt(h.props.began)}.` : "No step ran."
@@ -340,6 +370,7 @@ export const RunSteps = Html.component({
 				})
 			: null
 		return h.div.attrs({ role: "region", "aria-label": "Steps", ...sx(styles.root) }).children(
+			failedLine !== null && RunFailure(h, failedLine),
 			steps === undefined
 				? h.p
 						.attrs(sx(styles.muted))
@@ -349,7 +380,6 @@ export const RunSteps = Html.component({
 				: steps.length === 0
 					? h.p.attrs(sx(styles.muted)).children(none)
 					: [
-							failedLine !== undefined && FailureWords(h, failedLine.raw, failedLine.words),
 							retrying !== undefined && h.p.attrs(sx(styles.muted)).children(retrying),
 							// what it came to, without opening a step to find it
 							came !== null &&
