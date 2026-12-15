@@ -487,9 +487,11 @@ export const Page = <M, const C extends ReadonlyArray<View.Input<M, unknown>>, c
 	bar: PageBarOptions<A, N, B> & {
 		/** the page is a container named "page", for a layout that answers to the page's own width */
 		readonly contained?: boolean | undefined
+		/** the row is away, for a page that gives its whole height to a canvas and says its own name there */
+		readonly barless?: boolean | undefined
 	},
 	...main: C
-) => h.div.attrs(sx(page.root, bar.contained === true && page.contained)).children(PageBar(h, bar), ...main)
+) => h.div.attrs(sx(page.root, bar.contained === true && page.contained)).children(bar.barless !== true && PageBar(h, bar), ...main)
 
 /**
  * A page's main pane as one centred column: reading width (820) or narrow (720). It scrolls

@@ -86,7 +86,10 @@ describe("the keys sheet", () => {
 				yield* sheet.press("?")
 				yield* TestHost.settle
 				yield* sheet.expect(SHEET).toExist()
-				for (const row of SHELL_KEYS) {
+				// a design takes the side panel's key for its own panels, and says so in its own words
+				for (const row of SHELL_KEYS.filter(
+					(each) => !(page === "design" && each.shortcut === "panel"),
+				)) {
 					yield* sheet.expect(Locator.text(appShellLabels[row.label])).toExist()
 				}
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -723,6 +723,11 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyM",
 	},
 	{ keys: "/", label: "Say something at your pointer, to whoever is here: it fades" },
+	{ keys: "mod+.", label: "Hide the lists, the tools and the inspector, or show them" },
+	{
+		keys: "mod+shift+\\",
+		label: "Show only the file's name and the tools around the canvas, or everything",
+	},
 	{ keys: "c", label: "Comment: click a layer, or any point of the page" },
 	{
 		keys: "h",
@@ -825,7 +830,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 ])
 
 /** Keys of the view that the canvas hears as they are held, or the page as a tool's. */
-const VIEWING_KEYS: ReadonlySet<string> = new Set(["c", "/", "h", "z"])
+const VIEWING_KEYS: ReadonlySet<string> = new Set(["c", "/", "h", "z", "mod+.", "mod+shift+\\"])
 
 const isViewing = (binding: Binding) =>
 	VIEWING.has(binding.action) || VIEWING_KEYS.has(binding.keys)
