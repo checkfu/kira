@@ -12,8 +12,9 @@ import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Terminal from "effect/Terminal"
 import { resolve } from "node:path"
-import { isAgreed, keepAgreed } from "./Agreed.ts"
+import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "./Agreed.ts"
 import { allowing } from "./Allowing.ts"
+import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
@@ -39,7 +40,7 @@ import type { Kept } from "./SignIn.ts"
  * `folder` keeps a folder on this machine for one project: sessions filed
  * under it start there, and nowhere else if that folder is ever gone.
  * `setup` shows what a project would run and copy here before a session's agent
- * starts, and asks whether it may. Nothing of it runs until it was allowed this way.
+ * starts, and what it would run when one is archived, and asks whether it may. Nothing of it runs until it was allowed this way.
  * Where that folder is a git repository, each session works in a worktree and
  * on a branch of its own (see Places.ts); otherwise in the folder itself.
  * `--claude-model <model>` and `--codex-model <model>` start that tool on that
@@ -97,6 +98,9 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 		let kept = signedIn
 		// over every line this program holds: a message cut off with one is not typed again over the next
 		const typed = makeTyped()
+		const scripts = yield* makeArchiveScripts((project, script) =>
+			Effect.provide(isArchiveAgreed(project, script), NodeServices.layer),
+		)
 		/** Whether to dial again: not once the sign-in itself is over. */
 		const once = Effect.gen(function* () {
 			kept = yield* fresh(kept, now)
@@ -119,6 +123,7 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				agreed: {
 					is: (project, plan) => Effect.provide(isAgreed(project, plan), NodeServices.layer),
 				},
+				scripts,
 				typed,
 				pictures: yield* makePictures(picturesPath(kept.door)),
 				log: (line) => Console.log(line),
@@ -201,10 +206,14 @@ const main = Effect.gen(function* () {
 		if (!process.stdin.isTTY || !process.stdout.isTTY) {
 			return yield* Console.error("Run this in a terminal: it shows what would run, and asks you.")
 		}
+		const kira = kiraOf(yield* fresh(kept.value, now))
 		return yield* allowing({
-			sessions: yield* kiraOf(yield* fresh(kept.value, now)).sessions,
+			sessions: yield* kira.sessions,
 			is: isAgreed,
 			keep: keepAgreed,
+			archiving: yield* kira.archiving ?? Effect.succeed([]),
+			isArchive: isArchiveAgreed,
+			keepArchive: keepArchiveAgreed,
 			say: (line) => Console.log(line),
 			ask: asked,
 		})

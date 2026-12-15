@@ -37,7 +37,10 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
-import { stayWords } from "@kira/board/StayWords"
+import { scriptWords, stayWords } from "@kira/board/StayWords"
+import { oneLine } from "@kira/wire/MachineApi"
+import type { MachineArchiving } from "@kira/wire/MachineApi"
+import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Stays } from "./Archiving.ts"
 import { EXTRA_LABEL, makeExtras, OF_LABEL } from "./Extras.ts"
 import type { TellExtra } from "./Extras.ts"
@@ -99,6 +102,8 @@ export interface Kira {
 	readonly sessions: Effect.Effect<ReadonlyArray<MachineSession>, KiraError>
 	/** The archived sessions whose worktrees are to be put away, as the last reading of `sessions` said. */
 	readonly archived?: Effect.Effect<ReadonlyArray<string>>
+	/** What projects say is done as their worktrees are put away, as that reading said. */
+	readonly archiving?: Effect.Effect<ReadonlyArray<MachineArchiving>>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
 	/** How a session's coding agent stands now. */
 	readonly told: (
@@ -223,6 +228,8 @@ export interface BridgeOptions {
 	readonly landing?: Landing
 	/** What this machine's owner agreed may make a worktree ready. Left out, nothing is agreed to. */
 	readonly agreed?: Agreements
+	/** Runs projects' archive scripts, the ones this machine's owner allowed. Left out, none is run. */
+	readonly scripts?: ArchiveScripts
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
 	readonly pictures?: Pictures
 	/** The messages typed here already. Left out, they are remembered for as long as this bridge is. */
@@ -434,9 +441,43 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				return undefined
 			})
 
+		/** Takes an archived session's script as far as it goes now: its worktree waits while it runs. */
+		const scripted = (session: string, { project, script }: MachineArchiving) =>
+			Effect.gen(function* () {
+				if (places === undefined || script === null) {
+					return "done" as const
+				}
+				const came = yield* options.scripts?.came(session) ?? Effect.undefined
+				if (came === "going") {
+					return "not_yet" as const
+				}
+				if (came !== undefined) {
+					yield* places.scripted(session, came)
+					yield* log(`${scriptWords(came)} (${session})`)
+					return "done" as const
+				}
+				const run = yield* places.scripting(session)
+				if (run === undefined) {
+					return "done" as const
+				}
+				if (!(yield* options.scripts?.allows(project.id, script) ?? Effect.succeed(false))) {
+					yield* places.scripted(session, "not_allowed")
+					yield* log(
+						`${scriptWords("not_allowed")} To read it and allow it for the next time, run on this machine: kira-connector setup (${session})`,
+					)
+					return "done" as const
+				}
+				// cut off with this program, it counts as failed and is not run twice
+				yield* places.scripted(session, "failed")
+				yield* log(`Running the archive script of ${oneLine(project.title)} (${session})`)
+				yield* options.scripts?.start(session, { ...run, script }) ?? Effect.void
+				return "not_yet" as const
+			})
+
 		/** Puts away the worktrees of archived sessions, once nothing of theirs runs here. */
 		const putAway = (archived: ReadonlyArray<string>) =>
 			Effect.gen(function* () {
+				yield* options.scripts?.stopBut(archived) ?? Effect.void
 				if (places === undefined || archived.length === 0) {
 					return
 				}
@@ -447,13 +488,18 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							: [SESSION_LABEL, OF_LABEL, SETUP_LABEL].flatMap((label) => labels?.[label] ?? []),
 					),
 				)
+				const said = yield* kira.archiving ?? Effect.succeed([])
 				for (const session of archived) {
 					if (busy.has(session)) {
 						continue
 					}
+					const how = said.find(({ sessions }) => sessions.includes(session))
+					if (how !== undefined && (yield* scripted(session, how)) === "not_yet") {
+						continue
+					}
 					const place = yield* tried(
 						session,
-						places.putAway(session),
+						places.putAway(session, how?.deleteBranch === true),
 						(why) => `An archived session's worktree stays where it is: ${why}. (${session})`,
 					)
 					if (place !== undefined) {

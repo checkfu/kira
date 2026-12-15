@@ -1,4 +1,4 @@
-import { stayWords } from "@kira/board/StayWords"
+import { scriptWords, stayWords } from "@kira/board/StayWords"
 import { startFailedWords } from "@kira/board/CodeSessions"
 import { factLook } from "./HeaderFacts.ts"
 import type { CodeSession } from "@kira/board/CodeSessions"
@@ -235,13 +235,14 @@ export const placeSaid = (
 			}
 		}
 		case "Worktree": {
-			const { branch, path, stays } = place
+			const { branch, path, script, stays } = place
 			// it did not begin where it was asked to: said first, since the work may be on old code
 			const fell = place.fellBack === undefined ? "" : `${fellBackWords(place.fellBack)} `
+			const first = script === undefined ? "" : `${scriptWords(script)} `
 			if (stays !== undefined && (stands.archived || stays === "not_all_back")) {
 				return {
 					words: stands.archived
-						? `Its worktree was kept on ${machine}: ${stayWords(stays)}. Its work is there, on branch ${branch}:`
+						? `${first}Its worktree was kept on ${machine}: ${stayWords(stays)}. Its work is there, on branch ${branch}:`
 						: `Its worktree is back on ${machine}, on branch ${branch}, but ${stayWords(stays)}. The rest is still saved there, and the connector's output says where:`,
 					path,
 				}
@@ -262,7 +263,7 @@ export const placeSaid = (
 }
 
 const clearedWords = (
-	{ branch, saved, stays }: Extract<Place, { readonly _tag: "Cleared" }>,
+	{ branch, dropped, saved, script, stays }: Extract<Place, { readonly _tag: "Cleared" }>,
 	machine: string,
 	archived: boolean,
 ): string => {
@@ -273,7 +274,7 @@ const clearedWords = (
 		return `Its work is saved on ${machine}, but ${stayWords(stays)}.${archived ? " Restore brings its work back." : ""}`
 	}
 	return archived
-		? `Its work is saved on ${machine}, in its repository, and its worktree was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch ${branch}.`
+		? `Its work is saved on ${machine}, in its repository, and its worktree was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch ${branch}.${dropped === true ? " That branch was deleted there, as all of it is on the remote, and Restore makes it again." : ""}${script === undefined ? "" : ` ${scriptWords(script)}`}`
 		: `Its work is saved on ${machine}. Its worktree is made again, on branch ${branch}, when the connector there next looks.`
 }
 

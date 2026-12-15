@@ -139,8 +139,8 @@ describe("a project's page", () => {
 		const copies = HtmlLocator.role("textbox", { name: "Files to copy" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.expect(heading("New worktrees")).toBeAbsent()
-			yield* page.click(button("Set up new worktrees"))
+			yield* page.expect(heading("Worktrees")).toBeAbsent()
+			yield* page.click(button("Set up worktrees"))
 			yield* page.type(script, "bun install")
 			yield* page.click(button("Save"))
 			yield* page.expect(script).toBeAbsent()
@@ -158,6 +158,32 @@ describe("a project's page", () => {
 			assert.deepStrictEqual(held(), [null, ".env\nkeys/*.json"])
 			yield* page.expect(Locator.text("changed the setup script")).toExist()
 			yield* page.expect(Locator.text("removed the setup script")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("keeps what is done as a session is archived: a script, and whether its branch goes", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			made.projects.edit("p1", "archive_script", null, "docker compose stop", person(BEA, 3), "k2")
+		})
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const script = HtmlLocator.role("textbox", { name: "Archive script" })
+		const goes = HtmlLocator.role("checkbox", {
+			name: "Delete a session's branch when it is archived, if all of it is on the remote",
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Edit archive script"))
+			yield* page.type(script, "docker compose down")
+			yield* page.click(button("Save"))
+			yield* page.expect(script).toBeAbsent()
+			assert.strictEqual(board.projects.get("p1")?.archive_script, "docker compose down")
+			yield* page.click(goes)
+			yield* page.expect(goes).toBeChecked()
+			assert.isTrue(board.projects.get("p1")?.delete_branch)
+			yield* page
+				.expect(Locator.text("set branches to be deleted when their sessions are archived"))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
