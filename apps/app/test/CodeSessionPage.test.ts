@@ -8,7 +8,7 @@ import { makeBoard } from "@kira/board/Board"
 import { runIn, startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
 import { BrowserLink } from "../src/BrowserPane.ts"
-import { FileOf, FolderOf, FoundIn } from "../src/CodeFiles.ts"
+import { FileOf, FolderOf, FoundIn, HostOffers } from "../src/CodeFiles.ts"
 import { ReadEnter } from "../src/EnterKept.ts"
 import {
 	AnswerCodeAsk,
@@ -1353,6 +1353,7 @@ describe("which turns a bot asked for", () => {
 	it("opens its saved files or its commands beside the conversation in place of its changes, one panel at a time, for a hosted session only", async () => {
 		const { layer } = hosted(BEA, false, "running")
 		const reads = Layer.mergeAll(
+			HostOffers.toLayer(Effect.succeed(() => Effect.succeed({ savedFiles: true }))),
 			FolderOf.toLayer(
 				Effect.succeed(() =>
 					Effect.succeed({

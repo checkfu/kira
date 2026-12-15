@@ -51,6 +51,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  * What Code asks of a run on Checkfu, which is not the board's to answer:
  *
  *   GET  /api/code/models?harness=pi       the models that harness can run → { models }
+ *   GET  /api/code/offers                  what the host's release can answer that an older one can't → { savedFiles }
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
@@ -106,6 +107,9 @@ type Checkfu = Pick<
 	| "hasRoute"
 	| "forks"
 >
+
+/** The host's read of a session's saved files, as its OpenAPI document names it. */
+const SAVED_FILES = "/v1/sessions/{session_id}/workspace/files"
 
 // pictures only once its agent is running: a session's first words go with its start, as text
 const MessageRequest = Schema.Struct({
@@ -342,6 +346,13 @@ export const makeCodeRoutes = (
 	const models: Answer = Effect.gen(function* () {
 		yield* caller
 		return HttpServerResponse.jsonUnsafe({ models: yield* checkfu.models() })
+	})
+	// what a page may offer: a screen the host's release can't fill is not shown, and is once it can
+	const offers: Answer = Effect.gen(function* () {
+		yield* caller
+		return HttpServerResponse.jsonUnsafe({
+			savedFiles: yield* checkfu.hasRoute("GET", SAVED_FILES),
+		})
 	})
 	// what a project may pick, for members: ids and names, read from the host each time
 	const environments: Answer = Effect.gen(function* () {
@@ -1002,6 +1013,7 @@ export const makeCodeRoutes = (
 	const SESSION = "/api/code/sessions/:id"
 	const routes = Layer.mergeAll(
 		HttpRouter.add("GET", "/api/code/models", answering(models)),
+		HttpRouter.add("GET", "/api/code/offers", answering(offers)),
 		HttpRouter.add("GET", "/api/code/environments", answering(environments)),
 		HttpRouter.add("GET", "/api/code/vaults", answering(vaults)),
 		HttpRouter.add("POST", `${SESSION}/uploads`, ofSession(upload)),
