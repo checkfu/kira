@@ -403,7 +403,7 @@ describe("a group's page", () => {
 				.toHaveAttribute("placeholder", "Max is answering. What you write goes after it…")
 			yield* page.click(HtmlLocator.role("button", { name: "Stop now" }))
 			yield* page.type(box, "@Sam and you?")
-			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+			yield* page.click(HtmlLocator.role("button", { name: /Queue/u }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(done.stopped, [chat])
 		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "@Sam and you?", to: SAM }])
