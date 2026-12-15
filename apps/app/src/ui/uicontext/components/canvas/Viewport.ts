@@ -690,6 +690,20 @@ const styles = stylex.create({
 		backgroundColor: { default: canvasColor.agent, "@media (hover: hover) and (pointer: fine)": { default: canvasColor.agent, ":hover": canvasColor.agent } },
 		color: canvasColor.selectionFg,
 	},
+	// under what it is about, in its middle
+	unlock: { translate: "-50% 6px" },
+	// where the tools are not: at the foot, and on a narrow canvas above the row the zoom is in
+	back: {
+		position: "absolute",
+		bottom: { default: space.lg, "@container (max-width: 639px)": 136 },
+		insetInlineStart: "50%",
+		transform: "translateX(-50%)",
+		padding: space.xxs,
+		borderRadius: corner.control,
+		backgroundColor: color.overlay,
+		boxShadow: elevation.menu,
+		pointerEvents: "auto",
+	},
 	// a shape's link: a small round mark over its top right corner, in the page's own colors
 	linkMark: {
 		position: "absolute",
@@ -1387,6 +1401,12 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const framesInView = top.filter((s) => (s.kind === "frame" || s.kind === "component") && s.hidden !== true && intersects(boundsOf(live, s), view))
 		const roomy = namedFrames(framesInView.map((f) => ({ id: f.id, ...boundsOf(live, f) })), camera.zoom, 12, props.selection)
 		const frameLabels = framesInView.filter((f) => roomy.has(f.id))
+		// a locked shape just pressed, while it is still there and locked
+		const pressed = model.unlocking === undefined || model.unlocking === null || !edit ? undefined : index.byId.get(model.unlocking)
+		const unlocking = pressed?.locked === true ? pressed : undefined
+		// a whiteboard with something on it, and none of it in view
+		const seen = top.filter((s) => s.hidden !== true)
+		const away = props.sketch !== undefined && model.size.w > 0 && seen.length > 0 && !seen.some((s) => intersects(boundsOf(live, s), view))
 		const hint = props.hints === true && edit ? hintOf(props, model) : null
 		const peers = props.peers ?? []
 		const generating = new Set(props.generating ?? [])
@@ -1669,6 +1689,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						h.button.key("keep").attrs({ type: "button", "aria-label": t(h, "viewport.keepName", { name: s.name }), ...sx(styles.reviewButton, styles.reviewKeep) }).on("click", CanvasViewportMessage.ReviewedProposal({ id: s.id, keep: true })).children(t(h, "viewport.keep")),
 					)
 				}),
+				unlocking !== undefined && (() => {
+					const b = boundsOf(live, unlocking)
+					const at = toScreen(camera, { x: b.x + b.w / 2, y: b.y + b.h })
+					return h.div.key("unlock").attrs({ "data-canvas-ui": "", ...sx(styles.review, styles.unlock, dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px)`)) }).children(
+						h.button.attrs({ type: "button", "aria-label": t(h, "viewport.unlockName", { name: unlocking.name }), ...sx(styles.reviewButton) }).on("click", CanvasViewportMessage.ClickedUnlock({ id: unlocking.id })).children(t(h, "viewport.unlock")),
+					)
+				})(),
 				...linked.map(({ shape, address }) => {
 					const bounds = boundsOf(live, shape)
 					const at = toScreen(camera, { x: bounds.x + bounds.w, y: bounds.y })
@@ -1769,6 +1796,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				})()
 			),
 			hint !== null && h.p.key("hint").attrs(sx(styles.hint)).children(hint),
+			away && h.div.key("back").attrs({ "data-canvas-ui": "", ...sx(styles.back) }).children(
+				h.button.attrs({ type: "button", ...sx(styles.reviewButton) }).on("click", CanvasViewportMessage.PickedZoom({ value: "fit" })).children(t(h, "viewport.back")),
+			),
 			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.zoomSide === "start" && styles.chromeStart, props.narrowZoom !== undefined && (props.zoomSide === "start" ? styles.chromeLowStart : styles.chromeLow), props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
 				mini !== null && h.svg.key("minimap").attrs({ role: "img", "aria-label": t(h, "viewport.minimap"), "data-minimap": "", viewBox: `0 0 176 120`, ...sx(styles.minimap) })
 					.children(
