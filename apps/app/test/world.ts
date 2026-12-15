@@ -7,27 +7,15 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handl
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, PubSub, Stream } from "effect"
-import { SecureRandom } from "effect/crypto"
-import { FetchHttpClient, Headers } from "effect/http"
+import { Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router, UiSchema } from "effect/ui"
 import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
-import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
-import { HoldForNewChat } from "../src/bots/Chat.ts"
-import { BotLibraryOf } from "../src/bots/Library.ts"
-import { BrowserLink } from "../src/BrowserPane.ts"
-import { CodeFilesReads } from "../src/CodeFiles.ts"
-import { HoldForNewSession } from "../src/CodeStartFiles.ts"
-import { SaveCloud } from "../src/ProjectCloud.ts"
-import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
-import {
-	ConnectionKeyOf,
-	KeepConnectionKey,
-	RemoveConnectionKey,
-} from "../src/bots/ConnectionKey.ts"
+import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
 import { BotAsksOf } from "../src/bots/Asks.ts"
 import { AnswerSetup, CodeSetupOf } from "../src/SessionSetup.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
@@ -37,6 +25,7 @@ import type { TraceStep } from "@kira/board/Automations"
 import { ranStep } from "@kira/board/AutomationTrace"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
+import { askedOver } from "../src/services.ts"
 
 /** The models read of a world whose agents' host is set up and does not answer. */
 export const UNREACHED = "unreached"
@@ -226,81 +215,48 @@ export const world = (
 			),
 		),
 	)
-	// in two parts: a chain's types are followed for twenty steps, and past that every test built on
-	// this one loses its own
-	const answered = KiraData.pipe(
-		Layer.provideMerge(client),
-		Layer.provideMerge(pulses),
-		Layer.provideMerge(PointAt.layer.pipe(Layer.provide(presence))),
-		Layer.provideMerge(presence),
-		// where the door is: a deployment's own address, which a test has none of unless it says
-		Layer.provideMerge(GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: door })))),
-		Layer.provideMerge(
-			CodeModels.toLayer(
-				Effect.succeed(() =>
-					// as the server answers: none where no host is set up, a failure where it did not answer
-					models === UNREACHED
-						? Effect.fail("The agent service did not answer.")
-						: Effect.succeed(models),
-				),
+	// what a test says in place of what the browser is told: who is here, where the door is, and what
+	// the agents' host answers. Nothing waits and nothing is asked, unless a test gives its own after
+	const said = Layer.mergeAll(
+		client,
+		pulses,
+		presence,
+		PointAt.layer.pipe(Layer.provide(presence)),
+		// a deployment's own address, which a test has none of unless it says
+		GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: door }))),
+		CodeModels.toLayer(
+			Effect.succeed(() =>
+				// as the server answers: none where no host is set up, a failure where it did not answer
+				models === UNREACHED
+					? Effect.fail("The agent service did not answer.")
+					: Effect.succeed(models),
 			),
 		),
-		Layer.provideMerge(
-			CodeHostSettings.toLayer(
-				Effect.succeed(() =>
-					models.length === 0
-						? Effect.fail("No host is set up.")
-						: Effect.succeed({ environments: host.environments, vaults: host.vaults }),
-				),
+		CodeHostSettings.toLayer(
+			Effect.succeed(() =>
+				models.length === 0
+					? Effect.fail("No host is set up.")
+					: Effect.succeed({ environments: host.environments, vaults: host.vaults }),
 			),
 		),
-		// what a hosted session's turn waits on a yes for: nothing, unless a test says (it gives
-		// its own CodeAsks after this layer, and the later one is the one read)
-		Layer.provideMerge(
-			CodeAsks.toLayer(
-				Effect.succeed(() => Effect.succeed({ asks: [], owner: BEA, answerable: false })),
-			),
+		CodeAsks.toLayer(
+			Effect.succeed(() => Effect.succeed({ asks: [], owner: BEA, answerable: false })),
 		),
-		// what waits for a session's agent: nothing, unless a test says
-		Layer.provideMerge(CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([])))),
-		Layer.provideMerge(TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void))),
-		Layer.provideMerge(SendWaitingNow.toLayer(Effect.succeed(() => Effect.void))),
-		// what makes a session's worktree ready: nothing said, unless a test says
-		Layer.provideMerge(
-			CodeSetupOf.toLayer(
-				Effect.succeed(() => Effect.succeed({ state: null, asked: null, yours: false })),
-			),
+		CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed([]))),
+		TakeBackWaiting.toLayer(Effect.succeed(() => Effect.void)),
+		SendWaitingNow.toLayer(Effect.succeed(() => Effect.void)),
+		CodeSetupOf.toLayer(
+			Effect.succeed(() => Effect.succeed({ state: null, asked: null, yours: false })),
 		),
-		Layer.provideMerge(AnswerSetup.toLayer(Effect.succeed(() => Effect.void))),
+		AnswerSetup.toLayer(Effect.succeed(() => Effect.void)),
+		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
+		// as where no host is set up
+		ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
 	)
-	const layer = answered.pipe(
-		// sending to a session, ending it, starting it again, as the app wires them
-		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
-		// what a bot's run waits on a yes for: nothing, unless a test says
-		Layer.provideMerge(BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] })))),
-		// a connection's key is read of the server, which a test has none of: as where no host is set up
-		Layer.provideMerge(
-			ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
-		),
-		Layer.provideMerge(KeepConnectionKey.layer),
-		Layer.provideMerge(RemoveConnectionKey.layer),
-		// files sent ahead of a new chat: there is no server here, so it fails if asked
-		Layer.provideMerge(HoldForNewChat.layer),
-		// as the app's own services.ts gives them, asked of a server there is none of here: files sent
-		// ahead of a new session, a project's cloud environment, a session's files and its browser
-		Layer.provideMerge(
-			Layer.mergeAll(
-				HoldForNewSession.layer,
-				SaveCloud.layer,
-				BrowserLink.layer,
-				CodeFilesReads,
-				BotLibraryOf.layer,
-			),
-		),
-		Layer.provide(SecureRandom.layerWebCrypto),
-		// what goes round the board (uploads, a terminal's line, telling a session) has no server
-		// here: it fails if asked
-		Layer.provideMerge(FetchHttpClient.layer),
+	const layer = said.pipe(
+		// every other service is the app's own, so one the app gains is here too. What they ask of the
+		// server fails if asked: there is none here
+		Layer.provideMerge(askedOver(client)),
 		Layer.provideMerge(TestHost.layer()),
 		// a record drawn as a link opens by following it, as in the browser
 		Layer.provideMerge(FollowLink.layer),

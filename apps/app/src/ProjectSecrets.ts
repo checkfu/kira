@@ -148,8 +148,8 @@ export class SetSecret extends Command.Service<SetSecret>()("kira/SetSecret", {
 	)
 }
 
-/** Takes a secret away. */
-export class RemoveSecret extends Command.Service<RemoveSecret>()("kira/RemoveSecret", {
+/** Takes a secret away. (An automation's own is another command: kira/AutomationSecrets.ts.) */
+export class RemoveSecret extends Command.Service<RemoveSecret>()("kira/RemoveProjectSecret", {
 	args: { id: Schema.String, name: Schema.String },
 	success: Schema.Void,
 	error: Schema.String,
