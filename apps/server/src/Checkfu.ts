@@ -797,6 +797,10 @@ const proposePlanTool = {
 		required: ["plan"],
 	},
 } as const
+/** What the plan's call answers once its person said yes: that turn has the reading tools alone, so it ends. */
+export const PLAN_APPROVED =
+	"Approved. Your tools to change files and run commands come with the next message: end this turn now, without calling a tool or saying anything."
+
 /**
  * What a session started to plan first may use, whatever its agent has: the four tools that read
  * the workspace (read, ls, find, grep) and nothing else of the host's own, so no shell, no writing
@@ -2777,6 +2781,25 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ tools: readOnlyTools }),
 					),
 				).pipe(Effect.asVoid),
+			/**
+			 * A yes to the agent's plan. Tools given back by `restoreTools` are the session's from its next
+			 * turn, and the turn that proposed the plan goes on with the reading tools alone. So the plan's
+			 * call is answered with an end to that turn, and the go-ahead is a message, which the host keeps
+			 * for the turn after. One request, sent once: the same yes again sends neither again.
+			 */
+			approvePlan: (session: string, ask: string, goAhead: string) =>
+				post(
+					session,
+					[
+						{
+							type: "user.custom_tool_result",
+							custom_tool_use_id: ask,
+							content: [{ type: "text", text: PLAN_APPROVED }],
+						},
+						userMessage(goAhead),
+					],
+					`kira-ask-${ask}`,
+				),
 			/** An answer to the agent's question: the call's result, the words its person gave. */
 			answerQuestion: (session: string, ask: string, text: string) =>
 				post(
