@@ -110,6 +110,7 @@ describe("the board's menu", () => {
 			"Put in a frame",
 			"Arrange",
 			"Edit line",
+			"Add link",
 			"Duplicate",
 			"Lock",
 			"Hide",

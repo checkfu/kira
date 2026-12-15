@@ -85,6 +85,8 @@ import {
 import { OpenFile, SaveBoard } from "./BoardFiles.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
 import { isPictureKey } from "./PictureKey.ts"
+import { LinkDialog } from "./LinkDialog.ts"
+import { linkAddress } from "../ui/uicontext/components/canvas/ShapeLink.ts"
 import { AskKeys } from "../KeysAsked.ts"
 import { lineToEdit, menuEntries, menuMessage } from "./BoardMenu.ts"
 import { ExportDialog } from "./ExportDialog.ts"
@@ -228,6 +230,11 @@ const styles = stylex.create({
 const ANY_BOARD = [{ key: "e", mod: true, shift: true, message: BoardMessage.OpenedExport() }]
 const ARCHIVED_KEYS = HtmlKeyboard.shortcuts(ANY_BOARD)
 
+/** Mod+K asks for the link of the one shape picked. */
+const LINK_KEY = HtmlKeyboard.shortcuts([
+	{ key: "k", mod: true, message: BoardMessage.OpenedLink() },
+])
+
 /** Each tool's digit, Q to keep the tool picked, and S and G for the colors. */
 const BOARD_KEYS = HtmlKeyboard.shortcuts([
 	...ANY_BOARD,
@@ -310,6 +317,8 @@ export const Board = Html.component({
 		editLine: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
 		/** the Export image dialog is open */
 		exporting: Schema.Boolean,
+		/** the link field is open, on the one shape picked */
+		linking: Schema.Boolean,
 		/** the zoom last asked for in the main menu, and how many times one was: the canvas acts on each once */
 		zoomTo: Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Int })),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
@@ -336,6 +345,7 @@ export const Board = Html.component({
 		editLine: null,
 		zoomTo: null,
 		exporting: false,
+		linking: false,
 		choices: FIRST,
 	}),
 	// Mod+Shift+E exports an image, on an archived board too. Then each tool's digit, and Q to keep
@@ -345,6 +355,12 @@ export const Board = Html.component({
 		Subscription.make("WhiteboardBoard.fonts", "", () =>
 			fontsArrive.pipe(Stream.map(() => BoardMessage.FontsArrived())),
 		),
+		// Mod+K on the one shape picked is its link's: heard first (capture) and cancelled, so the
+		// workspace's search, which listens after it, never sees it. With nothing or several picked,
+		// or on a locked board, this listens to nothing and the key is search's
+		$.model.canvas.selection.length === 1 &&
+			!$.props.locked &&
+			HtmlSubscription.onDocument("keydown", LINK_KEY, { preventDefault: true, capture: true }),
 		HtmlSubscription.onDocument(
 			"keydown",
 			(payload) => {
@@ -389,6 +405,15 @@ export const Board = Html.component({
 				: next.emit(BoardEvents.Changed({ changes: [...forBoard(changes)] }))
 		}
 		const prefix = `${$.props.prefix}-${m.canvas.made}`
+		// the link on the one shape picked, one undo step; the field closes
+		const linked = (address: string) => {
+			const [id] = m.canvas.selection
+			return $.props.locked || id === undefined || m.canvas.selection.length !== 1
+				? $.evolve({ linking: false })
+				: stepped(changeCanvas(m.canvas, [patch([{ id, patch: { link: address } }])]), {
+						linking: false,
+					})
+		}
 		// what was just copied, on the system clipboard as well
 		const out = (next: ReturnType<typeof stepped>, ids: ReadonlyArray<string>) => {
 			const copy = forClipboard(m.canvas.shapes, ids)
@@ -425,6 +450,13 @@ export const Board = Html.component({
 							way === "svg" ? CopySvg.make({ svg: drawing.svg }) : CopyPicture.make(drawing),
 						)
 			},
+			// the link field: for the one shape picked, unless the board is locked
+			OpenedLink: () =>
+				$.props.locked || m.canvas.selection.length !== 1 ? m : $.evolve({ linking: true }),
+			ClosedLink: () => $.evolve({ linking: false }),
+			SavedLink: ({ address }) => linked(address),
+			// no link is an empty one: a patch sets what it names
+			RemovedLink: () => linked(""),
 			OpenedExport: () => (m.canvas.shapes.length === 0 ? m : $.evolve({ exporting: true })),
 			ClosedExport: () => $.evolve({ exporting: false }),
 			Exported: ({ to, svg, w, h, scale }) =>
@@ -827,6 +859,21 @@ export const Board = Html.component({
 							phone,
 						}),
 					),
+				m.linking &&
+					selected.length === 1 &&
+					LinkDialog(h, {
+						key: "link",
+						props: {
+							name: selected[0]?.name ?? "",
+							link: linkAddress(selected[0]?.link ?? ""),
+						},
+						onEmit: (event) =>
+							event._tag === "Saved"
+								? BoardMessage.SavedLink({ address: event.address })
+								: event._tag === "Removed"
+									? BoardMessage.RemovedLink()
+									: BoardMessage.ClosedLink(),
+					}),
 				m.exporting &&
 					ExportDialog(h, {
 						key: "export",
