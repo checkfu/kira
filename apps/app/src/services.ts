@@ -27,12 +27,10 @@ import { GetDoor } from "./settings/Door.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
 
 /**
- * Every service the app's screens ask for, over a given client to the board, wired exactly as the
- * browser gets them: `Services` is this over HTTP, and EveryPageMounts.test.ts mounts the whole
- * app over a board in memory with it, so a service a page asks for and nothing here gives fails
- * there as it would in a browser.
+ * The services that only answer when asked: all of them but the browser's live socket. A page's test
+ * gives its own pulse and presence, and takes the rest from here, so one the app gains it has too.
  */
-export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
+export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 	const kira = kiraOver(client)
 	return Layer.mergeAll(
 		kira,
@@ -40,11 +38,6 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// a browser has no system pickers: files come by a drop, a paste or the browser's own file
 		// field, and a pick asked for anyway is answered "unavailable" rather than left unanswered
 		filePickerLayer({}),
-		// the pulse comes over the browser's socket, asked of the board while the socket is down
-		Pulses.layer.pipe(Layer.provide(kira)),
-		// who else has a record open, on the same socket
-		Presence.layer,
-		PointAt.layer.pipe(Layer.provide(Presence.layer)),
 		// the models the agents' host can run; asked of the server, which answers none where no host is set up
 		CodeModels.layer,
 		CodeHostSettings.layer,
@@ -84,6 +77,22 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		HoldForNewSession.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 	).pipe(Layer.provideMerge(FetchHttpClient.layer))
 }
+
+/**
+ * Every service the app's screens ask for, over a given client to the board, wired exactly as the
+ * browser gets them: `Services` is this over HTTP, and EveryPageMounts.test.ts mounts the whole
+ * app over a board in memory with it, so a service a page asks for and nothing here gives fails
+ * there as it would in a browser.
+ */
+export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) =>
+	Layer.mergeAll(
+		askedOver(client),
+		// the pulse comes over the browser's socket, asked of the board while the socket is down
+		Pulses.layer.pipe(Layer.provide(kiraOver(client))),
+		// who else has a record open, on the same socket
+		Presence.layer,
+		PointAt.layer.pipe(Layer.provide(Presence.layer)),
+	).pipe(Layer.provideMerge(FetchHttpClient.layer))
 
 /**
  * Every service the app's screens ask for, as the browser provides them. `app.run` takes exactly

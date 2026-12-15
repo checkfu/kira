@@ -4,6 +4,7 @@ import { Effect, Layer, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -73,9 +74,14 @@ const stage = (kind: "code" | "bot") =>
 					NowProvider(h, {
 						props: { now: 0 },
 						view: () =>
-							kind === "bot"
-								? BotChatPage(h, { key: "page", props: { id: CHAT } })
-								: CodeSessionPage(h, { key: "page", props: { id: SESSION } }),
+							ToastProvider(h, {
+								props: {},
+								view: () =>
+									h.div.children(
+										kind === "bot" && BotChatPage(h, { key: "bot", props: { id: CHAT } }),
+										kind === "code" && CodeSessionPage(h, { key: "code", props: { id: SESSION } }),
+									),
+							}),
 					}),
 			}),
 	})

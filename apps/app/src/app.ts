@@ -858,13 +858,17 @@ export const app = createApp({
 										),
 										sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
 										main: h.div.attrs(sx(styles.main)).children(
-											// a whiteboard's steps are sent from here, so leaving its page loses none
-											WhiteboardSaver(h, {
-												key: "whiteboard-saver",
-												open: route._tag === "Whiteboard" ? route.params.id : null,
-												style: styles.through,
-												// the tab's title and icon say how their coding sessions stand, on every page
-												children: SessionsMark(h, { key: "sessions-mark", view: () => page }),
+											// the tab's title and icon say how their coding sessions stand, on every page
+											SessionsMark(h, {
+												key: "sessions-mark",
+												view: () =>
+													// a whiteboard's steps are sent from here, so leaving its page loses none
+													WhiteboardSaver(h, {
+														key: "whiteboard-saver",
+														open: route._tag === "Whiteboard" ? route.params.id : null,
+														style: styles.through,
+														children: page,
+													}),
 											}),
 										),
 									},
