@@ -301,6 +301,14 @@ const calls = (host: Checkfu) =>
 		runAutomation: [host.runAutomation("auto_1", "run_1", { body: { service: "api" } })],
 		rerun: [host.rerun("arun_1", "run_2", "fetch"), host.rerun("arun_1", "run_3", undefined)],
 		signal: [host.signal("arun_1", { node: "wait", visit: 1 })],
+		runSessions: [
+			host.runSessions({
+				id: "arun_1",
+				automation_id: "auto_1",
+				created_at: "2026-12-15T00:00:00Z",
+			}),
+		],
+		archiveAutomation: [host.archiveAutomation("auto_1")],
 		automationRun: [host.automationRun("arun_1")],
 		archiveAgent: [host.archiveAgent("agent_host_1")],
 		agentVersion: [host.agentVersion("agent_host_1")],
