@@ -33,6 +33,7 @@ import {
 } from "../src/design/DesignPageRead.ts"
 import { GradientBarTrack } from "../src/design/GradientBar.ts"
 import { GradientPullTrack } from "../src/design/GradientHandles.ts"
+import { SPACING_PULLS } from "../src/design/SpacingHandles.ts"
 import { ListDrag } from "../src/design/ListDrag.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
@@ -5345,6 +5346,74 @@ describe("a design file's page", () => {
 	})
 
 	// Escape, or a touch the browser took for a scroll: nothing of the carry is kept.
+	it("drags a flex frame's padding on the canvas, shown to the others as it goes and undone at once", async () => {
+		const { layer, board, sent } = world((made) => {
+			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+			made.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "o1",
+						_tag: "AddLayer",
+						layer: "card",
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: "i",
+						name: "Card",
+						styles: { display: "flex", width: "200px", height: "100px" },
+					},
+				],
+				person(BEA, 4),
+			)
+		})
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		const gesture = () => JSON.stringify(sent.at(-1)?.at)
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Card"))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 200, height: 100 },
+				lie: { width: 200, height: 100, turn: 0 },
+			})
+			yield* page.mounted(Track, {
+				_tag: "MeasuredSpots",
+				spots: [],
+				held: {
+					frame: "card",
+					width: 200,
+					height: 100,
+					inner: { width: 200, height: 100 },
+					spots: [],
+				},
+			})
+			const pulled = { _tag: "Pulled", spacing: "left", dy: 0, alt: true, shift: false } as const
+			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "start", dx: 0 })
+			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "move", dx: 24 })
+			yield* page.expect(Locator.text("Left padding 24")).toExist()
+			assert.include(gesture(), "24px")
+			// nothing is kept until it is let go
+			assert.isUndefined(card()["padding-left"])
+			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "end", dx: 32 })
+			yield* TestHost.settle
+			assert.deepInclude(card(), { "padding-left": "32px", "padding-right": "32px" })
+			yield* page.expect(Locator.text("Left padding 32")).toBeAbsent()
+			yield* page.keydown(canvas, "z", { meta: true })
+			yield* TestHost.settle
+			assert.isUndefined(card()["padding-left"])
+			assert.isUndefined(card()["padding-right"])
+			// one given up keeps nothing
+			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "start", dx: 0 })
+			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "move", dx: 24 })
+			yield* page.mounted(SPACING_PULLS.left, { _tag: "GaveUp" })
+			yield* TestHost.settle
+			assert.isUndefined(card()["padding-left"])
+			assert.notInclude(gesture(), "24px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps nothing of a carry or a resize that was given up, and tells the others so", async () => {
 		const { layer, board, sent } = world((made) => {
 			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")

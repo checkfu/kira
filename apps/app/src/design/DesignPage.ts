@@ -236,6 +236,8 @@ import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
+import { spacedTo, zonesOf } from "./Spacing.ts"
+import { SpacingHandles } from "./SpacingHandles.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { oriented } from "./Orient.ts"
 import { coloredBy, PickScreenColor } from "./ScreenColor.ts"
@@ -3303,6 +3305,38 @@ const DesignPageMade = Html.component({
 						? $.evolve({ mode: penAway }).run(backToCanvas())
 						: $.model
 			},
+			// shown as it goes, here and to the others, and kept as one edit once it is let go
+			SpacingPulled: ({ pull }) => {
+				if (pull._tag === "GaveUp") {
+					return $.evolve({ drag: released }).run(...untold())
+				}
+				if (selected === undefined || selected.locked || readFile($.queries)?.archived === true) {
+					return $.model
+				}
+				const { zoom } = $.model.camera
+				const moved = along($.model.lie ?? { turn: 0 }, pull.dx / zoom, pull.dy / zoom)
+				const { value, styles: spaced } = spacedTo(selected.styles, pull.spacing, {
+					...moved,
+					alt: pull.alt,
+					shift: pull.shift,
+					zoom,
+				})
+				const said = { layer: selected.id, styles: spaced }
+				if (pull.phase !== "end") {
+					return $.evolve({
+						drag: dragging($.model.drag, Drag.Spacing({ spacing: pull.spacing, value, said })),
+					}).run(tell(said, $.model.aim))
+				}
+				const still = Math.abs(pull.dx) < 1 && Math.abs(pull.dy) < 1
+				const changes = Object.entries(spaced).flatMap(([prop, now]) =>
+					still || selected.styles[prop] === now
+						? []
+						: [{ _tag: "SetStyle" as const, layer: selected.id, prop, value: now }],
+				)
+				return (changes.length === 0 ? $.evolve({}) : edit(changes))
+					.evolve({ drag: released })
+					.run(...untold())
+			},
 			// given up: the layer is drawn where the board has it, and the others are told so
 			GaveUp: () => $.evolve({ drag: released, resizing: null, guides: [] }).run(...untold()),
 			Freed: ({ frame, spot }) => {
@@ -4164,6 +4198,21 @@ const DesignPageMade = Html.component({
 												points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
 												to: (message) => message,
 											},
+											// the space between a flex frame's layers and inside its edges, to drag
+											SpacingHandles(h, {
+												zones:
+													selected === undefined || model.held == null || pickedBoxes.length > 1
+														? []
+														: zonesOf(
+																drawnAll.find((each) => each.id === selected.id) ?? selected,
+																layers,
+																model.held,
+															),
+												frame: model.mode._tag === "Idle" ? handled : null,
+												zoom: model.camera.zoom,
+												pulling: model.drag._tag === "Spacing" ? model.drag : null,
+												pulled: (pull) => DesignPageMessage.SpacingPulled({ pull }),
+											}),
 											// an open gradient's handles, over the layer's own
 											GradientHandles(h, {
 												layer: drawnAll.find((each) => each.id === selected?.id),

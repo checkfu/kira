@@ -12,11 +12,16 @@ const turn = Drag.Turning({
 })
 const size = Drag.Sizing({ said: { layer: "a", styles: { width: "120px" } } })
 const tint = Drag.Tinting({ said: { layer: "a", styles: { color: "#ff0000" } } })
+const space = Drag.Spacing({
+	spacing: "gap",
+	value: 12,
+	said: { layer: "a", styles: { "column-gap": "12px" } },
+})
 const move = Drag.Moving({
 	said: { layer: "a", styles: { left: "10px", top: "20px" } },
 	along: [{ layer: "b", styles: { left: "40px" } }],
 })
-const drags = [turn, size, tint, move] as const
+const drags = [turn, size, space, tint, move] as const
 
 describe("what a design's page is dragging", () => {
 	it("says nothing and shows nothing moved when nothing is dragged", () => {
@@ -30,6 +35,7 @@ describe("what a design's page is dragging", () => {
 		}
 		assert.deepStrictEqual(shownBy(turn), [turn.said])
 		assert.deepStrictEqual(shownBy(size), [size.said])
+		assert.deepStrictEqual(shownBy(space), [space.said])
 		assert.deepStrictEqual(shownBy(tint), [tint.said])
 		assert.deepStrictEqual(shownBy(move), [move.said, ...move.along])
 	})

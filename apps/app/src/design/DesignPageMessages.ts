@@ -1,3 +1,4 @@
+import { SpacingPull } from "./SpacingHandles.ts"
 import { Clipped } from "./ReadClipboard.ts"
 import { ExportSetting, Format } from "./ExportSettings.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
@@ -126,6 +127,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedCopyHtml: {},
 	/** what is picked leaves its frame's flow, staying where it is, or joins it again */
 	ToggledAbsolute: {},
+	/** a space in the selected flex frame was dragged on the canvas */
+	SpacingPulled: { pull: SpacingPull },
 	/** the selected frame holds its layers another way */
 	PickedLayout: { as: Schema.Literals(["freeform", "flex", "grid"]) },
 	/** the right-click menu's Copy and Paste: what their keys do */
