@@ -47,3 +47,6 @@ export const cronWords = (cron: string): string => {
 	}
 	return `on the cron schedule ${cron.trim()}`
 }
+
+/** Words that start a line: "an issue" is "An issue". */
+export const capitalized = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`

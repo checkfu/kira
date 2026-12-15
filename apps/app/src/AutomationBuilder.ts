@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { EVENT_FIELDS } from "@kira/board/Automations"
+import { EVENT_RECORDS, EventOn } from "@kira/board/AutomationEvents"
+import { an, EVENT_FIELDS } from "@kira/board/Automations"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { Form, FormCondition, FormEdit, FormKind, FormStep } from "./AutomationForm.ts"
@@ -12,7 +13,6 @@ import {
 	nameWords,
 	OFTEN,
 	oftenOf,
-	ON,
 	startedFields,
 	stepsBefore,
 	usersOf,
@@ -21,7 +21,7 @@ import type { NamedStep } from "./AutomationSteps.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
-import { cronWords, listed } from "./ScheduleWords.ts"
+import { capitalized, cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -155,13 +155,10 @@ const TRIGGER_WORDS = [
 	["email", "When its address gets an email"],
 ] as const
 
-const ON_WORDS = {
-	issue: "An issue",
-	project: "A project",
-	doc: "A doc",
-	row: "A table row",
-	message: "A message",
-} as const satisfies Record<(typeof ON)[number], string>
+/** Each thing an event is of, as its choice says it: "An issue", "A project update". */
+const ON_WORDS = EventOn.literals.map(
+	(on) => [on, capitalized(an(EVENT_RECORDS[on].noun))] as const,
+)
 
 const WHEN_WORDS = [
 	["any", "is made or changes"],
@@ -176,7 +173,7 @@ const OP_WORDS = [
 ] as const
 
 /** The fields of a type of record a condition may name: an issue's labels too. */
-const fieldsOf = (on: (typeof ON)[number]): ReadonlyArray<string> => [
+const fieldsOf = (on: EventOn): ReadonlyArray<string> => [
 	...(on === "issue" ? ["labels"] : []),
 	...[...(EVENT_FIELDS.get(on) ?? [])].filter((field) => field !== "id"),
 ]
@@ -282,13 +279,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Which records" })
 					.on("change", ({ value }) => set("on", value))
-					.children(
-						options(
-							h,
-							ON.map((on) => [on, ON_WORDS[on]] as const),
-							trigger.on,
-						),
-					),
+					.children(options(h, ON_WORDS, trigger.on)),
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Which change" })
 					.on("change", ({ value }) => set("when", value))
