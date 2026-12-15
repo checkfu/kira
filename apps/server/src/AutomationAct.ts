@@ -13,6 +13,7 @@ import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
 import { AUTOMATION_ACT_PATH } from "@kira/board/HookSecret"
 import { makeDoor } from "@kira/board/Door"
+import { isRecord } from "@kira/board/JsonValues"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -73,10 +74,6 @@ export const actProofOf = (actKey: string, automation: string) =>
 	})
 
 type Node = Graph["nodes"][string]
-
-/** A header set or a body, as the graph holds it: a record of values. */
-const isRecord = (value: unknown): value is { readonly [key: string]: Json } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** Whether a node is an act step's request, still holding its placeholders. */
 const isAct = (node: Node) => node["type"] === "http" && node["url"] === ACT_ADDRESS_AT

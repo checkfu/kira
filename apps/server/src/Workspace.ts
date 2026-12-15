@@ -47,7 +47,7 @@ import { uploadBytes } from "./UploadBytes.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
-import { freeTab, makeRoom } from "./Room.ts"
+import { decodeSeat, freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
 import { notFound } from "./SignedDoor.ts"
@@ -302,19 +302,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					)
 				// Who is here: each open page's seat is on its own socket, and nowhere else.
 				type Socket = ReturnType<typeof state.raw.getWebSockets>[number]
-				const seatOf = (socket: Socket): Seat | undefined => {
-					const kept: unknown = socket.deserializeAttachment()
-					return typeof kept === "object" &&
-						kept !== null &&
-						"person" in kept &&
-						typeof kept.person === "string" &&
-						"here" in kept &&
-						(kept.here === null || typeof kept.here === "string") &&
-						"tab" in kept &&
-						typeof kept.tab === "number"
-						? { person: kept.person, here: kept.here, tab: kept.tab }
-						: undefined
-				}
+				const seatOf = (socket: Socket): Seat | undefined =>
+					Option.getOrUndefined(decodeSeat(socket.deserializeAttachment()))
 				const sitterOf = (socket: Socket): Sitter | undefined => {
 					const seat = seatOf(socket)
 					return seat === undefined

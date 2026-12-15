@@ -10,6 +10,8 @@ import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { carryOn } from "./CarryOnLook.ts"
 import { changesToReview } from "./CodeReviewing.ts"
 import type { ChangesHost } from "./HostChanges.ts"
@@ -305,14 +307,10 @@ export const attemptOf = (board: Board, session: string): string => {
 class SettingsGone extends Data.TaggedError("SettingsGone") {}
 
 /** Whether these are the host's own words for a failure: it answers failures with a JSON object. */
-const saidByHost = (message: string): boolean => {
-	try {
-		const said: unknown = JSON.parse(message)
-		return typeof said === "object" && said !== null
-	} catch {
-		return false
-	}
-}
+const decodeHostWords = Schema.decodeUnknownOption(
+	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+)
+const saidByHost = (message: string): boolean => Option.isSome(decodeHostWords(message))
 
 /**
  * What a start that failed is kept as, by how it failed. The host saying no (a 4xx about the
