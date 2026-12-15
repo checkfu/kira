@@ -782,7 +782,6 @@ const actFields = <M>(
 ): View.Children<M, never> => {
 	const command = step.command ?? ""
 	const fields = actFieldsOf(command)
-	const name = nameWords(step.id)
 	const set = (field: string, value: string, caret?: number) =>
 		options_.edit({
 			_tag: "SetActField",

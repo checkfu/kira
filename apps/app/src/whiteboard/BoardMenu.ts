@@ -10,7 +10,8 @@ import { BoardMessage } from "./BoardMessages.ts"
 import type { Choices } from "./Choices.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import { LOOK_KEYS } from "./Look.ts"
-import { entriesOf, type MenuItem, type Message, messageOf, type Part } from "./MenuParts.ts"
+import { entriesOf, messageOf } from "./MenuParts.ts"
+import type { MenuItem, Message, Part } from "./MenuParts.ts"
 
 // The board's right-click menu (a long press on a touch screen): for the shapes picked, or for the
 // board when none are. Each item sends what its key sends, and shows that key from the table the

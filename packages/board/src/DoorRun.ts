@@ -10,7 +10,6 @@ import { changeOps } from "./DesignWrites.ts"
 import { leftOut, quoted } from "./FromWeb.ts"
 import { CANVAS_OPS, stemOf, TextStyleValue } from "./Designs.ts"
 import {
-	type DoorShapeEdit,
 	holdsLabel,
 	inkOf,
 	isDoorKind,
@@ -21,6 +20,7 @@ import {
 	patchFromDoor,
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
+import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
 import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
 import type { Issue } from "./Issues.ts"
 import { labelIdsText } from "./Labels.ts"

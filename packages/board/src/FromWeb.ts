@@ -44,7 +44,7 @@ export const webAddress = (text: string): URL | undefined => {
 export type Wanted = "picture" | "font"
 
 const starts = (bytes: Uint8Array, at: number, text: string): boolean =>
-	[...text].every((letter, index) => bytes[at + index] === letter.codePointAt(0))
+	Array.from(text).every((letter, index) => bytes[at + index] === letter.codePointAt(0))
 
 /** The kind a file's own first bytes say it is, whatever it was sent as; none when it is neither. */
 export const kindOfBytes = (bytes: Uint8Array, wanted: Wanted): string | undefined =>

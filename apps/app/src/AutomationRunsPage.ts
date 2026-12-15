@@ -23,11 +23,11 @@ import {
 	RunsChosen,
 	runsChosenOf,
 	runSearchOf,
-	type RunsView,
 	runsViewOf,
 	Started,
 	withoutField,
 } from "./RunFilterBar.ts"
+import type { RunsView } from "./RunFilterBar.ts"
 import { runWhyWords } from "./RunSteps.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"

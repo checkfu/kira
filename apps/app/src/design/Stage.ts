@@ -2569,7 +2569,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 									})
 									.onMount(DragTurn().pipe(Mount.map(options.to))),
 						),
-				options.size != null &&
+				options.size !== undefined &&
+					options.size !== null &&
 					h.p
 						.key("size")
 						.attrs({ "aria-hidden": "true", "data-size": "", ...sx(styles.size) })

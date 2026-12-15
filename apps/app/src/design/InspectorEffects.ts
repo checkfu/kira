@@ -1,5 +1,4 @@
 import type { Html } from "effect/ui/html"
-import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, InputGroup, Select } from "../ui/uicontext/components/FormControls.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"

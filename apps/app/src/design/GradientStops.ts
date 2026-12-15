@@ -18,7 +18,7 @@ const channels = (color: string): ReadonlyArray<number> | undefined => {
 	if (read === undefined || read.length === 5 || read.length === 7) {
 		return undefined
 	}
-	const whole = read.length < 6 ? [...read].map((digit) => digit + digit).join("") : read
+	const whole = read.length < 6 ? read.replaceAll(/./gu, "$&$&") : read
 	return (whole.length === 6 ? `${whole}ff` : whole)
 		.match(/../gu)
 		?.map((pair) => Number.parseInt(pair, 16))

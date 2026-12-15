@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { DATE_FIELDS, isDayField } from "@kira/board/AutomationDates"
 import type { View } from "effect/ui"
-import { Html } from "effect/ui/html"
+import type { Html } from "effect/ui/html"
 import { dateOn, ITS_DATE } from "./AutomationDateForm.ts"
 import type { FormEdit, FormTrigger } from "./AutomationForm.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"

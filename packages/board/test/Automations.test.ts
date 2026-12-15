@@ -7,8 +7,9 @@ import {
 	standingOf,
 	TRIGGER_KEPT,
 	upTo,
+	FILTERED,
+	filteredAt,
 } from "../src/Automations.ts"
-import { FILTERED, filteredAt } from "../src/Automations.ts"
 import type { Definition, EventCondition, EventWhen, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"

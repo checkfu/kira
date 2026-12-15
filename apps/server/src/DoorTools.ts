@@ -550,9 +550,6 @@ export const doorHandlers = (
 		})
 		return yield* Effect.fromResult(answered)
 	}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
-	/** One of the door's answers, or its refusal as the tool's failure. */
-	const answer = <A>(work: (caller: DoorCall) => A) =>
-		Effect.flatMap(call, (caller) => Effect.fromResult(answering(() => work(caller))))
 
 	/**
 	 * A read's answer. One the database can't give is logged under its name and
