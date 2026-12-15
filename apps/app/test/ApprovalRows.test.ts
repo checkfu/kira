@@ -187,7 +187,7 @@ describe("the inbox's approval cards", () => {
 		// several together are rows; a chat's, and one open alone beside the inbox, are cards
 		assert.match(
 			readFileSync(new URL("../src/ApprovalCards.ts", import.meta.url), "utf8"),
-			/look: chat === undefined && alone === undefined \? "row" : "card"/u,
+			/cardOf\(approval, alone === undefined \? "row" : "card"/u,
 		)
 	})
 })

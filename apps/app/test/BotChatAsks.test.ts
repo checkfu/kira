@@ -164,4 +164,94 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			assert.match(told[0] ?? "", /^I approved IssueArchive\. /u)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
+
+	// The same pile as the inbox's: a bot that files many sends them a few to a call, and each call
+	// waits on its own. In its chat they are one card too, with one answer, told to the bot once.
+	describe("when it asks for many of one kind at once", () => {
+		const file = (id: string, title: string) => ({
+			id,
+			bot: MAX,
+			for: BEA,
+			day: new Date().toISOString().slice(0, 10),
+			why: "It files more than 20 in a day.",
+			held: { command: "IssueFile", input: JSON.stringify({ title }), key: `key-${id}` },
+			shown: `IssueFile\ntitle: ${title}`,
+		})
+		const piled = () => {
+			const made = seeded()
+			for (let n = 1; n <= 14; n += 1) {
+				made.board.approvals.ask(file(`appr_f${n}`, `Issue ${n}`), Date.now())
+			}
+			return made
+		}
+		const card = HtmlLocator.role("region", { name: /^Approval: File 14 issues/u })
+		const press = (name: string) => HtmlLocator.role("button", { name })
+		const open = (board: ReturnType<typeof piled>["board"]) =>
+			board.approvals.open(Date.now()).filter((each) => each.command === "IssueFile")
+
+		it("shows them as one card beside the other, each named in its Details", async () => {
+			const { layer } = piled()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAsks, {})
+				yield* page.expect(card).toExist()
+				yield* page.expect(HtmlLocator.role("region", { name: /^Approval: /u })).toHaveCount(2)
+				yield* page.expect(press("Approve")).toHaveCount(1)
+				yield* page.click(Locator.inside(card, press("Details")))
+				yield* page
+					.expect(Locator.inside(card, Locator.text("Issue 14", { exact: false })))
+					.toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+
+		it("answers them all with one press and tells the bot once, however often they are read", async () => {
+			const { board, layer, pulse } = piled()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAsks, {})
+				yield* page.click(press("Deny all"))
+				yield* pulse
+				yield* TestHost.settle
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+				yield* page.expect(card).toBeAbsent()
+				assert.lengthOf(open(board), 0)
+				assert.deepStrictEqual(told, [
+					"I said no to all 14 requests (File 14 issues). 14 denied. Go another way, or ask me what I'd rather.",
+				])
+				// the archive beside them is another kind, and still waits
+				yield* page.expect(press("Approve")).toHaveCount(1)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+		})
+
+		it("says what came of a yes to all, in one line to the bot", async () => {
+			const { board, layer } = piled()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAsks, {})
+				yield* page.click(press("Approve all"))
+				yield* TestHost.settle
+				assert.lengthOf(open(board), 0)
+				assert.lengthOf(told, 1)
+				assert.match(told[0] ?? "", /^I approved all 14 requests \(File 14 issues\)\. .*14 /u)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+
+		it("lets one be answered alone, and keeps one card for the others", async () => {
+			const { board, layer } = piled()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheAsks, {})
+				yield* page.click(press("Answer each request"))
+				const third = HtmlLocator.role("region", { name: /^Approval: .*Issue 3$/u })
+				yield* page.click(Locator.inside(third, press("Deny")))
+				yield* TestHost.settle
+				assert.lengthOf(open(board), 13)
+				assert.lengthOf(told, 1)
+				yield* page
+					.expect(HtmlLocator.role("region", { name: /^Approval: File 13 issues/u }))
+					.toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+	})
 })
