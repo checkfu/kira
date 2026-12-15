@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
+import type { SaidPicture } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
-import { HELD_MOST, makeSaying } from "../src/Saying.ts"
 import { saying, setUp } from "./fakeBridge.ts"
 
 // What a session's owner says to its agent from Kira, over a core held in memory.
@@ -9,19 +9,12 @@ import { saying, setUp } from "./fakeBridge.ts"
 /** The same bridge, with what was typed into its terminals and a way to say something. */
 const talking = Effect.gen(function* () {
 	const made = yield* setUp
-	const say = (text: string, session = "s1") =>
-		Effect.map(saying(made.bridge, { _tag: "say", ask: 3, session, text }), (words) =>
+	const say = (text: string, session = "s1", pictures: ReadonlyArray<SaidPicture> = []) =>
+		Effect.map(saying(made.bridge, { _tag: "say", ask: 3, session, text, pictures }), (words) =>
 			words._tag === "said" ? words.outcome : words._tag,
 		)
 	const typed = () => made.asked.filter((each) => each.startsWith("send"))
-	const logged: Array<string> = []
-	const direct = makeSaying(
-		made.core,
-		() => Effect.map(made.core.list, (terminals) => terminals[0]),
-		made.kept.keep,
-		(line) => Effect.sync(() => void logged.push(line)),
-	)
-	return { ...made, say, typed, direct, logged }
+	return { ...made, say, typed }
 })
 
 describe("what its owner says to an agent from Kira", () => {
@@ -38,28 +31,6 @@ describe("what its owner says to an agent from Kira", () => {
 				"send t1 if idle: and this",
 				"send t1: more",
 			])
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-	)
-
-	it.effect("waits while it works, and goes in one at a time as it comes to rest", () =>
-		Effect.gen(function* () {
-			const { direct, typed, says } = yield* talking
-			says("t1", { state: "working" })
-			assert.strictEqual(yield* direct.say("s1", "one"), "queued")
-			assert.strictEqual(yield* direct.say("s1", "two"), "queued")
-			yield* direct.drain
-			assert.deepStrictEqual(typed(), [])
-			// nor into a question it stops to ask
-			says("t1", { state: "blocked", kind: "permission" })
-			yield* direct.drain
-			assert.deepStrictEqual(typed(), [])
-			says("t1", { state: "done" })
-			yield* direct.drain
-			yield* direct.drain
-			assert.deepStrictEqual(typed(), ["send t1: one"])
-			says("t1", { state: "done" })
-			yield* direct.drain
-			assert.deepStrictEqual(typed(), ["send t1: one", "send t1: two"])
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
@@ -81,81 +52,39 @@ describe("what its owner says to an agent from Kira", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
-	it.effect("goes back to waiting when its agent went to work first, and keeps its place", () =>
-		Effect.gen(function* () {
-			const { direct, state, typed, says } = yield* talking
-			says("t1", { state: "idle" })
-			state.sendFails = "status_mismatch"
-			assert.strictEqual(yield* direct.say("s1", "one"), "queued")
-			assert.strictEqual(yield* direct.say("s1", "two"), "queued")
-			yield* direct.drain
-			state.sendFails = null
-			yield* direct.drain
-			assert.deepStrictEqual(
-				typed().map((each) => each.split(": ")[1]),
-				["one", "one", "one"],
-			)
-			says("t1", { state: "idle" })
-			yield* direct.drain
-			assert.strictEqual(typed().at(-1), "send t1 if idle: two")
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-	)
-
-	it.live("is said to wait while the core holds it back for its person's own typing", () =>
-		Effect.gen(function* () {
-			const { direct, state } = yield* talking
-			state.typing = Effect.never
-			assert.strictEqual(yield* direct.say("s1", "one"), "queued")
-			// what comes after it waits its turn
-			assert.strictEqual(yield* direct.say("s1", "two"), "queued")
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	it.effect(
+		"that came with no word of how it goes is turned away while it works, and not held",
+		() =>
+			Effect.gen(function* () {
+				const { say, typed, says } = yield* talking
+				says("t1", { state: "working" })
+				assert.strictEqual(yield* say("later"), "busy")
+				says("t1", { state: "done" })
+				assert.deepStrictEqual(typed(), [])
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
 	it.effect("has its pictures kept for its session, and their paths after the words", () =>
 		Effect.gen(function* () {
-			const { direct, kept, typed, says } = yield* talking
+			const { say, kept, typed, says } = yield* talking
 			const pictures = [
 				{ kind: "png", data: "aGk=" },
 				{ kind: "jpg", data: "eW8=" },
 			] as const
-			assert.strictEqual(yield* direct.say("s1", "like this", pictures), "sent")
+			assert.strictEqual(yield* say("like this", "s1", pictures), "sent")
 			assert.strictEqual(
 				typed().at(-1),
 				"send t1: like this\n/pictures/s1/1.png\n/pictures/s1/2.jpg",
 			)
-			// held with its words; one that only asks keeps nothing
-			assert.strictEqual(yield* direct.say("s1", "", pictures.slice(0, 1)), "queued")
-			says("t1", { state: "done" })
-			yield* direct.drain
-			assert.strictEqual(typed().at(-1), "send t1: /pictures/s1/3.png")
+			// one that only asks keeps nothing
 			says("t1", { state: "blocked" })
-			assert.strictEqual(yield* direct.say("s1", "x", pictures), "asks")
-			assert.strictEqual(kept.of.get("s1"), 3)
+			assert.strictEqual(yield* say("x", "s1", pictures), "asks")
+			assert.strictEqual(kept.of.get("s1"), 2)
 			// one that could not be kept: the words do not go without it
 			says("t1", { state: "done" })
 			kept.full.now = true
-			const refused = yield* Effect.flip(direct.say("s1", "x", pictures))
-			assert.strictEqual(refused._tag, "PicturesError")
-			assert.strictEqual(typed().length, 2)
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-	)
-
-	it.effect("is refused past the most that is held, let go of at the end, and never logged", () =>
-		Effect.gen(function* () {
-			const { direct, logged, says, ends, typed, state } = yield* talking
-			state.sendFails = "unavailable"
-			yield* direct.say("s1", "a secret plan")
-			says("t1", { state: "working" })
-			for (let more = 0; more < HELD_MOST; more += 1) {
-				assert.strictEqual(yield* direct.say("s1", "a secret plan"), "queued")
-			}
-			assert.strictEqual(yield* direct.say("s1", "a secret plan"), "full")
-			ends("t1", "exited")
-			yield* direct.drain
-			yield* direct.drain
+			assert.strictEqual(yield* say("x", "s1", pictures), "failed")
 			assert.strictEqual(typed().length, 1)
-			assert.strictEqual(logged.length, 2)
-			assert.notInclude(logged.join(), "secret")
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 })

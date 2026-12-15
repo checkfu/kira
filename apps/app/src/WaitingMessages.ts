@@ -159,6 +159,8 @@ export const WaitingMessages = Html.component({
 		tick: Schema.String,
 		/** the session is over: they stay, unsent, to copy */
 		ended: Schema.Boolean,
+		/** the machine it is on, by name; left out for one on the host */
+		machine: Schema.optionalKey(Schema.String),
 	}),
 	model: Schema.Struct({
 		/** why the last thing asked did not happen, until the next */
@@ -199,6 +201,10 @@ export const WaitingMessages = Html.component({
 			return h.div.attrs({ hidden: "" })
 		}
 		const now = nowOf(h)
+		const { machine } = h.props
+		/** claimed and not heard of: it may have been sent, and only its person says to send it again */
+		const isUnsure = ({ state, sendingAt }: WaitingOne) =>
+			state === "Sending" && sendingAt !== null && now !== null && now - sendingAt >= UNSURE_AFTER
 		return h.section.attrs({ "aria-label": "Waiting for the agent", ...sx(styles.list) }).children(
 			waiting.length > 0 &&
 				h.p
@@ -207,17 +213,18 @@ export const WaitingMessages = Html.component({
 					.children(
 						h.props.ended
 							? "These were written for the agent and not sent:"
-							: waiting.length === 1
-								? "Waiting for the agent to finish:"
-								: `${waiting.length} waiting for the agent to finish:`,
+							: waiting.every(({ state }) => state === "Offline")
+								? "Yours to send:"
+								: waiting.length === 1
+									? "Waiting for the agent to finish:"
+									: `${waiting.length} waiting for the agent to finish:`,
 					),
-			...waiting.map((one) => {
-				// claimed and not heard of: it may have been sent, and only its person says to send it again
-				const unsure =
-					one.state === "Sending" &&
-					one.sendingAt !== null &&
-					now !== null &&
-					now - one.sendingAt >= UNSURE_AFTER
+			...waiting.map((one, at) => {
+				const unsure = isUnsure(one)
+				// one its person has to act on holds up those behind it
+				const behind =
+					one.state === "Waiting" &&
+					waiting.slice(0, at).some((each) => each.state === "Offline" || isUnsure(each))
 				return h.div
 					.key(`waiting:${one.id}`)
 					.attrs(sx(styles.one))
@@ -229,7 +236,17 @@ export const WaitingMessages = Html.component({
 								unsure &&
 									h.p
 										.attrs(sx(styles.said))
-										.children("It may have been sent already. Look in the conversation."),
+										.children(
+											`It may have been sent already. Look in the ${machine === undefined ? "conversation" : "terminal"}.`,
+										),
+								one.state === "Offline" &&
+									!h.props.ended &&
+									h.p
+										.attrs(sx(styles.said))
+										.children(`Not sent: ${machine ?? "its machine"} was offline.`),
+								behind &&
+									!h.props.ended &&
+									h.p.attrs(sx(styles.said)).children("Goes after the one above."),
 								one.state === "Sending" &&
 									!unsure &&
 									h.p.attrs(sx(styles.said)).children("Sending…"),
@@ -250,6 +267,12 @@ export const WaitingMessages = Html.component({
 											.attr("aria-label", `Send again: ${nameOf(one.text)}`)
 											.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
 											.children("Send again"),
+									one.state === "Offline" &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.key(`send:${one.id}`)
+											.attr("aria-label", `Send: ${nameOf(one.text)}`)
+											.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
+											.children("Send"),
 									(one.state !== "Sending" || unsure) &&
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.key(`back:${one.id}`)

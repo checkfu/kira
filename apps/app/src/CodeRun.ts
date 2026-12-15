@@ -249,17 +249,19 @@ export class SendComments extends Command.Service<SendComments>()("kira/SendComm
 	)
 }
 
-/**
- * Say something to the agent of a session on your machine: typed into its terminal, at once when
- * it rests (`sent`), or when it next does (`queued`).
- */
+/** What came of it: typed in to an agent at rest, or into its work; or kept by Kira until it can be. */
+const SaidOutcome = Schema.Literals(["sent", "steered", "queued"])
+
+/** Say something to the agent of a session on your machine: typed into its terminal, as it can be. */
 export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMachine", {
 	args: {
 		id: Schema.String,
 		text: Schema.String,
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+		/** while its agent works: into its work, or once it rests; none: now if it rests, else once it does */
+		how: Schema.optional(WhileRunning),
 	},
-	success: Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
+	success: Schema.Struct({ outcome: SaidOutcome }),
 	/** the server's words for why not */
 	error: Schema.String,
 }) {
@@ -267,17 +269,19 @@ export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMac
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text, files = [] }) =>
+				({ id, text, files = [], how }) =>
 					Effect.gen(function* () {
 						const pictures = files.length === 0 ? [] : yield* picturesOf(files)
 						return yield* call(
 							http,
 							HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
-								HttpClientRequest.bodyJsonUnsafe(
-									pictures.length === 0 ? { text } : { text, pictures },
-								),
+								HttpClientRequest.bodyJsonUnsafe({
+									text,
+									...(pictures.length === 0 ? {} : { pictures }),
+									...(how === undefined ? {} : { mode: how }),
+								}),
 							),
-							Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
+							Schema.Struct({ outcome: SaidOutcome }),
 						)
 					}),
 		),
