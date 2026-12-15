@@ -40,6 +40,71 @@ const tagOf = (work: () => void) => {
 const bodyLines = (made: ReturnType<typeof board>, id: string) =>
 	made.activity("doc", id).filter((line) => line.field === "body")
 
+describe("a copy of a doc with docs inside it", () => {
+	const tree = () => {
+		const made = board()
+		const { docs } = made
+		docs.create(
+			{ id: "top", title: "Trip", text: "See [@Bags](/doc/bags) and [x](/doc/else)." },
+			ada(),
+			key(),
+		)
+		docs.create({ id: "bags", title: "Bags", text: `For @${BEN}.`, home: "doc:top" }, ada(), key())
+		docs.create(
+			{ id: "list", title: "List", text: "Back to [@Trip](/doc/top).", home: "doc:bags" },
+			ada(),
+			key(),
+		)
+		docs.create({ id: "old", title: "Old", home: "doc:top" }, ada(), key())
+		docs.create({ id: "under-old", title: "Under old", home: "doc:old" }, ada(), key())
+		docs.edit("old", "archived", false, true, ada(), key())
+		return made
+	}
+	const copy = {
+		id: "new",
+		title: "Trip copy",
+		text: "See [@Bags](/doc/bags) and [x](/doc/else).",
+		copyOf: "top",
+		inside: true,
+	}
+
+	it("has them all in their places, its links to them going to the copies", () => {
+		const made = tree()
+		const told = made.notices.inbox(BEN).entries.length
+		assert.isAbove(told, 0)
+		const again = key()
+		made.docs.create(copy, ada(), again)
+		made.docs.create(copy, ada(), again)
+		const copies = made.docs.list({}).filter((doc) => doc.id.startsWith("new"))
+		assert.deepStrictEqual(
+			copies.map((doc) => [doc.id, doc.title, doc.home]),
+			[
+				["new", "Trip copy", null],
+				["new-1", "Bags", "doc:new"],
+				["new-2", "List", "doc:new-1"],
+			],
+		)
+		assert.strictEqual(made.docs.get("new")?.text, "See [@Bags](/doc/new-1) and [x](/doc/else).")
+		assert.strictEqual(made.docs.get("new-2")?.text, "Back to [@Trip](/doc/new).")
+		// the docs copied are as they were, and nobody they name is told again
+		assert.strictEqual(made.docs.get("list")?.text, "Back to [@Trip](/doc/top).")
+		assert.strictEqual(made.notices.inbox(BEN).entries.length, told)
+	})
+
+	it("is made whole or not at all: one put where it would nest too deep leaves nothing", () => {
+		const { docs } = tree()
+		docs.create({ id: "a", title: "A" }, ada(), key())
+		docs.create({ id: "b", title: "B", home: "doc:a" }, ada(), key())
+		docs.create({ id: "c", title: "C", home: "doc:b" }, ada(), key())
+		const before = docs.list({}).length
+		assert.strictEqual(
+			tagOf(() => docs.create({ ...copy, home: "doc:c" }, ada(), key())),
+			"BadInput",
+		)
+		assert.strictEqual(docs.list({}).length, before)
+	})
+})
+
 describe("docs", () => {
 	it("is made with a title and text, read back whole, and found by words of either", () => {
 		const { docs } = board()

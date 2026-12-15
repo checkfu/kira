@@ -150,6 +150,8 @@ export const NewDoc = Schema.Struct({
 	project: Schema.optional(Schema.NullOr(Id)),
 	/** The doc its title and text are a copy of: what of them is from outside stays marked. */
 	copyOf: Schema.optional(Id),
+	/** With `copyOf`, the docs inside that one are copied too, inside this one. */
+	inside: Schema.optional(Schema.Boolean),
 })
 export type NewDoc = typeof NewDoc.Type
 
@@ -363,6 +365,11 @@ const WITHIN = `WITH RECURSIVE within(id, level) AS (
 	UNION ALL SELECT d.id, within.level + 1 FROM docs AS d JOIN within ON d.home = 'doc:' || within.id
 	WHERE within.level <= ${DEPTH}
 )`
+
+/** The most docs one copy makes: a tree past this is copied a part at a time. */
+const COPIED_INSIDE = 200
+/** A doc's address, as another doc's text links it. */
+const DOC_LINK = /\/doc\/([\w-]+)/gu
 
 /** A stored file's address, as a design's image or font names it. */
 const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
@@ -713,6 +720,53 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
 		})
 
+	/** The docs inside one, the nearest first, each with what it is in: archived ones and what is in them left out. */
+	const docsInside = (id: string) =>
+		rows(
+			sql,
+			Schema.Struct({
+				id: Schema.String,
+				title: Schema.String,
+				text: Schema.String,
+				home: Schema.String,
+			}),
+			`WITH RECURSIVE inside(id, level) AS (
+				SELECT id, 1 FROM docs WHERE home = 'doc:' || ? AND kind = 'doc' AND archived = 0
+				UNION ALL SELECT d.id, inside.level + 1 FROM docs AS d JOIN inside ON d.home = 'doc:' || inside.id
+				WHERE d.kind = 'doc' AND d.archived = 0 AND inside.level <= ${DEPTH}
+			)
+			SELECT docs.id, docs.title, docs.text, docs.home FROM inside JOIN docs ON docs.id = inside.id
+			ORDER BY inside.level, docs.created_at, docs.id LIMIT ${COPIED_INSIDE + 1}`,
+			id,
+		)
+
+	/**
+	 * The docs inside `from` as they will be inside `to`, its copy. A link in any of them, or in
+	 * `to`, to another that is copied goes to the copy (`relinked`), so the copy is whole of its own.
+	 */
+	const copiesInside = (from: string, to: string) => {
+		const inside = docsInside(from)
+		if (inside.length > COPIED_INSIDE) {
+			throw refusal("BadInput", `At most ${COPIED_INSIDE} docs are copied at once.`)
+		}
+		const copies = new Map([
+			[from, to],
+			...inside.map((doc, at) => [doc.id, `${to}-${at + 1}`] as const),
+		])
+		const relinked = (text: string) =>
+			text.replace(DOC_LINK, (_, id: string) => `/doc/${copies.get(id) ?? id}`)
+		return {
+			relinked,
+			docs: inside.map((doc): NewDoc => ({
+				id: copies.get(doc.id) ?? doc.id,
+				title: doc.title,
+				text: relinked(doc.text),
+				home: `doc:${copies.get(doc.home.slice("doc:".length)) ?? to}`,
+				copyOf: doc.id,
+			})),
+		}
+	}
+
 	const docs = {
 		create: (doc: NewDoc, actor: Actor, key: string): Doc =>
 			existing(
@@ -734,7 +788,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					const type = docType(sql)
 					const home = doc.home ?? null
 					const project = doc.project ?? null
-					const body = digestOf(doc.text ?? "")
+					const copies =
+						doc.inside === true && doc.copyOf !== undefined
+							? copiesInside(doc.copyOf, doc.id)
+							: { relinked: (text: string) => text, docs: [] }
+					const text = copies.relinked(doc.text ?? "")
+					const body = digestOf(text)
 					const fields = { title: doc.title, body, home, project }
 					type.check?.("project", project)
 					sql.run(
@@ -744,12 +803,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						kind,
 						doc.title,
 						body,
-						doc.text ?? "",
+						text,
 						actor.for ?? actor.by,
 						actor.at,
 						actor.at,
 					)
-					keep(doc.id, doc.text ?? "", actor)
+					keep(doc.id, text, actor)
 					// placed by the same checks a move and a project change pass, before its first line is written
 					const placed = { id: doc.id, home: null, project: null }
 					if (home !== null) {
@@ -761,7 +820,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					sql.run("UPDATE docs SET home = ?, project = ? WHERE id = ?", home, project, doc.id)
 					const copied = doc.copyOf === undefined ? [] : copiedFrom(doc.copyOf, actor.by)
 					records.created("doc", doc.id, fields, actor, key, copied)
-					mentioned(doc.id, "", doc.text ?? "", actor)
+					// whoever the doc it copies names already heard of it there
+					const said = doc.copyOf === undefined ? "" : (read(doc.copyOf)?.text ?? "")
+					mentioned(doc.id, said, text, actor)
+					for (const inside of copies.docs) {
+						docs.create(inside, actor, `${key}:${inside.id}`)
+					}
 					return doc.id
 				}),
 			),
