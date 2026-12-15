@@ -17,7 +17,7 @@ export class ReloadPage extends Command.Service<ReloadPage>()("kira/ReloadPage",
 }
 
 /** What stands where a page was when a fault in it stopped it: that it did, and Reload. */
-const PageStopped = Html.component({
+export const PageStopped = Html.component({
 	name: "PageStopped",
 	model: Schema.Struct({}),
 	message: PageStoppedMessage,

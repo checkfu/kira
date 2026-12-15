@@ -1,3 +1,4 @@
+import { CODE_STARTS } from "./CodeStarts.ts"
 import { admitCommand } from "./Gate.ts"
 import { batchRan } from "./ApprovalGroups.ts"
 import { STEP_HELD } from "./Automations.ts"
@@ -34,7 +35,6 @@ import {
 	ABOUT_KEY,
 	ABOUT_MENTIONS,
 	Acts,
-	CODE_STARTS,
 	COMMANDS,
 	MANY,
 	NEXT_STEP,

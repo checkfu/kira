@@ -10,39 +10,17 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { NowProvider } from "./Now.ts"
 import { staying } from "./PageStays.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
-import { TablePage } from "./TablePage.ts"
-import { RowPage } from "./RowPage.ts"
 import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
-import { CodeAfter, CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
-import { CodeSessionPage } from "./CodeSessionPage.ts"
-import { ThreadsPage } from "./ThreadsPage.ts"
-import { AutomationPage } from "./AutomationPage.ts"
-import { AutomationRunPage } from "./AutomationRunPage.ts"
-import { AutomationVersionPage } from "./AutomationVersionPage.ts"
-import { AutomationsPage } from "./AutomationsPage.ts"
-import { BuiltInRulesPage } from "./BuiltInRulesPage.ts"
-import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
-import { CodeMachinesPage } from "./CodeMachinesPage.ts"
-import { CodeChangesPage } from "./CodeChangesPage.ts"
-import { CodeReviewsPage } from "./CodeReviewsPage.ts"
-import { ErrorPage } from "./ErrorPage.ts"
-import { ErrorsPage } from "./ErrorsPage.ts"
-import { DeploysPage } from "./DeploysPage.ts"
-import { DashboardsPage } from "./DashboardsPage.ts"
-import { DashboardPage } from "./DashboardPage.ts"
-import { AutomationRunsPage } from "./AutomationRunsPage.ts"
-import { AutomationNewPage, newAutomationProps } from "./AutomationNewPage.ts"
-import { AutomationCopyPage } from "./AutomationCopyPage.ts"
+import { newAutomationProps } from "./AutomateLink.ts"
 import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { runsChosenOf, runsViewOf } from "./RunFilterBar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
-import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
 import { CodeKeys } from "./CodeKeys.ts"
 import { BotKeys } from "./bots/BotKeys.ts"
@@ -50,18 +28,14 @@ import { BotsNeedYou } from "./bots/NeedYou.ts"
 import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
 import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
+import { arriving, lazyPage } from "./LazyPage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { chosenOf } from "./ListAddress.ts"
-import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
-import { DocPage } from "./DocPage.ts"
-import { DesignPage } from "./design/DesignPage.ts"
 import { WhiteboardSaver } from "./whiteboard/Saver.ts"
-import { WhiteboardPage } from "./whiteboard/WhiteboardPage.ts"
-import { DocsPage } from "./DocsPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
@@ -72,21 +46,134 @@ import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
-import { BotActivity } from "./bots/Activity.ts"
-import { BotHome } from "./bots/Bot.ts"
-import { BotChatPage } from "./bots/ChatPage.ts"
-import { BotGroupPage, BotGroups } from "./bots/Groups.ts"
-import { Yours } from "./bots/Yours.ts"
-import { BotsPage } from "./BotsPage.ts"
-import { InboxPage } from "./InboxPage.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
-import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
 import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
 import type { InboxList, InboxOpen } from "./routes.ts"
+
+// Every page but the issue lists, which a person lands on, is in a file of its own, fetched when one is
+// first opened
+const DesignPage = lazyPage("DesignPage", () =>
+	// with what saves and copies its layers, so a design open since before a deploy can still do both
+	Promise.all([import("./design/DesignPage.ts"), import("./kira/DesignExportMade.ts")]).then(
+		([module]) => module.DesignPage,
+	),
+)
+const WhiteboardPage = lazyPage("WhiteboardPage", () =>
+	import("./whiteboard/WhiteboardPage.ts").then((module) => module.WhiteboardPage),
+)
+const CodeSessionPage = lazyPage("CodeSessionPage", () =>
+	import("./CodeSessionPage.ts").then((module) => module.CodeSessionPage),
+)
+const TablePage = lazyPage("TablePage", () =>
+	import("./TablePage.ts").then((module) => module.TablePage),
+)
+const DashboardPage = lazyPage("DashboardPage", () =>
+	import("./DashboardPage.ts").then((module) => module.DashboardPage),
+)
+const AutomationsPage = lazyPage("AutomationsPage", () =>
+	import("./AutomationsPage.ts").then((module) => module.AutomationsPage),
+)
+const AutomationPage = lazyPage("AutomationPage", () =>
+	import("./AutomationPage.ts").then((module) => module.AutomationPage),
+)
+const AutomationRunPage = lazyPage("AutomationRunPage", () =>
+	import("./AutomationRunPage.ts").then((module) => module.AutomationRunPage),
+)
+const AutomationVersionPage = lazyPage("AutomationVersionPage", () =>
+	import("./AutomationVersionPage.ts").then((module) => module.AutomationVersionPage),
+)
+const AutomationRunsPage = lazyPage("AutomationRunsPage", () =>
+	import("./AutomationRunsPage.ts").then((module) => module.AutomationRunsPage),
+)
+const AutomationNewPage = lazyPage("AutomationNewPage", () =>
+	import("./AutomationNewPage.ts").then((module) => module.AutomationNewPage),
+)
+const AutomationCopyPage = lazyPage("AutomationCopyPage", () =>
+	import("./AutomationCopyPage.ts").then((module) => module.AutomationCopyPage),
+)
+
+const RowPage = lazyPage("RowPage", () => import("./RowPage.ts").then((module) => module.RowPage))
+const CodeAfter = lazyPage("CodeAfter", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeAfter),
+)
+const CodeFromIssue = lazyPage("CodeFromIssue", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeFromIssue),
+)
+const CodeFromMessage = lazyPage("CodeFromMessage", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeFromMessage),
+)
+const CodeHome = lazyPage("CodeHome", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeHome),
+)
+const ThreadsPage = lazyPage("ThreadsPage", () =>
+	import("./ThreadsPage.ts").then((module) => module.ThreadsPage),
+)
+const BuiltInRulesPage = lazyPage("BuiltInRulesPage", () =>
+	import("./BuiltInRulesPage.ts").then((module) => module.BuiltInRulesPage),
+)
+const ChatPage = lazyPage("ChatPage", () =>
+	import("./ChatPage.ts").then((module) => module.ChatPage),
+)
+const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
+	import("./CodeMachinesPage.ts").then((module) => module.CodeMachinesPage),
+)
+const CodeChangesPage = lazyPage("CodeChangesPage", () =>
+	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
+)
+const CodeReviewsPage = lazyPage("CodeReviewsPage", () =>
+	import("./CodeReviewsPage.ts").then((module) => module.CodeReviewsPage),
+)
+const ErrorPage = lazyPage("ErrorPage", () =>
+	import("./ErrorPage.ts").then((module) => module.ErrorPage),
+)
+const ErrorsPage = lazyPage("ErrorsPage", () =>
+	import("./ErrorsPage.ts").then((module) => module.ErrorsPage),
+)
+const DeploysPage = lazyPage("DeploysPage", () =>
+	import("./DeploysPage.ts").then((module) => module.DeploysPage),
+)
+const DashboardsPage = lazyPage("DashboardsPage", () =>
+	import("./DashboardsPage.ts").then((module) => module.DashboardsPage),
+)
+const ProjectPage = lazyPage("ProjectPage", () =>
+	import("./ProjectPage.ts").then((module) => module.ProjectPage),
+)
+const DocPage = lazyPage("DocPage", () => import("./DocPage.ts").then((module) => module.DocPage))
+const DocsPage = lazyPage("DocsPage", () =>
+	import("./DocsPage.ts").then((module) => module.DocsPage),
+)
+const BotHome = lazyPage("BotHome", () => import("./bots/Bot.ts").then((module) => module.BotHome))
+const BotChatPage = lazyPage("BotChatPage", () =>
+	import("./bots/ChatPage.ts").then((module) => module.BotChatPage),
+)
+const Yours = lazyPage("Yours", () => import("./bots/Yours.ts").then((module) => module.Yours))
+const BotsPage = lazyPage("BotsPage", () =>
+	import("./BotsPage.ts").then((module) => module.BotsPage),
+)
+const InboxPage = lazyPage("InboxPage", () =>
+	import("./InboxPage.ts").then((module) => module.InboxPage),
+)
+const ProjectDocs = lazyPage("ProjectDocs", () =>
+	import("./ProjectDocs.ts").then((module) => module.ProjectDocs),
+)
+
+const IssuePage = lazyPage("IssuePage", () =>
+	import("./IssuePage.ts").then((module) => module.IssuePage),
+)
+
+const BotActivity = lazyPage("BotActivity", () =>
+	import("./bots/Activity.ts").then((module) => module.BotActivity),
+)
+const BotGroups = lazyPage("BotGroups", () =>
+	import("./bots/Groups.ts").then((module) => module.BotGroups),
+)
+const BotGroupPage = lazyPage("BotGroupPage", () =>
+	import("./bots/Groups.ts").then((module) => module.BotGroupPage),
+)
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -302,7 +389,11 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 }
 
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
-	IssuePage(h, { key: `issue:${key}`, props: { number: numberOfKey(key) ?? null } })
+	IssuePage(h, {
+		fallback: arriving(h),
+		key: `issue:${key}`,
+		props: { number: numberOfKey(key) ?? null },
+	})
 
 export const app = createApp({
 	name: "Kira",
@@ -347,17 +438,20 @@ export const app = createApp({
 				})
 			case "Inbox":
 				return InboxPage(h, {
+					fallback: arriving(h),
 					key: "inbox",
 					// the shell is the one place that knows the browser's address
 					props: { shows: "all", open: { _tag: "None" }, site: location.origin },
 				})
 			case "InboxFilter":
 				return InboxPage(h, {
+					fallback: arriving(h),
 					key: "inbox",
 					props: { shows: route.params.filter, open: { _tag: "None" }, site: location.origin },
 				})
 			case "InboxNotice":
 				return InboxPage(h, {
+					fallback: arriving(h),
 					key: "inbox",
 					props: {
 						shows: route.params.filter,
@@ -367,6 +461,7 @@ export const app = createApp({
 				})
 			case "InboxApproval":
 				return InboxPage(h, {
+					fallback: arriving(h),
 					key: "inbox",
 					props: {
 						shows: route.params.filter,
@@ -383,9 +478,14 @@ export const app = createApp({
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
 			case "OldProjectUpdates":
-				return ProjectPage(h, { key: `project:${route.params.id}`, props: { id: route.params.id } })
+				return ProjectPage(h, {
+					fallback: arriving(h),
+					key: `project:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "ProjectDocs":
 				return ProjectDocs(h, {
+					fallback: arriving(h),
 					key: `project-docs:${route.params.id}`,
 					props: { id: route.params.id },
 				})
@@ -405,22 +505,36 @@ export const app = createApp({
 			case "OldIssueByKey":
 				return issuePage(h, route.params.key)
 			case "Docs":
-				return DocsPage(h, { key: "docs", props: { kind: "doc" } })
+				return DocsPage(h, { fallback: arriving(h), key: "docs", props: { kind: "doc" } })
 			case "Designs":
-				return DocsPage(h, { key: "designs", props: { kind: "design" } })
+				return DocsPage(h, { fallback: arriving(h), key: "designs", props: { kind: "design" } })
 			case "Design":
-				return DesignPage(h, { key: `design:${route.params.id}`, props: { id: route.params.id } })
+				return DesignPage(h, {
+					fallback: arriving(h),
+					key: `design:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Whiteboards":
-				return DocsPage(h, { key: "whiteboards", props: { kind: "whiteboard" } })
+				return DocsPage(h, {
+					fallback: arriving(h),
+					key: "whiteboards",
+					props: { kind: "whiteboard" },
+				})
 			case "Whiteboard":
 				return WhiteboardPage(h, {
+					fallback: arriving(h),
 					key: `whiteboard:${route.params.id}`,
 					props: { id: route.params.id, shape: route.search.shape ?? null },
 				})
 			case "Row":
-				return RowPage(h, { key: `row:${route.params.id}`, props: { id: route.params.id } })
+				return RowPage(h, {
+					fallback: arriving(h),
+					key: `row:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Table":
 				return TablePage(h, {
+					fallback: arriving(h),
 					key: `table:${route.params.id}`,
 					props: {
 						id: route.params.id,
@@ -430,46 +544,57 @@ export const app = createApp({
 				})
 			case "Doc":
 				return DocPage(h, {
+					fallback: arriving(h),
 					key: `doc:${route.params.id}`,
 					// the shell is the one place that knows the browser's address
 					props: { id: route.params.id, site: location.origin },
 				})
 			case "Code":
-				return CodeHome(h, { key: "code", props: { project: null, from: null } })
+				return CodeHome(h, {
+					fallback: arriving(h),
+					key: "code",
+					props: { project: null, from: null },
+				})
 			case "CodeFromMessage":
 				return CodeFromMessage(h, {
+					fallback: arriving(h),
 					key: `code:from:${route.params.message}`,
 					props: { message: route.params.message },
 				})
 			case "CodeFromIssue":
 				return CodeFromIssue(h, {
+					fallback: arriving(h),
 					key: `code:issue:${route.params.key}`,
 					props: { key: route.params.key },
 				})
 			case "CodeAfter":
 				return CodeAfter(h, {
+					fallback: arriving(h),
 					key: `code:after:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "CodeInProject":
 				return CodeHome(h, {
+					fallback: arriving(h),
 					key: `code:${route.params.project}`,
 					props: { project: route.params.project, from: null },
 				})
 			case "Chat":
-				return ChatPage(h, { key: "chat", props: { id: null } })
+				return ChatPage(h, { fallback: arriving(h), key: "chat", props: { id: null } })
 			case "Threads":
-				return ThreadsPage(h, { key: "threads", props: {} })
+				return ThreadsPage(h, { fallback: arriving(h), key: "threads", props: {} })
 			case "Channel":
 				return ChatPage(h, {
+					fallback: arriving(h),
 					key: `chat:${route.params.id}`,
 					props: { id: route.params.id, thread: route.search.thread ?? null },
 				})
 			case "Automations":
 				if (route.search.state === "built_in") {
-					return BuiltInRulesPage(h, { key: "built-in-rules", props: {} })
+					return BuiltInRulesPage(h, { fallback: arriving(h), key: "built-in-rules", props: {} })
 				}
 				return AutomationsPage(h, {
+					fallback: arriving(h),
 					key: route.search.state === "archived" ? "automations-archived" : "automations",
 					props: {
 						on: route.search.state === "on",
@@ -478,21 +603,25 @@ export const app = createApp({
 				})
 			case "AutomationRuns":
 				return AutomationRunsPage(h, {
+					fallback: arriving(h),
 					key: "automation-runs",
 					props: { chosen: runsChosenOf(route.search) },
 				})
 			case "AutomationNew":
 				return AutomationNewPage(h, {
+					fallback: arriving(h),
 					key: "automation-new",
 					props: newAutomationProps(route.search),
 				})
 			case "AutomationCopy":
 				return AutomationCopyPage(h, {
+					fallback: arriving(h),
 					key: `automation-copy:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "Automation":
 				return AutomationPage(h, {
+					fallback: arriving(h),
 					key: `automation:${route.params.id}`,
 					props: {
 						id: route.params.id,
@@ -501,11 +630,13 @@ export const app = createApp({
 				})
 			case "AutomationRun":
 				return AutomationRunPage(h, {
+					fallback: arriving(h),
 					key: `automation-run:${route.params.id}:${route.params.number}`,
 					props: { id: route.params.id, number: route.params.number },
 				})
 			case "AutomationVersion":
 				return AutomationVersionPage(h, {
+					fallback: arriving(h),
 					key: `automation-version:${route.params.id}:${route.params.number}`,
 					props: {
 						id: route.params.id,
@@ -514,82 +645,116 @@ export const app = createApp({
 					},
 				})
 			case "Dashboards":
-				return DashboardsPage(h, { key: "dashboards", props: {} })
+				return DashboardsPage(h, { fallback: arriving(h), key: "dashboards", props: {} })
 			case "Dashboard":
 				return DashboardPage(h, {
+					fallback: arriving(h),
 					key: `dashboard:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "Deploys":
-				return DeploysPage(h, { key: "deploys", props: {} })
+				return DeploysPage(h, { fallback: arriving(h), key: "deploys", props: {} })
 			case "Errors":
-				return ErrorsPage(h, { key: "errors", props: {} })
+				return ErrorsPage(h, { fallback: arriving(h), key: "errors", props: {} })
 			case "Error":
-				return ErrorPage(h, { key: `error:${route.params.id}`, props: { id: route.params.id } })
+				return ErrorPage(h, {
+					fallback: arriving(h),
+					key: `error:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "CodeMachines":
-				return CodeMachinesPage(h, { key: "code-machines", props: {} })
+				return CodeMachinesPage(h, { fallback: arriving(h), key: "code-machines", props: {} })
 			case "CodeReviews":
-				return CodeReviewsPage(h, { key: "code-reviews", props: {} })
+				return CodeReviewsPage(h, { fallback: arriving(h), key: "code-reviews", props: {} })
 			case "CodeChanges":
 				return CodeChangesPage(h, {
+					fallback: arriving(h),
 					key: `code-changes:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "CodeSession":
 				return CodeSessionPage(h, {
+					fallback: arriving(h),
 					key: `code:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "Bots":
-				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Sessions" } } })
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Sessions" } },
+				})
 			case "BotSession":
 				return BotsPage(h, {
+					fallback: arriving(h),
 					key: "bots",
 					props: {
 						shows: { _tag: "Session", bot: route.params.bot, day: route.params.day },
 					},
 				})
 			case "BotsYours":
-				return Yours(h, { key: "bots-yours" })
+				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
 			case "HostedBot":
-				return BotHome(h, { key: `hosted-bot:${route.params.id}`, props: { id: route.params.id } })
+				return BotHome(h, {
+					fallback: arriving(h),
+					key: `hosted-bot:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "BotsGroups":
-				return BotGroups(h, { key: "bots-groups" })
+				return BotGroups(h, { fallback: arriving(h), key: "bots-groups" })
 			case "BotGroup":
 				return BotGroupPage(h, {
+					fallback: arriving(h),
 					key: `bot-group:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "HostedBotActivity":
 				return BotActivity(h, {
+					fallback: arriving(h),
 					key: `bot-activity:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "BotChat":
 				return BotChatPage(h, {
+					fallback: arriving(h),
 					key: `bot-chat:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "BotsRefused":
-				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Refused" } } })
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Refused" } },
+				})
 			case "BotsChanges":
 				return BotsPage(h, {
+					fallback: arriving(h),
 					key: "bots",
 					props: {
 						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
 					},
 				})
 			case "BotsConnected":
-				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Connected" } } })
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Connected" } },
+				})
 			case "BotsConnections":
-				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Connections" } } })
+				return BotsPage(h, {
+					fallback: arriving(h),
+					key: "bots",
+					props: { shows: { _tag: "Connections" } },
+				})
 			case "BotsImport":
 				return BotsPage(h, {
+					fallback: arriving(h),
 					key: "bots",
 					props: { shows: { _tag: "Import", id: route.params.id } },
 				})
 			case "BotsRun":
 				return BotsPage(h, {
+					fallback: arriving(h),
 					key: "bots",
 					props: { shows: { _tag: "Run", id: route.params.id } },
 				})
