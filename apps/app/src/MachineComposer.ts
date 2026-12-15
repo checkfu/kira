@@ -7,7 +7,7 @@ import { changedNamed } from "./CodeNames.ts"
 import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { SayOnMachine } from "./CodeRun.ts"
 import { keptAs } from "./Drafts.ts"
-import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
+import { KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { GetMe, ProjectGet } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -41,6 +41,8 @@ const MachineComposerMessage = UiSchema.TaggedEnum({
 	Taken: { request: Schema.String },
 	/** the person chose the other of steering and waiting for Enter */
 	SwappedEnter: {},
+	/** what Enter does, as this browser kept it, read as the box opens */
+	ReadEnter: { enter: WhileRunning },
 	ClickedStop: {},
 	/** the letters after an "@" being typed; null once none are */
 	Named: { query: Schema.NullOr(Schema.String) },
@@ -82,7 +84,10 @@ export const MachineComposer = Html.component({
 		project: { query: ProjectGet, args: ({ props }) => promptsOf(props.project) },
 	},
 }).make({
-	init: () => ({ sending: null, held: [], enter: enterKept(), naming: null }),
+	init: ($) =>
+		$.set({ sending: null, held: [], enter: "steer", naming: null }).run(
+			ReadEnter.make({}).pipe(Command.map((enter) => MachineComposerMessage.ReadEnter({ enter }))),
+		),
 	update: ($, message) =>
 		MachineComposerMessage.match(message, {
 			Sent: ({ text, files, request, how }) =>
@@ -103,6 +108,7 @@ export const MachineComposer = Html.component({
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			Taken: ({ request }) =>
 				$.evolve({ sending: accepted(request), held: [] }).emit(MachineComposerEvents.Taken()),
+			ReadEnter: ({ enter }) => $.evolve({ enter }),
 			SwappedEnter: () => {
 				const enter = $.model.enter === "steer" ? "queue" : "steer"
 				return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))

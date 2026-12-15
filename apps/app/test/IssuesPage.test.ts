@@ -8,6 +8,7 @@ import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ReadDisplay } from "../src/DisplayKept.ts"
+import type { DisplayKept } from "../src/DisplayKept.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NewIssueKey, shellTakesC } from "../src/NewIssueKey.ts"
 import { chosenOf } from "../src/ListAddress.ts"
@@ -928,7 +929,6 @@ describe("the issue list's kept Display", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
-			yield* page.mounted(ReadDisplay, null)
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
 			yield* page.click(created)
 			yield* page.click(
@@ -945,7 +945,7 @@ describe("the issue list's kept Display", () => {
 			})
 			// a reload: a new page reads what was kept, and shows it
 			const next = yield* HtmlPlay.make(AllIssues, {})
-			yield* next.mounted(ReadDisplay, JSON.parse(kept.get("issues-display") ?? "null"))
+			yield* TestHost.settle
 			yield* next.click(HtmlLocator.role("button", { name: "Display" }))
 			yield* next.expect(created).toHaveAttribute("aria-pressed", "false")
 			yield* next
@@ -962,6 +962,57 @@ describe("the issue list's kept Display", () => {
 			Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "localStorage"))),
 			Effect.runPromise,
 		)
+	})
+})
+
+/** How many times the board is asked for its list, where the kept Display is read a moment late. */
+const readsWith = async (
+	display: DisplayKept | null,
+	stage: typeof AllIssues | typeof IssuesBoard,
+) => {
+	const { board, layer } = world((made) => {
+		made.issues.file({ id: "a", title: "Filed first" }, person(BEA, 2), "k1")
+	})
+	const asked: Array<string> = []
+	const { list } = board.issues
+	Object.assign(board.issues, {
+		list: (...args: Parameters<typeof list>) => {
+			asked.push(JSON.stringify(args))
+			return list(...args)
+		},
+	})
+	const late = ReadDisplay.toLayer(
+		Effect.succeed(() => Effect.promise(() => Promise.resolve(display))),
+	)
+	await Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(stage, {})
+		yield* TestHost.settle
+		yield* page.expect(Locator.text("Filed first")).toExist()
+	}).pipe(Effect.scoped, Effect.provide(late.pipe(Layer.provideMerge(layer))), Effect.runPromise)
+	return asked
+}
+
+// UIX-5: the page asked for the list as it starts, then again as its person had left it
+describe("the issue list's first read", () => {
+	const KEPT: DisplayKept = {
+		hidden: [],
+		grouping: null,
+		ordering: "oldest",
+		subGrouping: null,
+		subIssues: false,
+		emptyGroups: false,
+	}
+
+	it("asks for the list once, as this browser keeps it shown", async () => {
+		const asked = await readsWith(KEPT, AllIssues)
+		assert.strictEqual(asked.length, 1, asked.join("\n"))
+		assert.include(asked[0], '"order":"oldest"')
+	})
+
+	it("asks the board's columns as many times with a kept Display as with none", async () => {
+		const plain = await readsWith(null, IssuesBoard)
+		const kept = await readsWith(KEPT, IssuesBoard)
+		assert.strictEqual(kept.length, plain.length, kept.join("\n"))
 	})
 })
 
