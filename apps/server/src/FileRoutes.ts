@@ -1,3 +1,8 @@
+// This file keeps its own path matching, where the other route files use HttpRouter (SRV-7). A
+// router adds each handler's requirements to the layer it is built from, and these handlers take
+// the bucket's, the gate's and the fallback's as type parameters, which a router's requirement
+// markers cannot carry; the route is also shared with KiraServer, and its bodies are streamed
+// raw, which the issue leaves out.
 import { beginsAsPdf, PDF, SHOWN_PICTURES } from "@kira/board/Files"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Effect from "effect/Effect"
