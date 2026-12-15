@@ -22,6 +22,7 @@ import {
 	stepWords,
 	stillTrue,
 	triggerWords,
+	wouldWords,
 } from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
@@ -2682,6 +2683,17 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text("A test of it is still going. Wait for it to end.")).toExist()
 			assert.strictEqual(board.automations.runs("a1").length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what an action would have done in words, with every field it would send", () => {
+		assert.strictEqual(
+			wouldWords({ command: "MessagePost", input: { channel: "general", body: "Hello" } }),
+			"Post a message: Hello (channel general)",
+		)
+		assert.strictEqual(
+			wouldWords({ command: "IssueSetPriority", input: { issue: "KIR-12", priority: "high" } }),
+			"Set an issue's priority (issue KIR-12, priority high)",
+		)
 	})
 
 	it("shows what a try would have sent", async () => {
