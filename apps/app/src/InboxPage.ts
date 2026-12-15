@@ -46,6 +46,35 @@ import type { Actor as InboxActor } from "./ui/uicontext/components/domain/Actor
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
+/**
+ * What each tab says while it lists nothing: one shape for all four (the kit's EmptyState, its
+ * drawing, centred on the page), in words of its own.
+ */
+const EMPTY: Record<
+	"all" | "mentions" | "assigned" | "approvals",
+	{ readonly title: string; readonly hint: string }
+> = {
+	all: {
+		title: "Nothing needs you",
+		hint: "Mentions, assignments and replies on what you follow show here.",
+	},
+	mentions: {
+		title: "No mentions",
+		hint: "When someone names you with @ in an issue, a doc or a chat, it shows here.",
+	},
+	assigned: {
+		title: "Nothing assigned to you",
+		hint: "An issue someone gives you shows here.",
+	},
+	approvals: {
+		title: "Nothing waits for approval",
+		hint: "A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
+	},
+}
+
+const emptyState = <M>(h: Html.H<M>, shows: keyof typeof EMPTY) =>
+	EmptyState(h, { ...EMPTY[shows], art: "tray", density: "comfortable", placement: "page" })
+
 const styles = stylex.create({
 	body: {
 		display: "flex",
@@ -322,6 +351,11 @@ export const InboxPage = Html.component({
 				Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []).some(
 					(approval) => approval.state === "asked",
 				))
+		// Approvals with none asked, once read: its empty state, as every tab's
+		const noneWaits = Option.match(AsyncResult.value(h.queries.approvals), {
+			onNone: () => false,
+			onSome: (approvals) => approvals.every((approval) => approval.state !== "asked"),
+		})
 		const rowCards = Option.getOrElse(AsyncResult.value(h.queries.rows), () => [])
 		const titled = (notice: InboxNotice): InboxNotice =>
 			notice.subjectType === "channel"
@@ -352,15 +386,11 @@ export const InboxPage = Html.component({
 						.attrs(sx(styles.cards))
 						.children(ApprovalCards(h, { key: "approvals", props: { whenNone: null } })),
 				shows === "approvals"
-					? h.div.attrs(sx(styles.cards)).children(
-							ApprovalCards(h, {
-								key: "approvals",
-								props: {
-									whenNone:
-										"Nothing waits for approval. A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
-								},
-							}),
-						)
+					? noneWaits
+						? emptyState(h, "approvals")
+						: h.div
+								.attrs(sx(styles.cards))
+								.children(ApprovalCards(h, { key: "approvals", props: { whenNone: null } }))
 					: failed
 						? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
 						: Inbox(h, {
@@ -400,13 +430,7 @@ export const InboxPage = Html.component({
 									? {}
 									: {
 											// the same empty state every section shows: a drawing, what isn't here, what will be
-											empty: EmptyState(h, {
-												title: "Nothing needs you",
-												hint: "Mentions, assignments and replies on what you follow show here.",
-												art: "tray",
-												density: "comfortable",
-												placement: "page",
-											}),
+											empty: emptyState(h, shows),
 										},
 							}),
 			),
