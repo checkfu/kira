@@ -9,7 +9,7 @@ import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import type { FontSource } from "@kira/board/FontFile"
+import { fontSources } from "@kira/board/FontFile"
 import { guidesIn } from "@kira/board/LayerGuides"
 import { DRAWN_STYLE } from "./Export.ts"
 import { CarryFonts } from "./Fonts.ts"
@@ -2413,7 +2413,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		/** the file's tokens: custom properties every layer may name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** the fonts the design carries, loaded for its layers to be drawn in */
-		readonly fonts: ReadonlyArray<FontSource>
+		readonly fonts: Parameters<typeof fontSources>[0]
 		/** where those layers were last measured to be */
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		/** the box being drawn around frames to pick them; null when none is */
@@ -2579,7 +2579,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			.children(
 				h.div
 					.attrs({ "data-plane": "", ...sx(styles.plane) })
-					.onMount(CarryFonts({ fonts: [...options.fonts] }))
+					// each file with the weights and the slant it draws. SEEN: given its family alone, every
+					// weight of a font was drawn as its regular one, here and nowhere else
+					.onMount(CarryFonts({ fonts: [...fontSources(options.fonts)] }))
 					.style({
 						...DRAWN_STYLE,
 						// the stage's own properties have an underscore, which no token's name has
