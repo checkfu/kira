@@ -4449,6 +4449,40 @@ export const makeAutomations = (
 			return undefined
 		},
 
+		/**
+		 * When the yes a run waits for next needs looking at, read only: now when none is asked yet or
+		 * it is answered, else the sooner of its expiry and the time a long wait is told; none for a
+		 * run that waits for no yes.
+		 */
+		yesDue: (run: string, at: number): number | undefined => {
+			const asked = rows(
+				sql,
+				Schema.Struct({ approval: Schema.NullOr(Schema.String) }),
+				"SELECT approval FROM automation_runs WHERE id = ?",
+				run,
+			)[0]
+			if (asked?.approval === null || asked?.approval === undefined) {
+				return at
+			}
+			const life = approvals.life(asked.approval, at)
+			if (life === undefined || life._tag === "Settled") {
+				return at
+			}
+			const since = approvals.get(asked.approval)?.askedAt ?? at
+			return Math.min(life.until, since + WAITING_LONG)
+		},
+
+		/** The run another automation's step started for this one, if it has been admitted. */
+		childOf: (parent: string, step: string, visit: number): AutomationRun | undefined => {
+			const kept = rows(
+				sql,
+				Schema.Struct({ run: Schema.NullOr(Schema.String) }),
+				"SELECT run FROM automation_triggers WHERE key = ?",
+				`${CHILD}${parent}:${step}:${visit}`,
+			)[0]
+			return kept?.run === null || kept?.run === undefined ? undefined : runOf(kept.run)
+		},
+
 		/** The answer to the yes a run waited for went to Checkfu: it is never asked or sent again. */
 		yesSent: (run: string, wait: { readonly node: string; readonly visit: number }) =>
 			sql.run(

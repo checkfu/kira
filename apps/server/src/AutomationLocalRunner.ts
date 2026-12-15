@@ -17,8 +17,8 @@ import * as Schema from "effect/Schema"
 type Json = typeof Schema.Json.Type
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
-/** How often a run waiting on a person's yes or another automation is looked at again. */
-export const LOCAL_LOOK_EVERY = 5_000
+/** How often a run waiting on another automation's run is looked at, besides when that ends. */
+export const LOCAL_SUB_LOOK_EVERY = 60 * 60 * 1000
 /** The most steps one run visits: more is a flow going round in a circle. */
 export const LOCAL_VISITS_MOST = 200
 
@@ -303,23 +303,38 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 		}
 	}
 
-	/** When a pass is next due: now while a run can go on, else when the soonest wait ends or is looked at. */
+	/**
+	 * When a pass is next due: now for a run to start or go on, a run to stop (a person asked, it is
+	 * turned off, or all are paused) and a step to take; for a wait, when it ends; for a yes, when it
+	 * expires or is told long (an answer is a write in this workspace, which wakes the clock); for
+	 * another automation's run, a look each hour, since its end is a write that wakes it too.
+	 */
 	const nextDue = (at: number): number | null => {
-		const local = board.automations.work().local
-		if (local.length === 0) {
-			return null
-		}
+		const work = board.automations.work()
 		let soonest: number | null = null
-		for (const entry of local) {
-			const open = entry.fresh ? undefined : outputs.open(entry.run.id)
-			const held = open === undefined ? undefined : outputOf(open.output)
-			const due =
-				open === undefined
-					? at
-					: isRecord(held) && typeof held["until"] === "number"
-						? held["until"]
-						: at + LOCAL_LOOK_EVERY
+		const soon = (due: number) => {
 			soonest = soonest === null ? due : Math.min(soonest, due)
+		}
+		for (const entry of work.local) {
+			const open = entry.fresh ? undefined : outputs.open(entry.run.id)
+			if (entry.fresh || open === undefined) {
+				soon(at)
+				continue
+			}
+			if (!entry.on || work.paused || entry.stopBy !== null) {
+				soon(at)
+				continue
+			}
+			const held = outputOf(open.output)
+			const step = entry.definition.steps[open.step]
+			if (step?.kind === "approve") {
+				soon(board.automations.yesDue(entry.run.id, at) ?? at)
+			} else if (step?.kind === "sub") {
+				const child = board.automations.childOf(entry.run.id, open.step, open.visit)
+				soon(child === undefined || child.state === "ended" ? at : at + LOCAL_SUB_LOOK_EVERY)
+			} else {
+				soon(isRecord(held) && typeof held["until"] === "number" ? held["until"] : at)
+			}
 		}
 		return soonest
 	}

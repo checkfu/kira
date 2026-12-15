@@ -280,4 +280,65 @@ describe("a flow Kira runs itself", () => {
 				assert.strictEqual(run(id)?.endedHow, "done")
 			}),
 	)
+
+	it.effect("is due now to stop a run in a long wait, not when the wait ends", () =>
+		Effect.gen(function* () {
+			const day = 24 * 60 * 60
+			const waiting: Definition = {
+				...big,
+				start: "pause",
+				steps: { pause: { kind: "wait", seconds: day, next: null } },
+			}
+			const { board, runner, deliver, run } = setUp(waiting)
+			const id = deliver({})
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "waiting")
+			// asleep until the wait ends
+			assert.strictEqual(runner.nextDue(1_000), 1_000 + day * 1000)
+			// a person stops it: due now, and the pass ends it
+			board.automations.stop(id, person(ADA, 50), "stop1")
+			assert.strictEqual(runner.nextDue(2_000), 2_000)
+			yield* runner.pass
+			assert.strictEqual(run(id)?.endedHow, "stopped")
+			assert.isNull(runner.nextDue(3_000))
+		}),
+	)
+
+	it.effect("is due now to end a waiting run of an automation turned off, or all paused", () =>
+		Effect.gen(function* () {
+			const waiting: Definition = {
+				...big,
+				start: "pause",
+				steps: { pause: { kind: "wait", seconds: 86_400, next: null } },
+			}
+			const { board, runner, deliver } = setUp(waiting)
+			deliver({})
+			yield* runner.pass
+			assert.isAbove(runner.nextDue(1_000) ?? 0, 1_000)
+			board.automations.turnOff("a1", person(ADA, 51), "off1")
+			assert.strictEqual(runner.nextDue(2_000), 2_000)
+		}),
+	)
+
+	it.effect("sleeps until an unanswered yes expires, and is due at once when it is answered", () =>
+		Effect.gen(function* () {
+			const asking: Definition = {
+				...big,
+				start: "ask",
+				steps: {
+					ask: { kind: "approve", message: "File it?", yes: null, no: null },
+				},
+			}
+			const { board, runner, deliver, later } = setUp(asking)
+			deliver({})
+			yield* runner.pass
+			const open = board.approvals.open(1_000)
+			assert.strictEqual(open.length, 1)
+			// no look in between: asleep until the yes is told long, then expires
+			later(60_000)
+			assert.strictEqual(runner.nextDue(61_000), 1_000 + 4 * 60 * 60 * 1000)
+			makeDoor(board).answer(open[0]?.id ?? "", true, person(ADA, 41))
+			assert.strictEqual(runner.nextDue(62_000), 62_000)
+		}),
+	)
 })
