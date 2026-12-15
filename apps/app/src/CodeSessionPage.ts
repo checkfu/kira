@@ -1,5 +1,5 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
-import { KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
+import { ABOUT_LINE, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
@@ -1417,6 +1417,8 @@ export const CodeSessionPage = Html.component({
 		// what its person asked: the lines Kira adds for one that carries a session on are in
 		// its header, as the link to that session
 		const prompt = askedFirst(card?.prompt ?? "")
+		// until its first turn is heard: its person's words, or Kira's when it was Kira that asked
+		const opening = openedBy({ prompt, kira: card?.sentWith?.kira })
 		const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
 		// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 		// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
@@ -1907,8 +1909,16 @@ export const CodeSessionPage = Html.component({
 										turns.length === 0 &&
 											prompt !== "" &&
 											h.article
-												.attrs({ "aria-label": "Your prompt", ...sx(styles.turn) })
-												.children(h.div.attrs(sx(styles.prompt)).children(prompt)),
+												.attrs({
+													"aria-label":
+														opening._tag === "Kira" ? openedLabel(opening) : "Your prompt",
+													...sx(styles.turn),
+												})
+												.children(
+													opening._tag === "Kira"
+														? KiraLine(h, opening)
+														: h.div.attrs(sx(styles.prompt)).children(opening.words),
+												),
 										turns.length === 0 &&
 											stalled &&
 											InlineNotice(h, {
@@ -2585,8 +2595,7 @@ const turnView = <M, R = never>(
 			opening._tag === "Kira"
 				? KiraLine(h, opening)
 				: h.div.attrs(sx(styles.prompt)).children(opening.words),
-			turn.about !== undefined &&
-				KiraLine(h, { line: "What Kira told it about this session", words: turn.about }),
+			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
 			turn.items.map((item) =>
 				item._tag === "Text"
 					? h.div

@@ -217,6 +217,32 @@ describe("tending bots that live in Kira", () => {
 		}),
 	)
 
+	it.effect("starts a chat a task began with the note that says so", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = yield* setUp()
+			yield* tend
+			yield* land
+			board.tasks.add(
+				{
+					id: `task_${"1".repeat(32)}`,
+					bot: MAX,
+					prompt: "What's due?",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+				},
+				person(ADA, 6),
+			)
+			// nine in the morning of the first day
+			board.tasks.due(9 * 3_600_000 + 1)
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				started.map((chat) => [chat.text, chat.sent]),
+				[["What's due?", { kira: { kind: "task", line: "Task: What's due?" } }]],
+			)
+		}),
+	)
+
 	it.effect("tells the host what changed before the bot's next chat starts", () =>
 		Effect.gen(function* () {
 			const { board, updated, started, tend, land } = yield* setUp()
@@ -231,6 +257,8 @@ describe("tending bots that live in Kira", () => {
 				[["agent_host_1", "Plan my week.", "Ada"]],
 			)
 			assert.strictEqual(started.length, 1)
+			// her own words: nothing says they are Kira's
+			assert.isUndefined(started[0]?.sent)
 			assert.isFalse(board.hosted.get(MAX)?.behind)
 		}),
 	)

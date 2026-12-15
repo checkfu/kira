@@ -22,6 +22,7 @@ import { refusal } from "./Refused.ts"
 import { SessionBase } from "./SessionBase.ts"
 import { CodeEffort, limitStopAfter, LIMIT_STOPPED, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { startFrom, StartFrom } from "./StartFrom.ts"
+import { KeptWith, KeptWithColumn } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { Email, Id } from "./Values.ts"
@@ -528,6 +529,10 @@ export const CodeSession = Schema.Struct({
 	...CodeSessionFields,
 	/** Null when its terminal was opened bare. */
 	prompt: Schema.NullOr(CodePrompt),
+	/** what goes with its prompt: set when Kira wrote it (SentWith.ts); absent from an older server */
+	sentWith: Schema.optionalKey(
+		Schema.NullOr(KeptWith).pipe(Schema.catchDecoding(() => Effect.succeedSome(null))),
+	),
 	harness: CodeHarness,
 	/** The machine it runs on; null when it runs on the agents' host. */
 	machine: Schema.NullOr(MachineId),
@@ -615,13 +620,15 @@ export const CodeSession = Schema.Struct({
 export type CodeSession = typeof CodeSession.Type
 
 /** A session as the Code list shows it: no prompt. */
-export const CodeSessionListed = CodeSession.mapFields(({ prompt: _, ...fields }) => ({
-	...fields,
-	/** Not started yet because its person already has all their runs going: queued for one to end. */
-	waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-	/** How many terminals it has on its machine besides its agent's; left out where it has none. */
-	otherTerminals: Schema.optionalKey(Schema.Int),
-}))
+export const CodeSessionListed = CodeSession.mapFields(
+	({ prompt: _, sentWith: __, ...fields }) => ({
+		...fields,
+		/** Not started yet because its person already has all their runs going: queued for one to end. */
+		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** How many terminals it has on its machine besides its agent's; left out where it has none. */
+		otherTerminals: Schema.optionalKey(Schema.Int),
+	}),
+)
 export type CodeSessionListed = typeof CodeSessionListed.Type
 
 /** A session to run in a terminal on one of the caller's own machines. */
@@ -731,8 +738,10 @@ const stored = ({ life: _, mode: __, forked: ___, ...fields }: typeof CodeSessio
 	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
 })
-const Row = Schema.Struct(stored(CodeSession.fields))
-const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
+const Row = Schema.Struct({ ...stored(CodeSession.fields), sentWith: KeptWithColumn })
+const ListedRow = Schema.Struct(
+	(({ prompt: _, sentWith: __, ...fields }) => fields)(stored(CodeSession.fields)),
+)
 
 /**
  * Read from what its machine last said of the setup (CodeSetup.ts), while it has not started and is
@@ -1015,7 +1024,7 @@ export const makeCodeSessions = (
 		const [row] = rows(
 			sql,
 			Row,
-			`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE id = ? AND bot IS NULL`,
+			`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions WHERE id = ? AND bot IS NULL`,
 			id,
 		)
 		return row === undefined ? undefined : sessionOf(row)[0]
@@ -1047,7 +1056,7 @@ export const makeCodeSessions = (
 		for (const row of rows(
 			sql,
 			Row,
-			`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE ${WAITS_TO_START}
+			`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions WHERE ${WAITS_TO_START}
 			ORDER BY created_at, id LIMIT ?`,
 			WAITING_LOOKED_AT,
 		)) {
@@ -1667,7 +1676,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions
+				`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions
 				WHERE ${RUNS_ON_THE_HOST} AND ${DUE_SQL} <= ?
 				ORDER BY updated_at, id LIMIT ?`,
 				now,
@@ -1755,7 +1764,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions
+				`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions
 				WHERE ${RUNS_ON_THE_HOST} ORDER BY updated_at, id LIMIT ?`,
 				take,
 			).flatMap(sessionOf),
@@ -1765,7 +1774,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE ${RUNS_ON_THE_HOST} AND checkfu = ?`,
+				`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions WHERE ${RUNS_ON_THE_HOST} AND checkfu = ?`,
 				run,
 			).flatMap(sessionOf)[0],
 
@@ -2271,7 +2280,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND bot IS NULL
+				`SELECT ${COLUMNS}, prompt, sent_with AS sentWith FROM code_sessions WHERE machine = ? AND bot IS NULL
 					AND (archived = 0 OR ${STILL_THERE})
 				ORDER BY created_at, id`,
 				machine,

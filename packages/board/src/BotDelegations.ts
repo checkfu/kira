@@ -3,6 +3,7 @@ import { BotId } from "./Bots.ts"
 import { shortOf } from "./BotTasks.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
+import { keepWith, noteOf } from "./SentWith.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -238,6 +239,12 @@ export const makeBotDelegations = (
 							now,
 							now,
 						)
+						keepWith(sql, chat, {
+							kira: noteOf(
+								"delegated",
+								`${prefix()}-${each.number} was given to it${asker === null ? "" : ` by ${asker}`}`,
+							),
+						})
 						return chat
 					})
 				if (started.length > 0) {

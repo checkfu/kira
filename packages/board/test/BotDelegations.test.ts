@@ -65,6 +65,9 @@ describe("an issue given to a bot with no repository to work in", () => {
 		assert.include(first?.first ?? "", "KIR-1")
 		assert.include(first?.first ?? "", "was given to you by Ben")
 		assert.include(first?.first ?? "", "not from your person")
+		assert.deepStrictEqual(first?.sentWith, {
+			kira: { kind: "delegated", line: "KIR-1 was given to it by Ben" },
+		})
 		made.hosted.attach(chat, "sess_1", T0 + 2)
 		made.tasks.told(chat, { _tag: "Said", text: "Sorted: 12 invoices filed." }, T0 + 9)
 		const heard = (email: string) =>

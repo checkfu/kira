@@ -12,6 +12,7 @@ import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
+import { keepWith, noteOf } from "./SentWith.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Line } from "./Notices.ts"
 import type { Sql } from "./Sql.ts"
@@ -749,6 +750,7 @@ export const makeBotWatches = (
 							now,
 							now,
 						)
+						keepWith(sql, chat, { kira: noteOf("watch", `Watch: ${titleOf(found.prompt)}`) })
 						sql.run(
 							"UPDATE bot_watches SET seen_at = ?, runs = runs + 1, last_chat = ? WHERE id = ?",
 							latest,

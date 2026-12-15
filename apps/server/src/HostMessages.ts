@@ -1,5 +1,5 @@
 import { noteOf, sentWithBlock } from "@kira/board/SentWith"
-import type { SentWith } from "@kira/board/SentWith"
+import type { KeptWith, SentWith } from "@kira/board/SentWith"
 
 // The host takes messages of a length, and refuses one that is longer, the same way each time it is
 // sent. So a long one goes as several, here and nowhere else.
@@ -53,22 +53,28 @@ export const messagesOf = (
 		sent,
 	}))
 
-const ABOUT: SentWith = { kira: noteOf("about", "What Kira told it about this session") }
+const ABOUT: SentWith = { kira: noteOf("about", "What Kira told it first") }
 
 /** What Kira tells an agent of its session: each message carries a note that says so. */
 export const aboutPieces = (text: string): ReadonlyArray<HostMessage> =>
 	text === "" ? [] : messagesOf(text, ABOUT)
 
+/** What a session begins with. */
+interface Opening {
+	/** what Kira tells its agent first */
+	readonly about?: string | undefined
+	readonly text: string
+	/** what goes with `text` when it is not only a person's words */
+	readonly sent?: SentWith | undefined
+	readonly given?: string | undefined
+}
+
 /**
  * A session's first messages, which the host reads as one turn: what Kira tells its agent, what its
  * person asks, and what it is given to work on after that.
  */
-export const openingOf = (opening: {
-	readonly about?: string | undefined
-	readonly text: string
-	readonly given?: string | undefined
-}): ReadonlyArray<HostMessage> => {
-	const asked = messagesOf(opening.text)
+export const openingOf = (opening: Opening): ReadonlyArray<HostMessage> => {
+	const asked = messagesOf(opening.text, opening.sent ?? null)
 	// said to the agent, and by it a feed knows the pieces for one prompt: see withOneOpening
 	const long =
 		asked.length === 1
@@ -80,3 +86,10 @@ export const openingOf = (opening: {
 		...aboutPieces(opening.given ?? ""),
 	]
 }
+
+/** What was kept for a first message, as `openingOf` takes it. */
+export const keptOpening = ({ about, ...sent }: KeptWith): Pick<Opening, "about" | "sent"> => ({
+	...(about === undefined ? {} : { about }),
+	// nothing of Kira's goes with a person's own first words
+	...(sent.kira === undefined ? {} : { sent }),
+})

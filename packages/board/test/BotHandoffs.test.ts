@@ -73,6 +73,9 @@ describe("a bot handing work to another of its person's", () => {
 			"Max, another of your person's bots, hands you this work",
 		)
 		assert.include(board.hosted.unstarted(5)[0]?.first, "Draft the release notes.")
+		assert.deepStrictEqual(board.hosted.unstarted(5)[0]?.sentWith, {
+			kira: { kind: "handed", line: "Max handed over: Draft the release notes." },
+		})
 		// the first bot is told when it stops: Max works in a chat of its own with its person
 		assert.strictEqual(board.handoffs.get(chat)?.depth, 1)
 		// the same key again is the hand-off there is

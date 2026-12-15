@@ -15,6 +15,7 @@ import type { REACH, Rpc } from "./Gate.ts"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "./Handlers.ts"
 import type { Refused } from "./Refused.ts"
 import { isRefused } from "./Refused.ts"
+import { readKept } from "./SentWith.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { person } from "./Values.ts"
@@ -746,6 +747,17 @@ const tried = <A>(read: string, of: string, work: () => A): ReadonlyArray<Findin
 	}
 }
 
+/** What goes with messages yet to be sent: a read takes one it cannot read for plain words, so each is read here. */
+const sentWithFindings = (sql: Sql): ReadonlyArray<Finding> =>
+	(["code_sessions", "code_waiting"] as const).flatMap((table) =>
+		rows(
+			sql,
+			SentWithRow,
+			`SELECT id, sent_with AS sentWith FROM ${table} WHERE sent_with IS NOT NULL`,
+		).flatMap(({ id, sentWith }) => tried("sent with", `${table} ${id}`, () => readKept(sentWith))),
+	)
+const SentWithRow = Schema.Struct({ id: Schema.String, sentWith: Schema.String })
+
 /** The door's reads: search to its end, and a get of every record the door names. */
 const doorFindings = (sql: Sql, held: Held, me: string, at: number): ReadonlyArray<Finding> => {
 	const board = makeBoard(sql)
@@ -868,5 +880,5 @@ export const rehearse = (
 			}
 		}
 		const door = doorFindings(sql, held, me, at)
-		return { reads, findings: [...findings, ...door] }
+		return { reads, findings: [...findings, ...door, ...sentWithFindings(sql)] }
 	}).pipe(Effect.scoped)

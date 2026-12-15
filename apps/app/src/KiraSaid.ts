@@ -10,6 +10,9 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // as a step of the agent's is, with the words it sent folded under it: a bot's chat, a Code session
 // and the file made of a conversation all read it here.
 
+/** The line for what Kira told an agent as its session began, under what it was asked. */
+export const ABOUT_LINE = "What Kira told it first"
+
 /** Who a turn's message is from. */
 export type TurnOpening =
 	| { readonly _tag: "Person"; readonly words: string }

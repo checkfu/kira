@@ -73,6 +73,9 @@ describe("delegating an issue to a bot that lives in Kira", () => {
 			[ADA, "i1", "p1", "Make login work"],
 		)
 		assert.include(session?.prompt ?? "", "Fixes KIR-1")
+		assert.deepStrictEqual(session?.sentWith, {
+			kira: { kind: "delegated", line: "KIR-1 was given to Max" },
+		})
 		assert.include(
 			session?.prompt ?? "",
 			"Max's instructions from its person:\nSmall pull requests.",

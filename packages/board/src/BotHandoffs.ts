@@ -4,6 +4,7 @@ import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBot, HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
+import { keepWith, noteOf } from "./SentWith.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -192,6 +193,12 @@ export const makeBotHandoffs = (
 					at,
 					at,
 				)
+				keepWith(sql, chat, {
+					kira: noteOf(
+						"handed",
+						`${hosted.get(from)?.name ?? "A bot"} handed over: ${titleOf(what)}`,
+					),
+				})
 				sql.run(
 					"INSERT INTO bot_handoffs (id, from_bot, to_bot, person, from_chat, depth, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 					chat,

@@ -569,6 +569,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(session.spend_limit === null ? {} : { spendLimit: session.spend_limit }),
 				...(session.effort === null ? {} : { effort: session.effort }),
 				text: prompt,
+				...(session.sentWith?.kira === undefined ? {} : { sent: { kira: session.sentWith.kira } }),
 				...(about === "" ? {} : { about }),
 				...(review === undefined ? {} : { given: review.text }),
 			})
