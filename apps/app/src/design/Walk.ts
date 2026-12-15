@@ -23,6 +23,19 @@ export const around = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArra
 	return found
 }
 
+/** Whether a frame can take a layer: one on the canvas that draws its own layers, not in the layer. */
+export const canTake = (layers: ReadonlyArray<Layer>, frame: string, layer: string): boolean => {
+	const found = layers.find((each) => each.id === frame)
+	return (
+		found !== undefined &&
+		found.kind === "frame" &&
+		found.master === null &&
+		!found.locked &&
+		!found.deleted &&
+		!around(layers, found).some((each) => each.id === layer)
+	)
+}
+
 /** One along from a place in a list, around its ends; the first (or last) when it has no place. */
 const along = (ids: ReadonlyArray<string>, at: number, way: 1 | -1): string | undefined =>
 	at === -1 ? ids.at(way === 1 ? 0 : -1) : ids[(at + way + ids.length) % ids.length]

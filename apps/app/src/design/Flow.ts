@@ -162,6 +162,91 @@ export const spotOf = (layer: HTMLElement): Spot | null => {
 	}
 }
 
+/** The corner a frame's absolute layers are placed from, and how large a pixel of it is drawn. */
+const cornerOf = (frame: HTMLElement) => {
+	const rect = frame.getBoundingClientRect()
+	const scale = frame.offsetWidth === 0 ? 1 : rect.width / frame.offsetWidth
+	return {
+		x: rect.left + frame.clientLeft * scale,
+		y: rect.top + frame.clientTop * scale,
+		scale,
+	}
+}
+
+/**
+ * The frame a carried layer would go into at a point: the innermost there that is not the layer or
+ * in it. A plain shape is not one, so a layer put over a rectangle stays over it.
+ */
+export const frameUnder = (
+	at: { readonly clientX: number; readonly clientY: number },
+	carried: Element | null,
+): HTMLElement | null => {
+	for (const each of document.elementsFromPoint(at.clientX, at.clientY)) {
+		if (carried?.contains(each) === true) {
+			continue
+		}
+		let frame = each.closest<HTMLElement>(FRAME)
+		while (frame !== null && !takes(frame)) {
+			frame = frame.parentElement?.closest<HTMLElement>(FRAME) ?? null
+		}
+		if (frame !== null) {
+			return frame
+		}
+	}
+	return null
+}
+const FRAME = '[data-plane] [data-kind="frame"][data-layer]:not([data-locked])'
+const takes = (frame: Element) =>
+	(frame.parentElement?.closest("[data-layer]") ?? null) === null ||
+	laysOut({ display: getComputedStyle(frame).display }) ||
+	frame.querySelector("[data-kind][data-layer]") !== null
+
+/** Whether a frame leaves every layer where it was put: it lays none out, and none is in its flow. */
+export const isFreeform = (frame: Element): boolean =>
+	!laysOut({ display: getComputedStyle(frame).display }) && flowOf(frame).length === 0
+
+/**
+ * A layer carried into another frame: which, how far the frame it was in starts from there in that
+ * frame's own pixels, and its place in the flow there; with none it is at an absolute position.
+ */
+export const Into = Schema.Struct({
+	frame: Schema.String,
+	dx: Schema.Finite,
+	dy: Schema.Finite,
+	slot: Schema.NullOr(Slot),
+})
+export type Into = typeof Into.Type
+
+export const intoOf = (from: HTMLElement, frame: HTMLElement, slot: Slot | null): Into => {
+	const old = cornerOf(from)
+	const now = cornerOf(frame)
+	return {
+		frame: frame.getAttribute("data-layer") ?? "",
+		dx: (old.x - now.x) / now.scale,
+		dy: (old.y - now.y) / now.scale,
+		slot,
+	}
+}
+
+/** Where a layer in a flow is once carried so far and let go over a frame, out of any flow. */
+export const freedAt = (
+	layer: HTMLElement,
+	frame: HTMLElement,
+	by: { readonly x: number; readonly y: number },
+): Spot | null => {
+	const spot = spotOf(layer)
+	const rect = layer.getBoundingClientRect()
+	const corner = cornerOf(frame)
+	return spot === null
+		? null
+		: {
+				...spot,
+				left: (rect.left + by.x - corner.x) / corner.scale,
+				top: (rect.top + by.y - corner.y) / corner.scale,
+				slot: null,
+			}
+}
+
 // ---- What the page does with it --------------------------------------------------------------
 
 interface Placed {
@@ -219,6 +304,12 @@ export const outOfFlow = (
 		]
 	})
 
+/** What placed a layer absolutely, taken off it. */
+const unplaced = (layer: Layer): ReadonlyArray<Change> =>
+	["position", "left", "top", "right", "bottom"].flatMap((prop) =>
+		layer.styles[prop] === undefined ? [] : [set(layer.id, prop, null)],
+	)
+
 /** The layers join their frames' flow, each at the place nearest to where it is. */
 export const intoFlow = (
 	layers: ReadonlyArray<Layer>,
@@ -230,9 +321,7 @@ export const intoFlow = (
 		if (layer.locked || layer.parent === null || !isAbsolute(layer.styles)) {
 			return []
 		}
-		const offsets = ["position", "left", "top", "right", "bottom"].flatMap((prop) =>
-			layer.styles[prop] === undefined ? [] : [set(layer.id, prop, null)],
-		)
+		const offsets = unplaced(layer)
 		const slot = spots.find((each) => each.layer === layer.id)?.slot ?? null
 		if (slot === null) {
 			return offsets
@@ -290,4 +379,33 @@ export const movedAlong = (
 		changes.push({ _tag: "MoveLayer", layer: id, home: { parent }, place })
 	}
 	return changes
+}
+
+/**
+ * A layer at an absolute position, carried into another frame: into its flow at the slot, or with
+ * none to where it was let go, its offsets now from that frame's corner.
+ */
+export const carriedInto = (
+	layer: Layer,
+	at: { readonly left: number; readonly top: number },
+	into: Into,
+	held: ReadonlyArray<Placed>,
+): ReadonlyArray<Change> => {
+	const others = held.filter((each) => each.id !== layer.id)
+	const home = { parent: into.frame }
+	return into.slot === null
+		? [
+				{
+					_tag: "MoveLayer",
+					layer: layer.id,
+					home,
+					place: placeBetween(others.at(-1)?.place ?? "", null),
+				},
+				set(layer.id, "left", `${Math.round(at.left + into.dx)}px`),
+				set(layer.id, "top", `${Math.round(at.top + into.dy)}px`),
+			]
+		: [
+				{ _tag: "MoveLayer", layer: layer.id, home, place: placeIn(others, into.slot) },
+				...unplaced(layer),
+			]
 }
