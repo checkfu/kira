@@ -146,9 +146,6 @@ const styles = stylex.create({
 	},
 	paneTitle: { margin: 0, fontSize: font.base, fontWeight: 600 },
 	paneBody: {
-		flexGrow: 1,
-		minHeight: 0,
-		overflowY: "auto",
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
@@ -412,6 +409,8 @@ const Send = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("Pending", {
 		request: Schema.String,
+		/** it answers in a thread: that thread goes to it, and the channel beside it stays put */
+		reply: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		telling: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 	}),
 	Schema.TaggedStruct("Refused", { request: Schema.String, reason: Schema.String }),
@@ -631,6 +630,8 @@ const ThreadPanelShown = Html.component({
 		sought: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** how many messages the reader has sent here this visit: each one, the view follows */
 		sends: Schema.Int,
+		/** the same for the replies sent to a channel's open thread: that thread follows, not the channel */
+		replies: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** how many times a press in the message list gave the caret back to the box */
 		refocused: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** what is being named in one of the boxes here: which box, and the letters after its mark */
@@ -726,6 +727,7 @@ const ThreadPanelShown = Html.component({
 		showing: "open" as const,
 		sought: "",
 		sends: 0,
+		replies: 0,
 		refocused: 0,
 		viewing: CLOSED,
 		naming: null,
@@ -812,6 +814,7 @@ const ThreadPanelShown = Html.component({
 							send: {
 								_tag: "Pending",
 								request,
+								reply: parent !== null,
 								telling: tell === undefined ? null : { id: tell.id, text: words.trim() },
 							},
 							error: null,
@@ -839,14 +842,18 @@ const ThreadPanelShown = Html.component({
 				}
 				// the reply is in the thread: now its words go to the session too
 				const telling = tellingOf($.model.send)
+				const inThread =
+					$.props.homeType === "channel" && $.model.send._tag === "Pending" && $.model.send.reply
 				const posted = $.evolve({
-					// what was just said is the newest: a channel read from its middle goes there
-					from: (from) => (read.newer === "End" ? from : { _tag: "Newest" }),
+					// what was just said is the newest: a channel read from its middle goes there. A reply
+					// is in its thread, and leaves the channel where its reader has it
+					from: (from) => (inThread || read.newer === "End" ? from : { _tag: "Newest" }),
 					send: { _tag: "Accepted", request },
 					// in a channel the open thread stays open beside it; elsewhere the reply is done
 					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
 					held: [],
-					sends: (sends) => sends + 1,
+					sends: (sends) => (inThread ? sends : sends + 1),
+					replies: (replies) => (inThread ? replies + 1 : replies),
 				}).emit(ThreadEvents.Posted())
 				return telling === null
 					? posted
@@ -1506,6 +1513,7 @@ const ThreadPanelShown = Html.component({
 		// the open thread with nothing beside it: drawn beside the inbox
 		const alone = h.props.place === "inbox" && h.props.thread !== undefined
 		// the open thread, beside the channel: its first message, its replies, and a reply composer
+		const named = openIn(h.props, model.replyTo) ?? undefined
 		const pane =
 			replyingTo !== undefined &&
 			h.aside
@@ -1519,15 +1527,33 @@ const ThreadPanelShown = Html.component({
 								h.h2.attrs(sx(styles.paneTitle)).children("Thread"),
 								CloseButton(h, { label: "Close thread", press: ThreadMessage.CanceledReply() }),
 							),
-					h.div.attrs(sx(styles.paneBody)).children(
-						messageView(h, replyingTo, shown, false, false),
-						// the replies read flat under a count, as the thread's own conversation
-						replyCount > 0 &&
-							h.div
-								.attrs(sx(styles.paneCount))
-								.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
-						...repliesTo(replyingTo.id).map((reply) => messageView(h, reply, shown, false, false)),
-					),
+					// SEEN: a thread of 34 replies opened at its oldest, and the reader's own reply landed
+					// out of view below. It opens at its newest and follows, as the channel does
+					ConversationViewport(h, {
+						key: `thread:${replyingTo.id}`,
+						props: {
+							label: "Messages in the thread",
+							fill: true,
+							// a link to one reply opens there
+							...(named === undefined || named === replyingTo.id
+								? {}
+								: { openAt: messageAnchor(named) }),
+							...(model.replies === 0 ? {} : { latest: String(model.replies) }),
+						},
+						slots: {
+							content: h.div.attrs(sx(styles.paneBody)).children(
+								messageView(h, replyingTo, shown, false, false),
+								// the replies read flat under a count, as the thread's own conversation
+								replyCount > 0 &&
+									h.div
+										.attrs(sx(styles.paneCount))
+										.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
+								...repliesTo(replyingTo.id).map((reply) =>
+									messageView(h, reply, shown, false, false),
+								),
+							),
+						},
+					}),
 					!h.props.archived && h.div.attrs(sx(styles.paneDock)).children(composer("reply")),
 				)
 		// a posted picture, looked at over the page: one viewer for the whole thread
