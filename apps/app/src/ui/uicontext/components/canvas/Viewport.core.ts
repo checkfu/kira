@@ -651,8 +651,8 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 		default:
 			return {
 				...base, strokes: [{ id: `${id}-s`, color: style?.stroke ?? defaultInk }], strokeWidth: style?.strokeWidth ?? 2, dash: style?.dash ?? "solid",
-				...((kind === "arrow" || kind === "line") && style?.startHead !== undefined && { startHead: style.startHead }),
-				...((kind === "arrow" || kind === "line") && style?.endHead !== undefined && { endHead: style.endHead }),
+				...(kind === "arrow" && style?.startHead !== undefined && { startHead: style.startHead }),
+				...(kind === "arrow" && style?.endHead !== undefined && { endHead: style.endHead }),
 				...((kind === "arrow" || kind === "line") && roughened(style)),
 				...faded(style), ...extra,
 			}

@@ -164,8 +164,8 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("elbow", "Elbow", v.route === "elbow", { _tag: "route", route: "elbow" }, "elbow"),
 			option("curved", "Curved", v.route === "curved", { _tag: "route", route: "curved" }, "curved"),
 		]),
-		r.arrow && row("start", "Start", heads.map((x) => option(x.head, `Start: ${x.label}`, (v.startHead ?? "none") === x.head, { _tag: "startHead", head: x.head }, x.icon))),
-		r.arrow && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
+		r.heads && row("start", "Start", heads.map((x) => option(x.head, `Start: ${x.label}`, (v.startHead ?? "none") === x.head, { _tag: "startHead", head: x.head }, x.icon))),
+		r.heads && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
 		r.font && row("font", "Font", fonts.map((f) => option(f.label, f.label, same(v.font, f.value), { _tag: "font", font: f.value }, { text: "Aa", family: f.value }))),
 		r.font && row("size", "Font size", fontSizes.map((s) => option(s.label, `Size ${s.label}`, v.fontSize === s.value, { _tag: "fontSize", size: s.value }, { text: s.label }))),
 		r.align && row("textAlign", "Text align", [

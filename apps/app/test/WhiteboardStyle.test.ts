@@ -141,6 +141,24 @@ describe("text align", () => {
 })
 
 describe("the rows the panel shows", () => {
+	it("offers heads for an arrow, never for a line", () => {
+		const heads = (selected: ReadonlyArray<Shape>, tool = "select") =>
+			styleRows(tool, selected).heads
+		const line = shape("line", "line")
+		assert.deepStrictEqual([heads([arrow]), heads([], "arrow")], [true, true])
+		assert.deepStrictEqual([heads([line]), heads([], "line")], [false, false])
+		// the type of line is still offered for both
+		assert.strictEqual(styleRows("select", [line]).arrow, true)
+		assert.strictEqual(styleRows("line", []).arrow, true)
+		// with both picked, a head goes on the arrow alone
+		assert.deepStrictEqual(
+			patched([arrow, line], ["arrow", "line"], { _tag: "endHead", head: "bar" }),
+			[["arrow", { endHead: "bar" }]],
+		)
+		// and the head shown is the arrow's, whichever was picked first
+		assert.strictEqual(styleOf(boardStyle, [line, { ...arrow, endHead: "bar" }]).endHead, "bar")
+	})
+
 	it("offers each pick where it applies", () => {
 		assert.deepStrictEqual(rows([box]), [true, true, false])
 		assert.deepStrictEqual(rows([ring]), [true, false, false])
