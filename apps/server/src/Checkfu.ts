@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect"
 import * as Sse from "effect/encoding/Sse"
 import { identity } from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as Hex from "effect/encoding/Hex"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -1269,6 +1270,29 @@ interface ReleaseRead {
 	readAt: number | null
 }
 
+/** The longest name the host does one thing once under. It refuses a longer one. */
+const NAME_MOST = 128
+
+/**
+ * A request whose name the host would refuse as too long is sent under that name's digest: the
+ * same for the same name, so the host still knows it again. Every request passes here, so no
+ * caller has to count what its name is made of.
+ */
+const shortlyNamed = (request: HttpClientRequest.HttpClientRequest) => {
+	const name = request.headers["idempotency-key"]
+	return name === undefined || name.length <= NAME_MOST
+		? Effect.succeed(request)
+		: Effect.map(
+				Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(name))),
+				(digest) =>
+					HttpClientRequest.setHeader(
+						request,
+						"idempotency-key",
+						`kira-${Hex.encode(new Uint8Array(digest))}`,
+					),
+			)
+}
+
 export const makeCheckfu = (
 	settings: HostSettings,
 	client: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
@@ -1283,6 +1307,7 @@ export const makeCheckfu = (
 			HttpClient.mapRequest((request) =>
 				request.pipe(HttpClientRequest.prependUrl(base), HttpClientRequest.bearerToken(key)),
 			),
+			HttpClient.mapRequestEffect(shortlyNamed),
 		)
 		const again = (times: number) =>
 			host.pipe(
