@@ -123,6 +123,36 @@ export const styles = stylex.create({
 		touchAction: "none",
 	},
 	faded: { opacity: 0.5 },
+	// a gradient along a bar, with room at each end for half a knob
+	bar: {
+		position: "relative",
+		height: 20,
+		marginInline: 6,
+		borderRadius: 6,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		cursor: "copy",
+		touchAction: "none",
+	},
+	knob: {
+		position: "absolute",
+		insetBlock: -3,
+		width: 10,
+		padding: 0,
+		transform: "translateX(-50%)",
+		borderRadius: 4,
+		borderWidth: 2,
+		borderStyle: "solid",
+		borderColor: color.panel,
+		backgroundColor: color.muted,
+		boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.35)",
+		cursor: "ew-resize",
+		touchAction: "none",
+	},
+	knobOn: { backgroundColor: color.accent },
+	// where a stop is, a number beside its color
+	place: { width: 64, flexShrink: 0 },
 	// what a row is, in words, where a value would be
 	worded: {
 		flexGrow: 1,

@@ -24,6 +24,9 @@ export const ORIENT_PATHS = {
 	down: "M3 12h18M7 9l10-6v6zM7 15l10 6v-6z",
 } as const satisfies Record<Orientation, string>
 
+/** Two arrows, one each way: the same from the other end. */
+export const REVERSE_PATH = "M4 8h16M16 4l4 4-4 4M20 16H4M8 12l-4 4 4 4"
+
 /** One of them, for the button that says its name. */
 export const InspectorIcon = <M>(h: Html.H<M>, path: string) =>
 	h.svg

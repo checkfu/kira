@@ -28,6 +28,7 @@ import {
 	frameName,
 	PHONE_LOOKS,
 } from "../src/design/DesignPageRead.ts"
+import { GradientBarTrack } from "../src/design/GradientBar.ts"
 import { ListDrag } from "../src/design/ListDrag.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
@@ -1084,10 +1085,18 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 color")).toHaveValue("#22aa55")
 			yield* page.change(HtmlLocator.label("Fill 1 angle"), "90")
 			yield* page.expect(HtmlLocator.label("Fill 1 angle")).toHaveValue("90")
+			// one more stop where its bar is pressed, moved by its number, and taken away again
+			yield* page.mounted(GradientBarTrack, { _tag: "Added", at: 50 })
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 place")).toHaveValue("50")
+			yield* page.change(HtmlLocator.label("Fill 1 stop 2 place"), "30")
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 place")).toHaveValue("30")
+			yield* page.click(HtmlLocator.role("button", { name: "Remove fill 1 stop 2" }))
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 3 place")).toHaveCount(0)
+			yield* page.change(HtmlLocator.label("Fill 1 color space"), "oklab")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			card()?.styles["background-image"],
-			"linear-gradient(90deg, #ffffff 0%, #22aa55 100%)",
+			"linear-gradient(90deg in oklab, #ffffff 0%, #22aa55 100%)",
 		)
 	})
 
