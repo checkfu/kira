@@ -17,7 +17,7 @@ import type { Made } from "@kira/board/ChatMade"
 import type { Cost } from "@kira/board/Costs"
 import { costOfTurn, costWords } from "../CostWords.ts"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
-import { footerState, heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
+import { footerState, heardIn, isWorking, turnKeeper, turnsOf, withAnswers } from "../CodeRun.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
 import type { Turn } from "../CodeRun.ts"
@@ -64,6 +64,7 @@ import { color, corner, density, font, space } from "../ui/uicontext/components/
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { spoken } from "./CallWords.ts"
 import { askedOf, doorAnswers, madeBy, MadeCards } from "./Made.ts"
+import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { BotChatFiles, botFileHref, ChatFeedOf, SendToBot, sizeWord } from "./Chat.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { LibraryPanel } from "./Library.ts"
@@ -896,17 +897,33 @@ export const BotChatPage = Html.component({
 													: `Starting ${name}…`
 												: "Reading the chat…",
 										),
-								turns.map((turn, index) =>
-									turnView(
-										h,
-										chat.id,
+								// each drawn again only when it changed, or the bot's name or face did
+								keptTurns(
+									events,
+									turns.map((turn, index) => ({
+										id: turn.id,
 										turn,
+										cost: costOfTurn(costs, turn, turns[index + 1]),
+										parts: turn.items.map((item) =>
+											item._tag === "Text"
+												? { item }
+												: {
+														item,
+														calls: item.calls.map((call) =>
+															spoken(call, tools.get(call.id) ?? null),
+														),
+														made: madeOf(item.calls),
+													},
+										),
+									})),
+								).map((shown, index) =>
+									h.lazy(
+										turnView,
+										shown,
+										chat.id,
 										index === turns.length - 1,
 										prefixShown(h.queries.me),
-										tools,
 										faced,
-										madeOf,
-										costOfTurn(costs, turn, turns[index + 1]),
 									),
 								),
 								lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
@@ -1126,20 +1143,34 @@ const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
 const madeCards = <M>(h: Html.H<M>, key: string, made: ReadonlyArray<Made>) =>
 	made.length === 0 ? null : MadeCards(h, { key, props: { made } })
 
-/**
- * `tools`: the name of the tool each call called, by the call's id, as its event says it.
- * `madeOf`: what a group of calls made or changed in Kira.
- */
+/** A turn with what its groups of calls say, and what each made or changed in Kira. */
+interface ShownTurn {
+	readonly id: string
+	readonly turn: Turn
+	readonly cost: Cost | null
+	readonly parts: ReadonlyArray<
+		| { readonly item: TextItem }
+		| {
+				readonly item: ToolsItem
+				readonly calls: ReadonlyArray<ToolCall>
+				readonly made: ReadonlyArray<Made>
+		  }
+	>
+}
+type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
+type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
+
+/** A chat's turns, each the same object until something in it changes. */
+const keptTurns = turnKeeper<ShownTurn>()
+
+/** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
 const turnView = <M>(
 	h: Html.H<M>,
+	{ turn, cost, parts }: ShownTurn,
 	chat: string,
-	turn: Turn,
 	last: boolean,
 	prefix: string,
-	tools: ReadonlyMap<string, string | null>,
 	bot: Faced | undefined,
-	madeOf: (calls: ReadonlyArray<{ readonly id: string }>) => ReadonlyArray<Made>,
-	cost: Cost | null,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -1176,25 +1207,25 @@ const turnView = <M>(
 							turn.state !== "running" ? "idle" : turn.items.length === 0 ? "thinking" : "working",
 					}),
 				),
-			turn.items.map((item) =>
-				item._tag === "Text"
+			parts.map((part) =>
+				!("calls" in part)
 					? h.div
-							.key(item.id)
+							.key(part.item.id)
 							.attrs(sx(styles.text))
-							.children(written(h, item.body, prefix))
+							.children(written(h, part.item.body, prefix))
 					: h.div
-							.key(item.id)
+							.key(part.item.id)
 							.attrs(sx(styles.calls))
 							.children(
 								ToolCallGroup(h, {
-									key: `${turn.id}:${item.id}`,
+									key: `${turn.id}:${part.item.id}`,
 									props: {
-										id: `${chat}:${turn.id}:${item.id}`,
-										calls: item.calls.map((call) => spoken(call, tools.get(call.id) ?? null)),
-										agentId: `bot-calls:${chat}:${turn.id}:${item.id}`,
+										id: `${chat}:${turn.id}:${part.item.id}`,
+										calls: part.calls,
+										agentId: `bot-calls:${chat}:${turn.id}:${part.item.id}`,
 									},
 								}),
-								madeCards(h, `made:${turn.id}:${item.id}`, madeOf(item.calls)),
+								madeCards(h, `made:${turn.id}:${part.item.id}`, part.made),
 							),
 			),
 			(turn.state !== "running" || last) &&
