@@ -34,24 +34,24 @@ const frameOf = (
 
 const PLACE = ["x", "y", "w", "h", "from", "to", "points", "rotation"] as const
 
-/** What the changes make, move or put elsewhere; a new color or width moves nothing. */
+/** What a change makes, moves or puts elsewhere; a new color or width moves nothing. */
+const placedBy = (change: CanvasChange): ReadonlyArray<string> => {
+	switch (change._tag) {
+		case "Create":
+			return change.shapes.map((s) => s.id)
+		case "Patch":
+			return change.patches.flatMap(({ id, patch }) =>
+				PLACE.some((field) => field in patch) ? [id] : [],
+			)
+		case "Reparent":
+			return change.ids
+		case "Remove":
+			return []
+	}
+}
+
 const placed = (changes: ReadonlyArray<CanvasChange>): ReadonlySet<string> =>
-	new Set(
-		changes.flatMap((each) => {
-			switch (each._tag) {
-				case "Create":
-					return each.shapes.map((s) => s.id)
-				case "Patch":
-					return each.patches
-						.filter(({ patch }) => PLACE.some((field) => field in patch))
-						.map(({ id }) => id)
-				case "Reparent":
-					return each.ids
-				case "Remove":
-					return []
-			}
-		}),
-	)
+	new Set(changes.flatMap(placedBy))
 
 /** The changes, and the lines they leave half in a frame taken out of it, or wholly in one put in it. */
 export const withLinesFramed = (
