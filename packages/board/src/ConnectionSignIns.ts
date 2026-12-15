@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { emailOf } from "./People.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -11,7 +11,10 @@ import type { Sql } from "./Sql.ts"
 /** How long the app's page is waited for, after which the attempt reads as not finished. */
 export const SIGN_IN_WAITS = 10 * 60 * 1000
 
-export const SignInState = Schema.Literals(["waiting", "connected", "refused"])
+/** A state this version does not know is read as still waiting: it comes to read as not finished, never as an error. */
+export const SignInState = Schema.Literals(["waiting", "connected", "refused"]).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome("waiting" as const)),
+)
 export type SignInState = typeof SignInState.Type
 
 export const SignIn = Schema.Struct({
