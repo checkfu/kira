@@ -944,6 +944,36 @@ describe("a save that did not get through", () => {
 	})
 })
 
+describe("a new doc typed in before its first read is back", () => {
+	// SEEN: on a slow line (1.2 s a round trip) the title took the keys, Enter went to a body that
+	// could not be typed in until the doc's items were read, and what came next was lost; once it
+	// could be, the first read drew the board's empty doc over it
+	it("keeps what was typed, and saves it once the read is back", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "d", title: "Plan", text: "" }, person(BEA, 2), "k1")
+		})
+		const typed: Block = {
+			id: "n1",
+			type: "paragraph",
+			content: [{ text: "Typed before the read." }],
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, { seq: 0, items: [] }, -1, "", { added: [typed], unread: true }),
+			)
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Typed before the read.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "Typed before the read.\n")
+	})
+})
+
 describe("typing that never pauses", () => {
 	// SEEN: a sentence typed without a 1.5 second pause sent nothing until it stopped: a crash or a
 	// closed lid in the middle of a long run of typing lost all of it
