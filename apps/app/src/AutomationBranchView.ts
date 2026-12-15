@@ -1,0 +1,201 @@
+import * as stylex from "@stylexjs/stylex"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import type { Form, FormBranch, FormEdit, FormStep, Within } from "./AutomationForm.ts"
+import { nameWords } from "./AutomationForm.ts"
+import { branchesHeld } from "./AutomationFormPaths.ts"
+import { FAILED, FOR_EACH, OTHERWISE } from "./AutomationTree.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// The paths a step holds, drawn side by side under it: each a column with its words at the head,
+// what it does after, and the steps it holds, drawn by the caller as it draws the path.
+
+const styles = stylex.create({
+	/** the paths of one step, as many side by side as fit; a narrow screen scrolls across them */
+	paths: {
+		display: "flex",
+		alignItems: "flex-start",
+		gap: space.md,
+		alignSelf: "stretch",
+		margin: 0,
+		padding: 0,
+		overflowX: "auto",
+		listStyle: "none",
+	},
+	path: {
+		flex: "1 1 18rem",
+		minInlineSize: "16rem",
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		padding: space.sm,
+		borderRadius: corner.card,
+		borderWidth: 1,
+		borderStyle: "dashed",
+		borderColor: color.lineStrong,
+		listStyle: "none",
+	},
+	head: { display: "flex", alignItems: "center", gap: space.xs },
+	words: { flexGrow: 1, minInlineSize: 0, inlineSize: "auto" },
+	fixed: { flexGrow: 1, margin: 0, fontSize: font.sm, fontWeight: 500, color: color.fg },
+	after: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	add: { alignSelf: "center" },
+})
+
+/** What a path is called when it has no words of its own to type. */
+const FIXED = new Set([FAILED, FOR_EACH, OTHERWISE, "Yes", "No"])
+
+/** Whether a path's words are typed by the person: an if's rules, and a decide's answers. */
+const typed = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>): boolean =>
+	step.kind === "decide" || (step.kind === "if" && at < held.length - 1)
+
+/** What a path reads as, as the words over it. */
+const wordsOf = (step: FormStep, branch: FormBranch, at: number, held: ReadonlyArray<FormBranch>) =>
+	branch.label !== "" || !typed(step, at, held)
+		? branch.label
+		: step.kind === "if"
+			? `Rule ${at + 1}`
+			: `Answer ${at + 1}`
+
+/** Whether a path may be taken away, in the form's own terms: an if keeps its otherwise. */
+const removable = (step: FormStep, at: number, held: ReadonlyArray<FormBranch>): boolean => {
+	switch (step.kind) {
+		case "if":
+			return held.length > 2 && at < held.length - 1
+		case "decide":
+			return held.length > 2
+		case "tool":
+		case "web":
+		case "code":
+		case "act":
+			return true
+		default:
+			return false
+	}
+}
+
+/** What a step may be given as another path, in words for its button; none when it takes no more. */
+const addWords = (step: FormStep, held: ReadonlyArray<FormBranch>): string | null => {
+	switch (step.kind) {
+		case "if":
+			return "Add a rule"
+		case "decide":
+			return "Add an answer"
+		case "tool":
+		case "web":
+		case "code":
+		case "act":
+			return held.length === 0 ? "Add what it does if it fails" : null
+		default:
+			return null
+	}
+}
+
+export interface BranchColumnsOptions<M> {
+	readonly form: Form
+	readonly step: FormStep
+	readonly edit: (edit: FormEdit) => M
+	/** the steps one of the paths holds, drawn as the path is */
+	readonly list: (within: Within) => View.Content<M>
+}
+
+/** The paths a step holds, side by side; nothing for a step that holds none or can hold one. */
+export const BranchColumns = <M>(
+	h: Html.H<M>,
+	options_: BranchColumnsOptions<M>,
+): View.Children<M> => {
+	const { step } = options_
+	const held = branchesHeld(options_.form, step.id)
+	const name = nameWords(step.id)
+	const add = addWords(step, held)
+	return [
+		held.length > 0 &&
+			h.ul.attrs({ "aria-label": `${name}'s paths`, ...sx(styles.paths) }).children(
+				held.map((branch, at) =>
+					h.li
+						.key(`path-${step.id}-${at}`)
+						.attrs({
+							"aria-label": `${name}: ${wordsOf(step, branch, at, held)}`,
+							...sx(styles.path),
+						})
+						.children(
+							h.div.attrs(sx(styles.head)).children(
+								typed(step, at, held)
+									? Input(h, { size: "sm", style: styles.words })
+											.attrs({
+												"aria-label": `${name}, path ${at + 1}: ${step.kind === "if" ? "when" : "the answer"}`,
+												placeholder: step.kind === "if" ? "When…" : "The answer",
+											})
+											.value(branch.label)
+											.on("input", ({ value }) =>
+												options_.edit({
+													_tag: "SetBranch",
+													owner: step.id,
+													branch: at,
+													label: value,
+												}),
+											)
+									: h.p
+											.attrs(sx(styles.fixed))
+											.children(
+												FIXED.has(branch.label) ? branch.label : wordsOf(step, branch, at, held),
+											),
+								removable(step, at, held) &&
+									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+										.attrs({
+											"aria-label": `Remove ${wordsOf(step, branch, at, held)} from ${name}`,
+											title: "Remove this path",
+										})
+										.on(
+											"click",
+											options_.edit({ _tag: "RemoveBranch", owner: step.id, branch: at }),
+										)
+										.children(FrameIcon(h, "trash")),
+							),
+							step.kind !== "loop" &&
+								h.label.attrs(sx(styles.after)).children(
+									"Then",
+									Select(h, { size: "sm", style: styles.words })
+										.attrs({
+											"aria-label": `What happens after ${wordsOf(step, branch, at, held)} in ${name}`,
+										})
+										.on("change", ({ value }) =>
+											options_.edit({
+												_tag: "SetBranchRejoins",
+												owner: step.id,
+												branch: at,
+												rejoins: value === "on",
+											}),
+										)
+										.children([
+											h.option
+												.key("on")
+												.attrs({ value: "on", selected: branch.rejoins ? "" : undefined })
+												.children("goes on after this step"),
+											h.option
+												.key("end")
+												.attrs({ value: "end", selected: branch.rejoins ? undefined : "" })
+												.children("ends the run"),
+										]),
+								),
+							options_.list({ owner: step.id, branch: at }),
+						),
+				),
+			),
+		add !== null &&
+			Button(h, { size: "sm", emphasis: "outline" })
+				.attrs(sx(styles.add))
+				.on("click", options_.edit({ _tag: "AddBranch", owner: step.id }))
+				.children(add),
+	]
+}

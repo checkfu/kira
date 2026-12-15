@@ -13,7 +13,7 @@ import {
 	eventPicked,
 	fieldChoices,
 } from "./AutomationEventPick.ts"
-import type { Form, FormCondition, FormEdit, FormKind, FormStep } from "./AutomationForm.ts"
+import type { Form, FormCondition, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
 	cronAt,
@@ -27,6 +27,8 @@ import {
 	usersOf,
 } from "./AutomationForm.ts"
 import type { NamedStep } from "./AutomationSteps.ts"
+import { BranchColumns } from "./AutomationBranchView.ts"
+import { locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
@@ -487,15 +489,38 @@ const iconButton = <M>(
 				: FrameIcon(h, options_.icon),
 		)
 
-type TextField = "prompt" | "url" | "body" | "script" | "result"
+type TextField =
+	| "prompt"
+	| "url"
+	| "body"
+	| "script"
+	| "result"
+	| "input"
+	| "question"
+	| "message"
+	| "items"
+
+/** The list a change is to, when it is not the path: spread into an edit. */
+const where = (within: Within | undefined) => (within === undefined ? {} : { within })
+
+/** Which list a step is in, said after its name: nothing for the path. */
+const listWords = (within: Within | undefined) =>
+	within === undefined ? "" : ` in ${nameWords(within.owner)}, path ${within.branch + 1}`
+
+/** A key for what is drawn in a list, so two lists never share one. */
+const placed = (within: Within | undefined, at: number) =>
+	`${within?.owner ?? "path"}-${within?.branch ?? 0}-${at}`
 
 /** A draft's step as words read it: by where it is on the path, and whether its bot writes. */
 const drafted = (form: Form, id: string): NamedStep | undefined => {
-	const at = form.steps.findIndex((step) => step.id === id)
-	const step = form.steps[at]
-	return step === undefined
+	const found = locate(form, id)
+	const step = found === undefined ? undefined : stepsIn(form, found.within)[found.index]
+	return found === undefined || step === undefined
 		? undefined
-		: { called: `step ${at + 1}, ${nameWords(id)}`, writes: step.kind === "agent" }
+		: {
+				called: `step ${stepsRunBefore(form, found.within, found.index).length + 1}, ${nameWords(id)}`,
+				writes: step.kind === "agent",
+			}
 }
 
 /** A step's text, with what it can take from the run put at its end: what a step before gave, or a field of what started it. */
@@ -507,17 +532,21 @@ const stepText = <M>(
 	field: TextField,
 	label: string,
 	shape: "line" | "prose" | "code",
+	within?: Within,
 ): View.Content<M> => {
-	const before = stepsBefore(options_.form, at)
+	const before = stepsBefore(options_.form, at, within)
 	const started = startedFields(options_.form.trigger)
-	const set = (value: string) => options_.edit({ _tag: "SetStep", index: at, field, value })
-	const put = (text: string) => options_.edit({ _tag: "AppendToStep", index: at, field, text })
+	const set = (value: string) =>
+		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
+	const put = (text: string) =>
+		options_.edit({ _tag: "AppendToStep", index: at, ...where(within), field, text })
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
 	const just = before.length === 1 ? before[0] : undefined
+	const text = step[field] ?? ""
 	const id = `step-${step.id}-${field}`
 	// what it fills in when it runs, read in words under it: the field keeps the {{…}} as written
-	const reads = pathsIn(step[field]).map((path) =>
+	const reads = pathsIn(text).map((path) =>
 		pathWords(path, (named) => drafted(options_.form, named)),
 	)
 	const described = reads.length === 0 ? undefined : `${id}-reads`
@@ -526,7 +555,7 @@ const stepText = <M>(
 		shape === "line"
 			? Input(h)
 					.attrs({ id, spellcheck: "false", "aria-describedby": described })
-					.value(step[field])
+					.value(text)
 					.on("input", ({ value }) => set(value))
 			: Textarea(h, { style: shape === "code" ? styles.code : styles.prose })
 					.attrs({
@@ -534,7 +563,7 @@ const stepText = <M>(
 						spellcheck: shape === "prose" ? "true" : "false",
 						"aria-describedby": described,
 					})
-					.value(step[field])
+					.value(text)
 					.on("input", ({ value }) => set(value)),
 		described !== undefined &&
 			h.p
@@ -590,12 +619,18 @@ const stepText = <M>(
 	)
 }
 
-const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
+const stepFields = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+) => {
 	const set = (field: Extract<FormEdit, { _tag: "SetStep" }>["field"], value: string) =>
-		options_.edit({ _tag: "SetStep", index: at, field, value })
+		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
 	switch (step.kind) {
 		case "agent":
-			return stepText(h, options_, step, at, "prompt", "What its bot is asked", "prose")
+			return stepText(h, options_, step, at, "prompt", "What its bot is asked", "prose", within)
 		case "web":
 			return [
 				h.div.attrs(sx(styles.row)).children(
@@ -612,18 +647,21 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 							),
 						),
 				),
-				stepText(h, options_, step, at, "url", "Address", "line"),
+				stepText(h, options_, step, at, "url", "Address", "line", within),
 				WebHeadersFields(h, {
 					rows: step.headers,
 					of: nameWords(step.id),
-					fills: [...stepsBefore(options_.form, at), ...startedFields(options_.form.trigger)],
-					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, edit }),
+					fills: [
+						...stepsBefore(options_.form, at, within),
+						...startedFields(options_.form.trigger),
+					],
+					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, ...where(within), edit }),
 				}),
-				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose"),
+				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose", within),
 			]
 		case "code":
 			return [
-				stepText(h, options_, step, at, "script", "Script, with no network", "code"),
+				stepText(h, options_, step, at, "script", "Script, with no network", "code", within),
 				step.tools.length > 0 &&
 					h.p
 						.attrs(sx(styles.note))
@@ -666,21 +704,78 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 					.on("input", ({ value }) => set("seconds", value)),
 			)
 		case "end":
-			return stepText(h, options_, step, at, "result", "What the run answers (optional)", "line")
+			return stepText(
+				h,
+				options_,
+				step,
+				at,
+				"result",
+				"What the run answers (optional)",
+				"line",
+				within,
+			)
+		case "act":
+			return [
+				h.label.attrs(sx(kit.label)).children(
+					"What it does in Kira",
+					Input(h)
+						.attrs({ spellcheck: "false" })
+						.value(step.command ?? "")
+						.on("input", ({ value }) => set("command", value)),
+				),
+				stepText(h, options_, step, at, "input", "What it is given, as JSON", "code", within),
+			]
+		case "if":
+			return h.p
+				.attrs(sx(styles.note))
+				.children(
+					"A run takes the first path whose words hold; the last path, Otherwise, is taken when none does.",
+				)
+		case "decide":
+			return stepText(h, options_, step, at, "question", "What a bot decides", "prose", within)
+		case "approve":
+			return stepText(h, options_, step, at, "message", "What the person is asked", "prose", within)
+		case "loop":
+			return [
+				stepText(h, options_, step, at, "items", "The list it goes through", "line", within),
+				h.label.attrs(sx(kit.label)).children(
+					"Most items it takes",
+					Input(h)
+						.attrs({ inputmode: "numeric" })
+						.value(step.max ?? "")
+						.on("input", ({ value }) => set("max", value)),
+				),
+			]
+		case "sub":
+			return h.label.attrs(sx(kit.label)).children(
+				"The automation it runs",
+				Input(h)
+					.attrs({ spellcheck: "false" })
+					.value(step.automation ?? "")
+					.on("input", ({ value }) => set("automation", value)),
+			)
 	}
 }
 
 /** The line down to the next part, with a "+" on it to add a step there. */
-const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: boolean) =>
+const link = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	at: number,
+	last: boolean,
+	within?: Within,
+) =>
 	h.li
-		.key(`link-${at}`)
+		.key(`link-${placed(within, at)}`)
 		.attrs(sx(flow.joint))
 		.children(
 			h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 			Menu(h, {
-				key: `add-${at}`,
+				key: `add-${placed(within, at)}`,
 				props: {
-					label: last ? "Add a step at the end" : `Add a step before step ${at + 1}`,
+					label: last
+						? `Add a step at the end${listWords(within)}`
+						: `Add a step before step ${stepsRunBefore(options_.form, within, at).length + 1}${listWords(within)}`,
 					title: last ? "Add a step at the end" : "Add a step here",
 					iconOnly: true,
 					icon: "+",
@@ -698,6 +793,7 @@ const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: bo
 							_tag: "AddStep",
 							kind: ADDABLE.find((kind) => kind === value) ?? "agent",
 							...(last ? {} : { at }),
+							...where(within),
 						}),
 				}),
 			}),
@@ -721,24 +817,43 @@ const stepSummary = (step: FormStep): string => {
 			return step.seconds === "" ? "" : `${step.seconds} seconds`
 		case "end":
 			return firstLine(step.result)
+		case "act":
+			return step.command ?? ""
+		case "if":
+			return ""
+		case "decide":
+			return firstLine(step.question ?? "")
+		case "approve":
+			return firstLine(step.message ?? "")
+		case "loop":
+			return firstLine(step.items ?? "")
+		case "sub":
+			return step.automation ?? ""
 	}
 }
 
-/** A step on the path: its tile, what it is and does, and its name, which opens its settings. */
-const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
+/** A step in a list: its tile, what it is and does, and its name, which opens its settings. */
+const stepCard = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+) => {
 	const name = nameWords(step.id)
 	const said = stepSummary(step)
+	const number = stepsRunBefore(options_.form, within, at).length + 1
 	return h.li
-		.key(`step-${at}`)
+		.key(`step-${placed(within, at)}`)
 		.attrs({
-			"aria-label": `Step ${at + 1}, ${name}`,
+			"aria-label": `Step ${number}, ${name}`,
 			...sx(flow.card, options_.problem?.step === step.id && flow.cardProblem),
 		})
 		.children(
 			FlowHead(h, {
 				icon: stepIcon(step.kind),
 				tint: stepTint(step.kind),
-				kind: [`Step ${at + 1}`, KIND_WORDS[step.kind]],
+				kind: [`Step ${number}`, KIND_WORDS[step.kind]],
 				title: h.button
 					.ref(StepCard.at(step.id))
 					.attrs({
@@ -757,16 +872,23 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 }
 
 /** A step's settings, beside the path: what the card says of it, written. */
-const stepPanel = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
-	const { steps } = options_.form
+const stepPanel = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	step: FormStep,
+	at: number,
+	within?: Within,
+) => {
+	const steps = stepsIn(options_.form, within)
 	const name = nameWords(step.id)
 	const users = usersOf(options_.form, step.id)
+	const number = stepsRunBefore(options_.form, within, at).length + 1
 	return h.div.attrs(sx(styles.panel)).children(
 		h.div.attrs(sx(styles.panelTools)).children(
 			Select(h, { size: "sm", style: styles.fit })
 				.attrs({ "aria-label": `${name}'s kind` })
 				.on("change", ({ value }) =>
-					options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
+					options_.edit({ _tag: "SetStep", index: at, ...where(within), field: "kind", value }),
 				)
 				.children(
 					options(
@@ -782,27 +904,29 @@ const stepPanel = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep,
 					label: `Move ${name} up`,
 					icon: "chevronDown",
 					up: true,
-					press: options_.edit({ _tag: "MoveStep", index: at, by: -1 }),
+					press: options_.edit({ _tag: "MoveStep", index: at, ...where(within), by: -1 }),
 				}),
 			at < steps.length - 1 &&
 				iconButton(h, {
 					label: `Move ${name} down`,
 					icon: "chevronDown",
-					press: options_.edit({ _tag: "MoveStep", index: at, by: 1 }),
+					press: options_.edit({ _tag: "MoveStep", index: at, ...where(within), by: 1 }),
 				}),
 			iconButton(h, {
 				label: `Remove ${name}`,
 				icon: "trash",
-				press: options_.edit({ _tag: "RemoveStep", index: at }),
+				press: options_.edit({ _tag: "RemoveStep", index: at, ...where(within) }),
 			}),
 		),
 		h.label.attrs(sx(kit.label)).children(
-			`Step ${at + 1}'s name`,
+			`Step ${number}'s name`,
 			Input(h, { size: "sm" })
 				.ref(StepName.at(step.id))
-				.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
+				.attrs({ "aria-label": `Step ${number}'s name`, spellcheck: "false" })
 				.value(name)
-				.on("input", ({ value }) => options_.edit({ _tag: "RenameStep", index: at, name: value })),
+				.on("input", ({ value }) =>
+					options_.edit({ _tag: "RenameStep", index: at, ...where(within), name: value }),
+				),
 		),
 		users.length > 0 &&
 			h.p
@@ -810,36 +934,67 @@ const stepPanel = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep,
 				.children(
 					`${users.map((each) => nameWords(each.id)).join(", ")} ${users.length === 1 ? "takes" : "take"} what it gives: renaming it changes ${users.length === 1 ? "that step" : "those steps"} too.`,
 				),
-		stepFields(h, options_, step, at),
+		stepFields(h, options_, step, at, within),
 		options_.problem?.step === step.id &&
 			h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
 	)
 }
 
+/**
+ * The steps of a list, each with a "+" before it and the paths it holds under it, and a "+" at the
+ * end unless an end step ends it.
+ */
+const listPart = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	within?: Within,
+): View.Children<M> => {
+	const steps = stepsIn(options_.form, within)
+	const endsWithEnd = steps.at(-1)?.kind === "end"
+	return [
+		...steps.flatMap((step, place) => [
+			link(h, options_, place, false, within),
+			stepCard(h, options_, step, place, within),
+			...BranchColumns(h, {
+				form: options_.form,
+				step,
+				edit: options_.edit,
+				list: (inside) =>
+					h.ol
+						.attrs({
+							"aria-label": `${nameWords(step.id)}, path ${inside.branch + 1}`,
+							...sx(flow.list),
+						})
+						.children(listPart(h, options_, inside)),
+			}),
+		]),
+		!endsWithEnd && link(h, options_, steps.length, true, within),
+	]
+}
+
 /** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
 const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
-	const { steps } = options_.form
-	const endsWithEnd = steps.at(-1)?.kind === "end"
-	const at = steps.findIndex((step) => step.id === options_.open)
-	const open = steps[at]
+	const found = options_.open === null ? undefined : locate(options_.form, options_.open)
+	const open = found === undefined ? undefined : stepsIn(options_.form, found.within)[found.index]
+	const number =
+		found === undefined ? 0 : stepsRunBefore(options_.form, found.within, found.index).length + 1
 	return h.div.children(
-		h.ol.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) }).children(
-			triggerPart(h, options_),
-			steps.flatMap((step, place) => [
-				link(h, options_, place, false),
-				stepCard(h, options_, step, place),
-			]),
-			!endsWithEnd && link(h, options_, steps.length, true),
-		),
+		h.ol
+			.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) })
+			.children(triggerPart(h, options_), listPart(h, options_)),
 		// the open step's settings, over the page's end, the path still beside them
 		Sheet(h, {
 			key: "step-settings",
 			open: open !== undefined,
 			side: "end",
 			size: "md",
-			title: open === undefined ? "Step" : `Step ${at + 1}: ${nameWords(open.id)}`,
+			title: open === undefined ? "Step" : `Step ${number}: ${nameWords(open.id)}`,
 			onOpenChange: (opens) => (opens ? undefined : options_.onOpen(null)),
-			children: [open === undefined ? null : stepPanel(h, options_, open, at)],
+			children: [
+				open === undefined || found === undefined
+					? null
+					: stepPanel(h, options_, open, found.index, found.within),
+			],
 		}),
 	)
 }
