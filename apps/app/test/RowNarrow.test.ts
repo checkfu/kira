@@ -37,7 +37,7 @@ const places = stylex.create({
 	spacer: { display: { default: "none", [NARROW]: "block" }, order: 2, flexGrow: 1, height: 0 },
 	// the title's first line, less what is before it (the priority, the key, the status): nothing
 	// after it. Before, the people's room came off it too (192px)
-	titleAlone: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
+	titleAlone: { flexBasis: { default: 0, [NARROW]: "100%" } },
 	danger: { color: color.danger },
 	// left out on a phone
 	wideOnly: { display: { default: "flex", [NARROW]: "none" } },

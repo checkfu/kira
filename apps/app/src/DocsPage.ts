@@ -200,9 +200,13 @@ export const DocsPage = Html.component({
 						noPeekButton: true,
 						selectable: false,
 						noun: kind.noun,
-						empty: failed
-							? { title: `Couldn't load ${kind.failed}`, hint: NOT_LOADED, art: kind.art }
-							: { title: kind.none, hint: kind.noneHint, art: kind.art },
+						// the list's empty state draws the docs picture; designs and whiteboards have none in it
+						empty: {
+							...(failed
+								? { title: `Couldn't load ${kind.failed}`, hint: NOT_LOADED }
+								: { title: kind.none, hint: kind.noneHint }),
+							...(kind.art === "docs" ? { art: "docs" as const } : {}),
+						},
 					},
 					slots: {
 						empty: failed

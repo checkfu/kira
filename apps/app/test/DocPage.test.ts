@@ -376,14 +376,15 @@ describe("a doc's page", () => {
 					node.tag === "button" &&
 					/^Copy (doc|table) link$/u.test(String(node.attrs?.["aria-label"] ?? "")),
 			)
-			for (const node of found)
+			for (const node of found) {
 				classes.set(String(node.attrs?.["aria-label"]), String(node.attrs?.["class"] ?? ""))
+			}
 			return found
 		})
 		// one page at a time, as the app shows them: each names the tab
-		for (const stage of [TheDoc, TheTable]) {
+		for (const make of [() => HtmlPlay.make(TheDoc, {}), () => HtmlPlay.make(TheTable, {})]) {
 			await Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(stage, {})
+				const page = yield* make()
 				yield* TestHost.settle
 				yield* page.expect(copies).toHaveCount(1)
 			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

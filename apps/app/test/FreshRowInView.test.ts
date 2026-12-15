@@ -1,10 +1,13 @@
-import { Effect, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Effect, Layer, Schema } from "effect"
+
+import { Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { RecordList } from "../src/ui/uicontext/components/RecordList.ts"
 
 // SEEN by a tester: an issue filed on a long list landed in its group far down, out of view, and
@@ -66,6 +69,15 @@ describe("a row the app just added", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Read" }))
 			yield* TestHost.settle
 			yield* page.expect(newRow).toExist()
-		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				FollowLink.layer.pipe(
+					Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
+					Layer.provideMerge(TestHost.layer()),
+				),
+			),
+			Effect.runPromise,
+		)
 	})
 })

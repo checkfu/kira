@@ -91,9 +91,9 @@ export const boardBeside = (columns: ReadonlyArray<BoardLane>, id: string): stri
 }
 
 /** The shortcuts a board answers: a single key that is not a move's, which a move would shadow. */
-export const boardShortcuts = (
-	shortcuts: ReadonlyArray<FieldShortcut>,
-): ReadonlyArray<FieldShortcut> =>
+export const boardShortcuts = <Shortcut extends FieldShortcut>(
+	shortcuts: ReadonlyArray<Shortcut>,
+): ReadonlyArray<Shortcut> =>
 	shortcuts.filter((each) => each.key.length === 1 && boardMoveOf(each.key) === undefined)
 
 /** A board's keymap, for a help panel. */

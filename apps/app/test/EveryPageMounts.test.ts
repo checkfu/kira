@@ -505,7 +505,21 @@ const overlays = (root: TestHost.TestElement) => [
 	...Locator.all(root, HtmlLocator.role("listbox")),
 ]
 
-const openOver = (root: TestHost.TestElement) => overlays(root).length
+/** Whether a node holds another, at any depth. */
+const holds = (outer: Locator.Node, inner: Locator.Node): boolean =>
+	outer === inner || (outer.children ?? []).some((child) => holds(child, inner))
+
+/**
+ * What is open over the page, less the field's own: a dialog holding the field, and the lists
+ * inside it (the palette's results come and go as its words change), are where the typing goes
+ */
+const openOver = (root: TestHost.TestElement, field?: Locator.Node) => {
+	const own =
+		field === undefined
+			? []
+			: Locator.all(root, HtmlLocator.role("dialog")).filter((dialog) => holds(dialog, field))
+	return overlays(root).filter((node) => !own.some((dialog) => holds(dialog, node))).length
+}
 
 /** Who fixes a page, by its route: the board's pages, the bots', or the canvases'. */
 const ownerOf = (tag: string) =>
@@ -543,7 +557,7 @@ const typeShortcutsIn = <Model, Msg, Events, Props>(
 			if (focused._tag === "Failure") {
 				continue
 			}
-			const before = { url: router.location().url, open: openOver(root) }
+			const before = { url: router.location().url, open: openOver(root, node) }
 			yield* step(page.type(field, ""))
 			let typed = ""
 			for (const key of KEYS) {
@@ -561,7 +575,7 @@ const typeShortcutsIn = <Model, Msg, Events, Props>(
 					yield* step(page.type(field, typed))
 				}
 				yield* TestHost.settle
-				const now = { url: router.location().url, open: openOver(root) }
+				const now = { url: router.location().url, open: openOver(root, node) }
 				if (now.url !== before.url || now.open !== before.open) {
 					wrong.push(
 						`${field.description}: "${key}" ${now.url === before.url ? "opened something" : `went to ${now.url}`}`,

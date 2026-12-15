@@ -1142,7 +1142,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		dragging: null,
 		peek: null,
 		pointed: null,
-		focusOn: "nothing",
+		focusOn: "nothing" as const,
 		rowMenu: contextMenuClosed,
 	}),
 }).make({

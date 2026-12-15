@@ -518,14 +518,14 @@ describe("the issue list's F", () => {
 
 // SEEN in a bug bash: with the pointer on a row and no row focused by keys, S, x and Enter did
 // nothing for that row. The pointer's row is what the keys act on until j or k moves focus
-describe("the issue list's row under the pointer", () => {
-	const filed = () =>
-		world((board) => {
-			board.issues.file({ id: "issue_a", title: "First one" }, person(BEA, 2), "k1")
-			board.issues.file({ id: "issue_b", title: "Second one" }, person(BEA, 3), "k2")
-		})
-	const pointAt = (title: string) => HtmlLocator.role("row", { name: new RegExp(title, "u") })
+const filed = () =>
+	world((board) => {
+		board.issues.file({ id: "issue_a", title: "First one" }, person(BEA, 2), "k1")
+		board.issues.file({ id: "issue_b", title: "Second one" }, person(BEA, 3), "k2")
+	})
+const pointAt = (title: string) => HtmlLocator.role("row", { name: new RegExp(title, "u") })
 
+describe("the issue list's row under the pointer", () => {
 	it("takes S: its status picker opens, and a pick sets that row's status", async () => {
 		const { board, layer } = filed()
 		await Effect.gen(function* () {
