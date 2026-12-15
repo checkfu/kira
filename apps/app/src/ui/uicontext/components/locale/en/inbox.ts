@@ -4,6 +4,7 @@ export const inboxLabels = {
 	"inbox.display": "Display",
 	"inbox.done": "Done",
 	"inbox.doneE": "Done (e)",
+	"inbox.doneTitle": "Done: {title}",
 	"inbox.labelViews": "{label} views",
 	"inbox.markAllRead": "Mark all read",
 	"inbox.markReadTitle": "Mark read: {title}",
