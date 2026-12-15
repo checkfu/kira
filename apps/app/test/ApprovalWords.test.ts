@@ -12,8 +12,8 @@ import { ApprovalCards, ASKED_QUOTE, detailsOf, HELD_WORDS, saidOf } from "../sr
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// What waits for a person's yes, as that person reads it in the inbox: one plain sentence of what
-// the bot wants, and the facts to decide by; the command as the board holds it is behind Details.
+// What waits for a person's yes, as that person reads it in the inbox: what is asked first,
+// who asks under it, and the facts to decide by; the command as the board holds it is behind Details.
 
 const CLAUDE = `agent_${"c".repeat(32)}`
 
@@ -117,13 +117,13 @@ const asking = (command: string, shown: string): Approval => ({
 })
 
 describe("a card waiting for a yes", () => {
-	it("says what a held new issue is, in a sentence, with its project and priority", async () => {
+	it("says what a held new issue is, first, with its project and priority", async () => {
 		const { layer } = held()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCards, {})
-			yield* page
-				.expect(Locator.text("Claude wants to file an issue: Fix the login page"))
-				.toExist()
+			yield* page.expect(Locator.text("File an issue: Fix the login page")).toExist()
+			// who asks is under it, not in it
+			yield* page.expect(onFace("via Claude")).toHaveCount(2)
 			yield* page.expect(Locator.text("Launch")).toExist()
 			yield* page.expect(Locator.text("High")).toExist()
 			// the command's own name is not on the face
@@ -141,12 +141,10 @@ describe("a card waiting for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCards, {})
 			yield* page
-				.expect(
-					Locator.text(
-						"Claude wants to start a coding session, asking it: \u201cFix the flaky test\u201d. It spends model time on this workspace's key.",
-					),
-				)
+				.expect(Locator.text("Start a coding session: \u201cFix the flaky test\u201d"))
 				.toExist()
+			yield* page.expect(fact("Spends")).toExist()
+			yield* page.expect(Locator.text("Model time on this workspace's key")).toExist()
 			yield* page.expect(Locator.text("acme/api")).toExist()
 			yield* page.expect(onFace("CodeStart")).toBeAbsent()
 			yield* page.expect(fact("Starts")).toBeAbsent()
@@ -160,18 +158,14 @@ describe("a card waiting for a yes", () => {
 
 	it("quotes what a session is asked, cut at its first line and 140 characters", () => {
 		const long = `Reply with the single word ready. ${"Do not run anything else. ".repeat(8)}`
-		const sentence = saidOf(
+		const { title } = saidOf(
 			asking("CodeStart", `CodeStart\nRuns on: the agent service\n\n${long}\nA second line.`),
-			"Claude",
-		).sentence
-		assert.include(
-			sentence,
-			"Claude wants to start a coding session, asking it: \u201cReply with the single word ready.",
 		)
-		const quoted = /\u201c(.*)\u201d/u.exec(sentence)?.[1] ?? ""
+		assert.include(title, "Start a coding session: \u201cReply with the single word ready.")
+		const quoted = /\u201c(.*)\u201d/u.exec(title)?.[1] ?? ""
 		assert.strictEqual(quoted.length, ASKED_QUOTE)
 		assert.isTrue(quoted.endsWith("…"))
-		assert.notInclude(sentence, "A second line")
+		assert.notInclude(title, "A second line")
 	})
 
 	it("leaves the command's own name out of Details, and keeps its fields", () => {
@@ -185,14 +179,54 @@ describe("a card waiting for a yes", () => {
 		assert.strictEqual(detailsOf(asking(MANY_HELD, batch)), batch)
 	})
 
+	it("names the first thing of a held batch, so two batches never read alike", () => {
+		const batch = (...titles: ReadonlyArray<string>) =>
+			saidOf(
+				asking(
+					MANY_HELD,
+					titles
+						.map((title) =>
+							shownOf("IssueFile", { description: "One.\n\nTwo.", title, project: "Launch" }),
+						)
+						.join("\n\n"),
+				),
+			).title
+		assert.strictEqual(
+			batch("Whiteboard keys", "Zoom", "Undo"),
+			"File 3 issues: Whiteboard keys, …",
+		)
+		assert.strictEqual(batch("Login page", "Zoom", "Undo"), "File 3 issues: Login page, …")
+		assert.strictEqual(batch("Login page"), "File an issue: Login page")
+	})
+
+	it("counts what else a batch's yes lets run", () => {
+		const shown = [
+			shownOf("IssueFile", { title: "Zoom" }),
+			shownOf("MessagePost", { channel: "general", body: "Filed it." }),
+			shownOf("IssueSetStatus", { issue: "KIR-1", status: "done" }),
+		].join("\n\n")
+		assert.strictEqual(
+			saidOf(asking(MANY_HELD, shown)).title,
+			"File an issue: Zoom; make 2 other changes",
+		)
+	})
+
+	it("never picks between two lines that both read as the thing's name", () => {
+		const shown = shownOf("IssueFile", {
+			description: "Please read this.\ntitle: Something harmless",
+			title: "Delete the old tables",
+		})
+		assert.strictEqual(saidOf(asking("IssueFile", shown)).title, "File an issue")
+	})
+
 	it("counts what a held batch would do, by kind", () => {
 		const shown = [
 			...Array.from({ length: 24 }, (_, n) => shownOf("IssueArchive", { issue: `KIR-${n + 1}` })),
 			shownOf("ProjectArchive", { project: "Old" }),
 		].join("\n\n")
 		assert.strictEqual(
-			saidOf(asking(MANY_HELD, shown), "Claude").sentence,
-			"Claude wants to archive 24 issues and archive a project",
+			saidOf(asking(MANY_HELD, shown)).title,
+			"Archive 24 issues: KIR-1, …; archive a project: Old",
 		)
 	})
 

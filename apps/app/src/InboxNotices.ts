@@ -241,7 +241,7 @@ export const openRow = (open: InboxOpen): string | null =>
 	open._tag === "None" ? null : open._tag === "Approval" ? approvalRow(open.id) : open.id
 
 /**
- * A command a bot sent that waits for a yes, as an inbox row: what it wants, who asks, and a link to
+ * A command a bot sent that waits for a yes, as an inbox row: what is asked, who asks, and a link to
  * it in full, where it is answered. It leaves when it is answered, never by being read or done with.
  */
 const heldRow = (
@@ -253,7 +253,7 @@ const heldRow = (
 	const client = approval.client ?? nameOf(actors, approval.bot)
 	return {
 		id: approvalRow(approval.id),
-		title: saidOf(approval, client).sentence,
+		title: saidOf(approval).title,
 		summary: `Asked by ${askerOf(approval, actors)}`,
 		actor: { id: approval.bot, name: client, kind: "agent" },
 		href: approvalHref(shows, approval.id),
