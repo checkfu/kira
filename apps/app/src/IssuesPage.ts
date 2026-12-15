@@ -90,7 +90,7 @@ import { CopyText } from "./Clipboard.ts"
 import { OpenTab } from "./OpenTab.ts"
 import { starredOf } from "./Stars.ts"
 import { rowMenu, rowPick } from "./issue/RowMenu.ts"
-import { searchOf } from "./ListAddress.ts"
+import { sameFilter, searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import {
@@ -160,6 +160,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
 	/** a pill of the Issues page: its address changes, and the page follows */
 	ChosePill: { pill: Schema.Literals(["assigned", "created", "subscribed", "activity", "all"]) },
+	/** the address names another filter than it did: a link, Back, or the list's own choice arriving */
+	ChangedAddress: { chosen: Chosen },
 	ChangedComposer: { open: Schema.Boolean },
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
@@ -478,7 +480,10 @@ const IssuesPageShown = Html.component({
 		layout: ViewLayout,
 		/** the tab's title of what is open over this list by its own address, as Settings is */
 		over: Schema.optional(Schema.String),
-		/** the filter in the address (`?status=todo`): the list starts with it */
+		/**
+		 * the filter in the address (`?status=todo`): the list starts with it and follows it. Left out
+		 * where the address has no say: Triage's, and Settings' over this list
+		 */
 		chosen: Schema.optional(Chosen),
 		/** the saved view this page shows: the list starts as it was saved */
 		view: Schema.optional(
@@ -577,6 +582,12 @@ const IssuesPageShown = Html.component({
 		hidden: $.props.view?.display?.hidden ?? [],
 		narrow: false,
 	}),
+	onPropsChange: (props, previous) =>
+		props.view !== undefined ||
+		props.chosen === undefined ||
+		(previous.chosen !== undefined && sameFilter(props.chosen, previous.chosen))
+			? undefined
+			: IssuesPageMessage.ChangedAddress({ chosen: props.chosen }),
 	subscriptions: ($) => [
 		onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow })),
 		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
@@ -742,10 +753,18 @@ const IssuesPageShown = Html.component({
 					Router.push(
 						AppRoute,
 						pill === "all"
-							? AppRoute.Issues()
-							: AppRoute.MyIssues({ search: pill === "assigned" ? {} : { tab: pill } }),
+							? AppRoute.Issues({ search: searchOf($.model.chosen) })
+							: AppRoute.MyIssues({
+									search: {
+										...(pill === "assigned" ? {} : { tab: pill }),
+										...searchOf($.model.chosen),
+									},
+								}),
 					).pipe(Command.as(IssuesPageMessage.Went())),
 				),
+			// a choice made here is in the list already when its address comes back, its menu still open
+			ChangedAddress: ({ chosen }) =>
+				sameFilter(chosen, $.model.chosen) ? $.model : $.evolve({ chosen, filterMenu: null }),
 			// the layout lives in the address: choosing one replaces it, and the page follows
 			ChoseLayout: ({ layout }) => readdress(layout, $.model.chosen),
 			// a saved view has its own display: what a person picks on it is not kept for the lists

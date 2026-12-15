@@ -117,6 +117,10 @@ export const searchOf = (chosen: Chosen): ListSearch => {
 	return search
 }
 
+/** Whether two choices are one filter: they have one address. */
+export const sameFilter = (one: Chosen, other: Chosen): boolean =>
+	JSON.stringify(searchOf(one)) === JSON.stringify(searchOf(other))
+
 /** Whether anything is chosen: a list's address with no filter is not a view of anything. */
 export const narrows = (chosen: Chosen): boolean =>
 	FilterField.literals.some((field) => chosen[field].length > 0)
