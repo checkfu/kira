@@ -110,7 +110,8 @@ describe("what a whiteboard draws with", () => {
 		assert.strictEqual(dashArray("dashed", 2), "8 10")
 		assert.strictEqual(dashArray("dotted", 2), "1.5 8")
 		assert.isUndefined(dashArray("solid", 2))
-		const svg = sceneToSvg([shape({ dash: "dashed" })], { sketch: true })?.svg ?? ""
+		const svg =
+			sceneToSvg([shape({ dash: "dashed" })], { sketch: true, background: null })?.svg ?? ""
 		assert.include(svg, 'stroke-dasharray="8 10"')
 	})
 

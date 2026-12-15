@@ -53,6 +53,7 @@ const NOT_MOVES = {
 	mayActNow: "a read: whether it is connected and not paused",
 	mark: "its session today was handed something from outside: what it writes is marked, it acts on",
 	marked: "a read",
+	writesOutside: "a read: whether what it writes is marked as from outside",
 	connectedNamed: "a read",
 	names: "a read",
 	of: "a read: a person's bots",

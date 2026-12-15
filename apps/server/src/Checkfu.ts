@@ -1681,8 +1681,10 @@ export const makeCheckfu = (
 
 		/** The credentials a vault holds, each with the addresses it is for. */
 		const credentials = (vault: string) =>
-			Effect.map(all(`/v1/vaults/${vault}/credentials`, VaultCredential), (found) =>
-				found.filter((credential) => !credential.archived_at),
+			Effect.map(
+				all(`/v1/vaults/${vault}/credentials`, VaultCredential),
+				(found): ReadonlyArray<typeof VaultCredential.Type> =>
+					found.filter((credential) => !credential.archived_at),
 			)
 
 		/**

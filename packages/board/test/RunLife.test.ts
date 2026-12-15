@@ -98,6 +98,7 @@ type Move = keyof typeof MOVES
  */
 const MOVED_BY = [
 	"started",
+	"startedHere",
 	"mirrored",
 	"stop",
 	"ended",
@@ -119,6 +120,10 @@ const MAKES_A_RUN = {
 	tendDates: "a date a record holds came",
 	delivered: "its web hook was called",
 	queueMatching: "its backlog was worked on turning on",
+	mailed: "an email came to its address",
+	happened: "something it waits for happened that is no line of a history",
+	chainedByAct: "an action of one run starts a run of another automation",
+	tendWaiting: "an approval it watches had nobody's answer in time",
 } as const
 const NOT_MOVES = {
 	runsAs: "a read: the person it acts and spends as",
@@ -157,6 +162,14 @@ const NOT_MOVES = {
 	hostLost: "the host forgot its copy: it is sent again, and a queued run waits for it, unmoved",
 	remade: "its copy was made again on the host: its page says so",
 	remadeAt: "a read: when its copy was made again",
+	outputs: "what each step Kira ran itself gave back: where the run stands is not changed",
+	spentMonth: "a read: what its runs have spent this month",
+	mailedTo: "a read: which automation an address is of",
+	nextWaiting: "a read: when an unanswered approval is next looked at",
+	onRecord: "a read: what can run on a record, and what watches it",
+	childOf: "a read: the run a step of another one started",
+	yesDue: "a read: when an approval it waits for is next looked at",
+	actingFor: "a read: the run an action is made for, and whom as",
 } as const
 type Unplaced = Exclude<
 	keyof Board["automations"],
