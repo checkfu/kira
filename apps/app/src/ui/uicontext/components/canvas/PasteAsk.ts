@@ -1,0 +1,21 @@
+import { Schema } from "effect"
+import { PasteSource } from "./Clipboard.ts"
+import { Shape } from "./Scene.ts"
+
+// A paste asked for from outside the canvas, such as from its menu. Mod+V hears the browser's paste
+// event, which a menu's item never gets: the app reads the clipboard itself and hands over what it
+// found, and the canvas puts it where Mod+V would.
+
+export const PasteAsk = /* @__PURE__ */ Schema.Struct({
+	/** counts the asks: each new one pastes once */
+	ask: Schema.Int,
+	what: Schema.Union([
+		/** nothing the canvas can read: its own last copy */
+		Schema.TaggedStruct("Own", {}),
+		Schema.TaggedStruct("Layers", { shapes: Schema.Array(Shape), outside: Schema.optional(Schema.Boolean), source: Schema.optional(PasteSource) }),
+		Schema.TaggedStruct("Text", { text: Schema.String }),
+		/** a picture, at its own size; `preview` when `src` is local and the app stores it (`uploads`) */
+		Schema.TaggedStruct("Picture", { name: Schema.String, src: Schema.String, w: Schema.Finite, h: Schema.Finite, preview: Schema.optional(Schema.Struct({ size: Schema.Finite, type: Schema.String })) }),
+	]),
+})
+export type PasteAsk = typeof PasteAsk.Type

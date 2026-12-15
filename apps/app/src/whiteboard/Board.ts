@@ -4,6 +4,11 @@ import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/htm
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color, font, leading, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
+import {
+	ContextMenu,
+	contextMenuClosed,
+	ContextMenuState,
+} from "../ui/uicontext/components/ContextMenu.ts"
 import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import {
 	answerCanvas,
@@ -22,6 +27,7 @@ import {
 	carriedOver,
 	storeImages,
 } from "../ui/uicontext/components/canvas/History.ts"
+import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
 import {
 	AlignEdge,
 	alignChanges,
@@ -64,6 +70,7 @@ import {
 } from "./BoardMessages.ts"
 import {
 	CopyPicture,
+	CopySvg,
 	fileName,
 	MeasurePicture,
 	pictureOf,
@@ -71,6 +78,8 @@ import {
 	storePicture,
 } from "./BoardPictures.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
+import { menuEntries, menuMessage } from "./BoardMenu.ts"
+import { ReadClipboard } from "./ReadClipboard.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
@@ -317,6 +326,10 @@ export const Board = Html.component({
 		picture: Picture,
 		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
 		look: Schema.optional(Schema.Array(LookPick)),
+		/** the canvas's menu: for what is picked, or for the board when nothing is */
+		menu: ContextMenuState,
+		/** what the menu's Paste last read, for the canvas to put down */
+		paste: Schema.optional(PasteAsk),
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
@@ -332,6 +345,7 @@ export const Board = Html.component({
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
 		picture: Picture.None(),
+		menu: contextMenuClosed,
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
 	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
@@ -408,13 +422,15 @@ export const Board = Html.component({
 				}
 				const { to, ...snapshot } = picture
 				return $.set(m).run(
-					to === "clipboard"
-						? CopyPicture.make(snapshot)
-						: SavePicture.make({
-								...snapshot,
-								format: to,
-								file: `${fileName($.props.label)}.${to}`,
-							}),
+					to === "clipboard-svg"
+						? CopySvg.make({ svg: snapshot.svg })
+						: to === "clipboard"
+							? CopyPicture.make(snapshot)
+							: SavePicture.make({
+									...snapshot,
+									format: to,
+									file: `${fileName($.props.label)}.${to}`,
+								}),
 				)
 			},
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
@@ -512,10 +528,16 @@ export const Board = Html.component({
 					case "RequestedUndo":
 					case "RequestedRedo":
 						return $.props.locked ? m : stepped(answerCanvas(m.canvas, event, prefix))
+					// RequestedMenu among them: the menu opens from the area around the canvas, at the
+					// pointer (ChangedMenu), for the pick the canvas asked for just before
 					default:
 						return m
 				}
 			},
+			// with another tool picked a press is for drawing: a finger held still must not open it
+			ChangedMenu: ({ menu }) => (menu.open && m.canvas.tool !== "select" ? m : $.evolve({ menu })),
+			ClickedPaste: () => ($.props.locked ? m : $.set(m).run(ReadClipboard.make({}))),
+			ReadClipboard: ({ what }) => $.evolve({ paste: { ask: (m.paste?.ask ?? 0) + 1, what } }),
 			// the image tool first asks which picture
 			PickedTool: ({ tool }) =>
 				tool === "image" && m.picture._tag === "None"
@@ -661,6 +683,13 @@ export const Board = Html.component({
 		// opacity, its order and its actions (Ungroup among them) are there
 		const styled = tool === "select" && selected.length > 0
 		const sheetOpen = m.screen._tag === "Phone" && styled && m.screen.look === "open"
+		const onMenu = {
+			shapes: m.canvas.shapes,
+			selection: locked ? [] : m.canvas.selection,
+			locked,
+			look: m.look !== undefined,
+			grid: m.grid === true,
+		}
 		const step = (
 			label: string,
 			icon: IconName,
@@ -680,43 +709,51 @@ export const Board = Html.component({
 			.attrs({ "data-canvas-keys": "", ...sx(styles.root) })
 			.onMount(MeasureWidth())
 			.children(
-				h.div
-					.attrs({ "data-board-canvas": "", ...sx(styles.canvas) })
-					.on("pointerdown", BoardMessage.TouchedBoard())
-					.onMount(ReadGrid().pipe(Mount.map((shown) => BoardMessage.ReadGrid({ shown }))))
-					.children(
-						CanvasViewport(h, {
-							key: "canvas",
-							props: {
-								label: h.props.label,
-								shapes: m.canvas.shapes,
-								// SEEN on the live board: an archived whiteboard kept its selection box and
-								// size badge. An archived board is looked at: nothing on it is picked
-								selection: locked ? [] : m.canvas.selection,
-								tool,
-								can: locked ? [] : ["edit"],
-								peers: h.props.peers,
-								pins: h.props.pins,
-								reveal: h.props.shown,
-								uploads: true,
-								// a picture dropped or pasted takes at most a third of the view
-								pictureShare: 1 / 3,
-								image: forCanvas(m.picture),
-								reportPointer: true,
-								drawStyle: m.style,
-								sketch: true,
-								background: m.grid === true ? "dots" : "plain",
-								gridChoice: true,
-								// on a phone the zoom sits in the row the undo pair is in, just above the tools
-								narrowZoom: { above: 80 },
-								minimap: false,
-								// the bars float over the board: fitting keeps clear of them
-								insets: { top: 64, bottom: 60, left: 12, right: 12 },
-								idPrefix: h.props.prefix,
-							},
-							onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
-						}),
-					),
+				ContextMenu(h, {
+					key: "menu",
+					state: m.menu,
+					onStateChange: (menu) => BoardMessage.ChangedMenu({ menu }),
+					entries: menuEntries(onMenu),
+					onSelect: (event) => menuMessage(event, onMenu),
+					view: (area) =>
+						area(h.div.attrs({ "data-board-canvas": "", tabindex: "-1" }), undefined, styles.canvas)
+							.on("pointerdown", BoardMessage.TouchedBoard())
+							.onMount(ReadGrid().pipe(Mount.map((shown) => BoardMessage.ReadGrid({ shown }))))
+							.children(
+								CanvasViewport(h, {
+									key: "canvas",
+									props: {
+										label: h.props.label,
+										shapes: m.canvas.shapes,
+										// SEEN on the live board: an archived whiteboard kept its selection box and
+										// size badge. An archived board is looked at: nothing on it is picked
+										selection: locked ? [] : m.canvas.selection,
+										tool,
+										can: locked ? [] : ["edit"],
+										peers: h.props.peers,
+										pins: h.props.pins,
+										reveal: h.props.shown,
+										uploads: true,
+										// a picture dropped or pasted takes at most a third of the view
+										pictureShare: 1 / 3,
+										image: forCanvas(m.picture),
+										reportPointer: true,
+										drawStyle: m.style,
+										sketch: true,
+										background: m.grid === true ? "dots" : "plain",
+										gridChoice: true,
+										...(m.paste !== undefined && { paste: m.paste }),
+										// on a phone the zoom sits in the row the undo pair is in, just above the tools
+										narrowZoom: { above: 80 },
+										minimap: false,
+										// the bars float over the board: fitting keeps clear of them
+										insets: { top: 64, bottom: 60, left: 12, right: 12 },
+										idPrefix: h.props.prefix,
+									},
+									onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
+								}),
+							),
+				}),
 				!locked &&
 					m.canvas.shapes.length === 0 &&
 					h.div.attrs(sx(styles.empty)).children(

@@ -2,6 +2,8 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { ArrowHead, FillStyle } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
+import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
+import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import {
 	CanvasTool,
 	CanvasViewportEvents,
@@ -67,11 +69,18 @@ const Arrange = Schema.Literals([
 ])
 
 /**
- * A picture of the board asked for: saved as a PNG, or as an SVG, or copied as a PNG; on white as
+ * A picture of the board asked for: saved or copied, as a PNG or as an SVG; on white as
  * the board is drawn, or with nothing behind its shapes ("clear"), to lay over something else.
  * BoardPictures.ts says what each one is.
  */
-export const PictureWay = Schema.Literals(["saved", "saved-clear", "svg", "copied", "copied-clear"])
+export const PictureWay = Schema.Literals([
+	"saved",
+	"saved-clear",
+	"svg",
+	"copied",
+	"copied-clear",
+	"copied-svg",
+])
 export type PictureWay = typeof PictureWay.Type
 
 /**
@@ -102,6 +111,12 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** Mod+Alt+V: the look copied is put on the picked shapes */
 	PressedPasteLook: {},
 	PickedArrange: { action: Arrange },
+	/** the canvas's menu asks to open, with its submenu, or to close */
+	ChangedMenu: { menu: ContextMenuState },
+	/** Paste picked in the menu: the clipboard is read */
+	ClickedPaste: {},
+	/** what the clipboard held, for the canvas to put down */
+	ReadClipboard: { what: PasteAsk.fields.what },
 	ClickedUndo: {},
 	/** every locked shape is unlocked: the only way back to one, since it can't be picked */
 	ClickedUnlockAll: {},
