@@ -1,9 +1,15 @@
+import { person } from "@kira/board/Values"
+import { readdirSync, readFileSync } from "node:fs"
+import { Effect, Layer } from "effect"
+import { Router } from "effect/ui"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { Naming } from "../src/design/FileTitle.ts"
 import { NO_STEPS, stepsAtRest } from "../src/design/Steps.ts"
 import { DocBody } from "../src/doc/Body.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { CreateMilestone } from "../src/Kira.ts"
 import { closedDraft, draftAtRest, MAY_BE_FILED, writing } from "../src/NewIssue.ts"
 import type { Draft } from "../src/NewIssue.ts"
 import {
@@ -13,12 +19,16 @@ import {
 	writingProject,
 } from "../src/NewProject.ts"
 import type { ProjectDraft } from "../src/NewProject.ts"
+import { ProjectMilestones } from "../src/ProjectMilestones.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
+import { AppRoute } from "../src/routes.ts"
 import { MAY_BE_PASTED, pasteAtRest, TablePage } from "../src/TablePage.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { Board } from "../src/whiteboard/Board.ts"
 import { Side } from "../src/whiteboard/PageState.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, world } from "./world.ts"
 
 // Back, forward and a reload bring a screen's Model back, and none of the calls that were out.
 // So a Model saved while it said "a call is on its way" would wait for ever on an answer that
@@ -144,5 +154,114 @@ describe("a screen whose Model holds a call on its way", () => {
 	it("starts the workspace's undo key and a whiteboard's canvas afresh", () => {
 		assert.strictEqual(UndoKey.definition.restore, false)
 		assert.strictEqual(Board.definition.restore, false)
+	})
+})
+
+const ROOT = new URL("../src/", import.meta.url)
+
+/** Every file of Kira's own under src, as a path from it: the kit's hold no request. */
+const files = (dir = ""): ReadonlyArray<string> =>
+	readdirSync(new URL(dir, ROOT), { withFileTypes: true }).flatMap((entry) =>
+		entry.isDirectory()
+			? entry.name === "uicontext"
+				? []
+				: files(`${dir}${entry.name}/`)
+			: entry.name.endsWith(".ts")
+				? [`${dir}${entry.name}`]
+				: [],
+	)
+
+/** A Model's field that says a request is out. */
+const HOLDS_ONE =
+	/\b(?:asked: Asked(?:Said)?|(?:sending|saving|busy): Schema\.Boolean|sending: Schema\.NullOr\(Outcome\))/u
+
+/** The components in a file's text whose Model says a request is out and that leave `restore` unsaid. */
+const silent = (text: string) =>
+	text
+		.split("Html.component({")
+		.slice(1)
+		.map((rest) => rest.split(/\n\}\)/u)[0] ?? "")
+		.filter((definition) => HOLDS_ONE.test(definition) && !/\n\trestore:/u.test(definition))
+		.map((definition) => /name: "([^"]+)"/u.exec(definition)?.[1] ?? "a component with no name")
+
+describe("a component that says in its Model that a request is out", () => {
+	it("says what Back and a reload bring back, every one", () => {
+		const left = files().flatMap((path) => silent(readFileSync(new URL(path, ROOT), "utf8")))
+		assert.deepStrictEqual(
+			left,
+			[],
+			`${left.join(", ")}: the request is not asked again by Back or a reload, so it would wait for ever. Give it \`restore: (model) => ({ ...model, asked: askedAtRest(model.asked) })\`, or \`restore: false\` to keep nothing.`,
+		)
+	})
+
+	it("is caught when it leaves that unsaid", () => {
+		const planted = (more: string) =>
+			`const A = Html.component({\n\tname: "A",\n\tmodel: Schema.Struct({ asked: Asked }),\n${more}})`
+		assert.deepStrictEqual(silent(planted("")), ["A"])
+		assert.deepStrictEqual(silent(planted("\trestore: false,\n")), [])
+	})
+
+	it("takes a new request when its person comes back to it while the first was still out", async () => {
+		const history = Router.memoryHistory("/")
+		const asked: Array<string> = []
+		// each is taken and never answered, as one whose page was left is
+		const makes = CreateMilestone.toLayer(
+			Effect.succeed(({ name }) =>
+				Effect.andThen(
+					Effect.sync(() => asked.push(name)),
+					Effect.never,
+				),
+			),
+		)
+		const layer = () =>
+			withOutside(
+				Layer.mergeAll(
+					world((board) =>
+						board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1"),
+					).layer,
+					makes,
+					Router.memory({ routes: AppRoute, history }),
+				),
+			)
+		const name = HtmlLocator.label("New milestone's name")
+		const add = HtmlLocator.role("button", { name: "Add" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			const router = yield* Router.Router
+			yield* page.type(name, "Beta")
+			yield* page.click(add)
+			// on its way: there is nothing to press again
+			yield* page.expect(add).toHaveAttribute("disabled", "")
+			assert.deepStrictEqual(asked, ["Beta"])
+			yield* router.push(AppRoute.Projects())
+		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
+		history.go(-1)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			// what was typed is there, and goes when asked for again
+			yield* page.expect(name).toHaveValue("Beta")
+			yield* page.click(add)
+		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
+		assert.deepStrictEqual(asked, ["Beta", "Beta"])
+	})
+})
+
+describe("a secret typed in a field", () => {
+	/** Each file that draws a field for one. */
+	const typing = files().flatMap((path) => {
+		const text = readFileSync(new URL(path, ROOT), "utf8")
+		return /type: "password"/u.test(text) ? [{ path, text }] : []
+	})
+
+	it("is kept out of history and out of the log of messages, in every file that draws the field", () => {
+		assert.isAbove(typing.length, 4)
+		const open = typing.flatMap(({ path, text }) =>
+			/\n\trestore: false,/u.test(text) && /: Schema\.Redacted\(/u.test(text) ? [] : [path],
+		)
+		assert.deepStrictEqual(
+			open,
+			[],
+			`${open.join(", ")}: a component that takes a secret says \`restore: false\`, and its messages carry what was typed as Schema.Redacted.`,
+		)
 	})
 })

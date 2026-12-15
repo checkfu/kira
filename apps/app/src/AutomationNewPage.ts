@@ -20,7 +20,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { docsNamed, namesFrom } from "./AutomationNames.ts"
 import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
@@ -228,6 +228,7 @@ export const AutomationNewPage = Html.component({
 		]),
 	}),
 	message: NewAutomationMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },

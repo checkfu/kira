@@ -6,7 +6,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, IDLE, isBusy } from "./Asked.ts"
+import { Asked, askedAtRest, BUSY, IDLE, isBusy } from "./Asked.ts"
 import { columnsFor, docsNamed, namesFrom, nameIn } from "./AutomationNames.ts"
 import { money, triggerWords } from "./AutomationPage.ts"
 import { triggerIcon } from "./AutomationFlow.ts"
@@ -203,6 +203,7 @@ export const AutomationVersionPage = Html.component({
 	}),
 	model: Schema.Struct({ asked: Asked }),
 	message: AutomationVersionPageMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
 		me: { query: GetMe, args: () => ({}) },

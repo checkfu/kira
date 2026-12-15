@@ -9,7 +9,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ApprovalCards } from "./ApprovalCards.ts"
-import { AskedSaid, BUSY, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import { AskedSaid, askedAtRest, BUSY, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { causeWords, money, runRing, wouldWords } from "./AutomationPage.ts"
 import { hostNotice } from "./AutomationsPage.ts"
 import { filteredWords, stepCalled } from "./AutomationSteps.ts"
@@ -155,6 +155,7 @@ export const AutomationRunPage = Html.component({
 	}),
 	model: Schema.Struct({ asked: AskedSaid, changing: Changing }),
 	message: AutomationRunPageMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
 		read: {

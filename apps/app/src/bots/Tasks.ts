@@ -9,7 +9,16 @@ import {
 	zonesFor,
 } from "./TaskTimes.ts"
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -493,6 +502,7 @@ export const Tasks = Html.component({
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: TasksMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked), starting: null }),
 	queries: {
 		tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) },
 		// who is typing: a task's words are kept for them alone until set or saved

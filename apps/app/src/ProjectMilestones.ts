@@ -158,6 +158,8 @@ export const ProjectMilestones = Html.component({
 		said: Schema.String,
 	}),
 	message: MilestonesMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, sending: false }),
 	queries: {
 		milestones: { query: MilestonesOf, args: ({ props }) => ({ project: props.project }) },
 	},

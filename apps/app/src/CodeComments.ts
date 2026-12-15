@@ -8,7 +8,16 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "./Asked.ts"
 import { ago } from "./Dates.ts"
 import { AddCodeComment, EditCodeComment, nameOf, People } from "./Kira.ts"
 import { settledAs } from "./kira/Edits.ts"
@@ -248,6 +257,7 @@ export const CodeThread = Html.component({
 	}),
 	model: Schema.Struct({ writing: Writing, text: Schema.String, asked: Asked }),
 	message: ThreadMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	events: CodeThreadEvents,
 	queries: { people: { query: People, args: () => ({}) } },
 }).make({

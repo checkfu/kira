@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
-import { Asked, ended, failureOf, IDLE } from "../Asked.ts"
+import { Asked, askedAtRest, ended, failureOf, IDLE } from "../Asked.ts"
 import { Bots, SetHostedBot, settledAs } from "../Kira.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { CHOICE_HINTS } from "./parts.ts"
@@ -39,6 +39,7 @@ export const BotChoices = Html.component({
 		asked: Asked,
 	}),
 	message: ChoicesMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: { bots: { query: Bots, args: () => ({}) } },
 }).make({
 	init: () => ({ asked: IDLE }),

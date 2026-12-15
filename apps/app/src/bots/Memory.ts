@@ -4,7 +4,16 @@ import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "../Asked.ts"
 import {
 	BotNoteGet,
 	BotNoteHistory,
@@ -118,6 +127,7 @@ export const Memory = Html.component({
 		asked: Asked,
 	}),
 	message: MemoryMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		notes: { query: BotNotes, args: ({ props }) => ({ bot: props.bot }) },
 		note: {

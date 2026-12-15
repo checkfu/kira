@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -64,10 +64,12 @@ const serving = (
 		world().layer,
 		RepoAccessOf.toLayer(Effect.succeed(() => Effect.succeed(state.access))),
 		SecretsOf.toLayer(Effect.succeed(() => Effect.succeed({ secrets: state.secrets }))),
-		SetRepoAccess.toLayer(Effect.succeed(({ value }) => act("set access", value))),
+		SetRepoAccess.toLayer(Effect.succeed(({ value }) => act("set access", Redacted.value(value)))),
 		RemoveRepoAccess.toLayer(Effect.succeed(() => act("remove access"))),
 		SetSecret.toLayer(
-			Effect.succeed(({ name, value, hosts }) => act(`set ${name} to ${hosts.join(",")}`, value)),
+			Effect.succeed(({ name, value, hosts }) =>
+				act(`set ${name} to ${hosts.join(",")}`, Redacted.value(value)),
+			),
 		),
 		RemoveSecret.toLayer(Effect.succeed(({ name }) => act(`remove ${name}`))),
 	)

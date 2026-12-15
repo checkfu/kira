@@ -34,6 +34,8 @@ export const SessionRestore = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({ busy: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
 	message: SessionRestoreMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, busy: false }),
 	queries: {
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
 		me: { query: GetMe, args: () => ({}) },

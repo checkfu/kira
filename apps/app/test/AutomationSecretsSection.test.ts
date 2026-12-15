@@ -1,6 +1,6 @@
 import type { Definition } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -68,7 +68,7 @@ describe("a person's secrets on an automation's page", () => {
 		const keeps = KeepSecret.toLayer(
 			Effect.succeed(({ to, value }) =>
 				Effect.sync(() => {
-					sent.push(value)
+					sent.push(Redacted.value(value))
 					if (to._tag === "Add") {
 						board.secrets.added(to.secret, { vault: "v1", credential: "c1" }, person(BEA, 5))
 					}
@@ -124,13 +124,18 @@ describe("a person's secrets on an automation's page", () => {
 			"secret-before": "",
 			"secret-value": TOKEN,
 		}
-		assert.deepStrictEqual(typedSecret(typed), {
-			to: {
-				_tag: "Add",
-				secret: { name: "KEY", site: "https://api.example.com", header: "X-Key", before: "" },
+		const made = typedSecret(typed)
+		assert.ok("value" in made)
+		assert.deepStrictEqual(
+			{ ...made, value: Redacted.value(made.value) },
+			{
+				to: {
+					_tag: "Add",
+					secret: { name: "KEY", site: "https://api.example.com", header: "X-Key", before: "" },
+				},
+				value: TOKEN,
 			},
-			value: TOKEN,
-		})
+		)
 		for (const wrong of [
 			{ "secret-name": "1" },
 			{ "secret-site": "http://api.example.com" },

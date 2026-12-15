@@ -1,6 +1,6 @@
 import { SecretValue } from "@kira/board/SecretRefs"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
@@ -66,7 +66,7 @@ export class KeepConnectionKey extends Command.Service<KeepConnectionKey>()(
 	{
 		args: {
 			id: Schema.String,
-			value: SecretValue,
+			value: Schema.Redacted(SecretValue),
 			header: Schema.optional(Schema.String),
 		},
 		success: Settled,
@@ -82,7 +82,7 @@ export class KeepConnectionKey extends Command.Service<KeepConnectionKey>()(
 						http,
 						HttpClientRequest.post(PATH(id)).pipe(
 							HttpClientRequest.bodyJsonUnsafe({
-								value,
+								value: Redacted.value(value),
 								...(header === undefined ? {} : { header }),
 							}),
 						),
@@ -141,7 +141,7 @@ const KeyMessage = UiSchema.TaggedEnum({
 	ClickedOpen: {},
 	Closed: {},
 	Typed: {},
-	Submitted: { fields: Schema.Record(Schema.String, Schema.String) },
+	Submitted: { fields: Schema.Redacted(Schema.Record(Schema.String, Schema.String)) },
 	ClickedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
@@ -162,10 +162,11 @@ export const ConnectionKey = Html.component({
 			ClickedOpen: () => $.evolve({ open: true, asked: IDLE }),
 			Closed: () => (isBusy($.model.asked) ? $.model : $.evolve({ open: false, asked: IDLE })),
 			Typed: () => $.evolve({ asked: withoutFailure }),
-			Submitted: ({ fields }) => {
+			Submitted: ({ fields: held }) => {
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
+				const fields = Redacted.value(held)
 				const value = (fields["key-value"] ?? "").trim()
 				if (!Schema.is(SecretValue)(value)) {
 					return $.evolve({ asked: ended(WRONG_VALUE) })
@@ -174,7 +175,7 @@ export const ConnectionKey = Html.component({
 				return $.evolve({ asked: BUSY }).run(
 					KeepConnectionKey.make({
 						id: $.props.id,
-						value,
+						value: Redacted.make(value),
 						...(header === "" || header === "Authorization" ? {} : { header }),
 					}).pipe(Command.map(({ error }) => KeyMessage.Settled({ error }))),
 				)
@@ -204,7 +205,7 @@ export const ConnectionKey = Html.component({
 			model.open
 				? h.form
 						.attrs({ "aria-label": `Key for ${key.address}`, ...sx(styles.form) })
-						.on("submit", ({ fields }) => KeyMessage.Submitted({ fields }))
+						.on("submit", ({ fields }) => KeyMessage.Submitted({ fields: Redacted.make(fields) }))
 						.children(
 							FormField(h, { id: "key-value", label: "Key" }, (attrs) =>
 								Input(h, { size: "sm" })

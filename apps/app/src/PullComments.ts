@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { SendPullComments } from "./CodeRun.ts"
 import { settledAs } from "./kira/Edits.ts"
 import { EditProject, PullCommentsOf } from "./Kira.ts"
@@ -133,6 +133,7 @@ export const PullComments = Html.component({
 	}),
 	model: Schema.Struct({ asked: Asked }),
 	message: Message,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		read: { query: PullCommentsOf, args: ({ props }) => ({ session: props.session }) },
 	},

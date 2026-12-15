@@ -7,7 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { call } from "./CodeRun.ts"
 import { WorkFiles } from "./CodeWork.ts"
 import { readFailed } from "./Kira.ts"
@@ -189,6 +189,7 @@ export const CodeTurns = Html.component({
 	}),
 	model: Schema.Struct({ asking: Schema.Boolean, asked: Asked }),
 	message: TurnsMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	events: CodeTurnsEvents,
 	queries: {
 		turns: {
