@@ -4,6 +4,7 @@ import type {
 	FilePatch,
 	MachineArchiving,
 	MachineStart,
+	RunWanted,
 	SessionPlace,
 	SessionState,
 	SessionWork,
@@ -22,6 +23,7 @@ import {
 	LANDS_PULL,
 	packView,
 	readToMachine,
+	RUNS,
 	unpackView,
 } from "@kira/wire/Machine"
 import type {
@@ -56,6 +58,8 @@ import { worktreesPath } from "./Places.ts"
 import type { Places } from "./Places.ts"
 import { SETUP_LABEL } from "./Setup.ts"
 import { makeReadying } from "./Readying.ts"
+import { makeRunning, SCRIPT_LABEL } from "./Running.ts"
+import type { TellRun } from "./Running.ts"
 import type { Agreements } from "./Readying.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
 import { isKnown, replacedAs, startedAs } from "./Program.ts"
@@ -99,6 +103,8 @@ export interface MachineSession {
 	readonly terminals?: ReadonlyArray<ExtraTerminal> | undefined
 	/** What readies its folder before its agent starts. Left out by a Kira that knows of none. */
 	readonly setup?: SetupWanted | undefined
+	/** The run of its project's run script it is to have; null for none. Left out by a Kira that knows of none. */
+	readonly run?: RunWanted | null | undefined
 	/** Where it starts from, when that is not the default. */
 	readonly start?: MachineStart | undefined
 }
@@ -132,6 +138,8 @@ export interface Kira {
 	readonly setup: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
 	/** Where a session's other terminal is and how it stands. Only of one Kira named. */
 	readonly extra: TellExtra
+	/** How a session's run stands. Only of one Kira named. */
+	readonly ran: TellRun
 }
 
 /** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
@@ -423,6 +431,16 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			log,
 		})
 
+		const running =
+			options.agreed === undefined
+				? undefined
+				: makeRunning(core, kira.ran, {
+						places,
+						agreed: options.agreed,
+						size: () => pageSize,
+						log,
+					})
+
 		/** A session's terminal, while it lives. */
 		const terminalOf = (session: string) =>
 			Effect.map(core.list, (terminals) =>
@@ -683,8 +701,14 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								terminal === null && state !== "ended" && !going.has(id) ? [id] : [],
 							),
 						)
+						// nor is one its project's run still goes in: that is stopped first, further down
+						const run = new Set(
+							terminals.flatMap(({ labels }) =>
+								labels?.[SCRIPT_LABEL] === undefined ? [] : (labels[OF_LABEL] ?? []),
+							),
+						)
 						for (const session of yield* places.open) {
-							if (!going.has(session) && !waiting.has(session)) {
+							if (!going.has(session) && !waiting.has(session) && !run.has(session)) {
 								const place = yield* places.settle(session)
 								if (place?._tag === "Worktree") {
 									yield* log(
@@ -760,9 +784,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							detailTold.set(session.id, said)
 						}
 					}
-					yield* extras(sessions, terminals, (id) =>
-						terminals.find((each) => each.labels?.[SESSION_LABEL] === id),
-					)
+					const agentOf = (id: string) =>
+						terminals.find((each) => each.labels?.[SESSION_LABEL] === id)
+					yield* extras(sessions, terminals, agentOf)
+					yield* running?.(sessions, agentOf) ?? Effect.void
 					// what each one's terminal showed: read now and then while it goes, and once more
 					// as it was left when it ended. Then a terminal that is over is removed, so they do
 					// not pile up here; one that ended while this program was not running is too
@@ -871,6 +896,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL]),
 						...(places === undefined ? [] : [KEEPS_TURNS]),
 						...(options.arranging === undefined ? [] : [ARRANGES]),
+						...(running === undefined ? [] : [RUNS]),
 					],
 				})
 				const show = (
@@ -883,7 +909,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						const found = (yield* core.list).find((each) => each.address === terminal)
 						if (
 							found?.labels?.[SESSION_LABEL] === undefined &&
-							found?.labels?.[EXTRA_LABEL] === undefined
+							found?.labels?.[EXTRA_LABEL] === undefined &&
+							found?.labels?.[SCRIPT_LABEL] === undefined
 						) {
 							return yield* say({
 								_tag: "closed",

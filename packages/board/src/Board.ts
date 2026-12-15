@@ -1,5 +1,6 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
+import { makeCodeScriptRuns } from "./CodeScriptRuns.ts"
 import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
@@ -408,6 +409,13 @@ export const makeBoard = (
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
+	const codeScriptRuns = makeCodeScriptRuns(
+		sql,
+		records,
+		code,
+		projects,
+		(machine, actor) => machines.open(machine, actor).steer,
+	)
 	const codeSetup = makeCodeSetup(
 		sql,
 		records,
@@ -1183,6 +1191,7 @@ export const makeBoard = (
 		codeWaiting,
 		costs,
 		codeTerminals,
+		codeScriptRuns,
 		codeSetup,
 		pins,
 		/** The project an update from before was on (Updates.ts). */

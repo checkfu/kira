@@ -7,6 +7,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { plainly } from "@kira/board/SetupWords"
+import type { RunShown } from "@kira/board/RunWords"
 import type { SetupAnswer, SetupShown } from "@kira/board/SetupWords"
 import {
 	CloseTerminal,
@@ -21,6 +22,7 @@ import {
 	SendCode,
 } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { CodeRunOf, StartRun, StopRun } from "../src/SessionRun.ts"
 import { AnswerSetup, CodeSetupOf } from "../src/SessionSetup.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
 import {
@@ -1536,5 +1538,141 @@ describe("A session's other terminals, on the session page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "End session" }))
 			yield* page.expect(Locator.text("all 3 of its terminals close on Studio.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("A project's run script, on the page of a session on a machine", () => {
+	const button = (name: string) => HtmlLocator.role("button", { name })
+	const RUN = { id: "run_1", stopping: false } as const
+	const GOING = {
+		_tag: "Going",
+		terminal: "t2",
+		port: 20_010,
+		address: "http://localhost:20010",
+	} as const
+	/** The page of Bea's session at work, whose run stands this way; and what was pressed. */
+	const shows = (
+		{ instead = null, ...said }: Omit<RunShown, "instead"> & Partial<Pick<RunShown, "instead">>,
+		up = true,
+	) => {
+		const shown: RunShown = { ...said, instead }
+		const pressed: Array<string> = []
+		const { layer } = onStudio(BEA, standing("working"), up)
+		const runs = Layer.mergeAll(
+			CodeRunOf.toLayer(Effect.succeed(() => Effect.succeed(shown))),
+			StartRun.toLayer(
+				Effect.succeed(({ id }: { readonly id: string }) =>
+					Effect.sync(() => void pressed.push(`run ${id}`)),
+				),
+			),
+			StopRun.toLayer(
+				Effect.succeed(({ id, run }: { readonly id: string; readonly run: string }) =>
+					Effect.sync(() => void pressed.push(`stop ${id} ${run}`)),
+				),
+			),
+		)
+		return { pressed, layer: Layer.provideMerge(runs, layer) }
+	}
+
+	it("is run by a press, and stopped by the next", async () => {
+		const none = shows({ script: "bun dev", run: null, yours: true })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(button("Stop the run")).toBeAbsent()
+			yield* page.click(button("Run"))
+			assert.deepStrictEqual(none.pressed, ["run code_one"])
+		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)
+		const going = shows({ script: "bun dev", run: { ...RUN, state: GOING }, yours: true })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(button("Run")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open" }))
+				.toHaveAttribute("href", "http://localhost:20010")
+			yield* page.expect(Locator.text("which opens only on that machine")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Run" }))
+			yield* page
+				.expect(
+					Locator.make("the run's terminal", (root) =>
+						Locator.elements(root).filter(
+							(node) => node.tag === "kira-terminal" && node.props?.["terminal"] === "run_1",
+						),
+					),
+				)
+				.toExist()
+			yield* page.click(button("Stop the run"))
+			assert.deepStrictEqual(going.pressed, ["stop code_one run_1"])
+		}).pipe(Effect.scoped, Effect.provide(going.layer), Effect.runPromise)
+	})
+
+	it("is read by its machine's owner before they allow it there, with no yes to press here", async () => {
+		const asks = shows({ script: "bun dev", run: { ...RUN, state: { _tag: "Asks" } }, yours: true })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Waiting for your yes on Studio")).toExist()
+			yield* page.expect(Locator.text("bun dev")).toExist()
+			yield* page.expect(Locator.text("~/.kira/bin/kira-connector setup")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /allow|yes/iu })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(asks.layer), Effect.runPromise)
+	})
+
+	it("says how it ended, and is run again", async () => {
+		const over = shows({
+			script: "bun dev",
+			run: { ...RUN, state: { _tag: "Over", why: "exited", code: 127, output: "bun: not found" } },
+			yours: true,
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("ended by itself (exit code 127)")).toExist()
+			yield* page.expect(Locator.text("bun: not found")).toExist()
+			yield* page.click(button("Run again"))
+			yield* page.click(button("Dismiss"))
+			assert.deepStrictEqual(over.pressed, ["run code_one", "stop code_one run_1"])
+		}).pipe(Effect.scoped, Effect.provide(over.layer), Effect.runPromise)
+	})
+
+	it("says its machine can't be reached rather than that it runs, and can still be told to stop", async () => {
+		const away = shows({ script: "bun dev", run: { ...RUN, state: GOING }, yours: true }, false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("whether this still runs isn't known")).toExist()
+			yield* page.expect(Locator.text("Running on Studio")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open" })).toBeAbsent()
+			yield* page.click(button("Stop the run"))
+			assert.deepStrictEqual(away.pressed, ["stop code_one run_1"])
+		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
+	})
+
+	it("names the session whose run a press here stops", async () => {
+		const taken = shows({
+			script: "bun dev",
+			run: null,
+			instead: { id: "code_two", title: "Sign-up form" },
+			yours: true,
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Sign-up form" }))
+				.toHaveAttribute("href", "/code/code_two")
+			yield* page.expect(Locator.text("It is stopped when this one starts.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(taken.layer), Effect.runPromise)
+	})
+
+	it("is nobody else's to run or stop, and is not offered where there is no script", async () => {
+		const states: ReadonlyArray<Omit<RunShown, "instead">> = [
+			{ script: "bun dev", run: null, yours: false },
+			{ script: "bun dev", run: { ...RUN, state: GOING }, yours: false },
+			{ script: null, run: null, yours: true },
+		]
+		for (const shown of states) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(Locator.text("Fix the login bug")).toExist()
+				yield* page.expect(button("Run")).toBeAbsent()
+				yield* page.expect(button("Stop the run")).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(shows(shown).layer), Effect.runPromise)
+		}
 	})
 })

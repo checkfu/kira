@@ -124,7 +124,7 @@ describe("a project's archive script", () => {
 				const { gone, place } = yield* archived(script)
 				// a yes to another text, and to the same text as a setup script, are none to this
 				yield* keepArchiveAgreed("p1", `${script} `)
-				yield* keepAgreed("p1", { script, copy: null })
+				yield* keepAgreed("p1", { _tag: "Setup", plan: { script, copy: null } })
 				yield* gone
 				assert.deepInclude(place(), { _tag: "Cleared", script: "not_allowed" })
 				assert.isFalse(existsSync(join(worktreesPath(), "ran.txt")))
@@ -193,8 +193,6 @@ describe("a project's archive script", () => {
 						archiving: [
 							{ project: { id: "p1", title: "Web" }, script, deleteBranch: false, sessions: [] },
 						],
-						isArchive: isArchiveAgreed,
-						keepArchive: keepArchiveAgreed,
 						say: (line) => Effect.sync(() => void said.push(line)),
 						ask: () => Effect.succeed(typed),
 					})

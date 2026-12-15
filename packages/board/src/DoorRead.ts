@@ -70,6 +70,7 @@ const LONG_FIELDS: ReadonlySet<string> = new Set([
 	"copy_files",
 	"archive_script",
 	"review_looks",
+	"run_script",
 ])
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */

@@ -30,6 +30,7 @@ import {
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
+import { RunLayers } from "./SessionRun.ts"
 import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
@@ -77,6 +78,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		MachineSetupLayers,
 		// the turns of a session on a person's machine, and putting its files back to before one
 		TurnLayers,
+		// running a project's run script in a session on a person's machine
+		RunLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search

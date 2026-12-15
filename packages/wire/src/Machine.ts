@@ -246,6 +246,9 @@ export const LANDS_PULL = "lands_pull"
 /** What a connector says it can do: keep a session's files as each turn began, and put them back. */
 export const KEEPS_TURNS = "keeps_turns"
 
+/** What a connector says it can do: run a project's run script in a session, and stop it. */
+export const RUNS = "runs"
+
 /**
  * Why a session's work did not land: it has no worktree here with work in it; that repository has no
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;

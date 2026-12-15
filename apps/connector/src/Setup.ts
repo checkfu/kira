@@ -1,6 +1,5 @@
 import { isSamePlan, OUTPUT_MOST } from "@kira/wire/MachineApi"
 import type { Copied, SetupState, SetupWanted } from "@kira/wire/MachineApi"
-import { createHash } from "node:crypto"
 import type { Terminal } from "./Core.ts"
 import { withoutSecrets } from "./Standing.ts"
 
@@ -127,7 +126,3 @@ export const outputOf = (text: string): string => {
 	const line = end.indexOf("\n")
 	return line === -1 ? end : end.slice(line + 1)
 }
-
-/** The first of ten ports for what a session runs, the same each time. Nobody checks that they are free. */
-export const portOf = (session: string): number =>
-	20_000 + (createHash("sha256").update(session).digest().readUInt32BE(0) % 1000) * 10

@@ -11,6 +11,7 @@ import { harnessLabel } from "./Code.ts"
 import { CodeGet, GetMe, Machines } from "./Kira.ts"
 import { MachineTerminals, SETUP_TAB } from "./MachineTerminals.ts"
 import { machineHref } from "./routes.ts"
+import { CodeRunOf, SessionRun } from "./SessionRun.ts"
 import { CodeSetupOf, SessionSetup } from "./SessionSetup.ts"
 import { KeptState, LineState, TerminalView } from "./Terminal.ts"
 import { terminal } from "./terminal.stylex.ts"
@@ -357,6 +358,7 @@ export const SessionTerminal = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		setup: { query: CodeSetupOf, args: ({ props }) => ({ id: props.id }) },
+		run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) },
 	},
 }).make({
 	init: () => ({ line: null, live: false, kept: null, picked: null }),
@@ -475,6 +477,8 @@ export const SessionTerminal = Html.component({
 		const others = detail.terminals ?? []
 		const other = others.find((each) => each.id === model.picked)
 		const mine = card.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const run = Option.getOrUndefined(AsyncResult.value(h.queries.run))?.run ?? null
+		const going = run?.state?._tag === "Going" ? run.id : null
 		// more may be opened while it goes on and its machine is there to open them
 		const opens = mine && up && life._tag === "Terminal"
 		return h.div.attrs(sx(styles.body)).children(
@@ -486,7 +490,9 @@ export const SessionTerminal = Html.component({
 						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
 					),
 			where !== null && PlaceLine(h, where, true),
-			(others.length > 0 || opens || ready?._tag === "Ready") &&
+			life._tag === "Terminal" &&
+				SessionRun(h, { key: "run", props: { id: card.id, machine: machineName, up } }),
+			(others.length > 0 || opens || going !== null || ready?._tag === "Ready") &&
 				MachineTerminals(h, {
 					key: "terminals",
 					props: {
@@ -494,7 +500,11 @@ export const SessionTerminal = Html.component({
 						agent: tool,
 						terminals: others,
 						setup: ready?._tag === "Ready",
-						picked: model.picked === SETUP_TAB ? SETUP_TAB : (other?.id ?? null),
+						run: going,
+						picked:
+							model.picked === SETUP_TAB || (going !== null && model.picked === going)
+								? model.picked
+								: (other?.id ?? null),
 						opens,
 						closes: mine,
 					},
@@ -502,39 +512,47 @@ export const SessionTerminal = Html.component({
 				}),
 			model.picked === SETUP_TAB && ready?._tag === "Ready"
 				? h.div.attrs(sx(styles.words)).children(setup)
-				: other !== undefined && other.terminal === null
-					? h.div.attrs(sx(styles.words)).children(
-							other.state === "failed"
-								? InlineNotice(h, {
-										tone: "danger",
-										text: `${other.title} could not be started on ${machineName}. The connector there says why.`,
-									})
-								: h.p
-										.attrs({ role: "status", ...sx(styles.note) })
-										.children(
-											up
-												? `Starting ${other.title} on ${machineName}. If it doesn't open in a minute, update the Kira connector there.`
-												: `${machineName} is offline. ${other.title} opens when it is back.`,
-										),
+				: going !== null && model.picked === going
+					? h.div.attrs(sx(styles.surface)).children(
+							TerminalView(h)
+								.key(going)
+								.attrs({ "aria-label": `Run, in ${card.title}`, ...sx(styles.terminal) })
+								.session(card.id)
+								.terminal(going),
 						)
-					: other !== undefined
-						? h.div.attrs(sx(styles.surface)).children(
-								TerminalView(h)
-									.key(other.id)
-									.attrs({
-										"aria-label": `${other.title}, in ${card.title}`,
-										...sx(styles.terminal),
-									})
-									.session(card.id)
-									.terminal(other.id),
+					: other !== undefined && other.terminal === null
+						? h.div.attrs(sx(styles.words)).children(
+								other.state === "failed"
+									? InlineNotice(h, {
+											tone: "danger",
+											text: `${other.title} could not be started on ${machineName}. The connector there says why.`,
+										})
+									: h.p
+											.attrs({ role: "status", ...sx(styles.note) })
+											.children(
+												up
+													? `Starting ${other.title} on ${machineName}. If it doesn't open in a minute, update the Kira connector there.`
+													: `${machineName} is offline. ${other.title} opens when it is back.`,
+											),
 							)
-						: h.div.attrs(sx(styles.surface)).children(
-								TerminalView(h)
-									.key(card.id)
-									.attrs({ "aria-label": `Terminal of ${card.title}`, ...sx(styles.terminal) })
-									.session(card.id)
-									.on("line", (line) => SessionTerminalMessage.LineChanged({ line })),
-							),
+						: other !== undefined
+							? h.div.attrs(sx(styles.surface)).children(
+									TerminalView(h)
+										.key(other.id)
+										.attrs({
+											"aria-label": `${other.title}, in ${card.title}`,
+											...sx(styles.terminal),
+										})
+										.session(card.id)
+										.terminal(other.id),
+								)
+							: h.div.attrs(sx(styles.surface)).children(
+									TerminalView(h)
+										.key(card.id)
+										.attrs({ "aria-label": `Terminal of ${card.title}`, ...sx(styles.terminal) })
+										.session(card.id)
+										.on("line", (line) => SessionTerminalMessage.LineChanged({ line })),
+								),
 		)
 	},
 })

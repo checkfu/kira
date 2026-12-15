@@ -3,6 +3,8 @@ import { afterAll, describe, expect, it } from "@effect/vitest"
 import { packView, readFromMachine, unpackView } from "@kira/wire/Machine"
 import type { ToMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpClient from "effect/http/HttpClient"
 import * as Queue from "effect/Queue"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
@@ -24,7 +26,13 @@ import { makeCheckpoints } from "../src/Checkpoints.ts"
 import { connectCore } from "../src/Core.ts"
 import { git, makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
-import type { FilePatch, SessionPlace, SessionWork, TurnTold } from "@kira/wire/MachineApi"
+import type {
+	FilePatch,
+	RunState,
+	SessionPlace,
+	SessionWork,
+	TurnTold,
+} from "@kira/wire/MachineApi"
 import { installed, ownCore } from "./ownCore.ts"
 
 // these run against herdr-core itself, under a session of their own
@@ -84,6 +92,8 @@ const setUp = (
 		const shown = new Map<string, string>()
 		/** What each session's work was last said to have changed. */
 		const worked = new Map<string, SessionWork>()
+		/** What was said of the runs. */
+		const ran: Array<RunState> = []
 		const bridge = yield* makeBridge(
 			core,
 			{
@@ -101,6 +111,15 @@ const setUp = (
 						}
 					}),
 				extra: () => Effect.void,
+				ran: (session, id, state) =>
+					Effect.sync(() => {
+						ran.push(state)
+						const at = sessions.findIndex((each) => each.id === session)
+						const found = sessions[at]
+						if (found?.run?.id === id) {
+							sessions[at] = { ...found, run: { ...found.run, state } }
+						}
+					}),
 				setup: () => Effect.void,
 				housed: (id, place) =>
 					Effect.suspend(() => {
@@ -153,6 +172,8 @@ const setUp = (
 			{
 				cwd,
 				commands: { shell },
+				// its owner allowed what these tests run, and no setup
+				agreed: { is: (_, text) => Effect.succeed(text._tag === "Run") },
 				log: (line) => Effect.sync(() => void logged.push(line)),
 				...(folders === undefined
 					? {}
@@ -262,6 +283,7 @@ const setUp = (
 			shown,
 			answered,
 			turned,
+			ran,
 		}
 	})
 
@@ -320,6 +342,64 @@ describe.skipIf(!installed)("the bridge", () => {
 			const mine = (yield* core.list).filter((each) => each.labels?.[SESSION_LABEL] === id)
 			expect(mine.length).toBe(1)
 			expect(sessions[0]?.terminal).toBe(mine[0]?.address)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("runs a project's app on the ports it is given, and stops it with all it started", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { core, bridge, sessions, ran } = yield* setUp([id])
+			yield* bridge.reconcile
+			const wants = (stopping: boolean) => {
+				const [session] = sessions
+				if (session !== undefined) {
+					sessions[0] = {
+						...session,
+						run: {
+							id: `run_${id}`,
+							// the shell waits for it, so the app is a child of what is stopped
+							script: `node -e 'require("http").createServer((_, to) => to.end("up")).listen(process.env.KIRA_PORT, () => console.log("up at http://localhost:" + process.env.KIRA_PORT + "/?key=1"))'; true`,
+							alone: false,
+							stopping,
+							state: session.run?.state ?? { _tag: "Sent" },
+						},
+					}
+				}
+				return bridge.reconcile
+			}
+			const last = () => ran.at(-1)
+			const going = Effect.sync(() => {
+				const state = last()
+				return state?._tag === "Going" ? state : undefined
+			})
+			yield* wants(false)
+			yield* bridge.reconcile.pipe(
+				Effect.andThen(going),
+				Effect.repeat({
+					until: (state) => state !== undefined && state.address !== null,
+					schedule: Schedule.spaced("100 millis"),
+				}),
+				Effect.timeout("15 seconds"),
+			)
+			const { port = 0, address = null } = (yield* going) ?? {}
+			expect(address).toBe(`http://localhost:${port}`)
+			const answers = HttpClient.get(`http://localhost:${port}/`).pipe(
+				Effect.flatMap((answer) => answer.text),
+				Effect.orElseSucceed(() => "nothing"),
+				Effect.provide(FetchHttpClient.layer),
+			)
+			expect(yield* answers).toBe("up")
+			yield* wants(true)
+			expect(last()).toMatchObject({ _tag: "Over", why: "stopped" })
+			yield* answers.pipe(
+				Effect.repeat({
+					until: (said) => said === "nothing",
+					schedule: Schedule.spaced("100 millis"),
+				}),
+				Effect.timeout("5 seconds"),
+			)
+			// its agent's terminal goes on
+			expect((yield* core.list).map(({ labels }) => labels?.[SESSION_LABEL])).toContain(id)
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 

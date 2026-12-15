@@ -37,7 +37,7 @@ import {
 	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
-import { portOf } from "./Setup.ts"
+import { portOf } from "./Ports.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeTurnReading } from "./TurnReading.ts"
