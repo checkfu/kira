@@ -269,6 +269,7 @@ export {
 	DiscardTable,
 	UNTITLED_TABLE,
 	AddField,
+	ChangeTableView,
 	EditField,
 	AddRow,
 	SetCells,

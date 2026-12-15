@@ -10,12 +10,14 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CELL_TEXT, Cells } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
+import { ViewChange } from "@kira/board/TableViews"
 import {
 	AddField,
 	AddRow,
 	ArchivedRowsOf,
 	ArchiveRows,
 	ArchiveTable,
+	ChangeTableView,
 	DiscardTable,
 	EditField,
 	failureText,
@@ -70,7 +72,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
-import { View } from "./ui/uicontext/components/domain/Record.ts"
+import { View, visibleFields } from "./ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -80,6 +82,7 @@ import {
 	ToastProvider,
 } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
 // the frozen title column. A cell is written in place, as one write of that cell as the writer saw
@@ -527,6 +530,10 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Restored: { field: Schema.String },
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
 	ChangedView: { view: View },
+	/** columns moved, widened, hidden or shown, for everyone */
+	Arranged: { changes: Schema.Array(ViewChange) },
+	/** the board answered one of those: null when it took it */
+	ArrangedDone: { reason: Schema.NullOr(Schema.String) },
 	/** Filter pressed, or F: its field opens with the caret in it */
 	OpenedFilter: {},
 	TypedFilter: { words: Schema.String },
@@ -643,6 +650,7 @@ const styles = stylex.create({
 		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
 	},
 	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: space.sm },
+	bar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: space.sm },
 	filters: { display: "flex", alignItems: "center", gap: space.sm },
 	filterField: { maxWidth: 280 },
 	filterCount: { color: color.muted, fontSize: font.sm },
@@ -971,6 +979,18 @@ export const TablePage = Html.component({
 						),
 					)
 		}
+		const arrange = (changes: ReadonlyArray<ViewChange>) =>
+			$.evolve({ error: null }).run(
+				...changes.map((change) =>
+					ChangeTableView.make({ table: $.props.id, change }).pipe(
+						Command.match({
+							onSuccess: () => TablePageMessage.ArrangedDone({ reason: null }),
+							onFailure: (failure) =>
+								TablePageMessage.ArrangedDone({ reason: failureText(failure) }),
+						}),
+					),
+				),
+			)
 		return TablePageMessage.match(message, {
 			Edited: ({ request, item, key, value, before }) => {
 				const field =
@@ -1198,10 +1218,19 @@ export const TablePage = Html.component({
 							reason === null ? { form: SHUT, error: null } : { form: form.sent, error: reason },
 						)
 			},
-			// a header pressed sorts by its column: the order is the page's own, the rest the grid's
-			// the grouping is the page's too: the grid's view keeps none of either
+			// a header pressed sorts by its column: the order is the page's own, and the grouping too. The
+			// columns' order, widths and hiding are the table's: what moved is kept on it
 			ChangedView: ({ view }) =>
-				$.evolve({ view: { ...view, sort: [], groupBy: null }, order: orderOf(view.sort) }),
+				arrange(
+					table === undefined
+						? []
+						: columnChanges(shownView(table), titleFieldOf(table.fields), view),
+				).evolve({
+					view: { ...view, sort: [], groupBy: null },
+					order: orderOf(view.sort),
+				}),
+			Arranged: ({ changes }) => arrange(changes),
+			ArrangedDone: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
 			OpenedFilter: () =>
 				$.evolve({
 					filter:
@@ -1468,6 +1497,7 @@ export const TablePage = Html.component({
 		const live = table.fields.filter((field) => !field.retired)
 		const title = titleFieldOf(table.fields)
 		const columns = live.filter((field) => field !== title)
+		const view = shownView(table)
 		const people = peopleOf(h.queries.people).filter(isMember)
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
 		const rows = (loaded?.items ?? []).filter((row) => !leaving(model.rowsArchiving, row.id))
@@ -1629,10 +1659,21 @@ export const TablePage = Html.component({
 							}),
 						})
 					: h.div.attrs(sx(styles.grid)).children(
-							filterBar(h, model.filter, {
-								shown: liveLeft.length + archivedLeft.length,
-								of: rows.length + archivedRows.length,
-							}),
+							h.div.attrs(sx(styles.bar)).children(
+								filterBar(h, model.filter, {
+									shown: liveLeft.length + archivedLeft.length,
+									of: rows.length + archivedRows.length,
+								}),
+								propertiesMenu(h, {
+									columns: visibleFields(
+										columns.map((field) => ({ ...field, key: field.id })),
+										{ order: view.order },
+									),
+									view,
+									disabled: table.archived,
+									onChange: (changes) => TablePageMessage.Arranged({ changes }),
+								}),
+							),
 							DataGrid(h, {
 								key: "grid",
 								props: {
@@ -1645,9 +1686,10 @@ export const TablePage = Html.component({
 										})),
 									],
 									fields: columns.map((field) => propertyOf(field, people)),
-									// the page's order over the grid's widths and the rest
+									// the page's order of rows over the table's columns
 									view: {
 										...model.view,
+										...arranged(view, title),
 										sort: sortOf(model.order),
 										groupBy: groupOf(model.grouping),
 									},
@@ -1679,7 +1721,9 @@ export const TablePage = Html.component({
 									focusAsks: model.focusAsks,
 									peek: "sheet",
 									openable: true,
-									resizable: true,
+									resizable: !table.archived,
+									movable: !table.archived,
+									hideable: !table.archived,
 									loading: loaded === undefined && !readFailed(h.queries.rows),
 									// an archived table offers no New row, so its words do not send a person to one
 									empty: emptyWords(

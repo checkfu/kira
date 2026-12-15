@@ -393,6 +393,7 @@ const ROWS = {
 	TableEdit: { none: "tables" },
 	FieldAdd: { none: "tables" },
 	FieldEdit: { none: "tables" },
+	TableViewChange: { none: "tables" },
 	RowAdd: { none: "tables" },
 	RowCells: { none: "tables" },
 	RowEdit: { none: "tables" },

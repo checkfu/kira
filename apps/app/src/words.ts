@@ -10,6 +10,8 @@ export const KIRA_WORDS = {
 	"workspaceList.whose": "Show",
 	"workspaceList.whoseMine": "My sessions",
 	"workspaceList.whoseEveryone": "Everyone’s sessions",
+	// a table's columns are called columns in its every menu
+	"table.hideField": "Hide column",
 	"environmentPicker.environment": "Project",
 	"environmentPicker.none": "No project",
 	"environmentPicker.noneHint": "A session on its own",
