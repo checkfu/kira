@@ -546,6 +546,8 @@ export const NewCodeSession = Schema.Struct({
 	harness: MachineHarness,
 	/** What to ask its coding agent first, when the person wrote it in Kira. Left out, the terminal opens bare. */
 	prompt: Schema.optional(CodePrompt),
+	/** The issue it works on: the board checks it, tells the session of it and moves it on (Board.ts). */
+	issue: Schema.optional(Schema.NullOr(Id)),
 })
 export type NewCodeSession = typeof NewCodeSession.Type
 
@@ -1017,8 +1019,8 @@ export const makeCodeSessions = (
 					const prompt = session.prompt ?? null
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personOf(actor),
@@ -1030,13 +1032,22 @@ export const makeCodeSessions = (
 						askedIn,
 						seat?.askedBy ?? null,
 						seat?.thread ?? null,
+						session.issue ?? null,
 						actor.at,
 						actor.at,
 					)
 					records.created(
 						"code_session",
 						session.id,
-						{ title: session.title, project, harness: session.harness, machine: session.machine },
+						{
+							title: session.title,
+							project,
+							harness: session.harness,
+							machine: session.machine,
+							...(session.issue === undefined || session.issue === null
+								? {}
+								: { issue: session.issue }),
+						},
 						actor,
 						key,
 					)

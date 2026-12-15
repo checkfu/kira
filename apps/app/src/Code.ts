@@ -45,6 +45,8 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		harness: MachineHarness,
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
+		/** the issue it works on, when it is started from one: it is told the issue, and the issue moves on */
+		issue: Schema.optional(Schema.NullOr(Schema.String)),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -55,7 +57,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, machine, harness, askedIn }) =>
+			return ({ prompt, project, machine, harness, askedIn, issue }) =>
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -68,6 +70,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 							machine,
 							harness,
 							...(asked === "" ? {} : { prompt: asked }),
+							...(issue === undefined || issue === null ? {} : { issue }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
