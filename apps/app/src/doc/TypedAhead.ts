@@ -25,6 +25,9 @@ export interface TypedAheadShape {
 	readonly take: (doc: string) => string
 }
 
+/** Finds that field on the page. */
+export const AHEAD = "[data-typed-ahead]"
+
 /** How long a field waits for its page before it goes, nothing typed in it kept. */
 const WAITS = 8000
 
@@ -37,6 +40,7 @@ const fieldOnPage = (): Catcher | null => {
 	field.setAttribute("aria-label", "New doc")
 	field.setAttribute("aria-hidden", "true")
 	field.setAttribute("tabindex", "-1")
+	field.setAttribute("data-typed-ahead", "")
 	// out of sight and out of the layout: it only has to hold the caret and the letters
 	field.style.cssText =
 		"position:fixed;inset-block-start:0;inset-inline-start:0;inline-size:1px;block-size:1px;opacity:0;pointer-events:none"
