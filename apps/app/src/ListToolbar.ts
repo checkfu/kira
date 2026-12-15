@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { color, corner, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 
 /**
@@ -42,7 +43,12 @@ export const listToolbar = stylex.create({
 		overscrollBehaviorX: "contain",
 		scrollbarWidth: "none",
 	},
-	endNarrow: { flexWrap: "nowrap", flexShrink: 0, gap: 2 },
+	// on a touch screen the gap holds the round buttons' reach, so none takes its neighbour's taps
+	endNarrow: {
+		flexWrap: "nowrap",
+		flexShrink: 0,
+		gap: { default: 2, "@media (pointer: coarse)": 4 },
+	},
 })
 
 /**
@@ -77,7 +83,7 @@ export const newInHeaderLabel = <M>(h: Html.H<M>, label: string) =>
 
 /**
  * The toolbar's buttons at its end (Filter, Display) are round, one size, outlined, their mark alone;
- * lit while what they open is open. A dot on a corner says it holds a choice other than the list's own.
+ * lit while what they open is open. A finger gets 44px around their middle. A dot on a corner says it holds a choice other than the list's own.
  */
 export const roundButton = stylex.create({
 	base: {
@@ -100,6 +106,12 @@ export const roundButton = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		outlineOffset: 2,
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	lit: { backgroundColor: tint.fgSoft, borderColor: color.lineStrong, color: color.fg },
 	dot: {

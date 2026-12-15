@@ -35,6 +35,7 @@ import { CopyLink } from "./CopyLink.ts"
 import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, corner, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { slaFact } from "./Dates.ts"
 import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
@@ -1149,7 +1150,7 @@ const issueView = (
 						h.a
 							.attrs({
 								href: automationHref(links.repeats.automation),
-								...sx(styles.link, styles.inset),
+								...sx(touch.target, styles.link, styles.inset),
 							})
 							.children(
 								`${repeatsWords(links.repeats.trigger, links.repeats.apart)}${links.repeats.on ? "" : " (off)"}`,
