@@ -3,6 +3,7 @@ import { readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
+import { EVENT_RECORDS, EventOn, heardOn, isOn, NEW_EVENT_FIELDS } from "./AutomationEvents.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import type { Translated } from "./AutomationGraph.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
@@ -270,7 +271,7 @@ export const Trigger = Schema.Union([
 	 */
 	Schema.Struct({
 		kind: Schema.Literal("event"),
-		on: Schema.Literals(["issue", "project", "doc", "row", "message"]),
+		on: EventOn,
 		project: Schema.optional(Id),
 		when: Schema.optional(EventWhen),
 		fields: Schema.optional(Schema.Record(Schema.String, EventValue)),
@@ -420,25 +421,28 @@ const eventProblems = (
 		return []
 	}
 	const { on } = trigger
+	const { noun } = EVENT_RECORDS[on]
 	const problems: Array<Problem> = []
 	const never = (why: string) => problems.push({ step: null, why })
 	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
 		if (fieldOf(on, trigger.when.field) === "none") {
-			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(on)} has.`)
+			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
 		}
 	}
 	for (const condition of conditionsOf(trigger)) {
 		const { field } = condition
 		const kept = fieldOf(on, field)
 		if (kept === "none") {
-			never(`Its trigger asks for ${field}, which isn't a field ${an(on)} has, so it never starts.`)
+			never(
+				`Its trigger asks for ${field}, which isn't a field ${an(noun)} has, so it never starts.`,
+			)
 		} else if (kept === "list" && "is" in condition) {
 			never(
-				`Its trigger compares ${field} with one value, but ${an(on)} keeps a list there, so it never starts: ask whether it has the value.`,
+				`Its trigger compares ${field} with one value, but ${an(noun)} keeps a list there, so it never starts: ask whether it has the value.`,
 			)
 		} else if (kept === "value" && !("is" in condition)) {
 			never(
-				`Its trigger asks whether ${field} has a value, but ${an(on)} keeps one value there: ask whether it is the value.`,
+				`Its trigger asks whether ${field} has a value, but ${an(noun)} keeps one value there: ask whether it is the value.`,
 			)
 		} else if (on === "issue" && field === "labels" && labelStands !== undefined) {
 			const label =
@@ -942,22 +946,17 @@ export interface Work {
 	}>
 }
 
-/** The records an event trigger listens to, by type, and the table each is kept in. */
-const EVENT_TABLES: ReadonlyMap<string, string> = new Map([
-	["issue", "issues"],
-	["project", "projects"],
-	["doc", "docs"],
-	["row", "data_rows"],
-	["message", "messages"],
-])
-
 /**
  * The fields of each record an event run is given: what a person would name, as its page and the
  * door show it. Listed, not left out, so a column added later stays Kira's own until it is named
  * here. SEEN: an issue's whole row led with original, status_before, archived_with, old_key,
  * counter and two ranks.
  */
-export const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map<
+	string,
+	ReadonlySet<string>
+>([
+	...NEW_EVENT_FIELDS,
 	[
 		"issue",
 		new Set([
@@ -1391,6 +1390,31 @@ export const makeAutomations = (
 				return one("SELECT project FROM issues WHERE id = ?")
 			case "doc":
 				return one("SELECT project FROM docs WHERE id = ?")
+			case "table":
+				return one("SELECT project FROM data_tables WHERE id = ?")
+			case "row":
+				return one(
+					"SELECT project FROM data_tables WHERE id = (SELECT table_id FROM data_rows WHERE id = ?)",
+				)
+			case "update":
+				return one("SELECT project FROM updates WHERE id = ?")
+			case "channel":
+				return one("SELECT project FROM channels WHERE id = ?")
+			case "file": {
+				const on = rows(
+					sql,
+					Schema.Struct({
+						type: Schema.NullOr(Schema.String),
+						home: Schema.NullOr(Schema.String),
+					}),
+					"SELECT home_type AS type, home FROM files WHERE id = ?",
+					id,
+				)[0]
+				// on a message, the project is its thread's: one step further
+				return on === undefined || on.type === null || on.home === null
+					? null
+					: projectOf(on.type, on.home, depth)
+			}
 			case "message": {
 				const home = rows(
 					sql,
@@ -1650,7 +1674,7 @@ export const makeAutomations = (
 					sql,
 					Schema.Struct({ dflt: Schema.NullOr(Schema.String) }),
 					"SELECT dflt_value AS dflt FROM pragma_table_info(?) WHERE name = ?",
-					EVENT_TABLES.get(type) ?? "",
+					Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : "",
 					field,
 				)[0]
 				return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
@@ -1698,13 +1722,98 @@ export const makeAutomations = (
 			"SELECT name FROM labels WHERE id = ?",
 			label,
 		)[0]?.name ?? label
+	/** Where a record is in Kira: a path, which a message or a doc keeps as a link. Null for one on nothing. */
+	const linkOf = (type: string, id: string): string | null => {
+		const one = (query: string) =>
+			rows(
+				sql,
+				Schema.Struct({ type: Schema.NullOr(Schema.String), home: Schema.NullOr(Schema.String) }),
+				query,
+				id,
+			)[0]
+		switch (type) {
+			case "issue": {
+				const [issue] = rows(
+					sql,
+					Schema.Struct({ number: Schema.Int }),
+					"SELECT number FROM issues WHERE id = ?",
+					id,
+				)
+				return issue === undefined ? null : `/issue/${prefixHere(sql)}-${issue.number}`
+			}
+			case "doc": {
+				// a design's and a whiteboard's page is named by its kind
+				const doc = one("SELECT kind AS type, NULL AS home FROM docs WHERE id = ?")
+				return doc === undefined ? null : `/${doc.type}/${id}`
+			}
+			case "project":
+			case "table":
+			case "row":
+				return `/${type}/${id}`
+			case "channel":
+				return `/chat/${id}`
+			case "update": {
+				const update = one("SELECT NULL AS type, project AS home FROM updates WHERE id = ?")
+				return update === undefined ? null : `/project/${update.home}/updates`
+			}
+			// said or put on something: the page of that
+			case "message":
+			case "file": {
+				const on = one(`SELECT home_type AS type, home FROM ${type}s WHERE id = ?`)
+				return on === undefined || on.type === null || on.home === null
+					? null
+					: linkOf(on.type, on.home)
+			}
+			default:
+				return null
+		}
+	}
+	/** How much a design or a whiteboard holds: its pages, or its shapes. */
+	const drawnOn = (
+		type: EventOn,
+		record: EventRow | undefined,
+	): { readonly pages?: number; readonly shapes?: number } => {
+		const counted = (query: string) =>
+			rows(sql, Schema.Struct({ count: Schema.Int }), query, record?.["id"] ?? null)[0]?.count ?? 0
+		switch (type) {
+			case "design":
+				return {
+					pages: counted(
+						"SELECT COUNT(*) AS count FROM design_pages WHERE file = ? AND deleted = 0",
+					),
+				}
+			case "whiteboard":
+				return { shapes: counted("SELECT COUNT(*) AS count FROM whiteboard_shapes WHERE doc = ?") }
+			default:
+				return {}
+		}
+	}
+	/**
+	 * Whether automations may hear of a record: never what is said in a direct conversation, a file
+	 * put there, or the conversation itself, which are its members' alone.
+	 */
+	const heardOf = (type: string, id: string): boolean => {
+		const [on] = heardOn(type)
+		return (
+			on !== undefined &&
+			// one that is gone can't say where it was said, so it is not heard of
+			any(sql, `SELECT 1 FROM ${EVENT_RECORDS[on].table} WHERE id = ?`, id) &&
+			any(
+				sql,
+				`SELECT 1 FROM (SELECT ? AS type, ? AS record) AS line WHERE ${readable.change("line")}`,
+				type,
+				id,
+				AUTOMATIONS,
+			)
+		)
+	}
 	/**
 	 * What an event run is given as its trigger's body: the record as it is after the change, the
-	 * field that changed ("created" for a new one), and for an issue its key and its labels by
-	 * name. A long text is cut, and only the fields a person would name are given.
+	 * field that changed ("created" for a new one), its address in Kira, and for an issue its key
+	 * and its labels by name. A long text is cut, and only the fields a person would name are given.
 	 */
 	const eventBody = (
-		line: { readonly type: string; readonly field: string },
+		line: { readonly type: EventOn; readonly field: string },
 		record: EventRow | undefined,
 	): string => {
 		const fields = Object.fromEntries(
@@ -1724,7 +1833,16 @@ export const makeAutomations = (
 						labels: listOf(record["labels"]).map((label) => labelNameOf(String(label))),
 					}
 				: {}
-		return JSON.stringify({ type: line.type, change: line.field, ...fields, ...issue })
+		const link =
+			record === undefined ? null : linkOf(EVENT_RECORDS[line.type].type, String(record["id"]))
+		return JSON.stringify({
+			type: line.type,
+			change: line.field,
+			...fields,
+			...issue,
+			...drawnOn(line.type, record),
+			...(link === null ? {} : { link }),
+		})
 	}
 	/**
 	 * What a try of an event's automation is started with: the newest record of the kind it listens
@@ -1735,16 +1853,19 @@ export const makeAutomations = (
 		if (trigger.kind !== "event") {
 			return null
 		}
-		const table = EVENT_TABLES.get(trigger.on)
-		if (table === undefined) {
-			return null
-		}
+		const { table, type } = EVENT_RECORDS[trigger.on]
 		const conditions = conditionsOf(trigger)
 		const record = rows(
 			sql,
 			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
 			`SELECT * FROM ${table} ORDER BY created_at DESC, id LIMIT ${SAMPLES_READ}`,
-		).find((each) => conditions.every((condition) => holds(each, condition)))
+		).find(
+			(each) =>
+				isOn(trigger.on, each) &&
+				conditions.every((condition) => holds(each, condition)) &&
+				// a direct conversation is no sample either
+				heardOf(type, String(each["id"])),
+		)
 		return record === undefined
 			? null
 			: eventBody(
@@ -2091,20 +2212,13 @@ export const makeAutomations = (
 		 * now stands. Kira's own admitting is never a trigger.
 		 */
 		heard: (line: Line): ReadonlyArray<Admitted> => {
-			if (line.actor.by === AUTOMATIONS || !EVENT_TABLES.has(line.type)) {
+			const [heardAs] = heardOn(line.type)
+			if (line.actor.by === AUTOMATIONS || heardAs === undefined) {
 				return []
 			}
 			// what is said in a direct conversation is its members' alone: no automation hears it,
 			// nor is asked to look again because of it
-			if (
-				line.type === "message" &&
-				!any(
-					sql,
-					`SELECT 1 FROM messages WHERE id = ? AND ${readable.message()}`,
-					line.record,
-					AUTOMATIONS,
-				)
-			) {
+			if (!heardOf(line.type, line.record)) {
 				return []
 			}
 			// a queue naming this type is asked again, at most once a minute
@@ -2126,18 +2240,18 @@ export const makeAutomations = (
 					AND automation_versions.number = automations.live
 				WHERE automations.turned_on = 1 AND automations.archived = 0`,
 			).flatMap(({ id, definition }) =>
-				definition.trigger.kind === "event" && definition.trigger.on === line.type
+				definition.trigger.kind === "event" &&
+				EVENT_RECORDS[definition.trigger.on].type === line.type
 					? [{ id, trigger: definition.trigger }]
 					: [],
 			)
 			if (listening.length === 0) {
 				return []
 			}
-			const table = EVENT_TABLES.get(line.type) ?? ""
 			const record = rows(
 				sql,
 				Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-				`SELECT * FROM ${table} WHERE id = ?`,
+				`SELECT * FROM ${EVENT_RECORDS[heardAs].table} WHERE id = ?`,
 				line.record,
 			)[0]
 			const project = projectOf(line.type, line.record)
@@ -2145,7 +2259,7 @@ export const makeAutomations = (
 				if (trigger.project !== undefined && trigger.project !== project) {
 					return []
 				}
-				if (!startsOn(trigger.when, line.field)) {
+				if (!isOn(trigger.on, record) || !startsOn(trigger.when, line.field)) {
 					return []
 				}
 				const conditions = conditionsOf(trigger)
@@ -2172,8 +2286,8 @@ export const makeAutomations = (
 							// once writes them all at the same moment
 							key: `event:${line.type}:${line.record}:${line.actor.at}`,
 							// SEEN: a run on a new bug had no title or key to reply to
-							input: eventBody(line, record),
-							cause: { kind: "event", type: line.type, record: line.record, field: line.field },
+							input: eventBody({ type: trigger.on, field: line.field }, record),
+							cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
 							outside: line.actor.outside === true,
 						},
 						line.actor.at,

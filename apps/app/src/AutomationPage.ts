@@ -47,6 +47,7 @@ import {
 	STOPS_AFTER,
 	WAITING_MOST,
 } from "@kira/board/Automations"
+import { EVENT_RECORDS, EventOn } from "@kira/board/AutomationEvents"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -88,7 +89,7 @@ import {
 } from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
 import { ago } from "./Dates.ts"
-import { cronWords, listed } from "./ScheduleWords.ts"
+import { capitalized, cronWords, listed } from "./ScheduleWords.ts"
 import type { Failure } from "./kira/Client.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -231,28 +232,18 @@ const valueWords = (value: string | number | boolean | null): string =>
 					? "no"
 					: String(value)
 
-type EventOn = Extract<Trigger, { readonly kind: "event" }>["on"]
-
-/** What being made is called for each type of record an event trigger is on. */
-const MADE = {
-	issue: "filed",
-	message: "posted",
-	row: "added",
-	doc: "made",
-	project: "made",
-} as const satisfies Record<EventOn, string>
-
 /** Which change of a record starts it: "When an issue is filed", "When an issue's labels change". */
 const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
+	const { noun, made } = EVENT_RECORDS[on]
 	switch (when?.kind ?? "any") {
 		case "created":
-			return `When ${an(on)} is ${MADE[on]}`
+			return `When ${an(noun)} is ${made}`
 		case "changed":
 			return when?.kind === "changed" && when.field !== undefined
-				? `When ${an(on)}'s ${when.field} change${when.field.endsWith("s") ? "" : "s"}`
-				: `When ${an(on)} changes`
+				? `When ${an(noun)}'s ${when.field} change${when.field.endsWith("s") ? "" : "s"}`
+				: `When ${an(noun)} changes`
 		case "any":
-			return `When ${an(on)} is ${MADE[on]} or changes`
+			return `When ${an(noun)} is ${made} or changes`
 	}
 }
 
@@ -316,10 +307,11 @@ export const causeWords = (cause: Cause): string => {
 			return "On schedule"
 		case "event": {
 			// SEEN: "A issue changed" for a run on a label put on
-			const which = an(cause.type)
+			const record = Schema.is(EventOn)(cause.type) ? EVENT_RECORDS[cause.type] : undefined
+			const which = an(record?.noun ?? cause.type)
 			const said = `${which.charAt(0).toUpperCase()}${which.slice(1)}`
 			return cause.field === "created"
-				? `${said} was ${Object.entries(MADE).find(([type]) => type === cause.type)?.[1] ?? "added"}`
+				? `${said} was ${record?.made ?? "added"}`
 				: `${said}'s ${cause.field} changed`
 		}
 		case "webhook":
@@ -732,9 +724,6 @@ const CLOSED = { _tag: "Closed" as const }
 const TRY_SENDS = "A try sends nothing outside Kira."
 const TRY_THINKS =
 	"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time."
-
-/** "Step 1, Work" as a sentence starts. */
-const capitalized = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
 /** Where an automation stands, as the mark before its state. */
 const standingRing = (automation: Automation): Glyph =>

@@ -1,3 +1,4 @@
+import { EventOn } from "@kira/board/AutomationEvents"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
 import {
 	conditionsOf,
@@ -67,7 +68,6 @@ export const FormStep = Schema.Struct({
 export type FormStep = typeof FormStep.Type
 
 const TRIGGER_KINDS = ["manual", "schedule", "event", "webhook", "email"] as const
-export const ON = ["issue", "project", "doc", "row", "message"] as const
 const WHEN = ["any", "created", "changed"] as const
 const OPS = ["is", "has", "hasNot"] as const
 
@@ -83,7 +83,7 @@ export const FormTrigger = Schema.Struct({
 	kind: Schema.Literals(TRIGGER_KINDS),
 	cron: Schema.String,
 	timezone: Schema.String,
-	on: Schema.Literals(ON),
+	on: EventOn,
 	/** the project it's in, if it says; kept as it is */
 	project: Schema.String,
 	when: Schema.Literals(WHEN),
@@ -544,7 +544,7 @@ const setTrigger = (
 			return kind === undefined ? trigger : { ...trigger, kind }
 		}
 		case "on": {
-			const on = oneOf(ON, value)
+			const on = oneOf(EventOn.literals, value)
 			// a condition names a field of the type it was on
 			return on === undefined || on === trigger.on ? trigger : { ...trigger, on, conditions: [] }
 		}
