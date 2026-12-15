@@ -864,6 +864,10 @@ export const Acts = {
 			was: Schema.optional(Schema.NullOr(DayText)),
 		}),
 	},
+	IssueMove: {
+		does: 'Put an issue in a place in the manual order everyone shares: before another issue, or last when `before` is left out. It is the order Display\'s "Manual" shows.',
+		input: Schema.Struct({ issue: Key, before: Schema.optional(Key) }),
+	},
 	IssueAssign: {
 		does: 'Assign an issue to a person: "me", their email, or null to unassign.',
 		input: Schema.Struct({ issue: Key, assignee: Assignee, was: Schema.optional(Assignee) }),
@@ -1504,6 +1508,7 @@ export const COMMANDS = [
 	"IssueSetStatus",
 	"IssueSetPriority",
 	"IssueSetDue",
+	"IssueMove",
 	"IssueAssign",
 	"IssueDelegate",
 	"IssueSetLabels",

@@ -119,6 +119,7 @@ import {
 	failureText,
 	FileIssue,
 	CopyIssue,
+	ReorderIssue,
 	GetMe,
 	People,
 	peopleOf,
@@ -179,6 +180,9 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	FreshFaded: {},
 	/** Open on a filed issue's notice: its key */
 	OpenedFiled: { key: Schema.String },
+	/** a row dropped before another (null: last) in the manual order, and why that did not come of it */
+	RequestedReorder: { item: Schema.String, before: Schema.NullOr(Schema.String) },
+	ReorderSettled: { reason: Schema.NullOr(Schema.String) },
 	/** a copy of an issue was made, or why it was not */
 	CopiedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
 	FailedCopy: { reason: Schema.String },
@@ -754,6 +758,24 @@ const IssuesPageShown = Html.component({
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
 			OpenedFiled: ({ key }) => $.run(openFiled(key)),
+			RequestedReorder: ({ item, before }) =>
+				$.run(
+					ReorderIssue.make({ id: item, before }).pipe(
+						settledAs((reason) => IssuesPageMessage.ReorderSettled({ reason })),
+					),
+				),
+			ReorderSettled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							showToast({
+								id: "reorder",
+								title: "Couldn't move it",
+								description: reason,
+								variant: "danger",
+							}),
+						),
 			CopiedIssue: ({ id, number, title }) =>
 				$.send(
 					ToastProvider,
@@ -1262,6 +1284,8 @@ const IssuesPageShown = Html.component({
 									barFields: false,
 									prefixAt: 1,
 									noPeekButton: true,
+									// by hand, a row is dragged to where it goes: one order for everyone
+									reorderable: model.ordering === "manual",
 									create: "New issue",
 									noun: { one: "issue", other: "issues" },
 									empty: readFailed(h.queries.issues)
@@ -1285,6 +1309,7 @@ const IssuesPageShown = Html.component({
 								},
 								onEmit: only({
 									RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
+									RequestedReorder: (drop) => IssuesPageMessage.RequestedReorder(drop),
 									RequestedAction: ({ action, items }) =>
 										IssuesPageMessage.RequestedAction({ action, items }),
 									OpenedMenu: ({ items }) => IssuesPageMessage.OpenedRowMenu({ items }),

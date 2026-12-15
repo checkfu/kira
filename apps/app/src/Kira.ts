@@ -68,6 +68,7 @@ export {
 	Projects,
 	FileIssue,
 	CopyIssue,
+	ReorderIssue,
 	Everything,
 	UpdatesOf,
 	PostUpdate,
