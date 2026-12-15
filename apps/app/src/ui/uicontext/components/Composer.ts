@@ -394,8 +394,8 @@ const styles = stylex.create({
 	// a round button with an arrow, the shape people know from chat apps; Stop takes its place.
 	// Quiet (no fill) while there is nothing to send, filled once there is
 	send: {
-		width: 32,
-		height: 32,
+		width: { default: 32, "@media (pointer: coarse)": 44 },
+		height: { default: 32, "@media (pointer: coarse)": 44 },
 		paddingInline: 0,
 		borderRadius: corner.pill,
 		// unavailable reads as the same button, faded: never a dead gray
