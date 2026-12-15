@@ -150,8 +150,6 @@ export const ContextMenu = <M, C extends View.Content<M, any>>(
 				contextMenu
 					.trigger((id === undefined ? builder : builder.attr("id", id)) as typeof builder)
 					.attrs(sx(styles.area, state.open && state.target === (id ?? null) && styles.open, style))
-			// the kit's context menu is a Menu without a button: its rows draw as Menu's do
-			const parts = contextMenu as unknown as Parameters<typeof menuRows<M>>[1]
 			return h.div
 				.attrs(sx(styles.contents))
 				.onMount(ContextKeys({}))
@@ -166,7 +164,7 @@ export const ContextMenu = <M, C extends View.Content<M, any>>(
 								.attrs(sx(motionStyles.popup, menuPopupStyle.popup))
 								.children(
 									...(contextMenu.mounted || state.open
-										? menuRows(h, parts, options.entries, {
+										? menuRows(h, contextMenu, options.entries, {
 												submenu: state.submenu,
 												// picks in a submenu come from its own menu
 												pick: (value, checked) => {

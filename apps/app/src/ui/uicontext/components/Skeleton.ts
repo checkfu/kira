@@ -89,8 +89,7 @@ const pseudo = stylex.create({
 		},
 	},
 })
-// StyleX types a style with a condition inside a pseudo-element as no style at all, though stylex.attrs applies it
-const band = pseudo.band as unknown as Style
+const band = pseudo.band
 
 export type SkeletonText = "xs" | "sm" | "base" | "lg" | "xl" | "xxl"
 

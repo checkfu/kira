@@ -17,8 +17,8 @@ import { SecureRandom } from "effect/crypto"
 export type Id<P extends string> = `${P}_${string}`
 
 /** The Schema of one kind of id, for props, Models, messages and API types. */
-export const IdSchema = <const P extends string>(prefix: P): Schema.Codec<Id<P>> =>
-	Schema.TemplateLiteral([`${prefix}_`, Schema.String]) as unknown as Schema.Codec<Id<P>>
+export const IdSchema = <const P extends string>(prefix: P) =>
+	Schema.TemplateLiteral([prefix, "_", Schema.String])
 
 /** Whether `value` is an id of this kind. */
 export const isId = <const P extends string>(prefix: P, value: unknown): value is Id<P> =>
