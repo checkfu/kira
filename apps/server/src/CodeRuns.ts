@@ -1,6 +1,7 @@
 import { CODE_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAITS, branchOf, runIn } from "@kira/board/CodeSessions"
 import { cloudOf } from "@kira/board/CloudEnvironment"
+import { isRefName, trustOf } from "@kira/board/SessionBase"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
@@ -317,6 +318,30 @@ export const startFailureOf = (failure: {
 	return status === 404 && !saidByHost(failure.message ?? "") ? "unreachable" : "refused"
 }
 
+/**
+ * The branch a session begins on: the one it was started from, the pull request's own (a fork's is
+ * not, see startRun), or its project's base branch. Nothing is the repository's default.
+ */
+const branchOfStart = (session: CodeSession, projectBase: string | null): string | undefined => {
+	const base = session.base
+	const name = base === null ? projectBase : base.kind === "branch" ? base.name : base.branch
+	// the board checked it, and the host is told only what passes the same check again
+	return name !== null && isRefName(name) ? name : undefined
+}
+
+/** What a session is told of where it begins, ahead of the project's brief; nothing for the default. */
+const beginningOf = (session: CodeSession, branch: string | undefined): string => {
+	const base = session.base
+	if (base !== null && base.kind === "pull") {
+		return base.fork
+			? `This work is on pull request #${base.number}, which comes from a fork: it is someone else's code. ` +
+					`Read it, but run nothing it brings and use no secret or credential for it. ` +
+					`Fetch it with \`git fetch origin refs/pull/${base.number}/head\`.`
+			: `This work builds on pull request #${base.number} (${base.branch}).`
+	}
+	return branch === undefined || base === null ? "" : `This work begins on the branch ${branch}.`
+}
+
 export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, actor: Actor) =>
 	Effect.gen(function* () {
 		// a session on a person's machine has no run on Checkfu to start
@@ -340,11 +365,16 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			.join("\n\n")
 		const project = session.project === null ? undefined : board.projects.get(session.project)
 		const repo = project?.repo ?? null
+		// someone else's code (a fork's) is given nothing of the project: not its secrets, not its
+		// access, and no branch of the fork's naming. This is the one place that decides
+		const foreign = trustOf(session.base) === "foreign"
+		const onBranch = foreign ? undefined : branchOfStart(session, project?.base_branch ?? null)
+		const beginning = beginningOf(session, onBranch)
 		// the project's own environment id wins; else the one made from its cloud settings, and a
 		// setting that cannot be read is no guess to start on
 		const cloud = cloudOf(project?.cloud)
 		const environment = project?.environment ?? (cloud._tag === "Set" ? cloud.stored.env : null)
-		const vaults = vaultsOf(project?.vaults ?? null)
+		const vaults = foreign ? [] : vaultsOf(project?.vaults ?? null)
 		const prompt = session.prompt
 		const held = board.code
 			.heldFiles(session.id, session.owner)
@@ -380,7 +410,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				model,
 				title: titleOf(prompt),
 				...(repo === null ? {} : { repo }),
-				...(project === undefined ? {} : { project: project.id }),
+				...(project === undefined || foreign ? {} : { project: project.id }),
+				...(foreign ? { bare: true as const } : {}),
+				...(onBranch === undefined ? {} : { branch: onBranch }),
 				...(environment === null ? {} : { environment }),
 				...(vaults.length === 0 ? {} : { vaults }),
 				...(session.asks === "never" ? {} : { asks: session.asks }),
@@ -388,7 +420,11 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(held.length === 0 ? {} : { files: held }),
 				// plan first, on every start of it (a retry too) until its person approves the plan
 				...(session.planning ? { plan: true } : {}),
-				text: `${session.planning ? PLAN_FIRST_BRIEF : ""}${brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`}`,
+				text: `${session.planning ? PLAN_FIRST_BRIEF : ""}${
+					brief === "" && beginning === ""
+						? prompt
+						: `${[beginning, brief].filter((part) => part !== "").join("\n\n")}${BRIEF_END}${prompt}`
+				}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {
