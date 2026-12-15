@@ -227,18 +227,20 @@ export const makeUpload = Effect.gen(function* () {
 				kind: type === "" ? "application/octet-stream" : type,
 				digest: yield* digestOf(bytes),
 			}
-			const sending =
-				sent === undefined || typeof XMLHttpRequest === "undefined"
-					? http.execute(
+			const lost = () =>
+				uploadRefused(`${name} couldn't be sent. Check your connection and try again.`)
+			const answer = yield* sent === undefined || typeof XMLHttpRequest === "undefined"
+				? http
+						.execute(
 							HttpClientRequest.put(path).pipe(
 								HttpClientRequest.setUrlParams(said),
 								HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
 							),
 						)
-					: sendBytes(`${path}?${new URLSearchParams(said).toString()}`, bytes, sent)
-			const answer = yield* Effect.mapError(sending, () =>
-				uploadRefused(`${name} couldn't be sent. Check your connection and try again.`),
-			)
+						.pipe(Effect.mapError(lost))
+				: sendBytes(`${path}?${new URLSearchParams(said).toString()}`, bytes, sent).pipe(
+						Effect.mapError(lost),
+					)
 			if (answer.status >= 400) {
 				const refused = yield* problemOf(answer)
 				return yield* uploadRefused(`${name}: ${refused ?? "it couldn't be uploaded."}`)
