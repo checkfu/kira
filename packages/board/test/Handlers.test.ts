@@ -231,16 +231,16 @@ describe("the server's answers", () => {
 			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
 			const edited = yield* api.IssueEdit(
-				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" },
+				{ id: "a", field: "priority", was: "none", to: "high", key: "k2" },
 				CLAUDE,
 			)
-			assert.strictEqual(edited.status, "todo")
+			assert.strictEqual(edited.priority, "high")
 			const { history } = yield* api.IssueGet({ number: 1 }, ADA)
 			assert.deepStrictEqual(
 				history.map((line) => [line.field, line.by, line.kind, line.for]),
 				[
 					["created", "ada@example.com", "person", "ada@example.com"],
-					["status", AGENT, "agent", "ada@example.com"],
+					["priority", AGENT, "agent", "ada@example.com"],
 				],
 			)
 			const page = yield* api.IssueList({ filter: {}, order: "board", take: 10 }, ADA)
@@ -318,7 +318,7 @@ describe("the server's answers", () => {
 				ADA,
 			)
 			yield* old.IssueEdit(
-				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k3" },
+				{ id: "a", field: "priority", was: "none", to: "high", key: "k3" },
 				CLAUDE,
 			)
 			const taken = yield* old.BackupTake(undefined, ADA)
