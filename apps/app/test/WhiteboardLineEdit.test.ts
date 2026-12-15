@@ -214,6 +214,18 @@ describe("a closed line", () => {
 		assert.deepStrictEqual(run(made).at(-1), [80, 90])
 	})
 
+	it("keeps them together when the end is dragged with the line only picked", () => {
+		const made = ring()
+		made.press("Escape")
+		made.pull("end-to", [100, 100], [60, 80])
+		assert.deepStrictEqual(run(made), [
+			[60, 80],
+			[300, 100],
+			[300, 300],
+			[60, 80],
+		])
+	})
+
 	it("opens when it is left with two points", () => {
 		const made = ring()
 		made.pull("point-2", [300, 300], [300, 300])
