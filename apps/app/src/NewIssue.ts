@@ -2,7 +2,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { Command, Router } from "effect/ui"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -15,7 +15,8 @@ import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import { showToast } from "./ui/uicontext/components/Toast.ts"
+import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
+import { AppRoute } from "./routes.ts"
 import type { LabelToMake, PickerKey } from "./IssuePickers.ts"
 import {
 	closedPicker,
@@ -146,9 +147,12 @@ export const writing = (
 	error: null,
 })
 
+/** What Open on a filed issue's notice sends, with the issue's key, to the page that takes C there. */
+const OPEN_FILED = "issue:open-filed"
+
 /**
- * The notice of an issue just filed, "Filed KIR-n": on a list sorted so the issue is not at the top
- * it is the way to it, so it stays 8 seconds and not the usual 5.
+ * The notice of an issue just filed, "Filed KIR-n", with Open to go to it: on a list sorted so the
+ * issue is not at the top it is the way there, so it stays as long as any notice with an action.
  */
 export const filedToast = (id: string, key: string, title: string) =>
 	showToast({
@@ -156,8 +160,19 @@ export const filedToast = (id: string, key: string, title: string) =>
 		title: `Filed ${key}`,
 		description: title,
 		variant: "success",
-		timeout: 8000,
+		action: { label: "Open", event: OPEN_FILED, detail: [key] },
 	})
+
+/**
+ * Hears Open on a filed issue's notice: one listener a page, by whichever files issues there (the
+ * list's own New issue, or the shell's C everywhere else), so a press goes there once.
+ */
+export const onOpenFiled = <M>(message: (key: string) => M) =>
+	onToastAction(OPEN_FILED, ([key]) => (key === undefined ? undefined : message(key)))
+
+/** Goes to an issue's page by its key, as Open on its notice does. */
+export const openFiled = (key: string) =>
+	Router.push(AppRoute, AppRoute.IssueByKey({ params: { key } })).pipe(Command.asNoop)
 
 /**
  * What follows a filed issue: the dialog closes, or with Create more on it's there again, empty,

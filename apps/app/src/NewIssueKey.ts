@@ -25,6 +25,8 @@ import {
 	savingOf,
 	writingAgain,
 	filedToast,
+	onOpenFiled,
+	openFiled,
 	LabelAnswer,
 	labelAnswered,
 	labelsMissed,
@@ -55,6 +57,8 @@ const labelsOf = (labels: AsyncResult.AsyncResult<ReadonlyArray<Label>, unknown>
 
 const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	Pressed: {},
+	/** Open on a filed issue's notice: its key */
+	OpenedFiled: { key: Schema.String },
 	ChangedOpen: { open: Schema.Boolean },
 	TypedTitle: { title: Schema.String },
 	TypedDescription: { description: Schema.String },
@@ -121,7 +125,10 @@ export const NewIssueKey = Html.component({
 	init: () => ({ draft: closedDraft }),
 	// the page keys' rule: not while typing, where it is a letter, nor while a dialog or menu holds
 	// the page
-	subscriptions: () => [pageKeys([{ key: "c", message: NewIssueKeyMessage.Pressed() }])],
+	subscriptions: () => [
+		pageKeys([{ key: "c", message: NewIssueKeyMessage.Pressed() }]),
+		onOpenFiled((key) => NewIssueKeyMessage.OpenedFiled({ key })),
+	],
 	update: ($, message) => {
 		const writes = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
@@ -195,6 +202,7 @@ export const NewIssueKey = Html.component({
 						)
 					: filed
 			},
+			OpenedFiled: ({ key }) => $.run(openFiled(key)),
 			LabelsPut: ({ key, reason }) =>
 				reason === null
 					? $.model
