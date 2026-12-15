@@ -10,10 +10,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
+import { ProjectApi } from "@kira/wire/ProjectApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { covers } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
@@ -215,11 +219,11 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			return vault
 		})
 
-	const readRepo = (project: string): Answer =>
+	const repoRead = (project: string) =>
 		Effect.gen(function* () {
 			yield* actorOf
 			const now = yield* projectOf(project)
-			return shown((yield* repoState(project, now.repo)).shown)
+			return (yield* repoState(project, now.repo)).shown
 		})
 
 	const giveRepo = (project: string): Answer =>
@@ -284,11 +288,11 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			return shown((yield* repoState(project, now.repo)).shown)
 		})
 
-	const readSecrets = (project: string): Answer =>
+	const secretsRead = (project: string) =>
 		Effect.gen(function* () {
 			yield* actorOf
 			yield* projectOf(project)
-			return shown({ secrets: yield* secretsState(project) })
+			return { secrets: yield* secretsState(project) }
 		})
 
 	const giveSecret = (project: string, name: string): Answer =>
@@ -363,12 +367,30 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			return shown({ secrets: yield* secretsState(project) })
 		})
 
+	const secretsGroup = HttpApiBuilder.group(ProjectApi, "secrets", (handlers) =>
+		handlers
+			.handle("repoAccess", ({ params }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(repoRead(params.project), "projects: keeping a secret failed"),
+				),
+			)
+			.handle("secrets", ({ params }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(secretsRead(params.project), "projects: keeping a secret failed"),
+				),
+			),
+	)
+
 	const ROOT = "/api/projects/:project"
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", `${ROOT}/repo-access`, ofProject(readRepo)),
+		HttpApiBuilder.layer(ProjectApi).pipe(
+			Layer.provide(secretsGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("PUT", `${ROOT}/repo-access`, ofProject(giveRepo)),
 		HttpRouter.add("DELETE", `${ROOT}/repo-access`, ofProject(removeRepo)),
-		HttpRouter.add("GET", `${ROOT}/secrets`, ofProject(readSecrets)),
 		HttpRouter.add("PUT", `${ROOT}/secrets/:name`, ofSecret(giveSecret)),
 		HttpRouter.add("DELETE", `${ROOT}/secrets/:name`, ofSecret(removeSecret)),
 	)
