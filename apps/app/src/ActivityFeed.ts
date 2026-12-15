@@ -87,6 +87,14 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 			return ["changed the files to copy"]
 		case "base_branch":
 			return [line.now === null ? "removed the base branch" : "changed the base branch"]
+		case "archive_script":
+			return [line.now === null ? "removed the archive script" : "changed the archive script"]
+		case "delete_branch":
+			return [
+				line.now === true
+					? "set branches to be deleted when their sessions are archived"
+					: "set branches to be kept when their sessions are archived",
+			]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()

@@ -64,7 +64,12 @@ const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): Pu
 
 const ISSUES_IN_A_PROJECT = 100
 /** The fields of a project whose text is too long to say in a line of what changed. */
-const LONG_FIELDS: ReadonlySet<string> = new Set(["prompts", "setup_script", "copy_files"])
+const LONG_FIELDS: ReadonlySet<string> = new Set([
+	"prompts",
+	"setup_script",
+	"copy_files",
+	"archive_script",
+])
 const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
