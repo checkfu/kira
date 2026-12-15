@@ -13,6 +13,7 @@ import {
 	attemptOf,
 	BRIEF_END,
 	briefOf,
+	ASK_ONLY_BRIEF,
 	PLAN_FIRST_BRIEF,
 	startFailureOf,
 	startRun,
@@ -164,7 +165,7 @@ describe("starting a run", () => {
 					assert.isTrue(each.text.startsWith(PLAN_FIRST_BRIEF))
 					assert.isTrue(each.text.endsWith("Fix the form"))
 				}
-				assert.isTrue(board.code.get("s1")?.planning)
+				assert.strictEqual(board.code.get("s1")?.mode, "plans_first")
 				// once approved, a session started again has its agent's own tools and no plan-first words
 				board.code.planApproved("s1", 20)
 				starts.length = 0
@@ -172,6 +173,76 @@ describe("starting a run", () => {
 				yield* startRun(board, host(false), again, ada)
 				assert.deepStrictEqual(starts, [{ plan: undefined, text: "Next" }])
 			}),
+	)
+
+	// CODE-33: a session started to Ask is told it only answers, and no word of a branch or pull request
+	it.effect(
+		"starts to Ask with the reading tools, told to answer, and no branch or pull request in its words",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", ada)
+				board.projects.create({ id: "p", title: "Launch", description: "Ship it." }, ada, "kp")
+				board.projects.edit("p", "repo", null, "https://github.com/acme/app", ada, "kr")
+				const starts: Array<{ readonly askOnly?: boolean; readonly text: string }> = []
+				const host = {
+					models: () => Effect.succeed(["first"]),
+					environments: () => Effect.succeed([]),
+					vaults: () => Effect.succeed([]),
+					end: () => Effect.void,
+					start: (options: { readonly askOnly?: boolean; readonly text: string }) => {
+						starts.push({ askOnly: options.askOnly, text: options.text })
+						return Effect.succeed("cf_1")
+					},
+				}
+				const made = board.code.host(
+					{ id: "s1", title: "Go", prompt: "How does login work?", project: "p", askOnly: true },
+					ada,
+					"k1",
+				)
+				yield* startRun(board, host, made, ada)
+				assert.strictEqual(starts[0]?.askOnly, true)
+				const text = starts[0]?.text ?? ""
+				assert.isTrue(text.startsWith(ASK_ONLY_BRIEF))
+				assert.isTrue(text.endsWith("How does login work?"))
+				assert.include(text, "cloned at")
+				assert.notInclude(text, "branch named")
+				assert.notInclude(text, "pull request for your branch")
+				assert.notInclude(text, "push that branch")
+			}),
+	)
+
+	// CODE-33: an Ask session started again (a start that did not take) is an Ask session again
+	it.effect("starts to Ask again, with the reading tools, when its first start did not take", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", ada)
+			const starts: Array<{ readonly askOnly?: boolean; readonly plan?: boolean }> = []
+			const host = (fails: boolean) => ({
+				models: () => Effect.succeed(["first"]),
+				environments: () => Effect.succeed([]),
+				vaults: () => Effect.succeed([]),
+				end: () => Effect.void,
+				start: (options: { readonly askOnly?: boolean; readonly plan?: boolean }) => {
+					starts.push({ askOnly: options.askOnly, plan: options.plan })
+					return fails
+						? Effect.fail(new CheckfuError({ status: 500, message: "down" }))
+						: Effect.succeed("cf_1")
+				},
+			})
+			const made = board.code.host(
+				{ id: "s1", title: "Go", prompt: "How?", askOnly: true },
+				ada,
+				"k1",
+			)
+			yield* startRun(board, host(true), made, ada)
+			yield* startRun(board, host(false), board.code.retry("s1", ada, "r1"), ada)
+			assert.deepStrictEqual(starts, [
+				{ askOnly: true, plan: undefined },
+				{ askOnly: true, plan: undefined },
+			])
+			assert.strictEqual(board.code.get("s1")?.mode, "only_asks")
+		}),
 	)
 
 	// SEEN on a stage whose host address answered 404 with nothing: the start read as refused,

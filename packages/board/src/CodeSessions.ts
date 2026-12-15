@@ -489,6 +489,17 @@ export type CodeAsks = typeof CodeAsks.Type
  * is no model. Kira holds what it is for and whose it is, never what happened
  * in it. Its prompt, if it has one, is what its agent is asked first.
  */
+/** What a session may do: see `CodeSession.mode`. */
+export const SessionMode = Schema.Literals(["works", "plans_first", "only_asks"])
+export type SessionMode = typeof SessionMode.Type
+
+/**
+ * The mode of a session from the two columns that hold it, the one place they are read. Never both
+ * at once (the start refuses it); were a row ever to hold both, it reads as the stricter, "only asks".
+ */
+export const modeOf = (planning: boolean, askOnly: boolean): SessionMode =>
+	askOnly ? "only_asks" : planning ? "plans_first" : "works"
+
 export const CodeSession = Schema.Struct({
 	id: Id,
 	owner: Email,
@@ -512,8 +523,12 @@ export const CodeSession = Schema.Struct({
 	base: Schema.NullOr(SessionBase).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Whether its person keeps it at the top of their list. */
 	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-	/** Whether it was started to plan first and its person has not yet approved the plan: it may change nothing. */
-	planning: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/**
+	 * What it may do: `works`, as a session does; `plans_first`, started to plan first and not yet approved
+	 * (it may only read, until its person approves); `only_asks`, started to Ask (it only reads, for the
+	 * whole session, and nothing can give it more). One state, read from two columns in one place (`modeOf`).
+	 */
+	mode: SessionMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("works" as const))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
 	endedWhy: EndedWhyRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
@@ -597,6 +612,8 @@ export const NewHostedSession = Schema.Struct({
 	base: Schema.optional(StartFrom),
 	/** Plan first: it may read and search, and proposes a plan; it changes nothing until its person approves it. */
 	planFirst: Schema.optional(Schema.Boolean),
+	/** Ask: it reads and answers, for the whole session; never with Plan first. */
+	askOnly: Schema.optional(Schema.Boolean),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -631,8 +648,8 @@ export const CodeSessionFilter = Schema.Struct({
 })
 export type CodeSessionFilter = typeof CodeSessionFilter.Type
 
-/** A session as its row holds it: its life in three columns. */
-const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
+/** A session as its row holds it: its life in three columns, and its mode in two flags. */
+const stored = ({ life: _, mode: __, ...fields }: typeof CodeSession.fields) => ({
 	...fields,
 	terminal: Schema.NullOr(TerminalAddress),
 	state: Schema.NullOr(CodeState),
@@ -645,6 +662,7 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	/** as JSON */
 	base: Schema.NullOr(Schema.String),
 	planning: Flag,
+	askOnly: Flag,
 	/** as JSON, both */
 	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
@@ -663,7 +681,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -879,6 +897,8 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 	startFailed,
 	checkfu,
 	failure,
+	planning,
+	askOnly,
 	...row
 }: R) => {
 	const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
@@ -891,7 +911,7 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			reviewed: row.reviewed === 1,
 			pinned: row.pinned === 1,
 			base: baseIn(row.base),
-			planning: row.planning === 1,
+			mode: modeOf(planning === 1, askOnly === 1),
 			place: placeIn(row.place),
 			// what it asks is never in a session as it is read: only `asksTo` puts it there
 			doing: doing === null ? null : { ...doing, message: null },
@@ -1155,6 +1175,10 @@ export const makeCodeSessions = (
 					if (!Schema.is(NewHostedSession)(session)) {
 						throw refusal("BadInput")
 					}
+					// asking is no work to plan, and a plan is never to be approved in a session that only reads
+					if (session.askOnly === true && session.planFirst === true) {
+						throw refusal("BadInput", "A session that only answers has no plan to approve.")
+					}
 					const before = read(session.id)
 					if (before !== undefined) {
 						ownedBy(before.owner, actor)
@@ -1171,8 +1195,8 @@ export const makeCodeSessions = (
 					const asks = session.asks ?? "never"
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -1187,6 +1211,7 @@ export const makeCodeSessions = (
 						asks,
 						base === undefined ? null : writeBase(base),
 						session.planFirst === true ? 1 : 0,
+						session.askOnly === true ? 1 : 0,
 						actor.at,
 						actor.at,
 					)
@@ -1304,7 +1329,7 @@ export const makeCodeSessions = (
 		 */
 		planApproved: (id: string, at: number): CodeSession => {
 			const session = existing(id)
-			if (session.planning) {
+			if (session.mode === "plans_first") {
 				records.beat()
 				sql.run("UPDATE code_sessions SET planning = 0, updated_at = ? WHERE id = ?", at, id)
 			}
@@ -1317,7 +1342,8 @@ export const makeCodeSessions = (
 		 */
 		planTurnedDown: (id: string, at: number): CodeSession => {
 			const session = existing(id)
-			if (!session.planning) {
+			// only a session that works can be set to plan again, and never one that only asks
+			if (session.mode === "works") {
 				records.beat()
 				sql.run("UPDATE code_sessions SET planning = 1, updated_at = ? WHERE id = ?", at, id)
 			}

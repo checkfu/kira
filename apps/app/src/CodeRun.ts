@@ -122,6 +122,8 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		planFirst: Schema.optionalKey(Schema.Boolean),
 		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
 		base: Schema.optionalKey(StartPick),
+		/** Ask: it reads and answers, for the whole session, and starts no work */
+		askOnly: Schema.optionalKey(Schema.Boolean),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -140,7 +142,18 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ id: chosen, prompt, project, model, askedIn, issue, asks, planFirst, base }) =>
+			return ({
+				id: chosen,
+				prompt,
+				project,
+				model,
+				askedIn,
+				issue,
+				asks,
+				planFirst,
+				base,
+				askOnly,
+			}) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -156,6 +169,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 							...(asks === undefined || asks === "never" ? {} : { asks }),
 							...(planFirst === true ? { planFirst: true } : {}),
 							...(base === undefined ? {} : { base }),
+							...(askOnly === true ? { askOnly: true } : {}),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
