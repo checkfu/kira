@@ -23,6 +23,8 @@ import {
 	nextCome,
 } from "./AutomationDates.ts"
 import { changedInput, inputWords } from "./AutomationFill.ts"
+import { couldHold, RunOn, watchesInside } from "./AutomationHere.ts"
+import type { AutomationsOnRecord } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import {
 	END_REASON,
@@ -262,6 +264,8 @@ export const CONDITIONS_MOST = 20
 
 /** The longest text of a record an event run is given; past it, it is cut. */
 export const EVENT_TEXT_MOST = 4000
+/** What `trigger.body.change` says of a record an automation was run on by hand. */
+const BY_HAND = "run by hand"
 /** The newest records looked through for one that would start a try. */
 const SAMPLES_READ = 50
 
@@ -356,8 +360,11 @@ export const startsOn = (when: EventWhen | undefined, field: string): boolean =>
 
 /** What starts a run. */
 export const Trigger = Schema.Union([
-	/** By hand: the caller picks the key. */
-	Schema.Struct({ kind: Schema.Literal("manual") }),
+	/**
+	 * By hand: the caller picks the key. With `on`, it is run on a record of that type, from the
+	 * record's own menu, and its run is given that record as `trigger.body`.
+	 */
+	Schema.Struct({ kind: Schema.Literal("manual"), on: Schema.optional(RunOn) }),
 	/** On a schedule: a cron line in a time zone. Missed slots are never caught up. */
 	Schema.Struct({
 		kind: Schema.Literal("schedule"),
@@ -2593,6 +2600,18 @@ export const makeAutomations = (
 			const [first] = rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
 			return first === undefined ? null : queueBody(trigger.view, first.id)
 		}
+		if (trigger.kind === "manual" && trigger.on !== undefined) {
+			const { on } = trigger
+			const { table, type } = EVENT_RECORDS[on]
+			const newest = rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM ${table} ORDER BY created_at DESC, id LIMIT ${SAMPLES_READ}`,
+			).find(({ id }) => isOn(on, rowOf(on, id)) && heardOf(type, id))
+			return newest === undefined
+				? null
+				: eventBody({ type: on, field: BY_HAND }, rowOf(on, newest.id))
+		}
 		if (trigger.kind !== "event" && trigger.kind !== "date") {
 			return null
 		}
@@ -2638,6 +2657,40 @@ export const makeAutomations = (
 					},
 					record,
 				)
+	}
+	/**
+	 * What a run by hand on a record is given, and whether its words came from outside; null for an
+	 * automation that takes no record, run on none. Refused for one that takes a record and has
+	 * none, or the other way round, and for a record of another type, gone, or of a direct
+	 * conversation.
+	 */
+	const givenTo = (
+		trigger: Trigger | undefined,
+		record: string | undefined,
+		actor?: Actor,
+	): { readonly input: string; readonly outside: boolean } | null => {
+		const on = trigger?.kind === "manual" ? trigger.on : undefined
+		if (on === undefined) {
+			if (record === undefined) {
+				return null
+			}
+			throw refusal("NotAllowedHere", "It takes no record: run it from its own page.")
+		}
+		if (record === undefined) {
+			const { noun } = EVENT_RECORDS[on]
+			throw refusal("NotAllowedHere", `It runs on ${an(noun)}: run it from the menu of one.`)
+		}
+		const row = rowOf(on, record)
+		if (row === undefined || !isOn(on, row) || !heardOf(EVENT_RECORDS[on].type, record)) {
+			throw refusal("NotFound")
+		}
+		return {
+			input: eventBody(
+				{ type: on, field: BY_HAND, ...(actor === undefined ? {} : { actor }) },
+				row,
+			),
+			outside: records.outsideAmong(on, [record]).has(record),
+		}
 	}
 	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
 	const withLabelIds = (definition: Definition): Definition => {
@@ -2988,6 +3041,62 @@ export const makeAutomations = (
 		queueMatching: (id: string, number: number, at: number): number | null => {
 			const trigger = version(id, number)?.definition.trigger
 			return trigger?.kind === "queue" ? matchingNow(id, trigger, at).length : null
+		},
+
+		/**
+		 * The automations that are on and are for this record: run by hand on one of its type, or
+		 * started by what happens to it or, for a channel or a table, in it. A queue counts while the
+		 * record is in it. One in a direct conversation, or gone, has none.
+		 */
+		onRecord: (on: RunOn, id: string, at: number): AutomationsOnRecord => {
+			const record = rowOf(on, id)
+			const { type } = EVENT_RECORDS[on]
+			if (record === undefined || !isOn(on, record) || !heardOf(type, id)) {
+				return { runs: [], watches: [] }
+			}
+			const project = projectOf(type, id)
+			const watching = ({ trigger }: Definition): boolean => {
+				if (trigger.kind === "queue") {
+					if (RECORD_VIEWS[trigger.view] !== on) {
+						return false
+					}
+					const { query, binds } = compileIds(trigger.view, trigger.filters, at)
+					return any(sql, `SELECT 1 FROM (${query}) WHERE id = ?`, ...binds, id)
+				}
+				if (trigger.kind !== "event" && trigger.kind !== "date") {
+					return false
+				}
+				const conditions = conditionsOf(trigger)
+				return (
+					(trigger.project === undefined || trigger.project === project) &&
+					(watchesInside(on, id, trigger, conditions) ||
+						(EVENT_RECORDS[trigger.on].type === type &&
+							isOn(trigger.on, record) &&
+							couldHold(conditions, record)))
+				)
+			}
+			const live = rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					title: Schema.String,
+					definition: Schema.fromJsonString(Definition),
+				}),
+				`SELECT automations.id, automations.title, automation_versions.definition FROM automations
+				JOIN automation_versions ON automation_versions.automation = automations.id
+					AND automation_versions.number = automations.live
+				WHERE automations.turned_on = 1 AND automations.archived = 0
+				ORDER BY automations.title, automations.id`,
+			)
+			const named = (those: typeof live) => those.map(({ id, title }) => ({ id, title }))
+			return {
+				runs: named(
+					live.filter(
+						({ definition: { trigger } }) => trigger.kind === "manual" && trigger.on === on,
+					),
+				),
+				watches: named(live.filter(({ definition }) => watching(definition))),
+			}
 		},
 
 		/**
@@ -3384,7 +3493,13 @@ export const makeAutomations = (
 			id: string,
 			actor: Actor,
 			key: string,
-			how: { readonly dry?: boolean; readonly version?: number; readonly step?: string } = {},
+			how: {
+				readonly dry?: boolean
+				readonly version?: number
+				readonly step?: string
+				/** the record it is run on, for one that takes one */
+				readonly record?: string
+			} = {},
 		): Admitted => {
 			// a test of a step is a try that stops after it
 			const dry = how.dry === true || how.step !== undefined
@@ -3419,14 +3534,19 @@ export const makeAutomations = (
 				}
 				mustTestAlone(id)
 			}
-			const sample = tried === undefined ? null : sampleOf(tried.trigger, actor.at)
+			const { trigger } = tried ?? version(id, existing(id).live ?? 0)?.definition ?? {}
+			// a try of one that takes a record makes do with the newest
+			const given =
+				tried !== undefined && how.record === undefined ? null : givenTo(trigger, how.record, actor)
+			const sample =
+				given?.input ?? (tried === undefined ? null : sampleOf(tried.trigger, actor.at))
 			const forPerson = actor.kind === "agent" ? (actor.for ?? actor.by) : actor.by
 			return admit(
 				id,
 				{
 					key: `manual:${key}`,
 					cause: { kind: "manual" },
-					outside: actor.outside === true,
+					outside: actor.outside === true || given?.outside === true,
 					forPerson,
 					dry,
 					...(how.version === undefined ? {} : { version: how.version }),
@@ -3481,7 +3601,14 @@ export const makeAutomations = (
 		 * person: refused for itself, for one that is off or runs as someone else, and past the depth a
 		 * chain may reach, as a sub step is. Admitted once for each change key.
 		 */
-		chainedByAct: (parent: string, other: string, key: string, at: number): Admitted => {
+		chainedByAct: (
+			parent: string,
+			other: string,
+			key: string,
+			at: number,
+			/** the record it is run on, for one that takes one */
+			record?: string,
+		): Admitted => {
 			const known = runOf(parent)
 			if (known === undefined) {
 				return { outcome: "dropped", why: "That run is not here." }
@@ -3525,12 +3652,14 @@ export const makeAutomations = (
 				"SELECT input, before FROM automation_runs WHERE id = ?",
 				parent,
 			)[0]
+			const given = givenTo(version(other, target.live ?? 0)?.definition.trigger, record)
 			return admit(
 				other,
 				{
 					key: kept,
 					cause: { kind: "run", run: parent },
-					outside: known.outside,
+					...(given === null ? {} : { input: given.input }),
+					outside: known.outside || given?.outside === true,
 					forPerson: known.forPerson,
 					before: [...(parentRow?.before ?? []), known.automation],
 					dry: false,

@@ -297,6 +297,7 @@ export {
 	AutomationsOf,
 	AutomationOf,
 	AutomationGlancesOf,
+	AutomationsHereOf,
 	CreateAutomation,
 	EditAutomation,
 	SaveAutomationDraft,

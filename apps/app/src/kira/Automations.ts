@@ -35,6 +35,12 @@ export class AutomationGlancesOf extends UiRpc.QueryService<AutomationGlancesOf>
 	{ group: Api, client: KiraClient, tag: "AutomationGlances", staleTime: "30 seconds" },
 ) {}
 
+/** The automations that are on and are for a record: run by hand on it, or watching it. */
+export class AutomationsHereOf extends UiRpc.QueryService<AutomationsHereOf>()(
+	"kira/AutomationsHere",
+	{ group: Api, client: KiraClient, tag: "AutomationsHere", staleTime: "10 seconds" },
+) {}
+
 /** Whether automations are paused in Workspace settings. */
 export class AutomationsPausedOf extends UiRpc.QueryService<AutomationsPausedOf>()(
 	"kira/AutomationsPaused",
@@ -259,13 +265,14 @@ export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
 export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/RunAutomationNow", {
 	/**
 	 * dry: a try, sending nothing outside; version: a draft to try, when not the live one; step: a
-	 * test of that version that stops after this step
+	 * test of that version that stops after this step; record: the one it is run on
 	 */
 	args: {
 		id: Id,
 		dry: Schema.optional(Schema.Boolean),
 		version: Schema.optional(Schema.Int),
 		step: Schema.optional(Schema.String),
+		record: Schema.optional(Id),
 	},
 	success: Admitted,
 	error: Failure,
@@ -279,7 +286,7 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, dry, version, step }) =>
+				({ id, dry, version, step, record }) =>
 					UiRpc.wrap(
 						keyed((key) =>
 							client.AutomationRunNow({
@@ -288,6 +295,7 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 								...(dry === undefined ? {} : { dry }),
 								...(version === undefined ? {} : { version }),
 								...(step === undefined ? {} : { step }),
+								...(record === undefined ? {} : { record }),
 							}),
 						),
 					),
@@ -477,6 +485,7 @@ export const AutomationsData = pipe(
 	refreshed(AutomationsOf),
 	and(refreshed(AutomationGlancesOf)),
 	and(refreshed(AutomationOf)),
+	and(refreshed(AutomationsHereOf)),
 	and(refreshed(AutomationsPausedOf)),
 	and(held(CreateAutomation)),
 	and(held(EditAutomation)),

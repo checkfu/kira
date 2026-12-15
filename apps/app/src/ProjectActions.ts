@@ -80,7 +80,9 @@ export const ProjectActions = Html.component({
 					key: `more:${id}`,
 					follow: { type: "project", id },
 					groups: [
-						archived ? [] : [{ automates: inProject(id) }],
+						archived
+							? []
+							: [{ runsOn: { on: "project", record: id } }, { automates: inProject(id) }],
 						[
 							{
 								value: "archive",

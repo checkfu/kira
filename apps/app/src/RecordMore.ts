@@ -1,10 +1,11 @@
-import { UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Trigger } from "@kira/board/Automations"
 import { SubjectType } from "@kira/board/Notices"
 import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
+import { AskAutomationsOn, OnRecord, RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
 import { FollowingOf, SetFollow, settledAs } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -19,8 +20,16 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 export const MoreItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
-	/** with it, picking this begins a new automation from this trigger, and the page is told nothing */
-	automates: Schema.optional(Trigger),
+	/**
+	 * Where picking it goes without telling the page: a new automation begun from a trigger, or the
+	 * dialog of the record's automations.
+	 */
+	opens: Schema.optional(
+		Schema.Union([
+			Schema.TaggedStruct("Automate", { trigger: Trigger }),
+			Schema.TaggedStruct("RunOn", { of: OnRecord }),
+		]),
+	),
 })
 export type MoreItem = typeof MoreItem.Type
 
@@ -60,10 +69,15 @@ export const RecordMore = Html.component({
 	update: ($, message) =>
 		RecordMoreMessage.match(message, {
 			PickedItem: ({ value }) => {
-				const trigger = $.props.groups.flat().find((item) => item.value === value)?.automates
-				return trigger === undefined
-					? $.emit(RecordMoreEvents.Picked({ value }))
-					: $.run(openAutomate(trigger))
+				const opens = $.props.groups.flat().find((item) => item.value === value)?.opens
+				switch (opens?._tag) {
+					case undefined:
+						return $.emit(RecordMoreEvents.Picked({ value }))
+					case "Automate":
+						return $.run(openAutomate(opens.trigger))
+					case "RunOn":
+						return $.run(Command.asNoop(AskAutomationsOn.make({ of: opens.of })))
+				}
 			},
 			ToggledFollow: ({ on }) => {
 				const follow = $.props.follow
@@ -125,11 +139,12 @@ export const RecordMore = Html.component({
 
 /**
  * A pick of More as a page gives it: its value, its words, and what it tells the page; or the
- * trigger its "Automate…" begins a new automation from.
+ * trigger its "Automate…" begins a new automation from, or the record its "Run automation…" is of.
  */
 export type MorePick<M> =
 	| { readonly value: string; readonly label: string; readonly does: M }
 	| { readonly automates: Trigger }
+	| { readonly runsOn: OnRecord }
 
 /** A record's More, its picks telling the page what each says it does. */
 export const recordMore = <M>(
@@ -147,8 +162,10 @@ export const recordMore = <M>(
 			groups: options.groups.map((group) =>
 				group.map((pick) =>
 					"automates" in pick
-						? { ...AUTOMATE, automates: pick.automates }
-						: { value: pick.value, label: pick.label },
+						? { ...AUTOMATE, opens: { _tag: "Automate" as const, trigger: pick.automates } }
+						: "runsOn" in pick
+							? { ...RUN_AUTOMATION, opens: { _tag: "RunOn" as const, of: pick.runsOn } }
+							: { value: pick.value, label: pick.label },
 				),
 			),
 		},

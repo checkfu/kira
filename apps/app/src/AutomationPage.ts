@@ -310,7 +310,9 @@ export const triggerWords = (
 			: []
 	switch (trigger.kind) {
 		case "manual":
-			return "Run by hand"
+			return trigger.on === undefined
+				? "Run by hand"
+				: `Run by hand on ${an(EVENT_RECORDS[trigger.on].noun)}`
 		case "schedule":
 			return `${cronWords(trigger.cron)} (${trigger.timezone})`
 		case "event": {
@@ -1877,17 +1879,21 @@ export const AutomationPage = Html.component({
 						? "on"
 						: "off"
 					: null
+			const starts = latest?.definition.trigger
+			const takesRecord = starts?.kind === "manual" && starts.on !== undefined
 			const primary = !writes
 				? []
 				: automation.on
 					? [
-							Button(h, { size: "sm" })
-								.attrs({
-									disabled:
-										busy || turning !== null || model.press._tag !== "Open" ? "" : undefined,
-								})
-								.on("click", AutomationPageMessage.ClickedRun())
-								.children("Run now"),
+							// one that takes a record is run from that record's own menu
+							!takesRecord &&
+								Button(h, { size: "sm" })
+									.attrs({
+										disabled:
+											busy || turning !== null || model.press._tag !== "Open" ? "" : undefined,
+									})
+									.on("click", AutomationPageMessage.ClickedRun())
+									.children("Run now"),
 							Button(h, { size: "sm", emphasis: "outline" })
 								.attrs({
 									disabled: busy ? "" : undefined,
@@ -1900,13 +1906,14 @@ export const AutomationPage = Html.component({
 						? []
 						: [
 								// off, it asks first whether to turn it on and run it; it stands where it does once on
-								Button(h, { size: "sm" })
-									.attrs({
-										disabled: busy || turning !== null ? "" : undefined,
-										"aria-busy": model.runAsk._tag === "TurningOn" ? "true" : undefined,
-									})
-									.on("click", AutomationPageMessage.ClickedRun())
-									.children("Run now"),
+								!takesRecord &&
+									Button(h, { size: "sm" })
+										.attrs({
+											disabled: busy || turning !== null ? "" : undefined,
+											"aria-busy": model.runAsk._tag === "TurningOn" ? "true" : undefined,
+										})
+										.on("click", AutomationPageMessage.ClickedRun())
+										.children("Run now"),
 								Button(h, { size: "sm" })
 									.attrs({
 										disabled: busy ? "" : undefined,
