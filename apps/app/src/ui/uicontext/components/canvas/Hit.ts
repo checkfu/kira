@@ -130,7 +130,8 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
 			if (shape.hidden === true) continue
 			const inner = visit(shape.id)
 			if (inner !== null) return inner
-			const hit = options.outline === true && isBare(index, shape) ? onOutline(index, shape, point, reach) : hitsShape(index, shape, point, reach)
+			const hit = options.outline === true && isBare(index, shape) ? onOutline(index, shape, point, reach)
+				: hitsShape(index, shape, point, reach) || (options.outline === true && isBoard(shape) && onOutline(index, shape, point, reach))
 			if (hit && !clippedAt(index, shape, point)) return shape.id
 		}
 		return null
@@ -142,13 +143,21 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
  * What a pointer is on, given the shape the browser found under it: the inside of a shape with no
  * color and no words is looked through, to what it goes round; its line is found from just beside
  * it. With nothing under it a shape already picked still counts, so it can be dragged by its middle.
+ * A frame's line is found from beside it too (`onFrame`).
  */
 export const aimedAt = (index: SceneIndex, seen: string | null, point: Point, options: HitOptions & { readonly picked: ReadonlyArray<string> }): string | null => {
 	const shape = seen === null ? undefined : index.byId.get(seen)
 	if (shape !== undefined && (!isBare(index, shape) || onOutline(index, shape, point, (options.slop ?? 4) / options.zoom))) return seen
 	const under = shapeAt(index, point, { ...options, outline: true })
 	if (shape !== undefined) return under ?? (options.picked.includes(shape.id) ? shape.id : null)
-	return under !== null && isBare(index, index.byId.get(under)!) ? under : seen
+	const found = under === null ? undefined : index.byId.get(under)
+	return found !== undefined && (isBare(index, found) || isBoard(found)) ? found.id : seen
+}
+
+/** Whether a point is on a frame's line: it picks the frame, where the room inside it picks nothing. */
+export const onFrame = (index: SceneIndex, id: string | null, point: Point, options: HitOptions): boolean => {
+	const shape = id === null ? undefined : index.byId.get(id)
+	return shape !== undefined && isBoard(shape) && !isLocked(index, shape) && onOutline(index, shape, point, (options.slop ?? 4) / options.zoom)
 }
 
 /** How near a shape an arrow's end attaches to it, in screen pixels: it need not land inside. */

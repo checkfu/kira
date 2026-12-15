@@ -5,6 +5,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
+import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
 import { indexScene, Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { CanvasTool, reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import type {
@@ -91,7 +92,7 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 		draw: (from: readonly [number, number], to: readonly [number, number]) =>
 			drag(from, to, { target: null, label: false, handle: null }),
 		/** a drag over a shape, as the eraser is dragged */
-		over: (id: string, from: readonly [number, number], to: readonly [number, number]) =>
+		over: (id: string | null, from: readonly [number, number], to: readonly [number, number]) =>
 			drag(from, to, { target: id, label: false, handle: null }),
 		byTitle: (id: string, from: readonly [number, number], to: readonly [number, number]) =>
 			drag(from, to, { target: id, label: true, handle: null }),
@@ -379,6 +380,12 @@ describe("the whiteboard's bar and board", () => {
 			const page = yield* HtmlPlay.make(TheBoard, {})
 			// named with its key, as every tool is; that F picks it on the canvas is pinned with the
 			// other letters in WhiteboardCanvas.test.ts
+			// its line, as wide on screen at any zoom
+			const styled = (style: RegExp) => Locator.and(Locator.attr("style", style))
+			yield* page
+				.expect(Locator.attr("data-shape", "f").pipe(styled(/2px \/ var\(--canvas-zoom, 1\)/u)))
+				.toExist()
+			yield* page.expect(Locator.attr("style", /--canvas-zoom: ?1/u)).toExist()
 			const frame = HtmlLocator.role("button", { name: "Frame, F" })
 			yield* page.expect(frame).toHaveAttribute("aria-pressed", "false")
 			yield* page.click(frame)
@@ -388,4 +395,50 @@ describe("the whiteboard's bar and board", () => {
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	}, 90_000)
+})
+
+describe("a frame's look on a whiteboard", () => {
+	const sheet: Shape = {
+		id: "f",
+		kind: "frame",
+		name: "This week",
+		parent: null,
+		x: 100,
+		y: 100,
+		w: 300,
+		h: 200,
+		clip: true,
+		// as frames were kept before: white
+		fills: [{ id: "f-f", color: "#FFFFFF" }],
+	}
+	const inside = { ...rect("in", 150, 150), parent: "f" }
+
+	it("is picked by its line, and not by the room inside it", () => {
+		const it = board([sheet, inside])
+		const at = (x: number, y: number, target: string | null) => {
+			it.over(target, [x, y], [x, y])
+			return it.selection()
+		}
+		it.tool("select")
+		assert.deepStrictEqual(at(101, 250, "f"), ["f"])
+		assert.deepStrictEqual(at(300, 250, "f"), [])
+		// and from just outside it
+		assert.deepStrictEqual(at(97, 250, null), ["f"])
+		assert.deepStrictEqual(at(170, 170, "in"), ["in"])
+	})
+
+	it("is a grey line and its name in a picture of the board, clipping what it holds", () => {
+		const svg = sceneToSvg([sheet, inside], { sketch: true, background: null })?.svg ?? ""
+		assert.include(svg, 'rx="8" fill="none" stroke="#BBBBBB" stroke-width="2"')
+		assert.include(svg, "This week")
+		assert.include(svg, "<clipPath")
+	})
+
+	it("is left out of a picture of itself: what it holds, to its edges", () => {
+		const out = sceneToSvg([sheet, inside], { sketch: true, background: null, padding: 24 }, ["f"])
+		assert.deepStrictEqual([out?.w, out?.h], [300, 200])
+		assert.notInclude(out?.svg, "This week")
+		assert.notInclude(out?.svg, "#BBBBBB")
+		assert.include(out?.svg, "<clipPath")
+	})
 })

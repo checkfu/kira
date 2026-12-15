@@ -7,7 +7,7 @@ import { themeSource } from "../theme/key.ts"
 import { bringIntoView, Camera, centerOn, fitBounds, fitWidth, initialCamera, panBy, stepZoom, toScreen, toWorld, visibleBounds, wheelZoom, zoomAt } from "./Camera.ts"
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCluster, type Point, rotatePoint, round, thinPoints, union } from "./Geometry.ts"
-import { aimedAt, attachNear, isBoard, marqueeCandidates, MarqueeTakes, pickTarget, shapesIn } from "./Hit.ts"
+import { aimedAt, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapesIn } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
 	connectorEnds, HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
@@ -809,8 +809,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		return { model: { ...m, editing: shape.id, draft: shape.text ?? "", gesture: idle }, events: [select([id])], focusDraft: true }
 	}
 	/** The shape a pointer is on: on a whiteboard the inside of an empty shape is looked through. */
+	const reach = (touch: boolean) => ({ zoom: m.camera.zoom, slop: touch ? 12 : 4 })
 	const aimed = (seen: string | null, at: Point, touch = false) =>
-		props.sketch === undefined ? seen : aimedAt(index, seen, at, { zoom: m.camera.zoom, slop: touch ? 12 : 4, picked: props.tool === "select" ? props.selection : [] })
+		props.sketch === undefined ? seen : aimedAt(index, seen, at, { ...reach(touch), picked: props.tool === "select" ? props.selection : [] })
+	/** What a click there picks: a whiteboard's frame by its line, anything else by `pickTarget`. */
+	const pickAimed = (target: string | null, at: Point | null, deep: boolean, touch = false) =>
+		props.sketch !== undefined && at !== null && onFrame(index, target, at, reach(touch)) ? target : pickTarget(index, target, m.scope, deep)
 	// what fitting keeps clear of: the bars floating over the canvas, and the rulers
 	const ruler = props.rulers === true ? RULER : 0
 	const insets = { ...props.insets, top: Math.max(props.insets?.top ?? 0, ruler), left: Math.max(props.insets?.left ?? 0, ruler) }
@@ -976,7 +980,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const on = message.label ? message.target : aimed(message.target, p, message.touch)
 			// a double-click inside an empty shape is for its words, though one press there goes through it
 			const target = message.clicks >= 2 ? (on ?? message.target) : on
-			const pick = message.label && target !== null ? target : pickTarget(index, target, m.scope, deep)
+			const pick = message.label && target !== null ? target : pickAimed(target, p, deep, message.touch)
 			if (message.clicks >= 2 && pick !== null) {
 				const shape = index.byId.get(pick)!
 				const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
@@ -1034,7 +1038,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const base = { ...m, pointer: p, alt: message.alt }
 			switch (g._tag) {
 				case "Idle": {
-					const hover = props.tool === "select" || props.tool === "comment" ? pickTarget(index, props.tool === "select" ? aimed(message.target, p) : message.target, m.scope, message.mod || mode === "inspect") : null
+					const deep = message.mod || mode === "inspect"
+					const hover = props.tool === "select" ? pickAimed(aimed(message.target, p), p, deep) : props.tool === "comment" ? pickTarget(index, message.target, m.scope, deep) : null
 					return { model: { ...base, hover }, events: presence }
 				}
 				case "Panning":
@@ -1577,7 +1582,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const leaf = target === null ? undefined : index.byId.get(target)
 			const held = leaf === undefined ? undefined : [leaf, ...ancestorsOf(index, leaf.id)].find((s) => props.selection.includes(s.id))
 			if (held !== undefined) return { model: m, events: [CanvasViewportEvents.RequestedMenu({ target: held.id })] }
-			const pick = pickTarget(index, target, m.scope, message.mod || mode === "inspect")
+			const pick = pickAimed(target, m.pointer, message.mod || mode === "inspect", message.held)
 			const menu = CanvasViewportEvents.RequestedMenu({ target: pick })
 			if (pick === null) return { model: m, events: props.selection.length === 0 ? [menu] : [select([]), menu] }
 			return { model: m, events: props.selection.includes(pick) ? [menu] : [select([pick]), menu] }
