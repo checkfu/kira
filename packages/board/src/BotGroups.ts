@@ -565,7 +565,8 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 					throw refusal("BadInput", `A message is 1 to ${BOT_MESSAGE_MOST} characters.`)
 				}
 				// a bot chosen on the page, else the one the words name, else the lead
-				const chosen = to === undefined ? undefined : group.members.find((member) => member.bot === to)
+				const chosen =
+					to === undefined ? undefined : group.members.find((member) => member.bot === to)
 				if (to !== undefined && chosen === undefined) {
 					throw refusal("BadInput", "That bot is not in this group.")
 				}
