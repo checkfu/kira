@@ -570,11 +570,11 @@ const within = (layers: ReadonlyMap<string, Layer>, inside: string, layer: strin
 	return false
 }
 
-/** Why a layer of this kind cannot have this home; undefined when it can. `moving` is the layer itself, when it is there already. */
 /** Whether content is a layer's of this kind: a shader's is its settings, and any words are another's. */
 const holdsContent = (kind: Kind, content: string): boolean =>
 	content.length <= CONTENT_LIMIT && (kind !== "shader" || shaderIn(content) !== undefined)
 
+/** Why a layer of this kind cannot have this home; undefined when it can. `moving` is the layer itself, when it is there already. */
 const homeRefused = (
 	canvas: Canvas,
 	kind: Kind,
