@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
@@ -19,6 +18,7 @@ import {
 	makeConnectionSignInRoutes,
 	publicHttps,
 } from "../src/ConnectionSignInRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 // A person signs in to an app with an account, at the app's own page, for a connection of theirs: the
 // app's server says how, Kira registers itself, and what comes back is tokens that go to the bot's own vault
@@ -119,31 +119,28 @@ const setUp = (server = SERVER) =>
 					return "vcrd_1"
 				}),
 		}
-		const routes = makeConnectionSignInRoutes(board, checkfu, web)
+		const routes = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
 		const call = (who: string, method: string, path: string, body?: unknown, again = routes) =>
-			Option.match(again(path.split("?")[0] ?? path, method), {
-				onNone: () => Effect.succeed({ status: 0, said: "", location: null as string | null }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${path}`, {
-									method,
-									headers: { [ACTOR_HEADER]: who, origin: ORIGIN },
-									...(body === undefined ? {} : { body: JSON.stringify(body) }),
-								}),
-							),
-						),
-						(response) =>
+			Effect.flatMap(
+				answeredBy(
+					again,
+					new Request(`http://kira${path}`, {
+						method,
+						headers: { [ACTOR_HEADER]: who, origin: ORIGIN },
+						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+					}),
+				),
+				(found) =>
+					Option.match(found, {
+						onNone: () => Effect.succeed({ status: 0, said: "", location: null as string | null }),
+						onSome: (response) =>
 							Effect.promise(async () => ({
 								status: response.status,
 								said: await HttpServerResponse.toWeb(response).text(),
 								location: HttpServerResponse.toWeb(response).headers.get("location"),
 							})),
-					),
-			})
+					}),
+			)
 		const everything = () =>
 			JSON.stringify(
 				rows(
@@ -262,7 +259,7 @@ describe("signing in to an app with an account", () => {
 				const { board, kept, call, begin, web, checkfu } = yield* setUp()
 				const { state } = yield* begin()
 				// the workspace's object was put to sleep and woken: what it held in memory is gone
-				const woken = makeConnectionSignInRoutes(board, checkfu, web)
+				const woken = builtOf(makeConnectionSignInRoutes(board, checkfu, web))
 				const back = yield* call(
 					ADA,
 					"GET",

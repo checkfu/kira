@@ -303,7 +303,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.provide(FetchHttpClient.layer),
 					Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 				)
-				const signInRoutes = makeConnectionSignInRoutes(board, checkfu, web)
+				const signInRoutes = yield* makeConnectionSignInRoutes(board, checkfu, web)
 				const projectChatApp = yield* makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
@@ -708,9 +708,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(keyed)) {
 							return keyed.value
 						}
-						const signedIn = signInRoutes(path, request.method)
+						const signedIn = yield* signInRoutes
 						if (Option.isSome(signedIn)) {
-							return yield* signedIn.value
+							return signedIn.value
 						}
 						const chatApp = yield* chatAppRoutes
 						if (Option.isSome(chatApp)) {
