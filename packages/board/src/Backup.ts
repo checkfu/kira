@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
-import { any, rows } from "./Sql.ts"
+import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { MIGRATIONS } from "./Tables.ts"
 
 /**
  * A workspace as one value: every row of every table. Taking one and
@@ -186,6 +187,11 @@ const Cell = Schema.Union([Schema.String, Schema.Finite, Schema.Null])
 const Row = Schema.Record(Schema.String, Cell)
 export const Backup = Schema.Struct({
 	version: Schema.Literal(1),
+	/**
+	 * How many migrations the workspace had run when it was taken, so a later version can bring its
+	 * rows on from there. Absent from one taken before this was kept: that is not known.
+	 */
+	step: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }))),
 	tables: Schema.Record(Schema.String, Schema.Array(Row)),
 })
 export type Backup = typeof Backup.Type
@@ -270,6 +276,7 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 export const backup = (sql: Sql, reader?: string): Backup =>
 	sql.atomically(() => ({
 		version: 1,
+		step: stepsDone(sql),
 		tables: Object.fromEntries(
 			TABLES.map((table) => {
 				const held = reader === undefined ? undefined : HELD_BACK[table]
@@ -328,22 +335,106 @@ export const mustBeEmpty = (sql: Sql): void => {
 	}
 }
 
-/** Puts a backup into a workspace that holds nothing yet. All of it goes in, or none. */
+/** Every table the workspace has of its own, whatever else its object keeps beside them. */
+const OWN_TABLES = [...LEFT_OUT.map(({ table }) => table), ...TABLES].filter(
+	// the database's own, which it makes and clears itself
+	(table) => table !== "sqlite_sequence",
+)
+
+/**
+ * Takes an empty workspace back to how its tables were after `step` migrations, so rows from then
+ * go into the tables they came out of. `migrate` brings it on again, moving what later versions
+ * moved. Only within `restore`, which checks that it is empty and takes all of this back if it fails.
+ */
+const tablesAsOf = (sql: Sql, step: number) => {
+	for (const { name } of rows(
+		sql,
+		Column,
+		"SELECT name FROM sqlite_master WHERE type = 'view' AND name GLOB 'lake_*'",
+	)) {
+		sql.run(`DROP VIEW "${name}"`)
+	}
+	// an index's own table takes the five under it along
+	for (const table of OWN_TABLES) {
+		sql.run(`DROP TABLE IF EXISTS ${table}`)
+	}
+	migrate(sql, MIGRATIONS.slice(0, step))
+}
+
+/** The tables a backup may put rows into, as the database stands: never its own, nor what is left out. */
+const taking = (sql: Sql): ReadonlySet<string> => {
+	const leftOut = new Set(LEFT_OUT.map(({ table }) => table))
+	return new Set(
+		rows(
+			sql,
+			Column,
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'",
+		)
+			.map(({ name }) => name)
+			.filter((name) => !leftOut.has(name)),
+	)
+}
+
+/** Puts each table's rows in, refusing a table or a column the database doesn't have. */
+const putIn = (sql: Sql, tables: Backup["tables"]) => {
+	const known = taking(sql)
+	for (const [table, held] of Object.entries(tables)) {
+		if (held.length === 0) {
+			continue
+		}
+		if (!known.has(table)) {
+			throw refusal(
+				"BadInput",
+				`The backup has a table this version doesn't, ${table.slice(0, 60)}, so what it holds would be lost. Restore it into the version that took it, then upgrade.`,
+			)
+		}
+		const columns = columnsOf(sql, table)
+		for (const row of held) {
+			const given = Object.keys(row)
+			if (given.some((column) => !columns.includes(column))) {
+				throw refusal("BadInput", `The backup's ${table} has a column this version doesn't.`)
+			}
+			sql.run(
+				`INSERT INTO ${table} (${given.map((column) => `"${column}"`).join(", ")}) VALUES (${given.map(() => "?").join(", ")})`,
+				...given.map((column) => row[column] ?? null),
+			)
+		}
+	}
+}
+
+/**
+ * Puts a backup into a workspace that holds nothing yet. All of it goes in, or none. One taken by
+ * an older version goes into the tables as they were then, and is brought on as a workspace of
+ * that age is when it is upgraded.
+ */
 export const restore = (sql: Sql, from: Backup): void =>
 	sql.atomically(() => {
 		mustBeEmpty(sql)
-		const tables = renamed(from)
-		for (const table of TABLES) {
-			const columns = columnsOf(sql, table)
-			for (const row of tables[table] ?? []) {
-				const given = Object.keys(row)
-				if (given.some((column) => !columns.includes(column))) {
-					throw refusal("BadInput", `The backup's ${table} has a column this version doesn't.`)
-				}
-				sql.run(
-					`INSERT INTO ${table} (${given.map((column) => `"${column}"`).join(", ")}) VALUES (${given.map(() => "?").join(", ")})`,
-					...given.map((column) => row[column] ?? null),
-				)
-			}
+		const { step } = from
+		if (step === undefined) {
+			// its age isn't known: today's names, in the order their rows may go in
+			const tables = renamed(from)
+			const order = new Map<string, number>(TABLES.map((table, at) => [table, at]))
+			putIn(
+				sql,
+				Object.fromEntries(
+					Object.entries(tables).sort(
+						([one], [other]) =>
+							(order.get(one) ?? TABLES.length) - (order.get(other) ?? TABLES.length),
+					),
+				),
+			)
+			return
 		}
+		if (step > MIGRATIONS.length) {
+			throw refusal(
+				"BadInput",
+				"A newer version of Kira took this backup. Upgrade this workspace first, then restore it.",
+			)
+		}
+		if (step < MIGRATIONS.length) {
+			tablesAsOf(sql, step)
+		}
+		putIn(sql, from.tables)
+		migrate(sql, MIGRATIONS)
 	})
