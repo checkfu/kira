@@ -177,6 +177,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the newest of `fresh` is on the list now: the view goes to it, in its group */
 	FreshLanded: { item: Schema.String },
 	ActivatedRow: { item: Schema.String },
+	/** a press on a title that is a link: the link is followed by itself */
+	FollowedTitle: { item: Schema.String },
 	CommittedEdit: { item: Schema.String, key: Schema.String, value: Value },
 	UpdatedDraft: { text: Schema.String },
 	SubmittedDraft: {},
@@ -1217,7 +1219,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				return closingPeek ? $.evolve({ peek: null }).emit(asked) : $.emit(asked)
 			}
 			const follow = FollowLink.make({ href }).pipe(Command.asNoop)
-			return closingPeek ? $.evolve({ peek: null }).run(follow) : $.run(follow)
+			const said = RecordListEvents.Opened({ item: id, among: layout.rows })
+			return (closingPeek ? $.evolve({ peek: null }) : $.evolve({})).emit(said).run(follow)
 		}
 
 		/**
@@ -1615,6 +1618,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				return index === undefined ? $.model : $.evolve({ scroll: scrollTo(index), seq: model.seq + 1 })
 			},
 			ActivatedRow: ({ item }) => (layout.byId.has(item) ? opened(item) : $.model),
+			FollowedTitle: ({ item }) => $.emit(RecordListEvents.Opened({ item, among: layout.rows })),
 			CommittedEdit: ({ item, key, value }) => commitMany(key, [item], () => value, false),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
 			SubmittedDraft: () => {
@@ -2097,7 +2101,10 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									props.prefixAt === undefined && item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
 									item.href === undefined
 										? h.span.attrs({ dir: "auto", ...sx(styles.titleText) }).children(item.title)
-										: h.a.attrs({ href: item.href, tabindex: "-1", dir: "auto", ...sx(styles.titleText) }).children(item.title),
+										: h.a
+												.attrs({ href: item.href, tabindex: "-1", dir: "auto", ...sx(styles.titleText) })
+												.on("click", RecordListMessage.FollowedTitle({ item: item.id }))
+												.children(item.title),
 								),
 								item.busy !== undefined && BusyMark(h, item.busy),
 								item.note !== undefined && h.span.attrs(sx(styles.note)).children(item.note),

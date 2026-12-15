@@ -1586,10 +1586,10 @@ export const TablePage = Html.component({
 								label: table.title,
 								columns: boardColumns(status, rows, title, person, people),
 							},
-							onEmit: (event) =>
-								event._tag === "Moved"
-									? TablePageMessage.MovedCard({ item: event.item, field: status.id, to: event.to })
-									: TablePageMessage.AskedMore(),
+							onEmit: only({
+								Moved: ({ item, to }) => TablePageMessage.MovedCard({ item, field: status.id, to }),
+								RequestedMore: () => TablePageMessage.AskedMore(),
+							}),
 						})
 					: h.div.attrs(sx(styles.grid)).children(
 							filterBar(h, model.filter, {

@@ -136,6 +136,11 @@ export const RecordListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	...RecordViewEvents,
 	/** a choice named in a field's picker that the field doesn't have yet (its `create`) */
 	RequestedNewChoice: NewChoice,
+	/**
+	 * a record drawn as a link is being opened, by a press on its title or a key: the list follows the
+	 * link itself, and says which, among the records it showed and in their order
+	 */
+	Opened: { item: Schema.String, among: Schema.Array(Schema.String) },
 })
 export type RecordListEvents = typeof RecordListEvents.Type
 
