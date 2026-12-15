@@ -2503,4 +2503,11 @@ CREATE TABLE code_script_runs (
 	created_at INTEGER NOT NULL
 ) STRICT;
 `,
+	// carrying a session on where its agent left it on its machine (CarryWords.ts): what its owner asked
+	// for, or why it could not be, as JSON; and 1 while another program that says nothing of itself stands
+	// in its agent's place, as a bare shell does once the computer started again
+	`
+ALTER TABLE code_sessions ADD COLUMN carry TEXT;
+ALTER TABLE code_sessions ADD COLUMN agent_lost INTEGER NOT NULL DEFAULT 0;
+`,
 ]

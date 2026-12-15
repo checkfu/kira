@@ -122,6 +122,11 @@ export const kiraOf = (
 			Effect.asVoid(asking((calls) => calls.worked({ payload: { session, work } }))),
 		extra: (session, id, terminal, state) =>
 			Effect.asVoid(asking((calls) => calls.extra({ payload: { session, id, terminal, state } }))),
+		carried: (session, id, outcome) =>
+			Effect.map(
+				asking((calls) => calls.carried({ payload: { session, id, outcome } })),
+				({ wanted }) => wanted,
+			),
 		ran: (session, id, state) =>
 			Effect.asVoid(asking((calls) => calls.run({ payload: { session, id, state } }))),
 		shown: (session, text) =>

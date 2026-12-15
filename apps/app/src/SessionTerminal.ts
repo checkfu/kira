@@ -11,6 +11,7 @@ import { harnessLabel } from "./Code.ts"
 import { CodeGet, GetMe, Machines } from "./Kira.ts"
 import { MachineTerminals, SETUP_TAB } from "./MachineTerminals.ts"
 import { machineHref } from "./routes.ts"
+import { SessionCarry } from "./SessionCarry.ts"
 import { CodeRunOf, SessionRun } from "./SessionRun.ts"
 import { CodeSetupOf, SessionSetup } from "./SessionSetup.ts"
 import { KeptState, LineState, TerminalView } from "./Terminal.ts"
@@ -157,7 +158,8 @@ export const RunsOnMachine = Html.component({
 })
 
 const SessionTerminalMessage = UiSchema.TaggedEnum({
-	LineChanged: { line: LineState },
+	/** `terminal`: the one it is the line to, since a session carried on is in another */
+	LineChanged: { line: LineState, terminal: Schema.NullOr(Schema.String) },
 	KeptRead: { kept: KeptState },
 	/** which terminal to show: one besides its agent's, by its id, or null for its agent's */
 	PickedTerminal: { terminal: Schema.NullOr(Schema.String) },
@@ -345,6 +347,8 @@ export const SessionTerminal = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		line: Schema.NullOr(LineState),
+		/** the terminal those are of: what was seen of the one before says nothing of the next */
+		of: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** whether this page has shown the terminal live: then its last screen stays when it ends */
 		live: Schema.Boolean,
 		/** whether what was kept of its terminal could be read, once the page asked */
@@ -361,11 +365,15 @@ export const SessionTerminal = Html.component({
 		run: { query: CodeRunOf, args: ({ props }) => ({ id: props.id }) },
 	},
 }).make({
-	init: () => ({ line: null, live: false, kept: null, picked: null }),
+	init: () => ({ line: null, of: null, live: false, kept: null, picked: null }),
 	update: ($, message) =>
 		SessionTerminalMessage.match(message, {
-			LineChanged: ({ line }) =>
-				$.evolve({ line, live: $.model.live || (line.online && line.ended === null) }),
+			LineChanged: ({ line, terminal }) =>
+				$.evolve({
+					line,
+					of: terminal,
+					live: ($.model.live && $.model.of === terminal) || (line.online && line.ended === null),
+				}),
 			KeptRead: ({ kept }) => $.evolve({ kept }),
 			// its agent's is not drawn meanwhile: its line starts over when it is shown again, and if it
 			// ended by then the page has what was kept of it
@@ -383,11 +391,18 @@ export const SessionTerminal = Html.component({
 		)
 		const life = card.life
 		const machineName = machine?.name ?? "its machine"
+		const terminal = life._tag === "Closed" || life._tag === "Terminal" ? life.terminal : null
+		const line = model.of === terminal ? model.line : null
+		const live = model.of === terminal && model.live
 		const tool = harnessLabel(card.harness)
-		const up = model.line?.online ?? machine?.online === true
+		const up = line?.online ?? machine?.online === true
 		const where = placeSaid(card.place, machineName, {
-			over: life._tag === "Closed" || (model.line !== null && model.line.ended !== null),
+			over: life._tag === "Closed" || (line !== null && line.ended !== null),
 			archived: card.archived,
+		})
+		const carry = SessionCarry(h, {
+			key: "carry",
+			props: { id: card.id, tool, machine: machineName, up },
 		})
 		if (life._tag === "NotStarted") {
 			// its machine could not start it: there was never a terminal
@@ -434,10 +449,7 @@ export const SessionTerminal = Html.component({
 							),
 			)
 		}
-		if (
-			(life._tag === "Closed" || (model.line !== null && model.line.ended !== null)) &&
-			!model.live
-		) {
+		if ((life._tag === "Closed" || (line !== null && line.ended !== null)) && !live) {
 			// it ended before this page saw it: what its machine sent of its terminal is shown where
 			// the terminal was, read only; with none kept, the page says so
 			const closedWords = h.p
@@ -446,12 +458,13 @@ export const SessionTerminal = Html.component({
 			if (detail.shown === null) {
 				return h.div
 					.attrs(sx(styles.words))
-					.children(closedWords, where !== null && PlaceLine(h, where, false))
+					.children(closedWords, where !== null && PlaceLine(h, where, false), carry)
 			}
 			return h.div.attrs(sx(styles.body)).children(
 				h.div.attrs(sx(styles.aboveKept)).children(
 					closedWords,
 					where !== null && PlaceLine(h, where, false),
+					carry,
 					model.kept !== null &&
 						model.kept.read !== "shown" &&
 						InlineNotice(h, {
@@ -490,6 +503,7 @@ export const SessionTerminal = Html.component({
 						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
 					),
 			where !== null && PlaceLine(h, where, true),
+			carry,
 			life._tag === "Terminal" &&
 				SessionRun(h, { key: "run", props: { id: card.id, machine: machineName, up } }),
 			(others.length > 0 || opens || going !== null || ready?._tag === "Ready") &&
@@ -548,10 +562,10 @@ export const SessionTerminal = Html.component({
 								)
 							: h.div.attrs(sx(styles.surface)).children(
 									TerminalView(h)
-										.key(card.id)
+										.key(`${card.id}:${terminal ?? ""}`)
 										.attrs({ "aria-label": `Terminal of ${card.title}`, ...sx(styles.terminal) })
 										.session(card.id)
-										.on("line", (line) => SessionTerminalMessage.LineChanged({ line })),
+										.on("line", (line) => SessionTerminalMessage.LineChanged({ line, terminal })),
 								),
 		)
 	},

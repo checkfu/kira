@@ -2,6 +2,7 @@ import type {
 	Arranged,
 	ExtraTerminal,
 	FilePatch,
+	CarryWanted,
 	MachineArchiving,
 	MachineStart,
 	RunWanted,
@@ -17,6 +18,7 @@ import type {
 import { MachineTool, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	ARRANGES,
+	CARRIES,
 	CHECKS_PROGRAM,
 	KEEPS_TURNS,
 	LANDS,
@@ -35,6 +37,7 @@ import type {
 	StopOutcome,
 } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
 import * as FileSystem from "effect/FileSystem"
@@ -45,6 +48,8 @@ import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { Arranging } from "./Arranging.ts"
 import type { Core, CoreError, Terminal } from "./Core.ts"
+import { makeCarrying } from "./Carrying.ts"
+import type { TellCarried } from "./Carrying.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
@@ -105,6 +110,8 @@ export interface MachineSession {
 	readonly setup?: SetupWanted | undefined
 	/** The run of its project's run script it is to have; null for none. Left out by a Kira that knows of none. */
 	readonly run?: RunWanted | null | undefined
+	/** It is to be carried on where its agent left it. */
+	readonly carry?: CarryWanted | undefined
 	/** Where it starts from, when that is not the default. */
 	readonly start?: MachineStart | undefined
 }
@@ -138,6 +145,8 @@ export interface Kira {
 	readonly setup: (session: string, state: SetupState) => Effect.Effect<void, KiraError>
 	/** Where a session's other terminal is and how it stands. Only of one Kira named. */
 	readonly extra: TellExtra
+	/** What came of carrying a session on. Only of one Kira named. */
+	readonly carried: TellCarried
 	/** How a session's run stands. Only of one Kira named. */
 	readonly ran: TellRun
 }
@@ -255,6 +264,8 @@ export interface BridgeOptions {
 	readonly typed?: TypedNames
 	/** How often a going session's terminal is read for what it showed, in milliseconds. Left out, every two minutes. */
 	readonly shownEvery?: number
+	/** How long a tool told to go on is given to find it has nothing to go on with. Left out, three seconds. */
+	readonly continuesIn?: Duration.Input
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -438,6 +449,17 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						places,
 						agreed: options.agreed,
 						size: () => pageSize,
+						log,
+					})
+
+		const carrying =
+			places === undefined
+				? undefined
+				: makeCarrying(core, kira.carried, {
+						places,
+						commandOf: argvOf,
+						size: () => pageSize,
+						continuesIn: options.continuesIn ?? "3 seconds",
 						log,
 					})
 
@@ -676,6 +698,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							}`,
 						)
 					}
+					// the ones to be taken up again where their agent left them
+					yield* carrying?.(sessions, archived) ?? Effect.void
 					// before how each stands is read, so one ended here is told as ended at once
 					yield* endAsked(sessions)
 					// and the ones that started without the board hearing where
@@ -897,6 +921,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						...(places === undefined ? [] : [KEEPS_TURNS]),
 						...(options.arranging === undefined ? [] : [ARRANGES]),
 						...(running === undefined ? [] : [RUNS]),
+						...(carrying === undefined ? [] : [CARRIES]),
 					],
 				})
 				const show = (

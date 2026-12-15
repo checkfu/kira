@@ -22,6 +22,7 @@ import {
 	SendCode,
 } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { CarryHere, DontCarry } from "../src/SessionCarry.ts"
 import { CodeRunOf, StartRun, StopRun } from "../src/SessionRun.ts"
 import { AnswerSetup, CodeSetupOf } from "../src/SessionSetup.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
@@ -1674,5 +1675,107 @@ describe("A project's run script, on the page of a session on a machine", () => 
 				yield* page.expect(button("Stop the run")).toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(shows(shown).layer), Effect.runPromise)
 		}
+	})
+})
+
+describe("A session on a machine, carried on where its agent left it", () => {
+	const button = (name: string) => HtmlLocator.role("button", { name })
+	/** Bea's session in a worktree of its own, then as `then` has it; and what was pressed. */
+	const left = (then: (board: Board) => void, up = true) => {
+		const pressed: Array<string> = []
+		const { layer } = onStudio(
+			BEA,
+			(board) => {
+				const who = person(BEA, 3)
+				board.code.placed("code_one", "t1", who, "p1")
+				board.code.housed(
+					"code_one",
+					{
+						_tag: "Worktree",
+						path: "/Users/bea/.config/kira/worktrees/shop-code_one",
+						branch: "kira/code_one",
+						base: "0123456789abcdef0123456789abcdef01234567",
+					},
+					who,
+				)
+				then(board)
+			},
+			up,
+		)
+		const asks = Layer.mergeAll(
+			CarryHere.toLayer(
+				Effect.succeed(
+					({ fresh, prompt }: { readonly fresh: boolean; readonly prompt: string | null }) =>
+						Effect.sync(() => void pressed.push(fresh ? `fresh: ${prompt ?? ""}` : "continue")),
+				),
+			),
+			DontCarry.toLayer(Effect.succeed(() => Effect.sync(() => void pressed.push("take back")))),
+		)
+		return { pressed, layer: Layer.provideMerge(asks, layer) }
+	}
+	const ended = (board: Board) => {
+		board.code.told("code_one", "ended", person(BEA, 4), 4)
+	}
+	const AGAIN = { id: "c1", how: { _tag: "Continue" } } as const
+
+	it("goes on with its conversation, or starts fresh on its owner's words", async () => {
+		const { pressed, layer } = left(ended)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Its files are still on Studio")).toExist()
+			yield* page.click(button("Start fresh in the same files"))
+			yield* page.type(HtmlLocator.label("What should Codex do?"), " finish the tests ")
+			yield* page.click(button("Start fresh here"))
+			yield* page.click(button("Continue the conversation"))
+			assert.deepStrictEqual(pressed, ["fresh: finish the tests", "continue"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says it is on its way, and can be taken back", async () => {
+		const { pressed, layer } = left((board) => {
+			ended(board)
+			board.codeCarry.ask("code_one", AGAIN, person(BEA, 5), true)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Starting Codex again on Studio.")).toExist()
+			yield* page.expect(button("Continue the conversation")).toBeAbsent()
+			yield* page.click(button("Cancel"))
+			assert.deepStrictEqual(pressed, ["take back"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says its worktree is gone, and offers no new one", async () => {
+		const { layer } = left((board) => {
+			ended(board)
+			board.codeCarry.ask("code_one", AGAIN, person(BEA, 5), true)
+			board.codeCarry.failed("code_one", "c1", "worktree_missing")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("worktree is gone from Studio")).toExist()
+			yield* page.expect(button("Continue the conversation")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is offered where only a shell may be left, and not while its agent is there", async () => {
+		const silent = { kind: "unknown", since: null, message: null } as const
+		const lost = left((board) => {
+			board.code.told("code_one", "idle", person(BEA, 4), 4)
+			board.codeCarry.heard("code_one", "idle", silent, true)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("may be only a shell")).toExist()
+			yield* page.expect(button("Continue the conversation")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(lost.layer), Effect.runPromise)
+		const there = left((board) => {
+			board.code.told("code_one", "working", person(BEA, 4), 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Fix the login bug")).toExist()
+			yield* page.expect(button("Continue the conversation")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(there.layer), Effect.runPromise)
 	})
 })
