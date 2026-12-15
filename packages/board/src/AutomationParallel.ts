@@ -48,6 +48,28 @@ const reachedFrom = (
 	return reached
 }
 
+/**
+ * What a step inside another belongs to, by the step: a branch's steps to their at-once step, and
+ * what a loop runs for each item to its loop. A step on the run's own path is not here.
+ */
+export const heldIn = (definition: Definition): ReadonlyMap<string, string> => {
+	const entries = Object.entries(definition.steps)
+	return new Map([
+		...entries.flatMap(([name, step]) =>
+			step.kind === "parallel"
+				? [...reachedFrom(definition.steps, step.branches)].flatMap((each) =>
+						// a draft may lead a branch back to its own step, which is refused when it is saved
+						each === name ? [] : [[each, name] as const],
+					)
+				: [],
+		),
+		// a loop inside a branch is the branch's, and what it runs is the loop's: said last, it stands
+		...entries.flatMap(([name, step]) =>
+			step.kind === "loop" ? [[step.each, name] as const] : [],
+		),
+	])
+}
+
 /** Why a parallel step cannot be sent to the agent service: too few or too many branches, or branches that meet. */
 export const parallelProblems = (definition: Definition): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []

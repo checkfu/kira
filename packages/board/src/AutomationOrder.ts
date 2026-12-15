@@ -1,3 +1,4 @@
+import { heldIn } from "./AutomationParallel.ts"
 import type { Definition, Step } from "./Automations.ts"
 
 // The order an automation's steps are read and numbered in, and what each kind is called: one place
@@ -15,14 +16,23 @@ export interface PlacedStep {
 	readonly ways: ReadonlyArray<Way>
 }
 
+/** The loop or at-once step a path stops inside, and where that goes on to once it is all over. */
+export interface Inside {
+	readonly kind: "loop" | "parallel"
+	readonly to: string | null
+	readonly number: number | null
+}
+
 /** One way out of a step. */
 export interface Way {
 	/** the path in words: "If it fails", "Yes"; null on the main path */
 	readonly via: string | null
-	/** the step it goes to; null where the path ends the run */
+	/** the step it goes to; null where the path stops: the run ends, or what it is inside goes on */
 	readonly to: string | null
-	/** that step's place in the reading (1 for the first); null where the path ends the run */
+	/** that step's place in the reading (1 for the first); null where the path stops */
 	readonly number: number | null
+	/** where it stops, when it stops inside a loop or an at-once step, which goes on from there itself */
+	readonly inside: Inside | null
 	/** the step it goes to is set in right under this one, so the page shows it there and needs no line */
 	readonly under: boolean
 }
@@ -137,6 +147,18 @@ export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> 
 			parent.set(name, best)
 		}
 	}
+	const holders = heldIn(definition)
+	/** What a path that stops at this step is inside of; null on the run's own path, where it ends the run. */
+	const insideOf = (name: string): Inside | null => {
+		const holder = definition.steps[holders.get(name) ?? ""]
+		return holder?.kind === "loop" || holder?.kind === "parallel"
+			? {
+					kind: holder.kind,
+					to: known(holder.next) ? holder.next : null,
+					number: known(holder.next) ? (numbers.get(holder.next) ?? null) : null,
+				}
+			: null
+	}
 	const depths = new Map<string, number>()
 	const numbers = new Map<string, number>(order.map((name, at) => [name, at + 1]))
 	const placedAs = (name: string, step: Step) => {
@@ -148,6 +170,7 @@ export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> 
 			via: way.via,
 			to: known(way.to) ? way.to : null,
 			number: known(way.to) ? (numbers.get(way.to) ?? null) : null,
+			inside: known(way.to) ? null : insideOf(name),
 			under: known(way.to) && parent.get(way.to)?.from === name && parent.get(way.to)?.at === at,
 		}))
 		return { name, step, depth, via, ways: own } satisfies PlacedStep
@@ -167,6 +190,7 @@ export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> 
 					via: way.via,
 					to: known(way.to) ? way.to : null,
 					number: null,
+					inside: null,
 					under: false,
 				})),
 			})

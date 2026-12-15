@@ -6,6 +6,7 @@ import { withStepBots } from "./StepBots.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
+import { isList } from "@kira/board/JsonValues"
 import { FILTERED } from "@kira/board/Automations"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board as TheBoard } from "@kira/board/Board"
@@ -126,6 +127,7 @@ type Calls = Pick<
 	| "signal"
 	| "automationRun"
 	| "runSessions"
+	| "stepOutput"
 	| "agentVersion"
 	| "credentials"
 	| "testTools"
@@ -147,11 +149,15 @@ const readDry = Schema.decodeUnknownOption(
 /** What a dry run's outward steps answered they would have done; the board keeps it for a dry run only. */
 export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
 	run.steps.flatMap((step) =>
-		Option.match(readDry(step.output), {
-			onNone: () => [],
-			onSome: (output) => [{ step: step.node, would: output.would_send ?? null }],
-		}),
+		// a loop answers with one for each item
+		(isList(step.output) ? step.output : [step.output]).flatMap((output) =>
+			Option.match(readDry(output), {
+				onNone: () => [],
+				onSome: (dry) => [{ step: step.node, would: dry.would_send ?? null }],
+			}),
+		),
 	)
+
 /**
  * A run's steps as the host ran them: what went wrong at each, what it gave back (whole but for
  * its credentials; it is cut as it is shown), how long it took, what it spent (`spends`, in the
@@ -171,6 +177,7 @@ export const traceOf = (run: CheckfuRun, spends: ReadonlyArray<Spend>): Readonly
 			tokens: tokens > 0 ? Math.round(tokens) : null,
 			micros: micros > 0 ? Math.round(micros) : null,
 			went: step.exit ?? null,
+			failedAs: step.error?.type ?? null,
 		})
 	})
 /** The step a run failed at: the last one that says what went wrong. */
@@ -656,12 +663,13 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				}
 				continue
 			}
-			const whole = yield* wholeRun(checkfu, read.success)
+			// what a try would have sent is kept once it is over, so then its long answers are read too
+			const ended = endedHowOf(read.success.status)
+			const whole = yield* wholeRun(checkfu, read.success, { outputs: ended !== undefined })
 			const spend = yield* spentBy(checkfu, whole, (session, micros) =>
 				board.runSpends.most(going.run, session, micros),
 			)
 			const spent = spend.cents
-			const ended = endedHowOf(read.success.status)
 			// the host stops a session at what its run's budget leaves it, and the run then fails there
 			const how =
 				ended === "failed" && spent >= going.budget && stoppedAtLimit(whole) ? "over_budget" : ended

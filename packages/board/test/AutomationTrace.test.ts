@@ -66,6 +66,99 @@ describe("a run's steps with what their version wrote", () => {
 		assert.deepStrictEqual(withWritten(null, [gate]), [gate])
 	})
 
+	// KIR-645. As the agent service at fc9c5a06 reports a run: a loop is one step, `each`, whose
+	// output is each item's in order; what a branch did is read apart and put after the at-once step
+	it("stands what a loop and an at-once step ran under them, each time of a loop a row", () => {
+		const tells: Definition = {
+			trigger: { kind: "manual" },
+			start: "both",
+			steps: {
+				each: { kind: "loop", items: "{{trigger.body.names}}", max: 5, each: "tell", next: "done" },
+				tell: {
+					kind: "act",
+					command: "MessagePost",
+					input: { body: "Hello {{trigger.item}}" },
+					next: null,
+				},
+				both: { kind: "parallel", branches: ["left", "right"], next: "each" },
+				left: { kind: "wait", seconds: 1, next: "left_too" },
+				left_too: { kind: "wait", seconds: 1, next: null },
+				right: { kind: "wait", seconds: 2, next: null },
+				done: { kind: "end" },
+			},
+			bot: BOT,
+			budget: 100,
+		}
+		const seen = (ran: ReadonlyArray<Parameters<typeof ranStep>[0]>) =>
+			withWritten(tells, ran.map(ranStep), { names: ["Ada", "Bea"] }).map(
+				({ step, within, reached, item }) =>
+					[step, within, reached, item === null ? null : `${item.at} of ${item.of}`] as const,
+			)
+		const branches = [{ step: "left" }, { step: "left_too" }, { step: "right" }]
+		assert.deepStrictEqual(
+			seen([{ step: "both" }, ...branches, { step: "each", output: [{}, {}] }, { step: "done" }]),
+			[
+				["both", null, true, null],
+				["left", "both", true, null],
+				["left_too", "both", true, null],
+				["right", "both", true, null],
+				["each", null, true, null],
+				["tell", "each", true, "1 of 2"],
+				["tell", "each", true, "2 of 2"],
+				["done", null, true, null],
+			],
+		)
+		// still going: the at-once step is listed only once it is over, and its branches are under it
+		assert.deepStrictEqual(seen([{ step: "left" }]), [
+			["both", null, false, null],
+			["left", "both", true, null],
+			["right", "both", false, null],
+			["left_too", "both", false, null],
+			["each", null, false, null],
+			["tell", "each", false, null],
+			["done", null, false, null],
+		])
+	})
+
+	it("says each time of a loop with its own item and answer, and a failed one as it failed", () => {
+		const tells: Definition = {
+			trigger: { kind: "manual" },
+			start: "each",
+			steps: {
+				each: { kind: "loop", items: "{{trigger.body.names}}", max: 5, each: "tell", next: null },
+				tell: {
+					kind: "web",
+					method: "POST",
+					url: "https://hooks.example.com/hi",
+					body: "{{trigger.index}}: {{trigger.item.name}}",
+					next: null,
+				},
+			},
+			bot: BOT,
+			budget: 100,
+		}
+		const trigger = { names: [{ name: "Ada" }, { name: "Bea" }] }
+		const times = (ran: Parameters<typeof ranStep>[0]) =>
+			withWritten(tells, [ranStep(ran)], trigger)
+				.slice(1)
+				.map(({ step, reached, failed, filled, output }) => [step, reached, failed, filled, output])
+		assert.deepStrictEqual(times({ step: "each", output: [{ status: 200 }, { status: 201 }] }), [
+			["tell", true, null, "POST https://hooks.example.com/hi\n\n0: Ada", { status: 200 }],
+			["tell", true, null, "POST https://hooks.example.com/hi\n\n1: Bea", { status: 201 }],
+		])
+		// an empty list runs it for nothing
+		assert.deepStrictEqual(times({ step: "each", output: [] }), [["tell", false, null, null, null]])
+		// the service says one item failed and not which; its item is not guessed at
+		const failed = "The host answered 500."
+		assert.deepStrictEqual(times({ step: "each", failed, failedAs: "workflow_http_failed" }), [
+			["tell", true, failed, null, null],
+		])
+		assert.deepStrictEqual(
+			times({ step: "each", failed: "No list.", failedAs: "workflow_each_items_invalid" }),
+			[["tell", false, null, null, null]],
+		)
+	})
+
 	it("never fills in a step: the words are the version's, with their {{…}} as written", () => {
 		for (const step of Object.values(triage.steps)) {
 			const written = writtenOf(step)
@@ -130,6 +223,9 @@ describe("a trace from the version before", () => {
 				tokens: null,
 				micros: null,
 				went: null,
+				failedAs: null,
+				within: null,
+				item: null,
 			},
 		)
 	})
