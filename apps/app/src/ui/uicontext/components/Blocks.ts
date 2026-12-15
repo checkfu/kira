@@ -1760,8 +1760,10 @@ export const replaceRange = (
 	range: Range,
 	replacement: ReadonlyArray<Block>,
 	makeId: MakeId = newBlockId,
+	/** the last of them was copied only up to a place in its words: what follows the caret joins it there */
+	open = false,
 ): Edit => {
-	const edit = placeReplacement(blocks, range, replacement, makeId)
+	const edit = placeReplacement(blocks, range, replacement, makeId, open)
 	// ending on a table, a divider or a card, the caret goes on below it: to the text line that
 	// follows in its column, or a new one
 	const index = indexOf(edit.blocks, edit.caret.block)
@@ -1783,6 +1785,7 @@ const placeReplacement = (
 	range: Range,
 	replacement: ReadonlyArray<Block>,
 	makeId: MakeId,
+	open: boolean,
 ): Edit => {
 	const cleared = deleteRange(blocks, range)
 	const index = indexOf(cleared.blocks, cleared.caret.block)
@@ -1829,7 +1832,7 @@ const placeReplacement = (
 		}
 	}
 	// pasted at the start of a line with text, the blocks go above it whole: the line keeps its type and text
-	if (contentLength(head) === 0 && isCollapsed(range)) {
+	if (contentLength(head) === 0 && isCollapsed(range) && !open) {
 		const last = fresh.at(-1)!
 		return {
 			blocks: replaceAt(cleared.blocks, index, 0, ...fresh),
@@ -1839,9 +1842,25 @@ const placeReplacement = (
 	// as every editor does: pasted paragraphs join the line at the caret, the first one to the text
 	// before it and the last one to the text after it; other blocks stand on their own
 	const joinsHead = fresh[0]!.type === "paragraph" && isTextBlock(fresh[0]!)
+	const end = fresh.at(-1)!
 	const joinsTail =
-		fresh.length > 1 && fresh.at(-1)!.type === "paragraph" && isTextBlock(fresh.at(-1)!)
-	const middle = fresh.slice(joinsHead ? 1 : 0, joinsTail ? -1 : undefined)
+		fresh.length > 1 &&
+		isTextBlock(end) &&
+		(end.type === "paragraph" || (open && end.type !== "code"))
+	const between = fresh.slice(joinsHead ? 1 : 0, joinsTail ? -1 : undefined)
+	// plain lines pasted in a list are items of it, each line one, and no blank ones
+	const middle =
+		isListLike(block.type) && fresh.every((b) => b.type === "paragraph")
+			? between
+					.filter((b) => contentLength(b.content) > 0)
+					.map((b) =>
+						makeBlock(b.id, block.type, b.content, {
+							indent: block.indent,
+							checked: block.type === "todo" ? false : undefined,
+							column: block.column,
+						}),
+					)
+			: between
 	const headContent = joinsHead ? [...head, ...fresh[0]!.content] : head
 	// the caret's line stays before the paste only when something is on it; an empty head isn't kept
 	// as a stray empty line
@@ -1850,14 +1869,18 @@ const placeReplacement = (
 	// without a lead, the line's tail keeps its id, so whatever points at the line still does
 	const tailId = keepsLead ? makeId() : block.id
 	const tailBlock: Block | undefined = joinsTail
-		? { ...block, id: tailId, content: normalize([...fresh.at(-1)!.content, ...tail]) }
+		? {
+				...(end.type === "paragraph" ? block : end),
+				id: tailId,
+				content: normalize([...end.content, ...tail]),
+			}
 		: contentLength(tail) > 0
 			? { ...block, id: tailId, content: tail }
 			: undefined
 	const out = [...lead, ...middle, ...(tailBlock === undefined ? [] : [tailBlock])]
 	const caret: Point =
 		joinsTail && tailBlock !== undefined
-			? { block: tailBlock.id, offset: contentLength(fresh.at(-1)!.content) }
+			? { block: tailBlock.id, offset: contentLength(end.content) }
 			: middle.length > 0
 				? {
 						block: middle.at(-1)!.id,
@@ -3523,7 +3546,9 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 					if (child.nodeName.toUpperCase() === "LI") {
 						walkBlock(child, marks, depth, tag === "OL" ? "numbered" : "bulleted")
 					} else if (child.nodeType === 1) {
-						walkBlock(child, marks, depth)
+						// some apps write a nested list beside its item, not inside it
+						const nested = /^[UO]L$/u.test(child.nodeName.toUpperCase())
+						walkBlock(child, marks, nested ? depth + 1 : depth)
 					}
 				}
 				return
@@ -3539,6 +3564,10 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 						flush()
 						walkBlock(child, marks, depth + 1)
 					} else if (childTag === "P" || childTag === "DIV") {
+						// an item's second paragraph is a line of its own, not run on to the first
+						if (plainText(line).trim() !== "") {
+							line.push({ text: "\n" })
+						}
 						for (const inner of children(child)) {
 							walkInline(inner, marks, undefined, false)
 						}

@@ -333,6 +333,8 @@ export type ImageFile = typeof ImageFile.Type
 
 /** Copied blocks, so a paste inside an editor keeps marks and structure. */
 export const BLOCKS_MIME = "application/x-editor-blocks+json"
+/** Set beside them when the last was copied only up to a place in its words. */
+const OPEN_MIME = "application/x-editor-blocks-open"
 /**
  * The space between the gutter's handle and the block it's beside, in pixels. The handle's own box
  * already pads its grip, so this keeps the hover off the letters while a page's usual 56px margin
@@ -5054,7 +5056,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			fragment = [{ ...only, content: around.filter((part) => part.text !== "") }]
 		}
 		clearBlocks()
-		apply(replaceRange(into.blocks, sel, fragment), "paste")
+		apply(
+			replaceRange(into.blocks, sel, fragment, newBlockId, data.getData(OPEN_MIME) !== ""),
+			"paste",
+		)
 		if (args.linkChoices !== true || selection === null) {
 			return
 		}
@@ -5080,6 +5085,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// other apps (mail, other documents) take the formatting from HTML
 		event.clipboardData.setData("text/html", toHtml(part))
 		event.clipboardData.setData(BLOCKS_MIME, JSON.stringify(part))
+		const { to } = ordered(doc, sel)
+		if (to.offset > 0 && to.offset < contentLength(byId.get(to.block)?.content ?? [])) {
+			event.clipboardData.setData(OPEN_MIME, "open")
+		}
 		if (cut) {
 			apply(deleteRange(doc, sel), "cut")
 		}
