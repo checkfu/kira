@@ -9,7 +9,7 @@ import type { IconName } from "./icons/paths.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { type Style, sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+import { color, corner, density, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
 
 // Pill Row: a row of separate round pills, one of which is picked, such as a list's views (All,
 // Active, Backlog) or Assigned, Created and Subscribed. Each pill is outlined on its own; the picked
@@ -34,6 +34,9 @@ export interface Pill {
 
 const styles = stylex.create({
 	root: { display: "inline-flex", alignItems: "center", gap: space.sm, minInlineSize: 0, maxInlineSize: "100%" },
+	// a row that scrolls sideways cuts off what reaches past it, so on a touch screen it is as tall as
+	// the taps its pills take
+	scroll: { minInlineSize: 0, overflowX: "auto", scrollbarWidth: "none", minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
 	pill: {
 		boxSizing: "border-box",
 		display: "inline-flex",
@@ -62,9 +65,9 @@ const styles = stylex.create({
 		transitionTimingFunction: motion.easeOut,
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: stroke.focusGap,
-		// on a touch screen a pill takes taps out past its border
+		// on a touch screen a pill takes taps out past its border, 44px of them
 		position: { default: null, "@media (pointer: coarse)": "relative" },
-		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: -4 },
+		"::after": { content: touchArea.content, position: "absolute", insetInline: 0, insetBlock: touchArea.reach },
 	},
 	// a row that fills its place: equal pills, a step taller, as the Display panel's layout is
 	fill: { display: "flex", width: "100%" },
@@ -78,7 +81,7 @@ const styles = stylex.create({
 })
 
 /** The pills' look, for a row of links (a page's tabs) that is not a radio group: `on` marks the current page's. */
-export const pillStyle = { row: styles.root, pill: styles.pill, on: styles.on, count: styles.count } as const
+export const pillStyle = { row: styles.root, scroll: styles.scroll, pill: styles.pill, on: styles.on, count: styles.count } as const
 
 /**
  * Where the row is wider than its place (a phone), it scrolls sideways in its own space: the picked
