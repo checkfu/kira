@@ -453,7 +453,7 @@ const sharedToolKeys: Record<string, CanvasTool> = {
 	p: "pen", "shift+p": "highlighter", e: "eraser", c: "comment", k: "laser",
 }
 /** On a whiteboard the letters people know from drawing boards: A an arrow, D a diamond, N a note. S is for the stroke's colors. */
-export const toolKeys: Readonly<Record<string, CanvasTool>> = { ...sharedToolKeys, a: "arrow", d: "diamond", n: "sticky" }
+export const toolKeys: Readonly<Record<string, CanvasTool>> = { ...sharedToolKeys, a: "arrow", d: "diamond", n: "sticky", x: "pen" }
 /** On a design canvas A is a frame, P the vector pen and Shift+P the pencil; a whiteboard has no vector pen. */
 const designToolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, s: "sticky", a: "frame", p: "path", "shift+p": "pen" }
 const keysFor = (props: CanvasViewportProps) => (props.sketch === undefined ? designToolKeys : toolKeys)
@@ -462,9 +462,15 @@ const editTools: ReadonlySet<CanvasTool> = new Set(["frame", "rect", "ellipse", 
 export const commandKeys: Readonly<Record<string, CanvasCommand>> = {
 	backspace: "delete", delete: "delete", "mod+d": "duplicate", "mod+g": "group", "mod+shift+g": "ungroup", "mod+alt+g": "frame",
 	"mod+]": "forward", "mod+[": "backward", "mod+alt+]": "front", "mod+alt+[": "back", "]": "front", "[": "back",
+	// the same two, as another drawing tool has them
+	"mod+shift+]": "front", "mod+shift+[": "back",
 	"mod+shift+h": "hide", "mod+shift+l": "lock", "shift+h": "flip-x", "shift+v": "flip-y",
 }
-export const alignKeys: Readonly<Record<string, AlignEdge>> = { "alt+a": "left", "alt+d": "right", "alt+h": "hcenter", "alt+w": "top", "alt+s": "bottom", "alt+v": "vcenter" }
+export const alignKeys: Readonly<Record<string, AlignEdge>> = {
+	"alt+a": "left", "alt+d": "right", "alt+h": "hcenter", "alt+w": "top", "alt+s": "bottom", "alt+v": "vcenter",
+	// the arrows align too, as another drawing tool has them (its Alt+H and Alt+V mean spacing, which is Alt+Shift here)
+	"mod+shift+arrowleft": "left", "mod+shift+arrowright": "right", "mod+shift+arrowup": "top", "mod+shift+arrowdown": "bottom",
+}
 /** Tools that stay picked after use: drawing again shouldn't take a trip to the toolbar. */
 const stickyTools: ReadonlySet<CanvasTool> = new Set(["hand", "pen", "highlighter", "eraser", "comment", "laser"])
 
@@ -1577,9 +1583,19 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined) return startLineEdit(ids[0]!)
 			switch (shortcut) {
-				case "shift+0": return moved(zoomCenter(1))
+				case "shift+0": case "mod+0": return moved(zoomCenter(1))
 				case "shift+1": { const c = fit("all"); return c === null ? none : moved(c) }
-				case "shift+2": { const c = fit("selection"); return c === null ? none : moved(c) }
+				case "shift+2": case "shift+3": { const c = fit("selection"); return c === null ? none : moved(c) }
+				// the picked words' size a step down or up, as Mod+Shift+< and > do in the words themselves
+				case "mod+shift+<": case "mod+shift+>": {
+					const by = shortcut.endsWith(">") ? 1 : -1
+					const sized = ids.flatMap((id) => {
+						const shape = index.byId.get(id)
+						const patched = shape !== undefined && (shape.kind === "text" || shape.kind === "sticky") ? textFormatPatch(shape, { _tag: "Size", by }) : null
+						return patched === null ? [] : [{ id, patch: patched }]
+					})
+					return !edit || sized.length === 0 ? none : { model: m, events: [change([patch(sized)], `text-size-${ids.join(",")}`)] }
+				}
 				case "mod+=": case "mod++": case "mod+shift+=": case "mod+shift++": return moved(zoomCenter(stepZoom(m.camera.zoom, 1)))
 				case "mod+-": return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
 				case "mod+'": return props.gridChoice === true ? { model: m, events: [CanvasViewportEvents.RequestedGrid({ shown: props.background === "plain" })] } : none
@@ -1628,6 +1644,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				}
 				return none
 			}
+			// Alt+A, D, H, W, S, V align the selection, or one layer in its frame; Alt+Shift+H, V space three or more evenly
+			// (before the arrows: Mod+Shift+an arrow aligns, and the arrows alone nudge)
+			const edge = alignKeys[shortcut]
+			if (edge !== undefined || shortcut === "alt+shift+h" || shortcut === "alt+shift+v") {
+				const arranged = edge !== undefined ? alignChanges(props.shapes, ids, edge) : distributeChanges(props.shapes, ids, shortcut === "alt+shift+h" ? "x" : "y")
+				return arranged.length === 0 ? none : { model: m, events: [change(arranged)] }
+			}
 			if (k.startsWith("Arrow") && ids.length > 0) {
 				const step = message.shift ? (props.sketch === undefined ? 10 : 5) : 1
 				// physical arrows: they nudge shapes in canvas coordinates, which run left to right in every direction
@@ -1640,12 +1663,6 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			const command = commandKeys[shortcut]
 			if (command !== undefined) return ids.length === 0 ? none : { model: m, events: [CanvasViewportEvents.RequestedCommand({ command })] }
-			// Alt+A, D, H, W, S, V align the selection, or one layer in its frame; Alt+Shift+H, V space three or more evenly
-			const edge = alignKeys[shortcut]
-			if (edge !== undefined || shortcut === "alt+shift+h" || shortcut === "alt+shift+v") {
-				const arranged = edge !== undefined ? alignChanges(props.shapes, ids, edge) : distributeChanges(props.shapes, ids, shortcut === "alt+shift+h" ? "x" : "y")
-				return arranged.length === 0 ? none : { model: m, events: [change(arranged)] }
-			}
 			if (!message.mod && !message.alt && !message.repeat) {
 				const tool = keysFor(props)[shortcut]
 				if (tool !== undefined) return { model: m, events: [CanvasViewportEvents.RequestedTool({ tool })] }
@@ -1672,7 +1689,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			// a frame's title is one line: Enter ends it
 			const titled = m.editing !== null && index.byId.get(m.editing)?.kind === "frame"
 			if (message.key === "Escape" || (message.key === "Enter" && (message.mod || titled))) return finishDraft()
-			const action = !message.mod ? undefined : ({ b: { _tag: "Bold" }, i: { _tag: "Italic" }, u: { _tag: "Underline" } } as const)[message.key.toLowerCase()]
+			const action = !message.mod ? undefined : ({ b: { _tag: "Bold" }, i: { _tag: "Italic" }, u: { _tag: "Underline" }, "<": { _tag: "Size", by: -1 }, ">": { _tag: "Size", by: 1 } } as const)[message.key.toLowerCase()]
 			return action === undefined ? none : reduce(props, m, CanvasViewportMessage.PickedTextFormat({ action }))
 		}
 		case "PressedTextBar":

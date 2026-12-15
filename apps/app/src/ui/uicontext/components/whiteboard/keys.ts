@@ -53,6 +53,7 @@ export const WHITEBOARD_TOOLS: ReadonlyArray<KeymapEntry> = [...boardTools, ...e
 export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["enter"], does: "Type its words" },
 	{ keys: ["mod+c", "mod+x", "mod+v"], does: "Copy, cut, paste" },
+	{ keys: ["mod+shift+,", "mod+shift+."], does: "Make the words smaller, larger" },
 	...gathered(commandKeys, COMMAND_WORDS),
 	{ keys: ["arrowleft", "arrowright", "arrowup", "arrowdown"], does: "Nudge; with Shift, further" },
 	...gathered(alignKeys, ALIGN_WORDS),
@@ -65,8 +66,8 @@ export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
 /** Moving around the board, and taking a step back. */
 export const WHITEBOARD_VIEW: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["shift+1"], does: "Zoom to fit everything" },
-	{ keys: ["shift+2"], does: "Zoom to the picked shapes" },
-	{ keys: ["shift+0"], does: "Zoom to 100%" },
+	{ keys: ["shift+2", "shift+3"], does: "Zoom to the picked shapes" },
+	{ keys: ["shift+0", "mod+0"], does: "Zoom to 100%" },
 	{ keys: ["mod+=", "mod+-"], does: "Zoom in, zoom out" },
 	{ keys: ["space"], does: "Hold and drag to move around" },
 	{ keys: ["mod+z"], does: "Undo" },
