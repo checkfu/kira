@@ -523,8 +523,14 @@ export const sizingOf = (
 	const kept = isAbsolute(layer.styles)
 		? constraintOf(layer.styles, axis === "width" ? "x" : "y")
 		: null
-	// reaching from edge to edge of its frame, whether or not its size is written too
-	if (value === "100%" || kept === "inset" || kept === "stretch") {
+	// reaching from edge to edge of its frame, whether or not its size is written too. In a frame that
+	// lays it out, filling is growing or stretching, and all of it in percent is a share: SEEN, a
+	// layer made Relative while it filled its frame was said to fill it still
+	if (
+		(value === "100%" && (!inFlex(parent) || isAbsolute(layer.styles))) ||
+		kept === "inset" ||
+		kept === "stretch"
+	) {
 		return "fill"
 	}
 	if (value === "fit-content" || value === "max-content") {
