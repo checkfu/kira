@@ -53,12 +53,38 @@ export interface WaitingStore {
 	delete(key: string): Promise<void>
 }
 
+const WAITING_ID = /^[0-9a-f]{64}$/u
+
 export const readWaiting = async (kv: WaitingStore, id: string): Promise<Waiting | null> => {
-	if (!/^[0-9a-f]{64}$/u.test(id)) {
+	if (!WAITING_ID.test(id)) {
 		return null
 	}
 	const stored = await kv.get(waitingKey(id))
 	return stored === null ? null : Option.getOrNull(decodeWaiting(stored))
+}
+
+/** How long to wait before each further look: a second and a half in all. */
+const LOOK_AGAIN = [250, 500, 750]
+
+/**
+ * A waiting sign-in once it is as the other worker left it. The store takes a moment to show in
+ * one place what was written in another, so one not there yet (or not answered yet, for a caller
+ * that needs the answer) is looked for a few times more before it is believed to be gone.
+ */
+export const readWaitingWhen = async (
+	kv: WaitingStore,
+	id: string,
+	ready: (waiting: Waiting) => boolean,
+): Promise<Waiting | null> => {
+	let waiting = await readWaiting(kv, id)
+	for (const wait of WAITING_ID.test(id) ? LOOK_AGAIN : []) {
+		if (waiting !== null && ready(waiting)) {
+			break
+		}
+		await new Promise((resolve) => setTimeout(resolve, wait))
+		waiting = await readWaiting(kv, id)
+	}
+	return waiting
 }
 
 export const writeWaiting = (kv: WaitingStore, id: string, waiting: Waiting) =>

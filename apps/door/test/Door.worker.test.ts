@@ -1,6 +1,7 @@
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { automationHookPath } from "@kira/board/HookSecret"
 import { MACHINE_PROTOCOL, protocolToken, tokenProtocol } from "@kira/wire/Machine"
+import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import door from "../src/Door.worker.ts"
 import { LIMITS } from "../src/Limits.ts"
@@ -252,6 +253,8 @@ describe("a webhook from outside, at the door", () => {
 	})
 })
 
+const Endpoints = Schema.decodeUnknownSync(Schema.Struct({ token_endpoint: Schema.String }))
+
 /** A limiter that counts as Cloudflare's does, within one window. */
 const counting = (most: number): Limiter => {
 	const seen = new Map<string, number>()
@@ -314,8 +317,15 @@ describe("how often the door is asked", () => {
 			})
 			assert.strictEqual(answer.status, 401, path)
 		}
-		// a delivery is counted, and so is a code traded for a token
-		for (const path of ["/api/code/github", "/api/automation/act/run_1", "/token"]) {
+		// a delivery is counted, and so is a code traded for a token, where the door says it is traded
+		const { token_endpoint: traded } = Endpoints(
+			await (await ask("/.well-known/oauth-authorization-server")).json(),
+		)
+		for (const path of [
+			"/api/code/github",
+			"/api/automation/act/run_1",
+			new URL(traded).pathname,
+		]) {
 			assert.strictEqual((await ask(path, { method: "POST", body: "{}" })).status, 429, path)
 		}
 	})
