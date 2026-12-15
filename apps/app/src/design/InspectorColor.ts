@@ -1,6 +1,7 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
+import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -23,17 +24,17 @@ export const unnamed = (css: string, tokens: Palette["tokens"]): string =>
 		(whole: string, name: string) => tokens.find((token) => token.name === name)?.value ?? whole,
 	)
 
-const HEX = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/iu
-
 /** The picker itself, on a color as it is written. */
 export const PickerOn = <M>(
 	h: Html.H<M>,
 	options: {
 		readonly key: string
 		readonly value: string
+		/** where the picker starts while the value is no color it can read; white when not said */
+		readonly otherwise?: string
 		readonly palette: Palette
 		/** a color while it is dragged (live), or let go */
-		readonly tinted: (value: string, live: boolean) => M
+		readonly tinted: (value: string, live: boolean) => M | undefined
 		readonly typed: (value: string) => M
 	},
 ) => {
@@ -41,7 +42,7 @@ export const PickerOn = <M>(
 	return ColorPicker(h, {
 		key: options.key,
 		props: {
-			value: HEX.test(shown) ? shown : "#FFFFFF",
+			value: parseColor(shown) === null ? (options.otherwise ?? "#FFFFFF") : shown,
 			token: tokenIn(options.value) ?? null,
 			swatches: options.palette.colors.map((each) => ({ color: each, name: each })),
 			tokens: options.palette.tokens.map((each) => ({ color: each.value, name: each.name })),

@@ -270,6 +270,14 @@ export const added = (fills: ReadonlyArray<Fill>): ReadonlyArray<Fill> => [
 	...fills,
 ]
 
+/** The fills painted this color: the one on top takes it when it is a color, else one more goes over it. */
+export const paintedOver = (fills: ReadonlyArray<Fill>, color: string): ReadonlyArray<Fill> => {
+	const top = fills.findIndex((fill) => !fill.hidden)
+	return fills[top]?.paint._tag === "Solid"
+		? refilled(fills, top, { paint: { _tag: "Solid", color } })
+		: [solid(color), ...fills]
+}
+
 /** The list with the one at `from` carried to `to`. */
 export const carried = <A>(list: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
 	const moved = list[from]
