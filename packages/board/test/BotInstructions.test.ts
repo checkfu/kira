@@ -33,7 +33,7 @@ const setUp = () => {
 	return { b, door, call, instructions }
 }
 
-const tagOf = (work: () => unknown) => {
+const tagOf = (work: () => void) => {
 	try {
 		work()
 	} catch (error) {

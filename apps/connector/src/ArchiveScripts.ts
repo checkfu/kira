@@ -47,9 +47,9 @@ const ended = ({ script, cwd, env }: ScriptRun, wrote: (text: string) => void) =
 				}
 			}
 		}
-		const hear = (bytes: Uint8Array) => wrote(new TextDecoder().decode(bytes))
-		child.stdout.on("data", hear)
-		child.stderr.on("data", hear)
+		for (const output of [child.stdout, child.stderr]) {
+			output.on("data", (bytes: Uint8Array) => wrote(new TextDecoder().decode(bytes)))
+		}
 		child.on("error", () => resume(Effect.succeed("failed")))
 		// what it left running is stopped, which closes its output: then all it wrote was heard
 		child.on("exit", stop)
