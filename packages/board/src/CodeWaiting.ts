@@ -78,7 +78,8 @@ const shaped = (row: typeof Row.Type): WaitingMessage => ({
 export const SOON = 60_000
 
 /** The go-ahead a plan's approval leaves for its agent's next turn: one for each plan proposed. */
-const goAheadOf = (session: string, ask: string): string => `go_ahead_${session}_${ask}`
+const GO_AHEAD = "go_ahead_"
+const goAheadOf = (session: string, ask: string): string => `${GO_AHEAD}${session}_${ask}`
 
 /** The name the host knows one message by: sent under it again, it is taken once. */
 export const waitingName = (id: string): string => `kira-waiting-${id}`
@@ -100,8 +101,10 @@ export const makeCodeWaiting = (
 		rows(
 			sql,
 			Row,
-			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY at, rowid`,
+			// a plan's go-ahead is first: what else was written is read by an agent that has begun on it
+			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY id GLOB ? DESC, at, rowid`,
 			session,
+			`${GO_AHEAD}*`,
 		).map(shaped)
 	const one = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM code_waiting WHERE id = ?`, id).map(shaped)[0]
@@ -160,7 +163,8 @@ export const makeCodeWaiting = (
 		/**
 		 * The go-ahead for a plan its person approved, for the agent's next turn: the one that proposed
 		 * it keeps its reading tools to its end. One for each plan: approved again before it went (its
-		 * call's answer did not reach the host), it says what was said last. It waits however many do.
+		 * call's answer did not reach the host), it says what was said last. It waits
+		 * however many do, and goes before them.
 		 */
 		goAhead: (session: string, ask: string, text: string, actor: Actor): void => {
 			ownedBy(session, actor)
