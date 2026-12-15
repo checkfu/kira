@@ -79,20 +79,21 @@ const Opens = Schema.Union([
 	}),
 ])
 
+/** A file's words; null when the browser no longer has it. */
 const textOf = (from: typeof Opens.Type) =>
 	from._tag === "Picked"
-		? HtmlFiles.readAsText(from.file)
+		? HtmlFiles.readAsText(from.file).pipe(Effect.orElseSucceed(() => null))
 		: HttpClient.get(from.uri).pipe(
 				Effect.flatMap((answer) => answer.text),
 				Effect.provide(FetchHttpClient.layer),
+				Effect.orElseSucceed(() => null),
 				Effect.ensuring(Effect.sync(() => URL.revokeObjectURL(from.uri))),
 			)
 
 /** Reads a file picked or dropped, for the canvas to put down. */
 export const OpenFile = Command.make("whiteboard/OpenFile", { args: { from: Opens } }, ({ from }) =>
 	textOf(from).pipe(
-		Effect.map((text) => openedFrom(text)),
-		Effect.orElseSucceed(() => null),
+		Effect.map((text) => (text === null ? null : openedFrom(text))),
 		Effect.map((opened) =>
 			opened === null
 				? BoardMessage.Noted({ ok: false, title: "That file isn't a whiteboard" })
