@@ -1948,6 +1948,103 @@ describe("the door", () => {
 		assert.include(get({ doc: id }, call).doc?.outside ?? [], "canvas")
 	})
 
+	it("whiteboards: an agent gives shapes the looks a person can, and frames them", () => {
+		const { act, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const made = act({ command: "WhiteboardCreate", input: { title: "Flow" }, key: "c" }, call)
+		const id = made.doc?.id ?? ""
+		const draw = (shapes: ReadonlyArray<DoorShape>, key: string) =>
+			act({ command: "WhiteboardDraw", input: { whiteboard: id, shapes }, key }, call)
+		const edit = (shape: string, set: DoorShapeEdit, key: string) =>
+			act({ command: "WhiteboardEdit", input: { whiteboard: id, shape, set }, key }, call)
+		const row = (shape: string) => board.whiteboards.shape(id, shape) ?? {}
+		draw(
+			[
+				{ id: "lane", kind: "frame", name: "Checkout", x: -20, y: -20, w: 600, h: 300 },
+				{
+					id: "pay",
+					kind: "rect",
+					into: "lane",
+					x: 0,
+					y: 0,
+					w: 160,
+					h: 80,
+					text: "Pay",
+					fill: "#A5D8FF",
+					fillStyle: "cross-hatch",
+					dash: "dashed",
+					strokeWidth: 4,
+					roughness: 2,
+					corners: "sharp",
+					opacity: 0.5,
+					rotation: 10,
+					font: "code",
+					fontSize: 28,
+				},
+				{ id: "big", kind: "text", into: "lane", x: 0, y: 200, text: "Big", fontSize: 40 },
+				{
+					id: "next",
+					kind: "arrow",
+					into: "lane",
+					from: { x: 160, y: 40, shape: "pay" },
+					to: { x: 400, y: 120 },
+					route: "elbow",
+					startHead: "dot",
+					endHead: "triangle",
+				},
+			],
+			"d",
+		)
+		assert.deepInclude(row("lane"), { kind: "frame", name: "Checkout", w: 600 })
+		assert.deepInclude(row("pay"), {
+			parent: "lane",
+			fillStyle: "cross-hatch",
+			dash: "dashed",
+			strokeWidth: 4,
+			roughness: 2,
+			radius: 0,
+			opacity: 0.5,
+			rotation: 10,
+		})
+		// its words' look is the label's, in the middle for its size; nothing of it is kept on the box
+		assert.notProperty(row("pay"), "font")
+		assert.deepInclude(row("pay-label"), { text: "Pay", y: 23, h: 35 })
+		const label = () => row("pay-label")["font"]
+		assert.deepInclude(label(), { size: 28, align: "center" })
+		assert.include(JSON.stringify(label()), "Comic Mono")
+		assert.deepInclude(row("big")["font"], { size: 40 })
+		assert.strictEqual(row("big")["h"], 50)
+		assert.deepInclude(row("next"), { route: "elbow", startHead: "dot", endHead: "triangle" })
+
+		// changed one at a time, the rest of a font stays
+		edit("pay", { align: "left" }, "e1")
+		assert.deepInclude(label(), { size: 28, align: "left" })
+		edit("pay", { fontSize: 20 }, "e2")
+		assert.deepInclude(row("pay-label"), { y: 28, h: 25 })
+		assert.deepInclude(label(), { size: 20, align: "left" })
+		edit("big", { fontSize: 60, font: "normal" }, "e3")
+		assert.deepInclude(row("big")["font"], { size: 60 })
+		assert.strictEqual(row("big")["h"], 75)
+		edit("lane", { name: "Paying", w: 700 }, "e4")
+		assert.deepInclude(row("lane"), { name: "Paying", w: 700 })
+
+		// a look that would not show is refused, in words, and nothing is drawn
+		const refused = (shape: DoorShape) => refusedBy(() => draw([shape], `r${shape.id}`))?.message
+		assert.include(
+			refused({ id: "r1", kind: "text", x: 0, y: 0, dash: "dashed" }) ?? "",
+			"dash is not for a text",
+		)
+		assert.include(
+			refused({ id: "r2", kind: "rect", x: 0, y: 0, font: "code" }) ?? "",
+			"give text too",
+		)
+		assert.include(
+			refused({ id: "r3", kind: "frame", x: 0, y: 0, w: 9, h: 9, text: "No" }) ?? "",
+			"A frame is an outline",
+		)
+		assert.deepStrictEqual(row("r1"), {})
+	})
+
 	it("whiteboards: an agent starts one, draws plain shapes, reads them back, and changes, moves and removes them", () => {
 		const { act, get, board, call } = door()
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
