@@ -9,6 +9,8 @@ import * as References from "effect/References"
 import { atOf, CheckfuError } from "../src/Checkfu.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
+import { Board, Host } from "../src/Services.ts"
+import * as Layer from "effect/Layer"
 
 const ADA = "ada@example.com"
 const HOUR = 60 * 60 * 1000
@@ -43,26 +45,29 @@ const setUp = (
 	const ended: Array<string> = []
 	const stopped: Array<string> = []
 	let told = 0
-	const [clock] = makeCodeDeadlines(
-		board,
-		{
-			latest: answer,
-			wanted: () => Effect.succeed("send_channel_message"),
-			capRead: () => Effect.succeed({ capped: false, carried: 0 }),
-			carryOn: () => Effect.void,
-			answerPlans: () => Effect.succeed({ answered: 0, plan: null }),
-			interrupt: (run) =>
-				Effect.andThen(
-					stopping(run),
-					Effect.sync(() => void stopped.push(run)),
-				),
-			end: (run) =>
-				Effect.andThen(
-					ending(run),
-					Effect.sync(() => void ended.push(run)),
-				),
-		},
-		Effect.sync(() => void told++),
+	const [clock] = Effect.runSync(
+		makeCodeDeadlines(Effect.sync(() => void told++)).pipe(
+			Effect.provide([
+				Layer.succeed(Board, board),
+				Layer.mock(Host)({
+					latest: answer,
+					wanted: () => Effect.succeed("send_channel_message"),
+					capRead: () => Effect.succeed({ capped: false, carried: 0 }),
+					carryOn: () => Effect.void,
+					answerPlans: () => Effect.succeed({ answered: 0, plan: null }),
+					interrupt: (run) =>
+						Effect.andThen(
+							stopping(run),
+							Effect.sync(() => void stopped.push(run)),
+						),
+					end: (run) =>
+						Effect.andThen(
+							ending(run),
+							Effect.sync(() => void ended.push(run)),
+						),
+				}),
+			]),
+		),
 	)
 	if (clock === undefined) {
 		throw new Error("no clock")
