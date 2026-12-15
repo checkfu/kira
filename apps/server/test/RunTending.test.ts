@@ -7,12 +7,23 @@ import { TestClock } from "effect/testing"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
+import { Board, Pulse } from "../src/Services.ts"
 import { makeRunTending, STARTS_A_TEND } from "../src/RunTending.ts"
 import { nothingChanged } from "./host.ts"
 
 const ADA = "ada@example.com"
+
+/** The services a tending is made from: the board, and the pulse. */
+const servicesOf = (
+	board: ReturnType<typeof makeBoard>,
+	tell: Effect.Effect<void>,
+): [Layer.Layer<Board>, Layer.Layer<Pulse>] => [
+	Layer.succeed(Board, board),
+	Layer.succeed(Pulse, { tell }),
+]
 const ada = person(ADA, 1)
 
 /** A board with `count` hosted sessions waiting, a host that answers as told, and starts held until run. */
@@ -21,69 +32,74 @@ const setUp = (
 	answer: (attempt: string) => string | number = (attempt) => `run_${attempt}`,
 	/** How the host answers what is said to a run: taken, or refused with this status. */
 	hears: (run: string, text: string) => number | undefined = () => undefined,
-) => {
-	const board = makeBoard(memory())
-	board.people.join(ADA, "Ada", ada)
-	for (let n = 0; n < count; n++) {
-		// Ada's first few, then others': each person has HOSTED_SLOTS runs at most, and this is
-		// about how many tending asks for at once
-		const owner = n < HOSTED_SLOTS ? ADA : `p${n}@example.com`
-		if (owner !== ADA) {
-			board.people.invite(owner, ada)
-			board.people.join(owner, `P${n}`, person(owner, 1))
-		}
-		board.code.host(
-			{ id: `s${n}`, title: "Go", prompt: "Build it", model: "m" },
-			person(owner, 2 + n),
-			`k${n}`,
-		)
-	}
-	const asked: Array<string> = []
-	const heard: Array<[string, string]> = []
-	/** The name each message was sent under, taken or not. */
-	const named: Array<string | undefined> = []
-	const held: Array<Effect.Effect<void>> = []
-	const checkfu = {
-		...nothingChanged,
-		models: () => Effect.succeed(["first"]),
-		environments: () => Effect.succeed([]),
-		vaults: () => Effect.succeed([]),
-		message: (run: string, text: string, _pictures?: ReadonlyArray<unknown>, once?: string) => {
-			named.push(once)
-			const status = hears(run, text)
-			if (status !== undefined) {
-				return Effect.fail(new CheckfuError({ status, message: "no" }))
+) =>
+	Effect.gen(function* () {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", ada)
+		for (let n = 0; n < count; n++) {
+			// Ada's first few, then others': each person has HOSTED_SLOTS runs at most, and this is
+			// about how many tending asks for at once
+			const owner = n < HOSTED_SLOTS ? ADA : `p${n}@example.com`
+			if (owner !== ADA) {
+				board.people.invite(owner, ada)
+				board.people.join(owner, `P${n}`, person(owner, 1))
 			}
-			heard.push([run, text])
-			return Effect.succeed("asked" as const)
-		},
-		end: () => Effect.void,
-		start: (options: { readonly attempt: string }) => {
-			asked.push(options.attempt)
-			const said = answer(options.attempt)
-			return typeof said === "string"
-				? Effect.succeed(said)
-				: Effect.fail(new CheckfuError({ status: said, message: "no" }))
-		},
-	}
-	let told = 0
-	const tend = makeRunTending(
-		board,
-		checkfu,
-		(start) => Effect.sync(() => void held.push(start)),
-		Effect.sync(() => void told++),
-	)
-	/** Runs the starts held so far. */
-	const land = Effect.suspend(() =>
-		Effect.forEach(held.splice(0), (start) => start, { discard: true }),
-	)
-	return { board, asked, heard, named, held, tend, land, told: () => told }
-}
+			board.code.host(
+				{ id: `s${n}`, title: "Go", prompt: "Build it", model: "m" },
+				person(owner, 2 + n),
+				`k${n}`,
+			)
+		}
+		const asked: Array<string> = []
+		const heard: Array<[string, string]> = []
+		/** The name each message was sent under, taken or not. */
+		const named: Array<string | undefined> = []
+		const held: Array<Effect.Effect<void>> = []
+		const checkfu = {
+			...nothingChanged,
+			models: () => Effect.succeed(["first"]),
+			environments: () => Effect.succeed([]),
+			vaults: () => Effect.succeed([]),
+			message: (run: string, text: string, _pictures?: ReadonlyArray<unknown>, once?: string) => {
+				named.push(once)
+				const status = hears(run, text)
+				if (status !== undefined) {
+					return Effect.fail(new CheckfuError({ status, message: "no" }))
+				}
+				heard.push([run, text])
+				return Effect.succeed("asked" as const)
+			},
+			end: () => Effect.void,
+			start: (options: { readonly attempt: string }) => {
+				asked.push(options.attempt)
+				const said = answer(options.attempt)
+				return typeof said === "string"
+					? Effect.succeed(said)
+					: Effect.fail(new CheckfuError({ status: said, message: "no" }))
+			},
+		}
+		let told = 0
+		const tend = yield* makeRunTending(checkfu, (start) =>
+			Effect.sync(() => void held.push(start)),
+		).pipe(
+			Effect.provide(
+				servicesOf(
+					board,
+					Effect.sync(() => void told++),
+				),
+			),
+		)
+		/** Runs the starts held so far. */
+		const land = Effect.suspend(() =>
+			Effect.forEach(held.splice(0), (start) => start, { discard: true }),
+		)
+		return { board, asked, heard, named, held, tend, land, told: () => told }
+	})
 
 describe("tending runs", () => {
 	it.effect("does nothing where no host is set up: the board is not read and nothing is held", () =>
 		Effect.gen(function* () {
-			const { board } = setUp(2)
+			const { board } = yield* setUp(2)
 			const held: Array<Effect.Effect<void>> = []
 			let read = 0
 			const watched = {
@@ -96,7 +112,10 @@ describe("tending runs", () => {
 					},
 				},
 			}
-			yield* makeRunTending(watched, undefined, (start) => Effect.sync(() => void held.push(start)))
+			const tend = yield* makeRunTending(undefined, (start) =>
+				Effect.sync(() => void held.push(start)),
+			).pipe(Effect.provide(servicesOf(watched, Effect.void)))
+			yield* tend
 			assert.deepStrictEqual([read, held.length, board.code.unstarted(10).length], [0, 0, 2])
 		}),
 	)
@@ -105,7 +124,7 @@ describe("tending runs", () => {
 		"asks the host for a waiting session's run, behind the change, and tells the pages after",
 		() =>
 			Effect.gen(function* () {
-				const { board, asked, held, tend, land, told } = setUp(1)
+				const { board, asked, held, tend, land, told } = yield* setUp(1)
 				yield* tend
 				// nothing is asked of the host until the start runs, behind the answer
 				assert.deepStrictEqual([asked, held.length], [[], 1])
@@ -123,7 +142,7 @@ describe("tending runs", () => {
 
 	it.effect("asks once for a session while its start is in flight", () =>
 		Effect.gen(function* () {
-			const { asked, held, tend, land } = setUp(1)
+			const { asked, held, tend, land } = yield* setUp(1)
 			yield* tend
 			yield* tend
 			yield* tend
@@ -137,7 +156,7 @@ describe("tending runs", () => {
 		"asks for a few at a time, the oldest first; the rest start as those are recorded, with no other change",
 		() =>
 			Effect.gen(function* () {
-				const { board, asked, held, tend, land } = setUp(STARTS_A_TEND + 2)
+				const { board, asked, held, tend, land } = yield* setUp(STARTS_A_TEND + 2)
 				yield* tend
 				yield* tend
 				assert.strictEqual(held.length, STARTS_A_TEND)
@@ -156,7 +175,7 @@ describe("tending runs", () => {
 
 	it.effect("leaves a failed start alone until its owner tries again", () =>
 		Effect.gen(function* () {
-			const { board, asked, held, tend, land } = setUp(1, () => 503)
+			const { board, asked, held, tend, land } = yield* setUp(1, () => 503)
 			yield* tend
 			yield* land
 			assert.deepStrictEqual(board.code.get("s0")?.life, { _tag: "NotStarted", why: "unreachable" })
@@ -174,24 +193,25 @@ describe("tending runs", () => {
 	describe("what a bot says to a session", () => {
 		const CLAUDE = `agent_${"c".repeat(32)}`
 		/** Ada's session s0 with its run, and a bot of hers at a door on this hosted workspace. */
-		const started = (hears?: (run: string, text: string) => number | undefined) => {
-			const made = setUp(1, undefined, hears)
-			made.board.bots.connect(CLAUDE, "Claude", ada)
-			made.board.code.attach("s0", "run_s0", person(ADA, 3), "a")
-			const door = makeDoor(made.board, true)
-			const call: DoorCall = {
-				actor: made.board.bots.admit(ADA, CLAUDE, "mcp", 1_800_000_000_000),
-				link: (path) => path,
-				newId: (type) => `${type}_1`,
-			}
-			return { ...made, door, call }
-		}
+		const started = (hears?: (run: string, text: string) => number | undefined) =>
+			Effect.gen(function* () {
+				const made = yield* setUp(1, undefined, hears)
+				made.board.bots.connect(CLAUDE, "Claude", ada)
+				made.board.code.attach("s0", "run_s0", person(ADA, 3), "a")
+				const door = makeDoor(made.board, true)
+				const call: DoorCall = {
+					actor: made.board.bots.admit(ADA, CLAUDE, "mcp", 1_800_000_000_000),
+					link: (path) => path,
+					newId: (type) => `${type}_1`,
+				}
+				return { ...made, door, call }
+			})
 
 		it.effect(
 			"reaches the host only after its person's yes, and is gone from the board once taken",
 			() =>
 				Effect.gen(function* () {
-					const { board, door, call, heard, tend, land } = started()
+					const { board, door, call, heard, tend, land } = yield* started()
 					const asked = answering(() =>
 						door.act(
 							{ command: "CodeSay", input: { code: "s0", text: "Now the docs" }, key: "k" },
@@ -223,7 +243,7 @@ describe("tending runs", () => {
 			() =>
 				Effect.gen(function* () {
 					let status: number | undefined = 503
-					const { board, heard, tend, land } = started(() => status)
+					const { board, heard, tend, land } = yield* started(() => status)
 					board.code.say("s0", { id: "say_1", text: "Go on" }, person(ADA, 5), "k")
 					yield* tend
 					yield* land
@@ -242,7 +262,7 @@ describe("tending runs", () => {
 			Effect.gen(function* () {
 				// the host's answer does not arrive in time; the message may have landed all the same
 				let status: number | undefined = 504
-				const { board, heard, named, tend, land } = started(() => status)
+				const { board, heard, named, tend, land } = yield* started(() => status)
 				board.code.say("s0", { id: "say_1", text: "Go on" }, person(ADA, 5), "k")
 				yield* tend
 				yield* land
@@ -257,7 +277,7 @@ describe("tending runs", () => {
 
 		it.effect("is dropped unsent after waiting an hour: steering goes stale", () =>
 			Effect.gen(function* () {
-				const { board, heard, tend, land } = started()
+				const { board, heard, tend, land } = yield* started()
 				board.code.say("s0", { id: "say_1", text: "Go on" }, person(ADA, 5), "k")
 				yield* TestClock.adjust(SAY_WAITS + 10)
 				yield* tend
