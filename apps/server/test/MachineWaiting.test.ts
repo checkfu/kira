@@ -74,6 +74,7 @@ describe("a message that waits for an agent on a machine", () => {
 			machine: () => ({
 				send: (message: string | Uint8Array) => void sent.push(message),
 				close: () => {},
+				pinged: null,
 				can: [CHECKS_PROGRAM],
 				saidCan: () => {},
 			}),
