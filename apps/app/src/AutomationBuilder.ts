@@ -6,8 +6,12 @@ import { Html } from "effect/ui/html"
 import type { Form, FormCondition, FormEdit, FormKind, FormStep } from "./AutomationForm.ts"
 import {
 	ADDABLE,
+	cronAt,
+	cronPicked,
 	KIND_WORDS,
 	nameWords,
+	OFTEN,
+	oftenOf,
 	ON,
 	startedFields,
 	stepsBefore,
@@ -217,15 +221,6 @@ const conditionValue = <M>(
 		.on("input", ({ value }) => set(value))
 }
 
-/** The schedules a person picks by name; any other is a cron line they write. */
-const OFTEN: ReadonlyArray<readonly [string, string]> = [
-	["0 9 * * 1-5", "Every weekday at 9:00"],
-	["0 9 * * *", "Every day at 9:00"],
-	["0 9 * * 1", "Every Monday at 9:00"],
-	["0 * * * *", "Every hour"],
-	["*/15 * * * *", "Every 15 minutes"],
-]
-
 /** The time zone of the person at the screen. */
 const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -235,6 +230,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		options_.edit({ _tag: "SetTrigger", field, value })
 	// the first card, as on its page: what starts it, by its icon, its kind and its words
 	const said = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
+	// a schedule picked by name, at its time, or one written as a cron line
+	const often = oftenOf(trigger.cron)
 	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(flow.card) }).children(
 		FlowHead(h, {
 			icon: triggerIcon(trigger.kind),
@@ -296,20 +293,32 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					// named for itself: a label's name would run on into its options
 					Select(h)
 						.attrs({ "aria-label": "How often" })
-						.on("change", ({ value }) => set("cron", value === "" ? trigger.cron : value))
+						.on("change", ({ value }) => set("cron", cronPicked(value, trigger.cron)))
 						.children(
 							options(
 								h,
 								[
-									...OFTEN,
-									...(OFTEN.some(([cron]) => cron === trigger.cron.trim())
+									...OFTEN.map((each) => [each.id, each.words] as const),
+									...(often._tag === "Picked"
 										? []
 										: [["", "Another time, written as a cron line"] as const]),
 								],
-								OFTEN.some(([cron]) => cron === trigger.cron.trim()) ? trigger.cron.trim() : "",
+								often._tag === "Picked" ? often.choice.id : "",
 							),
 						),
 				),
+				// some days at a time: the time picked here, as the reader's clock shows times
+				often._tag === "Picked" &&
+					often.choice._tag === "At" &&
+					h.label.attrs(sx(kit.label)).children(
+						"At",
+						Input(h)
+							.attrs({ type: "time", "aria-label": "At" })
+							.value(often.at ?? "")
+							.on("input", ({ value }) =>
+								set("cron", cronAt(often.choice.days, value) ?? trigger.cron),
+							),
+					),
 				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"Time zone",
 					Input(h)
@@ -326,7 +335,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		trigger.kind === "schedule" &&
 			h.details
 				.attrs({
-					open: OFTEN.some(([cron]) => cron === trigger.cron.trim()) ? undefined : "",
+					open: often._tag === "Picked" ? undefined : "",
 					...sx(styles.advanced),
 				})
 				.children(

@@ -811,3 +811,80 @@ export const turned = (draft: Draft): { readonly draft: Draft } | Refused => {
 		? { draft: { _tag: "Building", form: shown.form } }
 		: { refused: `The builder can't show this one. ${shown.why}` }
 }
+
+/**
+ * The schedules a person picks by name: on some days at a time they pick, or a repeat of its own.
+ * Any other is a cron line they write.
+ */
+export type OftenChoice =
+	| { readonly _tag: "At"; readonly id: string; readonly words: string; readonly days: string }
+	| { readonly _tag: "Repeat"; readonly id: string; readonly words: string; readonly cron: string }
+
+export const OFTEN: ReadonlyArray<OftenChoice> = [
+	{ _tag: "At", id: "weekday", words: "Every weekday", days: "1-5" },
+	{ _tag: "At", id: "day", words: "Every day", days: "*" },
+	{ _tag: "At", id: "monday", words: "Every Monday", days: "1" },
+	{ _tag: "Repeat", id: "hour", words: "Every hour", cron: "0 * * * *" },
+	{ _tag: "Repeat", id: "quarter", words: "Every 15 minutes", cron: "*/15 * * * *" },
+]
+
+/** A schedule as the builder shows it: one picked by name, at its time if it has one; or written. */
+export type Often =
+	| { readonly _tag: "Picked"; readonly choice: OftenChoice; readonly at: string | null }
+	| { readonly _tag: "Written" }
+
+const WRITTEN: Often = { _tag: "Written" }
+
+/** A time as a time field holds it: "09:05". */
+const clock = (hour: number, minute: number) =>
+	`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+
+/** A cron line read as one of the schedules picked by name, or as written. */
+export const oftenOf = (cron: string): Often => {
+	const line = cron.trim().split(/\s+/u)
+	const repeat = OFTEN.find((each) => each._tag === "Repeat" && each.cron === line.join(" "))
+	if (repeat !== undefined) {
+		return { _tag: "Picked", choice: repeat, at: null }
+	}
+	const [minute = "", hour = "", day = "", month = "", week = ""] = line
+	const choice = OFTEN.find((each) => each._tag === "At" && each.days === week)
+	if (
+		choice === undefined ||
+		line.length !== 5 ||
+		day !== "*" ||
+		month !== "*" ||
+		!/^\d{1,2}$/u.test(minute) ||
+		!/^\d{1,2}$/u.test(hour) ||
+		Number(minute) > 59 ||
+		Number(hour) > 23
+	) {
+		return WRITTEN
+	}
+	return { _tag: "Picked", choice, at: clock(Number(hour), Number(minute)) }
+}
+
+/** The cron line for some days at a time ("16:52"), or undefined for a time that isn't one. */
+export const cronAt = (days: string, at: string): string | undefined => {
+	const time = /^(\d{2}):(\d{2})$/u.exec(at)
+	if (time === null || Number(time[1]) > 23 || Number(time[2]) > 59) {
+		return undefined
+	}
+	return `${Number(time[2])} ${Number(time[1])} * * ${days}`
+}
+
+/**
+ * The cron line once a schedule is picked by its id: a repeat's own; some days at the time the
+ * schedule had, or 9:00; and the line as it was for anything else, to be written.
+ */
+export const cronPicked = (id: string, cron: string): string => {
+	const choice = OFTEN.find((each) => each.id === id)
+	if (choice === undefined) {
+		return cron
+	}
+	if (choice._tag === "Repeat") {
+		return choice.cron
+	}
+	const was = oftenOf(cron)
+	const at = was._tag === "Picked" && was.choice._tag === "At" && was.at !== null ? was.at : "09:00"
+	return cronAt(choice.days, at) ?? cron
+}
