@@ -1,5 +1,5 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Console, Effect, FileSystem, Schema } from "effect"
+import { Console, Data, Effect, FileSystem } from "effect"
 
 // `bun run lives`: each table of packages/board/test/*Life.test.ts, state by move, drawn as a
 // Mermaid statechart. CI puts them in the run's summary; they are made from the tables each time
@@ -7,9 +7,7 @@ import { Console, Effect, FileSystem, Schema } from "effect"
 
 const TESTS = new URL("../packages/board/test", import.meta.url).pathname
 
-class LifeUnread extends Schema.TaggedError<LifeUnread>()("LifeUnread", {
-	message: Schema.String,
-}) {}
+class LifeUnread extends Data.TaggedError("LifeUnread")<{ readonly message: string }> {}
 
 /** A state, and where each move takes it. */
 interface Row {
