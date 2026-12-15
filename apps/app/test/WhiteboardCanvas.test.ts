@@ -183,6 +183,14 @@ const box: Shape = {
 	fills: [{ id: "a-fill", color: "#A5D8FF" }],
 }
 
+/** Where a shape drawn by one drag with these keys held is, and its size. */
+const drawnHolding = (tool: string, held: { readonly shift: boolean; readonly alt: boolean }) => {
+	const made = board()
+	made.tool(tool)
+	made.drag([200, 200], [260, 240], null, { ...keys, ...held })
+	return placed(made.shapes()[0])?.slice(1)
+}
+
 describe("a whiteboard's canvas, drawn on", () => {
 	it("draws each tool's shape where it was dragged, and hands the pointer back", () => {
 		for (const [tool, kind] of [
@@ -205,20 +213,14 @@ describe("a whiteboard's canvas, drawn on", () => {
 	})
 
 	it("draws a shape from its middle with Alt held, a square or a circle with Shift too", () => {
-		const drawn = (tool: string, held: { readonly shift: boolean; readonly alt: boolean }) => {
-			const made = board()
-			made.tool(tool)
-			made.drag([200, 200], [260, 240], null, { ...keys, ...held })
-			return placed(made.shapes()[0])?.slice(1)
-		}
 		for (const tool of ["rect", "ellipse", "diamond", "frame"]) {
 			const alone = { shift: false, alt: true }
-			assert.deepStrictEqual(drawn(tool, alone), [140, 160, 120, 80], tool)
+			assert.deepStrictEqual(drawnHolding(tool, alone), [140, 160, 120, 80], tool)
 			const both = { shift: true, alt: true }
-			assert.deepStrictEqual(drawn(tool, both), [140, 140, 120, 120], tool)
+			assert.deepStrictEqual(drawnHolding(tool, both), [140, 140, 120, 120], tool)
 		}
 		// an arrow starts where it was pressed, Alt or not
-		assert.deepStrictEqual(drawn("arrow", { shift: false, alt: true }), [200, 200, 60, 40])
+		assert.deepStrictEqual(drawnHolding("arrow", { shift: false, alt: true }), [200, 200, 60, 40])
 	})
 
 	it("goes back to corner to corner when Alt is let go before the pointer", () => {
