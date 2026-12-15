@@ -1,4 +1,5 @@
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
+import { PROJECT_STATUS_WORDS } from "@kira/board/FieldWords"
 import { ProjectStatus } from "@kira/board/Projects"
 import type { Project as BoardProject, ProjectListed } from "@kira/board/Projects"
 import type { Day, Priority } from "@kira/board/Values"
@@ -27,14 +28,7 @@ export interface ProjectChange {
 
 export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals
 
-export const projectStatusLabel: Record<ProjectStatus, string> = {
-	backlog: "Backlog",
-	planned: "Planned",
-	started: "In Progress",
-	paused: "Paused",
-	completed: "Completed",
-	canceled: "Canceled",
-}
+export const projectStatusLabel: Record<ProjectStatus, string> = PROJECT_STATUS_WORDS
 
 export const projectRing = (status: ProjectStatus) => {
 	const label = projectStatusLabel[status]
