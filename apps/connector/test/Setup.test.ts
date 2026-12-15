@@ -103,7 +103,7 @@ const inRepository = (plan: SetupPlan) =>
 		return { ...made, repo, asks, answers, started, last, typesHere }
 	})
 
-const tested = <E>(work: Effect.Effect<void, E, never>) =>
+const tested = <E>(work: Effect.Effect<void, E, NodeServices.NodeServices>) =>
 	work.pipe(Effect.provide(NodeServices.layer))
 
 describe("what makes a worktree ready", () => {

@@ -1432,6 +1432,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 							new Request("http://kira/", { headers: { [ACTOR_HEADER]: as } }),
 						),
 					),
+					Effect.provide(SecureRandom.layerWebCrypto),
 					Effect.map(({ status }) => status),
 				)
 			placed()
