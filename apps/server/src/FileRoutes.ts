@@ -1,7 +1,5 @@
-import type { Board } from "@kira/board/Board"
 import { beginsAsPdf, PDF, SHOWN_PICTURES } from "@kira/board/Files"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -9,8 +7,9 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
-import { Answered, askBoard } from "./Answered.ts"
-import { answeringFault, recovering } from "./Recover.ts"
+import { Answered } from "./Answered.ts"
+import type { Decided, FileGate, GateUnanswered } from "./FileGate.ts"
+import { answeringFault } from "./Recover.ts"
 
 /**
  * A file's bytes, which are not the board's to hold:
@@ -19,14 +18,14 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   GET /api/files/:id                       the bytes, to a member
  *   GET /api/files/:id/pdf                   the same bytes to show in a page of Kira's, if a PDF
  *
- * The board decides everything: whether the upload is allowed, under which
+ * The workspace decides everything (FileGate.ts): whether the upload is allowed, under which
  * key the bytes are kept, and who may read them. The bucket has no public
  * address; a key is random, belongs to one file, and never leaves the server.
  * An upload is attached to an issue, a project or a message by a command on
  * the board; one nobody attaches within the hour is deleted.
  */
 
-/** What the routes need of the bucket: to keep bytes under a key, read them back, and delete them. */
+/** What the routes need of the bucket: to keep bytes under a key, and read them back. */
 export interface FileBucket<E, R, BodyE> {
 	readonly put: (
 		key: string,
@@ -42,7 +41,6 @@ export interface FileBucket<E, R, BodyE> {
 		key: string,
 		part?: { readonly range: { readonly offset: number; readonly length: number } },
 	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E, R>
-	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
 }
 const FILE_ROUTE = /^\/api\/files\/([A-Za-z0-9_-]{1,64})(\/pdf)?$/u
 /** How far into a file its kind is read. */
@@ -68,39 +66,43 @@ const hasAlready = (headers: Headers.Headers, digest: string) =>
 		.split(",")
 		.some((tag) => tag.trim().replace(/^W\//u, "") === `"${digest}"`)
 
-export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, R, BodyE>) => {
-	/** The member calling: the gate named them, and the board knows them. */
-	const caller = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const email = yield* Effect.mapError(
+export const makeFileRoutes = <E, R, BodyE, RG, RO = never>(
+	gate: FileGate<RG>,
+	bucket: FileBucket<E, R, BodyE>,
+	/** Answers instead when the workspace could not be asked, before any byte was read. */
+	otherwise: (
+		why: GateUnanswered,
+	) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, RO> = Effect.die,
+) => {
+	/** The member calling, as the gate before this named them: whether they may is the workspace's to say. */
+	const caller = Effect.flatMap(HttpServerRequest, (request) =>
+		Effect.mapError(
 			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
 			() => new Answered({ status: 401, message: "Signed out" }),
+		),
+	)
+	/** What the workspace decided, or its refusal as the answer. */
+	const allowed = <A>(asked: Effect.Effect<Decided<A>, GateUnanswered, RG>) =>
+		Effect.flatMap(asked, (said) =>
+			said.ok
+				? Effect.succeed(said.value)
+				: Effect.fail(new Answered({ status: said.status, message: said.message })),
 		)
-		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-	})
 
-	/** Deletes the bytes nothing points at any more. Runs behind an upload and after a purge. */
-	const sweep = Effect.gen(function* () {
-		const gone = board.files.sweep(yield* Clock.currentTimeMillis)
-		if (gone.length > 0) {
-			yield* bucket.delete([...gone])
-			// forgotten only now: a delete that failed leaves the keys for the next sweep
-			board.files.swept(gone)
-		}
-	}).pipe(recovering("files: bytes nothing points at could not be deleted", undefined, "Warn"))
+	/** Told once the bytes are sent: too late to ask anyone else, so no answer here is a fault. */
+	const arrived = (id: string, whole: boolean) => Effect.orDie(gate.arrived(id, whole))
 
 	const upload = (id: string) =>
 		Effect.gen(function* () {
-			const actor = yield* caller
+			const email = yield* caller
 			const request = yield* HttpServerRequest
 			const asked = new URL(request.url, "http://kira").searchParams
 			const size = Number(
 				Option.getOrElse(Headers.get(request.headers, "content-length"), () => ""),
 			)
 			const blob = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
-			const key = yield* askBoard(() =>
-				board.files.begin(
+			const { key } = yield* allowed(
+				gate.writing(
 					{
 						id,
 						name: asked.get("name") ?? "",
@@ -108,8 +110,8 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 						size,
 						digest: asked.get("digest") ?? "",
 					},
-					`files/${blob}`,
-					actor,
+					blob,
+					email,
 				),
 			)
 			// The bucket refuses bytes that don't hash to what was said, and stores no more
@@ -127,8 +129,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 					),
 					Effect.catch(() =>
 						Effect.gen(function* () {
-							board.files.abandon(id)
-							yield* sweep
+							yield* arrived(id, false)
 							return yield* new Answered({
 								status: 400,
 								message: "The bytes didn't arrive whole, or aren't what was described.",
@@ -136,9 +137,8 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 						}),
 					),
 				)
-			yield* sweep
 			return HttpServerResponse.jsonUnsafe(
-				{ ...board.files.get(id), size: stored.size },
+				{ ...(yield* arrived(id, true)), size: stored.size },
 				{ status: 201 },
 			)
 		})
@@ -146,8 +146,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 	/** A file this member may read, and how to read its bytes or only the first of them. */
 	const readable = (id: string) =>
 		Effect.gen(function* () {
-			const actor = yield* caller
-			const { file, blob, digest } = yield* askBoard(() => board.files.bytesOf(id, actor))
+			const { file, blob } = yield* allowed(gate.reading(id, yield* caller))
 			const read = (part?: typeof FIRST) =>
 				bucket.get(blob, part).pipe(
 					Effect.mapError(
@@ -158,17 +157,17 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 						() => new Answered({ status: 404, message: "The file's bytes are gone." }),
 					),
 				)
-			return { file, digest, read }
+			return { file, read }
 		})
 
 	const download = (id: string) =>
 		Effect.gen(function* () {
-			const { file, digest, read } = yield* readable(id)
+			const { file, read } = yield* readable(id)
 			const shown = SHOWN.has(file.kind)
-			const kept = keeping(shown, digest)
+			const kept = keeping(shown, file.digest)
 			const { headers } = yield* HttpServerRequest
 			// asked only once this member was let in: a picture's bytes never change under its id
-			if (shown && hasAlready(headers, digest)) {
+			if (shown && hasAlready(headers, file.digest)) {
 				return HttpServerResponse.empty({ status: 304, headers: kept })
 			}
 			const object = yield* read()
@@ -220,7 +219,6 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 		})
 
 	return {
-		sweep,
 		/** Answers a file route, or None when the path is not one. */
 		route: (path: string, method: string) => {
 			const [, id, pdf] = FILE_ROUTE.exec(path) ?? []
@@ -241,6 +239,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
 					),
+					Effect.catchTag("GateUnanswered", otherwise),
 					answeringFault("files: a request failed", "Files couldn't do that.", { method, path }),
 				),
 			)

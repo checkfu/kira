@@ -21,9 +21,11 @@ import {
 import type { Mail } from "./AutomationMail.ts"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { jsonLogs } from "./Logs.ts"
+import { GateUnanswered } from "./FileGate.ts"
+import { makeFileRoutes } from "./FileRoutes.ts"
 import { nameIn } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
-import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
+import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /** A page's line to a session's terminal. */
 const TERMINAL_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminal$/u
@@ -54,6 +56,31 @@ export default KiraServer.make(
 	Effect.gen(function* () {
 		const board = yield* workspace
 		const machines = yield* Machine
+		const bucket = yield* Cloudflare.R2.ReadWriteBucket(Files).pipe(
+			Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
+		)
+		const asking = Effect.mapError((cause: unknown) => new GateUnanswered({ cause }))
+		/** A file's bytes go between the bucket and the caller here; the workspace only says who may. */
+		const files = makeFileRoutes(
+			{
+				reading: (id, caller) => board().fileReading(id, caller).pipe(asking),
+				writing: (file, blob, caller) => board().fileWriting(file, blob, caller).pipe(asking),
+				arrived: (id, whole) => board().fileArrived(id, whole).pipe(asking),
+			},
+			{
+				put: (key, bytes, how) => bucket.put(key, bytes, how),
+				get: (key, part) => bucket.get(key, part),
+			},
+			// for minutes after a deploy the workspace may still be the one from before it: it carries them
+			({ cause }) =>
+				Effect.logWarning(
+					"files: the workspace could not be asked, so it answers itself",
+					cause,
+				).pipe(
+					Effect.andThen(Effect.flatMap(HttpServerRequest, (request) => board().fetch(request))),
+					Effect.orDie,
+				),
+		)
 		return {
 			// errors Kira's collector took from Workers' traces, for the workspace to group
 			errorsSeen: (batch: ReadonlyArray<Seen>) => board().errorsSeen(batch).pipe(Effect.orDie),
@@ -119,6 +146,10 @@ export default KiraServer.make(
 						yield* board().lineOpened().pipe(Effect.orDie)
 					}
 					return line
+				}
+				const filed = files.route(path, request.method)
+				if (Option.isSome(filed)) {
+					return yield* filed.value
 				}
 				if (
 					path.startsWith("/api/") ||
