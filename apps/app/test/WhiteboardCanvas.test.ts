@@ -17,13 +17,19 @@ import type {
 	CanvasViewportMessage,
 	CanvasViewportModel,
 	CanvasViewportProps,
+	DrawStyle,
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import { boardStyle } from "../src/ui/uicontext/components/whiteboard/style.ts"
 
 const keys = { shift: false, alt: false, mod: false }
 
 /** A whiteboard's canvas and what it holds, worked by pointer and key as the page works it. */
 // `design`: the same canvas as a design file has it, with no hand-drawn look
-const board = (shapes: ReadonlyArray<Shape> = [], design = false) => {
+const board = (
+	shapes: ReadonlyArray<Shape> = [],
+	design = false,
+	drawStyle: DrawStyle | undefined = undefined,
+) => {
 	let state: CanvasState = canvasState(shapes)
 	let model: CanvasViewportModel = {
 		camera: { x: 0, y: 0, zoom: 1 },
@@ -50,6 +56,7 @@ const board = (shapes: ReadonlyArray<Shape> = [], design = false) => {
 			selection: state.selection,
 			tool: Schema.is(CanvasTool)(state.tool) ? state.tool : "select",
 			...(design ? {} : { sketch: true }),
+			...(drawStyle === undefined ? {} : { drawStyle }),
 			idPrefix: "t",
 		}
 		const result = reduce(props, model, message)
@@ -192,6 +199,21 @@ describe("a whiteboard's canvas, drawn on", () => {
 			assert.deepStrictEqual(made.state().selection, [made.shapes()[0]?.id ?? ""], tool)
 			assert.strictEqual(made.state().tool, "select", tool)
 		}
+	})
+
+	it("draws a line with no heads, whatever the last arrow's were", () => {
+		const made = board([], false, { ...boardStyle, startHead: "dot", endHead: "triangle" })
+		made.tool("line")
+		made.drag([100, 100], [220, 180])
+		made.tool("arrow")
+		made.drag([100, 300], [220, 380])
+		assert.deepStrictEqual(
+			made.shapes().map((each) => [each.kind, each.startHead, each.endHead]),
+			[
+				["line", undefined, undefined],
+				["arrow", "dot", "triangle"],
+			],
+		)
 	})
 
 	it("ends an arrow where the drag ended", () => {
