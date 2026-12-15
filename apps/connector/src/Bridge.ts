@@ -1,6 +1,7 @@
 import type {
 	ExtraTerminal,
 	FilePatch,
+	MachineArchiving,
 	MachineStart,
 	SessionPlace,
 	SessionState,
@@ -10,6 +11,7 @@ import type {
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
+import { oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
 	CHECKS_PROGRAM,
 	LANDS,
@@ -37,9 +39,6 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
-import { scriptWords, stayWords } from "@kira/board/StayWords"
-import { oneLine } from "@kira/wire/MachineApi"
-import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type { ArchiveScripts } from "./ArchiveScripts.ts"
 import type { Stays } from "./Archiving.ts"
 import { EXTRA_LABEL, makeExtras, OF_LABEL } from "./Extras.ts"
