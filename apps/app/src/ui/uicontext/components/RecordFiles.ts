@@ -47,7 +47,7 @@ const styles = stylex.create({
 	tile: { inlineSize: 32, blockSize: 32 },
 	text: { display: "flex", flexDirection: "column", minWidth: 0 },
 	name: { fontSize: font.sm },
-	meta: { fontSize: font.xs, color: color.faint, fontVariantNumeric: "tabular-nums" },
+	meta: { fontSize: font.meta, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	remove: {
 		display: "grid", placeItems: "center", flexShrink: 0, padding: 0, borderWidth: 0, borderRadius: corner.control,
 		inlineSize: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": 44 }, blockSize: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": 44 },

@@ -108,7 +108,7 @@ const styles = stylex.create({
 		borderWidth: 0,
 		backgroundColor: color.line,
 	},
-	label: { paddingInline: space.md, paddingTop: space.sm, paddingBottom: space.xs, fontSize: font.xs, fontWeight: weight.medium, color: color.muted },
+	label: { paddingInline: space.md, paddingTop: space.sm, paddingBottom: space.xs, fontSize: font.meta, fontWeight: weight.medium, color: color.muted },
 	entry: {
 		boxSizing: "border-box",
 		display: "flex",
@@ -123,7 +123,7 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":is([data-highlighted])": color.hover, ":is([data-popup-open])": color.hover },
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: font.base,
+		fontSize: font.sm,
 		textAlign: "start",
 		cursor: { default: "pointer", ":is([data-disabled])": "not-allowed" },
 		opacity: { default: 1, ":is([data-disabled])": state.disabled },
