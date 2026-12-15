@@ -3,6 +3,7 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handl
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
+import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -70,16 +71,8 @@ const app = (at: string, board: Board, hosted: boolean) =>
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
 
-/** Longer than words rest before they are kept (KeptDraft), on the clock the whole app runs on. */
-const rested = Effect.andThen(
-	Effect.promise(
-		() =>
-			new Promise((done) => {
-				setTimeout(done, 400)
-			}),
-	),
-	TestHost.settle,
-)
+/** Longer than words rest before they are kept (KeptDraft). */
+const rested = Effect.andThen(TestClock.adjust("400 millis"), TestHost.settle)
 
 const TOLD = "Answer in one short line."
 const dialog = HtmlLocator.role("dialog", { name: "Make a bot" })
@@ -119,7 +112,11 @@ describe("What a new bot should do, typed in Make a bot", () => {
 			yield* page.expect(todo).toHaveValue("")
 			yield* page.expect(Locator.inside(dialog, Locator.text(NOT_SAVED_YET))).toBeAbsent()
 			return landed
-		}).pipe(Effect.scoped, Effect.provide(app("/bots/yours", board, true)), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(app("/bots/yours", board, true), TestClock.layer())),
+			Effect.runPromise,
+		)
 		// made, and opened on its page
 		assert.match(at, /^\/bots?\//u)
 		assert.notStrictEqual(at, "/bots/yours")

@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -322,16 +323,8 @@ const withIssues = () =>
 // nothing; an @ in a doc finds issues, by key and by words. The dialog offers the issues beside the
 // people, and what is taken is the link to the issue, as a doc keeps it.
 describe("an @ in the new issue dialog's description finds issues", () => {
-	/** Longer than the search waits after typing stops, on the clock the app runs on. */
-	const searched = Effect.andThen(
-		Effect.promise(
-			() =>
-				new Promise((done) => {
-					setTimeout(done, 400)
-				}),
-		),
-		TestHost.settle,
-	)
+	/** Longer than the search waits after typing stops. */
+	const searched = Effect.andThen(TestClock.adjust("400 millis"), TestHost.settle)
 
 	it("by words and by key, and takes one as its link", async () => {
 		const { layer, board } = withIssues()
@@ -357,7 +350,7 @@ describe("an @ in the new issue dialog's description finds issues", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.issues.byNumber(3)?.description, "See [KIR-2](/issue/KIR-2) ")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 	it("with # too, a doc or a project as well; Down moves and Enter takes the one lit", async () => {
 		const { layer } = world((made) => {
@@ -383,6 +376,6 @@ describe("an @ in the new issue dialog's description finds issues", () => {
 			yield* page.press("Escape")
 			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
 			yield* page.expect(description).toHaveValue("See @laun")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })
