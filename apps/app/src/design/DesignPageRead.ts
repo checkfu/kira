@@ -323,9 +323,6 @@ export const zoomPivot = (
 		: { x: view.width / 2, y: view.height / 2 }
 }
 
-/** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
-export const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
-
 /** The file's text styles, by name, without the deleted. */
 export const textStylesOf = (canvas: CanvasEdited | undefined) =>
 	(canvas?.textStyles ?? [])
