@@ -140,3 +140,46 @@ describe('a chat\'s "ready for you"', () => {
 		)
 	})
 })
+
+describe("Stop and send", () => {
+	const sent = Command.match({ onSuccess: () => "sent", onFailure: (_: string) => "failed" })
+
+	it("stops the run before it sends, once words are written while the bot works", () => {
+		const board = chatOf()
+		board.hosted.stood(CHAT, "working", 8)
+		const stopping = {
+			_tag: "Sent",
+			text: "Never mind, do this instead",
+			mode: null,
+			queued: true,
+			interrupts: true,
+			files: [],
+			request: "r1",
+		} as const
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
+						.subscription(FEED, got(event(2, "agent.tool_use", 3, { tool: "bash", toolId: "t1" })))
+						.loaded("files", [])
+						.childEmit(Composer, CHAT, stopping)
+						.expectExact(
+							SendToBot.make({
+								id: CHAT,
+								text: "Never mind, do this instead",
+								files: [],
+								interrupt: true,
+							}).pipe(sent),
+						)
+						.resolve(SendToBot, undefined)
+				}),
+			),
+		)
+	})
+})
