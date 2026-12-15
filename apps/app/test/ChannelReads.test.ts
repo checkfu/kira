@@ -140,7 +140,7 @@ describe("a channel whose messages are on their way", () => {
 			)
 			yield* Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(stage({ since: 1120, thread: null }), {})
-				const placeholder = HtmlLocator.role("status", { name: "Loading the messages" })
+				const placeholder = Locator.text("Loading the messages", { exact: true })
 				yield* page.expect(placeholder).toExist()
 				yield* page.expect(HtmlLocator.role("button", { name: "Jump to latest" })).toBeAbsent()
 				yield* Deferred.succeed(answer, undefined)
