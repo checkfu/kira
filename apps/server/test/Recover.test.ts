@@ -107,7 +107,8 @@ describe("a route's last resort", () => {
 			)
 			assert.strictEqual(status, 500)
 			assert.isFalse(body.includes("secrets"), body)
-			assert.deepStrictEqual(Object.keys(JSON.parse(body)), ["error"])
+			// the words and the name of the refusal the contract gives a fault: nothing of what went wrong
+			assert.deepStrictEqual(Object.keys(JSON.parse(body)).sort(), ["_tag", "error"])
 			assert.isTrue(logged.includes(INSIDE), logged)
 		}),
 	)

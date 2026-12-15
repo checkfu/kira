@@ -30,6 +30,7 @@ import {
 	SetSecret,
 } from "./ProjectSecrets.ts"
 import { FilesBackLive } from "./CodeFilesBack.ts"
+import { CodeClient } from "./CodeClient.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
@@ -92,7 +93,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// field, and a pick asked for anyway is answered "unavailable" rather than left unanswered
 		filePickerLayer({}),
 		// the models the agents' host can run; asked of the server, which answers none where no host is set up
-		CodeModels.layer,
+		CodeModels.layer.pipe(Layer.provide(CodeClient.layer)),
 		CodeHostSettings.layer,
 		CodeAsks.layer,
 		// what was written while an agent worked, kept until it is read: listed, taken back, sent again

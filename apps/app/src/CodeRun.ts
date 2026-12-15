@@ -1,4 +1,4 @@
-import { Command, Query, UiRpc } from "effect/ui"
+import { Command, Query, UiHttpApi, UiRpc } from "effect/ui"
 import { Data, Effect, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
@@ -20,7 +20,9 @@ import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
 import { FilePatch, MachineTool, SessionWork } from "@kira/board/MachineWords"
+import { CodeApi } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
+import { CodeClient } from "./CodeClient.ts"
 import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -35,25 +37,17 @@ import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallG
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
 // Every call goes to Kira's server, which passes it on to the host.
 
-/** The models the host can run here, as the server lists them; the first is the default. */
-export class CodeModels extends Query.Service<CodeModels>()("kira/CodeModels", {
-	args: {},
-	success: Schema.Array(Schema.String),
-	error: Schema.String,
+/**
+ * The models the host can run here, as the server lists them; the first is the default. Made from
+ * the server's declared call (`CodeApi`): its answer, its refusals and its path are not written here.
+ */
+export class CodeModels extends UiHttpApi.QueryService<CodeModels>()("kira/CodeModels", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "models",
+	endpoint: "list",
 	staleTime: "5 minutes",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () =>
-				call(
-					http,
-					HttpClientRequest.get("/api/code/models"),
-					Schema.Struct({ models: Schema.Array(Schema.String) }),
-				).pipe(Effect.map(({ models }) => models)),
-		),
-	)
-}
+}) {}
 
 /** Something of the host's a project may pick: its id and its name, nothing of what it holds. */
 const HostThing = Schema.Struct({ id: Schema.String, name: Schema.String })
