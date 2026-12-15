@@ -12,6 +12,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { automationHref } from "./routes.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -80,6 +81,7 @@ export const AutomationsOnRecord = Html.component({
 		},
 	},
 	restore: false,
+	reads: { locale: localeSource },
 }).make({
 	init: () => ({ of: null, asked: IDLE }),
 	subscriptions: () => [onAutomationsAsked((of) => Message.Opened({ of }))],

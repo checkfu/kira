@@ -4,7 +4,7 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { typedSecret } from "../src/AutomationSecretsSection.ts"
 import { KeepSecret } from "../src/Kira.ts"
@@ -63,6 +63,9 @@ describe("a person's secrets on an automation's page", () => {
 			made.automations.create({ id: "a1", title: "Post notes" }, person(BEA, 3), "a1")
 			made.automations.saveDraft("a1", 0, posting, person(BEA, 4), "d1")
 		})
+		// the warning is a development page's alone
+		vi.stubGlobal("location", new URL("http://localhost/"))
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
 		const sent: Array<string> = []
 		// the server in short: the value is the agent service's, the rest the board's
 		const keeps = KeepSecret.toLayer(
@@ -111,6 +114,15 @@ describe("a person's secrets on an automation's page", () => {
 			assert.deepStrictEqual(board.secrets.list(person(BEA, 9)), [])
 			yield* page.expect(button("Remove POST_KEY")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(keeps, layer)), Effect.runPromise)
+		// the page, its form and the section all read the reader's locale (KIR-645)
+		assert.deepStrictEqual(
+			warn.mock.calls
+				.map((call) => String(call[0]))
+				.filter((line) => line.includes("ignores the LocaleProvider")),
+			[],
+		)
+		warn.mockRestore()
+		vi.unstubAllGlobals()
 	})
 
 	it("say what is wrong with what was typed, without the value", () => {

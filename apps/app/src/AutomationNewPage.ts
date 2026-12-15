@@ -54,6 +54,7 @@ import { leavePrompt } from "./SaveAfterPause.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { record } from "./RecordPage.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -236,6 +237,7 @@ export const AutomationNewPage = Html.component({
 		// a "Run another automation" step picks one by its name
 		automations: { query: AutomationsOf, args: () => ({}) },
 	},
+	reads: { locale: localeSource },
 }).make({
 	init: ($) => ({
 		title: $.props.copy?.title ?? "",
