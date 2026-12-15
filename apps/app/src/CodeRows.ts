@@ -491,7 +491,8 @@ export const rowOf = (
 		id: session.id,
 		title: session.title || "Session",
 		// on the host the model says what runs it; on a machine, its coding tool and the machine
-		branch: whose ?? runsOn(session, machines),
+		// a session that only answers says so beside what runs it
+		branch: whose ?? `${runsOn(session, machines)}${session.mode === "only_asks" ? " · Ask" : ""}`,
 		href: codeSessionHref(session.id),
 		status,
 		activity: withPlan(session, asking(session, standing, activity)),

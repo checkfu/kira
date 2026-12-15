@@ -398,6 +398,13 @@ describe("how a session reads", () => {
 		assert.notInclude(rowOf({ ...endedRow, planDone: 3, planAll: 7 }, 0).activity ?? "", " of ")
 	})
 
+	it("a session started to Ask says so beside what runs it, and one that works does not", () => {
+		assert.notInclude(rowOf(endedRow, 0).branch ?? "", "Ask")
+		assert.match(rowOf({ ...endedRow, mode: "only_asks" }, 0).branch ?? "", / · Ask$/u)
+		// someone else's row says whose it is, as before
+		assert.strictEqual(rowOf({ ...endedRow, mode: "only_asks" }, 0, "Bea").branch, "Bea")
+	})
+
 	// SEEN on a dev stage: such a session's row in the sidebar and on Code's home still read
 	// "Finished", as a row has no turns to read. The server now keeps why it ended.
 	it("a row of a session the server kept as ended waiting on a yes says it stopped waiting, whatever its last turn", () => {
