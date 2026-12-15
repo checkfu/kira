@@ -15,6 +15,7 @@ import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { PictureSpot } from "./Pictures.ts"
+import { PixelChoice } from "./Pixels.ts"
 import { ScreenColorPicked } from "./ScreenColor.ts"
 import { NameStep } from "./FileTitle.ts"
 
@@ -50,6 +51,9 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** whether this person's digits zoom, as this browser keeps it */
 	ReadNumberZoom: { on: Schema.Boolean },
 	ToggledNumberZoom: {},
+	/** what this person turned off of the pixel grid and snapping to pixels, and one of them turned */
+	ReadPixels: { off: Schema.Array(PixelChoice) },
+	ToggledPixels: { choice: PixelChoice },
 	/** the comment tool picked, or put down when it was */
 	ToggledComment: {},
 	/** the place picked to comment on is commented on, or let go */
