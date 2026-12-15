@@ -836,7 +836,7 @@ const propertyOf = (
 				key: field.id,
 				label: field.name,
 				kind: "relation",
-				relation: { target: "issues, docs, projects and rows", multiple: false },
+				relation: { target: "issues, docs or rows", multiple: false },
 				options: linksFor(field),
 				searched: true,
 				empty: "No link",

@@ -36,7 +36,8 @@ import { collectionTouch, tableLead } from "./collection.stylex.ts"
 import { gridEdge, gridVars } from "./grid.stylex.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
-import { filterItems } from "./domain/RecordQuery.ts"
+import { filterItems, listOf } from "./domain/RecordQuery.ts"
+import { searchMatches } from "./Menu.core.ts"
 import { halfTyped } from "./domain/DateInput.ts"
 import { Peek } from "./Peek.ts"
 import { calculate, calculationLabels, calculationOf, calculationsFor } from "./domain/Calculation.ts"
@@ -1658,6 +1659,8 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus": "2px solid transparent" },
 	},
 	menuList: { maxHeight: 280, overflowY: "auto", overscrollBehavior: "contain", padding: space.xs },
+	/** the one Enter picks while the menu itself has highlighted none */
+	menuItemFound: { backgroundColor: color.hover },
 	menuItem: {
 		display: "flex",
 		alignItems: "center",
@@ -2713,7 +2716,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			editingItem === undefined || editingProperty === undefined
 				? null
 				: shownValue(model, props, editingItem, editingProperty.key)
-		const menuOptions = menuOpen ? choicesOf(editingProperty) : []
+		const menuOptions = menuOpen ? choicesOf(editingProperty, editingProperty.searched === true ? listOf(editingValue) : []) : []
 		const multi = menuOpen && picksMany(editingProperty)
 		const rating = editingProperty?.kind === "rating"
 		const isChosen = (choice: string) =>
@@ -2722,12 +2725,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				: rating
 					? String(typeof editingValue === "number" ? editingValue : 0) === choice
 					: editingValue === choice
-		const menuItems: ReadonlyArray<{ readonly value: string; readonly label: string; readonly checked?: boolean }> = [
-			...(menuOpen && !multi && !rating && editingProperty.empty !== undefined && !isEmpty(editingValue)
+		const none =
+			menuOpen && !multi && !rating && editingProperty.empty !== undefined && !isEmpty(editingValue)
 				? [{ value: NONE, label: editingProperty.empty ?? t(h, "table.noLabel", { label: editingProperty.label.toLowerCase() }) }]
-				: []),
-			...menuOptions.map((o) => ({ value: o.value, label: o.label, checked: isChosen(o.value) })),
-		]
+				: []
+		const offered = menuOptions.map((o) => ({ value: o.value, label: o.label, checked: isChosen(o.value) }))
+		const menuItems: ReadonlyArray<{ readonly value: string; readonly label: string; readonly checked?: boolean }> =
+			editingProperty?.searched === true
+				? // what it holds first, so opening the menu and pressing Enter changes nothing
+					[...offered.filter((o) => o.checked), ...offered.filter((o) => !o.checked), ...none]
+				: [...none, ...offered]
 		const targetCount = model.shortcut?.targets.length ?? 1 + model.targets.length
 		// the lead column's width is the theme's (wider on a touch screen); 0 here stands in for it
 		const widths = [
@@ -3302,6 +3309,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					Picked: ({ value, checked }) => DataGridMessage.PickedEditorOption({ value, checked }),
 				}),
 				view: (menu) => {
+					// options found after the typing have had no key to highlight one: the first that
+					// matches is drawn as highlighted, and Enter picks it, as if they had been there
+					const found =
+						editingProperty?.searched === true &&
+						model.query.trim() !== "" &&
+						!menuItems.some((mi) => mi.value === menu.highlighted)
+							? menuItems.find((mi) => searchMatches(mi.label, model.query))
+							: undefined
 					const groupView = (entry: Extract<Entry, { _tag: "Group" }>, element: ReturnType<typeof rowElement>) => {
 						const { group } = entry
 						const id = groupKey(group.value)
@@ -3551,7 +3566,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 														"aria-label":
 															editingProperty === undefined ? t(h, "table.filter") : t(h, "table.filterLabel", { label: editingProperty.label.toLowerCase() }),
 														...sx(styles.menuInput),
-													}),
+													}).on("keydown", ({ key, composing }) =>
+														key === "Enter" && !composing && found !== undefined
+															? DataGridMessage.PickedEditorOption({ value: found.value, checked: true })
+															: undefined,
+													),
 													menu
 														.list(h.div)
 														.attrs(sx(styles.menuList))
@@ -3593,7 +3612,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 																			)
 																	: menu
 																			.item({ element: h.div, value: mi.value })
-																			.attrs({ "aria-label": mi.label, ...sx(styles.menuItem) })
+																			.attrs({
+																				"aria-label": mi.label,
+																				...sx(styles.menuItem, mi.value === found?.value && styles.menuItemFound),
+																			})
 																			.children(
 																				...body,
 																				mi.checked && h.span.attrs(sx(styles.menuCheck)).children("✓"),

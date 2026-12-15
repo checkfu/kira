@@ -92,6 +92,8 @@ const styles = stylex.create({
 	},
 	empty: { color: color.faint },
 	chips: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0, maxWidth: "100%", overflow: "hidden" },
+	/** chips that open their records: as `link`, room is left beside them to press the cell */
+	chipsLinked: { maxWidth: { default: "100%", "@media (pointer: coarse)": `calc(100% - ${density.control})` } },
 	// a fitted chip keeps its width; no display here, so `hidden` takes it out of the line
 	fitItem: { flexShrink: 0 },
 	chipWhole: { flexShrink: 0 },
@@ -124,7 +126,8 @@ const styles = stylex.create({
 	words: { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom" },
 	// a long address ends in an ellipsis inside its cell; the title holds the whole of it
 	link: {
-		display: "inline-block", maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom",
+		// a finger's press on a link opens it, so beside it there is always room to press the cell itself
+		display: "inline-block", maxWidth: { default: "100%", "@media (pointer: coarse)": `calc(100% - ${density.control})` }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom",
 		// an address, a number or a link in a field is a whole row to a finger
 		lineHeight: { default: null, "@media (pointer: coarse)": density.control },
 		color: color.accent, textDecoration: { default: "none", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } },
@@ -465,7 +468,7 @@ export const ValueView = <M>(
 				.attrs({ href: `tel:${dialable(String(value))}`, tabindex: "-1", ...sx(styles.link, styles.number) })
 				.children(String(value))
 		case "relation":
-			return h.span.attrs(sx(styles.chips)).children(
+			return h.span.attrs(sx(styles.chips, listOf(value).some((id) => optionOf(property, id)?.href !== undefined) && styles.chipsLinked)).children(
 				...listOf(value).map((id) =>
 					(optionOf(property, id)?.href === undefined ? h.span : h.a)
 						.key(id)
