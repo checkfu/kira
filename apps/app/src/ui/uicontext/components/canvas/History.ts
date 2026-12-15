@@ -30,6 +30,31 @@ export interface Edit {
 	readonly history: SceneHistory
 }
 
+/** Whether two values hold the same data: a change that rebuilds a shape with the same fields changes nothing. */
+const sameData = (a: unknown, b: unknown): boolean => {
+	if (a === b) {
+		return true
+	}
+	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+		return false
+	}
+	if (Array.isArray(a) !== Array.isArray(b)) {
+		return false
+	}
+	const keys = (o: object) =>
+		Object.entries(o)
+			.filter(([, v]) => v !== undefined)
+			.map(([k]) => k)
+	const ka = keys(a)
+	return (
+		ka.length === keys(b).length &&
+		ka.every((k) => sameData((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+	)
+}
+
+const sameShapes = (a: ReadonlyArray<Shape>, b: ReadonlyArray<Shape>) =>
+	a === b || (a.length === b.length && a.every((shape, i) => sameData(shape, b[i])))
+
 /** Applies changes and records the scene before them, unless they continue the same `group`. */
 export const commit = (
 	state: Edit,
@@ -39,13 +64,16 @@ export const commit = (
 	if (changes.length === 0) {
 		return options.selection === undefined ? state : { ...state, selection: options.selection }
 	}
+	const shapes = applyChanges(state.shapes, changes)
+	if (sameShapes(shapes, state.shapes)) {
+		return options.selection === undefined ? state : { ...state, selection: options.selection }
+	}
 	const merge = options.group !== undefined && options.group === state.history.group
 	const past = merge
 		? state.history.past
 		: [...state.history.past, { shapes: state.shapes, selection: state.selection }].slice(
 				-HISTORY_LIMIT,
 			)
-	const shapes = applyChanges(state.shapes, changes)
 	const ids = new Set(shapes.map((s) => s.id))
 	const selection = (options.selection ?? state.selection).filter((id) => ids.has(id))
 	return { shapes, selection, history: { past, future: [], group: options.group ?? null } }

@@ -187,6 +187,31 @@ describe("a line put down point by point", () => {
 		])
 	})
 
+	// SEEN: an arrow dragged by its middle, both ends on shapes, stayed where it was, saved another
+	// x, and took one undo with nothing to see.
+	it("stays when it is dragged and both its ends are on shapes that do not go with it", () => {
+		const boxes = [shape("a", "rect", 0, 0), shape("b", "rect", 400, 300)]
+		const held: Shape = {
+			...shape("l", "arrow", 100, 50),
+			from: { x: 100, y: 50, shape: "a", fixed: [1, 0.5] },
+			to: { x: 400, y: 350, shape: "b", fixed: [0, 0.5] },
+		}
+		const idsMoved = (line: Shape, ids: ReadonlyArray<string>) => {
+			const change = moveChanges([...boxes, line], ids, 90, 0)
+			return change._tag === "Patch" ? change.patches.map(({ id }) => id) : []
+		}
+		assert.deepStrictEqual(idsMoved(held, ["l"]), [])
+		assert.deepStrictEqual(idsMoved({ ...held, route: "elbow" }, ["l"]), [])
+		// with a shape it is on, with an end in the open, or with a bend of its own, it has where to go
+		assert.deepStrictEqual(idsMoved(held, ["a", "l"]), ["a", "l"])
+		assert.deepStrictEqual(idsMoved({ ...held, to: { x: 400, y: 350 } }, ["l"]), ["l"])
+		assert.deepStrictEqual(idsMoved({ ...held, points: [[150, 0]] }, ["l"]), ["l"])
+		// nor is an end held by a shape that is gone
+		assert.deepStrictEqual(idsMoved({ ...held, to: { x: 400, y: 350, shape: "gone" } }, ["l"]), [
+			"l",
+		])
+	})
+
 	it("has only its two ends when it is an elbow", () => {
 		const made = worked([], "arrow", [], { route: "elbow" })
 		made.click([100, 100])

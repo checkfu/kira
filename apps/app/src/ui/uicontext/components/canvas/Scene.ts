@@ -745,15 +745,32 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 
 // --- moving and sizing ----------------------------------------------------------------------------
 
-const movedEnds = (s: Shape, dx: number, dy: number, moving: ReadonlySet<string>): ShapePatch => {
+/** Whether a connector end sits on a shape that is in the scene and is not moving. */
+const heldEnd = (
+	p: Shape["from"],
+	index: SceneIndex,
+	moving: ReadonlySet<string>,
+): p is NonNullable<Shape["from"]> =>
+	p !== undefined && p.shape !== undefined && index.byId.has(p.shape) && !moving.has(p.shape)
+
+const movedEnds = (
+	s: Shape,
+	dx: number,
+	dy: number,
+	index: SceneIndex,
+	moving: ReadonlySet<string>,
+): ShapePatch => {
 	const end = (p: Shape["from"]) =>
-		p === undefined
-			? undefined
-			: p.shape !== undefined && !moving.has(p.shape)
-				? p
-				: { ...p, x: p.x + dx, y: p.y + dy }
+		p === undefined ? undefined : heldEnd(p, index, moving) ? p : { ...p, x: p.x + dx, y: p.y + dy }
 	return { ...(s.from && { from: end(s.from)! }), ...(s.to && { to: end(s.to)! }) }
 }
+
+/** A connector that stays where it is: both its ends are held by shapes that are not moving, and it has no bend of its own. */
+const staysPut = (s: Shape, index: SceneIndex, moving: ReadonlySet<string>) =>
+	isConnector(s) &&
+	connectorVia(s) === undefined &&
+	heldEnd(s.from, index, moving) &&
+	heldEnd(s.to, index, moving)
 
 /** Moves shapes and everything inside them. Attached connector ends follow their shapes. */
 export const moveChanges = (
@@ -766,12 +783,20 @@ export const moveChanges = (
 	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
 	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
 	return patch(
-		[...all].map((id) => {
+		[...all].flatMap((id) => {
 			const s = index.byId.get(id)!
-			return {
-				id,
-				patch: { x: s.x + dx, y: s.y + dy, ...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}) },
-			}
+			return staysPut(s, index, all)
+				? []
+				: [
+						{
+							id,
+							patch: {
+								x: s.x + dx,
+								y: s.y + dy,
+								...(isConnector(s) ? movedEnds(s, dx, dy, index, all) : {}),
+							},
+						},
+					]
 		}),
 	)
 }
