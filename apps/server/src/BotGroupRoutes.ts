@@ -60,6 +60,16 @@ type Answer = Effect.Effect<
 const shown = (body: unknown, status = 200) =>
 	HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
 
+/** What the request carries, read as this. */
+const body = <A, I>(schema: Schema.Codec<A, I>) =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest
+		return yield* Effect.mapError(
+			Effect.flatMap(request.json, Schema.decodeUnknownEffect(schema)),
+			() => new Answered({ status: 400, message: UNREAD }),
+		)
+	})
+
 /** `checkfu`: undefined where the workspace has no agent service, which is where the bots run. */
 export const makeBotGroupRoutes = (
 	board: Board,
@@ -75,14 +85,6 @@ export const makeBotGroupRoutes = (
 		const at = yield* Clock.currentTimeMillis
 		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
 	})
-	const body = <A, I>(schema: Schema.Codec<A, I>) =>
-		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			return yield* Effect.mapError(
-				Effect.flatMap(request.json, Schema.decodeUnknownEffect(schema)),
-				() => new Answered({ status: 400, message: UNREAD }),
-			)
-		})
 	const host =
 		checkfu === undefined
 			? Effect.fail(

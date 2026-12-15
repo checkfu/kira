@@ -40,7 +40,7 @@ export const tokenProtocol = (token: string) =>
 	`token.${btoa(token).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`
 
 /** The letters a header can carry: none that ends a line, and none that is not seen. */
-const HEADER_TEXT = /^[\x21-\x7e\xa1-\xff]+$/u
+const HEADER_TEXT = /^[\u0021-\u007E\u00A1-\u00FF]+$/u
 
 /**
  * The token a subprotocol spells, if it spells one. Anyone may send one, so letters that spell
