@@ -501,7 +501,11 @@ export const makeAutomationRunner = (
 				}
 				continue
 			}
-			const spent = centsOf(yield* spendsOf(checkfu, read.success))
+			const spent = centsOf(
+				yield* spendsOf(checkfu, read.success, (session, micros) =>
+					board.runSpends.most(going.run, session, micros),
+				),
+			)
 			const how = endedHowOf(read.success.status)
 			if (how !== undefined) {
 				yield* claim(going.run, read.success)
