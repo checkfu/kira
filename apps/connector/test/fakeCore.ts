@@ -48,6 +48,7 @@ export const fakeCore = () => {
 	const isLive = (terminal: Terminal) => terminal.state === "live"
 	const core: Core = {
 		call: () => Effect.die("The fake core answers no bare calls"),
+		lost: Effect.never,
 		list: Effect.sync(() => [...terminals.values()].filter(isLive)),
 		finished: Effect.sync(() => [...terminals.values()].filter((terminal) => !isLive(terminal))),
 		run: (input) =>

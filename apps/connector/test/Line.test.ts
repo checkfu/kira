@@ -108,6 +108,7 @@ describe("the machine's client for Kira", () => {
 					project: { id: "p1", title: "Billing" },
 					ending: false,
 					terminals: [],
+					run: null,
 					setup: { plan: { script: null, copy: null }, state: null, answer: null },
 				},
 			])
