@@ -53,6 +53,11 @@ const noRoute = new CheckfuError({
 	}),
 })
 
+interface CodeHost {
+	now: PullNow
+	fails: boolean
+}
+
 const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => Stream.empty) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -97,7 +102,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 	/** each run whose plan-tool calls were answered */
 	const plansAnswered: Array<string> = []
 	/** the code host, as a merge reads it: how the pull request stands now, or that it can't be read */
-	const host: { now: PullNow; fails: boolean } = {
+	const host: CodeHost = {
 		now: {
 			repo: "acme/web",
 			number: 7,

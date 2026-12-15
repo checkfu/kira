@@ -18,6 +18,7 @@ import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
 import { folderOf, foldersPath, keepFolder } from "./Folders.ts"
+import { makeLanding } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
 import { makePlaces } from "./Places.ts"
@@ -106,13 +107,15 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				return false
 			}
 			const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
+			const places = makePlaces()
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
 				commands,
 				// as a new window of their own terminal starts it: with their profile read
 				shell: [shell, "-l"],
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
-				places: makePlaces(),
+				places,
+				landing: makeLanding(places),
 				agreed: {
 					is: (project, plan) => Effect.provide(isAgreed(project, plan), NodeServices.layer),
 				},

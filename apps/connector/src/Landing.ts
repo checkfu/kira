@@ -1,0 +1,242 @@
+import type { MergeOutcome, MergeWords, NotLanded, PushOutcome } from "@kira/wire/Machine"
+import * as Effect from "effect/Effect"
+import { execFile } from "node:child_process"
+import type { Places } from "./Places.ts"
+
+/**
+ * How a session's work leaves this machine: its branch is pushed and its pull request opened, or
+ * that pull request is merged. Each time it is its owner's own press in Kira that asked, for that
+ * one thing; nothing here runs by itself.
+ *
+ * What runs is the person's own `git` and `gh`, with the sign-ins they already have: Kira is given
+ * none. Only the session's own branch is pushed, never with force, and never the repository's
+ * default branch, and only a pull request from that branch is merged, whatever Kira says. A merge names the commit its owner was shown, and goes by the code host's rules
+ * for the branch: no `--admin`, no `--auto`.
+ */
+
+/** What a program answered: its exit code and what it printed. */
+export interface Ran {
+	readonly code: number
+	readonly out: string
+	readonly err: string
+}
+/** The program is not on this machine. */
+export const NOT_THERE = -3
+export type Run = (
+	program: "git" | "gh",
+	cwd: string,
+	args: ReadonlyArray<string>,
+) => Effect.Effect<Ran>
+
+/** A push may run the repository's own hooks first: it is given longer than it should need. */
+const TIME = 100_000
+
+/** Runs as the person, never asking at a prompt. */
+export const runHere: Run = (program, cwd, args) =>
+	Effect.callback<Ran>((resume) => {
+		execFile(
+			program,
+			[...args],
+			{
+				cwd,
+				timeout: TIME,
+				maxBuffer: 4 * 1024 * 1024,
+				env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" },
+			},
+			(error, out, err) => {
+				const code =
+					error === null
+						? 0
+						: error.code === "ENOENT"
+							? NOT_THERE
+							: typeof error.code === "number"
+								? error.code
+								: -1
+				resume(Effect.succeed({ code, out, err }))
+			},
+		)
+	})
+
+/** The most of a program's own words that are passed on. */
+const SAID_MOST = 600
+
+/** What a program said of why not: its last words, with any sign-in in an address taken out. */
+export const saidBy = ({ out, err }: Pick<Ran, "out" | "err">): string =>
+	(err.trim() === "" ? out : err)
+		.trim()
+		.replaceAll(/\/\/[^/@\s]+@/gu, "//")
+		.replaceAll(/\b(?:gh[a-z]_|github_pat_)\w+/gu, "…")
+		.slice(-SAID_MOST)
+
+const refused = (why: NotLanded, said = ""): { readonly _tag: "Refused" } & NotSaid => ({
+	_tag: "Refused",
+	why,
+	said,
+})
+interface NotSaid {
+	readonly why: NotLanded
+	readonly said: string
+}
+
+/** The repository's default branch, as its remote says. */
+export const defaultIn = (symref: string): string | undefined =>
+	/^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(symref)?.[1]
+
+const PULL = /https:\/\/\S+\/pull\/\d+/u
+
+export const makeLanding = (places: Pick<Places, "landing">, run: Run = runHere) => {
+	/** Why `gh` can't be used here, or nothing. Asked before anything is pushed. */
+	const notReady = (cwd: string) =>
+		Effect.map(run("gh", cwd, ["auth", "status", "--hostname", "github.com"]), (status) =>
+			status.code === 0
+				? undefined
+				: refused(status.code === NOT_THERE ? "no_gh" : "signed_out", ""),
+		)
+
+	return {
+		/**
+		 * Pushes a session's branch and opens its pull request; one that is open already is answered
+		 * as it is. `fixes` is the key of the issue it works on, for the description to name.
+		 */
+		push: (session: string, fixes: string | null): Effect.Effect<PushOutcome> =>
+			Effect.gen(function* () {
+				const at = yield* places.landing(session)
+				if (at === undefined) {
+					return refused("no_worktree")
+				}
+				const { path, branch, base } = at
+				const git = (...args: ReadonlyArray<string>) => run("git", path, args)
+				if ((yield* git("remote", "get-url", "origin")).code !== 0) {
+					return refused("no_remote")
+				}
+				const head = yield* git("ls-remote", "--symref", "origin", "HEAD")
+				if (head.code !== 0) {
+					return refused("push_failed", saidBy(head))
+				}
+				const target = defaultIn(head.out)
+				if (target === undefined) {
+					return refused("default_unknown")
+				}
+				if (target === branch) {
+					return refused("default_branch")
+				}
+				// its own commits: not what the branch began from, nor what it took in from the default since
+				const known = yield* git("rev-parse", "--verify", "-q", `refs/remotes/origin/${target}`)
+				const own = [
+					`refs/heads/${branch}`,
+					`^${base}`,
+					...(known.code === 0 ? [`^refs/remotes/origin/${target}`] : []),
+				]
+				const subjects = yield* git("log", "--reverse", "--format=%s", ...own)
+				if (subjects.code !== 0) {
+					return refused("push_failed", saidBy(subjects))
+				}
+				const commits = subjects.out.split("\n").filter((line) => line !== "")
+				const [title] = commits
+				if (title === undefined) {
+					return refused("nothing_committed")
+				}
+				const not = yield* notReady(path)
+				if (not !== undefined) {
+					return not
+				}
+				const pushed = yield* git(
+					"push",
+					"--no-follow-tags",
+					"-u",
+					"origin",
+					`refs/heads/${branch}:refs/heads/${branch}`,
+				)
+				if (pushed.code !== 0) {
+					return refused("push_failed", saidBy(pushed))
+				}
+				const status = yield* git("status", "--porcelain")
+				const left = status.out.split("\n").filter((line) => line !== "").length
+				const opened = (text: string) => {
+					const url = PULL.exec(text)?.[0]
+					return url === undefined ? undefined : ({ _tag: "Opened", url, left } as const)
+				}
+				const before = yield* run("gh", path, [
+					"pr",
+					"list",
+					"--head",
+					branch,
+					"--state",
+					"open",
+					"--json",
+					"url",
+				])
+				const standing = before.code === 0 ? opened(before.out) : undefined
+				if (standing !== undefined) {
+					return standing
+				}
+				const what =
+					commits.length === 1
+						? (yield* git("log", "--format=%b", ...own)).out.trim()
+						: commits.map((subject) => `- ${subject}`).join("\n")
+				const made = yield* run("gh", path, [
+					"pr",
+					"create",
+					"--head",
+					branch,
+					"--title",
+					title,
+					"--body",
+					[what, ...(fixes === null ? [] : [`Fixes ${fixes}`])]
+						.filter((part) => part !== "")
+						.join("\n\n"),
+				])
+				return made.code === 0
+					? (opened(made.out) ?? refused("pull_failed", saidBy(made)))
+					: refused("pull_failed", saidBy(made))
+			}),
+
+		/** Merges a session's pull request at the commit its owner was shown, and at no other. */
+		merge: (
+			session: string,
+			{ repo, number, method, head }: MergeWords,
+		): Effect.Effect<MergeOutcome> =>
+			Effect.gen(function* () {
+				const at = yield* places.landing(session)
+				if (at === undefined) {
+					return refused("no_worktree")
+				}
+				const not = yield* notReady(at.path)
+				if (not !== undefined) {
+					return not
+				}
+				// asked of the code host from here: Kira's word alone merges nothing else of the person's
+				const seen = yield* run("gh", at.path, [
+					"pr",
+					"view",
+					`${number}`,
+					"--repo",
+					repo,
+					"--json",
+					"headRefName",
+					"--jq",
+					".headRefName",
+				])
+				if (seen.code !== 0) {
+					return refused("merge_failed", saidBy(seen))
+				}
+				if (seen.out.trim() !== at.branch) {
+					return refused("not_its_pull")
+				}
+				const merged = yield* run("gh", at.path, [
+					"pr",
+					"merge",
+					`${number}`,
+					"--repo",
+					repo,
+					`--${method}`,
+					"--match-head-commit",
+					head,
+				])
+				return merged.code === 0
+					? ({ _tag: "Taken" } as const)
+					: refused("merge_failed", saidBy(merged))
+			}),
+	}
+}
+export type Landing = ReturnType<typeof makeLanding>

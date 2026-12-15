@@ -30,7 +30,7 @@ const github = (
 	const asked: Array<string> = []
 	const runs = over.runs ?? [passed]
 	vi.stubGlobal("fetch", (input: Request | string | URL) => {
-		const url = new URL(input instanceof Request ? input.url : input)
+		const url = new URL(typeof input === "object" && "url" in input ? input.url : input)
 		asked.push(url.pathname)
 		const page = Number(url.searchParams.get("page") ?? "1")
 		if (url.pathname === "/repos/acme/web/pulls/7") {

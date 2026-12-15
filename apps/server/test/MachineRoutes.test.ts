@@ -2,8 +2,10 @@ import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
+import type { MergeOutcome, PushOutcome } from "@kira/wire/Machine"
+import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -17,6 +19,8 @@ import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
+import type { LandAnswer } from "../src/Relay.ts"
+import { SourceError } from "../src/ImportJob.ts"
 import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -993,6 +997,8 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						)
 						return first.shift() ?? said
 					}),
+				push: () => Effect.succeed({ _tag: "Offline" }),
+				merge: () => Effect.succeed({ _tag: "Offline" }),
 				online: () => Effect.sync(() => line.up),
 				outdated: () => Effect.sync(() => line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
@@ -1628,5 +1634,200 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				assert.strictEqual(board.notices.inbox(ADA).entries.length, 0)
 				assert.strictEqual((yield* route("end", ADA)).status, 204)
 			}),
+	)
+})
+
+describe("landing a session's work from its machine", () => {
+	const ID = "code_land"
+	const PULL = "acme/web#7"
+	const HEAD = "b".repeat(40)
+	const OPENED: LandAnswer<PushOutcome> = {
+		_tag: "Answered",
+		outcome: { _tag: "Opened", url: "https://github.com/acme/web/pull/7", left: 2 },
+	}
+
+	interface Answers {
+		push: LandAnswer<PushOutcome>
+		merge: LandAnswer<MergeOutcome>
+	}
+	interface CodeHost {
+		now: PullNow | null
+	}
+	/** A session on Ada's machine on an issue, with its pull request; the code host says `host.now`. */
+	const setUpLanding = () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.people.invite(BEN, person(ADA, 1))
+		board.people.join(BEN, "Ben", person(BEN, 1))
+		const asked: Array<string> = []
+		const answers: Answers = {
+			push: OPENED,
+			merge: { _tag: "Answered", outcome: { _tag: "Taken" } },
+		}
+		const host: CodeHost = {
+			now: {
+				repo: "acme/web",
+				number: 7,
+				stands: "open",
+				into: "main",
+				head: HEAD,
+				checks: "passing",
+			},
+		}
+		const gate = makeMachineRoutes<string, never, never>(
+			board,
+			bucketOf().bucket,
+			undefined,
+			{
+				stop: () => Effect.succeed({ _tag: "Offline" }),
+				say: () => Effect.succeed({ _tag: "Offline" }),
+				online: () => Effect.succeed(true),
+				outdated: () => Effect.succeed(false),
+				poke: () => Effect.void,
+				push: (machine, session, fixes) =>
+					Effect.sync(() => {
+						asked.push(`push ${machine} ${session} ${fixes}`)
+						return answers.push
+					}),
+				merge: (machine, session, { repo, number, method, head }) =>
+					Effect.sync(() => {
+						asked.push(`merge ${machine} ${session} ${repo} ${number} ${method} ${head}`)
+						return answers.merge
+					}),
+			},
+			undefined,
+			() =>
+				Effect.suspend(() =>
+					host.now === null
+						? Effect.fail(new SourceError({ why: "GitHub couldn't be read just now." }))
+						: Effect.succeed(host.now),
+				),
+		)
+		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.projects.create({ id: "p1", title: "Web" }, person(ADA, 3), "p1")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 3), "p1r")
+		const issue = board.issues.file({ id: "i1", title: "Login loops" }, person(ADA, 3), "i1")
+		board.code.start(
+			{ id: ID, title: "Fix login", machine: MINI, harness: "codex", project: "p1", issue: "i1" },
+			person(ADA, 3),
+			"k1",
+		)
+		board.code.placed(ID, "t1", person(ADA, 4), "k2")
+		board.pullRequests.seen(
+			{
+				repo: "acme/web",
+				number: 7,
+				title: "Go",
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+				body: "",
+				branch: `kira/${ID}`,
+				head: "a".repeat(40),
+			},
+			5,
+		)
+		const ask = (
+			method: string,
+			action: string,
+			as: string,
+			body?: { readonly pull: string; readonly head: string },
+			headers: Record<string, string> = {},
+		) => {
+			const path = `/api/code/sessions/${ID}/${action}`
+			return Option.getOrThrow(gate.act(path.split("?")[0] ?? "", method)).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(`http://kira${path}`, {
+							method,
+							headers: { [ACTOR_HEADER]: as, ...headers },
+							...(body === undefined ? {} : { body: JSON.stringify(body) }),
+						}),
+					),
+				),
+				Effect.provide(SecureRandom.layerWebCrypto),
+				Effect.flatMap((response) => {
+					const web = HttpServerResponse.toWeb(response)
+					return Effect.promise(async () => ({ status: web.status, said: await web.text() }))
+				}),
+			)
+		}
+		return { answers, ask, asked, board, host, key: `${board.settings.prefix()}-${issue.number}` }
+	}
+	const AN_APP = { [AGENT_HEADER]: "agent_1" }
+
+	it.effect("pushes at its owner's press alone, naming its issue, over or not", () =>
+		Effect.gen(function* () {
+			const { ask, asked, board, key } = setUpLanding()
+			assert.strictEqual((yield* ask("POST", "push", BEN)).status, 403)
+			assert.strictEqual((yield* ask("POST", "push", ADA, undefined, AN_APP)).status, 403)
+			assert.deepStrictEqual(asked, [])
+			board.code.told(ID, "ended", person(ADA, 6), 6)
+			const { status, said } = yield* ask("POST", "push", ADA)
+			assert.strictEqual(status, 200)
+			assert.deepStrictEqual(JSON.parse(said), {
+				url: "https://github.com/acme/web/pull/7",
+				left: 2,
+			})
+			assert.deepStrictEqual(asked, [`push ${MINI} ${ID} ${key}`])
+		}),
+	)
+
+	it.effect("says why a push did not happen, with what git said", () =>
+		Effect.gen(function* () {
+			const { answers, ask } = setUpLanding()
+			const words = Effect.map(ask("POST", "push", ADA), ({ status, said }) => `${status} ${said}`)
+			answers.push = {
+				_tag: "Answered",
+				outcome: { _tag: "Refused", why: "push_failed", said: "! [rejected] (fetch first)" },
+			}
+			assert.match(yield* words, /^409 .*git didn't push its branch\. It said: ! \[rejected\]/u)
+			answers.push = { _tag: "Answered", outcome: { _tag: "Refused", why: "no_gh", said: "" } }
+			assert.match(yield* words, /^409 .*gh command isn't on that machine/u)
+			answers.push = { _tag: "Outdated" }
+			assert.match(yield* words, /^409 .*Update the connector/u)
+			answers.push = { _tag: "Unanswered" }
+			assert.match(yield* words, /^409 .*may be done all the same/u)
+		}),
+	)
+
+	it.effect("merges at the commit its owner was shown, as its project merges", () =>
+		Effect.gen(function* () {
+			const { ask, asked, board } = setUpLanding()
+			const look = yield* ask("GET", "merge?pull=acme%2Fweb%237", ADA)
+			assert.deepStrictEqual([look.status, JSON.parse(look.said).head], [200, HEAD])
+			assert.strictEqual((yield* ask("GET", "merge?pull=acme%2Fweb%237", BEN)).status, 403)
+			board.projects.edit("p1", "merge_method", null, "rebase", person(ADA, 8), "p1m")
+			assert.strictEqual((yield* ask("POST", "merge", BEN, { pull: PULL, head: HEAD })).status, 403)
+			assert.strictEqual((yield* ask("POST", "merge", ADA, { pull: PULL, head: HEAD })).status, 204)
+			assert.deepStrictEqual(asked, [`merge ${MINI} ${ID} acme/web 7 rebase ${HEAD}`])
+		}),
+	)
+
+	it.effect("merges nothing that moved, for an app, unread, or that the host refuses", () =>
+		Effect.gen(function* () {
+			const { answers, ask, asked, host } = setUpLanding()
+			const press = (head: string, headers?: Record<string, string>) =>
+				Effect.map(ask("POST", "merge", ADA, { pull: PULL, head }, headers), ({ status }) => status)
+			// the commit Kira remembers, which is not the one there now
+			assert.strictEqual(yield* press("a".repeat(40)), 409)
+			assert.strictEqual(yield* press(HEAD, AN_APP), 403)
+			host.now = null
+			assert.strictEqual(yield* press(HEAD), 502)
+			assert.deepStrictEqual(asked, [])
+			host.now = {
+				repo: "acme/web",
+				number: 7,
+				stands: "open",
+				into: "main",
+				head: HEAD,
+				checks: "none",
+			}
+			answers.merge = {
+				_tag: "Answered",
+				outcome: { _tag: "Refused", why: "merge_failed", said: "Head branch was modified." },
+			}
+			assert.strictEqual(yield* press(HEAD), 409)
+		}),
 	)
 })
