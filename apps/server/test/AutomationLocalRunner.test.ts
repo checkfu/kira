@@ -1,0 +1,283 @@
+import type { Definition } from "@kira/board/Automations"
+import { makeBoard } from "@kira/board/Board"
+import { makeDoor } from "@kira/board/Door"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import { DatabaseSync } from "node:sqlite"
+import { makeLocalRunner } from "../src/AutomationLocalRunner.ts"
+
+// A flow of steps that need no agent service is run here, step by step, through the same door.
+
+const ADA = "ada@example.com"
+const BOT = `agent_${"c".repeat(32)}`
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+const big: Definition = {
+	trigger: { kind: "webhook" },
+	start: "check",
+	steps: {
+		check: {
+			kind: "if",
+			rules: [
+				{
+					when: "{{trigger.body.amount}} is more than 100",
+					next: "file",
+					test: { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 100 }] },
+				},
+			],
+			otherwise: "small",
+		},
+		file: {
+			kind: "act",
+			command: "IssueFile",
+			input: { title: "Big: {{trigger.body.title}}" },
+			next: "done",
+		},
+		small: { kind: "end", result: "small" },
+		done: { kind: "end", result: "{{nodes.file.output.key}}" },
+	},
+	bot: BOT,
+	budget: 0,
+}
+
+/** A board with the automation on and a clock the test moves. */
+const setUp = (definition: Definition = big, manual = false) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.bots.connect(BOT, "Claude", person(ADA, 2))
+	board.automations.create({ id: "a1", title: "Local" }, person(ADA, 3), "a1")
+	const saved = board.automations.saveDraft(
+		"a1",
+		0,
+		manual ? { ...definition, trigger: { kind: "manual" } } : definition,
+		person(ADA, 4),
+		"d1",
+	)
+	assert.deepStrictEqual(saved.problems, [])
+	board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
+	let clock = 1_000
+	const runner = makeLocalRunner(board, () => clock)
+	let sent = 0
+	const deliver = (body: object) => {
+		sent += 1
+		const admitted = board.automations.delivered(
+			"a1",
+			{ _tag: "Carried", digest: `d${sent}` },
+			JSON.stringify(body),
+			6 + sent,
+		)
+		return admitted.outcome === "admitted" ? admitted.run : ""
+	}
+	return {
+		board,
+		runner,
+		deliver,
+		run: (id: string) => board.automations.run(id),
+		steps: (id: string) =>
+			board.automations.outputs.list(id).map((each) => [each.step, each.failed] as const),
+		later: (ms: number) => void (clock += ms),
+	}
+}
+
+describe("a flow Kira runs itself", () => {
+	it.effect("takes the path its rule picks, acts through the door, and ends done", () =>
+		Effect.gen(function* () {
+			const { board, runner, deliver, run, steps } = setUp()
+			const id = deliver({ title: "Card declined", amount: 150 })
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "ended")
+			assert.strictEqual(run(id)?.endedHow, "done")
+			assert.strictEqual(board.issues.byNumber(1)?.title, "Big: Card declined")
+			// its trace reads its own table: each step, what it gave back, and nothing of a model
+			const traced = board.automations.traced(id, person(ADA, 60))
+			assert.isNull(traced.checkfuRun)
+			assert.deepStrictEqual(
+				traced.ran?.map((each) => [each.step, each.failed]),
+				[
+					["check", null],
+					["file", null],
+					["done", null],
+				],
+			)
+			assert.deepStrictEqual(steps(id), [
+				["check", false],
+				["file", false],
+				["done", false],
+			])
+			// a pass again does not act again
+			yield* runner.pass
+			assert.strictEqual(board.issues.byNumber(2), undefined)
+		}),
+	)
+
+	it.effect("takes the other path, and acts for nothing", () =>
+		Effect.gen(function* () {
+			const { board, runner, deliver, run, steps } = setUp()
+			const id = deliver({ title: "Tiny", amount: 5 })
+			yield* runner.pass
+			assert.strictEqual(run(id)?.endedHow, "done")
+			assert.strictEqual(board.issues.byNumber(1), undefined)
+			assert.deepStrictEqual(steps(id), [
+				["check", false],
+				["small", false],
+			])
+		}),
+	)
+
+	it.effect("waits for its time, then goes on from the same place", () =>
+		Effect.gen(function* () {
+			const waiting: Definition = {
+				...big,
+				start: "pause",
+				steps: {
+					pause: { kind: "wait", seconds: 60, next: "file" },
+					file: { kind: "act", command: "IssueFile", input: { title: "After" }, next: null },
+				},
+			}
+			const { board, runner, deliver, run, later } = setUp(waiting)
+			const id = deliver({})
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "waiting")
+			assert.strictEqual(board.issues.byNumber(1), undefined)
+			// due when the wait is up, and not before
+			assert.strictEqual(runner.nextDue(1_000), 1_000 + 60_000)
+			later(30_000)
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "waiting")
+			later(31_000)
+			yield* runner.pass
+			assert.strictEqual(run(id)?.endedHow, "done")
+			assert.strictEqual(board.issues.byNumber(1)?.title, "After")
+		}),
+	)
+
+	it.effect("waits for a person's yes in their inbox, and goes the way they answer", () =>
+		Effect.gen(function* () {
+			const asking: Definition = {
+				...big,
+				start: "ask",
+				steps: {
+					ask: { kind: "approve", message: "File it?", yes: "file", no: null },
+					file: { kind: "act", command: "IssueFile", input: { title: "Yes" }, next: null },
+				},
+			}
+			const { board, runner, deliver, run, later } = setUp(asking)
+			const id = deliver({})
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "waiting")
+			const open = board.approvals.open(1_000)
+			assert.strictEqual(open.length, 1)
+			// nobody answered yet: still waiting
+			later(10_000)
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "waiting")
+			makeDoor(board).answer(open[0]?.id ?? "", true, person(ADA, 41))
+			yield* runner.pass
+			assert.strictEqual(run(id)?.endedHow, "done")
+			assert.strictEqual(board.issues.byNumber(1)?.title, "Yes")
+		}),
+	)
+
+	it.effect("goes the failure path when the door refuses, and the run fails without one", () =>
+		Effect.gen(function* () {
+			// a command the gate refuses: an input that fits no issue is caught at save, so ask for a
+			// project that isn't there
+			const refused: Definition = {
+				...big,
+				start: "file",
+				steps: {
+					file: {
+						kind: "act",
+						command: "IssueFile",
+						input: { title: "x", project: "no-such-project" },
+						next: null,
+						failed: "end",
+					},
+					end: { kind: "end", result: "recovered" },
+				},
+			}
+			const one = setUp(refused)
+			const id = one.deliver({})
+			yield* one.runner.pass
+			assert.strictEqual(one.run(id)?.endedHow, "done")
+			assert.deepStrictEqual(one.steps(id), [
+				["file", true],
+				["end", false],
+			])
+			const without = setUp({
+				...refused,
+				steps: { ...refused.steps, file: { ...refused.steps["file"]!, failed: undefined } },
+			} as Definition)
+			const other = without.deliver({})
+			yield* without.runner.pass
+			assert.strictEqual(without.run(other)?.endedHow, "failed")
+			assert.include(without.run(other)?.why ?? "", "file")
+		}),
+	)
+
+	it.effect("says what a try would do, and does nothing", () =>
+		Effect.gen(function* () {
+			const { board, runner, run, steps } = setUp({ ...big, start: "file" }, true)
+			const queued = board.automations.runNow("a1", person(ADA, 6), "k1", { dry: true })
+			const id = queued.outcome === "admitted" ? queued.run : ""
+			yield* runner.pass
+			assert.strictEqual(run(id)?.state, "ended")
+			assert.strictEqual(board.issues.byNumber(1), undefined)
+			assert.strictEqual(steps(id).at(0)?.[0], "file")
+			// and the run keeps what it would have done, as a try on the agent service does
+			assert.deepStrictEqual(
+				run(id)?.result?.map((each) => each.step),
+				["file"],
+			)
+		}),
+	)
+
+	it.effect("is stopped when a person stops it, and never counted as an error", () =>
+		Effect.gen(function* () {
+			const waiting: Definition = {
+				...big,
+				start: "pause",
+				steps: { pause: { kind: "wait", seconds: 600, next: null } },
+			}
+			const { board, runner, deliver, run } = setUp(waiting)
+			const id = deliver({})
+			yield* runner.pass
+			board.automations.stop(id, person(ADA, 50), "stop1")
+			yield* runner.pass
+			assert.strictEqual(run(id)?.endedHow, "stopped")
+		}),
+	)
+
+	it.effect(
+		"is held to the chain rule an action on the agent service is: it does not run itself",
+		() =>
+			Effect.gen(function* () {
+				const again: Definition = {
+					...big,
+					start: "go",
+					steps: {
+						go: { kind: "act", command: "AutomationRun", input: { automation: "a1" }, next: null },
+					},
+				}
+				const { board, runner, deliver, run } = setUp(again)
+				const id = deliver({})
+				yield* runner.pass
+				// the door answers it as it does an action on the agent service: no run started, said so
+				assert.include(board.automations.outputs.list(id).at(0)?.output ?? "", "It runs itself")
+				assert.strictEqual(board.automations.runs("a1").length, 1)
+				assert.strictEqual(run(id)?.endedHow, "done")
+			}),
+	)
+})

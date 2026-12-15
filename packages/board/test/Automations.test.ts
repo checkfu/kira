@@ -1959,6 +1959,7 @@ describe("an automation at a glance", () => {
 				spentMonth: 0,
 				trigger: "schedule",
 				lastTestAt: null,
+				local: false,
 			},
 		])
 	})
