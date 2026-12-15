@@ -178,7 +178,7 @@ export const readImage = (file: File, preview: boolean, done: (image: ReadImage)
 const keyOf = (e: KeyboardEvent) => {
 	if (e.shiftKey && /^Digit\d$/u.test(e.code)) return e.code.slice(5)
 	if (e.altKey && /^Key[A-Z]$/u.test(e.code)) return e.code.slice(3).toLowerCase()
-	if (e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) return e.code === "BracketLeft" ? "[" : "]"
+	if ((e.altKey || (e.shiftKey && (e.metaKey || e.ctrlKey))) && (e.code === "BracketLeft" || e.code === "BracketRight")) return e.code === "BracketLeft" ? "[" : "]"
 	return e.key
 }
 
@@ -379,7 +379,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					// Tab steps through layers while one is selected and the canvas has focus; otherwise it leaves
 					if (e.key === "Tab" && !mod && !e.altKey && document.activeElement === node && node.getAttribute("data-selected") !== "0") return true
 					if (mod && /^[zydgacx=+\-0[\]]$/iu.test(e.key)) return true
-					if (e.shiftKey && /^[012]$/u.test(e.code.replace(/^Digit/u, ""))) return true
+					// Mod+Shift+[ and ] arrive as { and }, and Mod+Shift+< and > size the words: not the browser's
+					if (mod && (e.code === "BracketLeft" || e.code === "BracketRight" || (e.shiftKey && (e.key === "<" || e.key === ">")))) return true
+					if (e.shiftKey && /^[0123]$/u.test(e.code.replace(/^Digit/u, ""))) return true
 					return false
 				}
 				// Mod+V waits a moment for the paste it starts: an image on the clipboard becomes a layer,
@@ -886,7 +888,7 @@ const TEXT_BAR_H = 32
 const TEXT_BAR_W = 520
 /** The room a text field keeps past its words for the caret. */
 const CARET_W = 2
-const textBarKeys: ReadonlySet<string> = new Set(["b", "i", "u"])
+const textBarKeys: ReadonlySet<string> = new Set(["b", "i", "u", "<", ">"])
 
 /** One shape and what's inside it, placed relative to its parent at `ox`, `oy`. */
 const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number, preview: ReadonlyMap<string, Shape>, editing: string | null, sketch?: boolean): View.Content<CanvasViewportMessage> | null => {

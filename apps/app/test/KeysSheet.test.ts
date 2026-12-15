@@ -249,7 +249,16 @@ describe("the whiteboard's keys", () => {
 		assert.deepStrictEqual(of("Sticky note", WHITEBOARD_TOOLS), ["n"])
 		assert.deepStrictEqual(of("Image", WHITEBOARD_TOOLS), ["9"])
 		assert.deepStrictEqual(of("Delete", WHITEBOARD_SHAPES), ["backspace", "delete"])
-		assert.deepStrictEqual(of("Bring to front", WHITEBOARD_SHAPES), ["mod+alt+]", "]"])
-		assert.deepStrictEqual(of("Align left edges", WHITEBOARD_SHAPES), ["alt+a"])
+		assert.deepStrictEqual(of("Bring to front", WHITEBOARD_SHAPES), [
+			"mod+alt+]",
+			"]",
+			"mod+shift+]",
+		])
+		assert.deepStrictEqual(of("Align left edges", WHITEBOARD_SHAPES), [
+			"alt+a",
+			"mod+shift+arrowleft",
+		])
+		// the other tool's key for a pen is X, beside P
+		assert.deepStrictEqual(of("Draw", WHITEBOARD_TOOLS).includes("x"), true)
 	})
 })
