@@ -168,9 +168,9 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("round", "Round", (v.edges ?? "round") === "round", { _tag: "edges", edges: "round" }, "round"),
 		]),
 		r.arrow && row("route", "Arrow type", [
-			option("straight", "Straight", v.route === "straight", { _tag: "route", route: "straight" }, "straight"),
+			option("straight", "Sharp", v.route === "straight", { _tag: "route", route: "straight" }, "straight"),
+			option("curved", "Round", v.route === "curved", { _tag: "route", route: "curved" }, "curved"),
 			option("elbow", "Elbow", v.route === "elbow", { _tag: "route", route: "elbow" }, "elbow"),
-			option("curved", "Curved", v.route === "curved", { _tag: "route", route: "curved" }, "curved"),
 		]),
 		r.font && row("font", "Font", fonts.map((f) => option(f.label, f.label, v.font === f.value, { _tag: "font", font: f.value }, { text: "Aa", family: f.value }))),
 		r.font && row("size", "Font size", fontSizes.map((s) => option(s.label, `Size ${s.label}`, nearest(fontSizes, v.fontSize) === s.value, { _tag: "fontSize", size: s.value }, { text: s.label }))),

@@ -12,7 +12,11 @@ import {
 } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { routePath } from "../src/ui/uicontext/components/canvas/Sketch.ts"
-import { boardStyle, styleRows } from "../src/ui/uicontext/components/whiteboard/style.ts"
+import {
+	boardStyle,
+	nextRoute,
+	styleRows,
+} from "../src/ui/uicontext/components/whiteboard/style.ts"
 import { keys, worked } from "./worked.ts"
 
 // An arrow tied to two shapes: where its ends sit, read as numbers. Each end leaves its shape on the
@@ -71,8 +75,24 @@ describe("an arrow tied to two shapes", () => {
 		assert.deepStrictEqual(ends(shape("a", "rect", 0, 200), b), [106, 212.67, 294, 87.33])
 	})
 
-	it("is drawn straight unless a person picks another route", () => {
-		assert.strictEqual(boardStyle.route, "straight")
+	it("is round unless a person picks another type, and straight while it has no turns", () => {
+		assert.strictEqual(boardStyle.route, "curved")
+		const a = { x: 0, y: 0 }
+		const b = { x: 100, y: 80 }
+		assert.deepStrictEqual(routePath(a, b, "curved"), routePath(a, b, "straight"))
+	})
+})
+
+describe("the Arrow tool's key", () => {
+	it("pressed again, goes through sharp, round and elbow", () => {
+		assert.deepStrictEqual(nextRoute("straight"), "curved")
+		assert.deepStrictEqual(nextRoute("curved"), "elbow")
+		assert.deepStrictEqual(nextRoute("elbow"), "straight")
+	})
+
+	it("is asked for again by the canvas while the tool is picked", () => {
+		const made = worked([], "arrow", [])
+		assert.deepStrictEqual(made.events("a"), [{ _tag: "RequestedTool", tool: "arrow" }])
 	})
 })
 
@@ -264,6 +284,19 @@ describe("a line that turns", () => {
 		for (const p of places) {
 			assert.isAtMost(p.y, around.y + around.h)
 		}
+		// found under the pointer on the bend, not on the straight line between two of its places
+		assert.isTrue(hitsShape(index, curved, { x: 150, y: 200 }, 2))
+		const [first, turn] = [places[0], places.find((p) => r(p.x) === 150)]
+		const between = {
+			x: ((first?.x ?? 0) + (turn?.x ?? 0)) / 2,
+			y: ((first?.y ?? 0) + (turn?.y ?? 0)) / 2,
+		}
+		assert.isFalse(hitsShape(index, curved, between, 1))
+		// its words sit on the line itself
+		const { mid } = routePath({ x: 100, y: 100 }, { x: 300, y: 100 }, "curved", [
+			{ x: 150, y: 200 },
+		])
+		assert.isTrue(hitsShape(index, curved, mid, 1))
 	})
 })
 

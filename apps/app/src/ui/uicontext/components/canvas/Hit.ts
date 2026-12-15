@@ -25,25 +25,11 @@ const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
 	return false
 }
 
-/** A curved connector's path, as the points it passes through. */
-const curve = (a: Point, b: Point): ReadonlyArray<Point> => {
-	const dx = Math.max(40, Math.abs(b.x - a.x) / 2) * Math.sign(b.x - a.x || 1)
-	const c1 = { x: a.x + dx, y: a.y }, c2 = { x: b.x - dx, y: b.y }
-	return Array.from({ length: 17 }, (_, i) => {
-		const t = i / 16, u = 1 - t
-		return {
-			x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
-			y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
-		}
-	})
-}
-
 /** The points a connector's line runs through, in world units. */
 export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
 	const [a, b] = connectorEnds(index, shape)
 	const via = connectorVia(shape)
 	if (via !== undefined) return lineThrough(a, via, b, shape.route)
-	if (shape.route === "curved") return curve(a, b)
 	if (shape.route === "elbow") {
 		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
 			const mx = (a.x + b.x) / 2

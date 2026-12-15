@@ -53,6 +53,7 @@ import { customColors, PALETTE_KEYS } from "../ui/uicontext/components/whiteboar
 import {
 	applyPick,
 	boardStyle,
+	nextRoute,
 	styleOf,
 	styleRows,
 	styleTargets,
@@ -448,6 +449,10 @@ export const Board = Html.component({
 					case "RequestedOpenPin":
 						return $.set(m).emit(BoardEvents.OpenedPin({ id: event.id }))
 					case "RequestedTool":
+						// the arrow's letter pressed again goes on to the next type of arrow
+						if (event.tool === "arrow" && m.canvas.tool === "arrow") {
+							return $.evolve({ style: { ...m.style, route: nextRoute(m.style.route) } })
+						}
 						// the canvas has a letter for every tool it knows; one the bar does not show is
 						// not picked. A locked tool stays picked after drawing
 						return !offered(event.tool) ||

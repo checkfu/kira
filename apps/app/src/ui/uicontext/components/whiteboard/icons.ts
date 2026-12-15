@@ -42,7 +42,7 @@ const paths = {
 	dotted: "M4 12h.01M8 12h.01M12 12h.01M16 12h.01M20 12h.01",
 	straight: "M5 19 19 5",
 	elbow: "M5 19v-7h14V5",
-	curved: "M5 19C5 9 19 15 19 5",
+	curved: "M4 19C5 9 11 5 20 5",
 	none: "M5 12h14",
 	headArrow: "M5 12h14m-5-5 5 5-5 5",
 	headTriangle: "M5 12h10m0-5 5 5-5 5z",
