@@ -40,6 +40,7 @@ import { MilestonesData } from "./kira/Milestones.ts"
  * screens import, and where the domains are put together.
  */
 
+export { ReadPageTitle } from "./kira/PageTitles.ts"
 export { KiraClient, ISSUES_A_PAGE } from "./kira/Client.ts"
 export {
 	SignedOut,

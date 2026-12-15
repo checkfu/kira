@@ -86,9 +86,19 @@ const linked = (block: Block, origin: string) => {
 /** What a line's note says when the page it links to is shown in the doc. */
 export const EMBED_NOTE = "embed"
 
+/** What a line's note says when its link is drawn as a card, its words the page's title. */
+export const PREVIEW_NOTE = "preview"
+
 /** The ways a pasted address may show in a doc: the first is the link it already is. */
 export const LINK_CHOICES: ReadonlyArray<LinkChoice> = [
 	{ id: "link", label: "Link", description: "Keep the address as a link", glyph: "↗" },
+	{
+		id: "preview",
+		label: "Preview",
+		description: "A card with the page's title",
+		glyph: "▤",
+		note: PREVIEW_NOTE,
+	},
 	{
 		id: "embed",
 		label: "Embed",
@@ -98,24 +108,69 @@ export const LINK_CHOICES: ReadonlyArray<LinkChoice> = [
 	},
 ]
 
-/** An embedded page's one action: the line is a link again. */
+/** The one action of a link shown as a card or a page: the line is a link again. */
 export const AS_LINK = "link"
 
-const saysEmbed = (block: Block) => block.note?.split(" ").includes(EMBED_NOTE) === true
+const says = (block: Block, word: string) => block.note?.split(" ").includes(word) === true
 
-/** The line as a plain link again: its note no longer says the page is shown. */
+/** The line as a plain link again: its note no longer says how it is shown. */
 export const asLink = (block: Block): Block => {
 	const { note, ...rest } = block
-	const left = (note ?? "").split(" ").filter((word) => word !== "" && word !== EMBED_NOTE)
+	const left = (note ?? "")
+		.split(" ")
+		.filter((word) => word !== "" && word !== EMBED_NOTE && word !== PREVIEW_NOTE)
 	return left.length === 0 ? rest : { ...rest, note: left.join(" ") }
 }
+
+/**
+ * The link a person just chose to preview, whose page is to be asked its title: the line was the
+ * same link before, with no card. One that comes back by an undo, or in another's edit, asks nothing.
+ */
+export const toTitle = (
+	was: ReadonlyArray<Block>,
+	now: ReadonlyArray<Block>,
+): { readonly block: string; readonly href: string } | undefined => {
+	const before = new Map(was.map((block) => [block.id, block]))
+	for (const block of now) {
+		const href = says(block, PREVIEW_NOTE) ? pageOnLine(block) : undefined
+		const old = href === undefined ? undefined : before.get(block.id)
+		if (
+			href !== undefined &&
+			old !== undefined &&
+			!says(old, PREVIEW_NOTE) &&
+			pageOnLine(old) === href &&
+			plainWords(block) === href
+		) {
+			return { block: block.id, href }
+		}
+	}
+	return undefined
+}
+
+/** The blocks with a previewed link's words its page's title, if the line is still that bare link. */
+export const titled = (
+	blocks: ReadonlyArray<Block>,
+	id: string,
+	href: string,
+	title: string,
+): ReadonlyArray<Block> =>
+	blocks.map((block) =>
+		block.id === id &&
+		says(block, PREVIEW_NOTE) &&
+		pageOnLine(block) === href &&
+		plainWords(block) === href
+			? { ...block, content: [{ text: title, href }] }
+			: block,
+	)
+
+const plainWords = (block: Block) => block.content.map((inline) => inline.text).join("")
 
 /**
  * The other site's page a line shows, when its note says so and it is one the page may frame. This
  * app's own address is never framed in it: the frame could then act as the page around it.
  */
 const embedded = (block: Block, origin: string) => {
-	const href = saysEmbed(block) ? pageOnLine(block) : undefined
+	const href = says(block, EMBED_NOTE) ? pageOnLine(block) : undefined
 	return href === undefined || new URL(href).origin === origin ? undefined : href
 }
 
@@ -269,21 +324,22 @@ export const withCards = (
 	acting = false,
 ): ReadonlyArray<Block> =>
 	blocks.map((block): Block => {
-		const page = embedded(block, origin)
+		const framed = embedded(block, origin)
+		const page = framed ?? (says(block, PREVIEW_NOTE) ? pageOnLine(block) : undefined)
 		if (page !== undefined) {
-			const label = block.content.map((inline) => inline.text).join("")
+			const label = plainWords(block)
 			const { host } = new URL(page)
 			return {
 				...block,
 				type: "embed",
 				content: [],
 				embed: {
-					kind: "Page",
+					kind: framed === undefined ? "Link" : "Page",
 					id: `${CARD}${label}`,
 					title: label === page ? host : label,
 					...(label === page ? {} : { detail: host }),
 					href: page,
-					media: "frame",
+					...(framed === undefined ? {} : { media: "frame" as const }),
 					...(acting ? { actions: [{ id: AS_LINK, label: "Show as link" }] } : {}),
 				},
 			}
