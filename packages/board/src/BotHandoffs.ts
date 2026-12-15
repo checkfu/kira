@@ -66,7 +66,7 @@ export type HandoffCard = typeof HandoffCard.Type
 
 export const makeBotHandoffs = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "of">,
+	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
 	/** tells the first bot, when the chat stops (Board.ts: the same follow a coding session has) */
 	follow: (chat: string, bot: string, person: string, at: number) => void,
 	beat: () => void = () => undefined,

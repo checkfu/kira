@@ -193,6 +193,9 @@ const delegationPrompt = (issueKey: string, bot: string, instructions: string): 
 		.join("\n\n")
 		.slice(0, 100_000)
 
+/** What the lines that take a bot's issues and channels from it begin with: that one end of its access. */
+const endedKey = (id: string, at: number): string => `${id}:disconnect:${at}:`
+
 export const makeBoard = (
 	sql: Sql,
 	said: (line: string) => void = () => {},
@@ -249,8 +252,6 @@ export const makeBoard = (
 		(id, was, to, actor, key) =>
 			records.edit("hosted_bot", id, "instructions", was, to, actor, key),
 	)
-	/** The issues and channels a bot had when its access ended, each a line of history named for that end. */
-	const endedKey = (id: string, at: number): string => `${id}:disconnect:${at}:`
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
 	 * change in history by its person. The same for a connected app and a bot that lives here.
