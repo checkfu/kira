@@ -3161,6 +3161,73 @@ export const makeAutomations = (
 			},
 		}
 	}
+	/** What became of the question a run's step asked; undefined while it waits for an answer. */
+	const answerTo = (
+		run: AutomationRun,
+		approval: string,
+		node: string,
+		at: number,
+	): "approved" | "declined" | "expired" | undefined => {
+		const state = approvals.stateAt(approval, at)
+		const since = approvals.get(approval)?.askedAt ?? at
+		// nobody has answered in a while: said once for each question, before its day is over
+		if (state === "asked" && at - since >= WAITING_LONG) {
+			toldOfRun(
+				run,
+				"run_waiting_long",
+				`Run ${run.number} still waits for your yes at ${node.replace(/__ask$/u, "")}. With no answer within a day of asking, it fails.`,
+				`waiting:${approval}`,
+				at,
+			)
+		}
+		return state === undefined || state === "asked"
+			? undefined
+			: state === "used"
+				? "approved"
+				: state === "denied"
+					? "declined"
+					: "expired"
+	}
+	/** Asks a run's person, under the automation's bot, for a yes to exactly what a step will send. */
+	const askOfStep = (
+		run: AutomationRun,
+		wait: {
+			readonly id: string
+			readonly node: string
+			readonly visit: number
+			readonly message: string
+			readonly input: string
+			readonly branch?: string
+		},
+		at: number,
+	) => {
+		const automation = existing(run.automation)
+		const live = version(run.automation, run.version)
+		const { node, visit, input } = wait
+		const branch = wait.branch === undefined ? {} : { branch: wait.branch }
+		approvals.ask(
+			{
+				id: wait.id,
+				bot: live?.definition.bot ?? automation.createdBy,
+				for: run.forPerson,
+				day: new Date(at).toISOString().slice(0, 10),
+				why: "An automation's step waits for a yes before it runs.",
+				held: {
+					command: STEP_HELD,
+					input: JSON.stringify({ run: run.id, node, visit, input, ...branch }),
+					key: `${run.id}:${node}:${visit}:${input}${wait.branch === undefined ? "" : `:${wait.branch}`}`,
+				},
+				shown: [
+					`${automation.title}, run ${run.number}`,
+					`step: ${node.replace(/__ask$/u, "")}`,
+					`for: ${run.forPerson}${run.outside ? " (marked outside)" : ""}`,
+					"",
+					wait.message,
+				].join("\n"),
+			},
+			at,
+		)
+	}
 	/**
 	 * A run ends: when, how, and that it has. Every way a run ends comes through here, inside its
 	 * caller's one write, so no row is ever ended without a how or the reverse.
@@ -3172,16 +3239,16 @@ export const makeAutomations = (
 		keys: { readonly how: string; readonly state: string },
 	) => {
 		sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", actor.at, run)
-		// a yes it still waits for has nothing left to let on. SEEN: a stopped run's question stayed in
+		// a yes it still waits for, in any of its branches, has nothing left to let on. SEEN: a stopped run's question stayed in
 		// the Inbox, and answering it did nothing
-		const waits = rows(
+		for (const { id } of rows(
 			sql,
-			Schema.Struct({ approval: Schema.String }),
-			"SELECT approval FROM automation_runs WHERE id = ? AND approval IS NOT NULL",
-			run,
-		)[0]
-		if (waits !== undefined) {
-			approvals.settle(waits.approval, "withdrawn", null, actor.at, "Its run ended first.")
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM approvals WHERE state = 'asked' AND substr(id, 1, length(?)) = ?",
+			stepAskPrefix(run),
+			stepAskPrefix(run),
+		)) {
+			approvals.settle(id, "withdrawn", null, actor.at, "Its run ended first.")
 		}
 		records.set("automation_run", run, "ended_how", how, actor, keys.how)
 		records.set("automation_run", run, "state", "ended", actor, keys.state)
@@ -4213,12 +4280,13 @@ export const makeAutomations = (
 		},
 
 		/**
-		 * The run of another automation a run waits for at a step, admitted once for each visit:
+		 * The run of another automation a run waits for at a step, admitted once for each visit (in an
+		 * at-once branch, each visit in that branch: every branch counts its own from one):
 		 * one deeper in the chain, for the same person, with the same delivery, dry when the run is.
 		 * The other automation must be on. What became of it: its run, or why none started.
 		 */
-		child: (parent: string, step: string, visit: number, at: number): Admitted => {
-			const key = `${CHILD}${parent}:${step}:${visit}`
+		child: (parent: string, step: string, visit: number, at: number, branch?: string): Admitted => {
+			const key = `${CHILD}${parent}:${step}:${visit}${branch === undefined ? "" : `:${branch}`}`
 			const known = runOf(parent)
 			const sub =
 				known === undefined
@@ -4890,12 +4958,28 @@ export const makeAutomations = (
 		 */
 		yesFor: (
 			run: string,
-			wait: { readonly node: string; readonly visit: number; readonly message: string },
+			wait: {
+				readonly node: string
+				readonly visit: number
+				readonly message: string
+				/** the at-once branch that waits: each asks its own question, beside the others' */
+				readonly branch?: string
+			},
 			at: number,
 		): "approved" | "declined" | "expired" | undefined => {
 			const known = runOf(run)
 			const life = lifeOf(run)
 			if (known === undefined || life === undefined || life._tag === "Ended") {
+				return undefined
+			}
+			const input = digestOf(wait.message)
+			if (wait.branch !== undefined) {
+				// its question is known by its own name alone: one branch's never takes another's place
+				const id = `${stepAskPrefix(run)}${wait.node}_${wait.visit}_${wait.branch}_${input}`
+				if (approvals.get(id) !== undefined) {
+					return answerTo(known, id, wait.node, at)
+				}
+				askOfStep(known, { ...wait, id, input }, at)
 				return undefined
 			}
 			const asked = rows(
@@ -4911,59 +4995,16 @@ export const makeAutomations = (
 			if (asked?.approvalFor === `${visit}:sent`) {
 				return undefined
 			}
-			const input = digestOf(wait.message)
 			const step = `${visit}:${input}`
 			if (asked?.approvalFor === step && asked.approval !== null) {
-				const state = approvals.stateAt(asked.approval, at)
-				const since = approvals.get(asked.approval)?.askedAt ?? at
-				// nobody has answered in a while: said once for each question, before its day is over
-				if (state === "asked" && at - since >= WAITING_LONG) {
-					toldOfRun(
-						known,
-						"run_waiting_long",
-						`Run ${known.number} still waits for your yes at ${wait.node.replace(/__ask$/u, "")}. With no answer within a day of asking, it fails.`,
-						`waiting:${asked.approval}`,
-						at,
-					)
-				}
-				return state === undefined || state === "asked"
-					? undefined
-					: state === "used"
-						? "approved"
-						: state === "denied"
-							? "declined"
-							: "expired"
+				return answerTo(known, asked.approval, wait.node, at)
 			}
 			if (asked?.approval !== null && asked?.approval !== undefined) {
 				// the same step, asked about a different input: that yes is not for this one
 				approvals.settle(asked.approval, "withdrawn", null, at, "The step's input changed.")
 			}
-			const automation = existing(known.automation)
-			const live = version(known.automation, known.version)
 			const id = `${stepAskPrefix(run)}${wait.node}_${wait.visit}_${input}`
-			const shown = [
-				`${automation.title}, run ${known.number}`,
-				`step: ${wait.node.replace(/__ask$/u, "")}`,
-				`for: ${known.forPerson}${known.outside ? " (marked outside)" : ""}`,
-				"",
-				wait.message,
-			].join("\n")
-			approvals.ask(
-				{
-					id,
-					bot: live?.definition.bot ?? automation.createdBy,
-					for: known.forPerson,
-					day: new Date(at).toISOString().slice(0, 10),
-					why: "An automation's step waits for a yes before it runs.",
-					held: {
-						command: STEP_HELD,
-						input: JSON.stringify({ run, node: wait.node, visit: wait.visit, input }),
-						key: `${run}:${step}`,
-					},
-					shown,
-				},
-				at,
-			)
+			askOfStep(known, { ...wait, id, input }, at)
 			sql.run(
 				"UPDATE automation_runs SET approval = ?, approval_for = ? WHERE id = ?",
 				id,
@@ -5010,13 +5051,22 @@ export const makeAutomations = (
 			return kept?.run === null || kept?.run === undefined ? undefined : runOf(kept.run)
 		},
 
-		/** The answer to the yes a run waited for went to Checkfu: it is never asked or sent again. */
-		yesSent: (run: string, wait: { readonly node: string; readonly visit: number }) =>
-			sql.run(
-				"UPDATE automation_runs SET approval = NULL, approval_for = ? WHERE id = ?",
-				`${wait.node}:${wait.visit}:sent`,
-				run,
-			),
+		/**
+		 * The answer to the yes a run waited for went to Checkfu: it is never asked or sent again. A
+		 * branch's is kept by its question alone, and the host takes the same answer twice.
+		 */
+		yesSent: (
+			run: string,
+			wait: { readonly node: string; readonly visit: number; readonly branch?: string },
+		) => {
+			if (wait.branch === undefined) {
+				sql.run(
+					"UPDATE automation_runs SET approval = NULL, approval_for = ? WHERE id = ?",
+					`${wait.node}:${wait.visit}:sent`,
+					run,
+				)
+			}
+		},
 
 		/** Whether automations are paused in Workspace settings. */
 		paused,

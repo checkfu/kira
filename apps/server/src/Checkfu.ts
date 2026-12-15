@@ -366,44 +366,74 @@ const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String
 /** The one-time token that wakes a run waiting at a signal. */
 const SignalToken = Schema.Struct({ token: Schema.String })
 
+/** A step a run ran, as the host keeps it once it is over. */
+const RunStep = Schema.Struct({
+	node: Schema.String,
+	/** the way out it took, as the host names it */
+	exit: Schema.optional(Schema.NullOr(Schema.String)),
+	/** when it began and ended, in milliseconds, where the host timed it */
+	started_at: Schema.optional(Schema.Finite),
+	finished_at: Schema.optional(Schema.Finite),
+	input_tokens: Schema.optional(Schema.Finite),
+	output_tokens: Schema.optional(Schema.Finite),
+	guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
+	criteria: Schema.optional(
+		Schema.Array(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
+	),
+	/** the session an agent step worked in: what it spent is kept there */
+	session_id: Schema.optional(Schema.String),
+	/** what went wrong at this step, if it failed */
+	error: Schema.optional(Schema.Struct({ message: Schema.String })),
+	/** what it gave back: in a dry run, what an outward step would have sent */
+	output: Schema.optional(Schema.Json),
+	/** an at-once step's branches, over: the host's id of each, by the step it starts at */
+	branch_runs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+})
+
+/** What a run waits at: a time, a yes, or Kira's own word that another automation is done. */
+const RunWait = Schema.Struct({
+	node: Schema.String,
+	kind: Schema.String,
+	visit: Schema.optional(Schema.Int),
+	message: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
 /** A run on Checkfu, with the fields Kira mirrors; the rest are ignored. */
 export const CheckfuRun = Schema.Struct({
 	id: Schema.String,
 	status: Schema.String,
+	/** the host's automation it is a run of, and when it was made there */
+	automation_id: Schema.optional(Schema.String),
+	created_at: Schema.optional(Schema.String),
 	/** what went wrong with the run as a whole, when it failed */
 	error: Schema.optional(Schema.NullOr(Schema.Struct({ message: Schema.String }))),
-	wait: Schema.optional(
-		Schema.Struct({
-			node: Schema.String,
-			kind: Schema.String,
-			visit: Schema.optional(Schema.Int),
-			message: Schema.optional(Schema.NullOr(Schema.String)),
-		}),
+	wait: Schema.optional(RunWait),
+	/** what its branches wait at, each on its own: the host keeps these apart from `wait` */
+	branch_waits: Schema.optional(
+		Schema.Array(Schema.Struct({ ...RunWait.fields, branch_id: Schema.String })),
 	),
-	steps: Schema.Array(
-		Schema.Struct({
-			node: Schema.String,
-			/** the way out it took, as the host names it */
-			exit: Schema.optional(Schema.NullOr(Schema.String)),
-			/** when it began and ended, in milliseconds, where the host timed it */
-			started_at: Schema.optional(Schema.Finite),
-			finished_at: Schema.optional(Schema.Finite),
-			input_tokens: Schema.optional(Schema.Finite),
-			output_tokens: Schema.optional(Schema.Finite),
-			guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
-			criteria: Schema.optional(
-				Schema.Array(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
-			),
-			/** the session an agent step worked in: what it spent is kept there */
-			session_id: Schema.optional(Schema.String),
-			/** what went wrong at this step, if it failed */
-			error: Schema.optional(Schema.Struct({ message: Schema.String })),
-			/** what it gave back: in a dry run, what an outward step would have sent */
-			output: Schema.optional(Schema.Json),
-		}),
-	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** one branch's own steps, when the run was asked for with that branch */
+	branch_steps: Schema.optional(
+		Schema.Struct({ branch_id: Schema.String, steps: Schema.Array(RunStep) }),
+	),
+	steps: Schema.Array(RunStep).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type CheckfuRun = typeof CheckfuRun.Type
+
+/** Where a run waits: the step, which time it came there, and the branch it is in, if it is in one. */
+export interface WaitAt {
+	readonly node: string
+	readonly visit: number
+	readonly branch?: string
+}
+
+/** A session as the host lists it: the run, and the branch of it, that made it. */
+const RunSession = Schema.Struct({
+	id: Schema.String,
+	automation_run: Schema.optional(
+		Schema.Struct({ run_id: Schema.String, branch_id: Schema.optional(Schema.String) }),
+	),
+})
 
 const Block = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })
 
@@ -2862,19 +2892,47 @@ export const makeCheckfu = (
 				Effect.map((found) => found.version),
 			)
 
-		/** How a run stands on Checkfu: read when asked, never kept. */
-		const automationRun = (checkfuRun: string) =>
-			json(CheckfuRun, HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}`))
+		/** How a run stands on Checkfu: read when asked, never kept. With a branch, its steps too. */
+		const automationRun = (checkfuRun: string, branch?: string) =>
+			json(
+				CheckfuRun,
+				HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}`).pipe(
+					HttpClientRequest.setUrlParams(branch === undefined ? {} : { branch_id: branch }),
+				),
+			)
+
+		/**
+		 * The sessions a run's agent steps opened, with the branch each is in. The host lists a step
+		 * only once it is over, so a step still at work is found by its session alone.
+		 */
+		const runSessions = (run: Pick<CheckfuRun, "id" | "automation_id" | "created_at">) =>
+			run.automation_id === undefined
+				? Effect.succeed([])
+				: Effect.map(
+						all("/v1/sessions", RunSession, {
+							automation_id: run.automation_id,
+							...(run.created_at === undefined ? {} : { "created_at[gte]": run.created_at }),
+						}),
+						(sessions): ReadonlyArray<{ readonly id: string; readonly branch: string | null }> =>
+							sessions.flatMap(({ id, automation_run: made }) =>
+								made?.run_id === run.id ? [{ id, branch: made.branch_id ?? null }] : [],
+							),
+					)
 
 		/** A person's yes or no to the step a run waits at. */
 		const resolveApproval = (
 			checkfuRun: string,
-			wait: { readonly node: string; readonly visit: number },
+			wait: WaitAt,
 			resolution: "approved" | "declined",
 		) =>
 			send(
 				HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/approval`).pipe(
-					HttpClientRequest.bodyJsonUnsafe({ node: wait.node, visit: wait.visit, resolution }),
+					HttpClientRequest.bodyJsonUnsafe({
+						node: wait.node,
+						visit: wait.visit,
+						resolution,
+						...(wait.branch === undefined ? {} : { branch_id: wait.branch }),
+					}),
 				),
 			).pipe(Effect.asVoid)
 
@@ -2882,15 +2940,23 @@ export const makeCheckfu = (
 		 * Wakes a run waiting at a signal: its one-time token is read, then handed back. A run no
 		 * longer waiting there refuses, and is as it was.
 		 */
-		const signal = (checkfuRun: string, at: { readonly node: string; readonly visit: number }) =>
+		const signal = (checkfuRun: string, at: WaitAt) =>
 			Effect.gen(function* () {
+				const branch = at.branch === undefined ? {} : { branch_id: at.branch }
 				const { token } = yield* json(
 					SignalToken,
-					HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}/signal_token`),
+					HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}/signal_token`).pipe(
+						HttpClientRequest.setUrlParams(branch),
+					),
 				)
 				yield* send(
 					HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/resume`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({ node: at.node, visit: at.visit, token }),
+						HttpClientRequest.bodyJsonUnsafe({
+							node: at.node,
+							visit: at.visit,
+							token,
+							...branch,
+						}),
 					),
 				)
 			})
@@ -2921,6 +2987,7 @@ export const makeCheckfu = (
 			rerun,
 			signal,
 			automationRun,
+			runSessions,
 			agentVersion,
 			credentials,
 			testTools,

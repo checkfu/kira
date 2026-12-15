@@ -1,4 +1,6 @@
 import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
+import { waitingOnOf, waitsOf, wholeRun } from "./AutomationBranches.ts"
+import type { Waiting, WholeRun } from "./AutomationBranches.ts"
 import { hasTools, withTools } from "./ToolCredentials.ts"
 import { withStepBots } from "./StepBots.ts"
 import { runInput } from "@kira/board/AutomationFill"
@@ -12,7 +14,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
-import { centsOf, NOTHING, spendsOf } from "./AutomationSpend.ts"
+import { NOTHING, spentBy } from "./AutomationSpend.ts"
 import { receiptsIn } from "./RunReceipts.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import { forgets, hostWords } from "./Checkfu.ts"
@@ -90,6 +92,7 @@ type Calls = Pick<
 	| "rerun"
 	| "signal"
 	| "automationRun"
+	| "runSessions"
 	| "agentVersion"
 	| "credentials"
 	| "testTools"
@@ -357,12 +360,12 @@ export const makeAutomationRunner = (
 		 * A run that is over is given what its agent steps changed, before it is said to have ended.
 		 * A dry run changes nothing.
 		 */
-		const claim = (run: string, over: CheckfuRun) =>
+		const claim = (run: string, over: WholeRun) =>
 			Effect.map(
-				receiptsIn(
-					checkfu,
-					over.steps.flatMap((step) => (step.session_id === undefined ? [] : [step.session_id])),
-				),
+				receiptsIn(checkfu, [
+					...over.steps.flatMap((step) => (step.session_id === undefined ? [] : [step.session_id])),
+					...over.working,
+				]),
 				(receipts) => board.automations.claimed(run, receipts),
 			)
 		/**
@@ -380,6 +383,7 @@ export const makeAutomationRunner = (
 				// what it did before it was stopped is still its own
 				Effect.andThen(
 					checkfu.automationRun(going.checkfuRun).pipe(
+						Effect.flatMap((over) => wholeRun(checkfu, over)),
 						Effect.flatMap((over) => claim(going.run, over)),
 						Effect.catch((error) =>
 							Effect.logWarning("automations: what a run changed could not be read", {
@@ -464,6 +468,88 @@ export const makeAutomationRunner = (
 				})
 			}
 		}
+		/** A run ends as failed at a step, once the host has stopped it. True when it is over. */
+		const fail = (
+			going: { readonly run: string; readonly checkfuRun: string },
+			spent: number,
+			why: string,
+		) =>
+			Effect.gen(function* () {
+				if (yield* cancel(going)) {
+					board.automations.ended(
+						going.run,
+						"failed",
+						spent,
+						yield* Clock.currentTimeMillis,
+						undefined,
+						undefined,
+						why,
+					)
+				}
+				return true
+			})
+		/**
+		 * One thing a run waits at, its own or a branch's: another automation is admitted and the run
+		 * woken when that is done; a yes is asked for, and its answer handed back. True when the run
+		 * can go no further and nothing more of it is tended this pass.
+		 */
+		const tendWait = (
+			going: { readonly run: string; readonly checkfuRun: string },
+			wait: Waiting,
+			spent: number,
+		) =>
+			Effect.gen(function* () {
+				if (wait.kind === "signal") {
+					// another automation run as a step: Kira admits it, then wakes this run when it is done
+					const sub = board.automations.child(
+						going.run,
+						wait.node,
+						wait.visit,
+						yield* Clock.currentTimeMillis,
+						wait.branch,
+					)
+					const child = sub.outcome === "admitted" ? board.automations.run(sub.run) : undefined
+					if (
+						sub.outcome !== "admitted" ||
+						(child?.state === "ended" && child.endedHow !== "done")
+					) {
+						return yield* fail(
+							going,
+							spent,
+							`${wait.node}: the automation it runs ${sub.outcome === "admitted" ? "didn't finish" : "couldn't start"}.`,
+						)
+					}
+					if (child?.state === "ended") {
+						const woke = yield* Effect.result(checkfu.signal(going.checkfuRun, wait))
+						if (woke._tag === "Failure") {
+							yield* Effect.logWarning("automations: a run could not be woken", {
+								run: going.run,
+								...faultOf(woke.failure),
+							})
+						}
+					}
+				}
+				if (wait.kind === "approval") {
+					const answer = board.automations.yesFor(going.run, wait, yield* Clock.currentTimeMillis)
+					if (answer === "expired") {
+						// nobody answered in time: the run fails rather than waiting for ever
+						return yield* fail(
+							going,
+							spent,
+							`${wait.node.replace(/__ask$/u, "")}: nobody answered in time.`,
+						)
+					}
+					if (answer !== undefined) {
+						const resolved = yield* Effect.result(
+							checkfu.resolveApproval(going.checkfuRun, wait, answer),
+						)
+						if (resolved._tag === "Success") {
+							board.automations.yesSent(going.run, wait)
+						}
+					}
+				}
+				return false
+			})
 		const following = board.automations.work()
 		for (const going of following.follow) {
 			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
@@ -502,99 +588,42 @@ export const makeAutomationRunner = (
 				}
 				continue
 			}
-			const spent = centsOf(
-				yield* spendsOf(checkfu, read.success, (session, micros) =>
-					board.runSpends.most(going.run, session, micros),
-				),
+			const whole = yield* wholeRun(checkfu, read.success)
+			const spent = yield* spentBy(checkfu, whole, (session, micros) =>
+				board.runSpends.most(going.run, session, micros),
 			)
 			const how = endedHowOf(read.success.status)
 			if (how !== undefined) {
-				yield* claim(going.run, read.success)
+				yield* claim(going.run, whole)
 				board.automations.ended(
 					going.run,
 					how,
 					spent,
 					yield* Clock.currentTimeMillis,
 					undefined,
-					dryResult(read.success),
-					how === "done" ? filteredWhy(read.success) : whyOf(read.success),
+					dryResult(whole),
+					// a filter in a branch ends that branch, not the run
+					how === "done" ? filteredWhy(read.success) : whyOf(whole),
 				)
 			} else if (spent > going.budget) {
 				if (yield* cancel(going)) {
 					board.automations.ended(going.run, "over_budget", spent, yield* Clock.currentTimeMillis)
 				}
 			} else {
-				const wait = read.success.wait
-				if (read.success.status === "waiting" && wait?.kind === "signal") {
-					// another automation run as a step: Kira admits it, then wakes this run when it is done
-					const at = { node: wait.node, visit: wait.visit ?? 1 }
-					const sub = board.automations.child(
-						going.run,
-						at.node,
-						at.visit,
-						yield* Clock.currentTimeMillis,
-					)
-					const child = sub.outcome === "admitted" ? board.automations.run(sub.run) : undefined
-					const failed =
-						sub.outcome !== "admitted" || (child?.state === "ended" && child.endedHow !== "done")
-					if (failed) {
-						if (yield* cancel(going)) {
-							board.automations.ended(
-								going.run,
-								"failed",
-								spent,
-								yield* Clock.currentTimeMillis,
-								undefined,
-								undefined,
-								`${at.node}: the automation it runs ${sub.outcome === "admitted" ? "didn't finish" : "couldn't start"}.`,
-							)
-						}
-						continue
-					}
-					if (child?.state === "ended") {
-						const woke = yield* Effect.result(checkfu.signal(going.checkfuRun, at))
-						if (woke._tag === "Failure") {
-							yield* Effect.logWarning("automations: a run could not be woken", {
-								run: going.run,
-								...faultOf(woke.failure),
-							})
-						}
+				const waits = waitsOf(read.success)
+				let over = false
+				for (const wait of waits) {
+					over = yield* tendWait(going, wait, spent)
+					if (over) {
+						break
 					}
 				}
-				if (read.success.status === "waiting" && wait?.kind === "approval") {
-					const at = { node: wait.node, visit: wait.visit ?? 1 }
-					const answer = board.automations.yesFor(
-						going.run,
-						{ ...at, message: wait.message ?? "" },
-						yield* Clock.currentTimeMillis,
-					)
-					if (answer === "expired") {
-						// nobody answered in time: the run fails rather than waiting for ever
-						if (yield* cancel(going)) {
-							board.automations.ended(
-								going.run,
-								"failed",
-								spent,
-								yield* Clock.currentTimeMillis,
-								undefined,
-								undefined,
-								`${at.node.replace(/__ask$/u, "")}: nobody answered in time.`,
-							)
-						}
-						continue
-					}
-					if (answer !== undefined) {
-						const resolved = yield* Effect.result(
-							checkfu.resolveApproval(going.checkfuRun, at, answer),
-						)
-						if (resolved._tag === "Success") {
-							board.automations.yesSent(going.run, at)
-						}
-					}
+				if (over) {
+					continue
 				}
 				board.automations.mirrored(
 					going.run,
-					{ waitingOn: read.success.wait === undefined ? null : read.success.wait.node, spent },
+					{ waitingOn: waitingOnOf(waits), spent },
 					yield* Clock.currentTimeMillis,
 				)
 			}
