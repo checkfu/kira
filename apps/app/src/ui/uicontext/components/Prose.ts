@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
-import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 
 // Prose: Markdown from people and agents, rendered as elements (never as HTML). Text the parser
 // doesn't accept (raw HTML, unknown syntax) stays in its place as the words it is, so nothing an

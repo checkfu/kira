@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, stroke } from "./tokens.stylex.ts"
+import { corner, stroke } from "./tokens.stylex.ts"
 
 // ColorDot: the small mark that ties a thing to its color: a project, a label, a calendar, a line in a
 // legend. The color is the user's or the data's, any CSS color, so it's a dynamic style. A hairline ring

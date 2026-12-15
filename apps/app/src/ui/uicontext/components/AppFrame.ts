@@ -19,7 +19,7 @@ import {
 	typography,
 } from "./tokens.stylex.ts"
 import { formatNumber } from "./domain/Format.ts"
-import { countLabel, labels, localeSource } from "./Locale.ts"
+import { countLabel, labels } from "./Locale.ts"
 import { appFrameLabels } from "./locale/en/appFrame.ts"
 import { iconPaths } from "./icons/paths.ts"
 import type { IconName } from "./icons/paths.ts"

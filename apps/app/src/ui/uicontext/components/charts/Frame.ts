@@ -20,7 +20,7 @@ import {
 import { chart, series } from "./chart.stylex.ts"
 import { quietTheme, slotThemes } from "./slots.ts"
 import type { ChartColor, ChartStatus } from "./Data.ts"
-import { labels, localeSource } from "../Locale.ts"
+import { labels } from "../Locale.ts"
 import { frameLabels } from "../locale/en/frame.ts"
 
 const { t } = labels(frameLabels)

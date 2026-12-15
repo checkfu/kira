@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { formatNumber } from "./domain/Format.ts"
-import type { ToolCall, ToolCallKind } from "./domain/ToolCall.ts"
+import type { ToolCallKind } from "./domain/ToolCall.ts"
 import {
 	callWords,
 	isOpen,

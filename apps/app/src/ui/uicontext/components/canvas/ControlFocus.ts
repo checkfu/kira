@@ -28,7 +28,10 @@ export const controlFocus = (doc: Document) => {
 	return {
 		/** Whether this key is the focused control's own. */
 		keeps: (key: string) =>
-			pressesControl(key, { control: doc.activeElement?.closest(CONTROLS) != null, keyed }),
+			pressesControl(key, {
+				control: (doc.activeElement?.closest(CONTROLS) ?? null) !== null,
+				keyed,
+			}),
 		listen: () => {
 			doc.addEventListener("focusin", onFocus, true)
 			return () => doc.removeEventListener("focusin", onFocus, true)

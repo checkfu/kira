@@ -38,8 +38,7 @@ export const pathData = (path: VectorPath): string => {
 	}
 	const all = segments(path)
 	// Z draws a closed path's last straight run back to the start
-	const shown =
-		path.closed && all.length > 0 && !all[all.length - 1]!.curved ? all.slice(0, -1) : all
+	const shown = path.closed && all.length > 0 && !all.at(-1)!.curved ? all.slice(0, -1) : all
 	const runs = shown.map(({ b, c1, c2, curved }) =>
 		curved
 			? `C${n2(c1.x)} ${n2(c1.y)} ${n2(c2.x)} ${n2(c2.y)} ${n2(b.x)} ${n2(b.y)}`

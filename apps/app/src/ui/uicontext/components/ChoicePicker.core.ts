@@ -40,7 +40,9 @@ export const alsoItems = (
 	held: (key: string) => Value,
 ): ReadonlyArray<ChoicePickerItem> => {
 	const { also } = field
-	if (also === undefined) return []
+	if (also === undefined) {
+		return []
+	}
 	const has = held(also.key)
 	return also.options
 		.filter((option) => option.offered !== false || option.value === has)
@@ -56,8 +58,12 @@ export const alsoItems = (
 
 /** Reads a menu's picked value; `none` is the value of its empty choice. */
 export const menuPick = (value: string, none: string): MenuPick => {
-	if (value === none) return { _tag: "None" }
-	if (!value.startsWith(ALSO)) return { _tag: "Choice", value }
+	if (value === none) {
+		return { _tag: "None" }
+	}
+	if (!value.startsWith(ALSO)) {
+		return { _tag: "Choice", value }
+	}
 	const rest = value.slice(ALSO.length)
 	const at = rest.indexOf(":")
 	return { _tag: "Also", key: rest.slice(0, at), value: rest.slice(at + 1) || null }

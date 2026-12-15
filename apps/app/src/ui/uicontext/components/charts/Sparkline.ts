@@ -8,7 +8,7 @@ import type { ChartColor, ChartFormat } from "./Data.ts"
 import { slotOf } from "./Frame.ts"
 import { formatValue } from "./Format.ts"
 import { round } from "./Scale.ts"
-import { labels, localeOf, localeSource } from "../Locale.ts"
+import { labels, localeOf } from "../Locale.ts"
 import { sparklineLabels } from "../locale/en/sparkline.ts"
 
 const { t } = labels(sparklineLabels)
@@ -125,7 +125,7 @@ export const Sparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
 		run++
 	})
 	const first = present[0] ?? [0, 0]
-	const last = present[present.length - 1] ?? first
+	const last = present.at(-1) ?? first
 	const area =
 		options.area === true && present.length > 1
 			? `${d}L${round(xOf(last[0]) * W)},${H}L${round(xOf(first[0]) * W)},${H}Z`

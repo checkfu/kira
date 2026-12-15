@@ -12,7 +12,7 @@ import { color, corner, density, elevation, motion, space, stroke } from "../tok
 import type { CanvasMode, CanvasTool } from "./Viewport.core.ts"
 import { toolIconPaths } from "./tools.ts"
 import type { ToolbarGroup } from "./tools.ts"
-import { labels, localeSource } from "../Locale.ts"
+import { labels } from "../Locale.ts"
 import { toolbarLabels } from "../locale/en/toolbar.ts"
 
 const english = toolbarLabels

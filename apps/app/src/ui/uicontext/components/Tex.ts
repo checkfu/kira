@@ -565,7 +565,7 @@ const parse = (source: string): Tex => {
 				(atom.text === "−" || atom.text === "+")
 			) {
 				// a sign at the start, or after another operator or an opening bracket, hugs what follows
-				const before = out[out.length - 1]
+				const before = out.at(-1)
 				const unary =
 					before === undefined ||
 					(before._tag === "text" &&

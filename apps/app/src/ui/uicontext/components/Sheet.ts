@@ -20,7 +20,7 @@ import {
 } from "./tokens.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
 import { only } from "./Emit.ts"
-import { labels, localeSource } from "./Locale.ts"
+import { labels } from "./Locale.ts"
 import { sheetLabels } from "./locale/en/sheet.ts"
 
 const { t } = labels(sheetLabels)

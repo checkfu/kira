@@ -16,7 +16,7 @@ import {
 	tracking,
 	weight,
 } from "./tokens.stylex.ts"
-import { labels, localeOf, localeSource } from "./Locale.ts"
+import { labels, localeOf } from "./Locale.ts"
 import { fileListLabels } from "./locale/en/fileList.ts"
 
 const { t } = labels(fileListLabels)

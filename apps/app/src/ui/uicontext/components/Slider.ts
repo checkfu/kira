@@ -277,7 +277,7 @@ export const Slider = <M, V extends number | Range>(h: Html.H<M>, options: Slide
 		view: (slider) => {
 			const values = slider.values
 			const low = values[0] ?? min
-			const high = values[values.length - 1] ?? min
+			const high = values.at(-1) ?? min
 			const shown = range ? `${format(low)} – ${format(high)}` : format(low)
 			const marks = options.marks ?? []
 			const thumb = (index: number) => {

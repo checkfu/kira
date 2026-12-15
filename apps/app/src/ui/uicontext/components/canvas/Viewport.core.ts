@@ -3115,7 +3115,7 @@ const step = (
 					if (!g.dragging) {
 						return { model: base, events: presence }
 					}
-					const last = g.nodes[g.nodes.length - 1]!
+					const last = g.nodes.at(-1)!
 					return {
 						model: {
 							...base,

@@ -3,7 +3,6 @@ import * as stylex from "@stylexjs/stylex"
 import { sx, visuallyHidden } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { color, corner, density, font, leading, motion, space } from "./tokens.stylex.ts"
-import { localeSource } from "./Locale.ts"
 
 // Skeleton: grey shapes in the place of content that's loading. Build one from the real layout: the
 // same container, the same gaps, a text line for each line of text at its font size, a circle for an

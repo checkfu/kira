@@ -248,8 +248,8 @@ const noMoves: Moves = { values: [], placed: [] }
 export const placingKeys = (props: RecordListProps): ReadonlyArray<string> => {
 	const view = viewOf(props.view, "list")
 	return [
-		...(view.groupBy == null ? [] : [view.groupBy]),
-		...(view.subGroupBy == null ? [] : [view.subGroupBy]),
+		...(view.groupBy === undefined || view.groupBy === null ? [] : [view.groupBy]),
+		...(view.subGroupBy === undefined || view.subGroupBy === null ? [] : [view.subGroupBy]),
 		...view.sort.map((s) => s.key),
 	]
 }
@@ -332,7 +332,10 @@ export const layoutOf = (
 	const grouped =
 		view.groupBy === null ? undefined : props.fields.find((p) => p.key === view.groupBy)
 	const subGrouped =
-		grouped === undefined || view.subGroupBy == null || view.subGroupBy === grouped.key
+		grouped === undefined ||
+		view.subGroupBy === undefined ||
+		view.subGroupBy === null ||
+		view.subGroupBy === grouped.key
 			? undefined
 			: props.fields.find((p) => p.key === view.subGroupBy)
 	const entries: Array<Entry> = []
@@ -456,10 +459,7 @@ export const unfiltered = (props: RecordListProps) => {
 export const iconOnly = (column: RecordListColumn) => (column.iconOnly ?? column.compact) === true
 
 /** What a group's + asks for: a record in that group, and in its sub-group when it is one. */
-export const createIn = (
-	layout: Layout,
-	group: string | undefined,
-): typeof RecordListEvents.Type => {
+export const createIn = (layout: Layout, group: string | undefined): RecordListEvents => {
 	if (group === undefined) {
 		return RecordListEvents.RequestedCreate({})
 	}
