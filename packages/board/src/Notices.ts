@@ -75,7 +75,10 @@ export const InboxNotice = Schema.Struct({
 	state: NoticeState,
 	/** One of NoticeReason, or a reason added since. */
 	reason: Schema.String,
-	/** How many changes caused it and still stand. */
+	/**
+	 * How many changes caused it, still stand, and came since its person last read it: what they
+	 * read is not new.
+	 */
 	count: Schema.Int,
 	/** Who made the latest of them: the person, and the bot if one acted for them. */
 	by: Schema.String,
@@ -857,7 +860,9 @@ export const makeNotices = (sql: Sql) => {
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
-					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest, COUNT(*) AS count,
+					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest,
+					-- what came since its person last read it; never read, all of it
+					SUM(COALESCE(c.at, caused.at, 0) > COALESCE(read_mark.at, -1)) AS count,
 					COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
@@ -874,6 +879,8 @@ export const makeNotices = (sql: Sql) => {
 					END AS path
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
+				LEFT JOIN changes AS caused ON caused.seq = c.seq
+				LEFT JOIN read_marks AS read_mark ON read_mark.person = n.person AND read_mark.subject_type = n.subject_type AND read_mark.subject = n.subject
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
 				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
 				LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
