@@ -1,7 +1,8 @@
 import * as Effect from "effect/Effect"
+import { HttpApiSchemaError } from "effect/http-api/HttpApiError"
 import { HttpServerError, RouteNotFound } from "effect/http/HttpServerError"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
-import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as HttpRouter from "effect/http/HttpRouter"
 import type * as Option from "effect/Option"
 import type * as Schema from "effect/Schema"
@@ -29,7 +30,9 @@ export const partsOf = <A, I extends Readonly<Record<string, string | undefined>
 
 /**
  * A router's calls, as the workspace asks for them: each one in a scope of its own, and a path
- * the router has no route for is None. Any other fault of the router is a defect.
+ * the router has no route for is None. So is a declared call whose path parts are not as it says:
+ * not Code's path, as for the routes that match by hand. What a declared call was sent in its query
+ * and could not read is answered 400. Any other fault of the router is a defect.
  */
 export const orNotOurs = (
 	calls: Effect.Effect<
@@ -43,5 +46,17 @@ export const orNotOurs = (
 		Effect.asSome,
 		Effect.catchTag("HttpServerError", (failed) =>
 			failed.reason._tag === "RouteNotFound" ? Effect.succeedNone : Effect.die(failed),
+		),
+		Effect.catchDefect((defect) =>
+			HttpApiSchemaError.is(defect) && defect.kind === "Params"
+				? Effect.succeedNone
+				: HttpApiSchemaError.is(defect) && defect.kind === "Query"
+					? Effect.succeedSome(
+							HttpServerResponse.jsonUnsafe(
+								{ error: "The question could not be read." },
+								{ status: 400 },
+							),
+						)
+					: Effect.die(defect),
 		),
 	)
