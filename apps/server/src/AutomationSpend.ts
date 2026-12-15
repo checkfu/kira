@@ -42,12 +42,14 @@ const ownOf = (step: HostStep): Spend =>
 
 /**
  * What each step of a run spent, in the run's order. A session more than one step worked in is
- * counted at the last of them. One that can't be read just now counts nothing this time, and the
- * log says so: a run's spend only goes up, so what was read before stands.
+ * counted at the last of them. `most` is given each reading, nothing for a session that can't be read
+ * or is gone, and answers what to count for it: a session's spend only goes up, so whoever kept an
+ * earlier reading counts the higher. With none kept, each counts as it was read.
  */
 export const spendsOf = (
 	checkfu: Pick<Checkfu, "sessionSpend">,
 	run: CheckfuRun,
+	most: (session: string, micros: number) => number = (_, micros) => micros,
 ): Effect.Effect<ReadonlyArray<Spend>> =>
 	Effect.forEach(
 		run.steps,
@@ -68,7 +70,9 @@ export const spendsOf = (
 								NOTHING,
 							),
 						),
-						Effect.map((spend) => plus(ownOf(step), spend)),
+						Effect.map((spend) =>
+							plus(ownOf(step), { ...spend, micros: most(session, spend.micros) }),
+						),
 					)
 				: Effect.succeed(ownOf(step))
 		},

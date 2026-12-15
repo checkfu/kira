@@ -2542,4 +2542,17 @@ ALTER TABLE code_sessions ADD COLUMN forked_at INTEGER;
 ALTER TABLE hosted_bots ADD COLUMN retired_at INTEGER;
 CREATE TABLE hosted_agents_gone (agent TEXT PRIMARY KEY) STRICT;
 `,
+	// the most each session of an automation's run was read to have spent, in millionths of a dollar
+	// (RunSpends.ts): what stands when it can't be read again. It goes with its run.
+	`
+CREATE TABLE automation_run_spends (
+	run TEXT NOT NULL,
+	session TEXT NOT NULL,
+	micros INTEGER NOT NULL,
+	PRIMARY KEY (run, session)
+) STRICT;
+CREATE TRIGGER automation_run_spends_with_run AFTER DELETE ON automation_runs BEGIN
+	DELETE FROM automation_run_spends WHERE run = old.id;
+END;
+`,
 ]
