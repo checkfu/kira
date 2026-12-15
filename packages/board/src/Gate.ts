@@ -231,7 +231,7 @@ export const REACH = {
 	ChannelPurge: { person: "Channel" },
 	ChannelMute: { person: "Channel" },
 	Labels: "read",
-	LabelCreate: { person: "Label" },
+	LabelCreate: { act: ["LabelCreate"] },
 	LabelEdit: { person: "Label" },
 	ProjectChannels: "read",
 	ThreadsMine: "read",

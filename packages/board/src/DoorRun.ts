@@ -229,7 +229,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				throw refusal(
 					"NotFound",
 					there.length === 0
-						? `There's no label named ${name}: this workspace has none yet. Its people make them in the app.`
+						? `There's no label named ${name}: this workspace has none yet. Make one with LabelCreate.`
 						: `There's no label named ${name}. There are: ${there.join(", ")}.`,
 				)
 			}
@@ -400,6 +400,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					editIssue(given.issue, "delegate", botOrNone(given.agent, call), was, call, key),
 					given.agent === null ? "Took the agent off" : "Delegated",
 				)
+			}
+			case "LabelCreate": {
+				const given = decode(Acts.LabelCreate.input, input)
+				const made = board.labels.create(
+					{
+						id: call.newId("label"),
+						name: given.name,
+						...(given.color === undefined ? {} : { color: given.color }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Made the label ${made.name}` }
 			}
 			case "IssueSetLabels": {
 				const given = decode(Acts.IssueSetLabels.input, input)
