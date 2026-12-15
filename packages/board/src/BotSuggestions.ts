@@ -308,6 +308,11 @@ export const makeBotSuggestions = (
 			input: { readonly id: string; readonly issue: string; readonly plan: string },
 			actor: Actor,
 		): void => {
+			// sent again under its key it is the same offer, whatever became of the issue since
+			itself(actor)
+			if (one(input.id) !== undefined) {
+				return
+			}
 			const issue = issues.get(input.issue)
 			if (issue === undefined || !takes(issue, actor.by)) {
 				throw refusal("BadInput", "That issue is done, or it is yours already.")
