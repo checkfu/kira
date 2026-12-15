@@ -874,6 +874,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			)
 		})
 
+	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
+
 	return {
 		/**
 		 * Answers the routes that speak to, stop and end a session on a machine, or None when the path is
@@ -892,7 +894,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					answering(`${method} ${path}`, terminals(of, found), "Kira couldn't do that."),
 				)
 			}
-			const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
 			const [, waitingOf, waitingMessage, send] = WAITING_ROUTE.exec(path) ?? []
 			if (waitingOf !== undefined) {
 				const change = waitingChange(method, waitingMessage, send !== undefined)

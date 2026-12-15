@@ -62,8 +62,8 @@ const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): Pu
 
 const ISSUES_IN_A_PROJECT = 100
 /** The fields of a project whose text is too long to say in a line of what changed. */
-const LONG_FIELDS: ReadonlyArray<string> = ["prompts", "setup_script", "copy_files"]
-const isLong = (field: string): boolean => LONG_FIELDS.includes(field)
+const LONG_FIELDS: ReadonlySet<string> = new Set(["prompts", "setup_script", "copy_files"])
+const isLong = (field: string): boolean => LONG_FIELDS.has(field)
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
 	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"

@@ -2,6 +2,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
@@ -87,11 +88,12 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				yield* Console.error(SIGNED_OUT)
 				return false
 			}
+			const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
 				commands,
 				// as a new window of their own terminal starts it: with their profile read
-				shell: [process.env["SHELL"] ?? "/bin/sh", "-l"],
+				shell: [shell, "-l"],
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				places: makePlaces(),
 				agreed: {
