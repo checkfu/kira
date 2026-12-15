@@ -732,9 +732,14 @@ const ThreadPanelShown = Html.component({
 	subscriptions: ($) => {
 		const home = $.props.home
 		const read = channelRead($.model.from, $.queries.older, $.queries.newer)
-		const { thread, older, newer, opened } = $.queries
+		const asked: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>> = [
+			$.queries.thread,
+			$.queries.older,
+			$.queries.newer,
+			$.queries.opened,
+		]
 		const reading =
-			[thread, older, newer, opened].some((each) => AsyncResult.isWaiting(each)) ||
+			asked.some((each) => AsyncResult.isWaiting(each)) ||
 			(read.settled && (read.older === "Loading" || read.newer === "Loading"))
 		return $.props.archived
 			? []

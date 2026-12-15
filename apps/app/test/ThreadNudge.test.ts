@@ -89,16 +89,13 @@ describe("a thread someone else writes in", () => {
 	it("shows its messages while nudges come faster than it can be read, then the last one's", async () => {
 		const { board, layer, nudge } = made()
 		const asked = { count: 0 }
+		// the board's own read, two seconds slow
 		const slow = ChannelPages.toLayer(
-			Effect.succeed(() =>
-				Effect.gen(function* () {
-					asked.count += 1
-					const messages = board.messages.page("c1", { _tag: "Newest" }, "older", null).messages
-					yield* Effect.sleep("2 seconds")
-					return { messages: messages.map((each) => ({ ...each, replies: null })), next: null }
-				}),
-			),
-		)
+			Effect.map(ChannelPages, (read) => (args, cursor) => {
+				asked.count += 1
+				return Effect.delay(read(args, cursor), "2 seconds")
+			}),
+		).pipe(Layer.provide(layer))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
 			for (let n = 0; n < 5; n++) {
@@ -120,7 +117,8 @@ describe("a thread someone else writes in", () => {
 			assert.isAtMost(asked.count, 3)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(Layer.mergeAll(layer, slow, TestClock.layer())),
+			Effect.provide(Layer.merge(layer, slow)),
+			Effect.provide(TestClock.layer()),
 			Effect.runPromise,
 		)
 	})
