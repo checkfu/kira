@@ -11,16 +11,16 @@ const layer = (id: string, styles: Layer["styles"], parent: string | null): Laye
 	name: id,
 	page: "p",
 	parent,
-	order: "a0",
+	place: "a0",
 	styles,
 	content: "",
-	asset: null,
-	href: null,
-	master: null,
-	of: null,
-	overrides: {},
+	deleted: false,
 	hidden: false,
 	locked: false,
+	component: false,
+	master: null,
+	textStyle: null,
+	link: null,
 })
 
 const spot = (id: string, left: number, top: number, width: number, height: number) => ({

@@ -11,7 +11,6 @@ import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { withOutside } from "./outside.ts"
 import { sceneIn } from "./scene.ts"
 import { BEA, world } from "./world.ts"
 

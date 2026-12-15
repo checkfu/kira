@@ -1,3 +1,4 @@
+import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
@@ -166,7 +167,11 @@ describe("the issue's Make a copy", () => {
 	it("files a copy from More, and says what it was filed as, with a way to open it", () => {
 		scene(detail, (s) => {
 			s.childEmit(RecordMore, "more:issue_1", RecordMoreEvents.Picked({ value: "copy" }))
-				.expectExact(CopyIssue.make({ from: "issue_1" }))
+				.expectExact(
+					CopyIssue.make({ from: "issue_1" }).pipe(
+						Command.match({ onSuccess: () => "filed", onFailure: () => "refused" }),
+					),
+				)
 				.resolve(CopyIssue, { ...issue, id: "issue_2", number: 10 })
 				.sent(ToastProvider, copiedToast("issue_2", "KIR-10", issue.title))
 		})

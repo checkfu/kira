@@ -96,9 +96,10 @@ describe("a whiteboard's background", () => {
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Blue" }))
 			yield* TestHost.settle
 			const said = page.root.model()?.said ?? []
-			assert.deepStrictEqual(Schema.decodeUnknownSync(Schema.Array(WhiteboardChange))(said), [
-				{ _tag: "Background", background: "blue" },
-			])
+			assert.deepStrictEqual(
+				yield* Schema.decodeUnknownEffect(Schema.Array(WhiteboardChange))(said),
+				[{ _tag: "Background", background: "blue" }],
+			)
 			yield* picked("Blue")
 			yield* page.click(button("Read"))
 			yield* TestHost.settle
