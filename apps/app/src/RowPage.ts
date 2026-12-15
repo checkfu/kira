@@ -48,7 +48,7 @@ const styles = stylex.create({
 		columnGap: 24,
 		rowGap: 8,
 		margin: 0,
-		fontSize: font.base,
+		fontSize: font.sm,
 	},
 	name: { color: color.muted },
 	value: { margin: 0, color: color.fg, overflowWrap: "anywhere" },

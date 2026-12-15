@@ -20,7 +20,7 @@ const AttachmentsMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: 6 },
-	head: { margin: 0, fontSize: font.base, fontWeight: 500 },
+	head: { margin: 0, fontSize: font.sm, fontWeight: 500 },
 })
 
 /** What an address is called when no title is given: its last path part, or its host. */

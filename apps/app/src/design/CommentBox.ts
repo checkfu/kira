@@ -34,7 +34,7 @@ const styles = stylex.create({
 	},
 	about: {
 		margin: 0,
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",

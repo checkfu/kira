@@ -104,7 +104,7 @@ const styles = stylex.create({
 		minBlockSize: density.navRow,
 		paddingInline: 8,
 		borderRadius: 6,
-		fontSize: font.base,
+		fontSize: font.sm,
 		borderColor: {
 			default: "transparent",
 			":focus-visible": color.focusRing,

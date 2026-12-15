@@ -88,7 +88,7 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: font.base,
+		fontSize: font.sm,
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 })

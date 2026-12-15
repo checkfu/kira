@@ -33,9 +33,9 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 const Field = Html.ref("SubIssues.field", "input")
 
 const styles = stylex.create({
-	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.base },
-	head: { display: "flex", gap: 8, alignItems: "center", fontSize: font.base },
-	name: { margin: 0, fontSize: font.base, fontWeight: 500 },
+	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.sm },
+	head: { display: "flex", gap: 8, alignItems: "center", fontSize: font.sm },
+	name: { margin: 0, fontSize: font.sm, fontWeight: 500 },
 	progress: { color: color.muted, fontWeight: 400 },
 	row: { display: "flex", alignItems: "center", gap: 8 },
 	grow: { flexGrow: 1 },

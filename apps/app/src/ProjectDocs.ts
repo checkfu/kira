@@ -53,14 +53,14 @@ const styles = stylex.create({
 		paddingInlineEnd: 8,
 		borderRadius: 6,
 		color: color.fg,
-		fontSize: font.base,
+		fontSize: font.sm,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	empty: { margin: 0, color: color.muted, fontSize: font.base },
-	error: { margin: 0, color: color.danger, fontSize: font.base },
+	empty: { margin: 0, color: color.muted, fontSize: font.sm },
+	error: { margin: 0, color: color.danger, fontSize: font.sm },
 })
 
 /** A doc sits further in for each doc it is inside: five levels at most. */

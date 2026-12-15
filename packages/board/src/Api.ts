@@ -725,13 +725,7 @@ export class WhiteboardGet extends Rpc.make("WhiteboardGet", {
  * the count of its steps after.
  */
 export class WhiteboardChanged extends Rpc.make("WhiteboardChange", {
-	payload: {
-		id: Id,
-		changes: Schema.Array(WhiteboardChange),
-		key: Key,
-		/** what the page reads of shapes (SHAPES_READ); one from before it was asked says nothing */
-		reads: Schema.optional(Schema.Int),
-	},
+	payload: { id: Id, changes: Schema.Array(WhiteboardChange), key: Key },
 	success: Schema.Struct({ mark: Schema.Int }),
 	error: Refused,
 }) {}

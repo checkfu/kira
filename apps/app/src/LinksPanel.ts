@@ -71,8 +71,8 @@ export const linkOf = (issue: string, link: LinkShown): NewLink =>
 			}
 
 const styles = stylex.create({
-	section: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.base },
-	head: { margin: 0, fontSize: font.base, fontWeight: 500 },
+	section: { display: "flex", flexDirection: "column", gap: 6, fontSize: font.sm },
+	head: { margin: 0, fontSize: font.sm, fontWeight: 500 },
 	group: { display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" },
 	way: { color: color.muted, minWidth: 80 },
 	row: { display: "inline-flex", alignItems: "center", gap: 2 },

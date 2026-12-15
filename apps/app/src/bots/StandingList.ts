@@ -33,7 +33,7 @@ const StandingMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8, paddingBlockStart: 8 },
-	title: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
+	title: { margin: 0, fontSize: font.sm, fontWeight: 600, color: color.fg },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -43,8 +43,8 @@ const styles = stylex.create({
 		listStyle: "none",
 	},
 	row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 },
-	words: { fontSize: font.base, color: color.fg, overflowWrap: "anywhere" },
-	note: { fontSize: font.base, color: color.muted },
+	words: { fontSize: font.sm, color: color.fg, overflowWrap: "anywhere" },
+	note: { fontSize: font.sm, color: color.muted },
 	form: { display: "flex", flexDirection: "column", gap: 8 },
 	fields: { display: "flex", gap: 8 },
 	actions: { display: "flex", justifyContent: "flex-end" },

@@ -252,7 +252,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: 6,
 		margin: 0,
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 	},
 	late: { color: color.danger },
@@ -277,7 +277,7 @@ const styles = stylex.create({
 	triageSays: {
 		flexBasis: { default: "auto", "@media (max-width: 520px)": "100%" },
 		marginInlineEnd: "auto",
-		fontSize: font.base,
+		fontSize: font.sm,
 		color: color.muted,
 	},
 	triageMove: { gap: 6 },
@@ -294,7 +294,7 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: 4,
 		marginBlockStart: 28,
-		fontSize: font.base,
+		fontSize: font.sm,
 	},
 })
 
