@@ -503,6 +503,12 @@ export const CodeSession = Schema.Struct({
 	 */
 	endAskedAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
+	 * How far its agent's plan is, as it last set it on the host: steps done, and all of them. Null
+	 * until it has made one, and on a machine.
+	 */
+	planDone: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	planAll: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
 	 * On a machine: what its agent waits on, or how it came to rest, where its program says. Null
 	 * where it does not, and on the host. Its `message` is null for everyone but the person whose
 	 * session and machine it is (see `asksTo`). A kind added since the reader's version reads as none.
@@ -599,7 +605,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, standing_detail AS doing, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -1180,6 +1186,23 @@ export const makeCodeSessions = (
 				id,
 				at,
 			)
+		},
+
+		/**
+		 * How far the agent's plan is: written only when the numbers change, and without moving the
+		 * row's time, which counts from when its run last moved.
+		 */
+		planned: (id: string, done: number, all: number): void => {
+			const changed = sql.all(
+				"SELECT 1 AS yes FROM code_sessions WHERE id = ? AND (plan_done IS NOT ? OR plan_all IS NOT ?)",
+				id,
+				done,
+				all,
+			)
+			if (changed.length > 0) {
+				records.beat()
+				sql.run("UPDATE code_sessions SET plan_done = ?, plan_all = ? WHERE id = ?", done, all, id)
+			}
 		},
 
 		stood: (id: string, standing: CodeStanding, at: number): CodeSession => {
