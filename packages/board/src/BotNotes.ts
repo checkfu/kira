@@ -112,6 +112,19 @@ const lineOf = (row: typeof NoteRow.Type): NoteLine => ({
 export const NOT_KEPT =
 	"Nothing was kept: you read words from outside today, so you save no notes until tomorrow."
 
+/** A bot acting for its owner. */
+interface BotFor {
+	readonly bot: string
+	readonly person: string
+}
+
+/** What a bot reads of its notes: the newest ones' lines, how many there are, and its memory whole. */
+interface NotesRead {
+	readonly notes: ReadonlyArray<NoteLine>
+	readonly all: number
+	readonly memory: Note | null
+}
+
 export const makeBotNotes = (
 	sql: Sql,
 	/** a bot's owner, or undefined for none */
@@ -226,7 +239,7 @@ export const makeBotNotes = (
 	}
 
 	/** Whether this actor is the bot itself, acting for its owner: not for a teammate. */
-	const botFor = (actor: Actor): { readonly bot: string; readonly person: string } => {
+	const botFor = (actor: Actor): BotFor => {
 		const owner = ownerOf(actor.by)
 		if (actor.kind !== "agent" || owner === undefined) {
 			throw refusal("NotFound", "There are no notes here.")
@@ -271,7 +284,7 @@ export const makeBotNotes = (
 		 */
 		save: (bot: string, path: string, text: string, base: string, actor: Actor): Note => {
 			const person = ownerOnly(bot, actor.by)
-			Schema.decodeUnknownSync(NotePath)(path)
+			Schema.decodeSync(NotePath)(path)
 			const had = rowOf(bot, person, path)
 			if ((had === undefined ? "" : digestOf(had.text)) !== base) {
 				throw refusal("Changed")
@@ -305,7 +318,7 @@ export const makeBotNotes = (
 			if (actor.outside === true) {
 				throw refusal("NotAllowedHere", NOT_KEPT)
 			}
-			Schema.decodeUnknownSync(NotePath)(path)
+			Schema.decodeSync(NotePath)(path)
 			sql.atomically(() => {
 				kept(bot, person, path, text)
 				set(bot, person, path, text, bot, "bot", actor.at)
@@ -349,13 +362,7 @@ export const makeBotNotes = (
 		},
 
 		/** What the bot reads of its notes: the lines whoami lists, newest first, and how many there are. */
-		forBot: (
-			actor: Actor,
-		): {
-			readonly notes: ReadonlyArray<NoteLine>
-			readonly all: number
-			readonly memory: Note | null
-		} => {
+		forBot: (actor: Actor): NotesRead => {
 			const { bot, person } = botFor(actor)
 			const notes = rows(
 				sql,

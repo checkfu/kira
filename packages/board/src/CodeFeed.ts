@@ -252,6 +252,9 @@ export const CHOICE_WORDS_MOST = 200
 /** The most choices drawn. */
 export const CHOICES_MOST = 12
 
+const cut = (text: string, most: number) =>
+	text.length > most ? `${text.slice(0, most - 1)}…` : text
+
 /**
  * A question as its card draws it, from the call's input as text: the agent's words, cut to length, and
  * at most a few short choices. None when the input is no question at all.
@@ -261,8 +264,6 @@ export const questionOf = (input: string): QuestionAsked | undefined => {
 	if (read._tag === "None" || read.value.question.trim() === "") {
 		return undefined
 	}
-	const cut = (text: string, most: number) =>
-		text.length > most ? `${text.slice(0, most - 1)}…` : text
 	const choices = (read.value.choices ?? [])
 		.map((choice) => choice.trim())
 		.filter((choice) => choice !== "")
