@@ -1,4 +1,4 @@
-import { serverNameOf } from "@kira/board/Connections"
+import { CONNECTIONS_MOST, serverNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 
 export { isAppServer, serverNameOf } from "@kira/board/Connections"
@@ -29,6 +29,10 @@ export const agentConnections = (
 ): ReadonlyArray<AgentConnection> =>
 	connections
 		.filter((connection) => connection.state === "working" && keyed.has(connection.id))
+		// the service takes twenty servers on an agent, the door among them: a bot that somehow holds more
+		// (older rows, or one made working again) keeps the oldest, so no update of it is refused for one too many
+		.toSorted((a, b) => a.createdAt - b.createdAt)
+		.slice(0, CONNECTIONS_MOST)
 		.flatMap((connection) => {
 			const tools = connection.tools.flatMap((tool) =>
 				tool.policy === "off"

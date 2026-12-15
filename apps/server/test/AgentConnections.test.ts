@@ -1,3 +1,4 @@
+import { CONNECTIONS_MOST } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -218,4 +219,24 @@ describe("what the host is sent of a bot's connections", () => {
 			)
 		}),
 	)
+
+	it("hold no more than the agent service takes, the oldest first, so the update is never refused for one too many", () => {
+		const many = Array.from({ length: CONNECTIONS_MOST + 2 }, (_, index) =>
+			connection({
+				id: `connection_${String(index).padStart(32, "0")}`,
+				createdAt: 100 - index,
+			}),
+		)
+		const held = agentConnections(many, new Set(many.map((each) => each.id)))
+		assert.strictEqual(held.length, CONNECTIONS_MOST)
+		// the oldest are kept: the newest two (the last made) are the ones left off
+		assert.notInclude(
+			held.map((each) => each.name),
+			serverNameOf(many[0] ?? connection()),
+		)
+		assert.include(
+			held.map((each) => each.name),
+			serverNameOf(many[CONNECTIONS_MOST + 1] ?? connection()),
+		)
+	})
 })
