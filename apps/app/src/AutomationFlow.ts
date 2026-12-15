@@ -118,7 +118,19 @@ export const flow = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		alignItems: "center",
+		// as wide as the board: a card of few words is as wide as the others. SEEN: a step with no
+		// name drew narrow beside the full-width card above it
+		alignSelf: "stretch",
 		listStyle: "none",
+	},
+	/** what a step is given when it runs, inside its sentence: a value, not words */
+	filled: {
+		paddingInline: 4,
+		borderRadius: 4,
+		backgroundColor: color.panel,
+		boxShadow: `inset 0 0 0 1px ${color.line}`,
+		color: color.fg,
+		whiteSpace: "nowrap",
 	},
 	short: { height: 12 },
 })
