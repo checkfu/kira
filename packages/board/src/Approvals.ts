@@ -203,6 +203,8 @@ export const makeApprovals = (
 		event: "asked_approval" | "approval_answered",
 		at: number,
 	) => void = () => {},
+	/** Tells the inbox that a question was settled: that it waits is no longer so. */
+	settled: (id: string) => void = () => {},
 ) => {
 	/** Questions nobody answered in time are over, and their held commands erased. */
 	const expire = (at: number) =>
@@ -372,11 +374,12 @@ export const makeApprovals = (
 			)
 			const [changed] = rows(sql, Schema.Struct({ n: Schema.Int }), "SELECT changes() AS n")
 			if ((changed?.n ?? 0) > 0) {
+				settled(id)
 				beat()
-				const settled = read(id)
+				const over = read(id)
 				// taken back, or asked too long ago, nobody answered it
-				if (settled !== undefined && settled.answeredBy !== null && settled.command !== STEP_HELD) {
-					happened(settled, "approval_answered", at)
+				if (over !== undefined && over.answeredBy !== null && over.command !== STEP_HELD) {
+					happened(over, "approval_answered", at)
 				}
 			}
 		},
