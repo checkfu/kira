@@ -24,7 +24,7 @@ const SIGNING = "sign-5c11-secret-never-shown"
 const BOT = `agent_${"a".repeat(32)}`
 const none: LinkState = { link: null, conversations: [], groups: false }
 const linked: LinkState = {
-	link: { type: "slack", space: "D0BEN", path: "/v1/incoming/inc_1", at: 1 },
+	link: { type: "chatapp", space: "D0BEN", path: "/v1/incoming/inc_1", at: 1 },
 	conversations: [{ at: "2026-12-15T09:00:00.000Z" }],
 	groups: false,
 }

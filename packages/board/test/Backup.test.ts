@@ -64,7 +64,7 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			id: "inc_000000000000000000000001",
 			bot: "agent_1",
 			person: "ada@example.com",
-			type: "slack",
+			type: "chatapp",
 			space: "D0ADA",
 			path: "/v1/incoming/inc_000000000000000000000001",
 			application: "A0APP",
