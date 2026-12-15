@@ -47,9 +47,9 @@ const ended = ({ script, cwd, env }: ScriptRun, wrote: (text: string) => void) =
 				}
 			}
 		}
-		for (const output of [child.stdout, child.stderr]) {
-			output.on("data", (bytes: Uint8Array) => wrote(new TextDecoder().decode(bytes)))
-		}
+		// as text, so a letter cut between two reads is still one letter
+		child.stdout.setEncoding("utf8").on("data", wrote)
+		child.stderr.setEncoding("utf8").on("data", wrote)
 		child.on("error", () => resume(Effect.succeed("failed")))
 		// what it left running is stopped, which closes its output: then all it wrote was heard
 		child.on("exit", stop)
