@@ -95,24 +95,26 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
-/** What the door answered each call that may have changed something, by the call's id. */
+/**
+ * What the door answered each call that may have changed something, by the call's own id. A result
+ * names its call by the call's `toolId`, or by its id where the host gave none.
+ */
 export const doorAnswers = (events: ReadonlyArray<CodeEvent>): ReadonlyMap<string, string> => {
-	const acts = new Set(
+	const acts = new Map(
 		events.flatMap((event) =>
 			event.tool !== null && !event.type.endsWith("tool_result") && CHANGES.test(event.tool)
-				? [event.id]
+				? [[event.toolId ?? event.id, event.id] as const]
 				: [],
 		),
 	)
 	return new Map(
-		events.flatMap((event) =>
-			event.type.endsWith("tool_result") &&
-			!event.isError &&
-			event.toolId !== null &&
-			acts.has(event.toolId)
-				? [[event.toolId, event.text] as const]
-				: [],
-		),
+		events.flatMap((event) => {
+			const call =
+				event.type.endsWith("tool_result") && !event.isError && event.toolId !== null
+					? acts.get(event.toolId)
+					: undefined
+			return call === undefined ? [] : [[call, event.text] as const]
+		}),
 	)
 }
 
