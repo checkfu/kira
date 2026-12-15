@@ -2,6 +2,7 @@ import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { sx } from "./Sx.ts"
+import { isElement, isHtmlElement } from "./Nodes.ts"
 
 // Text cut short with "…" shows whole on hover. One listener on the document gives such text a title
 // while the pointer is over it, and only while it is cut short, so text that fits never gets a
@@ -12,7 +13,7 @@ const given = new WeakSet<Element>()
 /** The element under the pointer, or one of its near ancestors, whose text ends in an ellipsis. */
 const cutShort = (target: Element | null): HTMLElement | undefined => {
 	let el = target
-	for (let depth = 0; el instanceof HTMLElement && depth < 4; depth++, el = el.parentElement) {
+	for (let depth = 0; isHtmlElement(el) && depth < 4; depth++, el = el.parentElement) {
 		const style = getComputedStyle(el)
 		const ellipsis = style.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1
 		const clamped =
@@ -33,7 +34,7 @@ let resting: ReturnType<typeof setTimeout> | undefined
 let under: Element | null = null
 
 const over = (event: Event) => {
-	under = event.target instanceof Element ? event.target : null
+	under = isElement(event.target) ? event.target : null
 	if (resting !== undefined) {
 		clearTimeout(resting)
 	}
@@ -59,11 +60,7 @@ const rested = () => {
 }
 
 const out = (event: Event) => {
-	for (
-		let el = event.target instanceof Element ? event.target : null;
-		el !== null;
-		el = el.parentElement
-	) {
+	for (let el = isElement(event.target) ? event.target : null; el !== null; el = el.parentElement) {
 		if (given.has(el)) {
 			el.removeAttribute("title")
 			given.delete(el)

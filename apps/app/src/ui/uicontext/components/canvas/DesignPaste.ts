@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import { inflateSync, unzlibSync } from "fflate"
 import { decompress } from "fzstd"
 import { readMessage, readSchema } from "./Kiwi.ts"
@@ -77,11 +78,11 @@ export const readArchive = (
 			nodes: recs(message?.["nodeChanges"]),
 			blobs: list(message?.["blobs"])
 				.map((b) => rec(b)?.["bytes"])
-				.filter((b): b is Uint8Array => b instanceof Uint8Array),
+				.filter(Predicate.isUint8Array),
 		}
 	} catch (error) {
 		throw new Error(
-			`That paste couldn't be read (${error instanceof Error ? error.message : "unknown"}).`,
+			`That paste couldn't be read (${Predicate.isError(error) ? error.message : "unknown"}).`,
 			{ cause: error },
 		)
 	}

@@ -35,9 +35,9 @@ export const UploadRefusal = /* @__PURE__ */ Schema.Struct({
 })
 export type UploadRefusal = typeof UploadRefusal.Type
 
-// A browser's File. A phone has no File class, so this names it only when it checks a value.
+// A browser's File, known by what it says it is: a phone has no File class to test against.
 const BrowserFile = /* @__PURE__ */ Schema.declare(
-	(u): u is File => typeof File !== "undefined" && u instanceof File,
+	(u): u is File => Object.prototype.toString.call(u) === "[object File]",
 	{ expected: "File" },
 )
 

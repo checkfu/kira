@@ -23,6 +23,7 @@ import {
 import { safeArea } from "./safeArea.stylex.ts"
 import { labels } from "./Locale.ts"
 import { dialogLabels } from "./locale/en/dialog.ts"
+import { isElement } from "./Nodes.ts"
 
 const { t } = labels(dialogLabels)
 
@@ -284,7 +285,7 @@ const keepPopupEscape = (node: HTMLElement) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const keydown = (event: KeyboardEvent) => {
-					if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element)) {
+					if (event.key !== "Escape" || event.isComposing || !isElement(event.target)) {
 						return
 					}
 					const dialog = node.querySelector("[data-dialog-portal]")
@@ -329,11 +330,11 @@ const markInstant = (node: HTMLElement) =>
 				}
 				const observer = new MutationObserver((records) => {
 					for (const record of records) {
-						if (record.type === "attributes" && record.target instanceof Element) {
+						if (record.type === "attributes" && isElement(record.target)) {
 							mark(record.target)
 						}
 						for (const added of record.addedNodes) {
-							if (!(added instanceof Element)) {
+							if (!isElement(added)) {
 								continue
 							}
 							mark(added)

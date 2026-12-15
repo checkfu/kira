@@ -3,6 +3,7 @@ import { HtmlSubscription } from "effect/ui/html"
 import { Dismissal, Positioning } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
+import { isNode } from "./Nodes.ts"
 
 // CSS anchor positioning ties a popup to the element it belongs to. The anchor's view names it
 // (`anchorName(id)`) and the popup's view points at the name (`anchoredTo(id)`), so both are in the
@@ -95,7 +96,7 @@ const claimPage = (node: HTMLElement) =>
 					const holds =
 						node.popover === "auto" &&
 						node.matches(":popover-open") &&
-						focused instanceof Node &&
+						isNode(focused) &&
 						node.contains(focused)
 					if (holds && release === undefined) {
 						release = HtmlSubscription.holdModal(node)

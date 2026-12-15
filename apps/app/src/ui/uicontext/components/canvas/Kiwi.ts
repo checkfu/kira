@@ -1,3 +1,5 @@
+import { Predicate } from "effect"
+
 // A compact binary format some design apps write their clipboard in: a schema (the types of one build of
 // the app) and a message of that schema. A paste carries its own schema, so reading it needs no
 // knowledge of the build that wrote it. A reader, and a writer for the tests.
@@ -320,7 +322,7 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 		}
 		const items = v as ReadonlyArray<Value> | Uint8Array
 		w.uint(items.length)
-		if (items instanceof Uint8Array) {
+		if (Predicate.isUint8Array(items)) {
 			w.out.push(...items)
 		} else {
 			for (const item of items) {

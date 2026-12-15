@@ -12,6 +12,7 @@ import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { color, stroke } from "./tokens.stylex.ts"
 import { only } from "./Emit.ts"
+import { isElement } from "./Nodes.ts"
 
 // ContextMenu: the menu a right click opens over rows, files, cards and canvas objects, at the
 // pointer; on a touch screen a long press opens it under the finger, and the Menu key or Shift+F10
@@ -66,10 +67,9 @@ const ContextKeys = /* @__PURE__ */ Mount.makeStream("ContextMenu.Keys", {}, (no
 					) {
 						return
 					}
-					const area =
-						event.target instanceof Element
-							? event.target.closest<HTMLElement>("[data-menu-context]")
-							: null
+					const area = isElement(event.target)
+						? event.target.closest<HTMLElement>("[data-menu-context]")
+						: null
 					if (area === null || !node.contains(area)) {
 						return
 					}

@@ -359,6 +359,9 @@ export class SendSignInLink extends Command.Service<SendSignInLink>()("session/S
 	)
 }
 
+const isPasskey = (credential: Credential | null): credential is PublicKeyCredential =>
+	credential?.type === "public-key"
+
 const PasskeyOptions = /* @__PURE__ */ Schema.Struct({
 	challenge: Schema.String,
 	rpId: Schema.optional(Schema.String),
@@ -436,7 +439,7 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()(
 							}),
 						catch: () => "cancelled" as const,
 					})
-					if (!(credential instanceof PublicKeyCredential)) {
+					if (!isPasskey(credential)) {
 						return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
 					}
 					const response = credential.response as AuthenticatorAssertionResponse

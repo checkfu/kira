@@ -78,7 +78,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
 import { markedName } from "./ChannelMark.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { isElement, PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
+import { isElement } from "./ui/uicontext/components/Nodes.ts"
+import { PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
 import { READ_BACK } from "./Archiving.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.

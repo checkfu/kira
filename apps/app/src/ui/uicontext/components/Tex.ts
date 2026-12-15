@@ -1,3 +1,5 @@
+import { Predicate } from "effect"
+
 /**
  * Typeset math from TeX: the common subset people write by hand (fractions, roots, scripts, Greek
  * letters, operators, delimiters, text and spacing), read into a small tree the page lays out with
@@ -247,7 +249,9 @@ const MATRICES: Readonly<Record<string, readonly [string, string]>> = {
 	cases: ["{", ""],
 }
 
-class Failure extends Error {}
+class Failure extends Error {
+	readonly _tag = "TexFailure"
+}
 
 const text = (value: string, style: TexStyle): Tex => ({ _tag: "text", text: value, style })
 const row = (children: ReadonlyArray<Tex>): Tex =>
@@ -645,7 +649,7 @@ export const parseTex = (source: string): Tex | undefined => {
 	try {
 		return parse(trimmed)
 	} catch (error) {
-		if (error instanceof Failure) {
+		if (Predicate.isTagged(error, "TexFailure")) {
 			return undefined
 		}
 		throw error
