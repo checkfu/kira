@@ -6,6 +6,7 @@ import { TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { ReadFolds, withFolds } from "../src/doc/Folds.ts"
+import { savedWords } from "../src/doc/Sync.ts"
 import { withOutside } from "./outside.ts"
 import { heldOf, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
@@ -62,6 +63,9 @@ describe("a doc's folded toggles", () => {
 				}),
 			)
 			yield* TestHost.settle
+			// a fold is no edit: there is nothing to save, and the page does not say there is
+			const folded = page.root.model()
+			assert.strictEqual(folded === undefined ? "no page" : savedWords(folded.sync), "")
 			yield* TestClock.adjust("8 seconds")
 			yield* TestHost.settle
 			assert.deepStrictEqual(JSON.parse(store.get("docs-folded") ?? "null"), [
