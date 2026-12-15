@@ -51,6 +51,24 @@ describe("cron", () => {
 		)
 	})
 
+	it("runs later, never earlier and never not at all, at a time the clocks skip", () => {
+		const york = (line: string, after: string) => next(line, "America/New_York", after)
+		// 02:00 to 03:00 on 8 March is not on a clock there: 02:30 is 03:30 that day
+		assert.strictEqual(york("30 2 * * *", "2026-03-07T12:00:00Z"), "2026-03-08T07:30:00.000Z")
+		assert.strictEqual(york("0 2 * * *", "2026-03-08T06:30:00Z"), "2026-03-08T07:00:00.000Z")
+		assert.strictEqual(
+			next("30 2 * * *", "Europe/Berlin", "2026-03-28T12:00:00Z"),
+			"2026-03-29T01:30:00.000Z",
+		)
+	})
+
+	it("passes over no time beside one the clocks skip", () => {
+		// 02:00 to 02:30 is skipped there: 02:10 is 02:40, after 02:35
+		const howe = (after: string) => next("10,35 2 * * *", "Australia/Lord_Howe", after)
+		assert.strictEqual(howe("2026-10-03T12:00:00Z"), "2026-10-03T15:35:00.000Z")
+		assert.strictEqual(howe("2026-10-03T15:35:00Z"), "2026-10-03T15:40:00.000Z")
+	})
+
 	it("falls on the last day of a month too short for the day it names", () => {
 		const from = "2027-01-15T00:00:00Z"
 		assert.deepStrictEqual(days("0 9 31L * *", "UTC", from), [

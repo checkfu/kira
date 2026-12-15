@@ -425,7 +425,9 @@ export const prefixHere = (sql: Sql) =>
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
+	// a NUL ends a string to the index, so it parts words as a space does
 	const parts = text
+		.replaceAll("\0", " ")
 		.trim()
 		.split(/\s+/u)
 		.filter((word) => word !== "")

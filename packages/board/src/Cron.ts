@@ -1,3 +1,5 @@
+import { DateTime } from "effect"
+
 // A schedule as a cron line in a time zone: minute, hour, day of the month, month and day of the
 // week, each `*`, a number, a range `a-b`, a list `a,b`, or any of them with a step `/n`. Days of
 // the week run 0 (Sunday) to 6; 7 is Sunday too. A day of the month may also be `31L`: the 31st,
@@ -93,15 +95,20 @@ export const parseCron = (line: string): Cron | undefined => {
 	}
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>()
-/** A formatter for a zone, made once; undefined for a zone that isn't one. */
-const formatterOf = (zone: string): Intl.DateTimeFormat | undefined => {
-	const kept = formatters.get(zone)
+/** What reads a zone's clocks, and what sets them. */
+interface Clock {
+	readonly format: Intl.DateTimeFormat
+	readonly zone: DateTime.TimeZone
+}
+const clocks = new Map<string, Clock>()
+/** A zone's clock, made once; undefined for a zone that isn't one. */
+const clockOf = (zone: string): Clock | undefined => {
+	const kept = clocks.get(zone)
 	if (kept !== undefined) {
 		return kept
 	}
 	try {
-		const made = new Intl.DateTimeFormat("en-US", {
+		const format = new Intl.DateTimeFormat("en-US", {
 			timeZone: zone,
 			hourCycle: "h23",
 			year: "numeric",
@@ -110,7 +117,8 @@ const formatterOf = (zone: string): Intl.DateTimeFormat | undefined => {
 			hour: "numeric",
 			minute: "numeric",
 		})
-		formatters.set(zone, made)
+		const made = { format, zone: DateTime.zoneMakeNamedUnsafe(zone) }
+		clocks.set(zone, made)
 		return made
 	} catch {
 		return undefined
@@ -118,17 +126,17 @@ const formatterOf = (zone: string): Intl.DateTimeFormat | undefined => {
 }
 
 /** Whether a time zone is one this can read. */
-export const isZone = (zone: string): boolean => formatterOf(zone) !== undefined
+export const isZone = (zone: string): boolean => clockOf(zone) !== undefined
 
 /** The calendar day a moment falls on in a zone, as a number (20261211); UTC's for no such zone. */
 export const dayIn = (zone: string, at: number): number => {
-	const format = formatterOf(zone)
-	const local = new Date(format === undefined ? at : at + offsetAt(format, at))
+	const clock = clockOf(zone)
+	const local = new Date(clock === undefined ? at : at + offsetAt(clock, at))
 	return local.getUTCFullYear() * 10_000 + (local.getUTCMonth() + 1) * 100 + local.getUTCDate()
 }
 
 /** How far a zone is ahead of UTC at a moment, in milliseconds. */
-const offsetAt = (format: Intl.DateTimeFormat, at: number): number => {
+const offsetAt = ({ format }: Clock, at: number): number => {
 	const parts = Object.fromEntries(
 		format.formatToParts(new Date(at)).map((part) => [part.type, Number(part.value)] as const),
 	)
@@ -142,19 +150,26 @@ const offsetAt = (format: Intl.DateTimeFormat, at: number): number => {
 	return local - Math.floor(at / MINUTE) * MINUTE
 }
 
-/** The moment a wall-clock time in a zone falls on. */
-const momentOf = (format: Intl.DateTimeFormat, wall: number): number => {
-	const first = wall - offsetAt(format, wall)
-	return wall - offsetAt(format, first)
-}
+/**
+ * The moment a wall-clock time in a zone falls on. One the clocks skip is as much later as they
+ * skipped; one they read twice is the first.
+ */
+const momentOf = ({ zone }: Clock, wall: number): number =>
+	DateTime.toEpochMillis(
+		DateTime.makeZonedUnsafe(wall, {
+			timeZone: zone,
+			adjustForTimeZone: true,
+			disambiguation: "compatible",
+		}),
+	)
 
 /** When a calendar day kept as a number (20261211) starts in a zone; undefined for no such zone. */
 export const dayStart = (zone: string, day: number): number | undefined => {
-	const format = formatterOf(zone)
-	return format === undefined
+	const clock = clockOf(zone)
+	return clock === undefined
 		? undefined
 		: momentOf(
-				format,
+				clock,
 				Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100),
 			)
 }
@@ -164,12 +179,12 @@ export const dayStart = (zone: string, day: number): number | undefined => {
  * in the next year or so, or the zone isn't one.
  */
 export const nextSlot = (cron: Cron, zone: string, after: number): number | undefined => {
-	const format = formatterOf(zone)
-	if (format === undefined) {
+	const clock = clockOf(zone)
+	if (clock === undefined) {
 		return undefined
 	}
 	// the wall-clock day `after` falls on, in the zone, as a UTC midnight to count days from
-	const wallNow = after + offsetAt(format, after)
+	const wallNow = after + offsetAt(clock, after)
 	const firstDay = Math.floor(wallNow / DAY) * DAY
 	for (let index = 0; index < LOOK_AHEAD_DAYS; index += 1) {
 		const day = new Date(firstDay + index * DAY)
@@ -196,13 +211,23 @@ export const nextSlot = (cron: Cron, zone: string, after: number): number | unde
 		if (!fits) {
 			continue
 		}
+		// Times come in the clocks' order, but one they skip falls after others that come later on
+		// them: the first found stands only once the times up to what the clocks read at it are seen.
+		let first: { readonly at: number; readonly read: number } | undefined
 		for (const hour of cron.hours) {
 			for (const minute of cron.minutes) {
-				const at = momentOf(format, day.getTime() + hour * 60 * MINUTE + minute * MINUTE)
-				if (at > after) {
-					return at
+				const wall = day.getTime() + hour * 60 * MINUTE + minute * MINUTE
+				if (first !== undefined && wall >= first.read) {
+					return first.at
+				}
+				const at = momentOf(clock, wall)
+				if (at > after && (first === undefined || at < first.at)) {
+					first = { at, read: at + offsetAt(clock, at) }
 				}
 			}
+		}
+		if (first !== undefined) {
+			return first.at
 		}
 	}
 	return undefined
