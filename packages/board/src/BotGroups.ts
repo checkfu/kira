@@ -230,10 +230,6 @@ export const turnOf = (row: typeof TurnRow.Type): GroupTurn | undefined => {
 	return undefined
 }
 
-/** The id of the chat a group's bot talks in: made from the group's and the bot's place in it. */
-const chatIdOf = (id: string, position: number) =>
-	`chat_g${id.slice("group_".length).slice(-40)}${position.toString(36)}`
-
 export const botGroupType = (sql: Sql): RecordType => ({
 	name: "bot_group",
 	table: "bot_groups",
