@@ -1967,4 +1967,9 @@ CREATE TABLE channel_pins (
 CREATE UNIQUE INDEX channel_pins_live ON channel_pins (message) WHERE archived = 0;
 CREATE INDEX channel_pins_of_channel ON channel_pins (channel, archived, created_at);
 `,
+	// a frame's layout guides (LayerGuides.ts): the list of them as JSON, null for none. They are
+	// drawn over the frame while it is designed and are in no export.
+	`
+ALTER TABLE design_layers ADD COLUMN guides TEXT;
+`,
 ]
