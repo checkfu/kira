@@ -253,7 +253,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const botChats =
 					checkfu === undefined
 						? undefined
-						: makeBotRoutes(
+						: yield* makeBotRoutes(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
@@ -625,9 +625,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(acted)) {
 							return yield* Effect.ensuring(acted.value, settled)
 						}
-						const chatted = botChats?.(path, request.method)
-						if (chatted !== undefined && Option.isSome(chatted)) {
-							return yield* chatted.value
+						const chatted = botChats === undefined ? Option.none() : yield* botChats
+						if (Option.isSome(chatted)) {
+							return chatted.value
 						}
 						// open pages are told only of a secret that was kept
 						const keptSecret = yield* Effect.tap(secretRoutes, (kept) =>
