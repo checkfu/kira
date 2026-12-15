@@ -411,7 +411,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.suspend(() => armed.wake ?? Effect.void),
 					uploadBytes(bucket, runtime),
 				)
-				const tendMachines = makeMachineTending(board, machines)
+				const tendMachines = yield* makeMachineTending(machines).pipe(
+					Effect.provideService(Services.Board, board),
+				)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
 				// hosted sessions that wait for a run have one asked for, behind the answer; none without a host
 				const tendRuns = yield* makeRunTending(
