@@ -1,5 +1,12 @@
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
-import type { FilePatch, MachineStart, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import type {
+	FilePatch,
+	MachineStart,
+	ScriptEnd,
+	SessionPlace,
+	SessionWork,
+	Stay,
+} from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -28,7 +35,6 @@ import {
 	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
-import type { ScriptEnd, Stay } from "@kira/board/StayWords"
 import { portOf } from "./Setup.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
