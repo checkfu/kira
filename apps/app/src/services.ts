@@ -89,13 +89,12 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
  */
 export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) =>
 	Layer.mergeAll(
-		askedOver(client),
 		// the pulse comes over the browser's socket, asked of the board while the socket is down
 		Pulses.layer.pipe(Layer.provide(kiraOver(client))),
 		// who else has a record open, on the same socket
 		Presence.layer,
 		PointAt.layer.pipe(Layer.provide(Presence.layer)),
-	).pipe(Layer.provideMerge(FetchHttpClient.layer))
+	).pipe(Layer.provideMerge(askedOver(client)))
 
 /**
  * Every service the app's screens ask for, as the browser provides them. `app.run` takes exactly
