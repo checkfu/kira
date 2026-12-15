@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { waitParts, waitSeconds } from "../src/AutomationWait.ts"
+import { waitParts, waitSeconds, waitWords } from "../src/AutomationWait.ts"
 
 // A wait is said as a number and a unit and kept as seconds.
 
@@ -13,6 +13,13 @@ describe("how long a wait waits", () => {
 		// a unit chosen that does not divide it gives way to one that does
 		assert.deepStrictEqual(waitParts("90", "hours"), { amount: "90", unit: "seconds" })
 		assert.deepStrictEqual(waitParts("soon", undefined), { amount: "soon", unit: "seconds" })
+	})
+
+	it("is said in words, one of a unit as one", () => {
+		assert.strictEqual(waitWords("60"), "1 minute")
+		assert.strictEqual(waitWords("300"), "5 minutes")
+		assert.strictEqual(waitWords("90"), "90 seconds")
+		assert.strictEqual(waitWords("3600", "minutes"), "60 minutes")
 	})
 
 	it("writes a number of a unit as seconds, and leaves what isn't a number as typed", () => {

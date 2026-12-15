@@ -2416,7 +2416,7 @@ describe("an automation's page", () => {
 			yield* pickStep(page, "Flow", "Wait")
 			yield* inStep(page, "Wait", page.type(HtmlLocator.label("How long to wait"), "soon"))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* page.expect(Locator.text("At wait: Say how long it waits", { exact: false })).toExist()
+			yield* page.expect(Locator.text("Wait: Say how long it waits", { exact: false })).toExist()
 			yield* inStep(
 				page,
 				"Wait",

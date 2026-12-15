@@ -42,7 +42,7 @@ import {
 	picksOf,
 	withItem,
 } from "./AutomationActForm.ts"
-import { WAIT_UNIT_WORDS, WAIT_UNITS, waitParts } from "./AutomationWait.ts"
+import { WAIT_UNIT_WORDS, WAIT_UNITS, waitParts, waitWords } from "./AutomationWait.ts"
 import type { WaitUnit } from "./AutomationWait.ts"
 import { PillField, pillFocus, saidBy } from "./AutomationPillField.ts"
 import { spokenOf } from "./AutomationPills.ts"
@@ -769,12 +769,6 @@ const stepText = <M>(
 	)
 }
 
-/** How long a wait waits, as its person said it: "2 hours". */
-const waitWords = (step: FormStep): string => {
-	const { amount, unit } = waitParts(step.seconds, step.unit)
-	return `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`
-}
-
 /** A wait's settings: a number and its unit, kept as seconds. */
 const waitFields = <M>(
 	h: Html.H<M>,
@@ -1228,7 +1222,7 @@ const stepSummary = (step: FormStep): string => {
 		case "tool":
 			return [step.connection, step.tool].filter((part) => part !== "").join(" · ")
 		case "wait":
-			return step.seconds === "" ? "" : waitWords(step)
+			return step.seconds === "" ? "" : waitWords(step.seconds, step.unit)
 		case "end":
 			return firstLine(step.result)
 		case "act":
