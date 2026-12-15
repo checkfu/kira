@@ -153,6 +153,8 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
+	// the one Add, under the list: room between them
+	addRow: { marginBlockStart: 8 },
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
 })
@@ -483,7 +485,7 @@ export const Watches = Html.component({
 			}),
 			!formOpen
 				? h.div
-						.attrs(sx(styles.buttons))
+						.attrs(sx(styles.buttons, styles.addRow))
 						.children(
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-label": "Add a watch" })

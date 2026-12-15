@@ -54,6 +54,9 @@ const TheBot = Html.component({
 		}),
 })
 
+// what is looked at now and then is folded under one line: a test opens it first
+const more = Locator.text("More about Max", { exact: false })
+
 describe("one of your bots", () => {
 	it("opens on its conversation once there is one, with the earlier chats under Earlier conversations", async () => {
 		const MAIN = `chat_${"2".repeat(32)}`
@@ -233,7 +236,7 @@ const hers = () => {
 const NO_SPEND = { month: null, standing: { _tag: "None" }, tasks: [] } as const
 
 // SEEN: "No earlier conversations with Max." stood beside a bot that had chats, while they were being read
-it("says a bot has no chats only once its chats have been read", () => {
+it("shows no list of chats for a bot with none, only once its chats have been read", () => {
 	const bots = hers()
 	Effect.runSync(
 		Effect.scoped(
@@ -250,8 +253,9 @@ it("says a bot has no chats only once its chats have been read", () => {
 					.expect(Locator.text("No earlier conversations with Max."))
 					.toBeAbsent()
 					.loaded("chats", [])
-					.expect(Locator.text("No earlier conversations with Max."))
-					.toExist()
+					// none: no heading for a list of nothing, which keeps a new bot's page short
+					.expect(Locator.text("Earlier conversations"))
+					.toBeAbsent()
 					.expect(Locator.text("Reading…"))
 					.toBeAbsent()
 			}),
@@ -373,6 +377,7 @@ describe("what a bot remembers", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.click(more)
 			yield* page.expect(Locator.inside(region, Locator.text("people/bea.md"))).toExist()
 			yield* page
 				.expect(
@@ -418,6 +423,7 @@ describe("what a bot remembers", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("button", { name: "Add a note" }))
 			yield* page.type(HtmlLocator.role("textbox", { name: "Path" }), "how-we-deploy.md")
 			yield* page.type(HtmlLocator.role("textbox", { name: "The note" }), "Fridays are quiet.")
@@ -433,10 +439,29 @@ describe("what a bot remembers", () => {
 	})
 })
 
+describe("what is looked at now and then", () => {
+	it("is folded under one line until asked for, so a new bot's page is short", () => {
+		scene((s) => {
+			s.expect(Locator.text("Offer Max to teammates as a template"))
+				.toBeAbsent()
+				.expect(Locator.text("What it remembers"))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
+				.toHaveAttribute("aria-expanded", "false")
+				.click(more)
+				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
+				.toHaveAttribute("aria-expanded", "true")
+				.expect(Locator.text("What it remembers"))
+				.toExist()
+		})
+	})
+})
+
 describe("a bot offered as a template", () => {
 	it("is offered when its person says so, and says what a copy gets and what it doesn't", () => {
 		scene((s) => {
-			s.expect(Locator.text("Offer Max to teammates as a template"))
+			s.click(more)
+				.expect(Locator.text("Offer Max to teammates as a template"))
 				.toExist()
 				.click(HtmlLocator.role("switch", { name: "Offer as a template" }))
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { offered: true } }).pipe(asked))
@@ -524,11 +549,12 @@ describe("a bot's model", () => {
 describe("a bot shared with teammates", () => {
 	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read what it was told", () => {
 		scene((s) => {
-			s.expect(
-				Locator.text(
-					"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. They can read what it was told.",
-				),
-			)
+			s.click(more)
+				.expect(
+					Locator.text(
+						"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. They can read what it was told.",
+					),
+				)
 				.toExist()
 				.click(HtmlLocator.role("switch", { name: "Share with teammates" }))
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { shared: true } }).pipe(asked))
