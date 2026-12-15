@@ -93,9 +93,11 @@ export const repeatDefinition = (
 				...(repeat.dueIn === null ? {} : { dueIn: repeat.dueIn }),
 				again: {
 					whileOpen: repeat.whileOpen,
-					...(repeat.when._tag === "Scheduled" && repeat.when.apart !== null
-						? { apart: repeat.when.apart }
-						: {}),
+					...(repeat.when._tag === "WhenDone"
+						? { timezone: repeat.when.timezone }
+						: repeat.when.apart === null
+							? {}
+							: { apart: repeat.when.apart }),
 				},
 			},
 			next: null,
@@ -160,7 +162,7 @@ export const makeRepeats = (
 				}
 				const labels = issue.labels.flatMap((id) => labelOf(id) ?? [])
 				const { automation, bot } = given
-				const title = `Repeat: ${issue.title}`.slice(0, 256)
+				const title = `Repeat: ${issue.title}`.slice(0, 256).trim()
 				automations.create(
 					{
 						id: automation,
@@ -256,14 +258,14 @@ export const makeRepeats = (
 
 		filed: mark,
 
-		/** The day so many days from now, where a run's automation keeps its time; UTC elsewhere. */
-		dueIn: (run: string | undefined, days: number, at: number): number => {
+		/** The day so many days from now, where a run's automation keeps its time, or in `zone`. */
+		dueIn: (run: string | undefined, zone: string, days: number, at: number): number => {
 			const known = run === undefined ? undefined : automations.run(run)
 			const trigger =
 				known === undefined
 					? undefined
 					: automations.version(known.automation, known.version)?.definition.trigger
-			return dayIn(trigger?.kind === "schedule" ? trigger.timezone : "UTC", at + days * DAY)
+			return dayIn(trigger?.kind === "schedule" ? trigger.timezone : zone, at + days * DAY)
 		},
 	}
 }

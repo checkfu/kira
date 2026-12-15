@@ -810,7 +810,7 @@ export const Acts = {
 			}),
 			again: Schema.optional(FiledAgain).annotate({
 				description:
-					"Only in a step of an automation that repeats an issue. `whileOpen` skip files nothing while the last one it filed is open; `apart` files nothing sooner than that many days after it.",
+					"Only in a step of an automation that repeats an issue. `whileOpen` skip files nothing while the last one it filed is open; `apart` files nothing sooner than that many days after it; `timezone` is where `dueIn` counts days when the automation has no schedule.",
 			}),
 		}),
 	},

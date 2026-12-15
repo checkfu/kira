@@ -82,7 +82,8 @@ export const repeatOf = (
 ): { readonly repeat: Repeat } | { readonly missing: string } => {
 	const { when, dueIn } = form
 	if (when._tag === "WhenDone") {
-		return { repeat: { when: { _tag: "WhenDone", timezone }, whileOpen: "file", dueIn } }
+		// one reopened and done again files nothing while the one after it is still open
+		return { repeat: { when: { _tag: "WhenDone", timezone }, whileOpen: "skip", dueIn } }
 	}
 	const count = /^\d{1,3}$/u.test(when.count.trim()) ? Number(when.count) : 0
 	if (count < 1 || count > MOST[when.unit]) {

@@ -13,5 +13,7 @@ export const DueIn = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36
 export const FiledAgain = Schema.Struct({
 	whileOpen: WhileOpen,
 	apart: Schema.optional(DaysApart),
+	/** where its days are counted, when no schedule says */
+	timezone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
 })
 export type FiledAgain = typeof FiledAgain.Type

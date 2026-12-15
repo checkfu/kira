@@ -372,7 +372,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 							? { due: dayOf(given.due) }
 							: given.dueIn === undefined
 								? {}
-								: { due: board.repeats.dueIn(call.inRun, given.dueIn, call.actor.at) }),
+								: {
+										due: board.repeats.dueIn(
+											call.inRun,
+											given.again?.timezone ?? "UTC",
+											given.dueIn,
+											call.actor.at,
+										),
+									}),
 					},
 					call.actor,
 					key,

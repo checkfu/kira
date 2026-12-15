@@ -25,9 +25,9 @@ const WEEKLY: Repeat = {
 	dueIn: 2,
 }
 const WHEN_DONE: Repeat = {
-	when: { _tag: "WhenDone", timezone: "UTC" },
-	whileOpen: "file",
-	dueIn: null,
+	when: { _tag: "WhenDone", timezone: "Asia/Tokyo" },
+	whileOpen: "skip",
+	dueIn: 0,
 }
 
 const board = () => {
@@ -143,8 +143,14 @@ describe("an issue that repeats", () => {
 		assert.match(filedBy(made, run?.id ?? "", NOW + 1), /Filed /u)
 		const next = newest(made)
 		assert.strictEqual(next?.title, "Water the plants")
+		// it is the day after there already
+		assert.strictEqual(next?.due, 20_261_215)
+		// reopened and done again, the first files nothing while the next is open
+		made.issues.edit("i1", "status", "done", "todo", ada(NOW + 1), "d3")
+		made.issues.edit("i1", "status", "todo", "done", ada(NOW + 1), "d4")
+		assert.match(filedBy(made, made.automations.runs("again")[0]?.id ?? "", NOW + 1), /still open/u)
 		made.issues.edit(next?.id ?? "", "status", "todo", "done", ada(NOW + 2), "d2")
-		assert.lengthOf(made.automations.runs("again"), 2)
+		assert.lengthOf(made.automations.runs("again"), 3)
 	})
 
 	it("is made whole or not at all: another person's bot, or words a step would fill in", () => {
