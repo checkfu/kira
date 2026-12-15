@@ -1,4 +1,5 @@
 import { OPERATORS, operatorOf, valueAsKept } from "@kira/board/Conditions"
+import { pickInChat } from "./AutomationChatPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
@@ -881,6 +882,8 @@ const TRIGGER_FIELDS = [
 	"app",
 	"event",
 	"project",
+	"channel",
+	"mentions",
 	"whenField",
 ] as const
 const CONDITION_FIELDS = ["field", "op", "value"] as const
@@ -1042,6 +1045,9 @@ const setTrigger = (
 			return pickApp(trigger, value)
 		case "event":
 			return pickEvent(trigger, value)
+		case "channel":
+		case "mentions":
+			return pickInChat(trigger, field, value)
 		default:
 			return { ...trigger, [field]: value }
 	}

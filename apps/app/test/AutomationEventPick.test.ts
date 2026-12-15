@@ -154,6 +154,94 @@ describe("what starts an automation, picked by name", () => {
 		)
 	})
 
+	it("forgets the channel picked when the event is no longer in one", () => {
+		const form = formFrom({
+			kind: "event",
+			on: "message",
+			when: { kind: "created" },
+			conditions: [
+				{ field: "home_type", is: "channel" },
+				{ field: "home", is: "c1" },
+				{ field: "body", contains: "refund" },
+			],
+		})
+		assert.strictEqual(eventPicked(form.trigger)?.id, "message.in_channel")
+		assert.deepStrictEqual(triggerOf(picked(form, ["event", "message.on_issue"])), {
+			kind: "event",
+			on: "message",
+			when: { kind: "created" },
+			conditions: [
+				{ field: "home_type", is: "issue" },
+				{ field: "body", contains: "refund" },
+			],
+		})
+	})
+
+	it("says a message's channel and whom it mentions by name", () => {
+		const names = new Map([
+			["channel:c1", "support"],
+			["actor:ada@example.com", "Ada"],
+		])
+		assert.strictEqual(
+			triggerWords(
+				{
+					kind: "event",
+					on: "message",
+					when: { kind: "created" },
+					conditions: [
+						{ field: "home_type", is: "channel" },
+						{ field: "home", is: "c1" },
+						{ field: "mentions", has: "ada@example.com" },
+					],
+				},
+				(of, id) => names.get(`${of}:${id}`),
+			),
+			"When a message is posted in a channel, if its channel is support and it mentions Ada",
+		)
+	})
+
+	it("picks a message in a channel that says a word in the builder, saved as its trigger", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.channels.create({ id: "c9", title: "support" }, person(BEA, 2), "c9")
+			made.automations.create({ id: "a1", title: "Refunds" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which app"), "chat")
+			yield* page.change(HtmlLocator.label("Which event"), "message.mentions")
+			yield* page.change(HtmlLocator.label("Who is mentioned"), BEA)
+			yield* page.change(HtmlLocator.label("Who is mentioned"), "")
+			yield* page.change(HtmlLocator.label("Which event"), "message.in_channel")
+			yield* page.change(HtmlLocator.label("Which channel"), "c9")
+			yield* page.click(HtmlLocator.role("button", { name: "And only if…" }))
+			yield* page.change(HtmlLocator.label("Field for condition 3"), "body")
+			yield* page.change(HtmlLocator.label("How condition 3 compares"), "contains")
+			yield* page.type(HtmlLocator.label("Value for condition 3"), "refund")
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "File an issue."),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			const saved = board.automations.versions("a1")[0]
+			assert.deepStrictEqual(saved?.problems, [])
+			assert.deepStrictEqual(saved?.definition.trigger, {
+				kind: "event",
+				on: "message",
+				when: { kind: "created" },
+				conditions: [
+					{ field: "home_type", is: "channel" },
+					{ field: "home", is: "c9" },
+					{ field: "body", contains: "refund" },
+				],
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks a design made in a project in the builder, saved as its trigger", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

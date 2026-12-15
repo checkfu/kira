@@ -10,6 +10,7 @@ import type { EventWhen } from "@kira/board/Automations"
 import { EVENT_FIELDS } from "@kira/board/Automations"
 import { subjectWords } from "@kira/board/FieldWords"
 import { Schema } from "effect"
+import { stillAsked } from "./AutomationChatPick.ts"
 import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 
 // Picking what starts an automation in the builder: the app first, then one of its events by name.
@@ -72,6 +73,7 @@ const withEvent = (trigger: FormTrigger, event: NamedEvent): FormTrigger => {
 			? trigger.conditions.filter(
 					(condition, at) =>
 						said?.has(at) !== true &&
+						stillAsked(event, condition) &&
 						!implied.some(
 							({ field, value }) =>
 								condition.op === "is" && condition.field === field && condition.value === value,
