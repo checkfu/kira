@@ -234,9 +234,9 @@ export const listZip = <E>(
 	from: KeptBytes<E>,
 	wanted: (path: string) => boolean,
 	budget: { total: number; entries: number } = { total: MOST_TOTAL, entries: MOST_ENTRIES },
-): Effect.Effect<ReadonlyArray<ZipFile<E>>, E | ZipError> =>
+): Effect.Effect<ReadonlyArray<ZipFile<E | ZipError>>, E | ZipError> =>
 	Effect.gen(function* () {
-		const found: Array<ZipFile<E>> = []
+		const found: Array<ZipFile<E | ZipError>> = []
 		let opened: { readonly part: Listed; readonly bytes: Uint8Array } | undefined
 		for (const file of yield* directoryOf(from)) {
 			const inside = file.path.toLowerCase().endsWith(".zip")

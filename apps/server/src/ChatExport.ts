@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 import { MOST_STEP, uploadedFiles, uploadError } from "./WorkspaceExport.ts"
-import type { HeldUpload } from "./WorkspaceExport.ts"
-import type { ZipFile } from "./Zip.ts"
+import type { HeldUpload, UploadUnread } from "./WorkspaceExport.ts"
+import type { ZipError, ZipFile } from "./Zip.ts"
 
 // A chat workspace's export, read: its people, its conversations (public channels, private
 // ones, direct and group messages), and each conversation's messages, a day to a file. Joins,
@@ -345,7 +345,7 @@ const placeOf = (after: string | null): Place => {
 }
 
 /** The messages from a place on: a page of them, or fewer when the days read for it were many or large. */
-const messagesFrom = <E>(roster: Roster<E>, after: string | null) =>
+const messagesFrom = <E extends UploadUnread | ZipError>(roster: Roster<E>, after: string | null) =>
 	Effect.gen(function* () {
 		const people = new Map(roster.people.map((person) => [person.id, person.name]))
 		const channels = new Map(roster.conversations.map((each) => [each.id, each.name]))

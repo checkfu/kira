@@ -14,26 +14,32 @@ const unread = () => new UploadUnread()
 export const uploadBytes = (
 	bucket: Pick<Cloudflare.R2.ReadBucketClient, "get" | "head">,
 	runtime: Context.Context<RuntimeContext>,
-) => ({
-	/** All of an upload at once. */
-	read: (blob: string) =>
-		Effect.flatMap(bucket.get(blob), (found) =>
-			found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
-		).pipe(Effect.mapError(unread), Effect.provideContext(runtime)),
-	/** Its size, and any stretch of it, each read from the bucket when it is asked for. */
-	open: (blob: string) =>
-		Effect.map(
-			bucket.head(blob),
-			(found): KeptBytes<UploadUnread> | null =>
-				found && {
+) => {
+	/** One stretch of an upload: gone by now is a failure, since it was there when it was opened. */
+	const stretch = (blob: string, offset: number, length: number) =>
+		Effect.gen(function* () {
+			const part = yield* bucket.get(blob, { range: { offset, length } })
+			return part === null ? yield* unread() : yield* Stream.mkUint8Array(part.body)
+		}).pipe(Effect.mapError(unread), Effect.provideContext(runtime))
+	return {
+		/** All of an upload at once. */
+		read: (blob: string) =>
+			Effect.gen(function* () {
+				const found = yield* bucket.get(blob)
+				return found === null ? null : yield* Stream.mkUint8Array(found.body)
+			}).pipe(Effect.mapError(unread), Effect.provideContext(runtime)),
+		/** Its size, and any stretch of it, each read from the bucket when it is asked for. */
+		open: (blob: string) =>
+			Effect.gen(function* () {
+				const found = yield* bucket.head(blob)
+				const kept: KeptBytes<UploadUnread> | null = found && {
 					size: found.size,
 					read: (at, length) =>
-						length === 0
-							? Effect.succeed(new Uint8Array())
-							: Effect.flatMap(bucket.get(blob, { range: { offset: at, length } }), (part) =>
-									part === null ? unread() : Stream.mkUint8Array(part.body),
-								).pipe(Effect.mapError(unread), Effect.provideContext(runtime)),
-				},
-		).pipe(Effect.mapError(unread), Effect.provideContext(runtime)),
-})
+						// the bucket takes no empty stretch
+						length === 0 ? Effect.succeed(new Uint8Array()) : stretch(blob, at, length),
+				}
+				return kept
+			}).pipe(Effect.mapError(unread), Effect.provideContext(runtime)),
+	}
+}
 export type Uploads = ReturnType<typeof uploadBytes>
