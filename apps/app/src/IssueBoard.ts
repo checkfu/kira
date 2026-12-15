@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { priorityField, statusField, today } from "./fields.ts"
+import { changeOf, ISSUE_KEYS, listFields, priorityField, statusField, today } from "./fields.ts"
 import { dayLabel } from "./Dates.ts"
 import {
 	EditIssue,
@@ -26,6 +26,7 @@ import type { Project } from "./Project.ts"
 import { dueStanding, Status, statusLabel, issueKey } from "./Issue.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
+import { Value } from "./ui/uicontext/components/Property.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -38,6 +39,8 @@ type Column = (typeof COLUMNS)[number]
 
 const IssueBoardMessage = UiSchema.TaggedEnum({
 	Moved: { item: Schema.String, to: Schema.String },
+	/** a field's picker, opened by its key on a card, picked a value */
+	Edited: { item: Schema.String, key: Schema.String, value: Value },
 	RequestedMore: { column: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -48,6 +51,9 @@ const styles = stylex.create({
 })
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
+
+/** The fields a key changes on a card, beside the status its column is: the list's field keys. */
+const EDITED = ["priority", "assignee", "project"] as const
 
 /** One column's read: the board's filter, held to the column's status. */
 const column = (status: Column) => ({
@@ -80,6 +86,13 @@ const cardOf =
 			href: issueHref(prefix, issue),
 			overline: issueKey(prefix, issue),
 			title: issue.title,
+			// what the fields' pickers tick, as the list's rows hold them
+			values: {
+				status: issue.status,
+				priority: issue.priority === "none" ? null : issue.priority,
+				assignee: issue.assignee,
+				project: issue.project,
+			},
 			...(priority === undefined ? {} : { marks: [priority] }),
 			...(project === undefined ? {} : { note: project.title }),
 			...(person === undefined ? {} : { person: { id: person.email, name: person.name } }),
@@ -118,11 +131,13 @@ export const IssueBoard = Html.component({
 	},
 }).make({
 	init: () => ({ error: null }),
-	update: ($, message) =>
-		IssueBoardMessage.match(message, {
+	update: ($, message) => {
+		const shown = (item: string) =>
+			COLUMNS.flatMap((c) => loadedIssues($.queries[c])).find((t) => t.id === item)
+		return IssueBoardMessage.match(message, {
 			Moved: ({ item, to }) => {
 				const status = decodeStatus(to)
-				const issue = COLUMNS.flatMap((c) => loadedIssues($.queries[c])).find((t) => t.id === item)
+				const issue = shown(item)
 				return status._tag === "None" || issue === undefined || issue.status === status.value
 					? $.model
 					: $.evolve({ error: null }).run(
@@ -135,6 +150,23 @@ export const IssueBoard = Html.component({
 							}).pipe(settled),
 						)
 			},
+			// one field at a time, from what the card showed to what its picker picked
+			Edited: ({ item, key, value }) => {
+				const issue = shown(item)
+				const field = EDITED.find((name) => name === key)
+				const to = field === undefined ? undefined : changeOf(field, value)?.[field]
+				return issue === undefined || field === undefined || to === undefined || issue[field] === to
+					? $.model
+					: $.evolve({ error: null }).run(
+							EditIssue.make({
+								id: issue.id,
+								number: issue.number,
+								field,
+								was: issue[field],
+								to,
+							}).pipe(settled),
+						)
+			},
 			RequestedMore: ({ column: which }) => {
 				const at = COLUMNS.find((c) => c === which)
 				return at !== undefined && hasMoreIssues($.queries[at])
@@ -142,7 +174,8 @@ export const IssueBoard = Html.component({
 					: $.model
 			},
 			Settled: ({ reason }) => $.evolve({ error: reason }),
-		}),
+		})
+	},
 	view: (h, model) => {
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
@@ -156,6 +189,12 @@ export const IssueBoard = Html.component({
 			RecordBoard(h, {
 				props: {
 					label: "Board",
+					// the list's keys: the page's main board hears the moves from anywhere, and a field's
+					// letter opens the list's picker on the focused card
+					pageKeys: true,
+					fields: listFields(people, projects),
+					shortcuts: ISSUE_KEYS,
+					field: "status",
 					columns: COLUMNS.flatMap((status) => {
 						if (!h.props.statuses.includes(status)) {
 							return []
@@ -181,7 +220,9 @@ export const IssueBoard = Html.component({
 				onEmit: (event) =>
 					event._tag === "Moved"
 						? IssueBoardMessage.Moved(event)
-						: IssueBoardMessage.RequestedMore({ column: event.column }),
+						: event._tag === "RequestedEdit"
+							? IssueBoardMessage.Edited(event)
+							: IssueBoardMessage.RequestedMore({ column: event.column }),
 			}),
 		)
 	},
