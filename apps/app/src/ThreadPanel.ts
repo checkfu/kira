@@ -12,6 +12,7 @@ import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
+import { MarkUnseen } from "./Chat.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -786,6 +787,12 @@ const ThreadPanelShown = Html.component({
 								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
 							).pipe(Command.as(ThreadMessage.Reread())),
 						),
+			PickedUnseen: ({ id }) =>
+				$.evolve({}).run(
+					MarkUnseen.make({ channel: $.props.home, message: id }).pipe(
+						Command.as(ThreadMessage.Reread()),
+					),
+				),
 			PickedPin: ({ id, on }) =>
 				$.evolve({ error: null }).run(
 					SetPin.make({ message: id, channel: $.props.home, on }).pipe(edited),
@@ -936,8 +943,8 @@ const ThreadPanelShown = Html.component({
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
 			homeArchived: h.props.archived,
-			// a channel's messages are pinned to it; no other thread has pins
-			pinnable: h.props.homeType === "channel",
+			// a channel's messages are pinned to it and marked unread from; no other thread has either
+			inChannel: h.props.homeType === "channel",
 			offersCode:
 				inDoc || h.props.membersOnly === true
 					? null
@@ -1399,7 +1406,10 @@ const ThreadPanelShown = Html.component({
 })
 
 /** The thread, with the clipboard Copy link uses. */
-export const ThreadPanel = ThreadPanelShown.pipe(Component.provide(CopyText.layer))
+export const ThreadPanel = ThreadPanelShown.pipe(
+	Component.provide(CopyText.layer),
+	Component.provide(MarkUnseen.layer),
+)
 
 /** The element id of the line over what is new to the reader in a channel. */
 const UNREAD_LINE = "unread-line"
