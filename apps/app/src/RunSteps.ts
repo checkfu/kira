@@ -258,6 +258,10 @@ export const beganAt = (at: number) =>
  */
 export const untimed = (step: TraceStep): boolean => step.kind === "agent"
 
+/** What a step cost: most cost under a cent, which "$0.00" would say cost nothing. */
+export const stepCost = (micros: number): string =>
+	micros < 10_000 ? "under $0.01" : `$${(micros / 1_000_000).toFixed(2)}`
+
 /**
  * A run's steps as rows that open: what started it first, then each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
@@ -286,7 +290,8 @@ export const stepRows = (
 			kind,
 			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
 			step.tookMs === null || untimed(step) ? undefined : formatElapsed(step.tookMs),
-			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens in`,
+			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens`,
+			step.micros === null ? undefined : stepCost(step.micros),
 		].filter((note) => note !== undefined)
 		const mark = step.kind === null ? undefined : MARKS.get(step.kind)
 		return {

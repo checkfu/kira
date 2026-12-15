@@ -1475,6 +1475,8 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		 * it; null in an answer from before this was sent
 		 */
 		runsAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** cents its runs made since the first of this month, UTC, have spent */
+		spentMonth: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
 	error: Refused,
 }) {}

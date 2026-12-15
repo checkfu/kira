@@ -1748,6 +1748,15 @@ export const AutomationPage = Html.component({
 								words: `At most ${money(latest.definition.budget)} a run`,
 								icon: "cube" as const,
 							},
+							...(detail.spentMonth === 0
+								? []
+								: [
+										{
+											label: "Spent this month",
+											words: `${money(detail.spentMonth)} spent this month`,
+											icon: "cube" as const,
+										},
+									]),
 						]),
 				{
 					label: "Version on",

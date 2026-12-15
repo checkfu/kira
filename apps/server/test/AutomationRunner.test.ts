@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
-import { FOLLOW_EVERY, makeAutomationRunner, spentOf, traceOf } from "../src/AutomationRunner.ts"
+import { FOLLOW_EVERY, makeAutomationRunner, traceOf } from "../src/AutomationRunner.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
 import * as Schema from "effect/Schema"
@@ -163,13 +163,23 @@ const setUp = () => {
 				asked.push(`${resolution} ${checkfuRun} ${wait.node} ${wait.visit}`)
 			}),
 	}
+	/** What each session spent, in cents; null where it can't be read. */
+	const spent = new Map<string, number | null>()
+	const sessionSpend = (session: string) =>
+		Effect.suspend(() => {
+			const cents = spent.get(session) ?? null
+			return cents === null
+				? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+				: Effect.succeed({ tokens: 1000, micros: cents * 10_000 })
+		})
 	let clock = 100
-	const runner = makeAutomationRunner(board, checkfu, () => (clock += 1))
+	const runner = makeAutomationRunner(board, { ...checkfu, sessionSpend }, () => (clock += 1))
 	return {
 		board,
 		runner,
 		asked,
 		runs,
+		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
 		/** The host forgets a run: it answers 404 for it from now on. */
 		forgets: (checkfuRun: string) => void gone.add(checkfuRun),
@@ -608,20 +618,26 @@ describe("running automations on Checkfu", () => {
 			}),
 	)
 
-	it("counts input tokens at the stated rate, rounded up", () => {
-		assert.strictEqual(spentOf({ id: "r", status: "running", steps: [] }), 0)
-		assert.strictEqual(
-			spentOf({
-				id: "r",
-				status: "running",
-				steps: [
-					{ node: "a", input_tokens: 1 },
-					{ node: "b", guard: { input_tokens: 1_000_000 } },
-				],
-			}),
-			301,
-		)
-	})
+	it.effect("stops a run whose bot spent past its budget, by what its session cost", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, runs, spends } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			const step = { node: "summarize", session_id: "sesn_1" }
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps: [step] })
+			spends("sesn_1", 190)
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.spent, 190)
+			// not read just now: what was read stands
+			spends("sesn_1", null)
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.spent, 190)
+			spends("sesn_1", 201)
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "over_budget")
+			assert.include(asked, "cancel cr_a1.1")
+		}),
+	)
 
 	it.effect(
 		"story 35: of two outward steps, the one always allowed runs; the other waits for a yes showing the exact reply",
@@ -847,7 +863,7 @@ describe("a host run's steps as a trace gives them", () => {
 				},
 			],
 		})
-		assert.deepStrictEqual(traceOf(run), [
+		assert.deepStrictEqual(traceOf(run, [{ tokens: 320, micros: 960 }]), [
 			{
 				step: "read",
 				failed: null,
@@ -859,6 +875,7 @@ describe("a host run's steps as a trace gives them", () => {
 				reached: true,
 				tookMs: 1250,
 				tokens: 320,
+				micros: 960,
 				went: "out",
 			},
 			{
@@ -871,6 +888,7 @@ describe("a host run's steps as a trace gives them", () => {
 				reached: true,
 				tookMs: null,
 				tokens: null,
+				micros: null,
 				went: null,
 			},
 		])
@@ -883,7 +901,7 @@ describe("a host run's steps as a trace gives them", () => {
 			steps: [{ node: "read", output: "ok" }],
 		})
 		assert.deepStrictEqual(
-			traceOf(run).map(({ step, output, tookMs, went }) => [step, output, tookMs, went]),
+			traceOf(run, []).map(({ step, output, tookMs, went }) => [step, output, tookMs, went]),
 			[["read", "ok", null, null]],
 		)
 	})

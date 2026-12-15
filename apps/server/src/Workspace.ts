@@ -51,6 +51,7 @@ import { notFound } from "./SignedDoor.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { refusal } from "@kira/board/Refused"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
+import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeBotClocks } from "./BotClocks.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
@@ -443,8 +444,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									checkfu === undefined
 										? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
 										: checkfu.automationRun(checkfuRun).pipe(
+												Effect.flatMap((run) =>
+													Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends)),
+												),
 												Effect.mapBoth({
-													onSuccess: traceOf,
+													onSuccess: (steps) => steps,
 													onFailure: () =>
 														refusal("Unavailable", "The agent service couldn't be read just now."),
 												}),

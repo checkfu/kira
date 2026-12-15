@@ -21,6 +21,8 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
+import { NOTHING, unpriced } from "./AutomationSpend.ts"
+import type { Spend } from "./AutomationSpend.ts"
 import { HostFile, HostRun, HostRunDiff } from "./HostWork.ts"
 
 /**
@@ -232,7 +234,13 @@ export const CheckfuRun = Schema.Struct({
 			started_at: Schema.optional(Schema.Finite),
 			finished_at: Schema.optional(Schema.Finite),
 			input_tokens: Schema.optional(Schema.Finite),
+			output_tokens: Schema.optional(Schema.Finite),
 			guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
+			criteria: Schema.optional(
+				Schema.Array(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
+			),
+			/** the session an agent step worked in: what it spent is kept there */
+			session_id: Schema.optional(Schema.String),
 			/** what went wrong at this step, if it failed */
 			error: Schema.optional(Schema.Struct({ message: Schema.String })),
 			/** what it gave back: in a dry run, what an outward step would have sent */
@@ -692,6 +700,21 @@ const SessionUsed = Schema.Struct({
 	),
 })
 
+const Counted = Schema.Struct({ input_tokens: Schema.Finite, output_tokens: Schema.Finite })
+
+/** What a session's recorded model requests came to; its cost leaves out those with no price. */
+const SessionSpent = Schema.Struct({
+	unpriced_requests: Schema.Int,
+	known_cost_micro_usd: Schema.NullOr(Schema.Finite),
+	recorded_usage: Counted,
+})
+
+/** One of those requests: null costs are ones the host had no price for, or that still go. */
+const RequestSpent = Schema.Struct({
+	usage: Schema.NullOr(Counted),
+	cost: Schema.Struct({ micro_usd: Schema.NullOr(Schema.Finite) }),
+})
+
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
 /** A status that says the run rests on its person's yes: at rest, stopped for a tool to be allowed. */
 const restsOnAYes = (status: typeof StoredEvent.Type | undefined): boolean =>
@@ -1080,6 +1103,39 @@ export const makeCheckfu = (
 					(usage?.output_tokens ?? 0) +
 					(usage?.cache_read_input_tokens ?? 0) +
 					(usage?.cache_creation_input_tokens ?? 0),
+			)
+
+		/**
+		 * What a session spent on its model, as the host priced each request. Where it had no price
+		 * for some, its requests are read one by one and those counted at the stated rate. A session
+		 * it no longer has says nothing.
+		 */
+		const sessionSpend = (session: string): Effect.Effect<Spend, CheckfuError> =>
+			Effect.gen(function* () {
+				const usage = yield* json(
+					SessionSpent,
+					HttpClientRequest.get(`/v1/sessions/${session}/usage`),
+				)
+				const tokens = usage.recorded_usage.input_tokens + usage.recorded_usage.output_tokens
+				if (usage.unpriced_requests === 0) {
+					return { tokens, micros: usage.known_cost_micro_usd ?? 0 }
+				}
+				const requests = yield* all(`/v1/sessions/${session}/usage/requests`, RequestSpent)
+				return {
+					tokens,
+					micros: requests.reduce(
+						(micros, { cost, usage: used }) =>
+							micros +
+							(cost.micro_usd ??
+								unpriced(used?.input_tokens ?? 0, used?.output_tokens ?? 0).micros),
+						0,
+					),
+				}
+			}).pipe(
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.succeed(NOTHING),
+				),
 			)
 
 		/**
@@ -1675,6 +1731,7 @@ export const makeCheckfu = (
 			vaults,
 			latest,
 			used,
+			sessionSpend,
 			calls,
 			message: (
 				session: string,
