@@ -9,6 +9,8 @@ import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
+import { startFromOf } from "./StartFromText.ts"
+import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
 import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -88,6 +90,19 @@ const styles = stylex.create({
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
+	startFrom: {
+		inlineSize: "11rem",
+		minWidth: 0,
+		paddingBlock: space.xs,
+		paddingInline: space.sm,
+		fontSize: font.sm,
+		color: "inherit",
+		background: "transparent",
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 6,
+	},
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
@@ -113,6 +128,9 @@ const pickers = <M>(
 		readonly models: ReadonlyArray<string>
 		/** The model picked, when it runs on the host. */
 		readonly model: string | null
+		/** where it starts from, as typed; null when its project has no repository to start from */
+		readonly startFrom: string | null
+		readonly typedStartFrom: (text: string) => M
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
@@ -184,6 +202,19 @@ const pickers = <M>(
 			devices: options.machine === null ? [] : [options.machine],
 			onChange: options.pickedProject,
 		}),
+		options.startFrom !== null &&
+			h.input
+				.attrs({
+					name: "start-from",
+					placeholder: "From: default branch",
+					"aria-label": START_FROM_LABEL,
+					title: "A branch, or #12 for a pull request",
+					autocomplete: "off",
+					spellcheck: "false",
+					...sx(styles.startFrom),
+				})
+				.value(options.startFrom)
+				.on("input", ({ value }) => options.typedStartFrom(value)),
 		options.machine === null
 			? AgentPicker(h, {
 					key: "model",
@@ -251,6 +282,16 @@ export const StartAfter = Schema.Struct({
 })
 export type StartAfter = typeof StartAfter.Type
 
+/** What is said of a pull request to start from: the host may not say whether it is from a fork. */
+export const FORK_WORDS =
+	"If this pull request is from a fork, or Kira can't tell, it is someone else's code: the session reads it with none of the project's secrets and none of its repository access."
+
+const pullTyped = (typed: string) =>
+	startFromOf(typed)._tag === "From" && typed.trim().startsWith("#")
+
+/** The label of the field that says where a session starts from. */
+export const START_FROM_LABEL = "Start from a branch or a pull request"
+
 /** The switch that has the agent plan first, as the start field offers it. */
 export const PLAN_LABEL =
 	"Plan first: it proposes a plan and waits for a yes before changing anything"
@@ -300,6 +341,26 @@ export const KeepAsks = Command.make("code/KeepAsks", { args: { on: Schema.Boole
 	}),
 )
 
+/** Where it starts from as typed: asked of a project that has a repository, nothing for any other. */
+const startsFrom = (
+	project: string | null,
+	projects: Parameters<typeof liveProjectsOf>[0],
+	typed: string,
+): StartFromRead =>
+	liveProjectsOf(projects).some((each) => each.id === project && each.repo !== null)
+		? startFromOf(typed)
+		: { _tag: "Nothing" }
+
+/** What a start carries of where it starts from: nothing for its project's own base. */
+const startOf = (
+	project: string | null,
+	projects: Parameters<typeof liveProjectsOf>[0],
+	typed: string,
+) => {
+	const place = startsFrom(project, projects, typed)
+	return place._tag === "From" ? { base: place.base } : {}
+}
+
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
@@ -323,6 +384,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	/** what is in the box, as it changes */
 	Typed: { text: Schema.String },
+	/** where it starts from, as typed */
+	TypedStartFrom: { text: Schema.String },
 	/** the words written after Send are kept for the session's box: the page may move there */
 	Carried: { id: Schema.String },
 })
@@ -413,6 +476,8 @@ export const StartSession = Html.component({
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** where it starts from, as typed: a branch, or #12 for a pull request; nothing for its project's base */
+		startFrom: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** the files that did not go with its first words, said once it starts */
 		notGiven: Schema.Array(NotGiven).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
@@ -436,6 +501,7 @@ export const StartSession = Html.component({
 			outcome: null,
 			typed: "",
 			held: [],
+			startFrom: "",
 			notGiven: [],
 		}),
 		update: ($, message) => {
@@ -445,6 +511,7 @@ export const StartSession = Html.component({
 				const after = $.props.after ?? null
 				return HostCode.make({
 					...(id === undefined ? {} : { id }),
+					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					// what it is told of the earlier session comes after what is asked
 					prompt: after === null ? text : `${text.trim()}${after.preface}`,
 					project: $.props.project,
@@ -476,6 +543,11 @@ export const StartSession = Html.component({
 				ReadAsks: ({ choice }) => $.evolve({ asks: choice }),
 				ToggledPlan: ({ plan }) => $.evolve({ plan }),
 				Sent: ({ text, request, files }) => {
+					// where it starts from is asked of a project that has a repository, and only then
+					const place = startsFrom($.props.project, $.queries.projects, $.model.startFrom)
+					if (place._tag === "Refused") {
+						return $.evolve({ outcome: refused(request, place.why) })
+					}
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
 					const after = $.props.after ?? null
@@ -532,6 +604,7 @@ export const StartSession = Html.component({
 							harness: $.model.harness,
 							askedIn: $.props.from?.id ?? null,
 							...(issue === null ? {} : { issue: issue.id }),
+							...startOf($.props.project, $.queries.projects, $.model.startFrom),
 						}).pipe(answered),
 					)
 				},
@@ -580,6 +653,7 @@ export const StartSession = Html.component({
 							)
 				},
 				Typed: ({ text }) => $.evolve({ typed: text }),
+				TypedStartFrom: ({ text }) => $.evolve({ startFrom: text }),
 				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			})
 		},
@@ -743,6 +817,14 @@ export const StartSession = Html.component({
 								models,
 								model: modelOf(model.model, models) ?? null,
 								pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
+								startFrom:
+									after === null &&
+									liveProjectsOf(h.queries.projects).some(
+										(each) => each.id === h.props.project && each.repo !== null,
+									)
+										? model.startFrom
+										: null,
+								typedStartFrom: (text) => StartSessionMessage.TypedStartFrom({ text }),
 							}),
 						},
 					}),
@@ -765,6 +847,15 @@ export const StartSession = Html.component({
 							label: PLAN_LABEL,
 							onToggle: (plan) => StartSessionMessage.ToggledPlan({ plan }),
 						}),
+					// a pull request from a fork is someone else's code: said before the session starts
+					pullTyped(model.startFrom) &&
+						h.p
+							.attrs({
+								role: "status",
+								"aria-label": "Starting from a pull request",
+								...sx(styles.note, styles.shared),
+							})
+							.children(FORK_WORDS),
 					// said before the first word is typed: a session is the team's to read
 					h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
 						onHost
