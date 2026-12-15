@@ -88,6 +88,8 @@ describe("a whiteboard's page", () => {
 				)
 				.toExist()
 			yield* page.expect(Locator.text("Ship it")).toExist()
+			// and the one left out is counted
+			yield* page.expect(Locator.text("1 shape couldn't be shown.")).toExist()
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

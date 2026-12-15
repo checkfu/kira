@@ -114,7 +114,8 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 		case "edges":
 			return cornered(s) ? { radius: pick.edges === "round" ? ROUND : 0 } : null
 		case "align":
-			return textual(s) ? { font: { ...(s.font ?? defaultFont), align: pick.align } } : null
+			// a note's words are always drawn centred: nothing is kept that would not show
+			return s.kind === "text" ? { font: { ...(s.font ?? defaultFont), align: pick.align } } : null
 		case "valign":
 			return held ? { font: { ...(s.font ?? defaultFont), valign: pick.valign } } : null
 	}
@@ -137,7 +138,7 @@ export const applyPick = (style: DrawStyle, shapes: ReadonlyArray<Shape>, ids: R
 export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected): DrawStyle => {
 	const s = selected[0]
 	if (s === undefined) return style
-	const words = textual(s) ? s : reached.find(textual)
+	const words = [s, ...reached].find((each) => each.kind === "text")
 	// the heads shown are an arrow's: a line picked with it has none to show
 	const headed = selected.find((each) => each.kind === "arrow")
 	const stroke = s.kind === "text" ? s.fills?.[0]?.color : s.strokes?.[0]?.color
