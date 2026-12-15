@@ -10,6 +10,7 @@ import { AutomationRunPage } from "../src/AutomationRunPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import {
 	COULD_NOT_REACH,
+	depthsOf,
 	endedWith,
 	failedAt,
 	NO_STEP_FAILED,
@@ -227,19 +228,34 @@ describe("a run's steps on its page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says a step of a run still going is not reached yet", async () => {
+	it("says a step of a run still going is not done yet", async () => {
 		const { layer } = withRun([ranStep({ step: "read", output: "ok" })])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRun, {})
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
 			yield* page
-				.expect(Locator.inside(steps, Locator.text("Web request · Not reached yet")))
+				.expect(Locator.inside(steps, Locator.text("Web request · Not done yet")))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
 describe("a run's steps as rows", () => {
+	it("counts each time of a loop, and sets it in under its loop", () => {
+		const steps = [
+			ranStep({ step: "both", kind: "parallel" }),
+			ranStep({ step: "each", kind: "loop", within: "both" }),
+			ranStep({ step: "tell", kind: "act", within: "each", item: { at: 1, of: 2 } }),
+			ranStep({ step: "tell", kind: "act", within: "each", item: { at: 2, of: 2 } }),
+			ranStep({ step: "done", kind: "end" }),
+		]
+		assert.deepStrictEqual(depthsOf(steps), [0, 1, 2, 2, 0])
+		assert.deepStrictEqual(
+			stepRows(steps, false).map((row) => row.summary),
+			["Branches at once", "For each", "Kira action · 1 of 2", "Kira action · 2 of 2", "End"],
+		)
+	})
+
 	it("draws an answer from before steps said more as it did: the name, the failure, the output", () => {
 		// as the version before answered: nothing written, nothing timed, every step reached
 		const old = [ranStep({ step: "read", output: "ok" }), ranStep({ step: "file", failed: "No." })]
@@ -327,7 +343,7 @@ describe("a run's steps as rows", () => {
 		assert.strictEqual(said({}, true), "Waits for approval")
 		assert.strictEqual(said({}, false), "Approval")
 		assert.strictEqual(said({ output: { approved: true } }, true), "Approval")
-		assert.strictEqual(said({ reached: false }, true), "Approval · Not reached yet")
+		assert.strictEqual(said({ reached: false }, true), "Approval · Not done yet")
 	})
 
 	it("says no time for a bot step: what the host timed there is not the bot's work", () => {

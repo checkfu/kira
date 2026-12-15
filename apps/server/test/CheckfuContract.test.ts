@@ -366,6 +366,7 @@ const calls = (host: Checkfu) =>
 		],
 		archiveAutomation: [host.archiveAutomation("auto_1")],
 		automationRun: [host.automationRun("arun_1")],
+		stepOutput: [host.stepOutput("arun_1", 1), host.stepOutput("arun_1", 2, "wfbranch_1")],
 		archiveAgent: [host.archiveAgent("agent_host_1")],
 		agentVersion: [host.agentVersion("agent_host_1")],
 		credentials: [host.credentials("vlt_1")],

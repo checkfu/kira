@@ -37,6 +37,10 @@ const styles = stylex.create({
 		listStyle: "none",
 		minWidth: 0,
 	},
+	// a step inside a loop or a branch, set in under the one that holds it
+	in1: { paddingInlineStart: 20 },
+	in2: { paddingInlineStart: 40 },
+	in3: { paddingInlineStart: 60 },
 	failed: { margin: 0, fontSize: font.base, color: color.danger, overflowWrap: "anywhere" },
 	muted: { margin: 0, fontSize: font.base, color: color.muted },
 	failure: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
@@ -55,6 +59,24 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 	},
 })
+
+const DEPTH = [undefined, styles.in1, styles.in2, styles.in3]
+
+/** How far in each step stands: one for each loop or at-once step around it. */
+export const depthsOf = (steps: ReadonlyArray<TraceStep>): ReadonlyArray<number> => {
+	const around = new Map(steps.map((step) => [step.step, step.within]))
+	return steps.map((step) => {
+		const held = new Set<string>()
+		for (
+			let at = step.within;
+			at !== null && !held.has(at) && around.has(at);
+			at = around.get(at) ?? null
+		) {
+			held.add(at)
+		}
+		return held.size
+	})
+}
 
 /** How often open steps of a run going read the host again. */
 const FOLLOW_EVERY = "4 seconds"
@@ -297,7 +319,8 @@ export const stepCost = (micros: number): string =>
 /**
  * A run's steps as rows that open: each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
- * still be. `inKira` says Kira ran them itself: a step's failure is then in plain words already.
+ * still be. The agent service lists a step only once it is over, so one at work reads the same as
+ * one not begun: "Not done yet" is true of both. `inKira` says Kira ran them itself: a step's failure is then in plain words already.
  */
 export const stepRows = (
 	steps: ReadonlyArray<TraceStep>,
@@ -312,7 +335,8 @@ export const stepRows = (
 				: (KINDS.get(step.kind) ?? step.kind)
 		const notes = [
 			kind,
-			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
+			step.reached ? undefined : going ? "Not done yet" : "Didn't run",
+			step.item === null ? undefined : `${step.item.at} of ${step.item.of}`,
 			step.tookMs === null || untimed(step) ? undefined : formatElapsed(step.tookMs),
 			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens`,
 			step.micros === null ? undefined : stepCost(step.micros),
@@ -390,6 +414,7 @@ export const RunSteps = Html.component({
 		const trace = h.queries.trace
 		const read = Option.getOrUndefined(AsyncResult.value(trace))
 		const steps = read?.steps
+		const depths = depthsOf(steps ?? [])
 		// "Failed at …" only once the run has failed: while it goes, a failed step is tried again. Once
 		// it has, one line says it: the step its steps failed at, else what its own line says
 		const failedLine = h.props.going ? null : runFailedWithSteps(h.props.failed, steps)
@@ -429,13 +454,14 @@ export const RunSteps = Html.component({
 										h.p.attrs(sx(styles.said)).children(came.said),
 									),
 							!steps.some((step) => step.reached) && h.p.attrs(sx(styles.muted)).children(none),
-							h.ol
-								.attrs({ "aria-label": "Steps run", ...sx(styles.steps) })
-								.children(
-									stepRows(steps, h.props.going, h.props.inKira).map((row) =>
-										h.li.key(row.id).children(ToolCallRow(h, row, { key: `run:${h.props.run}` })),
-									),
+							h.ol.attrs({ "aria-label": "Steps run", ...sx(styles.steps) }).children(
+								stepRows(steps, h.props.going, h.props.inKira).map((row, at) =>
+									h.li
+										.key(row.id)
+										.attrs(sx(DEPTH[Math.min(depths[at] ?? 0, DEPTH.length - 1)]))
+										.children(ToolCallRow(h, row, { key: `run:${h.props.run}` })),
 								),
+							),
 						],
 		)
 	},

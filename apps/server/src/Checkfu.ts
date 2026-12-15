@@ -443,6 +443,10 @@ const RunStep = Schema.Struct({
 	),
 	/** what it gave back: in a dry run, what an outward step would have sent */
 	output: Schema.optional(Schema.Json),
+	/** one too long for the run itself, kept apart: how long it is, and how it begins */
+	stored_output: Schema.optional(
+		Schema.Struct({ size_bytes: Schema.Finite, preview: Schema.optional(Schema.String) }),
+	),
 	/** an at-once step's branches, over: the host's id of each, by the step it starts at */
 	branch_runs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 })
@@ -3229,6 +3233,15 @@ export const makeCheckfu = (
 				),
 			)
 
+		/** What a step gave back, where it was too long for the run: by its place among the steps. */
+		const stepOutput = (checkfuRun: string, place: number, branch?: string) =>
+			json(
+				Schema.Struct({ output: Schema.Json }),
+				HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}/steps/${place}/output`).pipe(
+					HttpClientRequest.setUrlParams(branch === undefined ? {} : { branch_id: branch }),
+				),
+			).pipe(Effect.map(({ output }) => output))
+
 		/**
 		 * The sessions a run's agent steps opened, with the branch each is in. The host lists a step
 		 * only once it is over, so a step still at work is found by its session alone.
@@ -3325,6 +3338,7 @@ export const makeCheckfu = (
 			rerun,
 			signal,
 			automationRun,
+			stepOutput,
 			runSessions,
 			agentVersion,
 			credentials,

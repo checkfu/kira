@@ -492,7 +492,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										checkfu === undefined
 											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
 											: checkfu.automationRun(checkfuRun).pipe(
-													Effect.flatMap((run) => wholeRun(checkfu, run)),
+													Effect.flatMap((run) => wholeRun(checkfu, run, { outputs: true })),
 													Effect.flatMap((run) =>
 														Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends)),
 													),

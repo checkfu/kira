@@ -17,6 +17,9 @@ const BRANCHES_READ = 256
 
 type Steps = CheckfuRun["steps"]
 
+/** The longest answer kept apart that is read, in bytes: a longer one is shown by how it begins. */
+const OUTPUT_READ = 256 * 1024
+
 /** The branches these steps started, in the order they are written. */
 const startedBy = (steps: Steps): ReadonlyArray<string> =>
 	steps.flatMap((step) => Object.values(step.branch_runs ?? {}))
@@ -37,10 +40,14 @@ const placed = (steps: Steps, branches: Map<string, Steps>): Steps =>
  * A run and all its branches did. A branch is found by the step that started it once that is over,
  * and before then by what it waits at and the sessions it opened. What can't be read just now is
  * left out and the log says so: a run's spend only goes up, so what was read before stands.
+ *
+ * The agent service keeps a step's answer of more than 2 KB apart from the run. With `outputs` each
+ * is read too, for whoever shows them.
  */
 export const wholeRun = (
-	checkfu: Pick<Checkfu, "automationRun" | "runSessions">,
+	checkfu: Pick<Checkfu, "automationRun" | "runSessions" | "stepOutput">,
 	run: CheckfuRun,
+	{ outputs = false }: { readonly outputs?: boolean } = {},
 ): Effect.Effect<WholeRun> =>
 	Effect.gen(function* () {
 		const unread = (what: string) => (error: CheckfuError) =>
@@ -48,6 +55,25 @@ export const wholeRun = (
 				run: run.id,
 				...faultOf(error),
 			})
+		/** Steps with the answers kept apart put back, each read by its place among them. */
+		const answered = (steps: Steps, branch?: string) =>
+			Effect.forEach(
+				steps,
+				(step, at) => {
+					const kept = step.stored_output
+					if (!outputs || kept === undefined || step.output !== undefined) {
+						return Effect.succeed(step)
+					}
+					const begins = { ...step, output: `${kept.preview ?? ""}…` }
+					return kept.size_bytes > OUTPUT_READ
+						? Effect.succeed(begins)
+						: checkfu.stepOutput(run.id, at + 1, branch).pipe(
+								Effect.map((output) => ({ ...step, output })),
+								Effect.catch((error) => Effect.as(unread("what a step gave back")(error), begins)),
+							)
+				},
+				{ concurrency: 4 },
+			)
 		const sessions = yield* checkfu
 			.runSessions(run)
 			.pipe(Effect.catch((error) => Effect.as(unread("the sessions of a run")(error), [])))
@@ -65,7 +91,7 @@ export const wholeRun = (
 				ids,
 				(id) =>
 					checkfu.automationRun(run.id, id).pipe(
-						Effect.map((answer) => answer.branch_steps?.steps ?? []),
+						Effect.flatMap((answer) => answered(answer.branch_steps?.steps ?? [], id)),
 						Effect.catch((error) =>
 							Effect.as(unread("a branch of a run")(error), [] satisfies Steps),
 						),
@@ -78,7 +104,7 @@ export const wholeRun = (
 			}
 			found = read.flatMap(([, steps]) => startedBy(steps))
 		}
-		const under = placed(run.steps, branches)
+		const under = placed(yield* answered(run.steps), branches)
 		// a branch still going has no step that says it started it yet: its steps come last
 		const going = [...branches.keys()].flatMap((id) => {
 			const own = branches.get(id) ?? []

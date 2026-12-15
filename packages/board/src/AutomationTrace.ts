@@ -1,7 +1,10 @@
 import { actWords } from "./ActCatalog.ts"
 import { filledIn } from "./AutomationFill.ts"
+import { stepsInOrder } from "./AutomationOrder.ts"
+import { heldIn } from "./AutomationParallel.ts"
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
 import type { Definition, Step, TraceStep } from "./Automations.ts"
+import { isList } from "./JsonValues.ts"
 import { requestWords } from "./WebHeaders.ts"
 import { Option, Schema } from "effect"
 
@@ -27,6 +30,9 @@ export const ranStep = (
 	tokens: null,
 	micros: null,
 	went: null,
+	failedAs: null,
+	within: null,
+	item: null,
 	...ran,
 })
 
@@ -86,43 +92,105 @@ const wordsOf = (step: Step): string | null => {
 /** The same, cut as an output is. */
 export const writtenOf = (step: Step): string | null => cutOrNone(wordsOf(step))
 
+/** How Checkfu names a loop that failed before any item began: its list was none, or too long. */
+const NONE_BEGAN: ReadonlySet<string> = new Set([
+	"workflow_each_items_invalid",
+	"workflow_step_limit",
+])
+
+/**
+ * What a loop ran for each item, which Checkfu keeps no steps of: it answers the loop with what
+ * each item gave back, in their order, or with the first failure alone. So each answer is one time
+ * the inner step ran; a loop that failed ran it, and which item failed is not said.
+ */
+const eachTime = (step: TraceStep, wrote: Step | undefined): ReadonlyArray<TraceStep> => {
+	if (wrote?.kind !== "loop") {
+		return []
+	}
+	if (step.failed !== null) {
+		return step.failedAs !== null && NONE_BEGAN.has(step.failedAs)
+			? []
+			: [ranStep({ step: wrote.each, failed: step.failed, within: step.step })]
+	}
+	const gave = step.output
+	return isList(gave)
+		? gave.map((output, at) =>
+				ranStep({
+					step: wrote.each,
+					output,
+					within: step.step,
+					item: { at: at + 1, of: gave.length },
+				}),
+			)
+		: [ranStep({ step: wrote.each, within: step.step })]
+}
+
 /**
  * The steps Checkfu ran, each with what its version wrote, then the version's steps the run never
- * came to. With no version to read, the steps stand as Checkfu ran them. What a step gave back comes
- * here whole, so a later step can be filled in from it, and is cut as it leaves. `trigger` is the
- * body the run started with; null when it isn't known.
+ * came to. A step inside a loop or an at-once step stands under it, run or not. With no version to
+ * read, the steps stand as Checkfu ran them. What a step gave back comes here whole, so a later
+ * step can be filled in from it, and is cut as it leaves. `trigger` is the body the run started
+ * with; null when it isn't known.
  */
 export const withWritten = (
 	definition: Definition | null,
 	ran: ReadonlyArray<TraceStep>,
 	trigger: Json | null = null,
 ): ReadonlyArray<TraceStep> => {
-	const shown = ran.map((step) =>
-		step.output === null ? step : { ...step, output: shownOutput(step.output) },
-	)
+	const shown = (step: TraceStep): TraceStep =>
+		step.output === null ? step : { ...step, output: shownOutput(step.output) }
 	if (definition === null) {
-		return shown
+		return ran.map(shown)
 	}
-	const filled = filledIn(definition, ran, trigger, wordsOf)
-	const came = new Set(ran.map((step) => step.step))
-	return [
-		...shown.map((step, index) => {
-			const wrote = definition.steps[step.step]
-			return wrote === undefined
-				? step
-				: {
-						...step,
-						kind: wrote.kind,
-						written: writtenOf(wrote),
-						filled: cutOrNone(filled[index] ?? null),
-					}
-		}),
-		...Object.entries(definition.steps)
-			.filter(([id]) => !came.has(id))
-			.map(([id, wrote]) =>
-				ranStep({ step: id, kind: wrote.kind, written: writtenOf(wrote), reached: false }),
-			),
-	]
+	const holders = heldIn(definition)
+	const all = ran.flatMap((step) => [step, ...eachTime(step, definition.steps[step.step])])
+	const filled = filledIn(definition, all, trigger, wordsOf)
+	const rows = all.map((step, index): TraceStep => {
+		const wrote = definition.steps[step.step]
+		// a yes Kira put before a step stands where that step does
+		const within = step.within ?? holders.get(step.step.replace(/__[a-z]+$/u, "")) ?? null
+		return wrote === undefined
+			? { ...shown(step), within }
+			: {
+					...shown(step),
+					within,
+					kind: wrote.kind,
+					written: writtenOf(wrote),
+					filled: cutOrNone(filled[index] ?? null),
+				}
+	})
+	/** Whether a row stands inside this step, or inside one that does. */
+	const inside = (row: TraceStep, name: string): boolean => {
+		for (let at = row.within; at !== null; at = holders.get(at) ?? null) {
+			if (at === name) {
+				return true
+			}
+		}
+		return false
+	}
+	const came = new Set(all.map((step) => step.step))
+	// in the order they are read, so a step that holds others is put in before them
+	for (const { name, step: wrote } of stepsInOrder(definition)) {
+		if (came.has(name)) {
+			continue
+		}
+		const within = holders.get(name) ?? null
+		const row = ranStep({
+			step: name,
+			kind: wrote.kind,
+			written: writtenOf(wrote),
+			reached: false,
+			within,
+		})
+		// an at-once step is listed once it is over: until then, over what its branches did
+		const first = rows.findIndex((each) => inside(each, name))
+		const last =
+			within === null
+				? -1
+				: rows.findLastIndex((each) => each.step === within || inside(each, within))
+		rows.splice(first >= 0 ? first : last >= 0 ? last + 1 : rows.length, 0, row)
+	}
+	return rows
 }
 
 /** What a run started with, as a trace shows it: read as JSON where it is, hidden and cut as an output is. */
