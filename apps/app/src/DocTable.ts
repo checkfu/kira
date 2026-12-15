@@ -3,8 +3,8 @@ import type { TableView } from "@kira/board/TableViews"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
-import { Html, HtmlKeyboard } from "effect/ui/html"
+import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
+import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import {
 	AddRow,
@@ -19,6 +19,7 @@ import {
 	Projects,
 	readFailed,
 	refusedAs,
+	RenameTable,
 	RereadRows,
 	RowsOf,
 	SetCells,
@@ -45,6 +46,7 @@ import {
 import { arranged, shownView } from "./table/Columns.ts"
 import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 import { viewName, viewRoute } from "./table/ViewAddress.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
@@ -91,6 +93,22 @@ const styles = stylex.create({
 		fontWeight: 500,
 		minWidth: 0,
 	},
+	name: {
+		// as wide as its words, so what stands beside it stays beside it
+		fieldSizing: "content",
+		minWidth: 80,
+		maxWidth: "100%",
+		marginInlineStart: -4,
+		paddingInline: 4,
+		paddingBlock: 2,
+		borderWidth: 0,
+		borderRadius: 4,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: "inherit",
+		font: "inherit",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	viewName: { color: color.muted, whiteSpace: "nowrap" },
 	open: { marginInlineStart: "auto" },
 	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
 	foot: { display: "flex", alignItems: "center", gap: 8, paddingInline: 6 },
@@ -119,16 +137,43 @@ const DocTableMessage = UiSchema.TaggedEnum({
 	OpenedRow: { item: Schema.String },
 	/** the undo key on the block's own buttons: the grid has its own, and the doc's is not for here */
 	PressedUndo: {},
+	/** a table just made has been read: its name takes the caret */
+	ReadUnnamed: {},
+	/** the table's name as it is typed, and as it is left */
+	TypedName: { name: Schema.String },
+	LeftName: {},
+	/** Enter in the name: it is kept, then on to the first row, or out of the name where there is none */
+	EnteredName: { first: Schema.NullOr(Schema.String) },
+	EscapedName: {},
+	Renamed: { reason: Schema.NullOr(Schema.String) },
 	Undone: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
 })
 
 export const DocTableEvents = UiSchema.TaggedEnum({
 	/** another of the table's views is to be shown: its address, for the doc to keep on the line */
 	RequestedView: { href: Schema.String },
+	/** the name of a table just made has the caret */
+	TookCaret: {},
 })
 
 /** Why a table's cells take no typing while the doc it is in takes none. */
 const DOC_READ_ONLY = "This doc can't be written in now. Open the table as a page to write in it."
+
+/** The longest name a table may have, as the board holds it. */
+const TABLE_NAME_MAX = 256
+
+const NameField = Html.ref("DocTable.name", "input")
+
+/**
+ * The table's name in the block's head: as the board has it; being typed, over the name it had
+ * then; or sent, and shown as typed until the board answers.
+ */
+const Naming = Schema.Union([
+	Schema.TaggedStruct("AsRead", {}),
+	Schema.TaggedStruct("Typing", { words: Schema.String, was: Schema.String }),
+	Schema.TaggedStruct("Sent", { words: Schema.String }),
+])
+const AS_READ = { _tag: "AsRead" } as const
 
 /** Whether a view's first rows can only be known from all of them. */
 const answersForAll = (view: TableView) =>
@@ -148,6 +193,8 @@ export const DocTable = Html.component({
 		view: Schema.NullOr(Schema.String),
 		/** nobody writes the doc now: the table is shown as it is, its view said and not chosen */
 		readOnly: Schema.Boolean,
+		/** it was just made here: its name takes the caret once it is read */
+		unnamed: Schema.Boolean,
 	}),
 	model: Schema.Struct({
 		/** how many rows are shown */
@@ -156,6 +203,9 @@ export const DocTable = Html.component({
 		kept: Schema.Array(Schema.String),
 		/** the row just made, which takes the caret */
 		focus: Schema.NullOr(Schema.String),
+		/** how many times Enter in the name went on to that row */
+		focusAsks: Schema.Int,
+		name: Naming,
 		outcomes: Schema.Array(Outcome),
 		/** what is typed in a link cell's menu; null until one is opened */
 		linking: Schema.NullOr(Schema.String),
@@ -193,6 +243,8 @@ export const DocTable = Html.component({
 		take: TABLE_ROWS_SHOWN,
 		kept: [],
 		focus: null,
+		focusAsks: 0,
+		name: AS_READ,
 		outcomes: [],
 		linking: null,
 		error: null,
@@ -201,6 +253,25 @@ export const DocTable = Html.component({
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
 		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
 		const keeping = (id: string) => [...$.model.kept.filter((each) => each !== id), id]
+		// the name typed goes to the board. Asked again, as the field is left, it is already on its way
+		const keepName = () => {
+			const naming = $.model.name
+			if (naming._tag !== "Typing") {
+				return $.evolve({})
+			}
+			const to = naming.words.trim()
+			return to === "" || to === naming.was
+				? $.evolve({ name: AS_READ })
+				: $.evolve({ name: { _tag: "Sent", words: to }, error: null }).run(
+						RenameTable.make({ id: $.props.table, was: naming.was, title: to }).pipe(
+							Command.match({
+								onSuccess: () => DocTableMessage.Renamed({ reason: null }),
+								onFailure: (failure) =>
+									DocTableMessage.Renamed({ reason: notKept(failureText(failure), to) }),
+							}),
+						),
+					)
+		}
 		return DocTableMessage.match(message, {
 			AskedMore: () => $.set($.model).loadMore("rows"),
 			AskedMoreShown: () => {
@@ -302,6 +373,40 @@ export const DocTable = Html.component({
 						),
 					),
 				),
+			ReadUnnamed: () =>
+				$.emit(DocTableEvents.TookCaret())
+					.run(HtmlCommand.focus(NameField, () => Component.noop))
+					.run(HtmlCommand.select(NameField, () => Component.noop)),
+			TypedName: ({ name }) => {
+				const naming = $.model.name
+				return table === undefined
+					? $.model
+					: $.evolve({
+							name: {
+								_tag: "Typing",
+								words: name,
+								was:
+									naming._tag === "Typing"
+										? naming.was
+										: naming._tag === "Sent"
+											? naming.words
+											: table.title,
+							},
+						})
+			},
+			LeftName: keepName,
+			EnteredName: ({ first }) =>
+				first === null
+					? keepName().run(HtmlCommand.blur(NameField, () => Component.noop))
+					: keepName().evolve({ focus: first, focusAsks: (n) => n + 1 }),
+			EscapedName: () =>
+				$.evolve({ name: AS_READ }).run(HtmlCommand.blur(NameField, () => Component.noop)),
+			// a name typed since stays in the field
+			Renamed: ({ reason }) =>
+				$.evolve({
+					name: (naming) => (naming._tag === "Typing" ? naming : AS_READ),
+					error: reason,
+				}),
 			Undone: ({ reason, left }) =>
 				$.evolve({}).send(ToastProvider, showToast(undoToast(reason, left))),
 		})
@@ -317,6 +422,13 @@ export const DocTable = Html.component({
 				Subscription.make("read-on", String(rows.pages.length), () =>
 					Stream.succeed(DocTableMessage.AskedMore()),
 				),
+			$.props.unnamed &&
+				table !== undefined &&
+				rows !== undefined &&
+				!$.props.readOnly &&
+				Subscription.make("unnamed", "", () => Stream.succeed(DocTableMessage.ReadUnnamed())),
+			// a tab closed over a name still being typed leaves it to the board
+			$.model.name._tag === "Typing" && whenHidden(DocTableMessage.LeftName()),
 		]
 	},
 	view: (h, model) => {
@@ -330,41 +442,78 @@ export const DocTable = Html.component({
 				? `${label}: ${view.name}`
 				: label
 		const chooses = !h.props.readOnly && (table?.views.length ?? 0) > 1
-		const head = h.div.attrs(sx(styles.head)).children(
-			h.span.attrs(sx(styles.heading)).children(FrameIcon(h, "grid", 14), chooses ? label : named),
-			chooses &&
-				view !== undefined &&
-				Menu(h, {
-					key: "view",
-					props: {
-						label: viewName(view),
-						names: `View of ${label}`,
-						title: "View",
-						emphasis: "ghost",
-						quiet: true,
-						size: "sm",
-						closeOnPick: true,
-						entries: [
-							{
-								_tag: "Radio",
-								group: "view",
-								label: "View",
-								value: view.id,
-								options: (table?.views ?? []).map((each) => ({
-									value: each.id,
-									label: viewName(each),
-								})),
-							},
-						],
-					},
-					onEmit: only({
-						RequestedPickRadio: ({ value }) => DocTableMessage.PickedView({ view: value }),
+		const writable = table !== undefined && !table.archived && !h.props.readOnly
+		/** `first`: the row Enter in the name goes on to */
+		const head = (first: string | null) =>
+			h.div.attrs(sx(styles.head)).children(
+				h.span.attrs(sx(styles.heading)).children(
+					FrameIcon(h, "grid", 14),
+					writable
+						? h.input
+								.ref(NameField)
+								.attrs({
+									"aria-label": "Table name",
+									autocomplete: "off",
+									maxlength: String(TABLE_NAME_MAX),
+									...sx(styles.name),
+								})
+								.value(model.name._tag === "AsRead" ? table.title : model.name.words)
+								.on("input", ({ value }) => DocTableMessage.TypedName({ name: value }))
+								.on("change", DocTableMessage.LeftName())
+								.on(
+									"keydown",
+									({ key, composing }) =>
+										composing
+											? undefined
+											: key === "Enter"
+												? DocTableMessage.EnteredName({ first })
+												: key === "Escape"
+													? DocTableMessage.EscapedName()
+													: undefined,
+									{ preventDefault: true },
+								)
+						: chooses
+							? label
+							: named,
+					writable &&
+						!chooses &&
+						named !== label &&
+						view !== undefined &&
+						h.span.attrs(sx(styles.viewName)).children(view.name),
+				),
+				chooses &&
+					view !== undefined &&
+					Menu(h, {
+						key: "view",
+						props: {
+							label: viewName(view),
+							names: `View of ${label}`,
+							title: "View",
+							emphasis: "ghost",
+							quiet: true,
+							size: "sm",
+							closeOnPick: true,
+							entries: [
+								{
+									_tag: "Radio",
+									group: "view",
+									label: "View",
+									value: view.id,
+									options: (table?.views ?? []).map((each) => ({
+										value: each.id,
+										label: viewName(each),
+									})),
+								},
+							],
+						},
+						onEmit: only({
+							RequestedPickRadio: ({ value }) => DocTableMessage.PickedView({ view: value }),
+						}),
 					}),
-				}),
-			ButtonLink(h, h.props.href, { size: "sm", emphasis: "ghost", style: styles.open })
-				.attrs({ "aria-label": `Open ${label} as page` })
-				.children("Open as page"),
-		)
+				ButtonLink(h, h.props.href, { size: "sm", emphasis: "ghost", style: styles.open })
+					.attrs({ "aria-label": `Open ${label} as page` })
+					.children("Open as page"),
+			)
 		const block = h.section
 			.attrs({ "data-database-for": h.props.block, "aria-label": named, ...sx(styles.root) })
 			.on(
@@ -373,16 +522,16 @@ export const DocTable = Html.component({
 				{ preventDefault: true },
 			)
 		if (refusedAs(h.queries.table, "NotFound")) {
-			return block.children(head, h.p.attrs(sx(styles.note)).children("This table is gone."))
+			return block.children(head(null), h.p.attrs(sx(styles.note)).children("This table is gone."))
 		}
 		if (readFailed(h.queries.table) || readFailed(h.queries.rows)) {
 			return block.children(
-				head,
+				head(null),
 				h.p.attrs({ role: "alert", ...sx(styles.note) }).children("This table could not be read."),
 			)
 		}
 		if (table === undefined || view === undefined || loaded === undefined) {
-			return block.children(head)
+			return block.children(head(null))
 		}
 		const title = titleFieldOf(table.fields)
 		const columns = table.fields.filter((field) => !field.retired && field !== title)
@@ -403,7 +552,7 @@ export const DocTable = Html.component({
 				: readingWords(reading, view.filters.length === 0 ? null : left.length)
 		const more = (view.filters.length === 0 ? table.rows : left.length) - shown.length
 		return block.children(
-			head,
+			head(shown[0]?.id ?? null),
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			DataGrid(h, {
 				key: "grid",
@@ -429,6 +578,7 @@ export const DocTable = Html.component({
 					create: "New",
 					openable: true,
 					...(model.focus === null ? {} : { focusRecord: model.focus }),
+					focusAsks: model.focusAsks,
 					empty:
 						view.filters.length > 0 && loaded.items.length > 0
 							? { title: "No rows match this view" }
