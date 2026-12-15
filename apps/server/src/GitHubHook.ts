@@ -45,7 +45,12 @@ const Delivery = Schema.Struct({
 		state: Schema.String,
 		merged: Schema.optional(Schema.NullOr(Schema.Boolean)),
 		body: Schema.optional(Schema.NullOr(Schema.String)),
-		head: Schema.Struct({ ref: Schema.String, sha: Schema.optional(Schema.String) }),
+		head: Schema.Struct({
+			ref: Schema.String,
+			sha: Schema.optional(Schema.String),
+			/** where its head is: null once that repository was deleted, as a fork's can be */
+			repo: Schema.optional(Schema.NullOr(Schema.Struct({ full_name: Schema.String }))),
+		}),
 	}),
 	repository: Schema.Struct({ full_name: Schema.String }),
 })
@@ -313,6 +318,16 @@ export const makeGitHubHook = (
 				body: pull.body ?? "",
 				branch: pull.head.ref,
 				...(pull.head.sha === undefined ? {} : { head: pull.head.sha }),
+				// its head in another repository, or in one that is gone, is someone else's code; the
+				// host not saying where is not saying it is the same
+				...(pull.head.repo === undefined
+					? {}
+					: {
+							fork:
+								pull.head.repo === null ||
+								pull.head.repo.full_name.toLowerCase() !==
+									parsed.value.repository.full_name.toLowerCase(),
+						}),
 				ready: parsed.value.action === "ready_for_review",
 			},
 			at,

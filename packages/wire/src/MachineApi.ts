@@ -18,6 +18,7 @@ import {
 	StartFailed,
 	TerminalAddress,
 } from "@kira/board/MachineWords"
+import { SessionBase } from "@kira/board/SessionBase"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 
 /**
@@ -51,8 +52,21 @@ export {
 }
 
 /** A project as a machine is told of it: its id and its name, nothing else. */
+export { isRefName } from "@kira/board/SessionBase"
+
 export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
 export type MachineProject = typeof MachineProject.Type
+
+/**
+ * Where a new session starts from, as its machine is told: what its person picked, and its project's
+ * base branch. Both are names checked as git branch names, and the machine checks them again before
+ * it gives them to git as arguments.
+ */
+export const MachineStart = Schema.Struct({
+	base: Schema.NullOr(SessionBase),
+	baseBranch: Schema.NullOr(Schema.String),
+})
+export type MachineStart = typeof MachineStart.Type
 
 /** A session as its machine is told of it. */
 export const MachineSession = Schema.Struct({
@@ -73,6 +87,8 @@ export const MachineSession = Schema.Struct({
 	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
 	/** What makes its worktree ready, only until its terminal has started. A Kira built before it says nothing. */
 	setup: Schema.optionalKey(SetupWanted),
+	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
+	start: Schema.optionalKey(MachineStart),
 })
 export type MachineSession = typeof MachineSession.Type
 

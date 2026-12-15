@@ -2282,4 +2282,14 @@ SELECT bot, person, path, NULL, text, bot, 'moved', created_at FROM bot_notes;
 	`
 ALTER TABLE projects ADD COLUMN merge_method TEXT;
 `,
+	// where a session starts from, when it is not its project's base branch (SessionBase.ts, as JSON);
+	// a project's base branch, null for the repository's default; and, kept from the code host's word
+	// of a pull request, the branch it is from and whether that is in another repository: null when
+	// nobody has said, which is not "not from a fork"
+	`
+ALTER TABLE code_sessions ADD COLUMN base TEXT;
+ALTER TABLE projects ADD COLUMN base_branch TEXT;
+ALTER TABLE code_changes ADD COLUMN head_branch TEXT;
+ALTER TABLE code_changes ADD COLUMN fork INTEGER;
+`,
 ]

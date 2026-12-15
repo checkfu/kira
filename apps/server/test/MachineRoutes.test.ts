@@ -294,6 +294,78 @@ describe("a connector built before the calls were declared", () => {
 		}),
 	)
 
+	// where a session starts from is told to its machine only until its terminal has started, and
+	// only when there is something to tell: a session from the repository's default has no word of it
+	it.effect(
+		"tells its machine where a new session starts from, until its terminal has started",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				board.projects.create({ id: "p1", title: "Web" }, person(ADA, 2), "p1")
+				board.projects.edit(
+					"p1",
+					"repo",
+					null,
+					"https://github.com/acme/web",
+					person(ADA, 2),
+					"p1r",
+				)
+				board.projects.edit("p1", "base_branch", null, "develop", person(ADA, 2), "p1b")
+				board.pullRequests.seen(
+					{
+						repo: "acme/web",
+						number: 7,
+						title: "Fix it",
+						url: "https://github.com/acme/web/pull/7",
+						state: "open",
+						body: "",
+						branch: "fix/login",
+						fork: true,
+					},
+					5,
+				)
+				board.code.start(
+					{
+						id: "s1",
+						title: "Fix login",
+						machine: MINI,
+						harness: "codex",
+						project: "p1",
+						base: { kind: "pull", number: 7 },
+					},
+					person(ADA, 6),
+					"k1",
+				)
+				board.code.start(
+					{ id: "s2", title: "Plain", machine: MINI, harness: "codex" },
+					person(ADA, 6),
+					"k2",
+				)
+				const first = yield* Effect.map(send("GET", "/machine/sessions"), (answer) =>
+					(JSON.parse(answer.text).sessions as ReadonlyArray<Record<string, unknown>>).map(
+						(each) => each["start"],
+					),
+				)
+				assert.deepStrictEqual(first, [
+					{
+						base: { kind: "pull", number: 7, branch: "fix/login", fork: true },
+						baseBranch: "develop",
+					},
+					undefined,
+				])
+				// once its terminal has started there is nothing more to start from
+				yield* send("POST", "/machine/placed", { session: "s1", terminal: "t1" })
+				const after = yield* Effect.map(send("GET", "/machine/sessions"), (answer) =>
+					(JSON.parse(answer.text).sessions as ReadonlyArray<Record<string, unknown>>).map(
+						(each) => each["start"],
+					),
+				)
+				assert.deepStrictEqual(after, [undefined, undefined])
+			}),
+	)
+
 	// the whole loop, in the order a machine's connector says it (apps/connector Bridge.test has
 	// the machine's half, with a stand-in tool): started on its first words, where it works, what
 	// it changed, that it ended, then as it was left: what it changed and what it showed last
