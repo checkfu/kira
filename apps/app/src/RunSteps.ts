@@ -108,12 +108,15 @@ const KINDS = new Map<string, string>(
 		transform: "Format",
 		loop: "For each",
 		wait: "Wait",
-		approve: "Waits for approval",
+		approve: "Approval",
 		sub: "Another automation",
 		parallel: "Branches at once",
 		end: "End",
 	}),
 )
+/** Whether a step is a question nobody has answered, in a run that still goes. */
+const waitsForYes = (step: TraceStep, going: boolean): boolean =>
+	going && step.kind === "approve" && step.reached && step.output === null && step.failed === null
 /** The mark a kind of step takes among the tool-call marks. */
 const MARKS = new Map<string, string>(Object.entries({ web: "web", code: "code", agent: "read" }))
 
@@ -302,7 +305,11 @@ export const stepRows = (
 	inKira = false,
 ): ReadonlyArray<ToolCall> =>
 	steps.map((step, at): ToolCall => {
-		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
+		const kind = waitsForYes(step, going)
+			? "Waits for approval"
+			: step.kind === null
+				? undefined
+				: (KINDS.get(step.kind) ?? step.kind)
 		const notes = [
 			kind,
 			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
