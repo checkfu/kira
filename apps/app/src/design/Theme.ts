@@ -27,8 +27,9 @@ const theme = stylex.create({
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
 	count: { marginInlineStart: 6, opacity: 0.7, fontVariantNumeric: "tabular-nums" },
 	row: { display: "flex", alignItems: "center", gap: 4, paddingInlineStart: 8 },
-	// the name is read first, the value beside it: each takes what the narrow side can give
-	part: { flexBasis: 0, flexGrow: 1 },
+	// the name is read first and is the longer, such as font-weight-1; the value has what is left
+	name: { flexBasis: 0, flexGrow: 3 },
+	value: { flexBasis: 0, flexGrow: 2 },
 	// what can be done with a row, out of the way until it is pointed at or the keys reach it
 	asked: {
 		display: "flex",
@@ -155,7 +156,7 @@ export const Theme = <M>(
 					"aria-hidden": "true",
 					...sx(styles.swatch, styles.shade(resolved(token.value, tokens))),
 				}),
-			Input(h, { size: "sm", style: [styles.control, theme.part] })
+			Input(h, { size: "sm", style: [styles.control, theme.name] })
 				.key(`name:${token.name}`)
 				.attrs({
 					"aria-label": `Name of ${token.name}`,
@@ -165,7 +166,7 @@ export const Theme = <M>(
 					spellcheck: "false",
 				})
 				.on("change", ({ value }) => to.tokenRenamed(token.name, value)),
-			Input(h, { size: "sm", style: [styles.control, theme.part] })
+			Input(h, { size: "sm", style: [styles.control, theme.value] })
 				.key(`token:${token.name}:${token.value}`)
 				.attrs({
 					"aria-label": `Token ${token.name}`,
