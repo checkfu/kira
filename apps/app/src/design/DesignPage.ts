@@ -57,7 +57,8 @@ import {
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
-import { layerReact } from "@kira/board/CanvasReact"
+import { codeOf, CODE_COPIED, copyOf, copyRows } from "./CopyAs.ts"
+import type { Code } from "./CopyAs.ts"
 import { CopyText } from "../Clipboard.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
@@ -1481,6 +1482,27 @@ const DesignPageMade = Html.component({
 						fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
 					}
 		}
+		const copyPng = () => {
+			const picture = pictured()
+			return picture === undefined
+				? $.model
+				: $.run(
+						CopyLayerPng.make(picture).pipe(
+							Command.map((how) =>
+								DesignPageMessage.CopySettled({
+									title: PNG_COPIED[how],
+									copied: how === "copied",
+								}),
+							),
+						),
+					)
+		}
+		const copyCode = (as: Code) => {
+			const drawn = engineCanvas(canvas)
+			const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
+			const text = layer === undefined ? undefined : codeOf(drawn, layer, as, siteOrigin())
+			return text === undefined ? $.model : $.run(CopyText.make({ text, title: CODE_COPIED[as] }))
+		}
 		return DesignPageMessage.match(message, {
 			Pasted: ({ html, near }) => {
 				// into what is selected, else into the frame in view: a page itself takes only frames
@@ -1538,38 +1560,13 @@ const DesignPageMade = Html.component({
 						)
 			},
 			// said as a copy of its HTML is: in a toast, with why when the browser would not
-			ClickedCopyPng: () => {
-				const picture = pictured()
-				return picture === undefined
-					? $.model
-					: $.run(
-							CopyLayerPng.make(picture).pipe(
-								Command.map((how) =>
-									DesignPageMessage.CopySettled({
-										title: PNG_COPIED[how],
-										copied: how === "copied",
-									}),
-								),
-							),
-						)
-			},
+			ClickedCopyPng: () => copyPng(),
 			// its pictures go with it: read here, so the page pasted into need not reach this site
 			ClickedCopyHtml: () =>
 				selected === undefined
 					? $.model
 					: $.run(CopyHtml.make({ html: layerHtml(engineCanvas(canvas), selected.id, true) })),
-			ClickedCopyReact: () => {
-				const drawn = engineCanvas(canvas)
-				const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
-				return layer === undefined
-					? $.model
-					: $.run(
-							CopyText.make({
-								text: layerReact(drawn, layer, siteOrigin()),
-								title: "Copied as React",
-							}),
-						)
-			},
+			ClickedCopyCode: ({ as }) => copyCode(as),
 			CopySettled: ({ title, copied }) =>
 				$.send(
 					ToastProvider,
@@ -2227,6 +2224,12 @@ const DesignPageMade = Html.component({
 							: $.evolve({ copiedStyles: { ...selected.styles } })
 					case "pasteStyles":
 						return pasteStyles()
+					case "copyReact":
+						return copyCode("react")
+					case "copyTailwind":
+						return copyCode("tailwind")
+					case "copyPng":
+						return copyPng()
 					case "align": {
 						const how = ALIGN_KEYS.find(
 							([letter]) => pressed.code === `Key${letter.toUpperCase()}`,
@@ -3320,13 +3323,7 @@ const DesignPageMade = Html.component({
 										},
 										{ _tag: "Separator" as const },
 									]),
-							{ _tag: "Item" as const, value: "react", label: "Copy as React" },
-							{
-								_tag: "Item" as const,
-								value: "copy-png",
-								label: "Copy as PNG",
-								disabled: model.box === null,
-							},
+							...copyRows(selected?.kind, model.box !== null),
 							...SAVES.map(({ value, label }) => ({
 								_tag: "Item" as const,
 								value,
@@ -3336,18 +3333,20 @@ const DesignPageMade = Html.component({
 						],
 					},
 					onEmit: only({
-						RequestedPick: ({ value }) =>
-							value === "duplicate"
-								? DesignPageMessage.ClickedDuplicate()
-								: value === "react"
-									? DesignPageMessage.ClickedCopyReact()
-									: value === "copy-png"
-										? DesignPageMessage.ClickedCopyPng()
+						RequestedPick: ({ value }) => {
+							const copy = copyOf(value)
+							return copy === "png"
+								? DesignPageMessage.ClickedCopyPng()
+								: copy !== undefined
+									? DesignPageMessage.ClickedCopyCode({ as: copy })
+									: value === "duplicate"
+										? DesignPageMessage.ClickedDuplicate()
 										: value === "forward" || value === "back"
 											? DesignPageMessage.ClickedOrder({
 													direction: value === "forward" ? 1 : -1,
 												})
-											: exportOf(value),
+											: exportOf(value)
+						},
 					}),
 				}),
 			])
