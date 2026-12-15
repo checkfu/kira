@@ -195,7 +195,8 @@ export const DocsPage = Html.component({
 						records: shown.map((doc) => itemOf(doc, AppRoute.print(kind.route(doc.id)), now)),
 						loading: AsyncResult.isInitial(h.queries.docs),
 						fields: FIELDS,
-						columns: [{ key: "edited" }, { key: "created" }],
+						// on a phone one time is enough, and it says which: Created is left out there
+						columns: [{ key: "edited" }, { key: "created", wide: true }],
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,
