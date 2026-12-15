@@ -24,6 +24,13 @@ import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
  * triggers are kept; a body alone only for the ten minutes a sender might retry in, so the same
  * body later starts a run again.
  */
+/*
+ * This door keeps its own path matching, where the other route files use HttpRouter (SRV-7): it takes
+ * calls from anyone on the web, and the secret is part of the path, so the address is compared by its
+ * digest in constant time before anything else is read, and every wrong address is answered alike. A
+ * router would answer a path that is not a route differently from one that is a wrong secret, and
+ * would decode and match path parts before that check. It is left as it is on purpose.
+ */
 export { AUTOMATION_HOOK_PATH }
 
 export { AUTOMATION_HOOK_MOST }

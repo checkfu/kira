@@ -26,7 +26,12 @@ import { nameIn } from "./MachineRoutes.ts"
 import { KiraServer } from "./Server.ts"
 import { CONNECT_PATH, Files, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
-/** A page's line to a session's terminal. */
+/**
+ * A page's line to a session's terminal. It is matched by hand here, not by HttpRouter (SRV-7): it
+ * is a socket the entry hands straight on to the machine's own object once the board has said the
+ * caller may reach it, and never an HTTP answer built in the workspace, which is all a router's
+ * routes are.
+ */
 const TERMINAL_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminal$/u
 /** A machine's own line. */
 const MACHINE_SOCKET = "/machine/socket"
