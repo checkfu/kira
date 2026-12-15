@@ -19,7 +19,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Stays } from "../src/Archiving.ts"
-import { worktreesPath } from "../src/Places.ts"
+import { worktreesPath } from "../src/Records.ts"
 import type { Git } from "../src/Places.ts"
 import { git, makePlaces } from "./here.ts"
 

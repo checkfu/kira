@@ -19,7 +19,7 @@ import { join } from "node:path"
 import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "../src/Agreed.ts"
 import { allowing } from "../src/Allowing.ts"
 import { makeArchiveScripts } from "../src/ArchiveScripts.ts"
-import { worktreesPath } from "../src/Places.ts"
+import { worktreesPath } from "../src/Records.ts"
 import { setUpWith } from "./fakeBridge.ts"
 import { makePlaces } from "./here.ts"
 

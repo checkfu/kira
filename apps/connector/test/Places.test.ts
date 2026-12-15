@@ -13,7 +13,8 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { branchOf, filesOf, holdsSecret, worktreesPath } from "../src/Places.ts"
+import { branchOf, filesOf, holdsSecret } from "../src/Places.ts"
+import { worktreesPath } from "../src/Records.ts"
 import { makePlaces } from "./here.ts"
 
 // Against git itself, in folders made for each test: what is pinned here is what git then holds.

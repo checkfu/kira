@@ -11,20 +11,7 @@ import type {
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
-import * as Option from "effect/Option"
-import * as Schema from "effect/Schema"
-import {
-	lstat,
-	mkdir,
-	open,
-	readFile,
-	readdir,
-	rename,
-	rm,
-	stat,
-	writeFile,
-} from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, resolve } from "node:path"
+import { basename, isAbsolute, join, resolve } from "node:path"
 import {
 	bringBack,
 	isAllSaved,
@@ -32,7 +19,6 @@ import {
 	moveOut,
 	remove,
 	save,
-	Saved,
 	savedRef,
 	stays,
 } from "./Archiving.ts"
@@ -43,7 +29,10 @@ import { makeCheckpoints } from "./Checkpoints.ts"
 import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
 import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
-import { keptPath } from "./SignIn.ts"
+import { makeReading, NOTHING } from "./Reading.ts"
+import type { Held } from "./Reading.ts"
+import { asidePath, makeRecords, worktreesPath } from "./Records.ts"
+import type { Kept } from "./Records.ts"
 
 /**
  * Where each session works on this machine.
@@ -103,63 +92,12 @@ export const makeGit = Effect.map(
 			),
 )
 
-/**
- * A worktree this program made, as it keeps it:
- *
- * - `open`: its session may still be working in it.
- * - `kept`: its session ended and left work in it. It stays.
- * - `cleared`: its session ended having left nothing, and it was removed.
- * - `saved`: its session was archived: all of it is saved, and its folder is removed, or about to be.
- *
- * `said` is the place Kira last took for the session, so one it has not heard is said again.
- */
-const Kept = Schema.Struct({
-	state: Schema.Literals(["open", "kept", "cleared", "saved"]),
-	/** the repository's own working tree */
-	top: Schema.String,
-	path: Schema.String,
-	/** where in the worktree the session's terminal starts: the folder's place in the repository */
-	cwd: Schema.String,
-	branch: Schema.String,
-	base: Schema.String,
-	said: Schema.NullOr(Schema.String),
-	/** what its work changed, as Kira last took it; absent in a record from before this was read */
-	worked: Schema.optional(Schema.NullOr(Schema.String)),
-	/** its work as it was left when its session ended has been read: it is not read again */
-	settled: Schema.optional(Schema.Literal("read")),
-	/** what was saved of it: of a `saved` one, and of a `kept` one while it is being put away */
-	saved: Schema.optional(Saved),
-	/** why it stayed when it was last put away, or did not come back whole (StayWords.ts) */
-	stays: Schema.optional(Schema.String),
-	/** how its project's archive script went, run since it was archived: it is run once */
-	script: Schema.optional(Schema.String),
-	/** its branch was deleted once it was saved, all of it being on the remote */
-	dropped: Schema.optional(Schema.Literal(true)),
-	/** how much is in its folder, in bytes, read once its session ended; null when it could not be */
-	size: Schema.optional(Schema.NullOr(Schema.Int)),
-	/** its folder has been removed since: one there now is being brought back */
-	gone: Schema.optional(Schema.Literal(true)),
-	/** the pull request it began from, when it did: only then may its work be pushed onto that one's branch */
-	pull: Schema.optional(
-		Schema.Struct({ number: Schema.Int, branch: Schema.String, fork: Schema.Boolean }),
-	),
-	/** why it did not begin where it was asked to, and what was asked for: said again with its place */
-	fellBack: Schema.optional(
-		Schema.Struct({ why: Schema.String, name: Schema.optional(Schema.String) }),
-	),
-})
-type Kept = typeof Kept.Type
-const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Kept))
-
 /** The branch a session works on: its own, named for it. */
 export const branchOf = (session: string) => `kira/${session}`
 
 /** Only an id that is plainly a name becomes a folder's and a branch's. */
 const NAMEABLE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/u
 export const isNameable = (session: string) => NAMEABLE.test(session)
-
-/** Where this machine keeps the worktrees it makes: `worktrees`, beside the sign-in. */
-export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
 
 const placeOf = (record: Kept): SessionPlace => {
 	const stayed = {
@@ -196,9 +134,6 @@ const placeOf = (record: Kept): SessionPlace => {
 
 /** The most files said of one session; the rest are counted. The board takes no more. */
 export const WORK_FILES_MOST = 200
-/** The largest new file whose lines are counted. */
-const COUNTED_MOST = 1024 * 1024
-
 export { holdsSecret }
 
 /** The most a pull request's number can be: the board's own limit. */
@@ -222,139 +157,10 @@ type Beginning = {
 
 type WorkFile = SessionWork["files"][number]
 
-/** What one side of a file holds, as far as it is read: its text, or why its text is not read. */
-type Held =
-	| { readonly _tag: "Text"; readonly text: string }
-	| { readonly _tag: "Binary" }
-	| { readonly _tag: "TooLarge" }
-const NOTHING: Held = { _tag: "Text", text: "" }
-
-/** How many lines a new file holds; null for one that is binary, too large, or cannot be read. */
-const linesIn = async (path: string): Promise<number | null> => {
-	const file = await open(path, "r")
-	try {
-		const { size } = await file.stat()
-		if (size > COUNTED_MOST) {
-			return null
-		}
-		const bytes = (await file.readFile()) as Uint8Array
-		if (bytes.includes(0)) {
-			return null
-		}
-		let lines = 0
-		for (const byte of bytes) {
-			if (byte === 10) {
-				lines += 1
-			}
-		}
-		return bytes.length > 0 && bytes.at(-1) !== 10 ? lines + 1 : lines
-	} finally {
-		await file.close()
-	}
-}
-
-const attempt = <A>(work: () => Promise<A>) =>
-	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
-
-/** Where the files git ignored are kept while its session is archived. */
-const asidePath = (session: string) => join(worktreesPath(), `${session}.saved`)
-const recordPath = (session: string) => join(worktreesPath(), `${session}.json`)
-const read = (session: string) =>
-	Effect.map(
-		attempt(() => readFile(recordPath(session), "utf8")),
-		(stored) => Option.getOrUndefined(Option.flatMap(stored, readRecord)),
-	)
-const write = (session: string, record: Kept) =>
-	Effect.asVoid(
-		attempt(async () => {
-			await mkdir(worktreesPath(), { recursive: true, mode: 0o700 })
-			// whole or not at all: what is saved of a worktree is found through it
-			const next = `${recordPath(session)}.next`
-			await writeFile(next, `${JSON.stringify(record, null, "\t")}\n`)
-			await rename(next, recordPath(session))
-		}),
-	)
-const forget = (session: string) =>
-	Effect.asVoid(attempt(() => rm(recordPath(session), { force: true })))
-const isThere = (path: string) =>
-	Effect.map(
-		attempt(() => stat(path)),
-		Option.isSome,
-	)
 const line = (answer: GitAnswer) => answer.out.trim()
-
-/** What a file in the worktree holds now; nothing for one that is not there. */
-const textNow = (file: string): Effect.Effect<Held> =>
-	Effect.map(
-		attempt(async (): Promise<Held> => {
-			const found = await lstat(file)
-			// a link is never followed out of the worktree, and a folder holds no text
-			if (!found.isFile()) {
-				return NOTHING
-			}
-			if (found.size > PATCH_MOST * 4) {
-				return { _tag: "TooLarge" }
-			}
-			const bytes = (await readFile(file)) as Uint8Array
-			return bytes.includes(0)
-				? { _tag: "Binary" }
-				: { _tag: "Text", text: new TextDecoder().decode(bytes) }
-		}),
-		Option.getOrElse(() => NOTHING),
-	)
 
 /** A file that could not be read, and why, in words. */
 const failed = (why: string): FilePatch => ({ _tag: "Failed", why })
-
-/**
- * A file with which version of it this is, so its person sees what changed since they looked: its
- * size and when it was last written, never anything of what it holds. None for a file whose name
- * says it holds a secret, or one that cannot be looked at.
- */
-const marked = (dir: string, file: WorkFile): Effect.Effect<WorkFile> =>
-	holdsSecret(file.path)
-		? Effect.succeed(file)
-		: file.kind === "removed"
-			? Effect.succeed({ ...file, mark: "removed" })
-			: Effect.map(
-					attempt(() => lstat(join(dir, file.path))),
-					Option.match({
-						onNone: () => file,
-						onSome: ({ size, mtimeMs }) => ({ ...file, mark: `${size}.${Math.floor(mtimeMs)}` }),
-					}),
-				)
-
-/** What came of it, with why it stays written down, so its place says so in Kira. */
-const noting = <A extends { readonly _tag: string }>(
-	session: string,
-	work: Effect.Effect<A | Stays | undefined>,
-) =>
-	Effect.tap(work, (came) =>
-		Effect.gen(function* () {
-			const record = yield* read(session)
-			if (came !== undefined && "why" in came && record !== undefined) {
-				yield* write(session, { ...record, stays: came.why })
-			}
-		}),
-	)
-
-/** The sessions whose records say so. */
-const having = (is: (record: Kept) => boolean) =>
-	Effect.gen(function* () {
-		const names = Option.getOrElse(
-			yield* attempt(() => readdir(worktreesPath())),
-			(): Array<string> => [],
-		)
-		const found: Array<string> = []
-		for (const name of names) {
-			const session = name.slice(0, -".json".length)
-			const record = name.endsWith(".json") ? yield* read(session) : undefined
-			if (record !== undefined && is(record)) {
-				found.push(session)
-			}
-		}
-		return found
-	})
 
 export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 	const run = given ?? (yield* makeGit)
@@ -366,6 +172,8 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 			return read._tag === "Exited" && read.code === 0 && kilobytes >= 0 ? kilobytes * 1024 : null
 		})
 	const here = Effect.provideService(FileSystem.FileSystem, yield* FileSystem.FileSystem)
+	const { read, write, forget, sessions, makeFolder, having, noting } = yield* makeRecords
+	const { isThere, linesIn, textNow, marked } = yield* makeReading
 	const checkpoints = yield* makeCheckpoints(run)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**
@@ -400,9 +208,7 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 				if (files.length >= WORK_FILES_MOST) {
 					break
 				}
-				const counted = holdsSecret(path)
-					? null
-					: Option.getOrNull(yield* attempt(() => linesIn(join(record.path, path))))
+				const counted = holdsSecret(path) ? null : yield* linesIn(join(record.path, path))
 				files.push({
 					path,
 					kind: "added",
@@ -821,7 +627,7 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 				const beginning = yield* beginAt(line(top), line(base), start)
 				const path = join(worktreesPath(), `${basename(line(top))}-${session}`)
 				const branch = branchOf(session)
-				yield* attempt(() => mkdir(worktreesPath(), { recursive: true, mode: 0o700 }))
+				yield* makeFolder
 				const added = yield* run(line(top), ["worktree", "add", "-b", branch, path, beginning.from])
 				if (added.code !== 0) {
 					return inFolder
@@ -965,16 +771,8 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 		 */
 		unworked: (only?: (session: string) => boolean) =>
 			Effect.gen(function* () {
-				const names = Option.getOrElse(
-					yield* attempt(() => readdir(worktreesPath())),
-					(): Array<string> => [],
-				)
 				const unworked: Array<{ readonly session: string; readonly work: SessionWork }> = []
-				for (const name of names) {
-					if (!name.endsWith(".json")) {
-						continue
-					}
-					const session = name.slice(0, -".json".length)
+				for (const session of yield* sessions) {
 					if (only !== undefined && !only(session)) {
 						continue
 					}
@@ -1008,16 +806,8 @@ export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 
 		/** The places Kira has not taken yet, each with its session. */
 		unsaid: Effect.gen(function* () {
-			const names = Option.getOrElse(
-				yield* attempt(() => readdir(worktreesPath())),
-				(): Array<string> => [],
-			)
 			const unsaid: Array<{ readonly session: string; readonly place: SessionPlace }> = []
-			for (const name of names) {
-				if (!name.endsWith(".json")) {
-					continue
-				}
-				const session = name.slice(0, -".json".length)
+			for (const session of yield* sessions) {
 				const record = yield* read(session)
 				if (record !== undefined && record.said !== JSON.stringify(placeOf(record))) {
 					unsaid.push({ session, place: placeOf(record) })
