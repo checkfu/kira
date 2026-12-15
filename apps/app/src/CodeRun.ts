@@ -317,15 +317,7 @@ export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id, path, hosted }) =>
-					call(
-						http,
-						HttpClientRequest.get(
-							hosted === true
-								? `/api/code/sessions/${id}/work/file`
-								: `/api/code/sessions/${id}/patch`,
-						).pipe(HttpClientRequest.setUrlParam("path", path)),
-						FilePatch,
-					),
+					readPatch(http, id, path, hosted === true),
 		),
 	)
 }
@@ -376,8 +368,8 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 
 /**
  * What a session on the agents' host changed in its workspace, by its edit tool or its commands:
- * as the host saved it when each turn ended. `rests` is how many times its feed has seen it rest,
- * so it is read again each time a turn ends.
+ * as the host saved it when each turn ended. `rests` moves on when a turn ended, so it is read
+ * again then: how many times its feed has seen it rest, or when the session last changed.
  */
 export class HostWork extends Query.Service<HostWork>()("kira/HostWork", {
 	args: { id: Schema.String, rests: Schema.Int },
@@ -397,6 +389,44 @@ export class HostWork extends Query.Service<HostWork>()("kira/HostWork", {
 	)
 }
 
+/** One file's change, from the agents' host or from the session's own machine. */
+const readPatch = (http: HttpClient.HttpClient, id: string, path: string, hosted: boolean) =>
+	call(
+		http,
+		HttpClientRequest.get(
+			hosted ? `/api/code/sessions/${id}/work/file` : `/api/code/sessions/${id}/patch`,
+		).pipe(HttpClientRequest.setUrlParam("path", path)),
+		FilePatch,
+	)
+
+/**
+ * The file a page of changes is reading, as `ReadPatch` reads it, with its path: a page holds the
+ * last answer until the next comes, and has to know whose it is. `changed` is when the session
+ * last moved on, so a file is read again after a turn.
+ */
+export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPatch", {
+	args: {
+		id: Schema.String,
+		path: Schema.String,
+		hosted: Schema.Boolean,
+		changed: Schema.Int,
+	},
+	success: Schema.Struct({ path: Schema.String, patch: FilePatch }),
+	/** the server's words for why not */
+	error: Schema.String,
+	// never shown from before: a machine's worktree moves without telling
+	staleTime: 0,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, path, hosted }) =>
+					Effect.map(readPatch(http, id, path, hosted), (patch) => ({ path, patch })),
+		),
+	)
+}
+
 /**
  * The commands a session is steered with: sending to it, ending it, starting it again. Wired
  * once with the app's other services, so any screen (a session's page, a thread) just uses them.
@@ -407,6 +437,7 @@ export const CodeCommands = Layer.mergeAll(
 	AnswerCodeAsk.layer,
 	ReadPatch.layer,
 	HostWork.layer,
+	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 

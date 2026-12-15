@@ -168,6 +168,8 @@ export const AppRoute = Route.union(
 		Dashboard: Route.make("/dashboard/:id", { params: { id: Schema.String } }),
 		Error: Route.make("/error/:id", { params: { id: Schema.String } }),
 		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
+		/** What a session changed, over the whole page. */
+		CodeChanges: Route.make("/code/:id/changes", { params: { id: Schema.String } }),
 		Bots: Route.make("/bots"),
 		BotSession: Route.make("/bots/session/:bot/:day", {
 			params: { bot: Schema.String, day: Schema.String },
@@ -379,6 +381,9 @@ export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
 export const codeSessionHref = (id: string) =>
 	AppRoute.print(AppRoute.CodeSession({ params: { id } }))
+
+export const codeChangesHref = (id: string) =>
+	AppRoute.print(AppRoute.CodeChanges({ params: { id } }))
 
 /** A record, as far as its page needs it: its type, id, an issue's number and title, a doc's kind. */
 export interface Placed {

@@ -27,6 +27,7 @@ import { BuiltInRulesPage } from "./BuiltInRulesPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
+import { CodeChangesPage } from "./CodeChangesPage.ts"
 import { CodeReviewsPage } from "./CodeReviewsPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
 import { ErrorsPage } from "./ErrorsPage.ts"
@@ -234,6 +235,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeFromIssue: "code",
 	CodeAfter: "code",
 	CodeSession: "code",
+	CodeChanges: "code",
 	CodeMachines: "code",
 	CodeReviews: "code",
 	Errors: "code",
@@ -489,6 +491,11 @@ export const app = createApp({
 				return CodeMachinesPage(h, { key: "code-machines", props: {} })
 			case "CodeReviews":
 				return CodeReviewsPage(h, { key: "code-reviews", props: {} })
+			case "CodeChanges":
+				return CodeChangesPage(h, {
+					key: `code-changes:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "CodeSession":
 				return CodeSessionPage(h, {
 					key: `code:${route.params.id}`,
@@ -573,7 +580,10 @@ export const app = createApp({
 						CodeSidebar(h, {
 							key: "code-sidebar",
 							props: {
-								current: route._tag === "CodeSession" ? route.params.id : null,
+								current:
+									route._tag === "CodeSession" || route._tag === "CodeChanges"
+										? route.params.id
+										: null,
 								home:
 									route._tag === "Code" ||
 									route._tag === "CodeInProject" ||
