@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect"
+import { isRecord } from "./JsonValues.ts"
 import { refusal } from "./Refused.ts"
 import { handAt, handOf, look, lookFromDoor, ROUND, sizeOf } from "./WhiteboardDoorStyle.ts"
 import type { Hand } from "./WhiteboardDoorStyle.ts"
@@ -243,7 +244,7 @@ const written = (
 	const drawn = lookFromDoor(kind, given)
 	const hand = holdsLabel(kind) ? undefined : handOf(given)
 	// a line or an arrow starts with no words, so with no font: its first words bring one
-	const lettered = connector && (given.text ?? "") !== "" && !isFields(kept["font"])
+	const lettered = connector && (given.text ?? "") !== "" && !isRecord(kept["font"])
 	if (connector) {
 		if (
 			given.x !== undefined ||
@@ -303,13 +304,10 @@ const written = (
 const num = (value: unknown) => (typeof value === "number" ? value : 0)
 
 /** A kept shape's font, or the one its kind is written in. */
-const isFields = (value: Shape[string] | undefined): value is Shape =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
 const fontOf = (kind: string, kept: Shape): Shape => {
 	const font = kept["font"]
 	const own = kind === "sticky" ? STICKY_FONT : TEXT_FONT
-	return isFields(font)
+	return isRecord(font)
 		? font
 		: {
 				...handAt(own.size, own.lineHeight),

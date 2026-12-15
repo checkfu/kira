@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
@@ -60,38 +60,32 @@ export type NewLabel = typeof NewLabel.Type
 export const LabelField = Schema.Literals(["name", "color", "archived"])
 export type LabelField = typeof LabelField.Type
 
+const readLabelIds = Schema.decodeOption(
+	Schema.fromJsonString(
+		Schema.Array(Id).check(
+			Schema.isMaxLength(LABELS_ON_AN_ISSUE),
+			Schema.makeFilter((ids) => ids.every((id, at) => at === 0 || (ids[at - 1] ?? "") < id)),
+		),
+	),
+)
+
 /**
  * An issue's labels as its column holds them and a change of them is written: the ids, as JSON,
  * sorted and each once, so the same set is always the same text and an undo compares like with like.
  */
 export const LabelIds = Schema.String.check(
-	Schema.makeFilter((text) => {
-		try {
-			const ids: unknown = JSON.parse(text)
-			return (
-				Array.isArray(ids) &&
-				ids.length <= LABELS_ON_AN_ISSUE &&
-				ids.every((id, at) => Schema.is(Id)(id) && (at === 0 || String(ids[at - 1]) < id))
-			)
-		} catch {
-			return false
-		}
-	}),
+	Schema.makeFilter((text) => Option.isSome(readLabelIds(text))),
 )
 
 /** The text an issue's labels are written as: the ids, sorted, each once. */
 export const labelIdsText = (ids: ReadonlyArray<string>): string =>
 	JSON.stringify([...new Set(ids)].toSorted())
 
+const readIds = Schema.decodeOption(Schema.fromJsonString(Schema.Array(Schema.String)))
+
 /** The ids an issue's labels column holds. */
-export const labelIdsOf = (text: string): ReadonlyArray<string> => {
-	try {
-		const ids: unknown = JSON.parse(text)
-		return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []
-	} catch {
-		return []
-	}
-}
+export const labelIdsOf = (text: string): ReadonlyArray<string> =>
+	Option.getOrElse(readIds(text), () => [])
 
 const Row = Schema.Struct({
 	id: Id,

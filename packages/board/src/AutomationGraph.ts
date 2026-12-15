@@ -16,6 +16,7 @@ import {
 } from "./AutomationActWire.ts"
 import { stepBotAt } from "./AutomationStepBots.ts"
 import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
+import { isList, isRecord } from "./JsonValues.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
 import { secretHeader, secretProblems } from "./SecretRefs.ts"
@@ -299,10 +300,6 @@ export const shownOutput = (output: Json): Json => {
 	const text = JSON.stringify(shown)
 	return text.length > OUTPUT_MOST ? `${text.slice(0, OUTPUT_MOST)}…` : shown
 }
-
-const isRecord = (value: Json | undefined): value is Node =>
-	typeof value === "object" && value !== null && !isList(value)
-const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
 
 /** A node with each step it goes to passed through `to`. */
 const retarget = (node: Node, to: (target: Json) => Json) => {

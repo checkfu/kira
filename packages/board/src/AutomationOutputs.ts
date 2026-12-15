@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect"
 import { hiddenOutput } from "./AutomationGraph.ts"
 import type { TraceStep } from "./Automations.ts"
+import { isRecord } from "./JsonValues.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -46,12 +47,9 @@ export const kept = (output: unknown): string | null => {
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
-const isObject = (value: Schema.Json): value is { readonly [key: string]: Schema.Json } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
 /** Why a failed visit failed, in the words its output holds. */
 const whyOf = (output: Schema.Json | null): string => {
-	if (isObject(output)) {
+	if (isRecord(output)) {
 		const why = output["reason"] ?? output["refused"] ?? output["why"]
 		if (typeof why === "string") {
 			return why
