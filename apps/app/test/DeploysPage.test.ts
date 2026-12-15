@@ -1,10 +1,11 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DeploysPage } from "../src/DeploysPage.ts"
+import { EMPTY_DEPLOYS, README_PART, readmeAt } from "../src/EmptyNext.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -76,6 +77,10 @@ describe("the deploys page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDeploys, {})
 			yield* page.expect(Locator.text("No deploys seen yet")).toExist()
+			// SEEN by a newcomer: the page said what fills it, and had nothing to press
+			yield* page
+				.expect(HtmlLocator.role("link", { name: EMPTY_DEPLOYS.next }))
+				.toHaveAttribute("href", readmeAt(README_PART.whenSomethingFails))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

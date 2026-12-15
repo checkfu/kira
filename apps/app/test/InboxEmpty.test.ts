@@ -5,6 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { INBOX_NEXT, inboxNextHref } from "../src/EmptyNext.ts"
 import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -78,11 +79,18 @@ describe("the inbox's empty words", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("show when no approval waits and no row is listed", async () => {
+	it("show when no approval waits and no row is listed, with the one place what lands here begins", async () => {
 		const { layer } = seeded(false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
 			yield* page.expect(NOTHING).toExist()
+			// SEEN by a newcomer on an empty workspace: nothing on the page to press
+			yield* page
+				.expect(HtmlLocator.role("link", { name: INBOX_NEXT }))
+				.toHaveAttribute("href", inboxNextHref())
+			// an approval begins in a bot, not in an issue: that tab says where else, and sends nowhere
+			const approvals = yield* HtmlPlay.make(TheInbox, { shows: "approvals" })
+			yield* approvals.expect(HtmlLocator.role("link", { name: INBOX_NEXT })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

@@ -1,5 +1,7 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { INBOX_NEXT, inboxNextHref } from "./EmptyNext.ts"
+import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { InboxNotice } from "@kira/board/Notices"
@@ -86,7 +88,18 @@ const EMPTY: Record<
 
 /** What the inbox says where a list would be, or beside one that lists nothing. */
 export const emptyState = <M>(h: Html.H<M>, shows: keyof typeof EMPTY) =>
-	EmptyState(h, { ...EMPTY[shows], art: "tray", density: "comfortable", placement: "page" })
+	EmptyState(h, {
+		...EMPTY[shows],
+		art: "tray",
+		density: "comfortable",
+		placement: "page",
+		// what lands here begins in an issue; an approval begins in a bot, not in one
+		...(shows === "approvals"
+			? {}
+			: {
+					actions: ButtonLink(h, inboxNextHref(), { size: "sm" }).children(INBOX_NEXT),
+				}),
+	})
 
 /** Each list by name, in the filter menu's order: All is the inbox itself. */
 const LISTS: ReadonlyArray<{ readonly list: InboxList; readonly name: string }> = [

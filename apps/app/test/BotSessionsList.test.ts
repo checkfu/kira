@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Sessions } from "../src/bots/Sessions.ts"
+import { EMPTY_BOTS, README_PART, readmeAt } from "../src/EmptyNext.ts"
 import { NowProvider } from "../src/Now.ts"
 import { botSessionHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -85,6 +86,10 @@ describe("Bots › Sessions", () => {
 			yield* page
 				.expect(Locator.text("What each bot changes shows here", { exact: false }))
 				.toExist()
+			// SEEN by a newcomer: nothing on the page to press, and the README says how bots are set up
+			yield* page
+				.expect(HtmlLocator.role("link", { name: EMPTY_BOTS.next }))
+				.toHaveAttribute("href", readmeAt(README_PART.agentService))
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 })
