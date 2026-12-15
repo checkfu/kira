@@ -146,6 +146,7 @@ const ROWS = {
 	MessageGet: { ask: (api, as) => api.MessageGet({ id: "said1" }, as), bobSees: true },
 	ChannelGet: { ask: (api, as) => api.ChannelGet({ id: "dm1" }, as), bobSees: true },
 	Stars: { none: "stars are issues and projects" },
+	AutomationSecretList: { none: "the caller's own secrets, by name" },
 	WhiteboardItems: { none: "shapes put aside to use again" },
 	Views: { none: "saved views of issues" },
 	NotificationsGet: { none: "the caller's settings" },

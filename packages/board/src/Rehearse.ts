@@ -403,6 +403,22 @@ const readsOf = (
 			(id) => `dashboards ${id}`,
 			(id) => api.DashboardGet({ id }, who),
 		),
+		AutomationSecretList: [
+			one(
+				"the secrets a person's automations sign in with",
+				api.AutomationSecretList(undefined, who),
+			),
+		],
+		ChannelFiles: each(
+			held.channels,
+			(id) => `the files of channel ${id}`,
+			(id) => api.ChannelFiles({ id }, who),
+		),
+		ChannelPins: each(
+			held.channels,
+			(id) => `the pins of channel ${id}`,
+			(id) => api.ChannelPins({ id }, who),
+		),
 		AutomationList: [
 			{
 				of: "every automation, archived too",

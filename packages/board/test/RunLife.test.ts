@@ -169,6 +169,7 @@ const NOT_MOVES = {
 	onRecord: "a read: what can run on a record, and what watches it",
 	childOf: "a read: the run a step of another one started",
 	yesDue: "a read: when an approval it waits for is next looked at",
+	secretsMoved: "its newest version is looked at again: no run moves",
 	actingFor: "a read: the run an action is made for, and whom as",
 } as const
 type Unplaced = Exclude<

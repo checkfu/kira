@@ -166,7 +166,7 @@ export const addFlex = (
 	return [
 		...set(frame.id, { ...styles, ...padding, "box-sizing": "border-box" }),
 		...inOrder(held, order, frame.id),
-		...held.flatMap(unplaced),
+		...held.flatMap((layer) => unplaced(layer)),
 	]
 }
 

@@ -40,17 +40,15 @@ const FILES_MOST = 20
 export const filesOfFamily = (family: string) =>
 	Effect.map(computerFonts, (fonts) =>
 		fonts
-			.values()
 			.filter((font) => font.family === family)
-			.take(FILES_MOST)
+			.slice(0, FILES_MOST)
 			.map((font) => ({
 				name: font.fullName,
 				bytes: Effect.tryPromise({
 					try: async () => (await font.blob()).arrayBuffer(),
 					catch: () => new NoComputerFonts({ unsupported: false }),
 				}),
-			}))
-			.toArray(),
+			})),
 	)
 
 /** What came of asking. */

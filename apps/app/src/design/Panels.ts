@@ -54,8 +54,9 @@ export const PanelsAway = <M, R = never>(
 	options.panels === "shown"
 		? []
 		: [
-				options.panels === "minimal" &&
-					h.div.key("floating-name").attrs(sx(styles.bar, styles.name)).children(options.name),
+				...(options.panels === "minimal"
+					? [h.div.key("floating-name").attrs(sx(styles.bar, styles.name)).children(options.name)]
+					: []),
 				h.div
 					.key("panels-back")
 					.attrs(sx(styles.bar, styles.back))

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { ALL_BUILT_ON } from "../src/Docs.ts"
+import type { FontFaces } from "../src/FontFile.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { copiedHtml } from "../src/CopiedWords.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -134,12 +135,8 @@ const png = (id: string) => ({
 	size: 100,
 	digest: "a".repeat(64),
 })
-const setFont = (id: string, family: string, file: string | null): Op => ({
-	id,
-	_tag: "SetFont",
-	family,
-	file,
-})
+const setFont = (id: string, family: string, file: string | null) =>
+	({ id, _tag: "SetFont", family, file }) satisfies Op
 const font = (id: string) => ({
 	id,
 	name: `${id}.woff2`,
@@ -762,9 +759,17 @@ describe("a design file", () => {
 			made.files.begin(font(id), `blob-${id}`, ada(20))
 			made.files.attach(id, "doc", "f", ada(21), `a-${id}`)
 		}
-		const light = { file: "/api/files/light", weight: "300", style: "normal" } as const
-		const bold = { file: "/api/files/bold", weight: "700", style: "italic" } as const
-		const faces = (...files: ReadonlyArray<typeof light | typeof bold>) => ({
+		const light: FontFaces["files"][number] = {
+			file: "/api/files/light",
+			weight: "300",
+			style: "normal",
+		}
+		const bold: FontFaces["files"][number] = {
+			file: "/api/files/bold",
+			weight: "700",
+			style: "italic",
+		}
+		const faces = (...files: FontFaces["files"]) => ({
 			files,
 			axes: [{ tag: "wdth", name: "Width", min: 75, start: 100, max: 125 }],
 			features: [{ tag: "tnum", name: "" }],
