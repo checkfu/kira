@@ -19,11 +19,15 @@ import {
 	RowsOf,
 	TableOf,
 } from "./Kira.ts"
+import { AppRoute } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { choicePills, holdsChoices } from "./table/Choices.ts"
 import { columnsShown, shownView } from "./table/Columns.ts"
+import { viewName, viewRoute } from "./table/ViewAddress.ts"
 import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 
 // A table in a doc, drawn over its block: the first rows of one of its views as they are now, with
@@ -49,6 +53,7 @@ const styles = stylex.create({
 		backgroundColor: color.panel,
 		overflowX: "auto",
 	},
+	head: { display: "flex", alignItems: "center", gap: 4 },
 	heading: {
 		display: "flex",
 		alignItems: "center",
@@ -110,6 +115,12 @@ const words = (
 const DocTableMessage = UiSchema.TaggedEnum({
 	/** the next page of rows, for a view that answers for the whole table */
 	AskedMore: {},
+	PickedView: { view: Schema.String },
+})
+
+export const DocTableEvents = UiSchema.TaggedEnum({
+	/** another of the table's views is to be shown: its address, for the doc to keep on the line */
+	RequestedView: { href: Schema.String },
 })
 
 /** Whether a view's first rows can only be known from all of them. */
@@ -127,9 +138,12 @@ export const DocTable = Html.component({
 		table: Schema.String,
 		/** the view the line names; null for the table's first */
 		view: Schema.NullOr(Schema.String),
+		/** nobody writes the doc now: the view is said, not chosen */
+		readOnly: Schema.Boolean,
 	}),
 	model: Schema.Struct({}),
 	message: DocTableMessage,
+	events: DocTableEvents,
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.table }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.table }) },
@@ -141,6 +155,14 @@ export const DocTable = Html.component({
 	update: ($, message) =>
 		DocTableMessage.match(message, {
 			AskedMore: () => $.set($.model).loadMore("rows"),
+			PickedView: ({ view }) => {
+				const views = Option.getOrUndefined(AsyncResult.value($.queries.table))?.views ?? []
+				return $.emit(
+					DocTableEvents.RequestedView({
+						href: AppRoute.print(viewRoute($.props.table, views, view)),
+					}),
+				)
+			},
 		}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -198,12 +220,44 @@ export const DocTable = Html.component({
 			h.props.view !== null && view !== undefined && view.name !== ""
 				? `${label}: ${view.name}`
 				: label
+		const chooses = !h.props.readOnly && (table?.views.length ?? 0) > 1
 		return h.section
 			.attrs({ "data-database-for": h.props.block, "aria-label": named, ...sx(styles.root) })
 			.children(
-				h.a
-					.attrs({ href: h.props.href, ...sx(styles.heading) })
-					.children(FrameIcon(h, "grid", 14), named),
+				h.div.attrs(sx(styles.head)).children(
+					h.a
+						.attrs({ href: h.props.href, ...sx(styles.heading) })
+						.children(FrameIcon(h, "grid", 14), chooses ? label : named),
+					chooses &&
+						view !== undefined &&
+						Menu(h, {
+							key: "view",
+							props: {
+								label: viewName(view),
+								names: `View of ${label}`,
+								title: "View",
+								emphasis: "ghost",
+								quiet: true,
+								size: "sm",
+								closeOnPick: true,
+								entries: [
+									{
+										_tag: "Radio",
+										group: "view",
+										label: "View",
+										value: view.id,
+										options: (table?.views ?? []).map((each) => ({
+											value: each.id,
+											label: viewName(each),
+										})),
+									},
+								],
+							},
+							onEmit: only({
+								RequestedPickRadio: ({ value }) => DocTableMessage.PickedView({ view: value }),
+							}),
+						}),
+				),
 				refusedAs(h.queries.table, "NotFound")
 					? h.p.attrs(sx(styles.note)).children("This table is gone.")
 					: readFailed(h.queries.table) || readFailed(h.queries.rows)

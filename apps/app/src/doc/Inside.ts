@@ -1,6 +1,7 @@
 import type { SlashCommand } from "../ui/uicontext/components/Editor.core.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 import { Schema } from "effect"
+import { soleLink } from "../DocCards.ts"
 
 // What "/" makes inside a doc: a doc or a table of its own, linked from the line it was asked for
 // on. The doc keeps that line and nothing else of it.
@@ -59,3 +60,15 @@ export const withLinkAt = (
 	const place = empty ? index : index + 1
 	return [...blocks.slice(0, place), line, ...blocks.slice(place)]
 }
+
+/** The blocks with the one at `at`, a line that is nothing but a link, leading to `href` instead. */
+export const withHrefAt = (
+	blocks: ReadonlyArray<Block>,
+	at: string,
+	href: string,
+): ReadonlyArray<Block> =>
+	blocks.map((block) =>
+		block.id === at && soleLink(block) !== undefined
+			? { ...block, content: block.content.map((run) => ({ ...run, href })) }
+			: block,
+	)

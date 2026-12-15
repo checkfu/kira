@@ -124,7 +124,8 @@ import {
 } from "./table/Filters.ts"
 import type { Filtered, FilterStep } from "./table/Filters.ts"
 import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
-import { ViewTabs, viewRoute } from "./table/ViewTabs.ts"
+import { viewRoute } from "./table/ViewAddress.ts"
+import { ViewTabs } from "./table/ViewTabs.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
