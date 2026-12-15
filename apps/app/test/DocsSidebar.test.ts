@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, world } from "./world.ts"
 
 // Docs' sidebar on a real board in memory: a doc with docs inside folds them away, and the
@@ -29,6 +30,21 @@ const nested = () =>
 		board.docs.create({ id: "flat", title: "Notes", text: "" }, person(BEA, 5), "d4")
 	})
 
+/** The sidebar as the app draws it: under the toasts, where a move's Undo is. */
+const Docs = Html.component({
+	name: "Docs",
+	props: {
+		kind: Schema.Literals(["doc", "design", "whiteboard"]),
+		current: Schema.NullOr(Schema.String),
+	},
+	model: Schema.Struct({}),
+	message: Schema.Never,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => Toaster(h, { children: [DocsSidebar(h, { key: "sidebar", props: h.props })] }),
+})
+
 /** The sidebar under a page that opens one doc, then another. */
 const Opening = Html.component({
 	name: "Opening",
@@ -40,7 +56,7 @@ const Opening = Html.component({
 	view: (h, { current }) =>
 		h.div.children(
 			h.button.attrs({ type: "button" }).on("click", { current: "mid" }).children("Open People"),
-			DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current } }),
+			Docs(h, { key: "sidebar", props: { kind: "doc", current } }),
 		),
 })
 
@@ -79,7 +95,7 @@ describe("Docs' sidebar", () => {
 	it("folds a doc's docs away and back, and only a doc with docs inside offers it", async () => {
 		const { layer } = nested()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "doc", current: null })
+			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
 			yield* TestHost.settle
 			yield* page.expect(link("Time off")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Fold Notes" })).toBeAbsent()
@@ -113,7 +129,7 @@ describe("Docs' sidebar", () => {
 	it("moves between the docs with the arrow keys, in the order they are drawn", async () => {
 		const { layer } = withProject()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "doc", current: null })
+			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
 			yield* TestHost.settle
 			yield* page.focus(link("Handbook"))
 			// into the doc inside it, out to the next doc, and on under the project's name
@@ -141,7 +157,7 @@ describe("Docs' sidebar", () => {
 	it("passes over the docs a fold hides, and leaves an arrow held with another key alone", async () => {
 		const { layer } = withProject()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "doc", current: null })
+			const page = yield* HtmlPlay.make(Docs, { kind: "doc", current: null })
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Fold Handbook" }))
 			yield* page.expect(link("People")).toBeAbsent()
@@ -169,7 +185,7 @@ describe("Docs' sidebar", () => {
 			board.docs.create({ id: "b", kind: "design", title: "Logo", text: "" }, person(BEA, 3), "d2")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "design", current: null })
+			const page = yield* HtmlPlay.make(Docs, { kind: "design", current: null })
 			yield* TestHost.settle
 			// a flat list of files puts the one changed last first: Logo was made after Poster
 			yield* page.focus(link("Logo"))
