@@ -30,6 +30,12 @@ import type { FontFaces } from "./FontFile.ts"
 
 export const KINDS = ["frame", "text", "image", "vector", "shader"] as const
 export type Kind = (typeof KINDS)[number]
+/**
+ * What a layer's kind may be when it is read: one of ours, or one a newer writer made. A reader keeps
+ * the word it was given, draws what it does not know as a box that says so, and writes it back as it
+ * was, so a kind added later is safe the day it is added. Only `isKind` lets one be made here.
+ */
+export type LayerKind = Kind | (string & {})
 
 export const isKind = (kind: string): kind is Kind =>
 	(KINDS as ReadonlyArray<string>).includes(kind)
@@ -46,7 +52,7 @@ export interface Page {
 
 export interface Layer {
 	readonly id: string
-	readonly kind: Kind
+	readonly kind: LayerKind
 	/** the page a top layer is on; null for a layer inside a frame, which is on its frame's page */
 	readonly page: string | null
 	/** the frame it is in; null for a top layer */
@@ -586,13 +592,13 @@ const within = (layers: ReadonlyMap<string, Layer>, inside: string, layer: strin
 }
 
 /** Whether content is a layer's of this kind: a shader's is its settings, and any words are another's. */
-const holdsContent = (kind: Kind, content: string): boolean =>
+const holdsContent = (kind: LayerKind, content: string): boolean =>
 	content.length <= CONTENT_LIMIT && (kind !== "shader" || shaderIn(content) !== undefined)
 
 /** Why a layer of this kind cannot have this home; undefined when it can. `moving` is the layer itself, when it is there already. */
 const homeRefused = (
 	canvas: Canvas,
-	kind: Kind,
+	kind: LayerKind,
 	home: Home,
 	moving: string | undefined,
 ): Refusal | undefined => {

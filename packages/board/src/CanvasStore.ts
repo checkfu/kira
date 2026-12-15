@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect"
-import { KINDS } from "./Canvas.ts"
-import type { Canvas, Font, Kind, Layer, Page, TextStyle, Token } from "./Canvas.ts"
+import type { Canvas, Font, Layer, LayerKind, Page, TextStyle, Token } from "./Canvas.ts"
 import { FontFaces, sameFaces } from "./FontFile.ts"
 import { Run, sameRuns } from "./Runs.ts"
 import { Flag, rows } from "./Sql.ts"
@@ -28,7 +27,8 @@ const PageRow = Schema.Struct({
 })
 const LayerRow = Schema.Struct({
 	id: Schema.String,
-	kind: Schema.Literals(KINDS),
+	// a kind a newer writer made is kept as it was written
+	kind: Schema.String,
 	page: Schema.NullOr(Schema.String),
 	parent: Schema.NullOr(Schema.String),
 	place: Schema.String,
@@ -233,7 +233,7 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 	one.letterSpacing === other.letterSpacing &&
 	one.deleted === other.deleted
 
-const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: number) =>
+const writeLayer = (sql: Sql, file: string, layer: Layer, kind: LayerKind, seq: number) =>
 	sql.run(
 		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, runs, deleted, hidden, locked, component, master, styles, text_style, link, guides, seq)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -295,7 +295,7 @@ const Version = Schema.fromJsonString(
 		layers: Schema.Array(
 			Schema.Struct({
 				id: Schema.String,
-				kind: Schema.Literals(KINDS),
+				kind: Schema.String,
 				page: Schema.NullOr(Schema.String),
 				parent: Schema.NullOr(Schema.String),
 				place: Schema.String,

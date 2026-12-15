@@ -2,7 +2,6 @@ import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import {
 	apply,
-	KINDS,
 	layersIn,
 	pagesOf as pagesIn,
 	TEXT_STYLE_PARTS,
@@ -216,7 +215,8 @@ export const PageTold = Schema.Struct({
 
 export const LayerTold = Schema.Struct({
 	id: Schema.String,
-	kind: Schema.Literals(KINDS),
+	// any word: a page from before a kind was added still reads a design that has one
+	kind: Schema.String,
 	page: Schema.NullOr(Schema.String),
 	parent: Schema.NullOr(Schema.String),
 	place: Schema.String,

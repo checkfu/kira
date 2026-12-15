@@ -5,11 +5,13 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { withShots } from "../src/design/Export.ts"
 import { carried, solidOf } from "../src/design/InspectorShader.ts"
 import { densityOf, partsOf, sourceOf } from "../src/design/Shades.ts"
+import { UNKNOWN_KIND } from "../src/design/Stage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -139,5 +141,44 @@ describe("a shader on a design", () => {
 		for (const effect of EFFECTS) {
 			assert.include(sourceOf(effect), "vec3 paint(vec2 px, vec2 p)")
 		}
+	})
+})
+
+describe("a layer of a kind this page was not made to know", () => {
+	// a page from before a deploy meets a design with a kind added after it was loaded
+	it("is drawn as a box that says to reload, beside the rest, and the design still opens", async () => {
+		const { board, sql, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "glow",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					name: "Glow",
+					content: "x",
+				},
+			],
+			person(BEA, 6),
+		)
+		sql.run(
+			"UPDATE design_layers SET kind = ?, content = ? WHERE file = ? AND layer = ?",
+			"hologram",
+			"{}",
+			"f",
+			"glow",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// the design opened: its other layer is there, and the new kind is a box that says so
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+			yield* page.expect(Locator.text(UNKNOWN_KIND)).toExist()
+			// it is in the list of layers too, by its name
+			yield* page.expect(HtmlLocator.role("button", { name: "Glow" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
