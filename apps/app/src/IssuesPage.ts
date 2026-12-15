@@ -5,7 +5,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { IssueFilter } from "@kira/board/Issues"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -64,7 +64,7 @@ import {
 	toDescription,
 } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
-import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
+import type { PaletteEntry, PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import {
 	ActionsPalette,
 	openPalette,
@@ -74,12 +74,15 @@ import {
 	PaletteState,
 } from "./ActionsPalette.ts"
 import { CopyText } from "./Clipboard.ts"
+import { OpenTab } from "./OpenTab.ts"
+import { starredOf } from "./Stars.ts"
+import { rowMenu, rowPick } from "./issue/RowMenu.ts"
 import { searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { AppRoute, MINE_TABS, projectHref } from "./routes.ts"
+import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
 import type { ListSearch, MineTab } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
@@ -87,6 +90,10 @@ import { ProjectActions } from "./ProjectActions.ts"
 import {
 	countsOf,
 	editIssue,
+	setIssueLabels,
+	SetStar,
+	settledAs,
+	StarsOf,
 	hasMoreIssues,
 	loadedIssues,
 	totalOf,
@@ -154,6 +161,10 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	OpenedFiled: { key: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
+	/** a row's menu opened, for that issue or for every selected one */
+	OpenedRowMenu: { items: Schema.Array(Schema.String) },
+	/** a favorite put on or taken off from a row's menu: why not, or null */
+	StarSettled: { reason: Schema.NullOr(Schema.String) },
 	ClosedPalette: {},
 	TypedPalette: { query: Schema.String },
 	MovedPalette: { highlight: Schema.Int },
@@ -358,6 +369,18 @@ const styles = stylex.create({
 	},
 })
 
+/** The issues the person has as favorites, by id. */
+const starredIssues = (stars: Parameters<typeof starredOf>[0]): ReadonlySet<string> =>
+	new Set(starredOf(stars).flatMap((star) => (star.type === "issue" ? [star.id] : [])))
+
+/** The labels an edit of the labels field asks for; nothing when its value is not a list of them. */
+const labelIds = (value: Value): ReadonlyArray<string> | undefined =>
+	value === null
+		? []
+		: Array.isArray(value)
+			? value.filter((each): each is string => typeof each === "string")
+			: undefined
+
 const projectOf = (id: string | null) => (id === null ? null : id)
 
 const IssuesPageShown = Html.component({
@@ -393,6 +416,8 @@ const IssuesPageShown = Html.component({
 		fresh: Schema.Array(Schema.String),
 		outcomes: Schema.Array(Outcome),
 		palette: Schema.NullOr(PaletteState),
+		/** the issues a row's menu was last opened for: its entries are the ones for them */
+		menuFor: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		chosen: Chosen,
 		filterMenu: FilterMenu,
 		/** how the rows show: null is the list's own (by status; by priority, then number) */
@@ -452,6 +477,7 @@ const IssuesPageShown = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
+		stars: { query: StarsOf, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({
@@ -460,6 +486,7 @@ const IssuesPageShown = Html.component({
 		fresh: [],
 		outcomes: [],
 		palette: null,
+		menuFor: [],
 		chosen: $.props.view?.chosen ?? $.props.chosen ?? nothingChosen,
 		filterMenu: null,
 		grouping: $.props.view?.grouping ?? null,
@@ -499,6 +526,57 @@ const IssuesPageShown = Html.component({
 			loaded().filter((issue) => items.includes(issue.id))
 		const palette = (part: Partial<PaletteStateType>) =>
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
+		/** runs a command of the palette's, or the same one from a row's menu, on these issues */
+		const carriedOut = (
+			does: Exclude<PaletteEntry["does"], { readonly step: unknown }>,
+			items: ReadonlyArray<string>,
+		) => {
+			const runs = paletteRuns(
+				does,
+				// named by the row and by how many edits this page has made: the list of outcomes only grows
+				selectedIssues(items).map((shown) => ({
+					shown,
+					request: `bulk:${shown.id}:${$.model.outcomes.length}`,
+				})),
+				prefixShown($.queries.me),
+			)
+			return $.evolve({
+				palette: null,
+				outcomes: (o) => [
+					...o,
+					...runs.flatMap(({ request }) => (request === null ? [] : [pending(request)])),
+				],
+			}).run(...runs.map(({ run }) => run))
+		}
+		/** a pick of the page's own entries in a row's menu, for the issues it was open on */
+		const fromRowMenu = (action: string, items: ReadonlyArray<string>) => {
+			const issues = selectedIssues(items)
+			const pick = Option.getOrUndefined(rowPick(action, issues, starredIssues($.queries.stars)))
+			switch (pick?._tag) {
+				case undefined:
+					return $.model
+				case "Command":
+					return carriedOut(pick.does, items)
+				case "Star":
+					return $.run(
+						...issues.map(({ id }) =>
+							SetStar.make({ type: "issue", id, on: pick.on }).pipe(
+								settledAs((reason) => IssuesPageMessage.StarSettled({ reason })),
+							),
+						),
+					)
+				case "OpenTab":
+					return $.run(
+						...issues
+							.slice(0, 1)
+							.map((issue) =>
+								OpenTab.make({ href: issueHref(prefixShown($.queries.me), issue) }).pipe(
+									Command.as(IssuesPageMessage.Went()),
+								),
+							),
+					)
+			}
+		}
 		const draft = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		// the dialog opens with the caret in its title, in this same turn (`focusOpened`); a group's own
@@ -677,7 +755,14 @@ const IssuesPageShown = Html.component({
 					draft: (d) => (d._tag === "Saving" ? writingAgain(d, reason) : d),
 				}),
 			RequestedAction: ({ action, items }) =>
-				action === "actions" ? $.evolve({ palette: openPalette(items) }) : $.model,
+				action === "actions"
+					? $.evolve({ palette: openPalette(items) })
+					: fromRowMenu(action, items),
+			OpenedRowMenu: ({ items }) => $.evolve({ menuFor: items }),
+			StarSettled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(ToastProvider, showToast({ id: "star", title: reason, variant: "danger" })),
 			ClosedPalette: () => $.evolve({ palette: null }),
 			CopySettled: ({ title, copied }) =>
 				$.send(
@@ -705,25 +790,12 @@ const IssuesPageShown = Html.component({
 				if ("step" in entry.does) {
 					return palette({ step: entry.does.step, query: "", highlight: 0 })
 				}
-				const runs = paletteRuns(
-					entry.does,
-					loaded()
-						.filter((issue) => open.items.includes(issue.id))
-						// named by the row and by how many edits this page has made: the list of outcomes only grows
-						.map((shown) => ({ shown, request: `bulk:${shown.id}:${$.model.outcomes.length}` })),
-					prefixShown($.queries.me),
-				)
-				return $.evolve({
-					palette: null,
-					outcomes: (o) => [
-						...o,
-						...runs.flatMap(({ request }) => (request === null ? [] : [pending(request)])),
-					],
-				}).run(...runs.map(({ run }) => run))
+				return carriedOut(entry.does, open.items)
 			},
 			RequestedEdit: ({ request, item, key, value }) => {
 				const change = changeOf(key, value)
-				if (change === undefined) {
+				const labels = key === "labels" ? labelIds(value) : undefined
+				if (change === undefined && labels === undefined) {
 					return $.evolve({
 						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
 					})
@@ -735,7 +807,9 @@ const IssuesPageShown = Html.component({
 					})
 				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
-					editIssue(request, shown, change),
+					labels !== undefined
+						? setIssueLabels(request, shown, labels)
+						: editIssue(request, shown, change ?? {}),
 				)
 			},
 			RequestedMore: () =>
@@ -1026,6 +1100,10 @@ const IssuesPageShown = Html.component({
 								]),
 								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],
+								menu: rowMenu(
+									issues.filter((issue) => model.menuFor.includes(issue.id)),
+									starredIssues(h.queries.stars),
+								),
 								barFields: false,
 								prefixAt: 1,
 								noPeekButton: true,
@@ -1054,6 +1132,7 @@ const IssuesPageShown = Html.component({
 								RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
 								RequestedAction: ({ action, items }) =>
 									IssuesPageMessage.RequestedAction({ action, items }),
+								OpenedMenu: ({ items }) => IssuesPageMessage.OpenedRowMenu({ items }),
 								RequestedMore: () => IssuesPageMessage.RequestedMore(),
 								Opened: (opened) => IssuesPageMessage.OpenedIssue(opened),
 								RequestedCreate: ({ group }) =>
@@ -1098,5 +1177,6 @@ const columnsShown = <C extends RecordListColumn>(
 /** The list, with the clipboard its copy commands use and what keeps the rows an issue was opened among. */
 export const IssuesPage = IssuesPageShown.pipe(
 	Component.provide(CopyText.layer),
+	Component.provide(OpenTab.layer),
 	Component.provide(KeepWalk.layer),
 )
