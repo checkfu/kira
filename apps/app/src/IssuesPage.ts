@@ -109,6 +109,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
@@ -781,10 +782,9 @@ const IssuesPageShown = Html.component({
 				h.props.list !== "triage" &&
 					h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 						// one Tab stop: the arrow keys move between the views and pick one
-						SegmentedControl(h, {
+						PillRow(h, {
 							key: "views",
 							label: "Views",
-							size: "sm",
 							value: model.tab,
 							options: TABS.map(({ tab, label }) => ({ value: tab, label })),
 							onChange: (value) =>
