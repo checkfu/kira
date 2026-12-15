@@ -167,3 +167,68 @@ describe("a column of several choices", () => {
 		)
 	})
 })
+
+describe("a column of web addresses", () => {
+	const sites = () => {
+		const made = launch()
+		made.board.tables.addField("t1", { id: "f_site", name: "Site", kind: "url" }, bea(7), "k-s")
+		return made
+	}
+
+	it("is typed as text, kept with https, and shown as a link that opens on its own", async () => {
+		const { board, layer } = sites()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Post/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			const editor = HtmlLocator.label("Site")
+			yield* page.type(editor, "example.com/post")
+			yield* page.keydown(editor, "Enter")
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_site"], "https://example.com/post")
+			const link = HtmlLocator.role("link", { name: "example.com/post", hidden: true })
+			yield* page.expect(link).toHaveAttribute("href", "https://example.com/post")
+			yield* page.expect(link).toHaveAttribute("target", "_blank")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what it takes of words that are none, and keeps the cell as it was", async () => {
+		const { board, layer } = sites()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Post/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			const editor = HtmlLocator.label("Site")
+			yield* page.type(editor, "javascript:alert(1)")
+			yield* page.keydown(editor, "Enter")
+			yield* TestHost.settle
+			assert.isUndefined(board.tables.row("r1")?.cells["f_site"])
+			yield* page.expect(Locator.text("Site takes a web address", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is pasted with emails and phone numbers, each read as its kind", () => {
+		const { board } = sites()
+		board.tables.addField("t1", { id: "f_mail", name: "Mail", kind: "email" }, bea(8), "k-m")
+		board.tables.addField("t1", { id: "f_tel", name: "Tel", kind: "phone" }, bea(9), "k-p")
+		const fields = board.tables.get("t1")?.fields ?? []
+		const pasted = pastedRows(
+			"Name\tSite\tMail\tTel\nA\texample.com\tbea@example.com\t555 0100\nB\tsoon\tbea\tnone",
+			fields,
+		)
+		assert.deepStrictEqual(pasted.rows, [
+			{
+				f_name: "A",
+				f_site: "https://example.com",
+				f_mail: "bea@example.com",
+				f_tel: "555 0100",
+			},
+			{ f_name: "B", f_site: null, f_mail: null, f_tel: null },
+		])
+		assert.lengthOf(pasted.unread, 3)
+	})
+})

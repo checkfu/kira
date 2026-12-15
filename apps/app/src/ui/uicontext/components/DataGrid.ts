@@ -2458,9 +2458,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			BlurredEditor: () => {
 				if (model.editing === null || model.shortcut !== null) return $.model
 				const property = propertyOf(props, model.editing.key)
-				return property === undefined || (model.editing.key !== TITLE && editorOf(property) === "menu")
-					? $.model
-					: commit(model.editing.item, model.editing.key, parseInput(property, model.draft), false)
+				if (property === undefined || (model.editing.key !== TITLE && editorOf(property) === "menu")) return $.model
+				const { item, key } = model.editing
+				const value = parseInput(property, model.draft)
+				// left with words its field can't take: the cell keeps what it had, and says so
+				return key !== TITLE && invalidValue(property, value) !== undefined
+					? commitReporting([{ item, key, value }], "save").evolve({ editing: null, draft: "", targets: [] })
+					: commit(item, key, value, false)
 			},
 			RequestedCloseEditor: () => closeMenu(),
 			PickedEditorOption: ({ value, checked }) => {

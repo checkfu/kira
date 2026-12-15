@@ -1,7 +1,14 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { CHECKED, choicesIn, DataTable, TableField } from "../src/DataTables.ts"
+import {
+	CHECKED,
+	choicesIn,
+	DataTable,
+	linkedCell,
+	linkedHref,
+	TableField,
+} from "../src/DataTables.ts"
 import type { CellValue } from "../src/DataTables.ts"
 import { isRefused } from "../src/Refused.ts"
 import { cellFields, columnsInWords } from "../src/RowEvents.ts"
@@ -134,5 +141,36 @@ describe("a column of several choices", () => {
 		set(board, null, "Web", "k-1")
 		board.tables.editField("t1", "f_tags", { choices: [{ name: "Phone" }] }, ada(8), "k-2")
 		assert.strictEqual(set(board, "Web", "Web\nPhone", "k-3"), "Web\nPhone")
+	})
+})
+
+describe("a column of web addresses, emails or phone numbers", () => {
+	it("holds only what opens as one, never a script", () => {
+		const board = made()
+		const takes = (kind: "url" | "email" | "phone", value: string) => {
+			const id = `f_${kind}`
+			if (board.tables.get("t1")?.fields.every((field) => field.id !== id) === true) {
+				board.tables.addField("t1", { id, name: kind, kind }, ada(6), `k-${kind}`)
+			}
+			const was = board.tables.row("r1")?.cells[id] ?? null
+			return why(() =>
+				board.tables.setCells("r1", { [id]: was }, { [id]: value }, ada(7), `k-${kind}-${value}`),
+			)
+		}
+		assert.strictEqual(takes("url", "https://example.com/a?b=1"), "taken")
+		for (const bad of ["javascript:alert(1)", "example.com", "https://a b.com", "https://x"]) {
+			assert.strictEqual(takes("url", bad), "url takes a web address, like https://example.com.")
+		}
+		assert.strictEqual(takes("email", "bea@example.com"), "taken")
+		assert.strictEqual(takes("email", "bea"), "email takes an email address.")
+		assert.strictEqual(takes("phone", "+1 (555) 010-0100"), "taken")
+		assert.strictEqual(takes("phone", "call me"), "phone takes a phone number.")
+	})
+
+	it("reads words typed without https as a page, and nothing that is not one", () => {
+		assert.strictEqual(linkedCell("url", " example.com/a "), "https://example.com/a")
+		assert.isUndefined(linkedCell("url", "javascript:alert(1)"))
+		assert.isUndefined(linkedCell("url", "later"))
+		assert.strictEqual(linkedHref("phone", "+1 (555) 010-0100"), "tel:+15550100100")
 	})
 })
