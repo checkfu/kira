@@ -43,6 +43,124 @@ const scratch = () => {
 	return { root, repo, head: sh(repo, "rev-parse", "HEAD") }
 }
 
+/**
+ * The repository with an `origin` of its own, holding branch `release/2` one commit past `main` and
+ * pull request 7's head: neither is in the repository itself, as a machine finds a repository.
+ */
+const withOrigin = () => {
+	const made = scratch()
+	const origin = join(made.root, "origin.git")
+	sh(made.root, "init", "-q", "--bare", origin)
+	sh(made.repo, "remote", "add", "origin", origin)
+	sh(made.repo, "push", "-q", "origin", "main")
+	sh(made.repo, "checkout", "-q", "-b", "release/2")
+	writeFileSync(join(made.repo, "release.txt"), "two\n")
+	sh(made.repo, "add", ".")
+	sh(made.repo, "commit", "-q", "-m", "release")
+	const release = sh(made.repo, "rev-parse", "HEAD")
+	sh(made.repo, "push", "-q", "origin", "release/2", `${release}:refs/pull/7/head`)
+	sh(made.repo, "checkout", "-q", "main")
+	sh(made.repo, "branch", "-q", "-D", "release/2")
+	return { ...made, release }
+}
+
+describe("where a session starts from", () => {
+	it.effect("a branch of the repository's origin, fetched, not the folder's HEAD", () =>
+		Effect.gen(function* () {
+			const { repo, release, head } = withOrigin()
+			const { place, cwd } = yield* makePlaces().house("code_a", repo, {
+				base: { kind: "branch", name: "release/2" },
+				baseBranch: null,
+			})
+			expect(sh(cwd, "rev-parse", "HEAD")).toBe(release)
+			expect(existsSync(join(cwd, "release.txt"))).toBe(true)
+			expect(place).toEqual({ _tag: "Worktree", path: cwd, branch: "kira/code_a", base: release })
+			expect(release).not.toBe(head)
+			// the person's own checkout is where it was
+			expect(sh(repo, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main")
+		}),
+	)
+
+	it.effect("its project's base branch when nothing else is picked", () =>
+		Effect.gen(function* () {
+			const { repo, release } = withOrigin()
+			const { cwd } = yield* makePlaces().house("code_a", repo, {
+				base: null,
+				baseBranch: "release/2",
+			})
+			expect(sh(cwd, "rev-parse", "HEAD")).toBe(release)
+		}),
+	)
+
+	it.effect("a pull request's head, even of a fork, which no branch of the origin holds", () =>
+		Effect.gen(function* () {
+			const { repo, release } = withOrigin()
+			const { cwd } = yield* makePlaces().house("code_a", repo, {
+				base: { kind: "pull", number: 7, branch: "from-a-fork", fork: true },
+				baseBranch: null,
+			})
+			expect(sh(cwd, "rev-parse", "HEAD")).toBe(release)
+			// its work is on a branch of this machine's own, never one named by the fork
+			expect(sh(cwd, "rev-parse", "--abbrev-ref", "HEAD")).toBe("kira/code_a")
+		}),
+	)
+
+	it.effect("the local branch when the origin cannot be reached, and says so", () =>
+		Effect.gen(function* () {
+			const { repo, head } = scratch()
+			sh(repo, "branch", "local-only")
+			const places = makePlaces()
+			const housed = yield* places.house("code_a", repo, {
+				base: { kind: "branch", name: "local-only" },
+				baseBranch: null,
+			})
+			expect(sh(housed.cwd, "rev-parse", "HEAD")).toBe(head)
+			expect(housed.note).toMatch(/origin/u)
+			// and one that is nowhere starts from the folder's HEAD, saying so
+			const lost = yield* places.house("code_b", repo, {
+				base: { kind: "branch", name: "nowhere" },
+				baseBranch: null,
+			})
+			expect(sh(lost.cwd, "rev-parse", "HEAD")).toBe(head)
+			expect(lost.note).toMatch(/nowhere/u)
+		}),
+	)
+
+	// the names go to git as arguments and are checked again here, however they were said
+	it.effect(
+		"a name that is an option, has a space, a quote or is no name is never given to git",
+		() =>
+			Effect.gen(function* () {
+				const { repo, head, root } = scratch()
+				const places = makePlaces()
+				const names = [
+					"--upload-pack=touch HACKED",
+					"-b",
+					"two words",
+					'q"uote',
+					"a..b",
+					"x@{1}",
+					"$(id)",
+				]
+				for (const [at, name] of names.entries()) {
+					const housed = yield* places.house(`code_${at}`, repo, {
+						base: { kind: "branch", name },
+						baseBranch: null,
+					})
+					expect(sh(housed.cwd, "rev-parse", "HEAD")).toBe(head)
+					expect(housed.note).toMatch(/not a branch name/u)
+				}
+				const pull = yield* places.house("code_p", repo, {
+					base: { kind: "pull", number: -1, branch: "x", fork: false },
+					baseBranch: null,
+				})
+				expect(pull.note).toMatch(/not a branch name|pull request/u)
+				expect(existsSync(join(root, "HACKED"))).toBe(false)
+				expect(existsSync(join(repo, "HACKED"))).toBe(false)
+			}),
+	)
+})
+
 describe("where a session works", () => {
 	it.effect("in a worktree and on a branch of its own, begun at the folder's HEAD", () =>
 		Effect.gen(function* () {
