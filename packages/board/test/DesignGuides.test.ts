@@ -56,18 +56,19 @@ const refusedAs = <A>(work: () => A): string => {
 	return "not refused"
 }
 
-describe("a frame's layout guides", () => {
-	const board = () => {
-		const sql = memory()
-		const made = makeBoard(sql)
-		made.people.join(ADA, "Ada", person(ADA, 1))
-		made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
-		made.designs.change("f", [frame, title], ada(20), "k1")
-		return { made, sql }
-	}
-	const layerOf = (made: ReturnType<typeof board>["made"], id: string) =>
-		made.designs.edit("f", 0, [], ada(9999)).layers.find((layer) => layer.id === id)
+const board = () => {
+	const sql = memory()
+	const made = makeBoard(sql)
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
+	made.designs.change("f", [frame, title], ada(20), "k1")
+	return { made, sql }
+}
 
+const layerOf = (made: ReturnType<typeof board>["made"], id: string) =>
+	made.designs.edit("f", 0, [], ada(9999)).layers.find((layer) => layer.id === id)
+
+describe("a frame's layout guides", () => {
 	it("are kept on the frame, and one undo takes them off", () => {
 		const { made, sql } = board()
 		made.designs.change("f", [guide("g", "card", JSON.stringify([columns]))], ada(21), "k2")

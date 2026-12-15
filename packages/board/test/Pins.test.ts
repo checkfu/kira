@@ -34,7 +34,7 @@ const setUp = () => {
 	return board
 }
 
-const tagOf = (work: () => unknown) => {
+const tagOf = (work: () => void) => {
 	try {
 		work()
 		return "ran"

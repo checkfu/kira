@@ -40,6 +40,15 @@ const setUp = () => {
 const unread = (board: ReturnType<typeof setUp>, reader = ADA) =>
 	board.channels.list(reader).find((channel) => channel.id === "c1")?.unread
 
+const tagOf = (work: () => void) => {
+	try {
+		work()
+		return "ran"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+
 describe("marking a channel unread from a message", () => {
 	it("makes that message and what came after new again, and only for the reader", () => {
 		const board = setUp()
@@ -60,17 +69,9 @@ describe("marking a channel unread from a message", () => {
 
 	it("is for a message that is in that channel, and for a channel the reader may read", () => {
 		const board = setUp()
-		const tag = (work: () => unknown) => {
-			try {
-				work()
-				return "ran"
-			} catch (error) {
-				return isRefused(error) ? error.tag : String(error)
-			}
-		}
 		board.channels.create({ id: "c2", title: "random" }, person(BEA, 2), "c2")
 		assert.strictEqual(
-			tag(() => board.channels.unseenFrom("c2", "m1", ada(110))),
+			tagOf(() => board.channels.unseenFrom("c2", "m1", ada(110))),
 			"NotFound",
 		)
 		board.channels.start({ id: "d1", with: [BEA] }, person(BEA, 40), "d1")
@@ -80,7 +81,7 @@ describe("marking a channel unread from a message", () => {
 			"dm1",
 		)
 		assert.strictEqual(
-			tag(() => board.channels.unseenFrom("d1", "dm1", person(CAL, 50))),
+			tagOf(() => board.channels.unseenFrom("d1", "dm1", person(CAL, 50))),
 			"NotFound",
 		)
 	})

@@ -33,7 +33,6 @@ const startOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDa
 
 /** What each filed-or-changed choice asks of the board: a span of milliseconds, whole days. */
 export const timeSpan = (preset: string, now: Date) => {
-	const start = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
 	switch (preset) {
 		case "today":
 			return { from: startOf(now), to: startOf(plusDays(now, 1)) - 1 }
