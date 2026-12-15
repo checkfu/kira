@@ -33,6 +33,7 @@ import { failedRead } from "./NotLoaded.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
+import { ChannelFiles } from "./ChannelFiles.ts"
 import { ChannelSearch } from "./ChannelSearch.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
@@ -906,6 +907,7 @@ export const ChatPage = Html.component({
 						channel.direct ? "Conversation" : "Channel",
 						// what was said here, found: first among the icons
 						[
+							ChannelFiles(h, { key: `files:${channel.id}`, props: { channel: channel.id } }),
 							ChannelSearch(h, {
 								key: `search:${channel.id}`,
 								props: {

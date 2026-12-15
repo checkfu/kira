@@ -981,6 +981,13 @@ export class Search extends Rpc.make("Search", {
 	error: Refused,
 }) {}
 
+/** The files on the messages of a channel or a direct conversation, newest first. Whoever may read it. */
+export class ChannelFiles extends Rpc.make("ChannelFiles", {
+	payload: { id: Id },
+	success: Schema.Array(File),
+	error: Refused,
+}) {}
+
 /** The newest refused commands: who sent each, which command, and why. Never what it was sent with. */
 export class Refusals extends Rpc.make("Refusals", {
 	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })) },
@@ -2275,6 +2282,7 @@ export const Api = RpcGroup.make(
 	CodeTerminal,
 	CodeEdit,
 	Search,
+	ChannelFiles,
 	LinkSet,
 	Unlink,
 	PersonRename,
