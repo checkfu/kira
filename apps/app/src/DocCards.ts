@@ -1,8 +1,9 @@
 import { storedFileOf } from "./DescriptionBlocks.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Status } from "./Issue.ts"
-import { asWritten, CARD } from "./ui/uicontext/components/Blocks.ts"
+import { asWritten, CARD, pageOnLine } from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
+import type { LinkChoice } from "./ui/uicontext/components/Editor.core.ts"
 
 // A record's card in a doc: an issue's, or another doc's. A doc is kept as markdown, and a card is
 // not a kind of block there: a line that is nothing but a link to one of this workspace's issues
@@ -80,6 +81,42 @@ const linked = (block: Block, origin: string) => {
 	return row === undefined
 		? undefined
 		: { kind: "row" as const, row, href: only.href, label: only.label }
+}
+
+/** What a line's note says when the page it links to is shown in the doc. */
+export const EMBED_NOTE = "embed"
+
+/** The ways a pasted address may show in a doc: the first is the link it already is. */
+export const LINK_CHOICES: ReadonlyArray<LinkChoice> = [
+	{ id: "link", label: "Link", description: "Keep the address as a link", glyph: "↗" },
+	{
+		id: "embed",
+		label: "Embed",
+		description: "Show the page here, if its site allows it",
+		glyph: "▭",
+		note: EMBED_NOTE,
+	},
+]
+
+/** An embedded page's one action: the line is a link again. */
+export const AS_LINK = "link"
+
+const saysEmbed = (block: Block) => block.note?.split(" ").includes(EMBED_NOTE) === true
+
+/** The line as a plain link again: its note no longer says the page is shown. */
+export const asLink = (block: Block): Block => {
+	const { note, ...rest } = block
+	const left = (note ?? "").split(" ").filter((word) => word !== "" && word !== EMBED_NOTE)
+	return left.length === 0 ? rest : { ...rest, note: left.join(" ") }
+}
+
+/**
+ * The other site's page a line shows, when its note says so and it is one the page may frame. This
+ * app's own address is never framed in it: the frame could then act as the page around it.
+ */
+const embedded = (block: Block, origin: string) => {
+	const href = saysEmbed(block) ? pageOnLine(block) : undefined
+	return href === undefined || new URL(href).origin === origin ? undefined : href
 }
 
 /** The number of the issue a block is the card of, when it is one. */
@@ -228,8 +265,29 @@ export const withCards = (
 	keyOf: (number: number) => string,
 	/** the card whose statuses are offered: its block */
 	open?: string | null,
+	/** whether an embedded page offers to be a link again: not in a doc that is only read */
+	acting = false,
 ): ReadonlyArray<Block> =>
 	blocks.map((block): Block => {
+		const page = embedded(block, origin)
+		if (page !== undefined) {
+			const label = block.content.map((inline) => inline.text).join("")
+			const { host } = new URL(page)
+			return {
+				...block,
+				type: "embed",
+				content: [],
+				embed: {
+					kind: "Page",
+					id: `${CARD}${label}`,
+					title: label === page ? host : label,
+					...(label === page ? {} : { detail: host }),
+					href: page,
+					media: "frame",
+					...(acting ? { actions: [{ id: AS_LINK, label: "Show as link" }] } : {}),
+				},
+			}
+		}
 		const found = linked(block, origin)
 		if (found === undefined) {
 			return block

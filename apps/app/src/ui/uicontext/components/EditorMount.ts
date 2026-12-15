@@ -44,6 +44,7 @@ import {
 	isTextBlock,
 	lineAfter,
 	lineAtEnd,
+	pageOnLine,
 	type Mark,
 	marksAt,
 	markTags,
@@ -173,6 +174,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	trigger: Schema.NullOr(Trigger),
 	slash: Schema.Boolean,
 	mentions: Schema.Boolean,
+	/** a pasted web address opens the menu of how it shows */
+	linkChoices: Schema.optional(Schema.Boolean),
 	/** the block types this editor may hold, where it holds fewer than all: a typed shortcut makes no other */
 	blockTypes: Schema.optional(Schema.Array(BlockType)),
 	/** see `EditorProps.placed`: a change handed now is a step of the reader's own to undo */
@@ -2155,6 +2158,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (block === undefined || sel === null || !isCollapsed(sel) || sel.anchor.block !== trigger.block) return setTrigger(null)
 		const text = offsetText(block.content)
 		const caret = sel.anchor.offset
+		// how a pasted address shows is asked while the caret is at its end; typing on keeps the link
+		if (trigger.kind === "link") return pageOnLine(block) === undefined || caret !== text.length ? setTrigger(null) : undefined
 		const mark = trigger.kind === "slash" ? "/" : trigger.kind === "mention" ? "@" : "["
 		if (text[trigger.from] !== mark || caret <= trigger.from) return setTrigger(null)
 		if (trigger.kind === "page" && text[trigger.from - 1] !== "[") return setTrigger(null)
@@ -3691,6 +3696,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			fragment = [{ ...only, content: around.filter((part) => part.text !== "") }]
 		}
 		apply(replaceRange(doc, sel, fragment), "paste")
+		if (args.linkChoices !== true || selection === null) return
+		const line = byId.get(selection.focus.block)
+		const page = pageOnLine(line)
+		// the app's own pages are never shown in a frame of it
+		if (line !== undefined && page === url && new URL(page).origin !== location.origin) setTrigger({ kind: "link", block: line.id, from: 0, query: "" })
 	})
 
 	const copy = (event: ClipboardEvent, cut: boolean) => {
@@ -4426,6 +4436,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			root.focus({ preventScroll: true })
 			if (next.select.cell !== undefined) lastCell = { block: next.select.range.focus.block, ...next.select.cell }
 			write(next.select.range)
+			// the link was kept as it is: nothing in its line changed to close the menu by
+			if (trigger?.kind === "link" && next.trigger === null) setTrigger(null)
 			// a line added by + at the foot of the view comes into it
 			nodes.get(next.select.range.focus.block)?.el.scrollIntoView({ block: "nearest" })
 			report({ _tag: "Selected", selection: next.select.range })
