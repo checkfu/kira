@@ -429,7 +429,9 @@ const sameChange = (event: NamedEvent, when: EventWhen): boolean =>
 	(event.when.kind !== "changed" ||
 		when.kind !== "changed" ||
 		event.field === true ||
-		event.when.field === when.field)
+		event.when.field === when.field ||
+		// one column's cell is still a row's cells changing
+		(event.when.field === "cells" && when.field?.startsWith("cells.") === true))
 
 /**
  * The event a trigger is, by the name that says the most of it, and where the conditions that
@@ -473,6 +475,7 @@ export const EVENT_BESIDES: { readonly [On in EventOn]?: ReadonlyArray<string> }
 	issue: ["key", "labels"],
 	design: ["pages"],
 	whiteboard: ["shapes"],
+	row: ["table"],
 	message: ["channel", "issue_key", "thread", "thread_text", "reply", "mentioned", "mentions"],
 	code_session: ["issue_key"],
 	pull_request: ["issue_key", "fixes"],

@@ -97,11 +97,13 @@ const CellsText = Schema.String.check(
 	Schema.makeFilter((text) => readCells(text)._tag === "Some" || "cells as stored"),
 )
 
-const fieldsOf = (text: unknown): ReadonlyArray<TableField> =>
+/** A table's fields from its column's text; none when it can't be read. */
+export const fieldsOf = (text: unknown): ReadonlyArray<TableField> =>
 	typeof text === "string" && readFields(text)._tag === "Some"
 		? readFields(text).pipe((read) => (read._tag === "Some" ? read.value : []))
 		: []
-const cellsOf = (text: unknown): Cells =>
+/** A row's cells from its column's text, or a line of its history's; none when it can't be read. */
+export const cellsOf = (text: unknown): Cells =>
 	typeof text === "string"
 		? readCells(text).pipe((read) => (read._tag === "Some" ? read.value : {}))
 		: {}

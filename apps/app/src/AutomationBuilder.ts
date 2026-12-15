@@ -38,8 +38,8 @@ import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
 import { locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
 import { chatPicked } from "./AutomationChatPick.ts"
-import type { ChatPick } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
+import { columnChoices, columnsIn, tablePicked } from "./AutomationRowPick.ts"
 import type { NamedThing, Names } from "./AutomationNames.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
@@ -223,25 +223,27 @@ const inProject = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M
 		)
 }
 
-/** The channel a message is in, or whom it mentions: any, until one is picked. */
-const inChat = <M>(
+/** The channel a message is in, whom it mentions or the table a row is in: any, until one is picked. */
+const onePart = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
-	pick: ChatPick,
 	asked: {
+		readonly field: "channel" | "mentions" | "table"
+		/** the one picked, "" for any; null when the event is not about one */
+		readonly picked: string | null
 		readonly label: string
 		readonly any: string
 		readonly gone: string
 		readonly names: ReadonlyArray<NamedThing> | undefined
 	},
 ): View.Content<M> => {
-	const picked = chatPicked(options_.form.trigger, pick)
+	const { picked } = asked
 	const names = asked.names ?? []
 	return (
 		picked !== null &&
 		Select(h, { style: styles.fit })
 			.attrs({ "aria-label": asked.label })
-			.on("change", ({ value }) => options_.edit({ _tag: "SetTrigger", field: pick, value }))
+			.on("change", ({ value }) => options_.edit({ _tag: "SetTrigger", field: asked.field, value }))
 			.children(
 				options(
 					h,
@@ -269,6 +271,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	const said = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
 	// the fields a change may be of, when the event picked is a change of any
 	const changed = trigger.kind === "event" ? fieldChoices(trigger) : null
+	const columns = columnChoices(trigger, options_.names)
 	// a schedule picked by name, at its time, or one written as a cron line
 	const often = oftenOf(trigger.cron)
 	// the days of a schedule picked by name with a time: the time input writes them with its time
@@ -301,13 +304,30 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						.attrs({ "aria-label": "Which field changes" })
 						.on("change", ({ value }) => set("whenField", value))
 						.children(options(h, changed, trigger.whenField)),
-				inChat(h, options_, "channel", {
+				onePart(h, options_, {
+					field: "table",
+					picked: tablePicked(trigger),
+					label: "Which table",
+					any: "in any table",
+					gone: "a table",
+					names: options_.names.table,
+				}),
+				columns !== null &&
+					Select(h, { style: styles.fit })
+						.attrs({ "aria-label": "Which column" })
+						.on("change", ({ value }) => set("whenField", value))
+						.children(options(h, columns, trigger.whenField)),
+				onePart(h, options_, {
+					field: "channel",
+					picked: chatPicked(trigger, "channel"),
 					label: "Which channel",
 					any: "in any channel",
 					gone: "a channel",
 					names: options_.names.channel,
 				}),
-				inChat(h, options_, "mentions", {
+				onePart(h, options_, {
+					field: "mentions",
+					picked: chatPicked(trigger, "mentions"),
 					label: "Who is mentioned",
 					any: "anybody",
 					gone: "a person or a bot",
@@ -474,8 +494,8 @@ type TextField =
 	| "items"
 
 /** What a step can take from what started its run: its fields, and a sample's when one is given. */
-const startedFrom = (form: Form) => [
-	...startedFields(form.trigger),
+const startedFrom = ({ form, names }: { readonly form: Form; readonly names: Names }) => [
+	...startedFields(form.trigger, columnsIn(form.trigger, names)),
 	...(form.trigger.kind === "webhook" || form.trigger.kind === "email"
 		? sampleFields(form.sample)
 		: []),
@@ -522,7 +542,7 @@ const fillRow = <M>(
 	put: (text: string) => M,
 ): View.Content<M> | false => {
 	const before = stepsBefore(options_.form, at, within)
-	const started = startedFrom(options_.form)
+	const started = startedFrom(options_)
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
 	const just = before.length === 1 ? before[0] : undefined
@@ -851,7 +871,7 @@ const stepFields = <M>(
 				WebHeadersFields(h, {
 					rows: step.headers,
 					of: nameWords(step.id),
-					fills: [...stepsBefore(options_.form, at, within), ...startedFrom(options_.form)],
+					fills: [...stepsBefore(options_.form, at, within), ...startedFrom(options_)],
 					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, ...where(within), edit }),
 				}),
 				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose", within),
@@ -1159,7 +1179,7 @@ const listPart = <M>(
 			...BranchColumns(h, {
 				form: options_.form,
 				step,
-				fills: [...stepsBefore(options_.form, place, within), ...startedFrom(options_.form)],
+				fills: [...stepsBefore(options_.form, place, within), ...startedFrom(options_)],
 				edit: options_.edit,
 				list: (inside) =>
 					h.ol
