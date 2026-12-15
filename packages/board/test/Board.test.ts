@@ -672,7 +672,7 @@ describe("searching everything", () => {
 		assert.deepStrictEqual(ids("safari").messages, [])
 	})
 
-	it("puts a title that is the words first, then one that starts with them, and archived ones last", () => {
+	it("puts a title that is the words first, an archived one that is just after, then one that starts with them", () => {
 		const { issues, projects, docs, search } = board()
 		issues.file({ id: "exact", title: "Roadmap" }, ada(1), "k1")
 		issues.file({ id: "starts", title: "Roadmap for spring" }, ada(2), "k2")
@@ -687,7 +687,8 @@ describe("searching everything", () => {
 		// newest first among equals, as before; the case of the letters does not matter
 		assert.deepStrictEqual(
 			found.issues.map((issue) => issue.id),
-			["exact", "starts", "holds", "away"],
+			// an archived title that is the words stands ahead of what only starts with or holds them
+			["exact", "away", "starts", "holds"],
 		)
 		assert.deepStrictEqual(
 			found.projects.map((project) => project.id),
@@ -703,7 +704,7 @@ describe("searching everything", () => {
 		}
 		assert.deepStrictEqual(
 			search("roadmap", 2, ADA).issues.map((issue) => issue.id),
-			["exact", "starts"],
+			["exact", "away"],
 		)
 	})
 

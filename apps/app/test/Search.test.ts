@@ -378,6 +378,46 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// KIR: a tester searched "Check: board issue": a message and another issue came first and the
+	// archived issue titled exactly that came second. An archived title that is the words is found
+	// ahead of what only holds them; and an archived table is found by its name
+	it("finds an archived issue and an archived table by an exact title, ahead of what only holds it", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.issues.file({ id: "gone", title: "Check board issue" }, bea, "i1")
+			board.issues.edit("gone", "archived", false, true, person(BEA, 3), "a1")
+			board.issues.file(
+				{ id: "mentions", title: "Main is red", description: "Check board issue first" },
+				bea,
+				"i2",
+			)
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "please check board issue" },
+				bea,
+				"m1",
+			)
+			board.tables.create({ id: "t1", title: "Crew roster" }, bea, "t1")
+			board.tables.edit("t1", "archived", false, true, person(BEA, 4), "a2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			const field = HtmlLocator.role("searchbox", { name: "Search" })
+			yield* page.type(field, "check board issue")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+			assert.match(shown[0] ?? "", /^Check board issue/u)
+			assert.match(shown[0] ?? "", /Archived$/u)
+			yield* page.type(field, "crew roster")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const tables = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+			assert.isTrue(tables.some((each) => /^Crew roster.*Archived$/u.test(each)))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("shows a message's mention by the person's name, not their address", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)
