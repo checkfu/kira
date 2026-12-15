@@ -1591,6 +1591,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							mentions: p.mentions === true,
 							...(p.blockTypes === undefined ? {} : { blockTypes: p.blockTypes }),
 							select: model.select,
+							...(p.placed === undefined ? {} : { placed: p.placed }),
 							// the text being linked stays marked while focus is in the link form
 							held: p.held ?? (model.toolbar === "link" ? model.linkRange : model.toolbar === "color" ? model.selection : null),
 							linking: model.toolbar === "link",

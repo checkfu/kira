@@ -10,7 +10,14 @@ import { withLinkAt } from "../src/doc/Inside.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
-import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
+import {
+	AttachEditor,
+	caretAtChange,
+	historyOnArrival,
+	sameWords,
+	stepOnArrival,
+} from "../src/ui/uicontext/components/EditorMount.ts"
+import type { Arrival } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -170,5 +177,136 @@ describe("the line a link goes on", () => {
 		assert.deepStrictEqual(ids([line("two", "A"), line("three")]), ["two", "new", "three"])
 		// the line went meanwhile: the link is not lost
 		assert.deepStrictEqual(ids([line("one", "A")]), ["one", "new"])
+	})
+})
+
+// SEEN on live: type "/", pick Table (or Doc): the block is added, and Cmd+Z does not take it away.
+// The record is made on the board after the pick, and its link came to the editor as a change from
+// someone else that altered the words, which empties undo and redo. It is the reader's own step:
+// one Cmd+Z takes the link out and puts the caret where "/" was typed, a second brings back what was
+// typed before, and redo puts the very same line back, so no second record is made.
+//
+// The editor's history runs in its mount, which the test host does not run, so what it follows
+// (`stepOnArrival`, `historyOnArrival`) is replayed here over undo kept as pages with their carets.
+
+type Where = { readonly block: string; readonly offset: number }
+type Seen = { readonly page: ReadonlyArray<Block>; readonly caret: Where | null }
+type Step =
+	| { readonly _tag: "Typed"; readonly page: ReadonlyArray<Block>; readonly caret: Where }
+	| {
+			readonly _tag: "Arrived"
+			readonly arrival: Arrival
+			readonly page: ReadonlyArray<Block>
+			readonly caret?: Where
+	  }
+	| { readonly _tag: "Undo" }
+	| { readonly _tag: "Redo" }
+
+/** What the reader's editor shows after `steps`, undo and redo kept as the mount keeps them. */
+const replay = (start: Seen, steps: ReadonlyArray<Step>): Seen => {
+	let now = start
+	const undo: Array<Seen> = []
+	const redo: Array<Seen> = []
+	for (const step of steps) {
+		if (step._tag === "Typed") {
+			undo.push(now)
+			redo.length = 0
+			now = { page: step.page, caret: step.caret }
+		} else if (step._tag === "Arrived") {
+			const words = !sameWords(now.page, step.page)
+			if (stepOnArrival(step.arrival, words) === "Push") {
+				undo.push(now)
+				redo.length = 0
+			}
+			if (historyOnArrival(step.arrival, words) === "Clear") {
+				undo.length = 0
+				redo.length = 0
+			}
+			now = { page: step.page, caret: step.caret ?? now.caret }
+		} else {
+			const [from, to] = step._tag === "Undo" ? [undo, redo] : [redo, undo]
+			const back = from.pop()
+			if (back !== undefined) {
+				to.push(now)
+				now = back
+			}
+		}
+	}
+	return now
+}
+
+const words = (page: ReadonlyArray<Block>) =>
+	page.map((block) => block.content.map((run) => run.text).join(""))
+
+describe("Cmd+Z after a table or a doc is picked from the / menu", () => {
+	const before = [line("one", "Before.")]
+	const slash = [line("one", "Before."), line("two", "/table")]
+	const cleared = [line("one", "Before."), line("two")]
+	const linked: ReadonlyArray<Block> = [
+		line("one", "Before."),
+		{
+			id: "made",
+			type: "paragraph",
+			content: [{ text: "Untitled table", href: "/table/t1" }],
+		},
+		line("two"),
+	]
+	const at = (block: string, offset: number) => ({ block, offset })
+	/** typed "/table" on a new line, the pick took "/table" out, then the record's link came */
+	const picked = (arrival: Arrival): Array<Step> => [
+		{ _tag: "Typed", page: slash, caret: at("two", 6) },
+		{ _tag: "Arrived", arrival: "acknowledge", page: cleared, caret: at("two", 0) },
+		{ _tag: "Arrived", arrival, page: linked },
+	]
+
+	it("is a step of the reader's own, whatever the link did to the words", () => {
+		assert.strictEqual(stepOnArrival("own", true), "Push")
+		assert.strictEqual(historyOnArrival("own", true), "Keep")
+		// nothing else began to push a step, or to keep one: others' words still clear it
+		assert.strictEqual(stepOnArrival("replace", true), "None")
+		assert.strictEqual(stepOnArrival("echo", true), "None")
+		assert.strictEqual(historyOnArrival("replace", true), "Clear")
+	})
+
+	it("takes the link away in one step, with the caret back where / was typed", () => {
+		const start: Seen = { page: before, caret: null }
+		const shown = replay(start, picked("own"))
+		assert.deepStrictEqual(words(shown.page), ["Before.", "Untitled table", ""])
+		const undone = replay(start, [...picked("own"), { _tag: "Undo" }])
+		assert.deepStrictEqual(undone.page, cleared)
+		assert.deepStrictEqual(undone.caret, at("two", 0))
+		// the caret is where the editor would put it too: its line is there
+		assert.deepStrictEqual(caretAtChange(linked, undone.page, null), {
+			anchor: at("two", 0),
+			focus: at("two", 0),
+		})
+	})
+
+	it("brings back what was typed before with a second step, and redo puts the same line back", () => {
+		const start: Seen = { page: before, caret: null }
+		const twice = replay(start, [...picked("own"), { _tag: "Undo" }, { _tag: "Undo" }])
+		assert.deepStrictEqual(twice.page, before)
+		const redone = replay(start, [
+			...picked("own"),
+			{ _tag: "Undo" },
+			{ _tag: "Undo" },
+			{ _tag: "Redo" },
+			{ _tag: "Redo" },
+		])
+		// the very page that had the link: the same line, so the same record, and none made again
+		assert.deepStrictEqual(redone.page, linked)
+		assert.deepStrictEqual(
+			redone.page.flatMap((block) =>
+				block.content.flatMap((run) => (run.href === undefined ? [] : [run.href])),
+			),
+			["/table/t1"],
+		)
+	})
+
+	it("did nothing to undo before: the link emptied history", () => {
+		// the arrival as it was taken, someone else's change: undo and redo are gone
+		const start: Seen = { page: before, caret: null }
+		const gone = replay(start, [...picked("replace"), { _tag: "Undo" }])
+		assert.deepStrictEqual(gone.page, linked)
 	})
 })
