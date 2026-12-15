@@ -114,6 +114,8 @@ const setUp = (
 			names.add(once)
 		}
 	}
+	/** what the host's release has, as a test sets it */
+	const release = { savesFiles: true }
 	/** what the host says the run's turn waits on, as a test sets it */
 	const waiting: Array<HostAsk> = []
 	/** the run's turns on the host, what each changed, and its workspace's files now, as a test sets them */
@@ -213,7 +215,8 @@ const setUp = (
 						: Effect.sync(() => void sent.push(`${run}: end`)),
 			asks: () => Effect.sync(() => [...waiting]),
 			unanswered: () => Effect.succeed([]),
-			hasRoute: () => Effect.succeed(true),
+			hasRoute: (_method, path) =>
+				Effect.sync(() => release.savesFiles || !path.endsWith("/workspace/files")),
 			runs: () => Effect.sync(() => [...hostRuns]),
 			runDiff: (run, id) =>
 				run === "cf_old"
@@ -338,6 +341,7 @@ const setUp = (
 			}),
 		)
 	return {
+		release,
 		board,
 		host,
 		sent,
@@ -405,6 +409,15 @@ describe("Code's routes", () => {
 				],
 				[401, 403, 200, 200, 200, 404],
 			)
+		}),
+	)
+
+	it.effect("say whether the host can show saved files, so a page offers them only then", () =>
+		Effect.gen(function* () {
+			const { read, release } = setUp()
+			assert.deepStrictEqual(yield* read(BEN, "/api/code/offers"), { savedFiles: true })
+			release.savesFiles = false
+			assert.deepStrictEqual(yield* read(BEN, "/api/code/offers"), { savedFiles: false })
 		}),
 	)
 

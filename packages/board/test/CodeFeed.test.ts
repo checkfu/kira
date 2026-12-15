@@ -4,6 +4,7 @@ import {
 	CHANGED_PATHS_MOST,
 	CHANGED_PATHS_TEXT_MOST,
 	browserUsed,
+	hostLacks,
 	changedFiles,
 	handoffOf,
 	PLAN_STEP_MOST,
@@ -151,9 +152,36 @@ const browserEvent = (
 })
 
 describe("the agent's browser", () => {
-	it("is in use once the agent called its browser tool or asked to hand it over", () => {
+	it("is in use once a call of it went through, or the agent asked to hand it over", () => {
 		assert.isFalse(browserUsed([edit("src/a.ts")]))
-		assert.isTrue(browserUsed([browserEvent("agent.tool_use", "browser", "navigate")]))
+		const call = browserEvent("agent.tool_use", "browser", "navigate", { toolId: "t1" })
+		const back = (isError: boolean, text = "") =>
+			browserEvent("agent.tool_result", "browser", text, { toolId: "t1", isError })
+		assert.isFalse(browserUsed([call]), "nothing has opened yet")
+		assert.isTrue(browserUsed([call, back(false)]))
+		// SEEN on an agent service with no browser: the page offered to watch one that never opened
+		const none = back(true, "This deployment has no browser. Tell the user.")
+		assert.isFalse(browserUsed([call, none]))
+		assert.deepStrictEqual(hostLacks([call, none]), { browser: true, pages: false })
+		// another failure says nothing of what the service has
+		assert.deepStrictEqual(hostLacks([call, back(true, "Timed out")]), {
+			browser: false,
+			pages: false,
+		})
+		assert.deepStrictEqual(
+			hostLacks([
+				browserEvent("agent.tool_use", "web_fetch", "{}", { toolId: "t2" }),
+				browserEvent("agent.tool_result", null, "This deployment has no Workers AI binding, so…", {
+					toolId: "t2",
+					isError: true,
+				}),
+			]),
+			{ browser: false, pages: true },
+		)
+		// the service was upgraded since: the same conversation's next call went through
+		const later = browserEvent("agent.tool_use", "browser", "navigate", { toolId: "t3" })
+		const opened = browserEvent("agent.tool_result", null, "", { toolId: "t3" })
+		assert.deepStrictEqual(hostLacks([call, none, later, opened]), { browser: false, pages: false })
 		assert.isTrue(browserUsed([browserEvent("agent.tool_use", "request_browser_handoff", "{}")]))
 		// a person's words that name it are not its use
 		assert.isFalse(browserUsed([browserEvent("user.message", "browser")]))

@@ -337,13 +337,62 @@ export const QUESTION_SKIPPED = "Skipped: see the next message"
 export const BROWSER_TOOL = "browser"
 export const HANDOFF_TOOL = "request_browser_handoff"
 
-/** Whether the agent has used its browser: a call of its browser tool, or a request for its person to take it over. */
-export const browserUsed = (events: ReadonlyArray<CodeEvent>): boolean =>
-	events.some(
+/** The agent's calls of these tools: not what came back of them, which can carry the tool's name. */
+const callsOf = (events: ReadonlyArray<CodeEvent>, tools: ReadonlyArray<string>) =>
+	events.filter(
 		(event) =>
 			event.type.startsWith("agent.") &&
-			(event.tool === BROWSER_TOOL || event.tool === HANDOFF_TOOL),
+			!isResult(event) &&
+			event.tool !== null &&
+			tools.includes(event.tool),
 	)
+
+/**
+ * Whether the agent's browser has opened: a call of its browser tool went through, or it asked its
+ * person to take the browser over and was not told it has none. A call still on its way, or one
+ * that failed, opened nothing there is to watch.
+ */
+export const browserUsed = (events: ReadonlyArray<CodeEvent>): boolean => {
+	const stateOf = callStates(events)
+	return (
+		callsOf(events, [BROWSER_TOOL]).some((call) => stateOf(call)._tag === "Succeeded") ||
+		callsOf(events, [HANDOFF_TOOL]).some((call) => {
+			const state = stateOf(call)._tag
+			return state !== "Failed" && state !== "Denied"
+		})
+	)
+}
+
+/** The tools that need more than the agent service always has, and how their failure says it is not there. */
+const LACKS = {
+	browser: { tools: [BROWSER_TOOL, HANDOFF_TOOL], says: "This deployment has no browser" },
+	pages: {
+		tools: ["web_fetch", "web_search"],
+		says: "This deployment has no Workers AI binding",
+	},
+} as const
+
+/** What the agent service has none of, as the agent's own calls were told. */
+export interface HostLacks {
+	readonly browser: boolean
+	/** reading a web page, and searching the web */
+	readonly pages: boolean
+}
+
+/**
+ * What the agent service lacks, read from how the latest call of each tool ended: a conversation
+ * goes on after the service is upgraded, and from its next call no longer says so.
+ */
+export const hostLacks = (events: ReadonlyArray<CodeEvent>): HostLacks => {
+	const stateOf = callStates(events)
+	const lacks = ({ tools, says }: (typeof LACKS)[keyof typeof LACKS]): boolean => {
+		const last = callsOf(events, tools)
+			.map(stateOf)
+			.findLast((state) => state._tag === "Failed" || state._tag === "Succeeded")
+		return last?._tag === "Failed" && last.result.text.includes(says)
+	}
+	return { browser: lacks(LACKS.browser), pages: lacks(LACKS.pages) }
+}
 
 /** The agent's request for its person to take over its browser: the call's id, and what it asks them to do. */
 export interface Handoff {

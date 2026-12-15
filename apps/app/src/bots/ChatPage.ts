@@ -1,6 +1,7 @@
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { runCardOf } from "@kira/board/ConversationRuns"
-import { browserUsed, CodeEvent, handoffOf } from "@kira/board/CodeFeed"
+import { browserUsed, CodeEvent, handoffOf, hostLacks } from "@kira/board/CodeFeed"
+import type { HostLacks } from "@kira/board/CodeFeed"
 import { keptAs } from "../Drafts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -62,7 +63,7 @@ import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord } from "./Chat
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
-import { FilesPanel } from "../CodeFiles.ts"
+import { FilesButton, FilesPanel } from "../CodeFiles.ts"
 import { shellOf, ShellPanel } from "../CodeShell.ts"
 import { onNarrow } from "../Narrow.ts"
 import { CloseButton } from "../CloseButton.ts"
@@ -386,7 +387,19 @@ export const RESET_MEANS =
 
 /** What the agent service does with a conversation's computer, said on its page. */
 export const CONVERSATION_NOTE =
-	"Your conversation with it goes on from message to message, and the files it saves stay. Its browser closes after ten idle minutes and forgets its sign-ins."
+	"Your conversation with it goes on from message to message, and the files it saves stay."
+
+/** Said once its browser has opened: what becomes of it. */
+export const BROWSER_NOTE = "Its browser closes after ten idle minutes and forgets its sign-ins."
+
+/** What this agent service was set up without, once the bot's own calls were told so. */
+export const lacksWords = ({ browser, pages }: HostLacks): string | null => {
+	const what = [
+		...(browser ? ["open a browser"] : []),
+		...(pages ? ["read web pages or search the web"] : []),
+	]
+	return what.length === 0 ? null : `The agent service here can't ${what.join(", or ")}.`
+}
 
 /** What archiving a chat does, asked before it is done. */
 const ARCHIVE_MEANS =
@@ -707,6 +720,16 @@ export const BotChatPage = Html.component({
 						)
 					: undefined
 			const faced: Faced | undefined = bot ?? ended
+			// each said only where it is so: a browser's end once one has opened, and what the agent
+			// service has none of once the bot was told
+			const notes =
+				ended === undefined
+					? [
+							chat.main === true ? CONVERSATION_NOTE : null,
+							chat.main === true && browserUsed(model.events) ? BROWSER_NOTE : null,
+							lacksWords(hostLacks(model.events)),
+						].filter((note) => note !== null)
+					: []
 			const name = bot?.name ?? ended?.name ?? "Your bot"
 			const turns = withAnswers(
 				turnsOf(model.events, model.preview),
@@ -826,11 +849,13 @@ export const BotChatPage = Html.component({
 						),
 					h.props.embedded !== true &&
 						h.div.attrs(sx(styles.beside)).children(
-							chat.main === true &&
-								ended === undefined &&
-								h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
+							notes.length > 0 && h.p.attrs(sx(styles.note)).children(notes.join(" ")),
 							h.div.attrs(sx(styles.besideButtons)).children(
-								besideButton(h, "files", model.beside),
+								FilesButton(h, {
+									key: "files-button",
+									props: { open: model.beside === "files" },
+									onEmit: () => ChatMessage.ToggledBeside({ panel: "files" }),
+								}),
 								besideButton(h, "library", model.beside),
 								besideButton(h, "commands", model.beside),
 								// not while its feed is broken: the file would miss what came since, and not say so

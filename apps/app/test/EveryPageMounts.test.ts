@@ -162,6 +162,7 @@ const clientOver = (board: ReturnType<typeof makeBoard>) =>
  */
 const SERVER = {
 	"/api/code/models": { models: ["model-one"] },
+	"/api/code/offers": { savedFiles: true },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },
 	"/api/door": { url: null },
