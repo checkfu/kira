@@ -18,7 +18,7 @@ describe("the words of a search", () => {
 		for (const text of ["pl\0an", "plan\0", "\0plan", "\0", "plan \0\0\0"]) {
 			const asked = JSON.stringify(text)
 			assert.doesNotThrow(() => board.issues.list({ text }, page), undefined, asked)
-			assert.doesNotThrow(() => board.projects.list({ text }, page), undefined, asked)
+			assert.doesNotThrow(() => board.projects.list({ text }), undefined, asked)
 			assert.doesNotThrow(() => board.docs.list({ text }, page), undefined, asked)
 		}
 		assert.deepStrictEqual(
