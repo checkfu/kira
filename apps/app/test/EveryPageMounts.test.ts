@@ -381,14 +381,16 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 	],
 	[
 		"a new channel",
+		// Chat opens in a channel, with its sidebar folded away as a narrow window has it
 		"/chat",
 		[
+			press("Show chat"),
 			press("New channel"),
 			fill("New channel's name", "launch"),
 			{ _tag: "Submit", what: HtmlLocator.role("textbox", { name: "New channel's name" }) },
 		],
 	],
-	["a new message", "/chat", [press("New message")]],
+	["a new message", "/chat", [press("Show chat"), press("New message")]],
 	["a message in a channel", "/chat/c1", sendInThread("Message the channel")],
 	["a new automation", "/automations", [press("New automation", main)]],
 	[
@@ -609,8 +611,8 @@ const OPENS: ReadonlyArray<
 > = [
 	["New issue", "/", [press("New issue", main)]],
 	["New project", "/projects", [press("New project", main)]],
-	["New channel", "/chat", [press("New channel")]],
-	["New message", "/chat", [press("New message")]],
+	["New channel", "/chat", [press("Show chat"), press("New channel")]],
+	["New message", "/chat", [press("Show chat"), press("New message")]],
 	["New bot", "/bots/yours", [press("New bot")]],
 	["a bot's instructions, Change", `/bots/yours/${BOT}`, [press("Change", region("Instructions"))]],
 	[
