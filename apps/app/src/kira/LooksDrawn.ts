@@ -1,5 +1,5 @@
 import { LOOK_BYTES, LookAsked } from "@kira/board/Looks"
-import type { BoardLook, LayoutLook, LookTold, PictureLook } from "@kira/board/Looks"
+import type { BoardLook, LookTold, PictureLook } from "@kira/board/Looks"
 import { Effect } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { HttpClient } from "effect/http"
