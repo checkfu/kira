@@ -57,20 +57,50 @@ export const writtenOut = (name: string, value: string): boolean => {
 	return rest === value || !SCHEME.test(rest.trimStart())
 }
 
-/** Why a header with a credential written out in it is refused. */
-export const writtenOutWords = (name: string): string =>
-	`The ${name} header carries a secret, and everyone here can read a saved automation. Take it out, or fill it in from what started the run.`
+/** Why a header, or a query part of an address, with a credential written out in it is refused. */
+export const writtenOutWords = (name: string, where: "header" | "address" = "header"): string =>
+	`The ${name} ${where === "header" ? "header" : "in the address"} carries a secret, and everyone here can read a saved automation. Take it out, or fill it in from what started the run.`
+
+/** The query parts of an address, each as its name and value. */
+const queryOf = (url: string): ReadonlyArray<readonly [string, string]> => {
+	const query = /^[^?#]*\?([^#]*)/u.exec(url)?.[1] ?? ""
+	return query.split("&").flatMap((part) => {
+		const at = part.indexOf("=")
+		if (at <= 0) {
+			return []
+		}
+		try {
+			return [
+				[decodeURIComponent(part.slice(0, at)), decodeURIComponent(part.slice(at + 1))] as const,
+			]
+		} catch {
+			return [[part.slice(0, at), part.slice(at + 1)] as const]
+		}
+	})
+}
 
 /** The first header, of all a definition's requests, with a credential written out in it. */
 export const credentialWritten = (
 	steps: Readonly<
-		Record<string, { readonly kind: string; readonly headers?: WebHeaders | undefined }>
+		Record<
+			string,
+			{
+				readonly kind: string
+				readonly headers?: WebHeaders | undefined
+				readonly url?: string | undefined
+			}
+		>
 	>,
-): { readonly step: string; readonly header: string } | undefined => {
-	for (const [step, { headers }] of Object.entries(steps)) {
+): { readonly step: string; readonly header: string; readonly in?: "address" } | undefined => {
+	for (const [step, { headers, url }] of Object.entries(steps)) {
 		const found = Object.entries(headers ?? {}).find(([name, value]) => writtenOut(name, value))
 		if (found !== undefined) {
 			return { step, header: found[0] }
+		}
+		// the same in an address's query: a key typed there is as plain to everyone who reads it
+		const queried = queryOf(url ?? "").find(([name, value]) => writtenOut(name, value))
+		if (queried !== undefined) {
+			return { step, header: queried[0], in: "address" }
 		}
 	}
 	return undefined
