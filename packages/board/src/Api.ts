@@ -1043,10 +1043,11 @@ export class Undo extends Rpc.make("Undo", {
 
 /**
  * Ctrl+Z: puts back the person's own latest change, made on a screen since
- * `since` (when the page opened), that nothing has put back yet. People only.
+ * `since` (when the page opened), that nothing has put back yet. With `doc`, the latest they made
+ * to that doc, design or whiteboard itself, never one made elsewhere. People only.
  */
 export class UndoLast extends Rpc.make("UndoLast", {
-	payload: { since: Schema.Int, key: Key },
+	payload: { since: Schema.Int, doc: Schema.optional(Id), key: Key },
 	success: Undone,
 	error: Refused,
 }) {}

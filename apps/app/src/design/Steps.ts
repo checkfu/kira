@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
-// A design's ⌘Z and ⌘⇧Z. ⌘Z puts back the person's own latest change, as anywhere in the
-// workspace, and the board answers with the line of history that undo wrote: undoing that line is
+// A design's ⌘Z and ⌘⇧Z. ⌘Z puts back the person's own latest change to this design,
+// never one made elsewhere, and the board answers with the line of history that undo wrote: undoing that line is
 // the redo. So the page keeps, for this visit, the undo lines it was answered with (`redo`) and
 // the redo lines (`again`): ⌘Z takes back a redo by its line first, since the board's "latest
 // change" walks past a line that undoes another. A change of the page's own clears both, as a
