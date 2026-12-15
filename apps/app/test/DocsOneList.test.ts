@@ -39,9 +39,11 @@ const staged = (name: string, part: "sidebar" | "page") =>
 							ToastProvider(h, {
 								props: {},
 								view: () =>
-									part === "page"
-										? DocsPage(h, { key: "page", props: { kind: "doc" } })
-										: DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: null } }),
+									h.div.children(
+										part === "page" && DocsPage(h, { key: "page", props: { kind: "doc" } }),
+										part === "sidebar" &&
+											DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: null } }),
+									),
 							}),
 					}),
 			}),
@@ -66,7 +68,7 @@ describe("docs and tables in the sidebar", () => {
 						HtmlLocator.role("link"),
 					),
 				)
-				.map((node) => node.attrs["href"])
+				.map((node) => node.attrs?.["href"])
 			assert.deepStrictEqual(order, ["/doc/top", "/table/t2", "/table/t1", "/doc/flat"])
 			// folded, the doc puts its table away as it does a doc
 			yield* page.click(button("Fold Handbook"))
@@ -110,7 +112,7 @@ describe("docs and tables on Docs' own page", () => {
 			yield* TestHost.settle
 			const order = page.root
 				.all(Locator.inside(HtmlLocator.role("treegrid"), HtmlLocator.role("link")))
-				.map((node) => node.attrs["href"])
+				.map((node) => node.attrs?.["href"])
 			assert.deepStrictEqual(order, ["/table/t2", "/doc/flat", "/table/t1", "/doc/top"])
 			yield* page.expect(link("Budget")).toExist()
 			yield* page.expect(button("New table")).toBeAbsent()
