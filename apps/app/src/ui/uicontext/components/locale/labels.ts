@@ -66,7 +66,7 @@ export const labels = <D extends English>(english: D) => ({
 	 */
 	t: <K extends keyof D & string>(from: object, key: K, ...vars: VarsArg<D, K>): string => {
 		const text = localeRead(from)?.labels[key] ?? english[key] ?? key
-		const values = vars[0]
+		const values = vars[0] as Readonly<Record<string, Value>> | undefined
 		return values === undefined
 			? text
 			: text.replaceAll(/\{(\w+)\}/gu, (whole, name: string) =>

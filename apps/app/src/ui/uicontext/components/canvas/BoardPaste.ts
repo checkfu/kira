@@ -205,7 +205,8 @@ export const readBoard = (
 					: align === "right"
 						? ("right" as const)
 						: ("left" as const),
-			...(str(e["containerId"]) !== "" && (valign === "top" || valign === "bottom") && { valign }),
+			...(str(e["containerId"]) !== "" &&
+				(valign === "top" || valign === "bottom") && { valign: valign as "top" | "bottom" }),
 		}
 	}
 	const wordsOf = (e: Rec) => str(e["originalText"], str(e["text"]))
@@ -385,7 +386,7 @@ export const readBoard = (
 						shape,
 						...(stays && {
 							fixed: [num(at[0]), num(at[1])] as const,
-							mode,
+							mode: mode as "inside" | "orbit",
 						}),
 					}
 				}
