@@ -22,6 +22,8 @@ import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
 import {
 	frameUnder,
 	freedAt,
+	Holding,
+	holdingOf,
 	Into,
 	intoOf,
 	isFreeform,
@@ -150,7 +152,11 @@ export const stageMessages = {
 	/** where each layer picked beside the selected one is, in the stage's own pixels */
 	MeasuredAlso: { boxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })) },
 	/** where each layer picked is in the frame that holds it */
-	MeasuredSpots: { spots: Schema.Array(Spot) },
+	MeasuredSpots: {
+		spots: Schema.Array(Spot),
+		/** and where what the selected frame holds is in it; null for a layer that is no frame */
+		held: Schema.optional(Schema.NullOr(Holding)),
+	},
 	/** where the page's only frame is when nothing is picked, in the stage's own pixels */
 	MeasuredLone: { box: Schema.NullOr(Box) },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
@@ -660,6 +666,23 @@ const onCanvasAt = (layer: Element | null | undefined): { x: number; y: number }
 		board.parentElement?.hasAttribute("data-plane") === true
 		? { x: board.offsetLeft, y: board.offsetTop }
 		: null
+}
+
+/** Where a frame on the page is on the canvas, and how large it is. */
+const spotOnPage = (frame: HTMLElement): Spot | null => {
+	const at = onCanvasAt(frame)
+	return at === null
+		? null
+		: {
+				layer: frame.getAttribute("data-layer") ?? "",
+				left: at.x,
+				top: at.y,
+				width: frame.offsetWidth,
+				height: frame.offsetHeight,
+				wide: false,
+				tall: false,
+				slot: null,
+			}
 }
 
 /** The middle of the box dragged from a point to the pointer. */
@@ -1547,7 +1570,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				let lastView = ""
 				let lastPins = ""
 				let lastAlso = ""
-				let lastSpots = "[]"
+				let lastSpots = "[[],null]"
 				let lastLone = ""
 				let measuring = 0
 				const measure = () => {
@@ -1628,13 +1651,18 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							each === null
 								? null
 								: node.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(each)}"]`)
-						const spot = held !== null && isHtml(held) ? spotOf(held) : null
+						const spot = held !== null && isHtml(held) ? (spotOf(held) ?? spotOnPage(held)) : null
 						return spot === null ? [] : [spot]
 					})
-					const spotsSaid = JSON.stringify(spots)
+					const picked = element ?? null
+					const inFrame =
+						picked !== null && isHtml(picked) && picked.getAttribute("data-kind") === "frame"
+							? holdingOf(picked)
+							: null
+					const spotsSaid = JSON.stringify([spots, inFrame])
 					if (spotsSaid !== lastSpots) {
 						lastSpots = spotsSaid
-						offer(StageMessage.MeasuredSpots({ spots }))
+						offer(StageMessage.MeasuredSpots({ spots, held: inFrame }))
 					}
 					const alsoSaid = JSON.stringify(boxes)
 					if (alsoSaid !== lastAlso) {

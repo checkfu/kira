@@ -1,5 +1,6 @@
 import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
 import { DesignPageMessage } from "./DesignPageMessages.ts"
+import { laysOut } from "./Flow.ts"
 import { keysOf, pressOf } from "./Keys.ts"
 import type { DesignAction } from "./Keys.ts"
 import type { Layer } from "./Stage.ts"
@@ -105,7 +106,10 @@ const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<
 	keyed("Copy styles", "copyStyles"),
 	keyed("Paste styles", "pasteStyles", !look),
 	"line",
-	keyed("Put in a frame", "group"),
+	keyed("Wrap in frame", "wrap"),
+	laysOut(layer.styles) && count === 1 && layer.master === null
+		? keyed("Remove flex", "removeFlex", layer.locked)
+		: keyed("Add flex", "addFlex", layer.locked),
 	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
 	"line",
 	...componentItems(layer),

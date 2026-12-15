@@ -162,8 +162,15 @@ describe("a design's keys", () => {
 		}
 	})
 
-	it("stacks with shift+A, aligns with alt and a letter, and sets opacity by a digit", () => {
-		assert.strictEqual(actionOf(press("A", "KeyA", { shift: true })), "group")
+	it("adds and removes flex, and wraps in a frame, by their keys; mod+G does nothing", () => {
+		assert.strictEqual(actionOf(press("A", "KeyA", { shift: true })), "addFlex")
+		assert.strictEqual(actionOf(press("Å", "KeyA", { shift: true, alt: true })), "removeFlex")
+		assert.strictEqual(actionOf(press("©", "KeyG", { mod: true, alt: true })), "wrap")
+		assert.strictEqual(actionOf(press("F", "KeyF", { shift: true })), "wrap")
+		assert.isUndefined(actionOf(press("g", "KeyG", { mod: true })))
+	})
+
+	it("aligns with alt and a letter, and sets opacity by a digit", () => {
 		// on a Mac, alt changes the letter: matched by where the key is
 		for (const code of ["KeyA", "KeyD", "KeyW", "KeyS", "KeyH", "KeyV"]) {
 			assert.strictEqual(actionOf(press("å", code, { alt: true })), "align", code)
@@ -220,7 +227,7 @@ describe("a design's keys", () => {
 	})
 
 	it("asks for what the list says, and only with the modifiers it names", () => {
-		assert.strictEqual(actionOf(press("g", "KeyG", { mod: true, alt: true })), "group")
+		assert.strictEqual(actionOf(press("g", "KeyG", { mod: true, alt: true })), "wrap")
 		assert.strictEqual(actionOf(press("G", "KeyG", { mod: true, shift: true })), "ungroup")
 		// on a Mac, alt changes the letter: matched by where the key is
 		assert.strictEqual(actionOf(press("©", "KeyC", { mod: true, alt: true })), "copyStyles")

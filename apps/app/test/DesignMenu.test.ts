@@ -55,7 +55,9 @@ describe("the design's right-click menu", () => {
 		for (const action of [
 			"copyStyles",
 			"pasteStyles",
-			"group",
+			"wrap",
+			"addFlex",
+			"removeFlex",
 			"ungroup",
 			"toggleHidden",
 			"toggleLocked",

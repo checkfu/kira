@@ -115,7 +115,6 @@ export {
 	SeeAgentEdits,
 	EditCanvas,
 	RereadCanvas,
-	GroupLayers,
 	DesignsData,
 	PasteCanvas,
 	RestoreCanvas,

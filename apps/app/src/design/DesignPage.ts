@@ -80,7 +80,6 @@ import {
 	ExportLayers,
 	formatsMade,
 	GetMe,
-	GroupLayers,
 	meOf,
 	PasteCanvas,
 	People,
@@ -153,7 +152,9 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import { addFlex, keptPlaces, removeFlex, wrapped } from "./Flex.ts"
 import {
+	Holding,
 	carriedInto,
 	intoFlow,
 	isAbsolute,
@@ -258,7 +259,6 @@ import {
 	dropped,
 	engineCanvas,
 	framesFor,
-	grouped,
 	labelOf,
 	layerHtml,
 	nextToken,
@@ -491,6 +491,8 @@ const DesignPageMade = Html.component({
 		alsoBoxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })),
 		/** where each layer picked is in the frame that holds it, for it to leave the flow or join it */
 		spots: Schema.Array(Spot),
+		/** where what the selected frame holds is in it, for it to start or stop laying it out */
+		held: Schema.optional(Schema.NullOr(Holding)),
 		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
 		loneBox: Schema.optional(Schema.NullOr(Box)),
 		/**
@@ -1520,40 +1522,63 @@ const DesignPageMade = Html.component({
 			// nothing to move: said when that is because their frame lays them out
 			return heldByFrame(picked, how) ? $.evolve({ error: HELD_BY_FRAME }) : $.model
 		}
-		const group = () => {
-			const grouping =
-				selected === undefined ? undefined : grouped(layers, [selected.id, ...alsoOf($.model)])
-			return grouping === undefined || readFile($.queries)?.archived === true
+		/** One edit, unless it is more than a canvas takes at once: then it says so. */
+		const atOnce = (changes: ReadonlyArray<Change>) =>
+			changes.length > CANVAS_OPS
+				? said("That is too many layers to change at once.")
+				: changes.some((change) => change._tag === "AddLayer")
+					? adding(changes)
+					: edit(changes)
+		/** The one frame picked, with what it holds, when its layout may be changed. */
+		const flexible = () =>
+			selected !== undefined &&
+			alsoOf($.model).length === 0 &&
+			selected.kind === "frame" &&
+			selected.master === null &&
+			!selected.locked &&
+			readFile($.queries)?.archived !== true
+				? {
+						frame: selected,
+						held: arranged(layers, selected.page ?? undefined).inside(selected.id),
+					}
+				: undefined
+		/** A frame is put around what is picked: laying it out, or leaving each layer where it is. */
+		const wrap = (flex: boolean) => {
+			if (selected === undefined || readFile($.queries)?.archived === true) {
+				return $.model
+			}
+			const id = `frame-${minted}`
+			const changes = wrapped(layers, [selected.id, ...alsoOf($.model)], $.model.spots, {
+				id,
+				flex,
+			})
+			return changes.length === 0
 				? $.model
-				: $.evolve({ error: null, steps: cleared }).run(
-						GroupLayers.make({
-							id: $.props.id,
-							home: grouping.home,
-							place: grouping.place,
-							members: grouping.members,
-							styles: {
-								display: "flex",
-								"flex-direction": grouping.direction,
-								"row-gap": "8px",
-								"column-gap": "8px",
-								"box-sizing": "border-box",
-							},
-						}).pipe(
-							Command.match({
-								onSuccess: (done) =>
-									DesignPageMessage.Added(
-										done.outcome === "applied"
-											? { layer: done.layer, reason: null }
-											: {
-													layer: null,
-													reason: REFUSED.get(done.outcome) ?? "Those layers could not be grouped.",
-												},
-									),
-								onFailure: (failure) =>
-									DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
-							}),
-						),
-					)
+				: atOnce([
+						...changes,
+						...(changes.some(
+							(change) => change._tag === "AddLayer" && change.styles?.["position"] === "absolute",
+						)
+							? anchors(layers, [selected.id])
+							: []),
+					]).evolve({
+						selected: id,
+						also: { with: null, layers: [] },
+						made,
+					})
+		}
+		/** A frame that lays nothing out starts to; anything else goes in a new frame that does. */
+		const flexed = () => {
+			const on = flexible()
+			return on === undefined || laysOut(on.frame.styles)
+				? wrap(true)
+				: atOnce(addFlex(on.frame, on.held, $.model.held ?? null))
+		}
+		const unflexed = () => {
+			const on = flexible()
+			return on === undefined || !laysOut(on.frame.styles)
+				? $.model
+				: atOnce(removeFlex(on.frame, on.held, $.model.held ?? null))
 		}
 		// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
 		const typable = (id: string) => {
@@ -2075,7 +2100,7 @@ const DesignPageMade = Html.component({
 			},
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
-			MeasuredSpots: ({ spots }) => $.evolve({ spots: [...spots] }),
+			MeasuredSpots: ({ spots, held }) => $.evolve({ spots: [...spots], held: held ?? null }),
 			ToggledAbsolute: toggleAbsolute,
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			Aligned: ({ how }) => alignTo(how),
@@ -2491,10 +2516,24 @@ const DesignPageMade = Html.component({
 				}
 				const action = askedBy(pressed, $.model.digits === true)
 				switch (action) {
-					case "group":
-						return selected === undefined ? $.model : group()
+					case "addFlex":
+						return flexed()
+					case "removeFlex":
+						return unflexed()
+					case "wrap":
+						return wrap(false)
 					case "ungroup": {
-						const changes = selected === undefined ? [] : ungrouped(layers, selected.id)
+						const changes =
+							selected === undefined
+								? []
+								: [
+										...ungrouped(layers, selected.id),
+										...keptPlaces(
+											selected,
+											arranged(layers, selected.page ?? undefined).inside(selected.id),
+											$.model.spots,
+										),
+									]
 						return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
 					}
 					// a layer's look, copied and put on the layers picked: its styles, not its words
