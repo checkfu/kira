@@ -188,8 +188,34 @@ describe("leaving a backup in the workspace's own bucket", () => {
 		}),
 	)
 
+	it.effect("builds one backup however many ask at once", () =>
+		Effect.gen(function* () {
+			const held = new Map<string, string>()
+			const bucket = bucketOf(held)
+			let puts = 0
+			// a bucket takes a while to answer, and the workspace hears others meanwhile
+			const dump = makeDumpRoute(makeBoard(memory()), {
+				...bucket,
+				list: (prefix) => Effect.andThen(Effect.yieldNow, bucket.list(prefix)),
+				put: (key, text) => {
+					puts += 1
+					return Effect.andThen(Effect.yieldNow, bucket.put(key, text))
+				},
+			})
+			const answers = yield* Effect.all(
+				Array.from({ length: 25 }, () => dump),
+				{ concurrency: "unbounded" },
+			)
+			assert.strictEqual(puts, 1)
+			assert.deepStrictEqual(
+				answers.map(({ status }) => status).toSorted((one, other) => one - other),
+				[200, ...Array.from({ length: 24 }, () => 429)],
+			)
+		}),
+	)
+
 	it.effect(
-		"says so when the bucket cannot keep it, logs why, and may be asked again at once",
+		"says so when the bucket cannot keep it, logs why, and may be asked again a minute later",
 		() =>
 			Effect.gen(function* () {
 				let full = true
@@ -216,8 +242,11 @@ describe("leaving a backup in the workspace's own bucket", () => {
 					logged.some((line) => line.includes("the bucket is full")),
 					logged.join("\n"),
 				)
-				// a backup that was not kept does not start the minute's wait
+				// one that failed waits its minute as well: the workspace is not built again at once
 				full = false
+				assert.strictEqual((yield* dump).status, 429)
+				assert.strictEqual(held.size, 0)
+				yield* TestClock.adjust("61 seconds")
 				assert.strictEqual((yield* dump).status, 200)
 				assert.strictEqual(held.size, 1)
 			}),

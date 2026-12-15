@@ -2,6 +2,8 @@ import type { Board } from "@kira/board/Board"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Semaphore from "effect/Semaphore"
 import { recovering } from "./Recover.ts"
 
 /**
@@ -115,6 +117,9 @@ export interface DumpBucket<E, R> {
 export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 	// what this workspace remembers since it last woke: enough to turn most askers away unread
 	let last = Number.NEGATIVE_INFINITY
+	// The bucket is waited for, and others ask meanwhile: one backup is built at a time, since each
+	// is the whole workspace in memory. Whoever asks while one is being built is told "a moment ago".
+	const one = Semaphore.makeUnsafe(1)
 	return Effect.gen(function* () {
 		const at = yield* Clock.currentTimeMillis
 		if (at - last < APART) {
@@ -129,9 +134,10 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 		if (at - last < APART) {
 			return TOO_SOON
 		}
-		yield* bucket.put(dumpKey(at), JSON.stringify(board.backup()))
-		// only a backup that was kept counts as the last: one that failed may be asked again at once
+		// counted before it is kept, so one that fails waits its minute too: a workspace whose
+		// backup cannot be kept is not built again for every asker
 		last = at
+		yield* bucket.put(dumpKey(at), JSON.stringify(board.backup()))
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
 		const drop = dumpsToDrop([...keys, dumpKey(at)], at)
@@ -140,6 +146,8 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 		)
 		return HttpServerResponse.text("Kept", { status: 200 })
 	}).pipe(
+		one.withPermitsIfAvailable(1),
+		Effect.map(Option.getOrElse(() => TOO_SOON)),
 		// the caller is told only that it failed; why is said where the operator reads
 		recovering(
 			"backup: it could not be kept in the bucket",

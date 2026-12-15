@@ -1,6 +1,7 @@
 import { Backup } from "@kira/board/Backup"
 import type { Board } from "@kira/board/Board"
 import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
@@ -16,7 +17,6 @@ import { recovering } from "./Recover.ts"
 export const SEED_PATH = "/api/seed"
 export const SEED_KEY = "seed/backup.json"
 
-/** Takes the backup left in the bucket, if the board is empty and one is there. */
 /** What seeding needs of the bucket: to read the backup left there, and to delete it. */
 export interface SeedBucket<E, R> {
 	readonly get: (
@@ -25,9 +25,22 @@ export interface SeedBucket<E, R> {
 	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
 }
 
+/** Why the board refuses this, or nothing when it did it. */
+const refusalOf = (work: () => void) =>
+	Effect.match(asking(work), { onFailure: (refusal) => refusal, onSuccess: () => undefined })
+
+const refusedAs = (refusal: Refused) =>
+	HttpServerResponse.text(refusal.message, { status: REFUSAL_STATUS[refusal.tag] })
+
 /** Takes the backup left in the bucket, if the board is empty and one is there. */
 export const makeSeedRoute = <E, R>(board: Board, bucket: SeedBucket<E, R>) =>
 	Effect.gen(function* () {
+		// anyone may ask, so a workspace that holds something answers before the bucket is read: a
+		// backup left there is never read and parsed again for every asker
+		const holds = yield* refusalOf(() => board.mustBeEmpty())
+		if (holds !== undefined) {
+			return refusedAs(holds)
+		}
 		const left = yield* bucket.get(SEED_KEY)
 		if (left === null) {
 			return HttpServerResponse.text("Nothing to restore", { status: 404 })
@@ -38,12 +51,9 @@ export const makeSeedRoute = <E, R>(board: Board, bucket: SeedBucket<E, R>) =>
 		if (backup === undefined) {
 			return HttpServerResponse.text("That is not a backup", { status: 400 })
 		}
-		const refused = yield* Effect.match(
-			asking(() => board.restore(backup)),
-			{ onFailure: (refusal) => refusal, onSuccess: () => undefined },
-		)
+		const refused = yield* refusalOf(() => board.restore(backup))
 		if (refused !== undefined) {
-			return HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] })
+			return refusedAs(refused)
 		}
 		// it is restored whether or not the backup left there could be taken away: a workspace that
 		// holds something is never restored into again, so one left behind does no harm, and is said
