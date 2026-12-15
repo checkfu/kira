@@ -157,6 +157,30 @@ const Metadata = Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Sche
 
 const AgentVersion = Schema.Struct({ version: Schema.Int })
 
+/**
+ * A credential in a vault, as far as Kira reads it: its id, whether it is archived, and the
+ * addresses it is for. Never a secret: the host sends none.
+ */
+const VaultCredential = Schema.Struct({
+	id: Schema.String,
+	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+	auth: Schema.Struct({
+		type: Schema.String,
+		mcp_server_url: Schema.optional(Schema.String),
+		scope: Schema.optional(
+			Schema.Struct({
+				match: Schema.Literals(["exact", "prefix"]),
+				targets: Schema.Array(Schema.String),
+			}),
+		),
+	}),
+})
+/** What the host says of a graph's tool nodes: how many it checked, and what is wrong at which. */
+const ToolReadiness = Schema.Struct({
+	checked: Schema.Int,
+	problems: Schema.Array(Schema.Struct({ node: Schema.String, problem: Schema.String })),
+})
+
 const Agent = Schema.Struct({
 	id: Schema.String,
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1671,6 +1695,24 @@ export const makeCheckfu = (
 				(queued) => queued.id,
 			)
 
+		/** The credentials a vault holds, each with the addresses it is for. */
+		const credentials = (vault: string) =>
+			Effect.map(all(`/v1/vaults/${vault}/credentials`, VaultCredential), (found) =>
+				found.filter((credential) => !credential.archived_at),
+			)
+
+		/**
+		 * Asks the host to look up a graph's tools with their credentials: it lists tools only and
+		 * makes no run. What is wrong is said by node.
+		 */
+		const testTools = (graph: Graph) =>
+			json(
+				ToolReadiness,
+				HttpClientRequest.post("/v1/automations/test_tools").pipe(
+					HttpClientRequest.bodyJsonUnsafe(graph),
+				),
+			)
+
 		/** The version an agent is at on the host now: a node that names the agent pins it. */
 		const agentVersion = (agent: string) =>
 			json(AgentVersion, HttpClientRequest.get(`/v1/agents/${agent}`)).pipe(
@@ -1732,6 +1774,8 @@ export const makeCheckfu = (
 			signal,
 			automationRun,
 			agentVersion,
+			credentials,
+			testTools,
 			cancelRun,
 			resolveApproval,
 			start,

@@ -96,6 +96,22 @@ const setUp = () => {
 				? Effect.fail(new CheckfuError({ status: 404, message: "no such run" }))
 				: Effect.void
 	const sent = new Map<string, Graph>()
+	/** what each vault holds, and what the host says of the tools it is asked about */
+	const credentials = new Map<
+		string,
+		ReadonlyArray<{
+			readonly id: string
+			readonly auth: {
+				readonly mcp_server_url?: string
+				readonly scope?: {
+					readonly match: "exact" | "prefix"
+					readonly targets: ReadonlyArray<string>
+				}
+			}
+		}>
+	>()
+	const toolsAsked: Array<Graph> = []
+	let toolProblems: ReadonlyArray<{ readonly node: string; readonly problem: string }> = []
 	const checkfu = {
 		twin: (options: {
 			readonly kiraId: string
@@ -144,6 +160,12 @@ const setUp = () => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
 			}),
 		agentVersion: (_agent: string) => Effect.succeed(3),
+		credentials: (vault: string) => Effect.succeed(credentials.get(vault) ?? []),
+		testTools: (graph: Graph) =>
+			Effect.sync(() => {
+				toolsAsked.push(graph)
+				return { checked: Object.keys(graph.nodes).length, problems: toolProblems }
+			}),
 		automationRun: (checkfuRun: string) =>
 			Effect.andThen(
 				unless(checkfuRun),
@@ -192,6 +214,9 @@ const setUp = () => {
 		runner,
 		asked,
 		sent,
+		credentials,
+		toolsAsked,
+		toolsSay: (problems: typeof toolProblems) => void (toolProblems = problems),
 		runs,
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),

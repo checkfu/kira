@@ -15,6 +15,7 @@ import {
 	templatedIn,
 } from "./AutomationActWire.ts"
 import { stepBotAt } from "./AutomationStepBots.ts"
+import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
 import {
@@ -102,9 +103,11 @@ export const graphOf = (
 							id,
 							step?.kind === "act"
 								? { ...dryActOf(step), then: node["then"] ?? null }
-								: step?.kind === "loop" && body?.kind === "act"
-									? { ...node, do: dryActOf(body) }
-									: dryOf(node),
+								: step?.kind === "tool"
+									? { ...dryToolOf(step), then: node["then"] ?? null }
+									: step?.kind === "loop" && body?.kind === "act"
+										? { ...node, do: dryActOf(body) }
+										: dryOf(node),
 						]
 					}),
 				),
@@ -250,6 +253,9 @@ const askedOf = (step: Step, definition: Definition): string | undefined => {
 	if (step.kind === "web") {
 		return requestWords(step)
 	}
+	if (step.kind === "tool") {
+		return `Calls ${step.tool ?? "a tool"} of connection ${step.connection ?? "?"} with:\n${JSON.stringify(step.input, null, 2)}`
+	}
 	if (step.kind === "loop") {
 		const each = definition.steps[step.each]
 		const inner = each === undefined ? undefined : askedOf(each, definition)
@@ -375,7 +381,7 @@ const nodeOf = (
 		case "act":
 			return actOf(step, id)
 		case "tool":
-			return { why: "A tool step needs a connected app, which Kira does not hold yet." }
+			return toolOf(step)
 		case "if":
 			return {
 				node: {
@@ -541,6 +547,39 @@ const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made 
 		? request
 		: { node: { ...request.node, then: { out: step.next, error: step.failed ?? null } } }
 }
+
+/**
+ * A tool step: a call of one tool of a connection's server. Its address, its vault and its
+ * credential are placeholders the runner replaces as it sends, by asking the host which credential
+ * in the bot's vault is for that server; none of it is kept here. The call is never repeated on a
+ * failure: only a person says a tool may be, and nothing here does.
+ */
+const toolOf = (step: Extract<Step, { readonly kind: "tool" }>): Made => {
+	const { connection, tool, input } = step
+	if (connection === null || tool === null) {
+		return { why: "Name its connection and its tool." }
+	}
+	if (typeof input !== "object" || input === null || Array.isArray(input)) {
+		return { why: "A tool's input is an object of its arguments by name." }
+	}
+	return {
+		node: {
+			type: "tool",
+			target: { type: "mcp", url: toolServerAt(connection), name: tool },
+			vault_id: TOOL_VAULT_AT,
+			credential_id: TOOL_CREDENTIAL_AT,
+			arguments: input,
+			then: { out: step.next, error: step.failed ?? null },
+		},
+	}
+}
+
+/** What a dry run says of a tool step: the call it would make, with its texts filled; nothing is sent. */
+const dryToolOf = (step: Extract<Step, { readonly kind: "tool" }>) =>
+	({
+		type: "code",
+		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { connection: ${JSON.stringify(step.connection)}, tool: ${JSON.stringify(step.tool)}, input } };`,
+	}) satisfies Node
 
 /** What a dry run says of an act step: what it would do, with its texts filled; nothing is sent. */
 const dryActOf = (step: Extract<Step, { readonly kind: "act" }>) =>

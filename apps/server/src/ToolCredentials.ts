@@ -1,0 +1,149 @@
+import { connectionAtOf, covers } from "@kira/board/AutomationTools"
+import type { Graph } from "@kira/board/AutomationGraph"
+import type { Board } from "@kira/board/Board"
+import * as Effect from "effect/Effect"
+import type { CheckfuError } from "./Checkfu.ts"
+
+type Node = Graph["nodes"][string]
+
+/** What the host is asked of a tool: the credentials of a vault, and whether a graph's tools can be reached. */
+interface Host {
+	readonly credentials: (vault: string) => Effect.Effect<
+		ReadonlyArray<{
+			readonly id: string
+			readonly auth: {
+				readonly mcp_server_url?: string | undefined
+				readonly scope?:
+					| { readonly match: "exact" | "prefix"; readonly targets: ReadonlyArray<string> }
+					| undefined
+			}
+		}>,
+		CheckfuError
+	>
+	readonly testTools: (
+		graph: Graph,
+	) => Effect.Effect<
+		{
+			readonly checked: number
+			readonly problems: ReadonlyArray<{ readonly node: string; readonly problem: string }>
+		},
+		CheckfuError
+	>
+}
+
+const isRecord = (value: unknown): value is { readonly [key: string]: unknown } =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** The connection a tool node's target names by placeholder. */
+const connectionOf = (node: Node): string | undefined => {
+	const target = node["target"]
+	return node["type"] === "tool" && isRecord(target) ? connectionAtOf(target["url"]) : undefined
+}
+
+/** Whether a graph holds a tool node that still waits to be given its credential. */
+export const hasTools = (graph: Graph): boolean =>
+	Object.values(graph.nodes).some((node) => connectionOf(node) !== undefined)
+
+/**
+ * Whether a credential is for a server: an app's own sign-in names the server, a secret names the
+ * addresses it is sent to, exactly or by prefix. Compared as addresses, never as text.
+ */
+const credentialCovers = (
+	auth: {
+		readonly mcp_server_url?: string | undefined
+		readonly scope?:
+			| { readonly match: "exact" | "prefix"; readonly targets: ReadonlyArray<string> }
+			| undefined
+	},
+	server: string,
+): boolean =>
+	(auth.mcp_server_url !== undefined && covers(auth.mcp_server_url, server, "exact")) ||
+	(auth.scope !== undefined &&
+		auth.scope.targets.some((target) => covers(target, server, auth.scope?.match ?? "exact")))
+
+/**
+ * The graph with each tool node given the credential the host holds for its connection's server,
+ * in the vault of the bot the connection is the bot's own: found now, by the server's address,
+ * with exactly one to choose; nothing is kept. Then the host is asked whether it can reach the
+ * tools. Words, naming the connection, when one can't: nothing is sent with a step that would fail.
+ */
+export const withTools = (
+	board: Board,
+	host: Host,
+	graph: Graph,
+): Effect.Effect<{ readonly graph: Graph } | { readonly why: string }, CheckfuError> =>
+	Effect.gen(function* () {
+		const found = new Map<
+			string,
+			{ readonly server: string; readonly vault: string; readonly credential: string }
+		>()
+		for (const connection of new Set(
+			Object.values(graph.nodes).flatMap((node) => connectionOf(node) ?? []),
+		)) {
+			const held = board.connections.get(connection)
+			if (held === undefined) {
+				return { why: `The connection ${connection} is gone: a tool step uses it.` }
+			}
+			const on = board.hosted.onHost(held.owner)
+			if (on === null) {
+				return {
+					why: `The connection to ${held.server} belongs to a bot that is not on the agent service, so a tool step can't call it.`,
+				}
+			}
+			const credentials = (yield* host.credentials(on.vault)).filter((credential) =>
+				credentialCovers(credential.auth, held.server),
+			)
+			if (credentials.length !== 1) {
+				return {
+					why:
+						credentials.length === 0
+							? `No credential in the bot's vault on the agent service is for ${held.server}. Add one there, then turn this on again.`
+							: `${credentials.length} credentials in the bot's vault on the agent service are for ${held.server}: keep one, so a call can't be signed with the wrong one.`,
+				}
+			}
+			found.set(connection, {
+				server: held.server,
+				vault: on.vault,
+				credential: credentials[0]?.id ?? "",
+			})
+		}
+		const tooled: Record<string, Node> = Object.fromEntries(
+			Object.entries(graph.nodes).map(([id, node]) => {
+				const connection = connectionOf(node)
+				const given = connection === undefined ? undefined : found.get(connection)
+				const target = node["target"]
+				return [
+					id,
+					given === undefined || !isRecord(target)
+						? node
+						: {
+								...node,
+								target: { ...target, url: given.server },
+								vault_id: given.vault,
+								credential_id: given.credential,
+							},
+				]
+			}),
+		)
+		// the host is asked of the tools alone: each as a node of a graph that ends after it
+		const ids = Object.entries(tooled).flatMap(([id, node]) =>
+			connectionOf(graph.nodes[id] ?? {}) === undefined ? [] : [[id, node] as const],
+		)
+		const first = ids.at(0)
+		if (first !== undefined) {
+			const asked = yield* host.testTools({
+				start: first[0],
+				nodes: Object.fromEntries(
+					ids.map(([id, node]) => [id, { ...node, then: { out: null, error: null } }]),
+				),
+			})
+			const problem = asked.problems.at(0)
+			if (problem !== undefined) {
+				const held = board.connections.get(connectionOf(graph.nodes[problem.node] ?? {}) ?? "")
+				return {
+					why: `${problem.node}: the agent service can't reach the tool${held === undefined ? "" : ` on ${held.server}`}: ${problem.problem}`,
+				}
+			}
+		}
+		return { graph: { ...graph, nodes: tooled } }
+	})
