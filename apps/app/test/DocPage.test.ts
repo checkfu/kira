@@ -1083,10 +1083,12 @@ describe("a doc's page", () => {
 				.expect(Locator.inside(tasks, HtmlLocator.role("columnheader", { name: "Size" })))
 				.toExist()
 			yield* page
-				.expect(Locator.inside(tasks, HtmlLocator.role("cell", { name: "Write the post" })))
+				.expect(Locator.inside(tasks, HtmlLocator.role("rowheader", { name: /Write the post/u })))
 				.toExist()
 			yield* page
-				.expect(Locator.inside(tasks, HtmlLocator.role("link", { name: /Launch tasks/u })))
+				.expect(
+					Locator.inside(tasks, HtmlLocator.role("link", { name: "Open Launch tasks as page" })),
+				)
 				.toHaveAttribute("href", "/table/t1")
 			const old = HtmlLocator.role("region", { name: "Old" })
 			yield* page.expect(Locator.inside(old, Locator.text("This table is gone."))).toExist()

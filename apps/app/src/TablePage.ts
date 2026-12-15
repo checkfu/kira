@@ -9,20 +9,11 @@ import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import {
-	CELL_TEXT,
-	Cells,
-	CHECKED,
-	choicesCell,
-	choicesIn,
-	isLinkedKind,
-	linkedCell,
-	withColors,
-} from "@kira/board/DataTables"
+import { withColors } from "@kira/board/DataTables"
 import { LabelColor } from "@kira/board/Labels"
 import { choiceColorList, choiceOptions } from "./table/Choices.ts"
 import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
-import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
+import type { Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
 import { ViewChange } from "@kira/board/TableViews"
 import {
@@ -67,7 +58,7 @@ import {
 } from "./Archiving.ts"
 import { isMember } from "./Members.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
-import { linkOptions, linkRead, linkWord } from "./TableLinks.ts"
+import { linkOptions } from "./TableLinks.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { NameFirst, record, recordActions } from "./RecordPage.ts"
@@ -92,12 +83,6 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
-import type {
-	Item,
-	Property,
-	PropertyOption,
-	Value,
-} from "./ui/uicontext/components/domain/Record.ts"
 import { View, visibleFields } from "./ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -127,6 +112,19 @@ import type { Filtered, FilterStep } from "./table/Filters.ts"
 import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 import { viewRoute } from "./table/ViewAddress.ts"
 import { ViewTabs } from "./table/ViewTabs.ts"
+import {
+	cellOf,
+	DROPPED_TYPING,
+	itemOf,
+	notKept,
+	overtaken,
+	propertyOf,
+	settled,
+	shown,
+	TABLE_READ_ONLY,
+	titleFieldOf,
+	writeOf,
+} from "./table/Cells.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -158,27 +156,6 @@ const STATUS_CHOICES: ReadonlyArray<Choice> = [
 	{ name: "In progress", group: "doing" },
 	{ name: "Done", group: "done" },
 ]
-
-/** What a cell says when someone else's write to it landed first. */
-export const OVERTAKEN =
-	"Someone changed this cell just now. It shows theirs: write yours again to replace it."
-
-/**
- * The same, with the words that were not kept: the cell shows the other person's, the editor is
- * shut, and what this person typed would otherwise be nowhere for them to read or type again.
- */
-export const overtaken = (yours: CellValue): string =>
-	yours === null ? OVERTAKEN : `${OVERTAKEN} Yours was: ${String(yours)}`
-
-/** Said of words longer than a cell holds: they are not sent, and stay in the cell's editor. */
-export const TOO_LONG = `A cell holds at most ${CELL_TEXT.toLocaleString("en")} characters. Yours are still in it, not saved.`
-
-/**
- * Why a cell's write was not kept, with the words written: they go back in the cell's editor
- * when it is free, and are said here too, for when another cell's editor is open by then.
- */
-export const notKept = (reason: string, yours: CellValue): string =>
-	yours === null ? reason : `${reason} Yours was: ${String(yours)}`
 
 /**
  * The table's name with words typed in it that the board does not hold.
@@ -386,9 +363,6 @@ const rowText = (
 		})
 		.join("\n")
 		.toLowerCase()
-
-/** How many settled edits the grid is told about: enough for those still on screen. */
-const OUTCOMES_KEPT = 50
 
 /** The longest name a field may have, as the board holds it. */
 const FIELD_NAME_MAX = 100
@@ -663,15 +637,6 @@ const rowsArchivedToast = (
 
 /** The bar's More menu: what each item says. */
 
-/** Why an archived table's cells take no typing. */
-const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
-
-/** Said when Escape throws away words typed in a cell, with Undo to bring them back (Mod+Z does too). */
-export const DROPPED_TYPING = {
-	title: "Dropped what you typed.",
-	undo: "Undo",
-}
-
 /** Said on an archived table's page, beside Restore. */
 export const TABLE_ARCHIVED = archivedWords("table")
 
@@ -727,151 +692,6 @@ const asMade = (
 	model.leave === "alone" &&
 	rows === 0 &&
 	table.fields.length <= 1
-
-/** The field the title column shows: the first live text field. */
-const titleFieldOf = (fields: ReadonlyArray<TableField>) =>
-	fields.find((field) => !field.retired && field.kind === "text")
-
-/** A cell as the grid shows it. */
-const shown = (value: CellValue | undefined): Value =>
-	value === undefined || value === null
-		? null
-		: typeof value === "object"
-			? `${value.type} ${value.id}`
-			: value
-
-/**
- * What a write says the cell held, which the board checks before it takes the write. It is what
- * the person saw as they opened the cell (`seen`), not what the page holds as they save: the page
- * re-reads while an editor is open, so by then it has someone else's newer words, and a write
- * guarded by those would replace them without a word to anyone.
- *
- * While the page still holds what was seen, the stored value itself is sent (`held`), as it is
- * kept. Only when the two differ is the seen value sent, and the board then refuses the write.
- *
- * The two are compared as the grid shows them: what was seen is the grid's value, and a stored
- * value is not always that (a link is kept as its type and id, and shown as words). Compared any
- * other way, a link cell nobody else touched would look changed, and every edit of it be refused.
- */
-export const wasOf = (held: CellValue, seen: unknown): CellValue =>
-	seen === undefined || cellOf(seen) === cellOf(shown(held)) ? held : cellOf(seen)
-
-/** What the grid sent, as a cell: words, a number, a check, or nothing. */
-const cellOf = (value: unknown): CellValue => {
-	if (typeof value === "number" && Number.isFinite(value)) {
-		return value
-	}
-	if (typeof value === "string") {
-		return value.trim() === "" ? null : value
-	}
-	if (value === true) {
-		return CHECKED
-	}
-	if (Schema.is(Schema.Array(Schema.String))(value)) {
-		return choicesCell(value)
-	}
-	return null
-}
-
-/** A cell's value as its column's property reads it: checked or not, or a list of choices. */
-const valueOf = (value: CellValue | undefined, field: TableField): Value =>
-	field.kind === "checkbox"
-		? value === CHECKED
-		: field.kind === "multi"
-			? choicesIn(value)
-			: field.kind === "link"
-				? typeof value === "object" && value !== null
-					? [linkWord(value)]
-					: null
-				: shown(value)
-
-/**
- * What the grid sent for a column, as its cell: a web address typed with no scheme gets https, and
- * words that are none of the column's kind go as they are, for the board to say what it takes.
- */
-const writtenOf = (field: TableField, value: unknown, prefix: string): CellValue => {
-	const cell = cellOf(value)
-	return typeof cell !== "string"
-		? cell
-		: field.kind === "link"
-			? (linkRead(cell, prefix) ?? cell)
-			: isLinkedKind(field.kind)
-				? (linkedCell(field.kind, cell) ?? cell)
-				: cell
-}
-
-/** What a write of this column's cell says it held (see `wasOf`): a link as it is kept. */
-const wasWritten = (
-	field: TableField,
-	held: CellValue,
-	before: unknown,
-	prefix: string,
-): CellValue => {
-	const was = wasOf(
-		held,
-		before === undefined ? undefined : shown(writtenOf(field, before, prefix)),
-	)
-	return typeof was === "string" ? writtenOf(field, was, prefix) : was
-}
-
-const propertyOf = (
-	field: TableField,
-	people: ReadonlyArray<{ email: string; name: string }>,
-	/** what a link column offers, with the names of the records its rows link */
-	linksFor: (field: TableField) => ReadonlyArray<PropertyOption>,
-): Property => {
-	switch (field.kind) {
-		case "text":
-		case "number":
-		case "date":
-		case "checkbox":
-		case "url":
-		case "email":
-		case "phone":
-			return { key: field.id, label: field.name, kind: field.kind }
-		case "choice":
-		case "status":
-		case "multi":
-			return {
-				key: field.id,
-				label: field.name,
-				kind: field.kind === "multi" ? "multiSelect" : "select",
-				options: choiceOptions(field.choices),
-			}
-		case "person":
-			return {
-				key: field.id,
-				label: field.name,
-				kind: "person",
-				options: people.map((each) => ({ value: each.email, label: each.name })),
-			}
-		case "link":
-			return {
-				key: field.id,
-				label: field.name,
-				kind: "relation",
-				relation: { target: "issues, docs or rows", multiple: false },
-				options: linksFor(field),
-				searched: true,
-				empty: "No link",
-			}
-	}
-}
-
-const itemOf = (
-	row: DataRow,
-	fields: ReadonlyArray<TableField>,
-	title: TableField | undefined,
-): Item => {
-	return {
-		id: row.id,
-		href: rowHref(row.id),
-		title: title === undefined ? "" : String(shown(row.cells[title.id]) ?? ""),
-		values: Object.fromEntries(
-			fields.map((field) => [field.id, valueOf(row.cells[field.id], field)]),
-		),
-	}
-}
 
 const choicesOf = (text: string): ReadonlyArray<Choice> => [
 	...new Map(
@@ -1095,10 +915,6 @@ export const TablePage = Html.component({
 	},
 	update: ($, message) => {
 		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
-		const settle = (request: string, outcome: Outcome) => [
-			...$.model.outcomes.filter((each) => each.request !== request).slice(-OUTCOMES_KEPT),
-			outcome,
-		]
 		const fieldDone = Command.match({
 			onSuccess: () => TablePageMessage.FieldDone({ reason: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -1162,43 +978,32 @@ export const TablePage = Html.component({
 		return TablePageMessage.match(message, {
 			AskedLinks: ({ query }) => $.evolve({ linking: query }),
 			Edited: ({ request, item, key, value, before }) => {
-				const field =
-					key === TITLE
-						? table === undefined
-							? undefined
-							: titleFieldOf(table.fields)
-						: table?.fields.find((each) => each.id === key)
-				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
-					(each) => each.id === item,
-				)
-				if (field === undefined || row === undefined) {
+				const write = writeOf({
+					table,
+					row: Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
+						(each) => each.id === item,
+					),
+					key,
+					value,
+					before,
+					prefix: prefixShown($.queries.me),
+				})
+				if (write._tag === "Refused") {
 					return $.evolve({
-						outcomes: settle(request, { _tag: "Refused", request, reason: "That cell is gone." }),
+						outcomes: settled($.model.outcomes, {
+							_tag: "Refused",
+							request,
+							reason: write.reason,
+						}),
 					})
 				}
-				const prefix = prefixShown($.queries.me)
-				// a link is its record's id, no words to give back
-				const yours = field.kind === "link" ? null : value
-				const now = { [field.id]: writtenOf(field, value, prefix) }
-				// words the board cannot hold are not sent: the write would not leave the page
-				if (!Schema.is(Cells)(now)) {
-					return $.evolve({
-						outcomes: settle(request, { _tag: "Refused", request, reason: TOO_LONG }),
-					})
-				}
+				const { was, now, yours } = write
 				// an edited row stays shown while what narrows the rows is as it was
 				return $.evolve({
-					outcomes: settle(request, { _tag: "Pending", request }),
+					outcomes: settled($.model.outcomes, { _tag: "Pending", request }),
 					filtering: keeping(item),
 				}).run(
-					SetCells.make({
-						table: $.props.id,
-						id: item,
-						was: {
-							[field.id]: wasWritten(field, row.cells[field.id] ?? null, before, prefix),
-						},
-						now,
-					}).pipe(
+					SetCells.make({ table: $.props.id, id: item, was, now }).pipe(
 						Command.match({
 							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
 							onFailure: (failure) =>
@@ -1215,7 +1020,7 @@ export const TablePage = Html.component({
 			// someone else's write to the cell landed first: show theirs, and say so
 			Overtaken: ({ request, yours }) =>
 				$.evolve({
-					outcomes: settle(request, {
+					outcomes: settled($.model.outcomes, {
 						_tag: "Refused",
 						request,
 						reason: overtaken(cellOf(yours)),
@@ -1223,8 +1028,8 @@ export const TablePage = Html.component({
 				}).run(RereadRows.make({ table: $.props.id })),
 			Settled: ({ request, reason }) =>
 				$.evolve({
-					outcomes: settle(
-						request,
+					outcomes: settled(
+						$.model.outcomes,
 						reason === null ? { _tag: "Accepted", request } : { _tag: "Refused", request, reason },
 					),
 				}),
