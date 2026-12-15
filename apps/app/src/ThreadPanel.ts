@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { CloseButton } from "./CloseButton.ts"
 import { archivedWords } from "./ArchivedBanner.ts"
 import { keptAs } from "./Drafts.ts"
 
@@ -1226,10 +1227,7 @@ export const ThreadPanel = Html.component({
 							.attrs(sx(styles.paneHead))
 							.children(
 								h.h2.attrs(sx(styles.paneTitle)).children("Thread"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-label": "Close the thread" })
-									.on("click", ThreadMessage.CanceledReply())
-									.children("Close"),
+								CloseButton(h, { label: "Close thread", press: ThreadMessage.CanceledReply() }),
 							),
 					h.div.attrs(sx(styles.paneBody)).children(
 						messageView(h, replyingTo, shown, false, false),

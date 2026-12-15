@@ -205,7 +205,10 @@ describe("a message sent, and the next begun while it is on its way, then taken"
 					// on its way: the box is empty and open, and the sent words show as on their way
 					yield* page.expect(boxNamed(box)).toHaveValue("")
 					yield* page.expect(onItsWay).toExist()
-					yield* page.expect(Locator.inside(main, Locator.text(FIRST, { exact: false }))).toExist()
+					// the sent words are not echoed above the box: they show once, where the thread puts them
+					yield* page
+						.expect(Locator.inside(main, Locator.text(FIRST, { exact: false })))
+						.toBeAbsent()
 					const before = {
 						url: router.location().url,
 						open: overlays(root).length,

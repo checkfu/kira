@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
+import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { factLook } from "./HeaderFacts.ts"
@@ -1410,10 +1411,7 @@ const changesHead = <M>(h: Html.H<M>, closed: M) =>
 		.attrs(sx(styles.changesHead))
 		.children(
 			h.h2.attrs(sx(styles.changesTitle)).children("Changes"),
-			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({ "aria-label": "Close the changes" })
-				.on("click", closed)
-				.children("Close"),
+			CloseButton(h, { label: "Close changes", press: closed }),
 		)
 
 const turnView = <M>(
