@@ -45,7 +45,7 @@ const TheTable = Html.component({
 									LiveIssues(h, { key: "live" }),
 									TablePage(h, {
 										key: "page",
-										props: { id: "t1", layout: null, site: "https://kira.test" },
+										props: { id: "t1", layout: null },
 									}),
 								),
 						}),

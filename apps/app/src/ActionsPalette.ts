@@ -11,7 +11,7 @@ import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Label } from "./Kira.ts"
-import { CopyText } from "./Clipboard.ts"
+import { CopyText, linkCopied } from "./Clipboard.ts"
 import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
 import { issueHref } from "./routes.ts"
 import { isMember } from "./Members.ts"
@@ -325,7 +325,7 @@ export const paletteRuns = (
 					? CopyText.make({
 							text: issueHref(prefix, first.shown),
 							here: true,
-							title: `Copied the link to ${key}`,
+							title: linkCopied(key),
 						})
 					: CopyText.make({ text: key, title: `Copied ${key}` }),
 		},

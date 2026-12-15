@@ -66,7 +66,7 @@ const TableShelf = Html.component({
 									DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: "t1" } }),
 									TablePage(h, {
 										key: "page",
-										props: { id: "t1", layout: null, site: "https://kira.test" },
+										props: { id: "t1", layout: null },
 									}),
 								),
 						}),

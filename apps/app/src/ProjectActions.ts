@@ -1,22 +1,20 @@
 import { Schema } from "effect"
-import { Component, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { inProject } from "./AutomateLink.ts"
-import { CopyText } from "./Clipboard.ts"
+import { CopyLink } from "./CopyLink.ts"
 import { EditProject, settledAs } from "./Kira.ts"
-import { recordActions, recordButton } from "./RecordPage.ts"
+import { recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
 import { projectHref } from "./routes.ts"
 import { StarButton } from "./Stars.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // What the bar of a project's page offers, on each of its tabs alike: its star and Copy project
-// link, then More with Follow and Archive (or Restore), as every record's bar has it. A copy and a
-// refusal are said in a toast, as the star's own are.
+// link, then More with Follow and Archive (or Restore), as every record's bar has it. A
+// refusal is said in a toast, as the star's own is.
 
 export const ProjectActionsMessage = UiSchema.TaggedEnum({
-	ClickedCopy: {},
-	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedArchive: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -32,24 +30,10 @@ export const ProjectActions = Html.component({
 	}),
 	model: Schema.Struct({}),
 	message: ProjectActionsMessage,
-})
-	.make({
+}).make({
 		init: () => ({}),
 		update: ($, message) =>
 			ProjectActionsMessage.match(message, {
-				ClickedCopy: () =>
-					$.run(
-						CopyText.make({
-							text: projectHref($.props.id),
-							here: true,
-							title: `Copied the link to ${$.props.title}`,
-						}),
-					),
-				CopySettled: ({ title, copied }) =>
-					$.send(
-						ToastProvider,
-						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
-					),
 				ClickedArchive: () =>
 					$.run(
 						EditProject.make({
@@ -71,7 +55,10 @@ export const ProjectActions = Html.component({
 			const { id, archived, part } = h.props
 			if (part === "end") {
 				return recordActions(h, "Project link", [
-					recordButton(h, "link", "Copy project link", ProjectActionsMessage.ClickedCopy()),
+					CopyLink(h, {
+						key: `link:${id}`,
+						props: { href: projectHref(id), label: "Copy project link", of: h.props.title },
+					}),
 				])
 			}
 			return recordActions(h, "Project", [
@@ -94,5 +81,4 @@ export const ProjectActions = Html.component({
 				}),
 			])
 		},
-	})
-	.pipe(Component.provide(CopyText.layer))
+})
