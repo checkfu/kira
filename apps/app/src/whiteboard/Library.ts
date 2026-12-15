@@ -89,7 +89,7 @@ const styles = stylex.create({
 		overflowY: "auto",
 	},
 	item: { position: "relative" },
-	// ink is drawn for a light sheet, so an item lies on one in either theme
+	// an item lies on the board's own sheet, its ink turned over in the dark (base.css)
 	put: {
 		display: "grid",
 		placeItems: "center",
@@ -100,7 +100,7 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: { default: color.line, ":hover": color.accent },
 		borderRadius: corner.control,
-		backgroundColor: "#ffffff",
+		backgroundColor: "light-dark(#ffffff, #121212)",
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
@@ -121,7 +121,7 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
 	picture: { display: "block", maxWidth: "100%", maxHeight: 78, objectFit: "contain" },
-	remove: { position: "absolute", insetBlockStart: 0, insetInlineEnd: 0, color: "#6b6b73" },
+	remove: { position: "absolute", insetBlockStart: 0, insetInlineEnd: 0, color: color.muted },
 	words: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	removed: {
@@ -239,6 +239,7 @@ export const Library = Html.component({
 									h.img.attrs({
 										alt: "",
 										src: item.src,
+										"data-board-ink": "",
 										// the button is what is dragged
 										draggable: "false",
 										...sx(styles.picture),

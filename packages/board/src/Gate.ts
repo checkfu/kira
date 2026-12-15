@@ -154,7 +154,13 @@ export const REACH = {
 	WhiteboardItems: "read",
 	// a screen sends the kit's own changes; an agent draws a few plain shapes, on the same board
 	WhiteboardChange: {
-		act: ["WhiteboardDraw", "WhiteboardEdit", "WhiteboardRemove", "WhiteboardMove"],
+		act: [
+			"WhiteboardDraw",
+			"WhiteboardPlace",
+			"WhiteboardEdit",
+			"WhiteboardRemove",
+			"WhiteboardMove",
+		],
 	},
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },

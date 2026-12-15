@@ -78,6 +78,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	DesignSetTextStyle: ["Setting a text style", "Set a text style"],
 	WhiteboardCreate: ["Making a whiteboard", "Made a whiteboard"],
 	WhiteboardDraw: ["Drawing on a whiteboard", "Drew on a whiteboard"],
+	WhiteboardPlace: ["Putting a library item on a whiteboard", "Put a library item on a whiteboard"],
 	WhiteboardEdit: ["Editing a whiteboard", "Edited a whiteboard"],
 	WhiteboardRemove: ["Removing from a whiteboard", "Removed from a whiteboard"],
 	WhiteboardMove: ["Moving things on a whiteboard", "Moved things on a whiteboard"],

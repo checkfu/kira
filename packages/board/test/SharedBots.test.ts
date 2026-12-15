@@ -417,6 +417,10 @@ const ROWS = {
 		}),
 		expect: "answered",
 	},
+	WhiteboardPlace: {
+		input: (made) => ({ whiteboard: made.whiteboard, item: "none", x: 0, y: 0 }),
+		expect: "NotFound",
+	},
 	WhiteboardEdit: {
 		input: (made) => ({ whiteboard: made.whiteboard, shape: "box", set: { x: 20 } }),
 		expect: "answered",
