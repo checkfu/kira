@@ -1763,7 +1763,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 			case "ErrorLinkIssue": {
 				const given = decode(Acts.ErrorLinkIssue.input, input)
 				const listed = findIssue(given.issue)
-				board.errors.link(given.error, listed.id, call.actor)
+				board.errors.link(given.error, listed.id, call.actor, key)
 				return issue(listed.number, "Linked an error to")
 			}
 			case "Remember": {

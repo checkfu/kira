@@ -499,7 +499,11 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing, releases:
 		 * merged, deployed, and not seen since) judges that issue, and a spike posts on it. A group
 		 * keeps one open issue: one that has it is refused.
 		 */
-		link: (id: string, issue: string, actor: Actor): void => {
+		link: (id: string, issue: string, actor: Actor, key = `error:${id}:link:${issue}`): void => {
+			// sent again under its key it is the same call: no look at how the group stands now
+			if (records.ran(key) !== undefined) {
+				return
+			}
 			const group = read(id)
 			if (group === undefined) {
 				throw refusal("NotFound", "There's no error group with that id.")
@@ -516,7 +520,7 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing, releases:
 			if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND archived = 0", issue)) {
 				throw refusal("NotFound", "There's no issue like that.")
 			}
-			records.set("error", id, "issue", issue, actor, `error:${id}:link:${issue}`)
+			records.set("error", id, "issue", issue, actor, key)
 		},
 
 		/** A group's samples, newest first. */
