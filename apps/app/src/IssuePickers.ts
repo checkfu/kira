@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
 import type { PickerMessages as Messages, PickerRow, PickersAccess } from "./PropertyPickers.ts"
 import { Status } from "@kira/board/Issues"
+import type { Estimate } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
 import type { Day } from "@kira/board/Values"
 import type { DueStanding, IssueChange, Person } from "./Issue.ts"
@@ -11,6 +12,8 @@ import { nextLabelColor } from "./Kira.ts"
 import { LabelColor } from "@kira/board/Labels"
 import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import {
+	changeOf,
+	estimateField,
 	assigneeField,
 	delegateField,
 	labelsField,
@@ -28,6 +31,7 @@ export const PickerKey = Schema.Literals([
 	"delegate",
 	"labels",
 	"project",
+	"estimate",
 	"original",
 	"parent",
 	// a link to add: what the other issue is to this one
@@ -74,6 +78,9 @@ export const pickedChange = (picking: PickerKey | null, value: string): IssueCha
 	}
 	if (picking === "project") {
 		return { project: value === NONE ? null : value }
+	}
+	if (picking === "estimate") {
+		return changeOf("estimate", value === NONE ? null : value)
 	}
 	if (picking === "original") {
 		return { original: value === NONE ? null : value }
@@ -175,6 +182,8 @@ export const IssuePickers = <M>(
 		readonly priority: Priority
 		readonly assignee: string | null
 		readonly project: string | null
+		/** where the page offers points: the ones it holds, or none */
+		readonly estimate?: Estimate | null
 		/**
 		 * Where the page offers a bot to do the issue: the bots that can
 		 * be given work, and the one doing it now.
@@ -269,6 +278,16 @@ export const IssuePickers = <M>(
 			unset: { _tag: "Icon", name: "bot" },
 			addLabel: "Delegate to a bot",
 		},
+		options.estimate === undefined
+			? undefined
+			: {
+					key: "estimate",
+					field: estimateField,
+					value: options.estimate === null ? "" : String(options.estimate),
+					empty: "Estimate",
+					unset: { _tag: "Icon", name: "chart" },
+					addLabel: "Estimate",
+				},
 		options.labelling && {
 			key: "labels",
 			field: labelsField([...options.labelling.labels, ...coming]),

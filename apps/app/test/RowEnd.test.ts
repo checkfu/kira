@@ -87,6 +87,7 @@ describe("an issue row's end", () => {
 			"Priority",
 			"Status",
 			"Labels",
+			"Estimate",
 			"Sub-issues done",
 			"Delegate",
 			"Project",

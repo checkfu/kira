@@ -1124,6 +1124,7 @@ const issueView = (
 				priority: issue.priority,
 				assignee: issue.assignee,
 				project: issue.project,
+				estimate: issue.estimate,
 				delegation: { delegate: issue.delegate, bots },
 				due: {
 					day: issue.due,

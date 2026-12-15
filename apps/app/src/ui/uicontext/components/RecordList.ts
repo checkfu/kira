@@ -2238,6 +2238,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											: h.span
 													.attrs({ "aria-label": t(h, "recordList.shownOfTotal", { shown: formatNumber(entry.group.items.length, localeOf(h, props.locale)), total: formatNumber(entry.total, localeOf(h, props.locale)) }), ...sx(styles.count) })
 													.children(`${formatNumber(entry.group.items.length, localeOf(h, props.locale))} / ${formatNumber(entry.total, localeOf(h, props.locale))}`),
+										sumShown(props, entry.group.items) !== null &&
+											h.span.attrs(sx(styles.count)).children(sumShown(props, entry.group.items) ?? ""),
 										props.create !== undefined &&
 											h.button
 												.attrs({
@@ -2375,6 +2377,17 @@ const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "x"] as const
  * outside the list (a button, a link), whose own keys those are. The one rule for both the keys
  * bound and the press handled.
  */
+/** What a group heading says of the numbers its rows hold in `props.sums`: "13 pts"; none when they add up to none. */
+const sumShown = (props: RecordListProps, items: ReadonlyArray<Item>): string | null => {
+	if (props.sums === undefined) return null
+	const { key, unit } = props.sums
+	const total = items.reduce((sum, item) => {
+		const value = Number(item.values[key])
+		return sum + (Number.isFinite(value) ? value : 0)
+	}, 0)
+	return total === 0 ? null : `${total} ${unit}`
+}
+
 const pointedFree = (model: { readonly pointed: string | null; readonly focusOn: FocusOn }): string | null =>
 	model.focusOn === "elsewhere" ? null : model.pointed
 
