@@ -66,22 +66,22 @@ export const codeStoppedText = (
 	follow.handedTo !== null && follow.handedTo !== undefined
 		? handedBackText(follow.handedTo, follow.person, how)
 		: [
-		`Kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on Kira's host ${
-			how._tag === "Failed"
-				? `couldn't start: ${how.failure}`
-				: how._tag === "Asked"
-					? `stopped before it finished: it asked for a yes nobody there can give${how.what === null ? "" : ` (to use ${how.what.slice(0, 40)})`}, so Kira stopped its turn.`
-					: "has stopped."
-		}`,
-		how._tag !== "Said" || how.said === null
-			? ""
-			: `Its last words:\n\n${how.said.length > CODE_SAID_MOST ? `${how.said.slice(0, CODE_SAID_MOST - 1)}…` : how.said}`,
-		how._tag === "Asked"
-			? `Tell ${follow.person} in a few lines what it got done and what it stopped on. get with code "${follow.code}" reads it; CodeSay tells it another way to go on.`
-			: `Tell ${follow.person} in a few lines what came of it, and what's next if anything. get with code "${follow.code}" reads it; CodeSay asks more of it.`,
-	]
-		.filter((line) => line !== "")
-		.join("\n\n")
+				`Kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on Kira's host ${
+					how._tag === "Failed"
+						? `couldn't start: ${how.failure}`
+						: how._tag === "Asked"
+							? `stopped before it finished: it asked for a yes nobody there can give${how.what === null ? "" : ` (to use ${how.what.slice(0, 40)})`}, so Kira stopped its turn.`
+							: "has stopped."
+				}`,
+				how._tag !== "Said" || how.said === null
+					? ""
+					: `Its last words:\n\n${how.said.length > CODE_SAID_MOST ? `${how.said.slice(0, CODE_SAID_MOST - 1)}…` : how.said}`,
+				how._tag === "Asked"
+					? `Tell ${follow.person} in a few lines what it got done and what it stopped on. get with code "${follow.code}" reads it; CodeSay tells it another way to go on.`
+					: `Tell ${follow.person} in a few lines what came of it, and what's next if anything. get with code "${follow.code}" reads it; CodeSay asks more of it.`,
+			]
+				.filter((line) => line !== "")
+				.join("\n\n")
 
 /**
  * The clocks of bots that live in Kira: one that starts each task's chat when its time comes,
