@@ -13,8 +13,9 @@ export const REF_NAME_MOST = 200
  * and a space, `~ ^ : ? * [ \\`, and so `@{` and `..` below. Nothing else is: `+`, `@` and `#` are real
  * branch names' characters.
  */
-// oxlint-disable-next-line no-control-regex
-const GIT_REFUSES = /[\u0000-\u0020\u007f~^:?*[\\]/u
+const GIT_REFUSES = /[~^:?*[\\]/u
+/** A space, or a control character before or after the printed ones. */
+const isUnprinted = (letter: string) => letter <= " " || letter === "\u007F"
 /**
  * What Kira refuses beyond git: quotes and the characters a shell reads. Names go as arguments and
  * never into a command line, so these are a second wall, not the first; no real branch has one.
@@ -33,6 +34,7 @@ export const isRefName = (name: string): boolean =>
 	!name.startsWith("-") &&
 	name !== "@" &&
 	!GIT_REFUSES.test(name) &&
+	!Array.from(name).some(isUnprinted) &&
 	!SHELL_READS.test(name) &&
 	!name.includes("..") &&
 	!name.includes("@{") &&

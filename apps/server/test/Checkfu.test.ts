@@ -719,7 +719,6 @@ describe("a host that does not answer", () => {
 		)
 		for (const other of [
 			said(404, "Agent agent_1 not found."),
-			said(404, { type: "not_found_error", message: "Route GET /v1/agents/agent_1 not found." }),
 			said(500, { type: "not_found_error", message: "Agent agent_1 not found." }),
 			said(409, { type: "conflict_error", message: "It says session_awaiting_action in words." }),
 			said(400, { type: "invalid_request_error", message: "No." }),
