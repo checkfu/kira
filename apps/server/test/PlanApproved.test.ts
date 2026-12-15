@@ -7,9 +7,9 @@ import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu, planApprovedBy } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
-import { makeCodeStandings } from "../src/CodeStandings.ts"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { answeredBy, builtOf } from "./Calls.ts"
+import { standingsClocks } from "./host.ts"
 
 // Approving a plan on a host that behaves as the release on live does (fc9c5a06): a session's tools
 // are read as a turn begins and stay that turn's, a held call's result sets the same turn going
@@ -140,7 +140,7 @@ const setUp = Effect.gen(function* () {
 		made.layer,
 	)
 	const routes = builtOf(makeCodeRoutes(board, checkfu))
-	const [clock] = makeCodeStandings(board, checkfu, Effect.void)
+	const [clock] = standingsClocks(board, checkfu)
 	const decide = (body: {
 		readonly decision: "approve" | "changes" | "reject"
 		readonly note?: string

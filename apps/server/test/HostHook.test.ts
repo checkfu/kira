@@ -7,9 +7,9 @@ import { TestClock } from "effect/testing"
 import { createHmac } from "node:crypto"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { LOOK_AT_REST_EVERY, LOOK_AT_WORK_EVERY, makeCodeStandings } from "../src/CodeStandings.ts"
+import { LOOK_AT_REST_EVERY, LOOK_AT_WORK_EVERY } from "../src/CodeStandings.ts"
 import { HOST_HOOK_WINDOW, makeHostCall, makeHostHookScreen, publicDoor } from "../src/HostHook.ts"
-import { scriptedHost } from "./host.ts"
+import { scriptedHost, standingsClocks } from "./host.ts"
 
 // The agent service's calls: believed only after their signature checks against the secret it gave,
 // inside the window, once each; and what a call names is looked at once.
@@ -193,7 +193,7 @@ describe("how often Kira asks the agent service meanwhile", () => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(START)
 			const { board, host } = setUp()
-			const [clock] = makeCodeStandings(board, host, Effect.void)
+			const [clock] = standingsClocks(board, host)
 			if (clock === undefined) {
 				throw new Error("no clock")
 			}
@@ -211,7 +211,7 @@ describe("how often Kira asks the agent service meanwhile", () => {
 			Effect.gen(function* () {
 				yield* TestClock.setTime(START)
 				const { board, host, run } = setUp()
-				const [clock] = makeCodeStandings(board, host, Effect.void)
+				const [clock] = standingsClocks(board, host)
 				if (clock === undefined) {
 					throw new Error("no clock")
 				}
