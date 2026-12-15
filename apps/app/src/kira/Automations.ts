@@ -10,6 +10,7 @@ import {
 	Policies,
 } from "@kira/board/Automations"
 import { BuiltInRule, RuleDoes, RulesShown } from "@kira/board/BuiltInRules"
+import { StaleDoes, StaleRule, StaleSet } from "@kira/board/StaleRules"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
@@ -79,6 +80,40 @@ export class SetBuiltInRule extends Command.Service<SetBuiltInRule>()("kira/SetB
 			(client, keyed) =>
 				({ rule, project, does }) =>
 					UiRpc.wrap(keyed((key) => client.BuiltInRuleSet({ rule, project, does, key }))),
+		),
+	)
+}
+
+/** The built-in rules for issues nobody touches, as each is set. */
+export class StaleRulesOf extends UiRpc.QueryService<StaleRulesOf>()("kira/StaleRules", {
+	group: Api,
+	client: KiraClient,
+	tag: "StaleRules",
+	staleTime: "1 minute",
+}) {}
+
+/** How many issues one of those rules would change now, were it to do this there. */
+export class StaleRuleCountOf extends UiRpc.QueryService<StaleRuleCountOf>()(
+	"kira/StaleRuleCount",
+	{ group: Api, client: KiraClient, tag: "StaleRuleCount", staleTime: "30 seconds" },
+) {}
+
+/** Sets what one of those rules does, everywhere or in one project; null takes back what was set there. */
+export class SetStaleRule extends Command.Service<SetStaleRule>()("kira/SetStaleRule", {
+	args: {
+		rule: StaleRule,
+		project: Schema.NullOr(Schema.String),
+		does: Schema.NullOr(StaleDoes),
+	},
+	success: Schema.Array(StaleSet),
+	error: Failure,
+	invalidates: () => [StaleRulesOf, StaleRuleCountOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ rule, project, does }) =>
+					UiRpc.wrap(keyed((key) => client.StaleRuleSet({ rule, project, does, key }))),
 		),
 	)
 }
@@ -428,6 +463,9 @@ export const AutomationsData = pipe(
 	and(held(PauseAutomations)),
 	and(refreshed(BuiltInRulesOf)),
 	and(held(SetBuiltInRule)),
+	and(refreshed(StaleRulesOf)),
+	and(refreshed(StaleRuleCountOf)),
+	and(held(SetStaleRule)),
 	and(held(RetryAutomationRun)),
 	and(held(StopAutomationRun)),
 	and(held(RunAutomationAgain)),

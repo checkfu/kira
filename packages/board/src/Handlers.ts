@@ -790,6 +790,11 @@ export const handlers = (
 			change("BuiltInRuleSet", headers, (actor) =>
 				board.rules.set(rule, project, does, actor, key),
 			),
+		StaleRules: (_, { headers }) => read("StaleRules", headers, () => board.stale.shown()),
+		StaleRuleCount: ({ rule, project, does }, { headers }) =>
+			read("StaleRuleCount", headers, (actor) => board.stale.count(rule, project, does, actor.at)),
+		StaleRuleSet: ({ rule, project, does, key }, { headers }) =>
+			change("StaleRuleSet", headers, (actor) => board.stale.set(rule, project, does, actor, key)),
 		AutomationHookMake: ({ id, key }, { headers }) =>
 			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
 				change("AutomationHookMake", headers, (actor) => ({
