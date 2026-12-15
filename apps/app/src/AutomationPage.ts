@@ -64,6 +64,7 @@ import {
 	HOOK_OVERLAP,
 	startsNothing,
 	STOPS_AFTER,
+	upTo,
 } from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
@@ -72,7 +73,7 @@ import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { hostNotice } from "./AutomationsPage.ts"
+import { hostMissing, hostNotice } from "./AutomationsPage.ts"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { AutomationHandOver } from "./AutomationHandOver.ts"
@@ -1917,9 +1918,14 @@ export const AutomationPage = Html.component({
 				written._tag === "Building" && model.asked._tag === "Failed"
 					? definitionOf(written.form)
 					: null
+			// the reason it can't start here stands on the page; what the board would refuse for it isn't
+			// offered. SEEN: Turn on, refused in the words already there, so a press changed nothing
+			const stuck = hostMissing(h.queries.models, latest?.definition)
+			const liveStuck = stuck && hostMissing(h.queries.models, live?.definition)
 			// the version shown may be turned on: none of its problems, and not on already
 			const turnable =
 				latest !== undefined &&
+				!stuck &&
 				latest.problems.length === 0 &&
 				!automation.archived &&
 				!(automation.on && automation.live === latest.number)
@@ -1961,7 +1967,7 @@ export const AutomationPage = Html.component({
 								value: "try-draft",
 								label: "Try this draft",
 								description: tryWords,
-								disabled: busy,
+								disabled: busy || stuck,
 							},
 						]),
 				...(automation.on
@@ -1971,7 +1977,7 @@ export const AutomationPage = Html.component({
 								value: "try",
 								label: "Try it",
 								description: tryWords,
-								disabled: busy,
+								disabled: busy || liveStuck,
 							},
 						]
 					: []),
@@ -1983,7 +1989,11 @@ export const AutomationPage = Html.component({
 					? []
 					: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }]),
 				// the same steps, run as a bot of the reader's: asked first, as turning it on is
-				...(takes !== null && writes && latest !== undefined && latest.problems.length === 0
+				...(takes !== null &&
+				writes &&
+				!stuck &&
+				latest !== undefined &&
+				latest.problems.length === 0
 					? [
 							{
 								_tag: "Item" as const,
@@ -2147,7 +2157,9 @@ export const AutomationPage = Html.component({
 								Button(h, { size: "sm" })
 									.attrs({
 										disabled:
-											busy || turning !== null || model.press._tag !== "Open" ? "" : undefined,
+											busy || liveStuck || turning !== null || model.press._tag !== "Open"
+												? ""
+												: undefined,
 									})
 									.on("click", AutomationPageMessage.ClickedRun())
 									.children("Run now"),
@@ -2487,6 +2499,8 @@ export const AutomationPage = Html.component({
 														end: ({ name, kind, called, bare, number }) =>
 															testable &&
 															STOPS_AFTER.has(kind) &&
+															// what comes after the step tested isn't run, so it needs nothing here
+															!hostMissing(h.queries.models, upTo(latest.definition, name)) &&
 															!testingAt(name) &&
 															Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
 																.attrs({
