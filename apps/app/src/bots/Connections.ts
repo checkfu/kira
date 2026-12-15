@@ -1,3 +1,4 @@
+import { ConnectionKey } from "./ConnectionKey.ts"
 import { unseenWritten } from "@kira/board/Approvals"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
@@ -333,6 +334,10 @@ export const Connections = Html.component({
 					connection.why === null
 						? h.div.attrs({ hidden: "" })
 						: InlineNotice(h, { tone: "warning", text: connection.why }),
+					// a bot's key for its server: given here, kept on the agent service, never shown again
+					connection.owner === "workspace"
+						? h.div.attrs({ hidden: "" })
+						: ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
 					// a passing check waits for a person to read what it found and confirm it
 					connection.foundDigest === null || theirs
 						? h.div.attrs({ hidden: "" })

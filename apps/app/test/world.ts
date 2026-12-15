@@ -18,6 +18,11 @@ import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import {
+	ConnectionKeyOf,
+	KeepConnectionKey,
+	RemoveConnectionKey,
+} from "../src/bots/ConnectionKey.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
@@ -245,6 +250,12 @@ export const world = (
 		),
 		// sending to a session, ending it, starting it again, as the app wires them
 		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
+		// a connection's key is read of the server, which a test has none of: as where no host is set up
+		Layer.provideMerge(
+			ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
+		),
+		Layer.provideMerge(KeepConnectionKey.layer),
+		Layer.provideMerge(RemoveConnectionKey.layer),
 		// files sent ahead of a new chat: there is no server here, so it fails if asked
 		Layer.provideMerge(HoldForNewChat.layer),
 		Layer.provide(SecureRandom.layerWebCrypto),

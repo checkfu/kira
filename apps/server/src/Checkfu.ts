@@ -214,6 +214,9 @@ const VaultCredential = Schema.Struct({
 		),
 	}),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+	created_at: Schema.optional(Schema.String),
+	/** what Kira said of a key it put there: its kind, and by whom (a name, never an address) */
+	metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 })
 
 /**
@@ -1744,6 +1747,50 @@ export const makeCheckfu = (
 				),
 			)
 
+		/**
+		 * Puts a key for a connection's server in its bot's own vault, bound to that address alone, and
+		 * says who set it. The value is in this one request and nowhere else. Answers the credential.
+		 */
+		const addKey = (
+			vault: string,
+			key: {
+				readonly server: string
+				readonly header: string
+				readonly before: string
+				readonly by: string
+			},
+			value: Redacted.Redacted,
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({
+						display_name: `Key for ${key.server}`.slice(0, 200),
+						metadata: { kira_key: "connection", kira_set_by: key.by.slice(0, 100) },
+						auth: {
+							type: "static_secret",
+							scope: { match: "exact", targets: [key.server] },
+							send: { type: "header", name: key.header, value: `${key.before}{token}` },
+							token: Redacted.value(value),
+						},
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
+
+		/** Takes a key away: archived on the host, which then holds nothing of it. One already gone is done. */
+		const removeKey = (vault: string, credential: string) =>
+			send(
+				HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({}),
+				),
+			).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
+
 		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
 		const updateBot = (agent: string, bot: BotOnHost) =>
 			Effect.gen(function* () {
@@ -2005,6 +2052,8 @@ export const makeCheckfu = (
 			dropVault,
 			makeSecret,
 			replaceSecret,
+			addKey,
+			removeKey,
 			updateBot,
 			startChat,
 			twin,
