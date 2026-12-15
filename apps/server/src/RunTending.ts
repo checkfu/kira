@@ -32,7 +32,7 @@ export const makeRunTending = (
 	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
 	checkfu:
-		| (Pick<Checkfu, "start" | "end" | "models" | "environments" | "vaults" | "message"> &
+		| (Pick<Checkfu, "start" | "fork" | "end" | "models" | "environments" | "vaults" | "message"> &
 				ChangesHost)
 		| undefined,
 	later: (start: Effect.Effect<void>) => Effect.Effect<void>,
