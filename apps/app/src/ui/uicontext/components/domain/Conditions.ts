@@ -44,6 +44,8 @@ export const conditionOperators: ReadonlyArray<MapperOperator> = [
 	{ value: "missing", label: "doesn’t exist", unary: true, type: "any" },
 ]
 
+const number = (x: string) => (x.trim() === "" ? Number.NaN : Number(x.replaceAll(",", "")))
+
 /**
  * Whether one rule holds for these values, for the comparisons in `conditionOperators`; undefined
  * for any other. Text compares without case; numbers and dates that don't read as one never hold.
@@ -51,7 +53,6 @@ export const conditionOperators: ReadonlyArray<MapperOperator> = [
 export const ruleHolds = (op: string, left: string, right: string): boolean | undefined => {
 	const a = left.trim().toLowerCase()
 	const b = right.trim().toLowerCase()
-	const number = (x: string) => (x.trim() === "" ? Number.NaN : Number(x.replaceAll(",", "")))
 	switch (op) {
 		case "contains":
 			return a.includes(b)

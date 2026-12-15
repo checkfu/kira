@@ -113,6 +113,8 @@ const opaque = (hex: string) => {
 	return c === null ? hex : toHex({ ...c, a: 1 })
 }
 
+const gray = (a: number) => toHex({ r: a * 255, g: a * 255, b: a * 255, a: 1 })
+
 /** A paint as an SVG fill: a color, or a gradient in the defs that runs across the box as CSS draws it. */
 const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
 	if (p.gradient === undefined) {
@@ -139,7 +141,6 @@ const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
 		const box = `x="0" y="0" width="${n(Math.max(w, 1e-3))}" height="${n(Math.max(h, 1e-3))}"`
 		let body = wedges
 		if (!even) {
-			const gray = (a: number) => toHex({ r: a * 255, g: a * 255, b: a * 255, a: 1 })
 			const fades = {
 				...p.gradient,
 				stops: p.gradient.stops.map((s, i) => ({ ...s, color: gray(alphas[i]! * opacity) })),

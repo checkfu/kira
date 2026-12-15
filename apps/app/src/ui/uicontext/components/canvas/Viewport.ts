@@ -300,6 +300,48 @@ const keyOf = (e: KeyboardEvent) => {
 const HOLD = 500
 const HOLD_SLOP = 10
 
+// Safari's own pinch: cancel it so the page doesn't zoom; the wheel carries ctrlKey for it elsewhere
+const preventZoom = (e: Event) => e.preventDefault()
+
+const allowDrop = (e: DragEvent) => {
+	const types = e.dataTransfer?.types ?? []
+	if (!types.includes("Files") && !types.includes(LAYERS_DRAG)) {
+		return
+	}
+	e.preventDefault()
+	if (e.dataTransfer !== null) {
+		e.dataTransfer.dropEffect = "copy"
+	}
+}
+
+const onControls = (event: Event) =>
+	((event.target as Element | null)?.closest?.("[data-canvas-ui]") ?? null) !== null
+
+// how hard a stylus presses; a mouse's is made up, and a finger's means little
+const pressureOf = (event: PointerEvent) =>
+	event.pointerType === "pen" && event.pressure > 0 ? { pressure: event.pressure } : {}
+
+const targetOf = (event: Event) => {
+	const el = (event.target as Element | null)?.closest?.("[data-shape]")
+	return el === null || el === undefined ? null : el.getAttribute("data-shape")
+}
+
+const modifiersOf = (event: MouseEvent | KeyboardEvent) => ({
+	shift: event.shiftKey,
+	alt: event.altKey,
+	mod: event.metaKey || event.ctrlKey,
+})
+
+const pasteKey = (e: KeyboardEvent) =>
+	CanvasViewportMessage.PressedKey({ key: e.key, repeat: false, ...modifiersOf(e) })
+
+// the menu around the canvas leaves a field and the bars on it their own right click and hold
+const keepOwnMenu = (e: Event) => {
+	if (onControls(e)) {
+		e.stopPropagation()
+	}
+}
+
 /**
  * Follows the pointer, the wheel, the keys and the viewport's size. Moves and wheel deltas are
  * folded into one message per animation frame, so the Model changes at most once a frame however
@@ -309,28 +351,22 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 	"CanvasViewport.Track",
 	{},
 	(node: HTMLElement) =>
-		Stream.callback<TrackMessage>((queue) =>
-			Effect.acquireRelease(
+		Stream.callback<TrackMessage>((queue) => {
+			const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
+
+			const blurField = () => {
+				offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
+				offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
+				// let go over another window it is not heard here
+				offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
+			}
+
+			return Effect.acquireRelease(
 				Effect.sync(() => {
-					const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
 					const local = (event: { clientX: number; clientY: number }) => {
 						const rect = node.getBoundingClientRect()
 						return { x: event.clientX - rect.left, y: event.clientY - rect.top }
 					}
-					const mods = (event: MouseEvent | KeyboardEvent) => ({
-						shift: event.shiftKey,
-						alt: event.altKey,
-						mod: event.metaKey || event.ctrlKey,
-					})
-					const targetOf = (event: Event) => {
-						const el = (event.target as Element | null)?.closest?.("[data-shape]")
-						return el === null || el === undefined ? null : el.getAttribute("data-shape")
-					}
-					// how hard a stylus presses; a mouse's is made up, and a finger's means little
-					const pressureOf = (event: PointerEvent) =>
-						event.pointerType === "pen" && event.pressure > 0 ? { pressure: event.pressure } : {}
-					const ui = (event: Event) =>
-						((event.target as Element | null)?.closest?.("[data-canvas-ui]") ?? null) !== null
 					let pressed: number | null = null
 					// what is pressing: a palm resting while the pen draws is no finger of its own
 					let pressedBy = ""
@@ -348,7 +384,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 									target: pressed === null ? targetOf(e) : hitAt(e),
 									pressed: pressed !== null,
 									...pressureOf(e),
-									...mods(e),
+									...modifiersOf(e),
 								}),
 							)
 						}
@@ -421,12 +457,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						letGo()
 						fingers.delete(e.pointerId)
 					}
-					// the menu around the canvas leaves a field and the bars on it their own right click and hold
-					const keepOwnMenu = (e: Event) => {
-						if (ui(e)) {
-							e.stopPropagation()
-						}
-					}
 					const handlesOnScreen = () =>
 						[...node.querySelectorAll("[data-handle]")].map((each) => {
 							const rect = each.getBoundingClientRect()
@@ -442,7 +472,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							return
 						}
 						// the pen takes over from the hand that came down before it
-						if (e.pointerType === "pen" && fingers.size > 0 && !ui(e)) {
+						if (e.pointerType === "pen" && fingers.size > 0 && !onControls(e)) {
 							letGo()
 							fingers.clear()
 							if (pressed !== null && pressedBy === "touch" && minimap === null) {
@@ -451,7 +481,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								offer(CanvasViewportMessage.CancelledPointer())
 							}
 						}
-						if (e.pointerType === "touch" && !ui(e)) {
+						if (e.pointerType === "touch" && !onControls(e)) {
 							fingers.set(e.pointerId, local(e))
 							if (fingers.size === 1) {
 								hold(e)
@@ -481,7 +511,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							onMinimap(e)
 							return
 						}
-						if (ui(e) || pressed !== null) {
+						if (onControls(e) || pressed !== null) {
 							return
 						}
 						// a Mac's Control click is its right click, and the browser opens the menu for it
@@ -535,7 +565,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								...(e.pointerType === "touch" && { touch: true }),
 								...(e.pointerType === "pen" && { pen: true }),
 								...pressureOf(e),
-								...mods(e),
+								...modifiersOf(e),
 							}),
 						)
 					}
@@ -563,7 +593,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							onMinimap(e)
 							return
 						}
-						if (pressed === null && ui(e)) {
+						if (pressed === null && onControls(e)) {
 							return
 						}
 						pendingMove = e
@@ -585,7 +615,11 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 						pressed = null
 						offer(
-							CanvasViewportMessage.ReleasedPointer({ ...local(e), target: hitAt(e), ...mods(e) }),
+							CanvasViewportMessage.ReleasedPointer({
+								...local(e),
+								target: hitAt(e),
+								...modifiersOf(e),
+							}),
 						)
 					}
 					const cancel = (e: PointerEvent) => {
@@ -605,7 +639,10 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
 					const onWheel = (e: WheelEvent) => {
-						if (ui(e) && ((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null) {
+						if (
+							onControls(e) &&
+							((e.target as Element).closest("[data-canvas-scroll]") ?? null) !== null
+						) {
 							return
 						}
 						e.preventDefault()
@@ -699,8 +736,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					// copied layers paste back, other text becomes a text layer, and anything else pastes the
 					// canvas's own copy, also when no paste event comes
 					let pasting = 0
-					const pasteKey = (e: KeyboardEvent) =>
-						CanvasViewportMessage.PressedKey({ key: e.key, repeat: false, ...mods(e) })
 					const control = controlFocus(document)
 					const keydown = (e: KeyboardEvent) => {
 						if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) {
@@ -714,7 +749,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							return
 						}
 						if (
-							ui(e) &&
+							onControls(e) &&
 							controlKeeps(
 								e.key,
 								(e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay",
@@ -738,7 +773,13 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							e.preventDefault()
 						}
 						remodify(e)
-						offer(CanvasViewportMessage.PressedKey({ key: keyOf(e), repeat: e.repeat, ...mods(e) }))
+						offer(
+							CanvasViewportMessage.PressedKey({
+								key: keyOf(e),
+								repeat: e.repeat,
+								...modifiersOf(e),
+							}),
+						)
 					}
 					const paste = (e: ClipboardEvent) => {
 						if (pasting === 0) {
@@ -825,16 +866,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							)
 						}
 					}
-					const dragover = (e: DragEvent) => {
-						const types = e.dataTransfer?.types ?? []
-						if (!types.includes("Files") && !types.includes(LAYERS_DRAG)) {
-							return
-						}
-						e.preventDefault()
-						if (e.dataTransfer !== null) {
-							e.dataTransfer.dropEffect = "copy"
-						}
-					}
 					const drop = (e: DragEvent) => {
 						// layers dragged from beside the canvas, such as a library's: a copy goes where they are let go
 						const layers = e.dataTransfer?.getData(LAYERS_DRAG) ?? ""
@@ -892,7 +923,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								...local(lastMove),
 								target: hitAt(lastMove),
 								pressed: true,
-								...mods(e),
+								...modifiersOf(e),
 							}),
 						)
 					}
@@ -908,14 +939,6 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
 						}
 					}
-					const blur = () => {
-						offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
-						offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
-						// let go over another window it is not heard here
-						offer(CanvasViewportMessage.ReleasedKey({ key: "Meta" }))
-					}
-					// Safari's own pinch: cancel it so the page doesn't zoom; the wheel carries ctrlKey for it elsewhere
-					const gesture = (e: Event) => e.preventDefault()
 					const observer = new ResizeObserver(() =>
 						offer(
 							CanvasViewportMessage.MeasuredViewport({ w: node.clientWidth, h: node.clientHeight }),
@@ -930,17 +953,17 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					node.addEventListener("pointerenter", enter)
 					node.addEventListener("pointerleave", exit)
 					node.addEventListener("wheel", onWheel, { passive: false })
-					node.addEventListener("gesturestart", gesture)
+					node.addEventListener("gesturestart", preventZoom)
 					node.addEventListener("contextmenu", keepOwnMenu)
 					node.addEventListener("touchstart", keepOwnMenu, { passive: true })
-					node.addEventListener("auxclick", gesture)
+					node.addEventListener("auxclick", preventZoom)
 					const unfocused = control.listen()
 					document.addEventListener("keydown", keydown)
 					document.addEventListener("keyup", keyup)
 					document.addEventListener("paste", paste)
-					node.addEventListener("dragover", dragover)
+					node.addEventListener("dragover", allowDrop)
 					node.addEventListener("drop", drop)
-					window.addEventListener("blur", blur)
+					window.addEventListener("blur", blurField)
 					return () => {
 						cancelAnimationFrame(frame)
 						observer.disconnect()
@@ -952,24 +975,24 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						node.removeEventListener("pointerenter", enter)
 						node.removeEventListener("pointerleave", exit)
 						node.removeEventListener("wheel", onWheel)
-						node.removeEventListener("gesturestart", gesture)
+						node.removeEventListener("gesturestart", preventZoom)
 						node.removeEventListener("contextmenu", keepOwnMenu)
 						node.removeEventListener("touchstart", keepOwnMenu)
 						letGo()
-						node.removeEventListener("auxclick", gesture)
+						node.removeEventListener("auxclick", preventZoom)
 						clearTimeout(pasting)
 						unfocused()
 						document.removeEventListener("keydown", keydown)
 						document.removeEventListener("keyup", keyup)
 						document.removeEventListener("paste", paste)
-						node.removeEventListener("dragover", dragover)
+						node.removeEventListener("dragover", allowDrop)
 						node.removeEventListener("drop", drop)
-						window.removeEventListener("blur", blur)
+						window.removeEventListener("blur", blurField)
 					}
 				}),
 				(cleanup) => Effect.sync(cleanup),
-			),
-		),
+			)
+		}),
 )
 
 const DraftRef = /* @__PURE__ */ Html.ref("CanvasViewport.draft", "textarea")

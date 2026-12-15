@@ -509,22 +509,23 @@ const CloseOnLink = /* @__PURE__ */ Mount.makeStream(
 	"AppShell.CloseOnLink",
 	{},
 	(node: HTMLElement) =>
-		Stream.callback<null>((queue) =>
-			Effect.acquireRelease(
+		Stream.callback<null>((queue) => {
+			const click = (event: MouseEvent) => {
+				if (
+					event
+						.composedPath()
+						.some(
+							(node) =>
+								(node as Partial<HTMLAnchorElement>).tagName === "A" ||
+								(node as Partial<HTMLElement>).dataset?.["opensPage"] !== undefined,
+						)
+				) {
+					Queue.offerUnsafe(queue, null)
+				}
+			}
+
+			return Effect.acquireRelease(
 				Effect.sync(() => {
-					const click = (event: MouseEvent) => {
-						if (
-							event
-								.composedPath()
-								.some(
-									(node) =>
-										(node as Partial<HTMLAnchorElement>).tagName === "A" ||
-										(node as Partial<HTMLElement>).dataset?.["opensPage"] !== undefined,
-								)
-						) {
-							Queue.offerUnsafe(queue, null)
-						}
-					}
 					// the app put the caret in a field on the page (a page made from the sidebar, named first): the
 					// drawer gets out of the way, as it does for a link. Heard as the page's field taking focus,
 					// not as the drawer losing it: a field in the drawer that is taken away as the page opens (a
@@ -550,8 +551,8 @@ const CloseOnLink = /* @__PURE__ */ Mount.makeStream(
 					}
 				}),
 				(cleanup) => Effect.sync(cleanup),
-			),
-		).pipe(Stream.map(() => ShellMessage.ClickedSidebarLink())),
+			)
+		}).pipe(Stream.map(() => ShellMessage.ClickedSidebarLink())),
 )
 
 /**
@@ -589,23 +590,24 @@ export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream(
 	"AppShell.HearFrameButtons",
 	{},
 	(node: HTMLElement) =>
-		Stream.callback<ShellMessage>((queue) =>
-			Effect.acquireRelease(
+		Stream.callback<ShellMessage>((queue) => {
+			const click = (event: MouseEvent) => {
+				if (!(event.target instanceof Element)) {
+					return
+				}
+				if (event.target.closest("[data-shell-sidebar]") !== null) {
+					Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
+				}
+			}
+
+			return Effect.acquireRelease(
 				Effect.sync(() => {
-					const click = (event: MouseEvent) => {
-						if (!(event.target instanceof Element)) {
-							return
-						}
-						if (event.target.closest("[data-shell-sidebar]") !== null) {
-							Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
-						}
-					}
 					node.addEventListener("click", click)
 					return () => node.removeEventListener("click", click)
 				}),
 				(cleanup) => Effect.sync(cleanup),
-			),
-		),
+			)
+		}),
 )
 
 const ShellAgent = Agent.contract({

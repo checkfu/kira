@@ -477,6 +477,8 @@ const dyn = stylex.create({
 	alpha: (backgroundImage: string) => ({ backgroundImage }),
 })
 
+const clampUnit = (n: number) => Math.min(1, Math.max(0, n))
+
 export const ColorPicker = /* @__PURE__ */ Html.component({
 	name: "ColorPicker",
 	props: ColorPickerProps,
@@ -534,13 +536,12 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 				if (dir === 0) {
 					return m
 				}
-				const clamp = (n: number) => Math.min(1, Math.max(0, n))
 				if (message.part === "square") {
 					const horizontal = message.key === "ArrowRight" || message.key === "ArrowLeft"
 					return emit(
 						horizontal
-							? { ...hsv, s: clamp(hsv.s + dir * step) }
-							: { ...hsv, v: clamp(hsv.v + dir * step) },
+							? { ...hsv, s: clampUnit(hsv.s + dir * step) }
+							: { ...hsv, v: clampUnit(hsv.v + dir * step) },
 						false,
 					)
 				}
@@ -548,7 +549,7 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 					const h = Math.min(359.9, Math.max(0, hsv.h + dir * step * 360))
 					return emit({ ...hsv, h }, false, h)
 				}
-				return faded(clamp(Math.round((css.alpha + dir * step) * 100) / 100), false)
+				return faded(clampUnit(Math.round((css.alpha + dir * step) * 100) / 100), false)
 			}
 			case "PickedNotation":
 				return $.evolve({ gamut: null, draft: null }).emit(

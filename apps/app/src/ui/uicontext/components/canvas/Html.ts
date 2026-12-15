@@ -388,6 +388,18 @@ const collapse = (s: string) =>
 		.filter((l, i, all) => l !== "" || (i > 0 && i < all.length - 1))
 		.join("\n")
 
+/** The page's body, wherever the markup has it. */
+const bodyIn = (node: Node): Node | null =>
+	node.tag === "body"
+		? node
+		: node.children.reduce<Node | null>((hit, child) => hit ?? bodyIn(child), null)
+
+/** The page's title, in its own words. */
+const titleIn = (node: Node): string | null =>
+	node.tag === "title"
+		? collapse(textOf({ ...node, tag: "div" }))
+		: node.children.reduce<string | null>((hit, child) => hit ?? titleIn(child), null)
+
 // --- the walk ---------------------------------------------------------------------------------------
 
 /** Whether HTML holds a layout worth bringing in as layers: styled boxes, not a run of copied words. */
@@ -397,6 +409,15 @@ export const isHtmlLayout = (html: string) =>
 		html,
 	) &&
 	/\b(style|class)\s*=/iu.test(html)
+
+const placeAlong = (v: string) =>
+	/center/u.test(v) ? "center" : /end|right/u.test(v) ? "end" : "start"
+
+const nameOf = (node: Node, fallback: string) => {
+	const label =
+		node.attrs["aria-label"] ?? node.attrs["id"] ?? (node.attrs["class"] ?? "").split(/\s+/u)[0]
+	return label !== undefined && label !== "" ? label.replaceAll(/[-_]+/gu, " ") : fallback
+}
 
 /**
  * The layers some HTML draws: a frame holding its boxes, text and images, laid out as the CSS says.
@@ -448,12 +469,6 @@ export const htmlToShapes = (
 			}
 		}
 		return { ...kept, ...own }
-	}
-
-	const nameOf = (node: Node, fallback: string) => {
-		const label =
-			node.attrs["aria-label"] ?? node.attrs["id"] ?? (node.attrs["class"] ?? "").split(/\s+/u)[0]
-		return label !== undefined && label !== "" ? label.replaceAll(/[-_]+/gu, " ") : fallback
 	}
 
 	const textLayer = (
@@ -584,8 +599,6 @@ export const htmlToShapes = (
 		)
 		const justify = st["justify-content"] ?? "flex-start"
 		const items = st["align-items"] ?? (row ? "stretch" : "stretch")
-		const along = (v: string) =>
-			/center/u.test(v) ? "center" : /end|right/u.test(v) ? "end" : "start"
 		const hugs =
 			inRow ||
 			inline.has(node.tag) ||
@@ -635,9 +648,9 @@ export const htmlToShapes = (
 					Math.round(padding[3] + borderW),
 				],
 				alignX: row
-					? along(justify)
-					: along(items === "stretch" ? (st["text-align"] ?? "start") : items),
-				alignY: row ? along(items) : along(justify),
+					? placeAlong(justify)
+					: placeAlong(items === "stretch" ? (st["text-align"] ?? "start") : items),
+				alignY: row ? placeAlong(items) : placeAlong(justify),
 			},
 			sizingW: ownW !== null ? "fixed" : hugs ? "hug" : "fill",
 			sizingH: ownH !== null ? "fixed" : "hug",
@@ -663,17 +676,8 @@ export const htmlToShapes = (
 		}
 	}
 
-	const body =
-		(function find(nd: Node): Node | null {
-			return nd.tag === "body"
-				? nd
-				: nd.children.reduce<Node | null>((hit, c) => hit ?? find(c), null)
-		})(root) ?? root
-	const title = (function find(nd: Node): string | null {
-		return nd.tag === "title"
-			? collapse(textOf({ ...nd, tag: "div" }))
-			: nd.children.reduce<string | null>((hit, c) => hit ?? find(c), null)
-	})(root)
+	const body = bodyIn(root) ?? root
+	const title = titleIn(root)
 	const top = nextId()
 	const topStyle = styleOf(body, {})
 	// the clipboard's own wrapper adds nothing: one element inside it comes in as the frame

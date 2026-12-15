@@ -276,6 +276,14 @@ export const dateMentions = (
 				.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale))
 }
 
+const what = (rest: ReadonlyArray<string>) =>
+	rest
+		.join(" ")
+		.replace(/^me\b\s*/iu, "")
+		.replace(/^to\b\s*/iu, "")
+		.replace(/\s+(?:at|on|in)$/iu, "")
+		.trim()
+
 /**
  * A reminder in words, split into what and when: "to review the deck tomorrow at 9am", "in 20
  * minutes check the build", "me on friday to call Sam". The longest phrase at the end, or else at the
@@ -289,13 +297,6 @@ export const readReminder = (
 		.trim()
 		.split(/\s+/u)
 		.filter((w) => w !== "")
-	const what = (rest: ReadonlyArray<string>) =>
-		rest
-			.join(" ")
-			.replace(/^me\b\s*/iu, "")
-			.replace(/^to\b\s*/iu, "")
-			.replace(/\s+(?:at|on|in)$/iu, "")
-			.trim()
 	const found = (from: number, to: number) => {
 		const when = readWhen(words.slice(from, to).join(" "), now)
 		if (when === null || when.at <= now) {

@@ -564,6 +564,9 @@ const bannerTone = {
 	danger: styles.bannerDanger,
 }
 
+const focusField = (key: string) =>
+	key === TITLE ? HtmlCommand.focus(TitleEditor, silent) : HtmlCommand.focus(Field.at(key), silent)
+
 // --- the component ---------------------------------------------------------------------------------------
 
 export const Detail = /* @__PURE__ */ Html.component({
@@ -612,10 +615,6 @@ export const Detail = /* @__PURE__ */ Html.component({
 		const model = $.model
 		const pending = prunePending(model.pending, [props.record], props.outcomes, model.dismissed)
 		const closed = { editing: null, draft: "", query: "" }
-		const back = (key: string) =>
-			key === TITLE
-				? HtmlCommand.focus(TitleEditor, silent)
-				: HtmlCommand.focus(Field.at(key), silent)
 
 		const commit = (
 			key: string,
@@ -681,7 +680,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 				const ask = DetailEvents.RequestedNewChoice({ key, label, items: [props.record.id] })
 				return picksMany(property)
 					? $.evolve({ query: "" }).emit(ask)
-					: $.evolve(closed).emit(ask).run(back(key))
+					: $.evolve(closed).emit(ask).run(focusField(key))
 			}
 			if (picksMany(property)) {
 				const current = shownValue(model, props, key)
@@ -692,7 +691,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 						: [...list.filter((v) => v !== value), value]
 				return commit(key, next, true)
 			}
-			return commit(key, pickedValue(property, value === NONE ? null : value)).run(back(key))
+			return commit(key, pickedValue(property, value === NONE ? null : value)).run(focusField(key))
 		}
 
 		return DetailMessage.match(message, {
@@ -737,7 +736,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 					: commit(model.editing, value).run(
 							model.editing === TITLE
 								? HtmlCommand.focus(Field.at(TITLE), silent)
-								: back(model.editing),
+								: focusField(model.editing),
 						)
 			},
 			PressedEditorEscape: () =>
@@ -746,7 +745,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 					: $.evolve(closed).run(
 							model.editing === TITLE
 								? HtmlCommand.focus(Field.at(TITLE), silent)
-								: back(model.editing),
+								: focusField(model.editing),
 						),
 			BlurredEditor: () => {
 				if (model.editing === null) {
@@ -763,7 +762,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 					: commit(model.editing, value)
 			},
 			RequestedCloseEditor: () =>
-				model.editing === null ? $.model : $.evolve(closed).run(back(model.editing)),
+				model.editing === null ? $.model : $.evolve(closed).run(focusField(model.editing)),
 			PickedEditorOption: ({ value, checked }) => pickOption(value, checked),
 			RequestedEditorQuery: ({ query }) => {
 				// a digit typed into the empty search picks that choice: 1 is the first, 0 the empty one

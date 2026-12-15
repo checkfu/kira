@@ -185,6 +185,8 @@ export const colorAt = (gradient: Gradient, t: number): string => {
 	return stops.at(-1)!.color
 }
 
+const thousandths = (v: number) => Math.round(v * 1000) / 1000 + 0
+
 /**
  * An angular gradient as wedges about the centre of a box `w` by `h`, each a flat color: for what draws no
  * conic gradient (SVG, PDF). An opaque wedge laps a little onto the next so no seam shows between them.
@@ -198,11 +200,10 @@ export const angularWedges = (
 	const cx = w / 2,
 		cy = h / 2,
 		r = Math.hypot(w, h) / 2 + 1
-	const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0
 	// CSS angles: 0 up, turning clockwise; the screen's y points down
 	const at = (deg: number) => {
 		const a = (deg * Math.PI) / 180
-		return `${r3(cx + r * Math.sin(a))} ${r3(cy - r * Math.cos(a))}`
+		return `${thousandths(cx + r * Math.sin(a))} ${thousandths(cy - r * Math.cos(a))}`
 	}
 	const step = 360 / count
 	return Array.from({ length: count }, (_, i) => {
@@ -210,9 +211,15 @@ export const angularWedges = (
 		const color = colorAt(gradient, (i + 0.5) / count)
 		// an opaque wedge laps onto the next one; a see-through one can't, or the lap would show darker
 		const lap = i === count - 1 || (parseHex(color)?.a ?? 1) < 1 ? 0 : step / 2
-		return { d: `M${r3(cx)} ${r3(cy)}L${at(from)}L${at(from + step + lap)}Z`, color }
+		return {
+			d: `M${thousandths(cx)} ${thousandths(cy)}L${at(from)}L${at(from + step + lap)}Z`,
+			color,
+		}
 	})
 }
+
+// rounded, so a right angle gives whole ends rather than 1e-15 off them
+const millionths = (v: number) => Math.round(v * 1e6) / 1e6 + 0
 
 /**
  * Where a gradient runs in a box `w` by `h`, as CSS draws it: through the centre at the angle, long
@@ -223,12 +230,10 @@ export const gradientLine = (angle: number, w: number, h: number) => {
 	const dx = Math.sin(r),
 		dy = -Math.cos(r)
 	const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2
-	// rounded, so a right angle gives whole ends rather than 1e-15 off them
-	const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0
 	return {
-		x1: r6(w / 2 - dx * half),
-		y1: r6(h / 2 - dy * half),
-		x2: r6(w / 2 + dx * half),
-		y2: r6(h / 2 + dy * half),
+		x1: millionths(w / 2 - dx * half),
+		y1: millionths(h / 2 - dy * half),
+		x2: millionths(w / 2 + dx * half),
+		y2: millionths(h / 2 + dy * half),
 	}
 }

@@ -301,10 +301,11 @@ const numberOf = (text: string, whole: number): number | null => {
 		: null
 }
 
+const cube = (t: number) => (t ** 3 > 216 / 24_389 ? t ** 3 : (116 * t - 16) / (24_389 / 27))
+
 /** CIE Lab, white at 100, as linear sRGB. */
 const fromLab = ([l, a, b]: Vector): Vector => {
 	const y = (l + 16) / 116
-	const cube = (t: number) => (t ** 3 > 216 / 24_389 ? t ** 3 : (116 * t - 16) / (24_389 / 27))
 	const white: Vector = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585]
 	const xyz: Vector = [
 		cube(y + a / 500) * white[0],

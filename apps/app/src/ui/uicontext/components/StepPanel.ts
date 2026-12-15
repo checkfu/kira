@@ -1276,6 +1276,15 @@ const testWords = {
 	refused: "Test refused",
 } as const
 
+const focusSegment = (editor: string, value: string, caret: number) => {
+	const at = locate(value, caret)
+	const ref = SegmentRef.at(`${editor}:${at.segment}`)
+	return [
+		HtmlCommand.focus(ref, silent),
+		HtmlCommand.select(ref, silent, { start: at.offset }),
+	] as const
+}
+
 /**
  * One step's setup, beside the flow diagram (Flow Diagram). Key it by step id.
  *
@@ -1313,14 +1322,6 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 	update: ($, message: StepPanelMessage) => {
 		const p = $.props
 		const m = $.model
-		const focusSegment = (editor: string, value: string, caret: number) => {
-			const at = locate(value, caret)
-			const ref = SegmentRef.at(`${editor}:${at.segment}`)
-			return [
-				HtmlCommand.focus(ref, silent),
-				HtmlCommand.select(ref, silent, { start: at.offset }),
-			] as const
-		}
 		/** Set an editor's text and ask for it at once. */
 		const commitText = (editor: string, text: string, caret: number | null) => {
 			const next = fieldValueWith(m, p, editor, text)

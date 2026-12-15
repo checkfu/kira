@@ -160,29 +160,31 @@ const wayRound = (
 	}
 }
 
+const inLine = (p: Point, q: Point, r: Point) =>
+	(Math.abs(p.x - q.x) < 0.01 && Math.abs(q.x - r.x) < 0.01) ||
+	(Math.abs(p.y - q.y) < 0.01 && Math.abs(q.y - r.y) < 0.01)
+
 /** Only the corners: no place twice, and none in the middle of a run. */
 export const corners = (points: ReadonlyArray<Point>): ReadonlyArray<Point> => {
 	const apart = points.filter(
 		(p, i) =>
 			i === 0 || Math.abs(p.x - points[i - 1]!.x) > 0.01 || Math.abs(p.y - points[i - 1]!.y) > 0.01,
 	)
-	const level = (p: Point, q: Point, r: Point) =>
-		(Math.abs(p.x - q.x) < 0.01 && Math.abs(q.x - r.x) < 0.01) ||
-		(Math.abs(p.y - q.y) < 0.01 && Math.abs(q.y - r.y) < 0.01)
 	return apart.filter(
-		(p, i) => i === 0 || i === apart.length - 1 || !level(apart[i - 1]!, p, apart[i + 1]!),
+		(p, i) => i === 0 || i === apart.length - 1 || !inLine(apart[i - 1]!, p, apart[i + 1]!),
 	)
+}
+
+// two shapes very near each other leave an end less than its gap
+const most = (a: Box, b: Box, side: Side) => {
+	const room = roomAt(a, b, side)
+	return room > 0 ? room * 0.4 : Infinity
 }
 
 /** The whole way of an elbow, its two ends first and last. */
 export const elbowWay = (from: ElbowEnd, to: ElbowEnd): ReadonlyArray<Point> => {
 	const leaves = from.side ?? facingSide(from.body, to.body),
 		enters = to.side ?? facingSide(to.body, from.body)
-	// two shapes very near each other leave an end less than its gap
-	const most = (a: Box, b: Box, side: Side) => {
-		const room = roomAt(a, b, side)
-		return room > 0 ? room * 0.4 : Infinity
-	}
 	const a = from.meet(leaves, most(from.body, to.body, leaves)),
 		b = to.meet(enters, most(to.body, from.body, enters))
 	const rooms = [cleared(from.body, to.body), cleared(to.body, from.body)] as const
