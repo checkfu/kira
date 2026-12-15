@@ -8,7 +8,10 @@ import { Function, Schema } from "effect"
 export interface Sql {
 	readonly all: (query: string, ...binds: ReadonlyArray<Bind>) => ReadonlyArray<unknown>
 	readonly run: (query: string, ...binds: ReadonlyArray<Bind>) => void
-	/** Everything `work` does, or none of it. */
+	/**
+	 * Everything `work` does, or none of it, at any depth: a block inside another that throws leaves
+	 * nothing behind, and the one around it may catch that and go on.
+	 */
 	readonly atomically: <A>(work: () => A) => A
 }
 
