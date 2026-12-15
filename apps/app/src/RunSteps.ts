@@ -137,9 +137,14 @@ const KINDS = new Map<string, string>(
 		end: "End",
 	}),
 )
-/** Whether a step is a question nobody has answered, in a run that still goes. */
+/** Whether a step is a question nobody has answered, in a run that still goes. One that took a time is over. */
 const waitsForYes = (step: TraceStep, going: boolean): boolean =>
-	going && step.kind === "approve" && step.reached && step.output === null && step.failed === null
+	going &&
+	step.kind === "approve" &&
+	step.reached &&
+	step.output === null &&
+	step.failed === null &&
+	step.tookMs === null
 /** The mark a kind of step takes among the tool-call marks. */
 const MARKS = new Map<string, string>(Object.entries({ web: "web", code: "code", agent: "read" }))
 

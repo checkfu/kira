@@ -149,4 +149,14 @@ describe("the runs list", () => {
 		made.automations.ended("a1.4", "stopped", 0, 61)
 		assert.strictEqual(count(), 0)
 	})
+
+	// SEEN live on 2026-12-15: a run whose question stood in a branch said Waiting, and was in nobody's list
+	it("counts a question that stands in one of its at-once branches", () => {
+		const made = every()
+		const ask = { node: "post__ask", visit: 1, message: "POST /x", branch: "wfbranch_1" }
+		made.automations.yesFor("a1.4", ask, 50)
+		assert.deepStrictEqual(made.ids({ waitingOnMe: true }), ["a1.4"])
+		assert.strictEqual(made.automations.runsWaiting(ada(60)), 1)
+		assert.strictEqual(made.automations.runsWaiting(ben(60)), 0)
+	})
 })
