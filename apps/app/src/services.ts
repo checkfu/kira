@@ -9,6 +9,7 @@ import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
 import { kiraOver } from "./Kira.ts"
@@ -41,6 +42,8 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CodeAsks.layer,
 		// what was written while an agent worked, kept until it is read: listed, taken back, sent again
 		WaitingLayers,
+		// making a new worktree ready on a person's machine, and its owner's yes to it
+		SetupLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search

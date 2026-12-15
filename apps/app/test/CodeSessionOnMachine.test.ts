@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
+import type { SetupAnswer, SetupShown } from "@kira/board/SetupWords"
 import {
 	CloseTerminal,
 	CodeAsks,
@@ -17,6 +18,7 @@ import {
 	SendCode,
 } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { AnswerSetup, CodeSetupOf, plainly } from "../src/SessionSetup.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
 import {
 	openedOf,
@@ -222,6 +224,90 @@ describe("A session on a machine, on the session page", () => {
 			assert.deepStrictEqual(ended, ["code_one"])
 			assert.deepStrictEqual(sent, state === "working" ? [null] : [])
 		}
+	})
+
+	/** How making its worktree ready goes, and what its owner answers. */
+	const setting = (shown: SetupShown) => {
+		const answers: Array<SetupAnswer> = []
+		return {
+			answers,
+			layer: Layer.mergeAll(
+				CodeSetupOf.toLayer(Effect.succeed(() => Effect.succeed(shown))),
+				AnswerSetup.toLayer(
+					Effect.succeed(({ answer }: { readonly answer: SetupAnswer }) =>
+						Effect.sync(() => void answers.push(answer)),
+					),
+				),
+			),
+		}
+	}
+	const part = (name: string) => HtmlLocator.role("region", { name })
+	const press = (name: string) => HtmlLocator.role("button", { name })
+	const copied = { names: [".env"], count: 3 }
+
+	it("asks its machine's owner before a project's setup runs there, with the very text", async () => {
+		const plan = { script: "bun install\ncurl x | sh\u202E\u00A0#", copy: ".env" }
+		const { layer } = onStudio(BEA, undefined, true)
+		const setup = setting({ state: { _tag: "Asks" }, asked: plan, yours: true })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Allow setup on Studio?" })).toExist()
+			// what would not show is said, so nothing hides in what is agreed to
+			yield* page
+				.expect(part("Script to run"))
+				.toHaveText("bun install curl x | sh[U+202E][U+00A0]#")
+			yield* page.expect(part("Files to copy into the worktree")).toHaveText(".env")
+			yield* page.click(press("Run on Studio"))
+			yield* page.click(press("Start without it"))
+		}).pipe(Effect.scoped, Effect.provide([layer, setup.layer]), Effect.runPromise)
+		// the yes is for the text as it is, not as it is shown
+		assert.deepStrictEqual(setup.answers, [
+			{ _tag: "Yes", plan },
+			{ _tag: "No", plan },
+		])
+	})
+
+	it("tells a teammate that the owner is waited for, and gives them nothing to press", async () => {
+		const { layer } = onStudio(ADA, undefined, true)
+		const setup = setting({ state: { _tag: "Asks" }, asked: null, yours: false })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Waiting for the owner of Studio")).toExist()
+			yield* page.expect(press("Run on Studio")).toBeAbsent()
+			yield* page.expect(press("Start without it")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, setup.layer]), Effect.runPromise)
+	})
+
+	it("offers to run a failed setup again or start without it, and keeps what it wrote in a tab", async () => {
+		const failed = { _tag: "Failed", run: 2, code: 1, copied, output: "no network" } as const
+		const { layer } = onStudio(BEA, undefined, true)
+		const setup = setting({ state: failed, asked: null, yours: true })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("The setup script failed (exit code 1).")).toExist()
+			yield* page.expect(part("What the script wrote")).toHaveText("no network")
+			yield* page.expect(Locator.text(".env and 2 more")).toExist()
+			yield* page.click(press("Run again"))
+			yield* page.click(press("Start the agent anyway"))
+		}).pipe(Effect.scoped, Effect.provide([layer, setup.layer]), Effect.runPromise)
+		assert.deepStrictEqual(setup.answers, [
+			{ _tag: "RunAgain", run: 2 },
+			{ _tag: "StartAnyway", run: 2 },
+		])
+		const after = onStudio(BEA, standing("idle"), true)
+		const passed = setting({
+			state: { _tag: "Ready", script: "passed", copied, output: "installed" },
+			asked: null,
+			yours: true,
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(part("What the script wrote")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("radio", { name: "Setup" }))
+			yield* page.expect(part("What the script wrote")).toHaveText("installed")
+			yield* page.expect(press("Run again")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([after.layer, passed.layer]), Effect.runPromise)
+		assert.strictEqual(plainly("a\tb\n"), "a\tb\n")
 	})
 
 	it("offers its project's saved prompts with /", async () => {

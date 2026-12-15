@@ -1,0 +1,241 @@
+import {
+	COPIES_MOST,
+	copiesIn,
+	copyRefused,
+	CopyFiles,
+	SCRIPT_MOST,
+	SetupScript,
+} from "@kira/board/SetupWords"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, family, font } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// What makes a new worktree of a project's repository ready on a person's machine, on the project's
+// page: a script, and the files to copy in. Each is a field of the project, so a change of one is a
+// line of its history and is undone like any. With neither it is one small button.
+
+const Field = Schema.Literals(["setup_script", "copy_files"])
+type Field = typeof Field.Type
+
+const FIELDS = {
+	setup_script: {
+		label: "Setup script",
+		hint: "bun install",
+		about: "Shell commands, run in a new worktree before the agent starts.",
+	},
+	copy_files: {
+		label: "Files to copy",
+		hint: ".env\nconfig/*.json",
+		about:
+			"Files git ignores, one name or pattern on each line. With none set, the .env files are copied. A .worktreeinclude file in the repository goes before these.",
+	},
+} as const satisfies Readonly<
+	Record<Field, { readonly label: string; readonly hint: string; readonly about: string }>
+>
+
+const Writing = Schema.Union([
+	Schema.TaggedStruct("Nothing", {}),
+	Schema.TaggedStruct("Writing", { field: Field, text: Schema.String, saving: Schema.Boolean }),
+])
+type Writing = typeof Writing.Type
+const NOTHING: Writing = { _tag: "Nothing" }
+
+const ProjectSetupMessage = UiSchema.TaggedEnum({
+	ClickedEdit: { field: Field },
+	ClickedRemove: { field: Field },
+	ClickedCancel: {},
+	Typed: { text: Schema.String },
+	Submitted: {},
+	Saved: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	box: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 10,
+		padding: 16,
+		borderRadius: 10,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+	},
+	title: { margin: 0, fontSize: font.base, fontWeight: 500, color: color.fg },
+	note: { margin: 0, fontSize: font.base, color: color.muted },
+	row: { display: "flex", flexDirection: "column", gap: 6, minWidth: 0 },
+	head: { display: "flex", alignItems: "center", gap: 8, minHeight: 32 },
+	label: { flexGrow: 1, fontSize: font.base, color: color.fg },
+	text: {
+		margin: 0,
+		maxBlockSize: 200,
+		overflow: "auto",
+		fontFamily: family.mono,
+		fontSize: font.sm,
+		color: color.muted,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	form: { display: "flex", flexDirection: "column", gap: 8 },
+	ends: { display: "flex", gap: 8 },
+})
+
+const isScript = Schema.is(SetupScript)
+const isCopies = Schema.is(CopyFiles)
+
+/** Why what is written can't be kept, if it can't. Nothing written is none, which can. */
+const wrongWith = (field: Field, text: string): string | null => {
+	if (text.trim() === "") {
+		return null
+	}
+	if (field === "setup_script") {
+		return isScript(text) ? null : `A setup script has ${SCRIPT_MOST} characters at most.`
+	}
+	const refused = copiesIn(text).flatMap((name) => copyRefused(name) ?? [])
+	return refused[0] ?? (isCopies(text) ? null : `Name ${COPIES_MOST} files or patterns at most.`)
+}
+
+export const ProjectSetup = Html.component({
+	name: "ProjectSetup",
+	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
+	model: Schema.Struct({ writing: Writing, error: Schema.NullOr(Schema.String) }),
+	message: ProjectSetupMessage,
+	queries: { detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) } },
+}).make({
+	init: () => ({ writing: NOTHING, error: null }),
+	update: ($, message) => {
+		const project = Option.getOrNull(AsyncResult.value($.queries.detail))?.project
+		const { writing } = $.model
+		const set = (field: Field, to: string | null) =>
+			EditProject.make({ id: $.props.project, field, was: project?.[field] ?? null, to }).pipe(
+				settledAs((reason) => ProjectSetupMessage.Saved({ reason })),
+			)
+		return ProjectSetupMessage.match(message, {
+			ClickedEdit: ({ field }) =>
+				$.evolve({
+					writing: { _tag: "Writing", field, text: project?.[field] ?? "", saving: false },
+					error: null,
+				}),
+			ClickedRemove: ({ field }) => $.evolve({ error: null }).run(set(field, null)),
+			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
+			Typed: ({ text }) =>
+				writing._tag === "Nothing" ? $.model : $.evolve({ writing: { ...writing, text } }),
+			Submitted: () => {
+				if (writing._tag === "Nothing" || writing.saving) {
+					return $.model
+				}
+				const wrong = wrongWith(writing.field, writing.text)
+				return wrong === null
+					? $.evolve({ writing: { ...writing, saving: true }, error: null }).run(
+							set(writing.field, writing.text.trim() === "" ? null : writing.text),
+						)
+					: $.evolve({ error: wrong })
+			},
+			// refused, what was written stays to send again
+			Saved: ({ reason }) =>
+				reason === null || writing._tag === "Nothing"
+					? $.evolve({ writing: NOTHING, error: reason })
+					: $.evolve({ writing: { ...writing, saving: false }, error: reason }),
+		})
+	},
+	view: (h, model) => {
+		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		if (detail === null) {
+			return h.div
+		}
+		const { archived } = h.props
+		const { writing } = model
+		const held = (field: Field) => detail.project[field] ?? null
+		const wrong =
+			model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error })
+		if (
+			writing._tag === "Nothing" &&
+			held("setup_script") === null &&
+			held("copy_files") === null
+		) {
+			return h.div.children(
+				!archived &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", ProjectSetupMessage.ClickedEdit({ field: "setup_script" }))
+						.children("Set up new worktrees"),
+				wrong,
+			)
+		}
+		const row = (field: Field) => {
+			const { label, hint, about } = FIELDS[field]
+			const stored = held(field)
+			if (writing._tag === "Writing" && writing.field === field) {
+				return h.form
+					.key(`form:${field}`)
+					.attrs(sx(styles.form))
+					.on("submit", ProjectSetupMessage.Submitted(), { preventDefault: true })
+					.children(
+						h.span.attrs(sx(styles.label)).children(label),
+						h.p.attrs(sx(styles.note)).children(about),
+						Textarea(h)
+							.attrs({
+								"aria-label": label,
+								placeholder: hint,
+								rows: "6",
+								spellcheck: "false",
+							})
+							.value(writing.text)
+							.on("input", ({ value }) => ProjectSetupMessage.Typed({ text: value })),
+						h.div
+							.attrs(sx(styles.ends))
+							.children(
+								Button(h, { size: "sm", tone: "accent", type: "submit" })
+									.disabled(writing.saving)
+									.children("Save"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", ProjectSetupMessage.ClickedCancel())
+									.children("Cancel"),
+							),
+					)
+			}
+			return h.div
+				.key(field)
+				.attrs(sx(styles.row))
+				.children(
+					h.div.attrs(sx(styles.head)).children(
+						h.span.attrs(sx(styles.label)).children(stored === null ? `${label}: none` : label),
+						!archived &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attr("aria-label", `${stored === null ? "Add" : "Edit"} ${label.toLowerCase()}`)
+								.on("click", ProjectSetupMessage.ClickedEdit({ field }))
+								.children(stored === null ? "Add" : "Edit"),
+						!archived &&
+							stored !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attr("aria-label", `Remove ${label.toLowerCase()}`)
+								.on("click", ProjectSetupMessage.ClickedRemove({ field }))
+								.children("Remove"),
+					),
+					stored !== null &&
+						h.pre
+							.attrs({ "aria-label": label, tabindex: "0", ...sx(styles.text) })
+							.children(stored),
+				)
+		}
+		return h.section
+			.attrs({ "aria-labelledby": "setup-heading", ...sx(styles.box) })
+			.children(
+				h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("New worktrees"),
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						"For coding sessions on a person's own machine. Its owner reads this and says yes before any of it is used there, and again when it changes.",
+					),
+				row("setup_script"),
+				row("copy_files"),
+				wrong,
+			)
+	},
+})
