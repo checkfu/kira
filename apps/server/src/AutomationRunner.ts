@@ -38,6 +38,18 @@ export const FOLLOW_EVERY = 15_000
 /** The most copies archived on the host in one pass: the rest wait for the next. */
 const ARCHIVES_A_PASS = 10
 
+/**
+ * The copies a pass asks the host to archive: at most ARCHIVES_A_PASS, those never tried first and then the
+ * oldest tried, so ten the host will not archive cannot keep the rest from being asked.
+ */
+export const archivedInTurn = <A extends { readonly checkfuId: string }>(
+	copies: ReadonlyArray<A>,
+	tried: ReadonlyMap<string, number>,
+): ReadonlyArray<A> =>
+	copies
+		.toSorted((a, b) => (tried.get(a.checkfuId) ?? 0) - (tried.get(b.checkfuId) ?? 0))
+		.slice(0, ARCHIVES_A_PASS)
+
 /** The longest between two asks to stop a run the host will not stop. */
 const STOP_EVERY_MOST = 60 * 60_000
 
@@ -206,6 +218,8 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 	let passedAt = 0
 	// When the host was last asked to stop each run it would not stop, in memory as `passedAt` is
 	const stopAskedAt = new Map<string, number>()
+	// When each copy nothing needs was last asked to be archived, and the host would not: in memory too
+	const archiveTried = new Map<string, number>()
 	/**
 	 * When to ask again to stop a run: as long after the last ask as it had been going on by then,
 	 * so the gap doubles, from FOLLOW_EVERY to STOP_EVERY_MOST. `at` for one not asked about since
@@ -245,11 +259,14 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 		passedAt = yield* Clock.currentTimeMillis
 		board.automations.tidy(passedAt)
 		// first, so there is room for what is sent next
-		for (const { id, checkfuId } of board.automations
-			.copiesOver(passedAt)
-			.slice(0, ARCHIVES_A_PASS)) {
+		for (const { id, checkfuId } of archivedInTurn(
+			board.automations.copiesOver(passedAt),
+			archiveTried,
+		)) {
+			archiveTried.set(checkfuId, passedAt)
 			const archived = yield* Effect.result(checkfu.archiveAutomation(checkfuId))
 			if (archived._tag === "Success") {
+				archiveTried.delete(checkfuId)
 				board.automations.copyArchived(id, checkfuId)
 			} else {
 				yield* Effect.logWarning("automations: a copy nothing needs could not be archived", {
