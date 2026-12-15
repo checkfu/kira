@@ -101,7 +101,7 @@ export const RetiredBots = Html.component({
 	name: "RetiredBots",
 	reads: { locale: localeSource, now: nowSource },
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Nothing: {} }),
+	message: Schema.Never,
 	queries: { retired: { query: HostedBotsRetired, args: () => ({}) } },
 }).make({
 	init: () => ({}),
@@ -145,7 +145,6 @@ const RetiredMessage = UiSchema.TaggedEnum({
 	ConfirmedDelete: {},
 	Restored: { error: Schema.NullOr(Schema.String) },
 	Deleted: { error: Schema.NullOr(Schema.String) },
-	Navigated: {},
 })
 
 /** The page of a bot that is not here: what was said with it, and for its person, its way back. */
@@ -200,13 +199,8 @@ export const RetiredHome = Html.component({
 				const chats = Option.getOrElse(AsyncResult.value($.queries.chats), () => [])
 				return error !== null || chats.length > 0
 					? next
-					: next.run(
-							Router.push(AppRoute, AppRoute.BotsYours()).pipe(
-								Command.as(RetiredMessage.Navigated()),
-							),
-						)
+					: next.run(Router.push(AppRoute, AppRoute.BotsYours()).pipe(Command.asNoop))
 			},
-			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
 		const bot = Option.getOrElse(AsyncResult.value(h.queries.retired), () => []).find(
