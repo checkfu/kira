@@ -267,9 +267,9 @@ const font = (size: number, lineHeight: number) => ({
 const startsWith = (id: string, kind: DoorKind): Shape => {
 	switch (kind) {
 		case "rect":
-			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid", radius: 8 }
-		case "ellipse":
 		case "diamond":
+			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid", radius: 32 }
+		case "ellipse":
 			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
 		case "text":
 			return {

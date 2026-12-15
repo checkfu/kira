@@ -124,6 +124,17 @@ const hatchLines = (w: number, h: number, gap: number, angle: number, rand: Rand
 }
 
 /**
+ * The radius a round shape is kept with. A box draws a quarter of its shorter side until that is
+ * this much (`shapePaths`), so a small box and a large one both read as round; a diamond, a quarter
+ * of each side.
+ */
+export const ROUND = 32
+
+/** A dashed or dotted line's dashes for its width; none for a solid one. */
+export const dashArray = (dash: Shape["dash"], width: number): string | undefined =>
+	dash === "dashed" ? `8 ${r2(8 + width)}` : dash === "dotted" ? `1.5 ${r2(6 + width)}` : undefined
+
+/**
  * The paths of a rectangle, ellipse or diamond in its own box (0, 0, w, h), inset by half the stroke so
  * the line sits inside the box as the clean renderer's does.
  */
@@ -142,14 +153,21 @@ export const shapePaths = (shape: Pick<Shape, "id" | "kind" | "w" | "h" | "radiu
 		stroke = sketch ? sketchEllipse(cx, cy, rx, ry, rand, rough) : area
 	} else if (shape.kind === "diamond") {
 		const pts = [{ x: w / 2, y: y0 }, { x: x1, y: h / 2 }, { x: w / 2, y: y1 }, { x: x0, y: h / 2 }]
-		area = polygonPath(pts)
-		stroke = sketch ? pts.map((p, n) => sketchLine(p, pts[(n + 1) % 4]!, rand, rough)).join(" ") : area
+		// each side's two ends, pulled in from the corners when they are round
+		const cut = (shape.radius ?? 0) > 0 ? 0.25 : 0
+		const toward = (p: Point, q: Point) => ({ x: p.x + (q.x - p.x) * cut, y: p.y + (q.y - p.y) * cut })
+		const sides = pts.map((p, n) => { const q = pts[(n + 1) % 4]!; return { from: toward(p, q), to: toward(q, p), corner: q } })
+		const bend = (n: number) => { const c = pt(sides[n]!.corner); return `C${c} ${c} ${pt(sides[(n + 1) % 4]!.from)}` }
+		area = cut === 0 ? polygonPath(pts) : `M${pt(sides[0]!.from)} ${sides.map((s, n) => `L${pt(s.to)} ${bend(n)}`).join(" ")} Z`
+		stroke = !sketch ? area : [
+			...sides.map((s) => sketchLine(s.from, s.to, rand, rough)),
+			...(cut === 0 ? [] : sides.map((s, n) => `M${pt(s.to)} ${bend(n)}`)),
+		].join(" ")
 	} else {
 		const radius = Math.min(shape.radius ?? 0, Math.min(w, h) / 4)
 		area = roundedRect(x0, y0, x1 - x0, y1 - y0, radius)
 		if (sketch) {
-			// rounded corners read as a slight cut in a sketch
-			const c = Math.min(radius * 0.6, 10)
+			const c = radius
 			const pts = [{ x: x0 + c, y: y0 }, { x: x1 - c, y: y0 }, { x: x1, y: y0 + c }, { x: x1, y: y1 - c }, { x: x1 - c, y: y1 }, { x: x0 + c, y: y1 }, { x: x0, y: y1 - c }, { x: x0, y: y0 + c }]
 			const sides = [[0, 1], [2, 3], [4, 5], [6, 7]].map(([a, b]) => sketchLine(pts[a!]!, pts[b!]!, rand, rough))
 			const corners = c > 0
@@ -158,7 +176,7 @@ export const shapePaths = (shape: Pick<Shape, "id" | "kind" | "w" | "h" | "radiu
 			stroke = [...sides, ...corners].join(" ")
 		} else stroke = area
 	}
-	const gap = Math.max(5, width * 3 + 3)
+	const gap = width * 4
 	const fill = shape.fillStyle ?? "solid"
 	const hatch = fill === "hachure" ? hatchLines(w, h, gap, -0.72, rand, rough)
 		: fill === "cross-hatch" ? `${hatchLines(w, h, gap, -0.72, rand, rough)} ${hatchLines(w, h, gap, 0.85, rand, rough)}`

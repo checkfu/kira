@@ -14,8 +14,8 @@ import {
 	resizeBox, resizeChanges, runCommand, type SceneIndex, selectionBounds, Shape, type ShapeKind, type TextStyle, topmost, type VectorPath, VerticalAlign,
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
-import { SKETCH_LEADING, stickyHeight } from "./Sketch.ts"
 import { fitText, narrowest, resizeWords, scalesWords, sizedTexts, textBoxOf } from "./TextBox.ts"
+import { ROUND, SKETCH_LEADING, stickyHeight } from "./Sketch.ts"
 import { fitLabel, heightToHold, heldBy, labelOf } from "./Labels.ts"
 import { PasteSource } from "./Clipboard.ts"
 import { PasteAsk } from "./PasteAsk.ts"
@@ -659,7 +659,7 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 			return style === undefined
 				? { ...base, fills: [{ id: `${id}-f`, color: "#D9D9D9" }], ...extra }
 				: {
-					...base, fills: style.fill === null ? [] : [{ id: `${id}-f`, color: style.fill }], strokes: [{ id: `${id}-s`, color: style.stroke }], strokeWidth: style.strokeWidth, dash: style.dash, radius: kind === "rect" && style.edges !== "sharp" ? 8 : 0, ...roughened(style),
+					...base, fills: style.fill === null ? [] : [{ id: `${id}-f`, color: style.fill }], strokes: [{ id: `${id}-s`, color: style.stroke }], strokeWidth: style.strokeWidth, dash: style.dash, radius: kind !== "ellipse" && style.edges !== "sharp" ? ROUND : 0, ...roughened(style),
 					...(style.fillStyle !== undefined && style.fillStyle !== "solid" && { fillStyle: style.fillStyle }), ...faded(style), ...extra,
 				}
 		case "text":
@@ -1434,7 +1434,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				return none
 			}
 			if (k.startsWith("Arrow") && ids.length > 0) {
-				const step = message.shift ? 10 : 1
+				const step = message.shift ? (props.sketch === undefined ? 10 : 5) : 1
 				// physical arrows: they nudge shapes in canvas coordinates, which run left to right in every direction
 				const dx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0
 				const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0

@@ -101,7 +101,7 @@ describe("sharp or round", () => {
 		)
 		assert.deepStrictEqual(
 			patched([{ ...box, radius: 0 }], ["box"], { _tag: "edges", edges: "round" }),
-			[["box", { radius: 8 }]],
+			[["box", { radius: 32 }]],
 		)
 	})
 
