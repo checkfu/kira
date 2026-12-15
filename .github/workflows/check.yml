@@ -49,8 +49,18 @@ jobs:
       - run: bun install --frozen-lockfile
       - if: matrix.part == 'format'
         run: bun run format:check
+      # a branch on its way to a merge: the files it changes, whose lines are its own to mend
+      - if: matrix.part == 'lint' && startsWith(github.ref, 'refs/heads/try/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
+            --jq '.files[] | select(.status != "removed") | .filename' | grep -E '\.tsx?$' > changed || true
+          if [ -s changed ]; then
+            GOMEMLIMIT=11GiB GOGC=40 xargs bun run lint --threads=2 < changed
+          fi
       # fewer files at once, and its type checker gives memory back before the machine is full
-      - if: matrix.part == 'lint'
+      - if: matrix.part == 'lint' && !startsWith(github.ref, 'refs/heads/try/')
         run: GOMEMLIMIT=11GiB GOGC=40 bun run lint --threads=2
       - if: matrix.part == 'typecheck'
         run: |
@@ -101,7 +111,7 @@ jobs:
   # The one status the merge queue requires: it fails unless every job above it succeeded, a
   # skipped or a cancelled one among them.
   gate:
-    if: ${{ always() && !startsWith(github.ref, 'refs/heads/try/') }}
+    if: ${{ always() && github.event_name == 'merge_group' }}
     needs: [check, conformance]
     runs-on: ubuntu-latest
     timeout-minutes: 2
