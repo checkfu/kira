@@ -188,6 +188,17 @@ export const passedOn = (error: CheckfuError) =>
  */
 export const HOST_ANSWERS_WITHIN = "45 seconds"
 
+/**
+ * How often a request is sent again when the host was not reached, was busy (429) or failed for a
+ * moment (408, 5xx). A read gives up soon, since whoever asked looks again. A change that carries
+ * its idempotency key goes on longer: a new session can be saved before it can be read back, and
+ * the host then answers 503 until it can.
+ */
+const READ_AGAIN = 3
+const SEND_AGAIN = 6
+/** The longest a `Retry-After` is waited for here. A longer one is the host's answer, given as it is. */
+const WAITS_AT_MOST = "5 seconds"
+
 /** The host did not answer in time: a failure like any other from it, to be tried again. */
 const notInTime = new CheckfuError({
 	status: 504,
@@ -1139,22 +1150,40 @@ export const makeCheckfu = (
 		const key = settings.key
 		// Every request has HOST_ANSWERS_WITHIN to begin its answer (its headers). A stream of
 		// events begins at once and then runs as long as it likes: only its beginning is timed.
-		const http = (yield* HttpClient.HttpClient).pipe(
+		// The limit is for a request and all its tries together.
+		const host = (yield* HttpClient.HttpClient).pipe(
 			HttpClient.mapRequest((request) =>
 				request.pipe(HttpClientRequest.prependUrl(base), HttpClientRequest.bearerToken(key)),
 			),
-			HttpClient.timeout(HOST_ANSWERS_WITHIN),
 		)
+		const again = (times: number) =>
+			host.pipe(
+				HttpClient.retryTransient({
+					times,
+					schedule: Schedule.exponential("250 millis").pipe(
+						Schedule.while(HttpClient.retryAfterAtMost(WAITS_AT_MOST)),
+					),
+				}),
+				HttpClient.timeout(HOST_ANSWERS_WITHIN),
+			)
+		const reads = again(READ_AGAIN)
+		const keyed = again(SEND_AGAIN)
+		const once = host.pipe(HttpClient.timeout(HOST_ANSWERS_WITHIN))
+		/** Only what is safe to send twice is: a read, and a change the host knows again by its key. */
+		const clientFor = (request: HttpClientRequest.HttpClientRequest) =>
+			request.method === "GET" ? reads : "idempotency-key" in request.headers ? keyed : once
 
 		const send = (request: HttpClientRequest.HttpClientRequest) =>
-			http.execute(request).pipe(
-				Effect.mapError((error) =>
-					error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
-						? notInTime
-						: new CheckfuError({ status: 502, message: error.message }),
-				),
-				Effect.filterOrElse((response) => response.status < 300, failed),
-			)
+			clientFor(request)
+				.execute(request)
+				.pipe(
+					Effect.mapError((error) =>
+						error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
+							? notInTime
+							: new CheckfuError({ status: 502, message: error.message }),
+					),
+					Effect.filterOrElse((response) => response.status < 300, failed),
+				)
 
 		const json = <S extends Schema.Top & { readonly DecodingServices: never }>(
 			schema: S,
@@ -1650,14 +1679,6 @@ export const makeCheckfu = (
 							initial_events: [userMessage(options.text)],
 						}),
 					),
-				).pipe(
-					// A new session can be saved before it can be read back: Checkfu answers 503 and asks
-					// for the same request again, which the idempotency key makes safe.
-					Effect.retry({
-						while: (error) => error._tag === "CheckfuError" && error.status === 503,
-						schedule: Schedule.exponential("250 millis"),
-						times: 6,
-					}),
 				)
 				return session.id
 			}).pipe(Effect.withSpan("Checkfu.start", { attributes: { "kira.session": options.kiraId } }))
@@ -2486,12 +2507,6 @@ export const makeCheckfu = (
 							initial_events: [userMessage(options.text)],
 						}),
 					),
-				).pipe(
-					Effect.retry({
-						while: (error) => error._tag === "CheckfuError" && error.status === 503,
-						schedule: Schedule.exponential("250 millis"),
-						times: 6,
-					}),
 				)
 				return session.id
 			})

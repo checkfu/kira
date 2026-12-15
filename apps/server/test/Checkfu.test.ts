@@ -363,15 +363,15 @@ describe("what a host's release can do", () => {
 						}),
 					),
 				)
+				assert.isFalse(yield* waitedOut(checkfu.hasRoute("POST", RESTORE)))
+				// the read and its tries; not asked again at once, but after a little while
 				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
-				// not asked again at once, but after a little while
-				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
-				assert.strictEqual(asked.length, 1)
+				assert.strictEqual(asked.length, 4)
 				down = false
 				yield* TestClock.adjust("31 seconds")
 				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
 				assert.isTrue(yield* checkfu.hasRoute("POST", "/v1/sessions/{session_id}"))
-				assert.strictEqual(asked.length, 2)
+				assert.strictEqual(asked.length, 5)
 			}),
 	)
 })
@@ -715,6 +715,14 @@ const slow = (
 const client = (layer: Layer.Layer<HttpClient.HttpClient>) =>
 	makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer)
 
+/** Some work, with the time its tries again take let pass. */
+const waitedOut = <A, E>(work: Effect.Effect<A, E>) =>
+	Effect.gen(function* () {
+		const working = yield* Effect.forkChild(work)
+		yield* TestClock.adjust("20 seconds")
+		return yield* Fiber.join(working)
+	})
+
 const Token = Schema.Struct({ token: Schema.String })
 const Authed = Schema.Struct({ auth: Token })
 /** The key a request makes or updates a credential with; empty when it carries none. */
@@ -742,6 +750,65 @@ describe("a host that does not answer", () => {
 			// a typed failure, the kind every caller already handles: not a defect, not a hang
 			assert.isTrue(result._tag === "Failure" && result.failure instanceof CheckfuError)
 			assert.deepStrictEqual(result._tag === "Failure" ? result.failure.status : null, 504)
+		}),
+	)
+
+	it.effect("is asked again for a read, after as long as it said to wait", () =>
+		Effect.gen(function* () {
+			let sent = 0
+			const checkfu = yield* client(
+				slow(() => {
+					sent += 1
+					return Effect.succeed(
+						sent === 1
+							? new Response("busy", { status: 429, headers: { "retry-after": "1" } })
+							: Response.json({ data: [], next_page: null }),
+					)
+				}),
+			)
+			const asking = yield* Effect.forkChild(checkfu.latest("sesn_1"))
+			yield* TestClock.adjust("900 millis")
+			assert.deepStrictEqual([sent, asking.pollUnsafe()], [1, undefined])
+			yield* TestClock.adjust("200 millis")
+			yield* Fiber.join(asking)
+			assert.strictEqual(sent, 2)
+		}),
+	)
+
+	it.effect("is sent a change again only under a key it knows it by", () =>
+		Effect.gen(function* () {
+			let sent = 0
+			const checkfu = yield* client(
+				slow(() => {
+					sent += 1
+					return Effect.succeed(new Response("broken", { status: 502 }))
+				}),
+			)
+			const bare = yield* Effect.flip(checkfu.message("sesn_1", "Go on"))
+			assert.deepStrictEqual([bare.status, sent], [502, 1])
+
+			sent = 0
+			const kept = yield* waitedOut(
+				Effect.flip(checkfu.message("sesn_1", "Go on", [], "kira-say-say_1")),
+			)
+			assert.strictEqual(kept.status, 502)
+			assert.strictEqual(sent, 7)
+		}),
+	)
+
+	it.effect("that says to wait long has its answer given at once, not after the wait", () =>
+		Effect.gen(function* () {
+			let sent = 0
+			const checkfu = yield* client(
+				slow(() => {
+					sent += 1
+					return Effect.succeed(
+						new Response("at its limit", { status: 429, headers: { "retry-after": "30" } }),
+					)
+				}),
+			)
+			const failed = yield* Effect.flip(checkfu.latest("sesn_1"))
+			assert.deepStrictEqual([failed.status, failed.message, sent], [429, "at its limit", 1])
 		}),
 	)
 
@@ -962,7 +1029,9 @@ describe("a host that does not answer", () => {
 					model: "anthropic/model-1",
 					person: "Ada",
 				}
-				const first = yield* Effect.result(checkfu.makeBot(bot, "https://kira.test", "kbt_first"))
+				const first = yield* Effect.result(
+					waitedOut(checkfu.makeBot(bot, "https://kira.test", "kbt_first")),
+				)
 				assert.strictEqual(first._tag, "Failure", seen.join("\n"))
 				agentFails = false
 				// its person tries again, with a fresh key: made, and the host holds that key, once
