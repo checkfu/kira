@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, BUSY, IDLE, isBusy } from "./Asked.ts"
-import { columnsFor, namesFrom, nameIn } from "./AutomationNames.ts"
+import { columnsFor, docsNamed, namesFrom, nameIn } from "./AutomationNames.ts"
 import { money, triggerWords } from "./AutomationPage.ts"
 import { triggerIcon } from "./AutomationFlow.ts"
 import { versionDiffers } from "./AutomationVersionDiff.ts"
@@ -34,6 +34,7 @@ import {
 	refusedAs,
 	SaveAutomationDraft,
 	TablesOf,
+	Docs,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -214,6 +215,15 @@ export const AutomationVersionPage = Html.component({
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		channels: { query: Channels, args: () => ({}) },
 		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
+		docs: {
+			query: Docs,
+			args: ({ props, queries }) =>
+				docsNamed(
+					AsyncResult.getOrElse(queries.detail, () => undefined)?.versions.find(
+						(each) => String(each.number) === props.number,
+					)?.definition.trigger,
+				),
+		},
 	},
 }).make({
 	init: () => ({ asked: IDLE }),
@@ -312,6 +322,7 @@ export const AutomationVersionPage = Html.component({
 			labels: AsyncResult.getOrElse(h.queries.labels, () => []),
 			channels: AsyncResult.getOrElse(h.queries.channels, () => []),
 			tables: AsyncResult.getOrElse(h.queries.tables, () => []),
+			docs: AsyncResult.getOrElse(h.queries.docs, () => []),
 		})
 		const startsWords = (trigger: typeof definition.trigger) =>
 			capitalized(triggerWords(trigger, nameIn(names), (table) => columnsFor(names, table)))

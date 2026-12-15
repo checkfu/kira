@@ -31,6 +31,7 @@ import {
 	StopAutomationRun,
 	RunAutomationNow,
 	TablesOf,
+	Docs,
 	SaveAutomationDraft,
 	TurnOffAutomation,
 	TurnOnAutomation,
@@ -49,7 +50,7 @@ import type {
 } from "@kira/board/Automations"
 import { changeWords, conditionWords, fieldAsked, namedWords } from "@kira/board/FieldWords"
 import type { NameOf } from "@kira/board/FieldWords"
-import { nameIn, namesFrom, columnsFor } from "./AutomationNames.ts"
+import { nameIn, namesFrom, columnsFor, docsNamed } from "./AutomationNames.ts"
 import { columnIn } from "@kira/board/RowEvents"
 import type { ColumnWords } from "@kira/board/RowEvents"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
@@ -1035,6 +1036,16 @@ export const AutomationPage = Html.component({
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// the tables a condition on a row names, archived ones too
 		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
+		docs: {
+			query: Docs,
+			args: ({ model, queries }) =>
+				docsNamed(
+					model.draft._tag === "Building"
+						? model.draft.form.trigger
+						: AsyncResult.getOrElse(queries.detail, () => undefined)?.versions[0]?.definition
+								.trigger,
+				),
+		},
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
 		// a "Run another automation" step picks one by its name
@@ -1758,6 +1769,7 @@ export const AutomationPage = Html.component({
 				labels,
 				channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 				tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
+				docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
 			})
 			const nameBy = nameIn(names)
 			const columnsBy = (table: string) => columnsFor(names, table)

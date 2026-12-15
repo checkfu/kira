@@ -1,4 +1,4 @@
-import type { Trigger } from "@kira/board/Automations"
+import { Trigger } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -43,6 +43,7 @@ const searchOf = (href: string) => ({
 
 const TheNew = Html.component({
 	name: "TheNew",
+	props: Schema.Struct({ trigger: Trigger }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -57,7 +58,7 @@ const TheNew = Html.component({
 					view: () =>
 						AutomationNewPage(h, {
 							key: "page",
-							props: newAutomationProps(searchOf(automateHref(inProject("p1")))),
+							props: newAutomationProps(searchOf(automateHref(h.props.trigger))),
 						}),
 				}),
 		}),
@@ -95,7 +96,7 @@ describe("Automate on a record", () => {
 	it("from a project, saves one that starts there and is listed with it", async () => {
 		const { board, layer } = ready()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheNew, {})
+			const page = yield* HtmlPlay.make(TheNew, { trigger: inProject("p1") })
 			yield* page.type(HtmlLocator.label("Name"), "Sort new issues")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
@@ -106,5 +107,18 @@ describe("Automate on a record", () => {
 			board.automations.version(made?.id ?? "", 1)?.definition.trigger,
 			inProject("p1"),
 		)
+	})
+
+	// SEEN: it said "its id" beside the doc's raw id
+	it("from a doc, says which doc by its name", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.docs.create({ id: "d1", title: "Launch plan" }, person(BEA, 2), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, { trigger: changeOf("doc", "d1") })
+			yield* page.expect(HtmlLocator.role("option", { name: "Launch plan" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "its name" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
