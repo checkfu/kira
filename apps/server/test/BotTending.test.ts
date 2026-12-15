@@ -5,6 +5,8 @@ import { digestOf } from "@kira/board/HookSecret"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import { TestClock } from "effect/testing"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
@@ -87,7 +89,7 @@ const setUp = (
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
-		readonly lists?: (server: string) => Effect.Effect<ReadonlyArray<Listed> | undefined>
+		readonly lists?: (server: string) => Effect.Effect<ReadonlyArray<Listed> | "key" | undefined>
 	} = {},
 ) =>
 	Effect.gen(function* () {
@@ -1111,6 +1113,82 @@ describe("a bot's agent and its connections", () => {
 				yield* keyed.land
 				assert.isNull(keyed.board.connections.get("c9")?.foundDigest)
 			}),
+		)
+
+		it.effect(
+			"drops a yes when, asked again after a while, the server wants a key, and says so on its card",
+			() =>
+				Effect.gen(function* () {
+					let answer: "key" | ReadonlyArray<Listed> = both
+					const { board, tend, land, apps } = yield* connectedWith({
+						lists: () => Effect.sync(() => answer),
+					})
+					yield* tend
+					yield* land
+					assert.strictEqual(apps.length, 1)
+					// well within the time: not asked again, and still held
+					answer = "key"
+					yield* TestClock.adjust("5 minutes")
+					yield* tend
+					yield* land
+					assert.strictEqual(board.connections.get("c1")?.state, "working")
+					// after it: the server asks for a key, so it is not held on an old yes, and the card says why
+					yield* TestClock.adjust("6 minutes")
+					yield* tend
+					yield* land
+					assert.strictEqual(board.connections.get("c1")?.state, "broken")
+					assert.include(board.connections.get("c1")?.why ?? "", "may need a key now")
+					assert.deepStrictEqual(apps.at(-1)?.connections, [])
+				}),
+		)
+
+		it.effect(
+			"asks at most three servers at once, and not again for ten minutes one that did not answer",
+			() =>
+				Effect.gen(function* () {
+					let inFlight = 0
+					let most = 0
+					const asked: Array<string> = []
+					const { board, tend, land } = yield* setUp({
+						lists: (server) =>
+							Effect.gen(function* () {
+								asked.push(server)
+								inFlight += 1
+								most = Math.max(most, inFlight)
+								yield* Effect.sleep("1 second")
+								inFlight -= 1
+								return undefined
+							}),
+					})
+					yield* tend
+					yield* land
+					for (let index = 0; index < 6; index += 1) {
+						board.connections.start(
+							{ id: `c${index}`, owner: MAX, server: `https://s${index}.example.com/mcp` },
+							person(ADA, 10 + index),
+							`k${index}`,
+						)
+					}
+					yield* tend
+					const first = yield* Effect.forkChild(land)
+					yield* TestClock.adjust("10 seconds")
+					yield* Fiber.join(first)
+					assert.strictEqual(asked.length, 6)
+					assert.isAtMost(most, 3)
+					// nobody answered: not asked again soon, then asked again
+					yield* TestClock.adjust("2 minutes")
+					yield* tend
+					const second = yield* Effect.forkChild(land)
+					yield* TestClock.adjust("10 seconds")
+					yield* Fiber.join(second)
+					assert.strictEqual(asked.length, 6)
+					yield* TestClock.adjust("10 minutes")
+					yield* tend
+					const third = yield* Effect.forkChild(land)
+					yield* TestClock.adjust("10 seconds")
+					yield* Fiber.join(third)
+					assert.strictEqual(asked.length, 12)
+				}),
 		)
 
 		it.effect("is held on its key once one stands, and not asked of the server then", () =>

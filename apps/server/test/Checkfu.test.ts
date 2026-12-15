@@ -1004,6 +1004,53 @@ describe("a session given its agent's tools", () => {
 	)
 })
 
+describe("a session given its agent's tools, when the agent says less or the session is gone", () => {
+	it.effect(
+		"sends only what the agent said, none at all when it said neither, and says gone for a 404",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<string> = []
+				// what the host says of the agent at each of the three reads
+				const agents = [
+					{ version: 3, tools: [{ type: "agent_toolset" }] },
+					{ version: 4 },
+					{ version: 5, tools: [] },
+				]
+				let reads = 0
+				let gone = false
+				const checkfu = yield* client(
+					slow((_path, request) =>
+						Effect.sync(() => {
+							if (request.method === "GET") {
+								return Response.json(agents[reads++])
+							}
+							sent.push(
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: "",
+							)
+							return gone
+								? Response.json(
+										{ type: "error", error: { type: "not_found", message: "no session" } },
+										{ status: 404 },
+									)
+								: Response.json({})
+						}),
+					),
+				)
+				// tools said, servers not: the session's servers are left as they are
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1"), "synced")
+				assert.deepStrictEqual(sent, ['{"tools":[{"type":"agent_toolset"}]}'])
+				// neither said: nothing is sent, and no session is emptied
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1"), "synced")
+				assert.strictEqual(sent.length, 1)
+				// a session the host no longer has
+				gone = true
+				assert.strictEqual(yield* checkfu.syncSession("sesn_1", "agent_1"), "gone")
+			}),
+	)
+})
+
 describe("the agent a coding session runs as", () => {
 	it.effect(
 		"is made without the host's tool that waits for a yes, and with the rest as the host gives them",

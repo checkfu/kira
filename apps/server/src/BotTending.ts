@@ -21,6 +21,14 @@ export const BOTS_A_TEND = 5
 
 /** How long what a bot's vault holds is believed, unless the bot's row moved (a key was set or taken). */
 const KEYS_KEPT = 60_000
+/** A server that did not answer a listing is not asked again for this long. */
+const UNREACHED_KEPT = 10 * 60_000
+/** A yes to a keyless server is looked at again after this long: one that wants a key now is dropped. */
+const KEYLESS_AGAIN = 10 * 60_000
+/** The most listings asked of servers at once. */
+const LISTED_AT_ONCE = 3
+/** What a connection says when its server that needed no key now asks for one. */
+const KEY_NOW = "It may need a key now: the server asked for one."
 
 /** How long the host may take to make a bot, or start a chat, before it counts as unreachable. */
 const ASK_FOR = Duration.seconds(45)
@@ -100,7 +108,9 @@ export const makeBotTending = (
 	)
 
 /** The tools a server lists, with its words for each, when it is asked with no key: none (undefined) where it wants one or is down. */
-export type ListsTools = (server: string) => Effect.Effect<ReadonlyArray<Listed> | undefined>
+export type ListsTools = (
+	server: string,
+) => Effect.Effect<ReadonlyArray<Listed> | "key" | undefined>
 
 const tending = (
 	board: TheBoard,
@@ -322,13 +332,13 @@ const tending = (
 	 * it was said of. A yes is kept until the connection's address changes, so a server that is down
 	 * at a look takes nothing away, and is not asked at every look.
 	 */
-	const keyless = new Map<string, string>()
+	const keyless = new Map<string, { readonly server: string; readonly at: number }>()
 	/** A server that would not list its tools when connected, kept a minute so it is not asked at every look. */
-	const notListed = new Map<string, { readonly server: string; readonly at: number }>()
+	const notListed = new Map<string, { readonly server: string; readonly until: number }>()
 	/** A no (wants a key, is down, or lists none of what was confirmed), kept a minute so it is not asked at every look. */
 	const notKeyless = new Map<
 		string,
-		{ readonly server: string; readonly confirmed: string; readonly at: number }
+		{ readonly server: string; readonly confirmed: string; readonly until: number }
 	>()
 
 	/**
@@ -370,47 +380,38 @@ const tending = (
 						.map((connection) => connection.id),
 				),
 			)
-			// a server that needs no key has none to find: it is held when it says so itself
-			for (const connection of working) {
-				if (keyedIds.has(connection.id) || lists === undefined) {
-					continue
-				}
-				if (keyless.get(connection.id) === connection.server) {
-					keyedIds.add(connection.id)
-					continue
-				}
-				const confirmed = connection.tools
-					.filter((tool) => tool.policy !== "off")
-					.map((tool) => tool.name)
-				const no = notKeyless.get(connection.id)
-				// a no stands for a minute, for the same address and the same tools: confirming one asks again
-				if (
-					no !== undefined &&
-					no.server === connection.server &&
-					no.confirmed === confirmed.join(",") &&
-					now - no.at < KEYS_KEPT
-				) {
-					continue
-				}
-				const names = yield* lists(connection.server)
-				if (
-					names !== undefined &&
-					confirmed.some((name) => names.some((tool) => tool.name === name))
-				) {
-					keyless.set(connection.id, connection.server)
-					notKeyless.delete(connection.id)
-					keyedIds.add(connection.id)
-				} else {
-					notKeyless.set(connection.id, {
-						server: connection.server,
-						confirmed: confirmed.join(","),
-						at: now,
-					})
-				}
-			}
-			// what a keyless server lists is held for its person to confirm, none on; one with a key is the
+			// a server that needs no key has none to find: it is held when it says so itself, and what it lists
+			// while it is being checked is held for its person to confirm, none on. One with a key is the
 			// agent service's to check, which lists nothing, so a name is typed
 			if (lists !== undefined) {
+				type Ask = { readonly connection: (typeof all)[number]; readonly again: boolean }
+				const asks: Array<Ask> = []
+				const confirmedOf = (connection: (typeof all)[number]) =>
+					connection.tools.filter((tool) => tool.policy !== "off").map((tool) => tool.name)
+				for (const connection of working) {
+					if (keyedIds.has(connection.id)) {
+						continue
+					}
+					const yes = keyless.get(connection.id)
+					if (yes !== undefined && yes.server === connection.server) {
+						keyedIds.add(connection.id)
+						// a yes is looked at again now and then: a server that now wants a key is not held
+						if (now - yes.at >= KEYLESS_AGAIN) {
+							asks.push({ connection, again: true })
+						}
+						continue
+					}
+					const no = notKeyless.get(connection.id)
+					if (
+						no !== undefined &&
+						no.server === connection.server &&
+						no.confirmed === confirmedOf(connection).join(",") &&
+						now < no.until
+					) {
+						continue
+					}
+					asks.push({ connection, again: false })
+				}
 				for (const connection of checking) {
 					if (
 						credentials.some((credential) => credentialCovers(credential.auth, connection.server))
@@ -418,20 +419,63 @@ const tending = (
 						continue
 					}
 					const no = notListed.get(connection.id)
-					if (no !== undefined && no.server === connection.server && now - no.at < KEYS_KEPT) {
+					if (no !== undefined && no.server === connection.server && now < no.until) {
 						continue
 					}
-					const listed = yield* lists(connection.server)
-					if (listed === undefined || listed.length === 0) {
-						notListed.set(connection.id, { server: connection.server, at: now })
-						continue
+					asks.push({ connection, again: false })
+				}
+				// at most three at a time: a server that does not answer takes its whole time
+				const answers = yield* Effect.forEach(asks, (ask) => lists(ask.connection.server), {
+					concurrency: LISTED_AT_ONCE,
+				})
+				let heard = false
+				asks.forEach(({ connection, again }, index) => {
+					const answer = answers[index]
+					const until = now + (answer === undefined ? UNREACHED_KEPT : KEYS_KEPT)
+					if (connection.state === "checking") {
+						if (answer === undefined || answer === "key" || answer.length === 0) {
+							notListed.set(connection.id, { server: connection.server, until })
+							return
+						}
+						notListed.delete(connection.id)
+						board.connections.listed(
+							connection.id,
+							answer.map(({ name, description, readOnly }) => ({ name, description, readOnly })),
+							now,
+						)
+						heard = true
+						return
 					}
-					notListed.delete(connection.id)
-					board.connections.listed(
-						connection.id,
-						listed.map(({ name, description, readOnly }) => ({ name, description, readOnly })),
-						now,
-					)
+					if (again) {
+						if (answer === "key") {
+							// it asks for a key now: not held on an old yes, and its card says so
+							keyless.delete(connection.id)
+							keyedIds.delete(connection.id)
+							board.connections.broke(connection.id, KEY_NOW, now)
+							heard = true
+						} else {
+							keyless.set(connection.id, { server: connection.server, at: now })
+						}
+						return
+					}
+					const confirmed = confirmedOf(connection)
+					if (
+						answer !== undefined &&
+						answer !== "key" &&
+						confirmed.some((name) => answer.some((tool) => tool.name === name))
+					) {
+						keyless.set(connection.id, { server: connection.server, at: now })
+						notKeyless.delete(connection.id)
+						keyedIds.add(connection.id)
+					} else {
+						notKeyless.set(connection.id, {
+							server: connection.server,
+							confirmed: confirmed.join(","),
+							until,
+						})
+					}
+				})
+				if (heard) {
 					yield* after
 				}
 			}
