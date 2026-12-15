@@ -1,8 +1,6 @@
 import { holdsSecret } from "@kira/board/MachineWords"
 import type { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import * as Effect from "effect/Effect"
-import { HttpServerRequest } from "effect/http/HttpServerRequest"
-import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { Answered } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
@@ -19,22 +17,12 @@ type Checkfu = Pick<
 	"workspaceFile" | "workspaceFolder" | "workspaceSearch"
 >
 
-type Answer = Effect.Effect<
-	HttpServerResponse.HttpServerResponse,
-	Answered | CheckfuError,
-	HttpServerRequest
->
-
 /** The most lines a search answers with. */
 const SEARCH_LINES = 50
 
-/** An answer of what was read now: kept by nobody on the way. */
-const unkept = (body: FolderRead | FileRead | FilesFound) =>
-	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
-
 /** A path the page asked for, from the top of the workspace. */
-const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
-	const asked = new URL(request.url, "http://kira").searchParams.get("path") ?? fallback
+const pathAsked = (path: string | undefined, fallback: string | null) => {
+	const asked = path ?? fallback
 	return asked !== null && asked.startsWith("/") && asked.length <= 2000 && !asked.includes("\0")
 		? Effect.succeed(asked)
 		: Effect.fail(new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }))
@@ -43,19 +31,18 @@ const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
 /** The three reads of a run's saved files; a run not started yet (null) has saved nothing. */
 export const savedFiles = (checkfu: Checkfu) => ({
 	/** One folder as last saved, a page at a time. */
-	folder: (run: string | null): Answer =>
+	folder: (run: string | null, asked: { readonly path?: string; readonly page?: string }) =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const path = yield* pathAsked(request, "/")
-			const page = new URL(request.url, "http://kira").searchParams.get("page")
-			const read = run === null ? Option.none() : yield* checkfu.workspaceFolder(run, path, page)
+			const path = yield* pathAsked(asked.path, "/")
+			const read =
+				run === null ? Option.none() : yield* checkfu.workspaceFolder(run, path, asked.page ?? null)
 			if (Option.isNone(read)) {
-				return unkept({ entries: [], next: null, hidden: 0, saved: false })
+				return { entries: [], next: null, hidden: 0, saved: false } satisfies FolderRead
 			}
 			const shown = read.value.data.filter(
 				(entry) => entry.type === "directory" || !holdsSecret(entry.path),
 			)
-			return unkept({
+			return {
 				entries: shown.map((entry) => ({
 					kind: entry.type === "directory" ? "folder" : entry.type === "symlink" ? "link" : "file",
 					name: entry.name,
@@ -65,16 +52,18 @@ export const savedFiles = (checkfu: Checkfu) => ({
 				next: read.value.next_page,
 				hidden: read.value.data.length - shown.length,
 				saved: true,
-			})
+			} satisfies FolderRead
 		}),
 
 	/** One file, to read: never a secret by its name, and none past the host's size. */
-	file: (run: string | null): Answer =>
+	file: (
+		run: string | null,
+		asked: { readonly path?: string },
+	): Effect.Effect<FileRead, Answered | CheckfuError> =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const path = yield* pathAsked(request, null)
+			const path = yield* pathAsked(asked.path, null)
 			if (holdsSecret(path)) {
-				return unkept({ _tag: "Hidden", path })
+				return { _tag: "Hidden", path } as const
 			}
 			const read: Option.Option<HostFile> | "large" =
 				run === null
@@ -86,39 +75,35 @@ export const savedFiles = (checkfu: Checkfu) => ({
 							),
 						)
 			if (read === "large") {
-				return unkept({ _tag: "TooLarge", path })
+				return { _tag: "TooLarge", path } as const
 			}
 			if (Option.isNone(read)) {
-				return unkept({ _tag: "Gone", path })
+				return { _tag: "Gone", path } as const
 			}
 			const size = new TextEncoder().encode(read.value.content).length
-			return unkept(
-				read.value.encoding === "base64"
-					? { _tag: "Binary", path, size }
-					: { _tag: "Text", path, size, text: read.value.content },
-			)
+			return read.value.encoding === "base64"
+				? ({ _tag: "Binary", path, size } as const)
+				: ({ _tag: "Text", path, size, text: read.value.content } as const)
 		}),
 
 	/** The lines of the saved files that hold some text. */
-	search: (run: string | null): Answer =>
+	search: (run: string | null, asked: { readonly query?: string; readonly path?: string }) =>
 		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const params = new URL(request.url, "http://kira").searchParams
-			const query = params.get("query") ?? ""
+			const query = asked.query ?? ""
 			if (query === "" || query.length > 500) {
 				return yield* new Answered({
 					status: 400,
 					message: "Search for between 1 and 500 characters.",
 				})
 			}
-			const path = yield* pathAsked(request, "/")
+			const path = yield* pathAsked(asked.path, "/")
 			const found =
 				run === null
 					? { matches: [], truncated: false }
 					: yield* checkfu.workspaceSearch(run, query, path, SEARCH_LINES)
-			return unkept({
+			return {
 				matches: found.matches.filter((match) => !holdsSecret(match.path)),
 				truncated: found.truncated,
-			})
+			} satisfies FilesFound
 		}),
 })
