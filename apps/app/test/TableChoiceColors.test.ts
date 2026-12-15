@@ -128,4 +128,21 @@ describe("a choice's colour", () => {
 			yield* page.expect(pill("purple", "On it")).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("shuts the menu when the colour a choice has is picked again, and sends nothing", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { shows: "grid" })
+			yield* page.click(button("State column menu"))
+			yield* page.click(button("Choice colours"))
+			const before = board.tables.get("t1")?.fields[1]?.choices
+			const colour = button(/Colour of Shipped/u)
+			yield* page.click(colour)
+			yield* page.expect(colour).toHaveAttribute("aria-expanded", "true")
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Green" }))
+			yield* TestHost.settle
+			yield* page.expect(colour).toHaveAttribute("aria-expanded", "false")
+			assert.deepStrictEqual(board.tables.get("t1")?.fields[1]?.choices, before)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
