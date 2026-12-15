@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { LOOK_BYTES, LOOK_PATH, LookTold } from "@kira/board/Looks"
-import type { LayerDrawn, LayoutLook, LookAsked, PictureLook } from "@kira/board/Looks"
+import type { BoardLook, LayerDrawn, LayoutLook, LookAsked, PictureLook } from "@kira/board/Looks"
 import { refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
@@ -18,8 +18,8 @@ import { answeringFault } from "./Recover.ts"
 import type { Seat } from "./Room.ts"
 
 /**
- * Looks at a design, for agents. The server has no browser and starts none: it asks a page that
- * has the design open, and waits for its answer. For a picture or a measure the pages are asked
+ * Looks at a design or a whiteboard, for agents. The server has no browser and starts none: it asks a page that
+ * has it open, and waits for its answer. For a picture or a measure the pages are asked
  * one at a time, so a tab that is asleep costs its wait and not the look; what is selected is
  * each page's own to say, so all are asked at once.
  *
@@ -43,6 +43,20 @@ const NOBODY =
 	"Nobody has this design open, and an open page is what draws it. Ask a person to open it, then try again, or read the design's html."
 const UNDRAWN =
 	"The pages that have this design open couldn't draw it just now. Try again in a moment, or ask for less of it."
+const NOBODY_ON_BOARD =
+	"Nobody has this whiteboard open, and an open page is what draws it. Ask a person to open it, then try again, or read its shapes."
+const BOARD_UNDRAWN =
+	"The pages that have this whiteboard open couldn't draw it just now. It may hold nothing to draw. Try again in a moment, or ask for fewer shapes."
+
+/** Why a look has no answer, in words for what was looked at. */
+const unseen = (asked: LookAsked, pages: number): string =>
+	asked._tag === "Board"
+		? pages === 0
+			? NOBODY_ON_BOARD
+			: BOARD_UNDRAWN
+		: pages === 0
+			? NOBODY
+			: UNDRAWN
 
 /** A picture a page drew. */
 export interface LookDrawn {
@@ -135,11 +149,14 @@ export const makeLooks = (
 					return taken
 				}
 			}
-			return yield* Effect.fail(refusal("Unavailable", passed.size === 0 ? NOBODY : UNDRAWN))
+			return yield* Effect.fail(refusal("Unavailable", unseen(asked, passed.size)))
 		})
 
-	/** A layer of a design as a picture. */
-	const look = (design: string, asked: PictureLook): Effect.Effect<LookDrawn, Refused> =>
+	/** A layer of a design, or a whiteboard, as a picture. */
+	const look = (
+		design: string,
+		asked: PictureLook | BoardLook,
+	): Effect.Effect<LookDrawn, Refused> =>
 		first(design, asked, (heard) => (heard._tag === "Drawn" ? heard.picture : undefined))
 
 	/** Where layers of a design are drawn: those that are. */
@@ -214,7 +231,7 @@ export const makeLooks = (
 			if (bytes.length > LOOK_BYTES) {
 				return yield* tooBig
 			}
-			if (found.asked._tag !== "Picture") {
+			if (found.asked._tag !== "Picture" && found.asked._tag !== "Board") {
 				const told = readTold(new TextDecoder().decode(bytes))
 				if (Option.isNone(told) || told.value._tag !== found.asked._tag) {
 					return yield* new Answered({ status: 400, message: "That isn't what was asked." })

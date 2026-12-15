@@ -127,15 +127,16 @@ const facesHere = (): ReadonlyArray<Face> =>
 		}
 	})
 
-/** A font's file as data an SVG can hold. */
-const dataOf = (url: string) =>
+/** A file as data an SVG can hold: of the kind named, or the one it is sent as. */
+const dataOf = (url: string, kind?: string) =>
 	Effect.tryPromise(async (signal) => {
 		const answer = await fetch(url, { signal })
 		if (!answer.ok) {
-			throw new Error(`no font at ${url}`)
+			throw new Error(`no file at ${url}`)
 		}
 		const bytes = new Uint8Array(await answer.arrayBuffer())
-		return `data:font/woff2;base64,${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))}`
+		const type = kind ?? answer.headers.get("content-type") ?? "application/octet-stream"
+		return `data:${type};base64,${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))}`
 	})
 
 /**
@@ -148,10 +149,41 @@ export const withFonts = (svg: string): Effect.Effect<string> =>
 		Effect.forEach(
 			facesFor(svg, facesHere()),
 			(face) =>
-				dataOf(face.url).pipe(
+				dataOf(face.url, "font/woff2").pipe(
 					Effect.map((data) => [{ face, data }]),
 					Effect.orElseSucceed(() => []),
 				),
 			{ concurrency: 4 },
 		),
 	).pipe(Effect.map((held) => withFaces(svg, held.flat())))
+
+/** Where a drawing's pictures are kept, each once: those not already in it as data. */
+export const picturesIn = (svg: string): ReadonlyArray<string> => [
+	...new Set(
+		[...svg.matchAll(/<image href="([^"]+)"/gu)].flatMap(([, href = ""]) =>
+			href.startsWith("data:") ? [] : [href],
+		),
+	),
+]
+
+/** A drawing with these pictures in it, each where its address was. */
+export const withPictures = (svg: string, held: ReadonlyMap<string, string>): string =>
+	svg.replaceAll(/<image href="([^"]+)"/gu, (whole, href: string) => {
+		const data = held.get(href)
+		return data === undefined ? whole : `<image href="${data}"`
+	})
+
+/**
+ * A drawing that carries all it draws with, its pictures and its fonts: what is drawn onto a PNG,
+ * or opened on its own, fetches nothing. A picture that can't be read is left out.
+ */
+export const carrying = (svg: string): Effect.Effect<string> =>
+	Effect.forEach(
+		picturesIn(svg),
+		(href) =>
+			dataOf(href.replaceAll("&amp;", "&")).pipe(
+				Effect.map((data) => [[href, data] as const]),
+				Effect.orElseSucceed(() => []),
+			),
+		{ concurrency: 4 },
+	).pipe(Effect.flatMap((held) => withFonts(withPictures(svg, new Map(held.flat())))))
