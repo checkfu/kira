@@ -539,7 +539,7 @@ describe("what is new in a conversation", () => {
 			// more come while its end is in view: read as they come
 			for (const [n, id] of ["m5", "m6", "m7"].entries()) {
 				say(id, 10 + n)
-				yield* pulse(100 + n)
+				yield* pulse
 				yield* pass
 			}
 			yield* page.expect(Locator.text("Said m7")).toExist()
