@@ -17,7 +17,8 @@ import {
 	causeWords,
 	EMAIL_STARTS_NOTHING,
 	newerSaved,
-	OFF_RUNS_BY_HAND,
+	STAYS_ON,
+	TEST_WITHOUT_TURNING_ON,
 	stepWords,
 	stillTrue,
 	triggerWords,
@@ -1423,9 +1424,9 @@ describe("an automation's page", () => {
 	})
 
 	// SEEN: off, its page offered only Turn on: someone who wanted to run it by hand was not told
-	// that it runs by hand once it is on, or that Test to here runs it without turning it on
-	it("says, while it is off, that it runs by hand once on, and that Test to here tries it first", async () => {
-		const { layer } = world((made) => {
+	// it had to be on first. Run now stands there too, and asks to turn it on and run it
+	const offTidy = () =>
+		world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Tidy" }, person(BEA, 3), "a1")
 			made.automations.saveDraft(
@@ -1442,16 +1443,44 @@ describe("an automation's page", () => {
 				"d1",
 			)
 		})
-		const note = Locator.text(OFF_RUNS_BY_HAND)
+	const runNow = HtmlLocator.role("button", { name: "Run now" })
+	const askRun = HtmlLocator.role("dialog", { name: "Turn on version 1 and run it now?" })
+
+	it("offers Run now while it is off: asked first, it turns it on and runs it", async () => {
+		const { board, layer } = offTidy()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toBeAbsent()
-			yield* page.expect(note).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
+			// and says a step can be tried without turning it on, while it is off
+			yield* page.expect(Locator.text(TEST_WITHOUT_TURNING_ON)).toExist()
+			yield* page.click(runNow)
+			yield* page.expect(askRun).toExist()
+			yield* page.expect(Locator.inside(askRun, Locator.text(STAYS_ON))).toExist()
+			yield* page.click(
+				Locator.inside(askRun, HtmlLocator.role("button", { name: "Turn on and run" })),
+			)
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toExist()
-			yield* page.expect(note).toBeAbsent()
+			yield* page.expect(askRun).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
+			yield* page.expect(Locator.text("Queued run 1.")).toExist()
+			yield* page.expect(Locator.text(TEST_WITHOUT_TURNING_ON)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isTrue(board.automations.get("a1")?.on)
+		assert.isDefined(board.automations.run("a1.1"))
+	})
+
+	it("leaves it off and runs nothing when Run now's question is cancelled", async () => {
+		const { board, layer } = offTidy()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(runNow)
+			yield* page.click(Locator.inside(askRun, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(askRun).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn on version 1" })).toExist()
+			yield* page.expect(runNow).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isFalse(board.automations.get("a1")?.on)
+		assert.isUndefined(board.automations.run("a1.1"))
 	})
 
 	it("draws each run as a row: how it stands, its number, what started it, and when", async () => {
