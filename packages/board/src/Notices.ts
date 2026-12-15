@@ -840,7 +840,7 @@ export const makeNotices = (sql: Sql) => {
 		notice: {
 			readonly person: string
 			readonly bot: string
-			readonly sourceType: "bot_chat" | "bot_task" | "bot_limit"
+			readonly sourceType: "bot_chat" | "bot_task" | "bot_limit" | "bot_left"
 			readonly source: string
 			readonly said: string
 			readonly key: string
@@ -960,8 +960,8 @@ export const makeNotices = (sql: Sql) => {
 					COALESCE(GROUP_CONCAT(DISTINCT ${rankOf("c")}), '') AS reasons,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
-					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
-					CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
+					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task', 'bot_limit', 'bot_left') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
+					CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', 'bot_limit', 'bot_left', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 					COALESCE(last.at, latest.at) AS at,
 					-- a session's words are Kira's own sentences, said whole; a person's words are cut
 					CASE WHEN last.source_type = '${CODE_STANDS}' THEN
@@ -975,7 +975,7 @@ export const makeNotices = (sql: Sql) => {
 						'/automation/' || n.subject || CASE WHEN last.source_type = 'automation' AND last.source != n.subject THEN '/run/' || substr(last.source, length(n.subject) + 2) ELSE '' END
 					WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
 						-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
-						CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
+						CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject WHEN 'bot_limit' THEN '/bots/yours/' || n.subject WHEN 'bot_left' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
 					END AS path
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
@@ -1140,6 +1140,29 @@ export const makeNotices = (sql: Sql) => {
 			},
 			at: number,
 		) => toldByBot({ ...notice, sourceType: "bot_limit", source: notice.bot }, at),
+
+		/**
+		 * A bot goes on: what was said of its limit is withdrawn, save the one that still holds (by its
+		 * key), or all of it when none does.
+		 */
+		botLimitPast: (bot: string, holds: string | null): void => {
+			sql.run(
+				"UPDATE notice_causes SET live = 0 WHERE source_type = 'bot_limit' AND source = ? AND live = 1 AND key IS NOT ?",
+				bot,
+				holds,
+			)
+		},
+
+		/** A month began, and what was written to a bot at its limit still waits: that stands by itself. */
+		fromBotLeft: (
+			notice: {
+				readonly person: string
+				readonly bot: string
+				readonly said: string
+				readonly key: string
+			},
+			at: number,
+		) => toldByBot({ ...notice, sourceType: "bot_left", source: notice.bot }, at),
 
 		/**
 		 * A session's person is told how it came to stand: at rest with something to read, waiting
