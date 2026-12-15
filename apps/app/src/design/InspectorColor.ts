@@ -69,7 +69,7 @@ export const PickerOn = <M>(
 			named !== undefined &&
 				tokenIn(options.value) === undefined &&
 				parseColor(options.value) !== null &&
-				Button(h, { size: "sm", emphasis: "ghost" })
+				Button(h, { size: "sm", emphasis: "ghost", style: styles.toStart })
 					.on("click", named(options.value))
 					.children("Turn into a token"),
 		)

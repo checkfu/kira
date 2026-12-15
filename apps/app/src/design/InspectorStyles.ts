@@ -121,6 +121,7 @@ export const styles = stylex.create({
 		touchAction: "none",
 	},
 	faded: { opacity: 0.5 },
+	toStart: { alignSelf: "flex-start" },
 	// a gradient along a bar, with room at each end for half a knob
 	bar: {
 		position: "relative",

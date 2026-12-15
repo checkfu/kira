@@ -2,7 +2,7 @@ import type { CanvasEdited } from "@kira/board/Designs"
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import { renamedIn, TOKEN_KINDS } from "@kira/board/TokenKinds"
 import type { TokenKind } from "@kira/board/TokenKinds"
-import type { Themed } from "@kira/board/ThemeCss"
+import type { Themed, ThemedText } from "@kira/board/ThemeCss"
 import type { Change } from "./DesignPageRead.ts"
 import { nextToken } from "./Layers.ts"
 import { wordsSet } from "./TextParts.ts"
@@ -23,14 +23,19 @@ export const tokenAdded = (
 	)
 
 /** The edit that makes another token with a token's value, named after it. */
-export const tokenCopied = (tokens: ReadonlyArray<Themed>, name: string): ReadonlyArray<Change> => {
+export const tokenCopied = (
+	tokens: ReadonlyArray<Themed>,
+	name: string,
+	/** the names there are, those on their way among them */
+	taken: ReadonlyArray<{ readonly name: string }>,
+): ReadonlyArray<Change> => {
 	const token = tokens.find((each) => each.name === name)
 	return token === undefined
 		? []
 		: [
 				{
 					_tag: "SetToken",
-					token: nextToken(tokens, name.replace(/-\d+$/u, "")),
+					token: nextToken(taken, name.replace(/-\d+$/u, "")),
 					value: token.value,
 					description: token.description ?? "",
 				},
@@ -56,6 +61,20 @@ export const themePasted = (
 						...(description !== undefined && { description }),
 					},
 				]
+	})
+}
+
+/** The edits that give the design a theme's text styles: those it has not, or has as something else. */
+export const textStylesPasted = (
+	styles: ReadonlyArray<ThemedText>,
+	theme: ReadonlyArray<ThemedText>,
+): ReadonlyArray<Change> => {
+	const had = new Map(styles.map((style) => [style.name, style]))
+	return theme.flatMap(({ name, ...value }): ReadonlyArray<Change> => {
+		const was = had.get(name)
+		return was !== undefined && TEXT_STYLE_PARTS.every((part) => was[part] === value[part])
+			? []
+			: [{ _tag: "SetTextStyle", style: name, value }]
 	})
 }
 
