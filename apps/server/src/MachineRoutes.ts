@@ -3,7 +3,8 @@ import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
-import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
+import { ArrangeChange } from "@kira/board/MachineArranging"
+import type { Arranged } from "@kira/board/MachineArranging"
 import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -791,6 +792,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	 */
 	const arrange = (id: string, method: "GET" | "POST") =>
 		Effect.gen(function* () {
+			yield* personsPress("Only a person sets a machine up from Kira.")
 			const { request, actor } = yield* asking
 			yield* askBoard(() => board.machines.arranged(id, actor()))
 			const change =
@@ -1245,7 +1247,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const asked =
 					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
 				return Option.map(Option.fromUndefinedOr(asked), (found) =>
-					answering(`${method} ${path}`, arrange(arrangeOf, found), "Kira couldn't do that."),
+					answering(`${method} ${path}`, found, "Kira couldn't do that."),
 				)
 			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []

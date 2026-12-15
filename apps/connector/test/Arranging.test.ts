@@ -10,6 +10,7 @@ import { vi } from "vitest"
 import { makeArranging } from "../src/Arranging.ts"
 import { foldersPath } from "../src/Folders.ts"
 import { modelsPath } from "../src/Models.ts"
+import { saying, setUpWith } from "./fakeBridge.ts"
 
 // How a machine is set up, over its own files and git itself.
 
@@ -119,5 +120,44 @@ describe("A machine's setup", () => {
 			writeFileSync(modelsPath(), JSON.stringify({ codex: "--yolo" }))
 			assert.isUndefined(yield* arranging.modelOf("codex"))
 		}).pipe(Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"is changed down the line, and the next session starts in that folder on that model",
+		() =>
+			Effect.gen(function* () {
+				const { arranging, work } = yield* setUp()
+				const { bridge, runs, sessions } = yield* setUpWith({ arranging })
+				const answer = yield* saying(bridge, {
+					_tag: "arrange",
+					ask: 1,
+					change: { _tag: "Folder", project: "p1", path: join(work, "web") },
+					title: "Launch",
+				})
+				assert.strictEqual(
+					answer._tag === "arranged" ? answer.arranged._tag : answer._tag,
+					"Stands",
+				)
+				yield* saying(bridge, {
+					_tag: "arrange",
+					ask: 2,
+					change: { _tag: "Model", tool: "codex", model: "large" },
+					title: null,
+				})
+				sessions.push({
+					id: "s2",
+					title: "Try",
+					harness: "codex",
+					terminal: null,
+					state: null,
+					project: { id: "p1", title: "Launch" },
+				})
+				yield* bridge.reconcile
+				const run = runs.at(-1)
+				assert.deepStrictEqual(
+					[run?.argv, run?.cwd],
+					[["codex", "--no-daemon", "--model", "large"], join(work, "web")],
+				)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 })

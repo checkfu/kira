@@ -1,4 +1,5 @@
 import type {
+	Arranged,
 	ExtraTerminal,
 	FilePatch,
 	MachineArchiving,
@@ -12,8 +13,9 @@ import type {
 	StartFailed,
 	TurnWant,
 } from "@kira/wire/MachineApi"
-import { oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
+import { MachineTool, oneLine, scriptWords, stayWords } from "@kira/wire/MachineApi"
 import {
+	ARRANGES,
 	CHECKS_PROGRAM,
 	KEEPS_TURNS,
 	LANDS,
@@ -36,8 +38,10 @@ import * as FiberMap from "effect/FiberMap"
 import * as FileSystem from "effect/FileSystem"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
+import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
+import type { Arranging } from "./Arranging.ts"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
@@ -215,6 +219,8 @@ export const startArgv = (
 	prompt: string | null | undefined,
 ): ReadonlyArray<string> => (typeof prompt === "string" ? [...argv, "--", prompt] : argv)
 
+const isTool = Schema.is(MachineTool)
+
 export interface BridgeOptions {
 	/** The folder new sessions start in. */
 	readonly cwd: string
@@ -222,8 +228,11 @@ export interface BridgeOptions {
 	readonly commands?: Record<string, ReadonlyArray<string>>
 	/** The person's own shell. Left out, a plain one. */
 	readonly shell?: ReadonlyArray<string>
-	/** The folder this machine keeps for a project, if it keeps one. */
-	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
+	/**
+	 * The folders and models this machine keeps, which its owner may read and change from Kira. Left
+	 * out, every session starts in `cwd` and each tool on a model of its own choice.
+	 */
+	readonly arranging?: Arranging
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
 	readonly places?: Places
 	/** Pushes a session's branch, opens its pull request and merges it, at its owner's press. Left out, none is. */
@@ -254,6 +263,15 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 	Effect.gen(function* () {
 		const log = options.log ?? (() => Effect.void)
 		const commands = new Map([...COMMANDS, ...Object.entries(options.commands ?? {})])
+		/** What a tool is started with: its program, on the model set for it here if one is. */
+		const argvOf = (tool: string) =>
+			Effect.gen(function* () {
+				const argv = commands.get(tool)
+				const model = isTool(tool)
+					? yield* options.arranging?.modelOf(tool) ?? Effect.undefined
+					: undefined
+				return argv === undefined || model === undefined ? argv : [...argv, "--model", model]
+			})
 		const one = yield* Semaphore.make(1)
 		const files = yield* FileSystem.FileSystem
 		/** Whether a folder is there. One that cannot be looked at is not. */
@@ -399,7 +417,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			places === undefined ? undefined : makeReadying(core, kira.setup, places, options.agreed, log)
 
 		const extras = makeExtras(core, kira.extra, {
-			commandOf: (tool) => commands.get(tool),
+			commandOf: argvOf,
 			shell: options.shell ?? ["/bin/sh"],
 			size: () => pageSize,
 			log,
@@ -568,7 +586,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					/** Every terminal here, ended ones too: a setup script's is read once it is over. */
 					const here = [...(yield* core.list), ...(yield* core.finished)]
 					for (const session of sessions) {
-						const argv = commands.get(session.harness)
+						const argv = yield* argvOf(session.harness)
 						// a session whose terminal started but whose word never reached the board is not started again
 						if (
 							session.terminal !== null ||
@@ -582,9 +600,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						const kept =
 							session.project === null ||
 							session.project === undefined ||
-							options.folderOf === undefined
+							options.arranging === undefined
 								? undefined
-								: yield* options.folderOf(session.project.id)
+								: yield* options.arranging.folderOf(session.project.id)
 						const folder = kept ?? options.cwd
 						// in a worktree and on a branch of its own, where the folder is a repository
 						const housed =
@@ -852,6 +870,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						CHECKS_PROGRAM,
 						...(options.landing === undefined ? [] : [LANDS, LANDS_PULL]),
 						...(places === undefined ? [] : [KEEPS_TURNS]),
+						...(options.arranging === undefined ? [] : [ARRANGES]),
 					],
 				})
 				const show = (
@@ -1001,8 +1020,14 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							)
 						}
 						case "arrange": {
-							// not among what this connector says it can do, so Kira never asks it
-							return Effect.void
+							// apart from the line: git is asked of each folder kept
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.arranging?.arrange(words.change, words.title) ??
+										Effect.succeed<Arranged>({ _tag: "Refused", why: "not_kept" }),
+									(arranged) => say({ _tag: "arranged", ask: words.ask, arranged }),
+								),
+							)
 						}
 						case "turns": {
 							return Effect.forkScoped(
