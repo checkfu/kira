@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { startFailedWords } from "../src/CodeSessions.ts"
-import { SETTLED, standOf, STANDS, TOLD_WORDS, toldOf } from "../src/CodeTold.ts"
+import { SETTLED, standOf, STANDS, STANDS_NOW, TOLD_WORDS, toldOf } from "../src/CodeTold.ts"
 import type { Doer, Heard, Stand } from "../src/CodeTold.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -215,7 +215,8 @@ describe("a session tells its person", () => {
 		made.code.stood("h1", "working", 100)
 		made.code.stood("h1", "idle", 200)
 		made.code.finished("h1", 4000, "finished")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.ready, 1, "unread"]])
+		// still one notice, unread, and it says how the session stands now
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
 	})
 
 	it("of one that ended waiting on a yes that never came, as it is of one that finished", () => {
@@ -309,7 +310,7 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.ready, 2, "unread"]])
 		// its terminal closing at rest is theirs, or already told
 		made.code.told("m1", "ended", ada(10), 10)
-		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.ready, 2, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [["m1", STANDS_NOW.ended, 2, "unread"]])
 	})
 
 	it("never says it waits on them once it does not", () => {
@@ -347,8 +348,9 @@ describe("a session tells its person", () => {
 		rested.code.stood("h1", "working", 100)
 		rested.code.stood("h1", "idle", 200)
 		rested.code.finished("h1", 300, "stopped")
-		assert.deepStrictEqual(toldTo(rested), [["h1", TOLD_WORDS.ready, 1, "read"]])
-		// what says it rested stays true when that rest runs out: it claims nothing of now
+		assert.deepStrictEqual(toldTo(rested), [["h1", STANDS_NOW.ended, 1, "read"]])
+		// the words say it rested only while it has not ended: SEEN, "Ready for you" 35 minutes
+		// after the session was ended and looked over
 		assert.strictEqual(TOLD_WORDS.ready, "Ready for you: it came to rest, with something to read.")
 	})
 
@@ -371,6 +373,22 @@ describe("a session tells its person", () => {
 				"unread",
 			],
 		)
+	})
+
+	it("says how it stands now once it has ended, and once it was looked over", () => {
+		const made = hosted()
+		made.code.stood("h1", "working", 100)
+		made.code.stood("h1", "idle", 200)
+		// at rest: ready for them, as told
+		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.ready, 1, "unread"]])
+		// ended by its person: what they were told is read, and says it ended
+		made.code.finished("h1", 300, "stopped")
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "read"]])
+		made.code.edit("h1", "reviewed", false, true, ada(400), "k5")
+		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.reviewed, 1, "read"]])
+		// looked over and taken back: it stands as ended again, not as ready
+		made.code.edit("h1", "reviewed", true, false, ada(500), "k6")
+		assert.deepStrictEqual(toldTo(made)[0]?.[1], STANDS_NOW.ended)
 	})
 
 	it("until it is archived, and is read once they have looked it over", () => {
