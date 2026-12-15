@@ -285,6 +285,8 @@ describe("a whiteboard as a file", () => {
 const file = (elements: ReadonlyArray<object>) =>
 	JSON.stringify({ type: "elsewhere", version: 2, elements, files: {} })
 
+const at = { x: 0, y: 0, width: 100, height: 100 }
+
 const of = (dataURL: string) =>
 	readBoard(
 		JSON.stringify({
@@ -299,7 +301,6 @@ const of = (dataURL: string) =>
 	)
 
 describe("a file from another whiteboard", () => {
-	const at = { x: 0, y: 0, width: 100, height: 100 }
 	it("comes with its groups and its ties", () => {
 		const read = readBoard(
 			file([
