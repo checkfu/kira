@@ -1,0 +1,207 @@
+import { Schema } from "effect"
+import type { CodeSession } from "./CodeSessions.ts"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// What a person wrote to a session whose agent was busy, kept until it can be sent: the same for a
+// session on the agents' host, one on a machine, and a bot's chat, which is why nothing here asks
+// which. Kira holds it, so it can be read and taken back until the moment it goes, and nothing waits
+// in a machine's memory or in the agent service, which lists and deletes nothing it holds.
+//
+// A message is sent once. It is claimed in the one step that picks it (`sending_at`), and is sent
+// under a name of its own (`kira-waiting-<id>`), which the host takes once however often it is sent.
+// One whose end is not known stays claimed: it is shown as maybe sent, and only its person sends it
+// again. Words that wait are theirs: they are not logged, and no line of history is made of them.
+
+/** WAITING_MOST: the most messages a session holds waiting. */
+export const WAITING_MOST = 8
+/** WAITING_TEXT_MOST: the longest a waiting message may be: as long as one sent at once. */
+export const WAITING_TEXT_MOST = 16_000
+/** UNSURE_AFTER: how long a message claimed with no word of its end is on its way, in ms; then it is not known. */
+export const UNSURE_AFTER = 60_000
+
+/** Why a message is not sent by itself: it was written while its machine was away. */
+export const WaitingHeld = Schema.Literals(["offline"])
+export type WaitingHeld = typeof WaitingHeld.Type
+
+/**
+ * Where a message is: `Waiting` for the agent to rest; `Offline`, written or left while its machine
+ * was away, and for its owner to send; `Sending`, claimed, and if it stays so, maybe sent.
+ */
+export const WaitingState = Schema.Literals(["Waiting", "Offline", "Sending"])
+export type WaitingState = typeof WaitingState.Type
+
+export const WaitingMessage = Schema.Struct({
+	id: Id,
+	session: Id,
+	text: Schema.String,
+	by: Schema.String,
+	at: Schema.Int,
+	held: Schema.NullOr(WaitingHeld),
+	/** when it was claimed to be sent: null before, and after it was put back */
+	sendingAt: Schema.NullOr(Schema.Int),
+	state: WaitingState,
+})
+export type WaitingMessage = typeof WaitingMessage.Type
+
+export const NewWaiting = Schema.Struct({
+	id: Id,
+	session: Id,
+	text: Schema.String,
+	held: Schema.optional(WaitingHeld),
+})
+export type NewWaiting = typeof NewWaiting.Type
+
+const Row = Schema.Struct({
+	id: Id,
+	session: Id,
+	text: Schema.String,
+	by: Schema.String,
+	at: Schema.Int,
+	held: Schema.NullOr(WaitingHeld),
+	sendingAt: Schema.NullOr(Schema.Int),
+})
+const COLUMNS = "id, session, text, by, at, held, sending_at AS sendingAt"
+
+const shaped = (row: typeof Row.Type): WaitingMessage => ({
+	...row,
+	state: row.sendingAt !== null ? "Sending" : row.held === null ? "Waiting" : "Offline",
+})
+
+/** The name the host knows one message by: sent under it again, it is taken once. */
+export const waitingName = (id: string): string => `kira-waiting-${id}`
+
+export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession | undefined) => {
+	/** The caller's own session: only its owner writes to it, reads or takes back what waits. */
+	const ownedBy = (id: string, actor: Actor): CodeSession => {
+		const session = sessionOf(id)
+		if (session === undefined || session.owner !== (actor.for ?? actor.by)) {
+			throw refusal("NotFound")
+		}
+		return session
+	}
+	const queued = (session: string) =>
+		rows(
+			sql,
+			Row,
+			`SELECT ${COLUMNS} FROM code_waiting WHERE session = ? ORDER BY at, id`,
+			session,
+		).map(shaped)
+	const one = (id: string) =>
+		rows(sql, Row, `SELECT ${COLUMNS} FROM code_waiting WHERE id = ?`, id).map(shaped)[0]
+	return {
+		/** What waits for a session's agent, oldest first. Its owner's to read. */
+		list: (session: string, actor: Actor): ReadonlyArray<WaitingMessage> => {
+			ownedBy(session, actor)
+			return queued(session)
+		},
+
+		/** One message, for its owner. */
+		get: (id: string, actor: Actor): WaitingMessage => {
+			const found = one(id)
+			if (found === undefined) {
+				throw refusal("NotFound", "That message is not waiting any more.")
+			}
+			ownedBy(found.session, actor)
+			return found
+		},
+
+		/** Puts a message to wait behind those already there. */
+		add: (message: NewWaiting, actor: Actor): WaitingMessage =>
+			sql.atomically(() => {
+				const session = ownedBy(message.session, actor)
+				if (session.archived) {
+					throw refusal("Archived")
+				}
+				if (message.text.trim() === "" || message.text.length > WAITING_TEXT_MOST) {
+					throw refusal("BadInput", `A message is one to ${WAITING_TEXT_MOST} characters long.`)
+				}
+				if (one(message.id) !== undefined) {
+					throw refusal("IdTaken")
+				}
+				if (queued(message.session).length >= WAITING_MOST) {
+					throw refusal(
+						"TooMany",
+						`${WAITING_MOST} messages wait at most. Take one back, or wait for one to go.`,
+					)
+				}
+				sql.run(
+					"INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, ?)",
+					message.id,
+					message.session,
+					message.text,
+					actor.for ?? actor.by,
+					actor.at,
+					message.held ?? null,
+				)
+				const kept = one(message.id)
+				if (kept === undefined) {
+					throw refusal("NotFound")
+				}
+				return kept
+			}),
+
+		/**
+		 * The message to send when the agent rests: the oldest, if it waits for exactly that. One
+		 * kept for its owner to send, or on its way, or not known to have arrived, holds up those
+		 * behind it: what was written first is read first.
+		 */
+		next: (session: string): WaitingMessage | undefined => {
+			const [oldest] = queued(session)
+			return oldest !== undefined && oldest.state === "Waiting" ? oldest : undefined
+		},
+
+		/**
+		 * Takes a message to send it, in one step: of two that ask, one has it. One claimed and still
+		 * not heard of after UNSURE_AFTER may be claimed again, to send it again under its name.
+		 */
+		claim: (id: string, at: number): WaitingMessage | undefined =>
+			sql.atomically(() => {
+				const found = one(id)
+				if (
+					found === undefined ||
+					(found.sendingAt !== null && found.sendingAt > at - UNSURE_AFTER)
+				) {
+					return undefined
+				}
+				sql.run("UPDATE code_waiting SET sending_at = ? WHERE id = ?", at, id)
+				return one(id)
+			}),
+
+		/** The host took it: it is no longer waiting. */
+		delivered: (id: string): void => {
+			sql.run("DELETE FROM code_waiting WHERE id = ?", id)
+		},
+
+		/** The message was refused clean (busy, away): it waits again, the oldest again. */
+		putBack: (id: string): void => {
+			sql.run("UPDATE code_waiting SET sending_at = NULL WHERE id = ?", id)
+		},
+
+		/** What waits for a session is kept for its owner to send: its machine went away. */
+		holdAll: (session: string, held: WaitingHeld): void => {
+			sql.run(
+				"UPDATE code_waiting SET held = ? WHERE session = ? AND held IS NULL AND sending_at IS NULL",
+				held,
+				session,
+			)
+		},
+
+		/** Its owner takes one back. Not one that is on its way now: that would say what is not so. */
+		remove: (id: string, actor: Actor): void =>
+			sql.atomically(() => {
+				const found = one(id)
+				if (found === undefined) {
+					throw refusal("NotFound", "That message is not waiting any more.")
+				}
+				ownedBy(found.session, actor)
+				if (found.sendingAt !== null && actor.at - found.sendingAt < UNSURE_AFTER) {
+					throw refusal("Changed", "It is on its way to the agent now.")
+				}
+				sql.run("DELETE FROM code_waiting WHERE id = ?", id)
+			}),
+	}
+}

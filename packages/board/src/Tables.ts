@@ -2114,4 +2114,21 @@ CREATE TABLE host_runs_to_stop (
 ) STRICT;
 CREATE INDEX host_runs_to_stop_run ON host_runs_to_stop (run);
 `,
+	// What a person wrote to a session whose agent was busy, kept until it can be sent: one table for
+	// a session on the host, on a machine, and a bot's chat. `held` says why it is not sent by itself
+	// (written while its machine was away); `sending_at` is when it was claimed to be sent, which with
+	// the row still there says it may have been sent. The words go when it is sent or taken back.
+	`
+CREATE TABLE code_waiting (
+	id TEXT PRIMARY KEY,
+	session TEXT NOT NULL,
+	text TEXT NOT NULL,
+	pictures TEXT,
+	by TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	held TEXT,
+	sending_at INTEGER
+) STRICT;
+CREATE INDEX code_waiting_session ON code_waiting (session, at);
+`,
 ]
