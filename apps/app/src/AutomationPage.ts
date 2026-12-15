@@ -55,7 +55,7 @@ import { hostNotice } from "./AutomationsPage.ts"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { ENDED, runsAsWords, standing, standingWords, ringOf } from "./AutomationWords.ts"
-import { RunFailure, RunSteps } from "./RunSteps.ts"
+import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
 import { Builder, StepName } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
@@ -2112,14 +2112,18 @@ export const AutomationPage = Html.component({
 																				)
 																				.join(" · "),
 																		),
-																// why it failed, as the host said it, or why it never reached the host
+																// why it failed, as the host said it, or why it never reached the host;
+																// with its steps open, said once there, with the step they failed at
 																run.endedHow === "failed" &&
 																	run.why !== null &&
+																	!(model.steps === run.id && run.startedAt !== null && mine) &&
 																	RunFailure(
 																		h,
-																		run.why,
-																		versions.find((version) => version.number === run.version)
-																			?.definition.steps,
+																		runFailed(
+																			run.why,
+																			versions.find((version) => version.number === run.version)
+																				?.definition.steps,
+																		),
 																	),
 																// a retry refused, said by the run it was asked of
 																model.refused?.run === run.id &&
@@ -2136,6 +2140,15 @@ export const AutomationPage = Html.component({
 																					run: run.id,
 																					going: run.state !== "ended",
 																					began: run.startedAt,
+																					failed:
+																						run.endedHow === "failed" && run.why !== null
+																							? runFailed(
+																									run.why,
+																									versions.find(
+																										(version) => version.number === run.version,
+																									)?.definition.steps,
+																								)
+																							: null,
 																				},
 																			})
 																		: RunStepsUnread(

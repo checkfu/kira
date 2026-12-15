@@ -12,6 +12,7 @@ import {
 	COULD_NOT_REACH,
 	endedWith,
 	failedAt,
+	NO_STEP_FAILED,
 	STEP_FAILED,
 	stepRows,
 	tryingAgain,
@@ -64,7 +65,7 @@ const TheAutomation = Html.component({
 type Held = Parameters<typeof ranStep>[0]
 
 /** A workspace whose automation a1 has one started run, with the host answering `held` for it. */
-const withRun = (held: ReadonlyArray<Held>, end?: "done" | "failed") =>
+const withRun = (held: ReadonlyArray<Held>, end?: "done" | "failed", why?: string) =>
 	world(
 		(made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -75,7 +76,7 @@ const withRun = (held: ReadonlyArray<Held>, end?: "done" | "failed") =>
 			made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 			made.automations.started("a1.1", "run_1", 7)
 			if (end !== undefined) {
-				made.automations.ended("a1.1", end, 0, 9)
+				made.automations.ended("a1.1", end, 0, 9, undefined, undefined, why)
 			}
 		},
 		[],
@@ -86,6 +87,48 @@ const withRun = (held: ReadonlyArray<Held>, end?: "done" | "failed") =>
 	)
 
 describe("a run's steps on its automation's page", () => {
+	// SEEN: a run whose line named no step, its steps open, said two red lines: "The run failed
+	// before a step finished." and then "Failed at Ask a bot." One line says it: the step it failed
+	// at, from its steps, with both raw lines under one Details
+	it("says a failed run once: the step its steps failed at, even when its own line names none", async () => {
+		const line = "The workflow script could not complete."
+		const why = "fetch failed: getaddrinfo ENOTFOUND unreachable.invalid"
+		const { layer } = withRun(
+			[
+				ranStep({ step: "read", output: { text: "A bug." } }),
+				ranStep({ step: "file", failed: why }),
+			],
+			"failed",
+			line,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const run = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			// closed, its row claims nothing of its steps: only that it failed
+			yield* page
+				.expect(Locator.inside(run, Locator.text(NO_STEP_FAILED, { exact: true })))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			yield* page.expect(Locator.inside(run, Locator.text("Failed at File."))).toHaveCount(1)
+			yield* page.expect(Locator.inside(run, Locator.text(NO_STEP_FAILED))).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(run, Locator.text("before a step finished", { exact: false })))
+				.toBeAbsent()
+			// one Details for the run, holding both lines (each step row keeps its own)
+			const steps = HtmlLocator.role("list", { name: "Steps run" })
+			yield* page
+				.expect(
+					Locator.and(
+						Locator.inside(run, Locator.text("Details")),
+						Locator.not(Locator.inside(steps, Locator.text("Details"))),
+					),
+				)
+				.toHaveCount(1)
+			yield* page.expect(Locator.inside(run, Locator.text(line))).toExist()
+			yield* page.expect(Locator.inside(steps, Locator.text(why))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows a run that succeeded: each step, what it is as written, and what it gave back", async () => {
 		const { layer } = withRun(
 			[

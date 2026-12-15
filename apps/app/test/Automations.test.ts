@@ -2079,7 +2079,7 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says a run failed before any step when its line names none", async () => {
+	it("says only that a run failed when its line names no step, claiming nothing of its steps", async () => {
 		const raw = "The workflow script could not complete."
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
