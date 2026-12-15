@@ -375,7 +375,7 @@ export const AutomationVersionPage = Html.component({
 					version.outside &&
 						InlineNotice(h, {
 							tone: "warning",
-							text: "A bot its person doesn't trust saved this version. Read every step before using it.",
+							text: "A bot its person doesn't trust wrote this version. Read every step before using it.",
 						}),
 					others.length > 0 &&
 						h.section

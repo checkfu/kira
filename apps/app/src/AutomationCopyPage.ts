@@ -37,6 +37,7 @@ export const AutomationCopyPage = Html.component({
 					? {}
 					: {
 							copy: {
+								of: h.props.id,
 								title: `Copy of ${found.automation.title}`,
 								definition: latest.definition,
 							},

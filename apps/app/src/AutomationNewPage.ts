@@ -181,8 +181,10 @@ const focusDefinition = HtmlCommand.Focus.make({ ref: DefinitionField }).pipe(Co
 export const AutomationNewPage = Html.component({
 	name: "AutomationNewPage",
 	props: Schema.Struct({
-		/** What it begins as, when it is a copy of another: its name and that one's newest draft. */
-		copy: Schema.optional(Schema.Struct({ title: Schema.String, definition: Definition })),
+		/** What it begins as, when it is a copy of another: which, its name and that one's newest draft. */
+		copy: Schema.optional(
+			Schema.Struct({ of: Schema.String, title: Schema.String, definition: Definition }),
+		),
 		/** A recipe picked before the page opened, by its id: it opens ready to fill in. */
 		from: Schema.optional(Schema.String),
 		/** What starts it, picked before the page opened: the starter begins with it. */
@@ -403,6 +405,7 @@ export const AutomationNewPage = Html.component({
 						automation: {
 							title: $.model.title.trim() === "" ? UNTITLED : $.model.title.trim(),
 							definition,
+							...($.props.copy === undefined ? {} : { copyOf: $.props.copy.of }),
 							...projectOf($.props.trigger, definition.trigger),
 						},
 					}).pipe(
