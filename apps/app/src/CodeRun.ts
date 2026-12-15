@@ -833,11 +833,22 @@ export class HostReview extends Query.Service<HostReview>()("kira/HostReview", {
 }
 
 /** One file's change, from the agents' host or from the session's own machine. */
-const readPatch = (http: HttpClient.HttpClient, id: string, path: string, hosted: boolean) =>
+const readPatch = (
+	http: HttpClient.HttpClient,
+	id: string,
+	path: string,
+	hosted: boolean,
+	/** as that turn of a session on a machine changed it, and not all its work */
+	turn?: number,
+) =>
 	call(
 		http,
 		HttpClientRequest.get(
-			hosted ? `/api/code/sessions/${id}/work/file` : `/api/code/sessions/${id}/patch`,
+			hosted
+				? `/api/code/sessions/${id}/work/file`
+				: turn === undefined
+					? `/api/code/sessions/${id}/patch`
+					: `/api/code/sessions/${id}/turns/${turn}/file`,
 		).pipe(HttpClientRequest.setUrlParam("path", path)),
 		FilePatch,
 	)
@@ -855,8 +866,14 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
 		hosted: Schema.Boolean,
 		changed: Schema.Int,
 		mark: Schema.optional(Schema.String),
+		turn: Schema.optional(Schema.Int),
 	},
-	success: Schema.Struct({ path: Schema.String, patch: FilePatch }),
+	success: Schema.Struct({
+		path: Schema.String,
+		/** the turn whose change it is; none for all the session's work */
+		turn: Schema.optional(Schema.Int),
+		patch: FilePatch,
+	}),
 	/** the server's words for why not */
 	error: Schema.String,
 	// never shown from before: a machine's worktree moves without telling
@@ -866,8 +883,12 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, path, hosted }) =>
-					Effect.map(readPatch(http, id, path, hosted), (patch) => ({ path, patch })),
+				({ id, path, hosted, turn }) =>
+					Effect.map(readPatch(http, id, path, hosted, turn), (patch) => ({
+						path,
+						patch,
+						...(turn === undefined ? {} : { turn }),
+					})),
 		),
 	)
 }

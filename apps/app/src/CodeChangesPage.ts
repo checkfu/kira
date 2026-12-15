@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
 import type { ReviewOffer } from "@kira/board/CodeReviews"
+import type { CodeSession } from "@kira/board/CodeSessions"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -33,6 +34,8 @@ import {
 	unsent,
 } from "./CodeComments.ts"
 import { HostReview, HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
+import { CodeTurns, TurnWork } from "./CodeTurns.ts"
+import type { TurnWorked } from "./CodeTurns.ts"
 import {
 	hostedWorkNote,
 	openedOf,
@@ -128,6 +131,26 @@ const Talk = Schema.Union([
 	Schema.TaggedStruct("Open", { place: Place }),
 ])
 
+/** The agent of a session on a machine works, or waits on an answer in the middle of it. */
+const isAtWork = ({ life }: Pick<CodeSession, "life">): boolean =>
+	life._tag === "Terminal" && (life.standing === "working" || life.standing === "waiting")
+
+/** The files a turn changed, once they are read: the answer held may still be another turn's. */
+const workOfTurn = (
+	read: AsyncResult.AsyncResult<TurnWorked, string>,
+	turn: number,
+): SessionWork | null =>
+	Option.getOrNull(
+		Option.map(
+			Option.filter(AsyncResult.value(read), (answer) => answer.turn === turn),
+			({ work }) => work,
+		),
+	)
+
+/** What one turn's files are read against, and that nothing of them is kept. */
+const turnNote = (more: number): string =>
+	`What changed from when this turn began until the next one did, or until now. It is read from your machine, and not kept.${more > 0 ? ` There are ${more} more files than shown.` : ""}`
+
 /** Where words not yet kept as a comment were being written. */
 const placeKey = (place: Place): string => `${place.path}:${place.side}:${place.to}`
 
@@ -138,6 +161,8 @@ const Message = UiSchema.TaggedEnum({
 	OpenedFile: { path: Schema.String },
 	ClickedBack: {},
 	PickedLayout: { layout: DiffLayout },
+	/** one turn of a machine session to read alone; null for all its changes */
+	PickedTurn: { turn: Schema.NullOr(Schema.Int) },
 	ReadLayout: { layout: DiffLayout },
 	ToggledViewed: { path: Schema.String, mark: Schema.NullOr(Schema.String) },
 	/** to comment on some lines, or to read what is said there */
@@ -316,6 +341,8 @@ export const CodeChangesPage = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		reading: Reading,
+		/** the turn being read alone, of its owner's session on a machine */
+		turn: Schema.NullOr(Schema.Int),
 		layout: DiffLayout,
 		talk: Talk,
 		drafts: Schema.Record(Schema.String, Schema.String),
@@ -357,6 +384,23 @@ export const CodeChangesPage = Html.component({
 					),
 				),
 		},
+		// what one turn changed, read from its machine while that turn is picked
+		turnWork: {
+			query: TurnWork,
+			args: ({ props, model, queries }) =>
+				Option.getOrUndefined(
+					Option.flatMap(AsyncResult.value(queries.detail), ({ session }) =>
+						model.turn === null
+							? Option.none()
+							: Option.some({
+									id: props.id,
+									turn: model.turn,
+									changed: session.updatedAt,
+									working: isAtWork(session),
+								}),
+					),
+				),
+		},
 		// the file being read: asked of the host, or of the machine of the person whose session it is
 		patch: {
 			query: SessionPatch,
@@ -367,9 +411,15 @@ export const CodeChangesPage = Html.component({
 					return undefined
 				}
 				const hosted = detail.session.machine === null
-				const work = hosted ? Option.getOrNull(AsyncResult.value(queries.work)) : detail.work
+				const { turn } = model
+				const work =
+					turn === null
+						? hosted
+							? Option.getOrNull(AsyncResult.value(queries.work))
+							: detail.work
+						: workOfTurn(queries.turnWork, turn)
 				const { viewed } = Option.getOrElse(AsyncResult.value(queries.notes), () => NO_NOTES)
-				const { toReview, viewed: done } = byViewed(work?.files ?? [], viewed)
+				const { toReview, viewed: done } = byViewed(work?.files ?? [], turn === null ? viewed : [])
 				const file = fileShown([...toReview, ...done], model.reading)
 				return file === undefined || (!hosted && detail.session.owner !== me?.email)
 					? undefined
@@ -379,6 +429,7 @@ export const CodeChangesPage = Html.component({
 							hosted,
 							changed: detail.session.updatedAt,
 							...(file.mark === undefined ? {} : { mark: file.mark }),
+							...(turn === null ? {} : { turn }),
 						}
 			},
 		},
@@ -386,6 +437,7 @@ export const CodeChangesPage = Html.component({
 }).make({
 	init: () => ({
 		reading: { _tag: "Files" },
+		turn: null,
 		layout: FIRST_LAYOUT,
 		talk: { _tag: "Closed" },
 		drafts: {},
@@ -405,6 +457,13 @@ export const CodeChangesPage = Html.component({
 			PickedLayout: ({ layout }) =>
 				$.evolve({ layout }).run(KeepDiffLayout.make({ layout }).pipe(Command.asNoop)),
 			ReadLayout: ({ layout }) => $.evolve({ layout }),
+			PickedTurn: ({ turn }) =>
+				$.evolve({
+					turn,
+					reading: { _tag: "Files" },
+					talk: { _tag: "Closed" },
+					listing: false,
+				}),
 			// the file stays open, whichever list it goes to
 			ToggledViewed: ({ path, mark }) =>
 				isBusy($.model.asked)
@@ -467,11 +526,22 @@ export const CodeChangesPage = Html.component({
 		// who reads its changes writes on them, and marks what they looked at
 		const reads = hosted || mine
 		const hostWork = Option.getOrNull(AsyncResult.value(h.queries.work))
+		const { turn } = model
+		const turnWork = turn === null ? null : workOfTurn(h.queries.turnWork, turn)
+		const turnFailed = turn !== null && readFailed(h.queries.turnWork)
 		const work: WorkShown =
 			session === undefined
 				? { _tag: "none" }
-				: workShown(hosted ? null : session.place, hosted ? hostWork : (detail?.work ?? null))
-		const notes = Option.getOrElse(AsyncResult.value(h.queries.notes), () => NO_NOTES)
+				: turn !== null
+					? turnWork === null || turnWork.files.length === 0
+						? { _tag: "none" }
+						: { _tag: "files", work: turnWork }
+					: workShown(hosted ? null : session.place, hosted ? hostWork : (detail?.work ?? null))
+		// a comment is on a line of all the changes: one turn's are read without them
+		const notes =
+			turn === null
+				? Option.getOrElse(AsyncResult.value(h.queries.notes), () => NO_NOTES)
+				: NO_NOTES
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const groups = byViewed(work._tag === "files" ? work.work.files : [], notes.viewed)
 		const files = [...groups.toReview, ...groups.viewed]
@@ -481,7 +551,9 @@ export const CodeChangesPage = Html.component({
 		const shown = fileShown(files, model.reading)
 		const failed = readFailed(h.queries.detail) || (hosted && readFailed(h.queries.work))
 		const reading =
-			session === undefined || (hosted && AsyncResult.isInitial(h.queries.work)) ? !failed : false
+			session === undefined || (hosted && AsyncResult.isInitial(h.queries.work))
+				? !failed
+				: turn !== null && turnWork === null && !turnFailed
 
 		const row = (file: File) => {
 			const { folder, name } = pathParts(file.path)
@@ -678,7 +750,10 @@ export const CodeChangesPage = Html.component({
 		const fileRead = (file: File) => {
 			// an answer for another file is the last one's, held until this one's is here
 			const answer = Option.getOrUndefined(
-				Option.filter(AsyncResult.value(h.queries.patch), ({ path }) => path === file.path),
+				Option.filter(
+					AsyncResult.value(h.queries.patch),
+					(answered) => answered.path === file.path && (answered.turn ?? null) === turn,
+				),
 			)
 			const opened: Opened =
 				answer !== undefined
@@ -707,7 +782,7 @@ export const CodeChangesPage = Html.component({
 						: null
 				return h.div.attrs(sx(styles.change)).children(
 					Diff(h, {
-						key: `change:${file.path}`,
+						key: `change:${turn ?? "all"}:${file.path}`,
 						props: {
 							id: `${h.props.id}:${file.path}`,
 							agentId: `code-change:${h.props.id}`,
@@ -715,7 +790,7 @@ export const CodeChangesPage = Html.component({
 							after: opened.after,
 							title: file.path,
 							layout: model.layout,
-							...(reads ? { can: CAN_COMMENT } : {}),
+							...(reads && turn === null ? { can: CAN_COMMENT } : {}),
 							comments: markersOf(placed),
 							openComment:
 								open === null
@@ -821,13 +896,44 @@ export const CodeChangesPage = Html.component({
 						`${workCount(work.work)} ${workCount(work.work) === 1 ? "file" : "files"} `,
 						WorkLines(h, total),
 						" ",
-						hosted ? hostedWorkNote(work.work) : workNote(work, mine),
+						turn !== null
+							? turnNote(work.work.more)
+							: hosted
+								? hostedWorkNote(work.work)
+								: workNote(work, mine),
 					],
 					work._tag === "unread" && workNote(work, mine),
 					reading && "Reading what it changed…",
 				),
-			commentsBar,
-			readFailed(h.queries.notes) &&
+			session !== undefined &&
+				!hosted &&
+				mine &&
+				!session.archived &&
+				session.place?._tag === "Worktree" &&
+				(session.life._tag === "Terminal" || session.life._tag === "Closed") &&
+				CodeTurns(h, {
+					key: "turns",
+					props: {
+						session: h.props.id,
+						changed: session.updatedAt,
+						picked: turn,
+						working: isAtWork(session),
+						over,
+					},
+					onEmit: { Picked: ({ turn: to }) => Message.PickedTurn({ turn: to }) },
+				}),
+			turn === null && commentsBar,
+			turnFailed &&
+				h.p
+					.attrs({ role: "alert", ...sx(styles.note) })
+					.children(
+						Option.getOrElse(
+							AsyncResult.error(h.queries.turnWork),
+							() => "That turn could not be read. Try again in a moment.",
+						),
+					),
+			turn === null &&
+				readFailed(h.queries.notes) &&
 				h.p
 					.attrs({ role: "alert", ...sx(styles.note) })
 					.children("Its comments could not be read. Try again in a moment."),
@@ -842,10 +948,14 @@ export const CodeChangesPage = Html.component({
 				: shown === undefined
 					? !reading &&
 						work._tag === "none" &&
+						!turnFailed &&
 						EmptyState(h, {
-							title: "No changes yet",
+							title: turn === null ? "No changes yet" : "This turn changed no files",
 							placement: "page",
-							hint: "What its agent changes shows here once its turn ends.",
+							hint:
+								turn === null
+									? "What its agent changes shows here once its turn ends."
+									: "Pick another turn, or all changes.",
 							actions: ButtonLink(h, codeSessionHref(h.props.id), { size: "sm" }).children(
 								"Back to the session",
 							),
@@ -857,7 +967,7 @@ export const CodeChangesPage = Html.component({
 									...sx(styles.files, model.reading._tag === "File" && styles.away),
 								})
 								.children(
-									...(reads
+									...(reads && turn === null
 										? [
 												group("to-review", "To review", groups.toReview),
 												group("viewed", "Viewed", groups.viewed),
