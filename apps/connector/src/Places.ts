@@ -323,16 +323,6 @@ const marked = (dir: string, file: WorkFile): Effect.Effect<WorkFile> =>
 					}),
 				)
 
-/** How much a folder takes on the disk, in bytes; null when it can't be read in half a minute. */
-const sizeOf = (path: string): Effect.Effect<number | null> =>
-	Effect.callback((resume) => {
-		const reading = execFile("du", ["-sk", path], { timeout: 30_000 }, (error, stdout) => {
-			const kilobytes = Number.parseInt(stdout, 10)
-			resume(Effect.succeed(error === null && kilobytes >= 0 ? kilobytes * 1024 : null))
-		})
-		return Effect.sync(() => void reading.kill())
-	})
-
 /** What came of it, with why it stays written down, so its place says so in Kira. */
 const noting = <A extends { readonly _tag: string }>(
 	session: string,
@@ -367,6 +357,13 @@ const having = (is: (record: Kept) => boolean) =>
 
 export const makePlaces = Effect.fnUntraced(function* (given?: Git) {
 	const run = given ?? (yield* makeGit)
+	const running = yield* makeRunning
+	/** How much a folder takes on the disk, in bytes; null when it can't be read in half a minute. */
+	const sizeOf = (path: string) =>
+		Effect.map(running("du", ["-sk", path], { takes: "30 seconds", env: {} }), (read) => {
+			const kilobytes = read._tag === "Exited" ? Number.parseInt(read.out, 10) : Number.NaN
+			return read._tag === "Exited" && read.code === 0 && kilobytes >= 0 ? kilobytes * 1024 : null
+		})
 	const checkpoints = makeCheckpoints(run)
 	const readTurns = makeTurnReading(run, checkpoints)
 	/**

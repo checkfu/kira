@@ -19,7 +19,7 @@ interface Span {
 	readonly to: string
 }
 
-const not = (why: NoTurn): TurnTold => ({ _tag: "Not", why })
+const not = (why: NoTurn) => ({ _tag: "Not", why }) as const
 const WHY = {
 	changed: "changed",
 	in_the_way: "in_the_way",
