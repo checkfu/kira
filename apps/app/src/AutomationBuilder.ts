@@ -1088,6 +1088,10 @@ const listPart = <M>(
 			...BranchColumns(h, {
 				form: options_.form,
 				step,
+				fills: [
+					...stepsBefore(options_.form, place, within),
+					...startedFields(options_.form.trigger),
+				],
 				edit: options_.edit,
 				list: (inside) =>
 					h.ol

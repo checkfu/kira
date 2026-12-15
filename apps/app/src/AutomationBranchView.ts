@@ -6,6 +6,8 @@ import { nameWords } from "./AutomationForm.ts"
 import { branchesHeld } from "./AutomationFormPaths.ts"
 import { FAILED, FOR_EACH, OTHERWISE } from "./AutomationTree.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { RuleTestFields } from "./RuleTestFields.ts"
+import { BLANK_RULE } from "./RuleTestForm.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -102,6 +104,8 @@ const addWords = (step: FormStep, held: ReadonlyArray<FormBranch>): string | nul
 }
 
 export interface BranchColumnsOptions<M> {
+	/** what a comparison's value can be filled in from: what started the run, or a step before */
+	readonly fills: ReadonlyArray<{ readonly text: string; readonly words: string }>
 	readonly form: Form
 	readonly step: FormStep
 	readonly edit: (edit: FormEdit) => M
@@ -130,7 +134,7 @@ export const BranchColumns = <M>(
 						})
 						.children(
 							h.div.attrs(sx(styles.head)).children(
-								typed(step, at, held)
+								typed(step, at, held) && branch.test === undefined
 									? Input(h, { size: "sm", style: styles.words })
 											.attrs({
 												"aria-label": `${name}, path ${at + 1}: ${step.kind === "if" ? "when" : "the answer"}`,
@@ -162,6 +166,45 @@ export const BranchColumns = <M>(
 										)
 										.children(FrameIcon(h, "trash")),
 							),
+							step.kind === "if" &&
+								typed(step, at, held) &&
+								(branch.test === undefined
+									? Button(h, { size: "sm", emphasis: "ghost" })
+											.on(
+												"click",
+												options_.edit({
+													_tag: "SetBranchTest",
+													owner: step.id,
+													branch: at,
+													test: BLANK_RULE,
+												}),
+											)
+											.children("Compare values instead")
+									: [
+											RuleTestFields(h, {
+												test: branch.test,
+												of: `${name}, path ${at + 1}`,
+												fills: options_.fills,
+												changed: (test) =>
+													options_.edit({
+														_tag: "SetBranchTest",
+														owner: step.id,
+														branch: at,
+														test,
+													}),
+											}),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.on(
+													"click",
+													options_.edit({
+														_tag: "SetBranchTest",
+														owner: step.id,
+														branch: at,
+														test: null,
+													}),
+												)
+												.children("Say it in words instead"),
+										]),
 							step.kind !== "loop" &&
 								h.label.attrs(sx(styles.after)).children(
 									"Then",
