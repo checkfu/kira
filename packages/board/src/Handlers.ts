@@ -582,8 +582,8 @@ export const handlers = (
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("CodeEdit", headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
-		Search: ({ text, take }, { headers }) =>
-			read("Search", headers, (actor) => board.search(text, take, board.readerOf(actor))),
+		Search: ({ text, take, channel }, { headers }) =>
+			read("Search", headers, (actor) => board.search(text, take, board.readerOf(actor), channel)),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
 		BotSet: ({ id, choice, to }, { headers }) =>
 			change("BotSet", headers, (actor) => board.bots.set(id, choice, to, actor)),
