@@ -77,6 +77,7 @@ import {
 	workTotal,
 } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
+import { FilesPanel } from "./CodeFiles.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
 import type { Landing, LandingAsk } from "./CodeLanding.ts"
@@ -536,6 +537,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ConfirmedEnd: {},
 	CodeEnded: { error: Schema.NullOr(Schema.String) },
 	ToggledChanges: {},
+	ToggledFiles: {},
 	/** Its person says they have looked it over, or takes that back. */
 	ClickedReviewed: { to: Schema.Boolean },
 	CodeReviewed: { error: Schema.NullOr(Schema.String) },
@@ -581,6 +583,8 @@ export const CodeSessionPage = Html.component({
 		action: Action,
 		/** what its agent changed, open beside the conversation */
 		changesOpen: Schema.Boolean,
+		/** the files the agent service saved of a hosted session, open beside the conversation instead */
+		filesOpen: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -636,6 +640,7 @@ export const CodeSessionPage = Html.component({
 			latest: "",
 			action: IDLE,
 			changesOpen: false,
+			filesOpen: false,
 			held: [],
 		}),
 		subscriptions: ($) =>
@@ -758,7 +763,9 @@ export const CodeSessionPage = Html.component({
 				ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
 				CanceledEnd: () =>
 					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
-				ToggledChanges: () => $.evolve({ changesOpen: (open) => !open }),
+				// the two panels share the room beside the conversation: one opens as the other closes
+				ToggledChanges: () => $.evolve({ changesOpen: (open) => !open, filesOpen: false }),
+				ToggledFiles: () => $.evolve({ filesOpen: (open) => !open, changesOpen: false }),
 				ConfirmedEnd: () =>
 					$.evolve({ action: IDLE, error: null }).run(
 						EndCode.make({ id: $.props.id }).pipe(
@@ -935,6 +942,8 @@ export const CodeSessionPage = Html.component({
 					: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
 			const changesOpen = model.changesOpen && (changed > 0 || work._tag === "unread")
+			// a session on the agents' host: the files its host saved of it, read beside the conversation
+			const filesOpen = model.filesOpen && card !== undefined && !onMachine
 			// how its work lands, and the one thing its person can ask of its agent about that
 			const landing =
 				card === undefined
@@ -973,7 +982,7 @@ export const CodeSessionPage = Html.component({
 				landing._tag === "NoRepository" && !changesOpen && !onMachine
 					? (firstChangedIn(model.events) ?? turns[0]?.id)
 					: undefined
-			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
+			return h.div.attrs(sx(styles.session, (changesOpen || filesOpen) && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
@@ -1067,6 +1076,12 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 							card.machine !== null &&
 							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						card !== undefined &&
+							!onMachine &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledFiles())
+								.children("Files"),
 						(changed > 0 || work._tag === "unread") &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
@@ -1215,6 +1230,13 @@ export const CodeSessionPage = Html.component({
 								},
 							}),
 				),
+				filesOpen &&
+					h.aside
+						.attrs({ "aria-label": "Files", ...sx(styles.changes) })
+						.children(
+							changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
+							FilesPanel(h, { key: `files:${h.props.id}`, props: { session: h.props.id } }),
+						),
 				changesOpen &&
 					work._tag !== "none" &&
 					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
@@ -1441,12 +1463,12 @@ const ago = (at: number, now: number | null) => {
 }
 
 /** The Changes panel's head on a phone, where it covers the conversation: its name, and Close. */
-const changesHead = <M>(h: Html.H<M>, closed: M) =>
+const changesHead = <M>(h: Html.H<M>, closed: M, title = "Changes", close = "Close changes") =>
 	h.div
 		.attrs(sx(styles.changesHead))
 		.children(
-			h.h2.attrs(sx(styles.changesTitle)).children("Changes"),
-			CloseButton(h, { label: "Close changes", press: closed }),
+			h.h2.attrs(sx(styles.changesTitle)).children(title),
+			CloseButton(h, { label: close, press: closed }),
 		)
 
 const turnView = <M>(
