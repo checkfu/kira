@@ -13,6 +13,25 @@ import { BEA } from "./world.ts"
 // Projects had updates once. What a browser, a chat or an automation kept from then still works:
 // an address opens the project, a favorite goes to its Overview, and old words are still said.
 
+const starred = (name: RegExp) =>
+	Locator.inside(
+		HtmlLocator.role("region", { name: "Favorites", hidden: true }),
+		HtmlLocator.role("link", { name, hidden: true }),
+	)
+
+const choicesOn = (on: "update" | "project") => {
+	const read = formOf({
+		trigger: { kind: "event", on, when: { kind: "created" } },
+		start: "look",
+		steps: { look: { kind: "agent", prompt: "Look at it.", next: null } },
+		bot: `agent_${"c".repeat(32)}`,
+		budget: 25,
+	})
+	return "form" in read
+		? eventChoices(read.form.trigger).map(([, words]) => words)
+		: assert.fail(read.why)
+}
+
 describe("what is kept from when a project had updates", () => {
 	const kept = new Map<string, string>()
 	beforeEach(() => {
@@ -53,11 +72,6 @@ describe("what is kept from when a project had updates", () => {
 		board.projects.create({ id: "p2", title: "Later" }, person(BEA, 29), "later")
 		board.stars.star("project", "p1", person(BEA, 30))
 		board.stars.star("project", "p2", person(BEA, 31))
-		const starred = (name: RegExp) =>
-			Locator.inside(
-				HtmlLocator.role("region", { name: "Favorites", hidden: true }),
-				HtmlLocator.role("link", { name, hidden: true }),
-			)
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.expect(starred(/Launch/u)).toHaveAttribute("href", "/project/p1")
@@ -81,18 +95,6 @@ describe("what is kept from when a project had updates", () => {
 	})
 
 	it("shows the event an automation was saved with, and offers it to no other", () => {
-		const choicesOn = (on: "update" | "project") => {
-			const read = formOf({
-				trigger: { kind: "event", on, when: { kind: "created" } },
-				start: "look",
-				steps: { look: { kind: "agent", prompt: "Look at it.", next: null } },
-				bot: `agent_${"c".repeat(32)}`,
-				budget: 25,
-			})
-			return "form" in read
-				? eventChoices(read.form.trigger).map(([, words]) => words)
-				: assert.fail(read.why)
-		}
 		const gone = "A project update is posted (no longer happens)"
 		assert.strictEqual(choicesOn("update")[0], gone)
 		assert.isFalse(choicesOn("project").some((words) => words.includes("update")))

@@ -113,6 +113,15 @@ describe("j and k with a notice open", () => {
 	})
 })
 
+const row = (id: string, read: boolean) => ({
+	id,
+	title: id,
+	summary: "",
+	href: "",
+	at: "",
+	read,
+})
+
 describe("done with the open notice", () => {
 	// asked for by the owner: done is how an inbox is worked through, one after the other
 	it("opens the next one that needs something in its place, and reads it; Undo opens the first again", async () => {
@@ -139,14 +148,6 @@ describe("done with the open notice", () => {
 
 	// SEEN by a tester: an approval at the top took every Done back to it, whatever row was open
 	it("goes down the list, and back up only from its end, to what still waits there", () => {
-		const row = (id: string, read: boolean) => ({
-			id,
-			title: id,
-			summary: "",
-			href: "",
-			at: "",
-			read,
-		})
 		const rows = [row("waits", false), row("a", true), row("open", true), row("b", true)]
 		assert.deepStrictEqual(onwardFrom(rows, "open"), ["b", "waits", "a"])
 		assert.deepStrictEqual(onwardFrom(rows, "b"), ["waits", "a", "open"])

@@ -37,7 +37,7 @@ const near = (got: { left: number; right: number }, want: { left: number; right:
 }
 
 const at = { near: 30, size: 50, room: 200 }
-const first: Styles = { position: "absolute", left: "30px", width: "50px" }
+const first = { position: "absolute", left: "30px", width: "50px" } satisfies Styles
 const kept = (as: (typeof CONSTRAINTS)[number], picture = false) =>
 	merged(first, constrained(first, "x", as, at, picture))
 

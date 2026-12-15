@@ -1,6 +1,5 @@
 import { assert, describe, it } from "vitest"
 import { watched } from "../src/Chat.ts"
-import type { Visit } from "../src/Chat.ts"
 
 // A channel is marked seen while its page is open and something in it is new. A reader who marks it
 // unread from a message is not undone by that: the mark stays where they put it until they leave.

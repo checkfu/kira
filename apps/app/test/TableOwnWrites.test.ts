@@ -40,7 +40,7 @@ const TheTable = Html.component({
 
 describe("a cell written twice while the first write is on its way", () => {
 	it("keeps the second, and says nobody else changed it", async () => {
-		const gate = Effect.runSync(Deferred.make<void>())
+		const gate = Deferred.makeUnsafe<void>()
 		let writes = 0
 		// the first write is held back; any later one is taken at once
 		const held = Effect.suspend(() => (writes++ === 0 ? Deferred.await(gate) : Effect.void))

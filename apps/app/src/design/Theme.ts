@@ -355,7 +355,7 @@ export const Theme = <M>(
 			.key("theme-search")
 			.attrs(sx(theme.top))
 			.children(
-				Input(h, { size: "sm", style: theme.part })
+				Input(h, { size: "sm" })
 					.attrs({ type: "search", "aria-label": "Find in the theme", placeholder: "Find…" })
 					.ref(ThemeSearchRef)
 					.value(query)
