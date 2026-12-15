@@ -76,7 +76,7 @@ describe("what is different between two versions", () => {
 
 	it("says a credential changed and never what it holds", () => {
 		const { post } = first.steps
-		assert.strictEqual(post?.kind, "web")
+		assert(post?.kind === "web")
 		const other: Definition = {
 			...first,
 			steps: {

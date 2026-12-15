@@ -1,7 +1,8 @@
 import { assert, describe, it } from "vitest"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+import { sameWords } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Arrival } from "../src/ui/uicontext/components/EditorMount.ts"
-import { historyOnArrival, sameWords } from "../src/ui/uicontext/components/EditorMount.ts"
+import { historyOnArrival } from "../src/ui/uicontext/components/EditorMount.ts"
 
 // Undo never takes another person's saved words out of a doc. SEEN on live: two people in one
 // doc, the first typed in line 1 and the second in line 3, both saved; the first pressed Cmd+Z

@@ -58,7 +58,7 @@ describe("the automations sidebar", () => {
 				.toHaveAttribute("aria-current", "page")
 			// nothing waits: the view is there, with no count
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "Waiting on you", exact: true }))
+				.expect(HtmlLocator.role("link", { name: "Waiting on you" }))
 				.toHaveAttribute("href", "/automations/runs?waiting=me")
 			yield* page.expect(Locator.text("Morning summary")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

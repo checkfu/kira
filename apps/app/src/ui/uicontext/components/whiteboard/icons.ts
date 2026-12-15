@@ -49,6 +49,8 @@ const paths = {
 	back: "M4 18h16M12 4v10m-4-4 4 4 4-4",
 	backward: "M12 4v12m-4-4 4 4 4-4",
 	forward: "M12 20V8m-4 4 4-4 4 4",
+	arrowUp: "M12 20V5m-5 5 5-5 5 5",
+	arrowDown: "M12 4v15m-5-5 5 5 5-5",
 	front: "M4 6h16M12 20V10m-4 4 4-4 4 4",
 	alignLeft: "M4 3v18M8 7h12v4H8zM8 14h7v4H8z",
 	alignCenterH: "M12 3v18M6 7h12v4H6zM8.5 14h7v4h-7z",

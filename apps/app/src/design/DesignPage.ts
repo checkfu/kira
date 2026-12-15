@@ -531,7 +531,7 @@ const DesignPageMade = Html.component({
 		/** where each layer picked is in the frame that holds it, for it to leave the flow or join it */
 		spots: Schema.Array(Spot),
 		/** where what the selected frame holds is in it, for it to start or stop laying it out */
-		held: Schema.optional(Schema.NullOr(Holding)),
+		within: Schema.optional(Schema.NullOr(Holding)),
 		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
 		loneBox: Schema.optional(Schema.NullOr(Box)),
 		/**
@@ -1649,13 +1649,13 @@ const DesignPageMade = Html.component({
 			const on = flexible()
 			return on === undefined || laysOut(on.frame.styles)
 				? wrap(true)
-				: atOnce(addFlex(on.frame, on.held, $.model.held ?? null))
+				: atOnce(addFlex(on.frame, on.held, $.model.within ?? null))
 		}
 		const unflexed = () => {
 			const on = flexible()
 			return on === undefined || !laysOut(on.frame.styles)
 				? $.model
-				: atOnce(removeFlex(on.frame, on.held, $.model.held ?? null))
+				: atOnce(removeFlex(on.frame, on.held, $.model.within ?? null))
 		}
 		// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
 		const typable = (id: string) => {
@@ -2200,7 +2200,7 @@ const DesignPageMade = Html.component({
 			},
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
-			MeasuredSpots: ({ spots, held }) => $.evolve({ spots: [...spots], held: held ?? null }),
+			MeasuredSpots: ({ spots, held }) => $.evolve({ spots: [...spots], within: held ?? null }),
 			ToggledAbsolute: toggleAbsolute,
 			PickedLayout: ({ as }) => {
 				const on = flexible()
@@ -2218,7 +2218,7 @@ const DesignPageMade = Html.component({
 				}
 				// one that lays its layers out already only does it the other way
 				return atOnce([
-					...(laysOut(on.frame.styles) ? [] : addFlex(on.frame, on.held, $.model.held ?? null)),
+					...(laysOut(on.frame.styles) ? [] : addFlex(on.frame, on.held, $.model.within ?? null)),
 					display,
 				])
 			},
@@ -4309,12 +4309,12 @@ const DesignPageMade = Html.component({
 											// the space between a flex frame's layers and inside its edges, to drag
 											SpacingHandles(h, {
 												zones:
-													selected === undefined || model.held == null || pickedBoxes.length > 1
+													selected === undefined || model.within == null || pickedBoxes.length > 1
 														? []
 														: zonesOf(
 																drawnAll.find((each) => each.id === selected.id) ?? selected,
 																layers,
-																model.held,
+																model.within,
 															),
 												frame: model.mode._tag === "Idle" ? handled : null,
 												zoom: model.camera.zoom,
