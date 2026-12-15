@@ -112,6 +112,37 @@ describe('"/" in a doc', () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("makes a table ready to fill in: two columns, three rows, and its name under the caret", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* begun()
+			yield* pick(page, "table")
+			const made = () => board.tables.inDoc(WHOLE)[0]
+			assert.deepStrictEqual(
+				made()?.fields.map((field) => [field.name, field.kind]),
+				[
+					["Name", "text"],
+					["Notes", "text"],
+				],
+			)
+			assert.strictEqual(made()?.rows, 3)
+			const name = HtmlLocator.role("textbox", { name: "Table name" })
+			yield* page.expect(name).toBeFocused()
+			yield* page.type(name, "Launch tasks")
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			assert.strictEqual(made()?.title, "Launch tasks")
+			yield* page.expect(HtmlLocator.role("region", { name: "Launch tasks" })).toExist()
+			// Enter goes on to the first row: what is typed next is its name
+			yield* page.press("Enter")
+			yield* page.type(HtmlLocator.role("textbox", { name: /^Name/u }), "Write the post")
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			const [first] = board.tables.rows(made()?.id ?? "", { take: 1 }).rows
+			assert.deepStrictEqual(Object.values(first?.cells ?? {}), ["Write the post"])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("makes a doc inside it, keeps the line that links it, then opens it", async () => {
 		const { board, layer } = seeded()
 		const went = await Effect.gen(function* () {

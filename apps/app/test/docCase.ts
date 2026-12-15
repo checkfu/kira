@@ -106,6 +106,7 @@ export const typing = (
 				details: false,
 				history: false,
 				opening: null,
+				unnamed: null,
 				stored: [],
 				card: null,
 				here: [],

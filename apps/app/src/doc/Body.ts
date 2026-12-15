@@ -349,6 +349,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	Moved: { move: Move, to: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** "/" asked for a doc or a table inside this one, on the line `block` */
 	AskedInside: { block: Schema.String, kind: InsideKind },
+	/** a table just made has the caret in its name */
+	TableTookCaret: {},
 	/** another view of the table on the line `block`: the line keeps its address */
 	PickedTableView: { block: Schema.String, href: Schema.String },
 	/** a doc made inside waits to open: its link is sent, then, once kept, it opens */
@@ -690,6 +692,8 @@ export const DocBody = Html.component({
 		history: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** a doc made inside this one, to open once the line that links it is kept */
 		opening: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the table just made here, until its name has taken the caret */
+		unnamed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
 	}),
@@ -787,6 +791,7 @@ export const DocBody = Html.component({
 			details: false,
 			history: false,
 			opening: null,
+			unnamed: null,
 			stored: [],
 			card: null,
 			here: [],
@@ -1523,8 +1528,9 @@ export const DocBody = Html.component({
 					stopped: false,
 					tick: (tick) => tick + 1,
 				})
-				return kind === "doc" ? placed.evolve({ opening: id }) : placed
+				return placed.evolve(kind === "doc" ? { opening: id } : { unnamed: id })
 			},
+			TableTookCaret: () => $.evolve({ unnamed: null }),
 			PickedTableView: ({ block, href }) =>
 				$.evolve({
 					blocks: (blocks) => withHrefAt(blocks, block, href),
@@ -2045,10 +2051,12 @@ export const DocBody = Html.component({
 										table: view.table,
 										view: view.tableView,
 										readOnly,
+										unnamed: model.unnamed === view.table,
 									},
 									onEmit: only({
 										RequestedView: ({ href }) =>
 											DocBodyMessage.PickedTableView({ block: view.block, href }),
+										TookCaret: () => DocBodyMessage.TableTookCaret(),
 									}),
 								})
 							: DocView(h, {

@@ -40,6 +40,7 @@ const Doc = Html.component({
 							table: listOf(h.props.href, "https://kira.test")?.table ?? "",
 							view: listOf(h.props.href, "https://kira.test")?.tableView ?? null,
 							readOnly: true,
+							unnamed: false,
 						},
 					}),
 				),
