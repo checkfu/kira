@@ -146,11 +146,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.stop(session)
 								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
+						// one that failed on the way may have reached the machine: never read as not handed over
 						say: (machine, session, said) =>
 							machines
 								.getByName(machine)
 								.say(session, said)
-								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Offline" }))),
+								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Unanswered" }))),
 						online: (machine) =>
 							machines
 								.getByName(machine)
@@ -642,16 +643,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */
-					lineOpened: (machine?: string) =>
-						Effect.andThen(
-							Effect.sync(() => {
-								if (machine !== undefined) {
-									gate.returned(machine)
-								}
-								board.beat()
-							}),
-							tell,
-						),
+					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
 					// A page says only where it is; anything else is dropped unread.
 					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 						Effect.sync(() => {

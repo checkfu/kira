@@ -78,10 +78,14 @@ export type StopAnswer =
 /** What is said to an agent: its words and pictures, and how it goes in (see `say` on the wire). */
 export type Said = Omit<Extract<ToMachine, { readonly _tag: "say" }>, "_tag" | "ask" | "session">
 
-/** How saying something to an agent on a machine came out. */
+/**
+ * How saying something to an agent on a machine came out. `Offline`: it was never handed over.
+ * `Unanswered`: it was, and its line went before it answered, so it may have been typed.
+ */
 export type SayAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: SayOutcome }
 	| { readonly _tag: "Offline" }
+	| { readonly _tag: "Unanswered" }
 
 /** A machine's answer to something asked of it under a number. */
 type Reply = Extract<FromMachine, { readonly ask: number }>
@@ -258,16 +262,21 @@ export const makeRelay = (lines: Lines) => {
 				},
 			),
 		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
-		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) =>
-			put(
+		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) => {
+			if (lines.machine() === undefined) {
+				answer({ _tag: "Offline" })
+				return () => {}
+			}
+			return put(
 				(ask) => ({ _tag: "say", ask, session, ...said }),
 				(reply) => {
 					if (reply === null) {
-						answer({ _tag: "Offline" })
+						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "said") {
 						answer({ _tag: "Answered", outcome: reply.outcome })
 					}
 				},
-			),
+			)
+		},
 	}
 }
