@@ -22,6 +22,7 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import { SecureRandom } from "effect/crypto"
@@ -72,6 +73,7 @@ import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeRunTending } from "./RunTending.ts"
+import * as Services from "./Services.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
 import { recovering } from "./Recover.ts"
 
@@ -378,12 +380,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const tendMachines = makeMachineTending(board, machines)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
 				// hosted sessions that wait for a run have one asked for, behind the answer; none without a host
-				const tendRuns = makeRunTending(
-					board,
+				const tendRuns = yield* makeRunTending(
 					checkfu,
 					// work that dies behind an answer has nobody to tell: it is logged, at least
 					behind("workspace: starting a run behind an answer died"),
-					tell,
+				).pipe(
+					Effect.provide([
+						Layer.succeed(Services.Board, board),
+						Layer.succeed(Services.Pulse, { tell }),
+					]),
 				)
 				// bots that live in Kira are made on the host, and their chats' runs started, the same way
 				const tendBots = makeBotTending(
