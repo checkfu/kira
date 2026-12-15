@@ -375,7 +375,7 @@ export const app = createApp({
 			case "Whiteboard":
 				return WhiteboardPage(h, {
 					key: `whiteboard:${route.params.id}`,
-					props: { id: route.params.id },
+					props: { id: route.params.id, shape: route.search.shape ?? null },
 				})
 			case "Row":
 				return RowPage(h, { key: `row:${route.params.id}`, props: { id: route.params.id } })

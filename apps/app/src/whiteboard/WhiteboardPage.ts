@@ -1,7 +1,7 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -25,7 +25,8 @@ import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { WHITEBOARD_PAGE } from "@kira/board/Messages"
-import { whiteboardsHref } from "../routes.ts"
+import { CopyText, linkCopied } from "../Clipboard.ts"
+import { whiteboardHref, whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -92,6 +93,11 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** an agent asked to see this whiteboard, and this page is asked to draw it: see `DrawLook` */
 	AskedLook: { look: Schema.String },
 	LookDrawn: {},
+	/** the address now names this shape on the board already open */
+	Linked: { shape: Schema.String },
+	/** the address of a shape was asked for, and whether it was copied */
+	AskedShapeLink: { shape: Schema.String },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
@@ -153,9 +159,13 @@ const asBoardChanges = Schema.decodeUnknownOption(Schema.Array(WhiteboardChange)
 /** The shapes the canvas can draw: one the canvas can't read is left out, not the whole board. */
 const drawable = Schema.decodeUnknownOption(Shape)
 
-export const WhiteboardPage = Html.component({
+const WhiteboardPageShown = Html.component({
 	name: "WhiteboardPage",
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		/** the shape the address names: picked and in view as the board opens */
+		shape: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
 	model: Schema.Struct({
 		/** a step this page could not hand on: the board could not have read it */
 		error: Schema.NullOr(Schema.String),
@@ -225,11 +235,18 @@ export const WhiteboardPage = Html.component({
 			).pipe(Stream.map((look) => WhiteboardPageMessage.AskedLook({ look }))),
 		),
 	],
-	init: () => ({
+	onPropsChange: (props, previous) => {
+		const shape = props.shape ?? null
+		return shape === null || shape === previous.shape
+			? undefined
+			: WhiteboardPageMessage.Linked({ shape })
+	},
+	init: ({ props }) => ({
 		error: null,
 		side: Side.Canvas(),
 		selected: [],
-		shown: null,
+		shown:
+			props.shape === undefined || props.shape === null ? null : { shape: props.shape, asked: 0 },
 		here: [],
 		points: [],
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
@@ -287,6 +304,20 @@ export const WhiteboardPage = Html.component({
 						: { shown: { shape, asked: ($.model.shown?.asked ?? 0) + 1 } }),
 				})
 			},
+			Linked: ({ shape }) => $.evolve({ shown: { shape, asked: ($.model.shown?.asked ?? 0) + 1 } }),
+			AskedShapeLink: ({ shape }) =>
+				$.set($.model).run(
+					CopyText.make({
+						text: whiteboardHref($.props.id, shape),
+						here: true,
+						title: linkCopied("the shape"),
+					}),
+				),
+			CopySettled: ({ title, copied }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+				),
 			CanceledComment: () => $.evolve({ side: cleared }),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
@@ -546,17 +577,19 @@ export const WhiteboardPage = Html.component({
 								? WhiteboardPageMessage.Changed({ changes: event.changes })
 								: event._tag === "Selected"
 									? WhiteboardPageMessage.Selected({ ids: event.ids })
-									: event._tag === "OpenedPin"
-										? WhiteboardPageMessage.OpenedComment({ id: event.id, show: true })
-										: event._tag === "Refused"
-											? WhiteboardPageMessage.Refused({ reason: event.reason })
-											: event._tag === "Noted"
-												? WhiteboardPageMessage.Noted({ ok: event.ok, title: event.title })
-												: event._tag === "Pictured"
-													? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
-													: event._tag === "Showed"
-														? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
-														: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
+									: event._tag === "AskedShapeLink"
+										? WhiteboardPageMessage.AskedShapeLink({ shape: event.shape })
+										: event._tag === "OpenedPin"
+											? WhiteboardPageMessage.OpenedComment({ id: event.id, show: true })
+											: event._tag === "Refused"
+												? WhiteboardPageMessage.Refused({ reason: event.reason })
+												: event._tag === "Noted"
+													? WhiteboardPageMessage.Noted({ ok: event.ok, title: event.title })
+													: event._tag === "Pictured"
+														? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
+														: event._tag === "Showed"
+															? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
+															: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
 					}),
 				model.side._tag === "Comments" &&
 					h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
@@ -606,3 +639,5 @@ export const WhiteboardPage = Html.component({
 		)
 	},
 })
+
+export const WhiteboardPage = WhiteboardPageShown.pipe(Component.provide(CopyText.layer))
