@@ -23,6 +23,7 @@ export const viewportLabels = {
 	"viewport.font.Inter": "Sans",
 	"viewport.font.monospace": "Mono",
 	"viewport.fontSize": "Font size",
+	"viewport.frameName": "Frame name",
 	"viewport.gapValue": "Gap {value}",
 	"viewport.generatingName": "✦ Generating: {name}",
 	"viewport.italic": "Italic",
