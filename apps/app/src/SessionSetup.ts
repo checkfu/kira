@@ -233,6 +233,11 @@ export const SessionSetup = Html.component({
 								props: { value: ALLOW_SETUP, label: "Copy the command", iconOnly: true },
 							}),
 						),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"If it is not found there, install the connector again from Code, Machines.",
+							),
 					),
 			asked !== null &&
 				h.p

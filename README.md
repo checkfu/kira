@@ -71,13 +71,15 @@ For built-in bots under `bun run dev`, also set `KIRA_DOOR_URL` to a tunnel poin
 
 ### Local machines
 
-Run Claude Code or Codex on your own machine or container using your local logins (no API keys in Kira). Copy the setup commands from **Code → Machines**, or run the connector directly:
+Run Claude Code or Codex on your own machine or container using your local logins (no API keys in Kira). Copy the setup commands from **Code → Machines**, or run them yourself:
 
 ```sh
-bun ~/.kira/connector/apps/connector/src/main.ts connect <door URL>
-bun ~/.kira/connector/apps/connector/src/main.ts run                         # reconnect
-bun ~/.kira/connector/apps/connector/src/main.ts folder "<project>" <folder> # map project
-bun ~/.kira/connector/apps/connector/src/main.ts setup                       # read a project's setup script and allow it here
+curl -fsSL https://raw.githubusercontent.com/checkfu/kira/main/apps/connector/install.sh | sh
+~/.kira/bin/kira-connector connect <door URL>
+~/.kira/bin/kira-connector run                         # reconnect
+~/.kira/bin/kira-connector folder "<project>" <folder> # map project
+~/.kira/bin/kira-connector setup                       # read a project's setup script and allow it here
+~/.kira/bin/kira-connector update                      # install the newest version
 ```
 
 Options: `--dir`, `--name`, `--claude-model`, `--codex-model`; add `--help` to any of these to read them. In git repos, each session gets its own worktree (`kira/<session id>`) and never pushes. Diffs skip secret files (`.env*`, keys); terminal output stays in R2 until archived.
