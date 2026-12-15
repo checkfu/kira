@@ -92,8 +92,9 @@ const toolsOn = (
 ): ReadonlyArray<MachineHarness> => {
 	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
 	const tools = arranged?._tag === "Stands" ? arranged.arrangement.tools : []
-	const missing = tools.filter((each) => !each.installed).map((each) => each.tool)
-	const installed = MachineHarness.literals.filter((id) => !missing.includes(id))
+	const installed = MachineHarness.literals.filter(
+		(id) => !tools.some((each) => each.tool === id && !each.installed),
+	)
 	return installed.length === 0 ? MachineHarness.literals : installed
 }
 
