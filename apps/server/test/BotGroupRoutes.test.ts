@@ -8,6 +8,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { GroupView } from "@kira/board/BotGroups"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeBotGroupRoutes } from "../src/BotGroupRoutes.ts"
 
@@ -93,17 +94,9 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 }
 
 const say = (text: string) => ({ text })
-
-const readMade = Schema.decodeUnknownSync(
-	Schema.fromJsonString(
-		Schema.Struct({ members: Schema.Array(Schema.Struct({ name: Schema.String })) }),
-	),
-)
-const readListed = Schema.decodeUnknownSync(
-	Schema.fromJsonString(
-		Schema.Struct({ groups: Schema.Array(Schema.Struct({ id: Schema.String })) }),
-	),
-)
+const viewOf = Schema.decodeUnknownSync(Schema.fromJsonString(GroupView))
+const Listed = Schema.Struct({ groups: Schema.Array(Schema.Struct({ id: Schema.String })) })
+const listOf = Schema.decodeUnknownSync(Schema.fromJsonString(Listed))
 
 describe("a group, over HTTP", () => {
 	it.effect("is made, listed and read by its person alone", () =>
@@ -113,10 +106,10 @@ describe("a group, over HTTP", () => {
 			const made = yield* make()
 			assert.strictEqual(made.status, 201)
 			assert.deepStrictEqual(
-				readMade(made.said).members.map((member) => member.name),
+				viewOf(made.said).members.map((member) => member.name),
 				["Max", "Sam"],
 			)
-			const listed = readListed((yield* call(ADA, "GET", "/api/bots/groups")).said)
+			const listed = listOf((yield* call(ADA, "GET", "/api/bots/groups")).said)
 			assert.deepStrictEqual(
 				listed.groups.map((group) => group.id),
 				[GROUP],
@@ -153,7 +146,7 @@ describe("a group, over HTTP", () => {
 				// a chat is made for the lead, to be started by the server's tending; nothing is written yet
 				assert.deepStrictEqual(sent, [])
 				assert.strictEqual(told(), 1)
-				const chat = JSON.parse(first.said).members[0].chat
+				const chat = viewOf(first.said).members[0]?.chat ?? ""
 				assert.strictEqual(board.hosted.chat(chat)?.bot, MAX)
 				// it begins on the host and rests
 				board.hosted.attach(chat, "run_1", 20)
@@ -201,10 +194,10 @@ describe("a group, over HTTP", () => {
 				yield* make()
 				const view = (text: string) =>
 					call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say(text))
-				const one = JSON.parse((yield* view("Plan the week")).said).members[0].chat
+				const one = viewOf((yield* view("Plan the week")).said).members[0]?.chat ?? ""
 				board.hosted.attach(one, "run_1", 20)
 				board.hosted.stood(one, "idle", 21)
-				const two = JSON.parse((yield* view(`@${SAM} your view?`)).said).members[1].chat
+				const two = viewOf((yield* view(`@${SAM} your view?`)).said).members[1]?.chat ?? ""
 				board.hosted.attach(two, "run_2", 22)
 				board.hosted.stood(two, "idle", 23)
 				const seq = board.botGroups.offer(

@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { BotId } from "@kira/board/Bots"
 import { GroupId, GroupField, NewBotGroup } from "@kira/board/BotGroups"
 import type { GroupSend } from "@kira/board/BotGroups"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -40,7 +41,11 @@ const PASS = new RegExp(
 	"u",
 )
 
-const Said = Schema.Struct({ text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)) })
+const Said = Schema.Struct({
+	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
+	/** the bot chosen on the page; none: the one the words name with @, else the lead */
+	to: Schema.optional(BotId),
+})
 const Edited = Schema.Struct({
 	field: GroupField,
 	was: Schema.Union([Schema.String, Schema.Boolean, Schema.Null]),
@@ -148,7 +153,7 @@ export const makeBotGroupRoutes = (
 			const given = yield* body(Said)
 			// the host is needed to answer: said before anything is kept
 			yield* host
-			const sent = yield* askBoard(() => board.botGroups.say(id, given.text, actor))
+			const sent = yield* askBoard(() => board.botGroups.say(id, given.text, actor, given.to))
 			yield* deliver(sent)
 			return shown(yield* askBoard(() => board.botGroups.view(id, actor)), 202)
 		})
