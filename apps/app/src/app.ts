@@ -68,7 +68,7 @@ import { InboxSidebar } from "./InboxSidebar.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
-import { AppRoute, numberOfKey } from "./routes.ts"
+import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
 import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
@@ -648,11 +648,7 @@ export const app = createApp({
 						),
 						sidebarLink(h, {
 							href: AppRoute.print(AppRoute.Projects()),
-							current:
-								route._tag === "Projects" ||
-								route._tag === "Project" ||
-								route._tag === "ProjectIssues" ||
-								route._tag === "ProjectUpdates",
+							current: route._tag === "Projects" || projectTabOf(route) !== null,
 							icon: "cube",
 							label: "Projects",
 						}),
@@ -666,7 +662,10 @@ export const app = createApp({
 							key: "saved-views",
 							props: { current: route._tag === "View" ? route.params.id : null },
 						}),
-						StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
+						StarredLinks(h, {
+							key: "starred",
+							props: { current: location.pathname, visiting: projectTabOf(route) },
+						}),
 					]
 			}
 		}
