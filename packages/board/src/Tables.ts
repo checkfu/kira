@@ -1946,4 +1946,10 @@ WHEN new.state != 'active' BEGIN
 	DELETE FROM automation_secrets WHERE owner = old.email;
 END;
 `,
+	// the automation run a change was made in, by its id: its line says so, and everything one run
+	// changed is undone together. Null for a change no run made, and for every one before this
+	`
+ALTER TABLE changes ADD COLUMN via_run TEXT;
+CREATE INDEX changes_via_run ON changes (via_run, seq) WHERE via_run IS NOT NULL;
+`,
 ]

@@ -61,7 +61,9 @@ export const ChangesShown = Schema.TaggedStruct("Changes", {
 })
 /** everything an import brought in that still stands */
 export const ImportShown = Schema.TaggedStruct("Import", { id: Schema.String })
-const ChangesShows = Schema.Union([SessionShown, ChangesShown, ImportShown])
+/** everything one run of an automation changed that still stands */
+export const RunShown = Schema.TaggedStruct("Run", { id: Schema.String })
+const ChangesShows = Schema.Union([SessionShown, ChangesShown, ImportShown, RunShown])
 type ChangesShows = typeof ChangesShows.Type
 
 const ChangesMessage = UiSchema.TaggedEnum({
@@ -80,19 +82,46 @@ const ChangesMessage = UiSchema.TaggedEnum({
 })
 
 /**
- * The group a page undoes: an import, or who and since when, until never, so
+ * The group a page undoes: an import, an automation's run, or who and since when, until never, so
  * the page's question stays the same as it reads again.
  */
-const groupOf = (shows: GroupShown): UndoGroup =>
-	shows._tag === "Import"
-		? { import: shows.id }
-		: { by: shows.by, from: shows.from, until: Number.MAX_SAFE_INTEGER }
+const groupOf = (shows: GroupShown): UndoGroup => {
+	switch (shows._tag) {
+		case "Import":
+			return { import: shows.id }
+		case "Run":
+			return { run: shows.id }
+		case "Changes":
+			return { by: shows.by, from: shows.from, until: Number.MAX_SAFE_INTEGER }
+	}
+}
+
+/** What a group page says it lists, and what it says when nothing of it stands. */
+const groupWords = (shows: GroupShown, who: string) => {
+	switch (shows._tag) {
+		case "Import":
+			return {
+				lists: "What the import brought in",
+				none: "Nothing the import brought in still stands.",
+			}
+		case "Run":
+			// an agent step's own changes are not told apart yet: the door can't see the calling session
+			return {
+				lists: "What the run's action steps changed",
+				none: "Nothing the run's action steps changed still stands.",
+			}
+		case "Changes":
+			return {
+				lists: `What ${who} changed since then`,
+				none: "Nothing changed since then still stands.",
+			}
+	}
+}
 
 /** The pages that show a group's changes. */
-type GroupShown = Extract<ChangesShows, { readonly _tag: "Changes" | "Import" }>
+type GroupShown = Extract<ChangesShows, { readonly _tag: "Changes" | "Import" | "Run" }>
 
-const isGroup = (shows: ChangesShows): shows is GroupShown =>
-	shows._tag === "Changes" || shows._tag === "Import"
+const isGroup = (shows: ChangesShows): shows is GroupShown => shows._tag !== "Session"
 
 /** The records a person archives and restores, by type, as a line names them; a doc by its kind. */
 const ARCHIVED_WHAT = {
@@ -311,6 +340,9 @@ export const Changes = Html.component({
 		if (shows._tag === "Import") {
 			return [Head.title("What an import brought in")]
 		}
+		if (shows._tag === "Run") {
+			return [Head.title("What a run changed")]
+		}
 		const session = Option.getOrUndefined(AsyncResult.value(queries.sessions))?.find(
 			(each) => each.bot === shows.bot && each.day === shows.day,
 		)
@@ -454,15 +486,23 @@ export const Changes = Html.component({
 				? sessions?.find((each) => each.bot === shows.bot && each.day === shows.day)
 				: undefined
 		const who = shows._tag === "Changes" ? nameOf(actors, shows.by) : ""
+		const ranAs =
+			shows._tag === "Run"
+				? (Option.getOrUndefined(AsyncResult.value(h.queries.group))?.[0]?.run ?? undefined)
+				: undefined
 		const title =
 			shows._tag === "Changes"
 				? `${who} since ${sinceText(shows.from)}`
 				: shows._tag === "Import"
 					? "What an import brought in"
-					: // a session's day is cut at UTC, not the reader's midnight: the title says so
-						session === undefined
-						? `${shows.day} (UTC)`
-						: `${sessionName(session, actors)} · ${shows.day} (UTC)`
+					: shows._tag === "Run"
+						? ranAs === undefined
+							? "What a run changed"
+							: `What ${ranAs.title}, run ${ranAs.number} changed`
+						: // a session's day is cut at UTC, not the reader's midnight: the title says so
+							session === undefined
+							? `${shows.day} (UTC)`
+							: `${sessionName(session, actors)} · ${shows.day} (UTC)`
 		const preview = previewOf(model.undo)
 		const read = isGroup(shows) ? h.queries.group : h.queries.changes
 		const lines = Option.getOrUndefined(AsyncResult.value(read))
@@ -511,10 +551,10 @@ export const Changes = Html.component({
 						h.p
 							.attrs(sx(part.lede, part.lineText))
 							.children(
-								`${shows._tag === "Import" ? "What the import brought in" : `What ${who} changed since then`} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
+								`${groupWords(shows, who).lists} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
 							),
 						// the spans count back from the shared time: offered once it has been read
-						...(shows._tag === "Import" || now === null
+						...(shows._tag !== "Changes" || now === null
 							? []
 							: (
 									[
@@ -573,11 +613,7 @@ export const Changes = Html.component({
 						? h.p
 								.attrs(sx(part.empty))
 								.children(
-									shows._tag === "Changes"
-										? "Nothing changed since then still stands."
-										: shows._tag === "Import"
-											? "Nothing the import brought in still stands."
-											: "This session changed nothing.",
+									isGroup(shows) ? groupWords(shows, who).none : "This session changed nothing.",
 								)
 						: groupsOf(lines).map((group, index) =>
 								h.section

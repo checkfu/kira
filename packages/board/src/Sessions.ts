@@ -158,8 +158,9 @@ export const UndoGroup = Schema.Union([
 		until: Schema.Int,
 	}),
 	Schema.Struct({ undo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
-	/** everything one import brought in that still stands */
-	/** or one batch of the rows it brought into a table */
+	/** everything one run of an automation changed that still stands, by whichever bot it acted as */
+	Schema.Struct({ run: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
+	/** everything one import brought in that still stands, or one batch of the rows it brought into a table */
 	Schema.Struct({
 		import: Id,
 		batch: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -327,6 +328,9 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 	const standing = (group: UndoGroup, actor: Actor) => {
 		if ("import" in group && !any(sql, "SELECT 1 FROM imports WHERE id = ?", group.import)) {
 			throw refusal("NotFound", "There is no such import.")
+		}
+		if ("run" in group && !any(sql, "SELECT 1 FROM automation_runs WHERE id = ?", group.run)) {
+			throw refusal("NotFound", "There is no such run.")
 		}
 		return records
 			.standingIn(group)
