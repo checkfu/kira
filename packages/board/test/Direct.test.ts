@@ -264,6 +264,7 @@ const ROWS = {
 	BotTemplates: { none: "bots' templates" },
 	BotWatchAdd: { none: "bots' watches" },
 	BotWatchPause: { none: "bots' watches" },
+	BotWatchRunsIn: { none: "bots' watches" },
 	BotWatchRemove: { none: "bots' watches" },
 	IssueImport: { none: "issues" },
 	ContactMirror: { none: "contacts" },

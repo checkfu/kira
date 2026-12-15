@@ -352,6 +352,14 @@ export class PauseBotWatch extends UiRpc.CommandService<PauseBotWatch>()("kira/P
 	invalidates: () => [BotWatches],
 }) {}
 
+/** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
+export class SetWatchRunsIn extends UiRpc.CommandService<SetWatchRunsIn>()("kira/SetWatchRunsIn", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotWatchRunsIn",
+	invalidates: () => [BotWatches],
+}) {}
+
 /** Takes a watch away. */
 export class RemoveBotWatch extends UiRpc.CommandService<RemoveBotWatch>()("kira/RemoveBotWatch", {
 	group: Api,
@@ -452,6 +460,7 @@ export const HostedBotsData = together(
 	refreshed(BotWatches),
 	held(AddBotWatch),
 	held(PauseBotWatch),
+	held(SetWatchRunsIn),
 	held(SetHostedBot),
 	held(RemoveBotWatch),
 	refreshed(BotChatsMine),

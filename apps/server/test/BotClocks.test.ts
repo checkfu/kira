@@ -107,7 +107,10 @@ const setUp = (
 			message: (run: string, text: string, _pictures?: unknown, once?: string) =>
 				Effect.andThen(
 					telling(run),
-					Effect.sync(() => void told.push({ run, text, ...(once === undefined ? {} : { once }) })),
+					Effect.sync(() => {
+						told.push({ run, text, ...(once === undefined ? {} : { once }) })
+						return "asked" as const
+					}),
 				),
 		},
 		Effect.sync(() => void starts++),
