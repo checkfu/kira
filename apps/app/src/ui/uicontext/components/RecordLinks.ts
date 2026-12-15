@@ -54,7 +54,7 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` }, outlineOffset: stroke.focusGap, borderRadius: `calc(${corner.tag} - 2px)`,
 	},
 	title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: weight.medium, textDecoration: { default: "none", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } } },
-	site: { flexShrink: 0, color: color.faint, fontSize: font.xs },
+	site: { flexShrink: 0, color: color.muted, fontSize: font.meta },
 	empty: { margin: 0, color: color.faint, fontSize: font.sm },
 	form: { display: "grid", gap: space.sm },
 	actions: { display: "flex", gap: space.sm },

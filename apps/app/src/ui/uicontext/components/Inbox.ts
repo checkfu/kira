@@ -188,7 +188,7 @@ const styles = stylex.create({
 		isolation: "isolate",
 		containerType: "inline-size",
 		color: color.fg,
-		fontSize: font.base,
+		fontSize: font.sm,
 	},
 	head: {
 		display: "flex",
@@ -263,7 +263,7 @@ const styles = stylex.create({
 	},
 	linkCompact: { gap: 0, paddingBlock: space.xs },
 	line: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
-	title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	title: { fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	titleUnread: { fontWeight: weight.semibold },
 	prefix: { flexShrink: 0, color: color.faint, fontSize: font.sm },
 	summary: {
@@ -285,7 +285,7 @@ const styles = stylex.create({
 		borderRadius: corner.pill,
 		backgroundColor: color.fg,
 		color: color.panel,
-		fontSize: font.xs,
+		fontSize: font.meta,
 		fontWeight: weight.medium,
 	},
 	side: {
@@ -326,8 +326,8 @@ const styles = stylex.create({
 		paddingBottom: space.md,
 	},
 	time: {
-		color: color.faint,
-		fontSize: font.xs,
+		color: color.muted,
+		fontSize: font.meta,
 		whiteSpace: "nowrap",
 		paddingInline: space.xs,
 		fontVariantNumeric: "tabular-nums",
