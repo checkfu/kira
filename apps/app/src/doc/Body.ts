@@ -44,6 +44,7 @@ import { StarButton } from "../Stars.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { OpenedByKey } from "./OpenedByKey.ts"
+import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { NameFirst, record, recordActions, RecordLayout } from "../RecordPage.ts"
@@ -263,7 +264,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	QueriedMention: { query: Schema.String },
 	SaveDue: {},
 	/** whether this opening came from Enter in the docs list */
-	Opened: { byKey: Schema.Boolean },
+	/** `typed`: what was typed while this new doc was on its way: it goes in the title */
+	Opened: { byKey: Schema.Boolean, typed: Schema.String },
 	TitleFocused: {},
 	/** the line a notice named was found and shown, or never drawn: either way the looking is over */
 	Revealed: {},
@@ -458,7 +460,8 @@ const TitleField = Html.ref("DocBody.title", "textarea")
 const AskOpened = Command.make("DocBody.AskOpened", { args: { id: Schema.String } }, ({ id }) =>
 	Effect.gen(function* () {
 		const opened = yield* OpenedByKey
-		return DocBodyMessage.Opened({ byKey: opened.take(id) })
+		const ahead = yield* Effect.service(TypedAhead)
+		return DocBodyMessage.Opened({ byKey: opened.take(id), typed: ahead.take(id) })
 	}),
 )
 
@@ -923,8 +926,15 @@ export const DocBody = Html.component({
 						}),
 			SaveDue: () => save(),
 			// opened with Enter from the docs list: the caret goes to the title, as on a new doc
-			Opened: ({ byKey }) =>
-				byKey ? $.run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused())) : $.model,
+			Opened: ({ byKey, typed }) =>
+				typed !== ""
+					? // typed before the page was there: it is the start of the title, and the caret is after it
+						$.evolve({
+							title: (was) => typedOver(was, typed, $.model.titleSent ?? $.props.title),
+						}).run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused()))
+					: byKey
+						? $.run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused()))
+						: $.model,
 			TitleFocused: () => $.model,
 			Revealed: () => $.model,
 			LeftEditor: () => save(),

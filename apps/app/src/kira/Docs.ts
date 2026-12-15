@@ -7,6 +7,7 @@ import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { bundled, insideOf } from "../DocDownload.ts"
 import { saveFile } from "../Download.ts"
+import { TypedAhead } from "../doc/TypedAhead.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 /** Every doc, without its text: the tree the sidebar draws. */
@@ -45,9 +46,21 @@ export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
 		withClient(
 			(client, keyed, newId) =>
 				({ doc }) =>
-					Effect.flatMap(newId("doc"), (id) =>
-						UiRpc.wrap(keyed((key) => client.DocCreate({ doc: { ...doc, id }, key }))),
-					),
+					Effect.gen(function* () {
+						// the keys typed from this press until the doc's page opens land in a field of their own
+						// (a letter would be a shortcut, and the first words lost), and the page takes them
+						const ahead = yield* Effect.service(TypedAhead)
+						const catcher = ahead.begin()
+						const id = yield* newId("doc")
+						const made = yield* UiRpc.wrap(
+							keyed((key) => client.DocCreate({ doc: { ...doc, id }, key })),
+						).pipe(
+							Effect.tapError(() => Effect.sync(() => ahead.drop(catcher))),
+							Effect.onInterrupt(() => Effect.sync(() => ahead.drop(catcher))),
+						)
+						ahead.hold(catcher, made.id)
+						return made
+					}),
 		),
 	)
 }
