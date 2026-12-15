@@ -3,6 +3,8 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { isGroup } from "@kira/board/ApprovalGroups"
+import { ApprovalGroup } from "./ApprovalGroup.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { ApprovalsOf } from "./Kira.ts"
 import { inboxHref } from "./routes.ts"
@@ -36,7 +38,7 @@ const Answer = Schema.Union([
 /**
  * A held command open beside the inbox: what is asked, in full, and its answers. Who may answer and
  * what an answer does are the card's own (ApprovalCards.ts). Once it is answered the page says what
- * came of it.
+ * came of it. Several of a kind from one bot open together (ApprovalGroup.ts).
  */
 export const InboxApproval = Html.component({
 	name: "InboxApproval",
@@ -80,7 +82,9 @@ export const InboxApproval = Html.component({
 					PageColumn(
 						h,
 						{ style: styles.column },
-						approval?.state === "asked"
+						isGroup(h.props.id)
+							? ApprovalGroup(h, { key: "group", props: { id: h.props.id } })
+							: approval?.state === "asked"
 							? ApprovalCards(h, {
 									key: "approval",
 									props: { whenNone: null, only: h.props.id },

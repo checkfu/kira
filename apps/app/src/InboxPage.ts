@@ -1,3 +1,4 @@
+import { waitingIn } from "@kira/board/ApprovalGroups"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -83,7 +84,7 @@ export const InboxPage = Html.component({
 		const { shows, open, site } = h.props
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
 		const approvals = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
-		const waits = (approvals ?? []).filter((approval) => approval.state === "asked").length
+		const waits = waitingIn(approvals ?? []).length
 		// said only once both are read: until then something may yet be listed
 		const nothing =
 			inbox !== undefined &&

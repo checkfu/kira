@@ -264,6 +264,8 @@ const styles = stylex.create({
 	linkCompact: { gap: 0, paddingBlock: space.xs },
 	line: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
 	title: { fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// what waits for an answer says all it asks: a second line before it is cut
+	titleAsks: { display: "-webkit-box", whiteSpace: "normal", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflowWrap: "anywhere" },
 	titleUnread: { fontWeight: weight.semibold },
 	prefix: { flexShrink: 0, color: color.faint, fontSize: font.sm },
 	summary: {
@@ -575,7 +577,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 									item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
 									// word breaks between the parts; the flex lines drop them
 									" ",
-									h.span.attrs({ dir: "auto", ...sx(styles.title, !item.read && styles.titleUnread) }).children(item.title),
+									h.span.attrs({ dir: "auto", ...sx(styles.title, item.fixed === true && styles.titleAsks, !item.read && styles.titleUnread) }).children(item.title),
 								),
 							" ",
 							h.span
