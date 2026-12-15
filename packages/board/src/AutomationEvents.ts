@@ -19,8 +19,29 @@ export const EventOn = Schema.Literals([
 	"channel",
 	"message",
 	"file",
+	"code_session",
+	"pull_request",
+	"error",
+	"deploy",
 ])
 export type EventOn = typeof EventOn.Type
+
+/**
+ * What happens to a thing that is no change of a field in its history: how a coding session stands
+ * is a reading, and a pull request is the code host's. Each is told once, as it comes about.
+ */
+export const Happening = Schema.Literals([
+	"asked",
+	"rested",
+	"ended",
+	"failed",
+	"opened",
+	"merged",
+	"closed",
+	"check_failed",
+	"check_passed",
+])
+export type Happening = typeof Happening.Type
 
 export interface EventRecord {
 	/** The type of its lines in history. Designs and whiteboards are docs of a kind. */
@@ -28,6 +49,14 @@ export interface EventRecord {
 	readonly table: string
 	/** The one kind of row it means, where its table holds several. */
 	readonly kind?: string
+	/** A column that is empty on the ones it means: a chat with a bot is kept as a session too. */
+	readonly unless?: string
+	/** The column that says when one came, where it isn't created_at. */
+	readonly came?: string
+	/** It keeps no history in Kira, so only what happens to it starts anything. */
+	readonly happensOnly?: true
+	/** What a happening says beside the record: a field a condition may name too. */
+	readonly about?: ReadonlyArray<string>
 	/** What one is called, and what being made is called for it: "a message is posted". */
 	readonly noun: string
 	readonly made: string
@@ -45,6 +74,9 @@ export const EVENT_APPS = {
 	tables: "Tables",
 	chat: "Chat",
 	files: "Files",
+	code: "Code",
+	errors: "Errors",
+	deploys: "Deploys",
 } as const
 export type EventApp = keyof typeof EVENT_APPS
 
@@ -84,6 +116,26 @@ export const EVENT_RECORDS: { readonly [On in EventOn]: EventRecord } = {
 	channel: { type: "channel", table: "channels", noun: "channel", made: "made", app: "chat" },
 	message: { type: "message", table: "messages", noun: "message", made: "posted", app: "chat" },
 	file: { type: "file", table: "files", noun: "file", made: "added", app: "files" },
+	code_session: {
+		type: "code_session",
+		table: "code_sessions",
+		unless: "bot",
+		noun: "coding session",
+		made: "started",
+		app: "code",
+	},
+	pull_request: {
+		type: "pull_request",
+		table: "code_changes",
+		came: "opened_at",
+		happensOnly: true,
+		about: ["check", "check_url"],
+		noun: "pull request",
+		made: "opened",
+		app: "code",
+	},
+	error: { type: "error", table: "error_groups", noun: "error", made: "first seen", app: "errors" },
+	deploy: { type: "deploy", table: "deploys", noun: "deploy", made: "first seen", app: "deploys" },
 }
 
 const ALL_ON = EventOn.literals
@@ -97,8 +149,11 @@ export const isOn = (
 	on: EventOn,
 	record: Readonly<Record<string, unknown>> | undefined,
 ): boolean => {
-	const { kind } = EVENT_RECORDS[on]
-	return kind === undefined || record?.["kind"] === kind
+	const { kind, unless } = EVENT_RECORDS[on]
+	return (
+		(kind === undefined || record?.["kind"] === kind) &&
+		(unless === undefined || (record?.[unless] ?? null) === null)
+	)
 }
 
 type Implied = Extract<EventCondition, { readonly is: unknown }>
@@ -168,6 +223,21 @@ const eventsOf = (
 	]
 }
 
+/** What happens to one thing, each by its own name. */
+const happensTo = (
+	on: EventOn,
+	happenings: ReadonlyArray<readonly [Happening, string]>,
+): ReadonlyArray<NamedEvent> => {
+	const { noun } = EVENT_RECORDS[on]
+	return happenings.map(([event, does]) => ({
+		id: `${on}.${event}`,
+		on,
+		words: `${article(noun)} ${noun}${does}`,
+		when: { kind: "happens", event },
+		implied: [],
+	}))
+}
+
 const archived = { id: "archived", does: " is archived", field: "archived", implied: ARCHIVED }
 const renamed = { id: "renamed", does: " is renamed", field: "title" }
 
@@ -232,7 +302,55 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 		archived,
 	]),
 	...eventsOf("file", [archived]),
+	...happensTo("code_session", [
+		["asked", " waits on its person's answer"],
+		["rested", " comes to rest after working"],
+		["ended", " ends"],
+		["failed", " fails, or doesn't start"],
+	]),
+	...eventsOf("code_session", [
+		{
+			id: "reviewed",
+			does: " is marked reviewed",
+			field: "reviewed",
+			implied: [{ field: "reviewed", is: true }],
+		},
+		renamed,
+		archived,
+	]),
+	...happensTo("pull_request", [
+		["opened", " is opened"],
+		["merged", " is merged"],
+		["closed", " is closed without merging"],
+		["check_failed", "'s check fails"],
+		["check_passed", "'s check passes"],
+	]),
+	...eventsOf("error", [
+		{ id: "state", does: "'s state changes", field: "state" },
+		{
+			id: "open",
+			does: " comes back after it was resolved",
+			field: "state",
+			implied: [{ field: "state", is: "open" }],
+		},
+		{ id: "assignee", does: " is assigned to someone else", field: "assignee" },
+		archived,
+	]),
+	...eventsOf("deploy", [
+		{
+			id: "current",
+			does: " becomes the one running",
+			field: "current",
+			implied: [{ field: "current", is: true }],
+		},
+	]),
 ]
+
+/** Whether something can happen to a thing at all. */
+export const canHappen = (on: EventOn, event: Happening): boolean =>
+	EVENT_CATALOG.some(
+		({ on: its, when }) => its === on && when.kind === "happens" && when.event === event,
+	)
 
 /** An app's events, in the order its picker lists them. */
 export const eventsIn = (app: EventApp): ReadonlyArray<NamedEvent> =>
@@ -254,6 +372,7 @@ const placesOf = (
 
 const sameChange = (event: NamedEvent, when: EventWhen): boolean =>
 	event.when.kind === when.kind &&
+	(event.when.kind !== "happens" || when.kind !== "happens" || event.when.event === when.event) &&
 	(event.when.kind !== "changed" ||
 		when.kind !== "changed" ||
 		event.field === true ||
@@ -285,6 +404,15 @@ export const eventNamed = (
 				: best,
 		undefined,
 	)
+
+/** What a run is given of a record that is no field of its own (see `besides` in Automations.ts). */
+export const EVENT_BESIDES: { readonly [On in EventOn]?: ReadonlyArray<string> } = {
+	issue: ["key", "labels"],
+	design: ["pages"],
+	whiteboard: ["shapes"],
+	code_session: ["issue_key"],
+	pull_request: ["issue_key", "fixes"],
+}
 
 /** The fields an event run is given of what is new here (the rest are in EVENT_FIELDS). */
 export const NEW_EVENT_FIELDS: ReadonlyArray<readonly [EventOn, ReadonlySet<string>]> = [
@@ -328,6 +456,66 @@ export const NEW_EVENT_FIELDS: ReadonlyArray<readonly [EventOn, ReadonlySet<stri
 			"home",
 			"archived",
 			"created_at",
+		]),
+	],
+	[
+		"code_session",
+		new Set([
+			"id",
+			"title",
+			"owner",
+			"project",
+			"harness",
+			"model",
+			"ended_why",
+			"reviewed",
+			"archived",
+			"created_at",
+			"updated_at",
+		]),
+	],
+	[
+		"pull_request",
+		new Set([
+			"id",
+			"repo",
+			"number",
+			"title",
+			"url",
+			"state",
+			"opened_at",
+			// what its check's event says, beside the record
+			"check",
+			"check_url",
+		]),
+	],
+	[
+		"error",
+		new Set([
+			"id",
+			"title",
+			"source",
+			"state",
+			"first_release",
+			"last_release",
+			"project",
+			"assignee",
+			"archived",
+			"created_at",
+		]),
+	],
+	[
+		"deploy",
+		new Set([
+			"id",
+			"worker",
+			"version",
+			"number",
+			"tag",
+			"message",
+			"sha",
+			"current",
+			"first_seen",
 		]),
 	],
 ]
