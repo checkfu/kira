@@ -61,6 +61,14 @@ const isHttps = (address: string): boolean => {
 /** What a press ends with: why it did not go, or none while the browser goes to the app's page. */
 type Pressed = { readonly error: string | null }
 
+const went = (url: string): Effect.Effect<Pressed> =>
+	isHttps(url)
+		? Effect.sync(() => {
+				location.assign(url)
+				return { error: null }
+			})
+		: Effect.succeed({ error: "The app gave Kira no page to sign in at." })
+
 /** Begins a sign-in and goes to the app's own page; this page is where they come back to. */
 export class BeginSignIn extends AppCommand.Service<BeginSignIn>()("kira/BeginSignIn", {
 	args: { id: Schema.String },
@@ -72,13 +80,6 @@ export class BeginSignIn extends AppCommand.Service<BeginSignIn>()("kira/BeginSi
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id }: { readonly id: string }) => {
-					const went = (url: string): Effect.Effect<Pressed> =>
-						isHttps(url)
-							? Effect.sync(() => {
-									location.assign(url)
-									return { error: null }
-								})
-							: Effect.succeed({ error: "The app gave Kira no page to sign in at." })
 					return http
 						.execute(
 							HttpClientRequest.post(PATH(id)).pipe(

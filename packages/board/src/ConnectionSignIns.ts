@@ -136,11 +136,7 @@ export const makeConnectionSignIns = (sql: Sql) => ({
 	},
 
 	/** What its person is told: its why when it was refused, else the standing's words. */
-	said: (
-		connection: string,
-		person: string,
-		now: number,
-	): { readonly standing: SignInStanding; readonly words: string } => {
+	said: (connection: string, person: string, now: number) => {
 		const attempt = rows(
 			sql,
 			SignIn,
