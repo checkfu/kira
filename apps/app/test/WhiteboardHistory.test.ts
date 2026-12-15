@@ -36,6 +36,15 @@ const told = (state: Edit, theirs: ReadonlyArray<Shape>): Edit => ({
 
 const where = (state: Edit) => state.shapes.map((shape) => `${shape.id}@${shape.x}`).toSorted()
 
+describe("a change that changes nothing", () => {
+	it("is no step of undo, and leaves what can be done again", () => {
+		const back = undo(commit(start, [create([box("a", 100)])]))
+		assert.strictEqual(commit(back, [patch([])]), back)
+		// the same for nothing asked at all
+		assert.strictEqual(commit(back, []), back)
+	})
+})
+
 describe("undo and redo, while someone else changes the board", () => {
 	it("keeps their shape through undo and redo of one's own", () => {
 		const mine = commit(start, [create([box("mine", 100)])])
