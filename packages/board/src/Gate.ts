@@ -275,6 +275,8 @@ export const REACH = {
 	// it turns its automation on
 	IssueRepeat: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },
+	AutomationSecretList: "read",
+	AutomationSecretRemove: { person: "AutomationSecret" },
 	AutomationsPause: { person: "PauseAutomations" },
 	BuiltInRuleSet: { person: "SetBuiltInRule" },
 	// it turns its automation on

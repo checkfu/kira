@@ -59,7 +59,9 @@ export const writtenOut = (name: string, value: string): boolean => {
 
 /** Why a header, or a query part of an address, with a credential written out in it is refused. */
 export const writtenOutWords = (name: string, where: "header" | "address" = "header"): string =>
-	`The ${name} ${where === "header" ? "header" : "in the address"} carries a secret, and everyone here can read a saved automation. Take it out, or fill it in from what started the run.`
+	where === "header"
+		? `The ${name} header carries a secret, and everyone here can read a saved automation. Save it under Secrets and write {{secrets.ITS_NAME}} in its place.`
+		: `The ${name} in the address carries a secret, and everyone here can read a saved automation. Take it out, or fill it in from what started the run.`
 
 /** The query parts of an address, each as its name and value. */
 const queryOf = (url: string): ReadonlyArray<readonly [string, string]> => {

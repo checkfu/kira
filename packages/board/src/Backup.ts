@@ -11,7 +11,8 @@ import type { Sql } from "./Sql.ts"
  * version of Kira is brought in.
  *
  * No key, token or secret is in it: a connection's credential lives in its bot's vault on the
- * host, never in a table here (Backup.test.ts names every column a connection's tables have).
+ * host, and an automation's secret in a vault of its own there, never in a table here
+ * (Backup.test.ts names every column their tables have).
  *
  * The index a search reads is not in it: the database rebuilds it as rows go in, from each
  * doc's title, text and words.
@@ -68,6 +69,7 @@ export const TABLES = [
 	"automation_runs",
 	"automation_step_outputs",
 	"automation_hooks",
+	"automation_secrets",
 	"automation_notices",
 	"imports",
 	"read_marks",
@@ -113,7 +115,7 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },
 	{
 		table: "hosted_vaults_gone",
-		why: "teammates' vaults the server has still to drop on the host: a chore, not content",
+		why: "vaults the server has still to drop on the host: a chore, not content",
 	},
 	{ table: "code_says", why: "words waiting to be sent to a host: gone once sent" },
 	{

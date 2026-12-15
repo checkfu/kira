@@ -848,6 +848,12 @@ export const handlers = (
 					}
 				}),
 			),
+		AutomationSecretList: (_, { headers }) =>
+			read("AutomationSecretList", headers, (actor) => board.secrets.list(actor)),
+		AutomationSecretRemove: ({ name }, { headers }) =>
+			change("AutomationSecretRemove", headers, (actor) => ({
+				name: board.secrets.remove(name, actor),
+			})),
 		AutomationRunRetry: ({ was, key }, { headers }) =>
 			change("AutomationRunRetry", headers, (actor) => ({
 				run: board.automations.retry(was, actor, key),
