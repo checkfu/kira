@@ -88,11 +88,13 @@ describe("a flex frame's spaces", () => {
 
 	it("grows a gap along the frame, whichever way it runs", () => {
 		assert.deepStrictEqual(spacedTo(row, "gap", { ...pull, dx: 5, dy: 90 }).styles, {
+			"row-gap": "15px",
 			"column-gap": "15px",
 		})
 		const column = { ...row, "flex-direction": "column", "row-gap": "4px" }
 		assert.deepStrictEqual(spacedTo(column, "gap", { ...pull, dx: 90, dy: 9.6 }).styles, {
 			"row-gap": "14px",
+			"column-gap": "14px",
 		})
 	})
 

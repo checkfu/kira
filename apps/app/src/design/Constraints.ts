@@ -104,6 +104,14 @@ export const constraintOf = (own: Styles, axis: Axis): Constraint => {
 			: "inset"
 }
 
+/** Whether all that a layer's `translate` does is keep it to the middle of its frame. */
+export const onlyCenters = (own: Styles): boolean => {
+	const moves = movesOf(own)
+	return (["x", "y"] as const).every(
+		(axis) => constraintOf(own, axis) === "center" || Number.parseFloat(moves[axis]) === 0,
+	)
+}
+
 /** Where a layer is along an axis of its frame, in the frame's pixels, and how large each is. */
 export interface Room {
 	readonly near: number

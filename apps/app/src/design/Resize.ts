@@ -163,6 +163,26 @@ const places = (
 			? {}
 			: { [axis === "x" ? "left" : "top"]: `${kept(from + by, whole)}px` }
 
+/**
+ * A frame on the page that was never moved stands in a row, until it has a left and a top. One
+ * moved by its resize is given both: by one alone it would stay in the row.
+ */
+const wholePlace = (
+	layer: Layer,
+	place: { readonly x: number; readonly y: number },
+	shift: { readonly x: number; readonly y: number },
+	whole: boolean,
+): Readonly<Record<string, string>> => {
+	const { left = "", top = "" } = layer.styles
+	return layer.parent !== null ||
+		constraintOf(layer.styles, "x") !== "start" ||
+		constraintOf(layer.styles, "y") !== "start" ||
+		(left !== "" && top !== "") ||
+		(kept(shift.x, whole) === 0 && kept(shift.y, whole) === 0)
+		? {}
+		: { left: `${kept(place.x, whole)}px`, top: `${kept(place.y, whole)}px` }
+}
+
 /** Sizes without those a layer has from reaching between two edges of its frame. */
 const ofItsOwn = (layer: Layer, sizes: Readonly<Record<string, string>>) => {
 	const reaches = (axis: Axis) => ["inset", "stretch"].includes(constraintOf(layer.styles, axis))
@@ -231,6 +251,7 @@ export const resized = (
 			...(each.place === null
 				? {}
 				: {
+						...wholePlace(layer, each.place, shift, whole),
 						...places(layer.styles, "x", each.place.x, shift.x, wider, whole),
 						...places(layer.styles, "y", each.place.y, shift.y, taller, whole),
 					}),
