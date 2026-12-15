@@ -91,6 +91,27 @@ describe("a web request's headers", () => {
 		})
 	})
 
+	it("are not the only place a secret is typed: an address's query is refused the same way", () => {
+		const at = (url: string) => credentialWritten({ post: { kind: "web", url } })
+		assert.deepStrictEqual(at("https://api.example.com/x?api_key=abc123"), {
+			step: "post",
+			header: "api_key",
+			in: "address",
+		})
+		assert.strictEqual(
+			at("https://api.example.com/x?a=1&access_token=abc#top")?.header,
+			"access_token",
+		)
+		assert.strictEqual(at("https://api.example.com/x?a=1&X-Api-Key=abc")?.header, "X-Api-Key")
+		// filled in at run time, empty, or not a credential's name: nothing written out
+		assert.isUndefined(at("https://api.example.com/x?token={{trigger.body.key}}"))
+		assert.isUndefined(at("https://api.example.com/x?token="))
+		assert.isUndefined(at("https://api.example.com/x?page=2&sort=name"))
+		assert.isUndefined(at("https://api.example.com/x"))
+		// a header's own answer still says header; an address's says address
+		assert.isUndefined(credentialWritten({ post: { kind: "code" } }))
+	})
+
 	it("are shown with a credential hidden, by the header's name or by what fills it in", () => {
 		const step = saved({
 			Accept: "text/plain",
