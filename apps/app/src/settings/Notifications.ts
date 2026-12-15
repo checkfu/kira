@@ -56,12 +56,8 @@ export const Notifications = Html.component({
 					: $.evolve({ error: null }).run(SetNotifySettings.make({ browser: false }).pipe(saved)),
 			// turned on, it plays once: the person hears what they asked for
 			ToggledSound: ({ on }) => {
-				const browser = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.browser
-				if (browser === undefined) {
-					return $.model
-				}
 				const next = $.evolve({ error: null }).run(
-					SetNotifySettings.make({ browser, sound: on }).pipe(saved),
+					SetNotifySettings.make({ sound: on }).pipe(saved),
 				)
 				return on
 					? next.run(PlaySessionSound.make({}).pipe(Command.as(NotificationsMessage.Played())))

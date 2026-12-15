@@ -1,7 +1,8 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
-import { mentionsIn } from "../src/Notices.ts"
+import { mentionsIn, NotifySettings } from "../src/Notices.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -61,6 +62,19 @@ describe("notices", () => {
 		made.notices.setSettings({ browser: false }, ada())
 		assert.deepStrictEqual(made.notices.settings(ADA), { browser: false, sound: true })
 		assert.deepStrictEqual(made.notices.settings(BEN), { browser: true, sound: false })
+		// the sound alone is changed: the other choices and the timezone stay as they were
+		from.run("UPDATE person_settings SET timezone = 'America/Los_Angeles' WHERE person = ?", ADA)
+		made.notices.setSettings({ sound: false }, ada())
+		made.notices.setSettings({ sound: true }, ada())
+		assert.deepStrictEqual(
+			from.all("SELECT notify_browser, notify_sound, timezone FROM person_settings"),
+			[{ notify_browser: 0, notify_sound: 1, timezone: "America/Los_Angeles" }],
+		)
+		// a server from before the sound does not say it: off
+		assert.deepStrictEqual(Schema.decodeUnknownSync(NotifySettings)({ browser: true }), {
+			browser: true,
+			sound: false,
+		})
 		let refused = false
 		try {
 			made.notices.setSettings({ browser: true }, adasClaude)

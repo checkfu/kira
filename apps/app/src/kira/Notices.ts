@@ -133,11 +133,18 @@ const NOTES = [
 ] as const
 const NOTE_LASTS = 0.2
 
+/** How long a sound waits for the browser to allow it, in ms. */
+const HELD_BACK_AFTER = 500
+
 /** Plays the notes once; a browser that lets no page make a sound before it is pressed stays quiet. */
 const playNotes = async () => {
 	const audio = new AudioContext()
 	try {
-		await audio.resume()
+		// a context the browser holds back never resumes: it is closed, so it can't play late
+		await Promise.race([audio.resume(), new Promise((held) => setTimeout(held, HELD_BACK_AFTER))])
+		if (audio.state !== "running") {
+			return
+		}
 		const ended = NOTES.map(({ hertz, at }) => {
 			const tone = audio.createOscillator()
 			const volume = audio.createGain()
@@ -169,25 +176,19 @@ export class PlaySessionSound extends Command.Service<PlaySessionSound>()("kira/
 }) {
 	static readonly layer = this.toLayer(
 		Effect.succeed(() =>
-			Effect.promise(() =>
+			// no sound is never an error: a browser without one, or that forbids it, stays quiet
+			Effect.tryPromise(() =>
 				navigator.locks.request("kira-session-sound", { ifAvailable: true }, (lock) =>
 					lock === null
 						? undefined
 						: Effect.runPromise(
 								Effect.all(
-									[
-										// a context the browser holds back never resumes: it is left at the end of the wait
-										Effect.tryPromise(playNotes).pipe(
-											Effect.timeoutOption(ONE_TAB_FOR),
-											Effect.ignore,
-										),
-										Effect.sleep(ONE_TAB_FOR),
-									],
+									[Effect.tryPromise(playNotes).pipe(Effect.ignore), Effect.sleep(ONE_TAB_FOR)],
 									{ concurrency: "unbounded", discard: true },
 								),
 							),
 				),
-			),
+			).pipe(Effect.ignore),
 		),
 	)
 }

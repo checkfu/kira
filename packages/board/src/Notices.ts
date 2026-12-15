@@ -137,9 +137,9 @@ export const NotifySettings = Schema.Struct({
 })
 export type NotifySettings = typeof NotifySettings.Type
 
-/** A change to it: a page from before the sound does not name it, and it stays as it is. */
+/** A change to it: what is not named stays as it is. */
 export const NotifyChange = Schema.Struct({
-	browser: Schema.Boolean,
+	browser: Schema.optional(Schema.Boolean),
 	sound: Schema.optional(Schema.Boolean),
 })
 export type NotifyChange = typeof NotifyChange.Type
@@ -1263,15 +1263,24 @@ export const makeNotices = (sql: Sql) => {
 		setSettings: (change: NotifyChange, actor: Actor): NotifySettings => {
 			personOnly("Notifications", actor)
 			const person = personOf(actor)
-			const sound = change.sound ?? settingsOf(person).sound
-			sql.run(
-				`INSERT INTO person_settings (person, notify_browser, notify_sound) VALUES (?, ?, ?)
-				ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser, notify_sound = excluded.notify_sound`,
-				person,
-				change.browser ? 1 : 0,
-				sound ? 1 : 0,
-			)
-			return { browser: change.browser, sound }
+			// each choice writes its own column and leaves the others as they are
+			if (change.browser !== undefined) {
+				sql.run(
+					`INSERT INTO person_settings (person, notify_browser) VALUES (?, ?)
+					ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser`,
+					person,
+					change.browser ? 1 : 0,
+				)
+			}
+			if (change.sound !== undefined) {
+				sql.run(
+					`INSERT INTO person_settings (person, notify_sound) VALUES (?, ?)
+					ON CONFLICT DO UPDATE SET notify_sound = excluded.notify_sound`,
+					person,
+					change.sound ? 1 : 0,
+				)
+			}
+			return settingsOf(person)
 		},
 
 		/** Whether the person follows the thread. */
