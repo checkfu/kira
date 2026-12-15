@@ -96,6 +96,7 @@ export const branchOf = (session: string) => `kira/${session}`
 
 /** Only an id that is plainly a name becomes a folder's and a branch's. */
 const NAMEABLE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/u
+export const isNameable = (session: string) => NAMEABLE.test(session)
 
 /** Where this machine keeps the worktrees it makes: `worktrees`, beside the sign-in. */
 export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
@@ -303,7 +304,7 @@ export const makePlaces = (run: Git = git) => {
 	 */
 	const patch = (session: string, path: string): Effect.Effect<FilePatch> =>
 		Effect.gen(function* () {
-			if (!NAMEABLE.test(session)) {
+			if (!isNameable(session)) {
 				return failed("This machine has no such session.")
 			}
 			const record = yield* read(session)
@@ -365,7 +366,7 @@ export const makePlaces = (run: Git = git) => {
 		): Effect.Effect<{ readonly place: SessionPlace; readonly cwd: string }> =>
 			Effect.gen(function* () {
 				const inFolder = { place: { _tag: "Folder", path: folder } as const, cwd: folder }
-				if (!NAMEABLE.test(session)) {
+				if (!isNameable(session)) {
 					return inFolder
 				}
 				const before = yield* read(session)

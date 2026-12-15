@@ -6,11 +6,42 @@ import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
 import { makeBridge } from "../src/Bridge.ts"
 import type { KiraError, MachineSession } from "../src/Bridge.ts"
+import { PicturesError } from "../src/Pictures.ts"
+import type { Pictures } from "../src/Pictures.ts"
 import { fakeCore } from "./fakeCore.ts"
+
+/** The pictures of each session, held in memory: how many it was sent, by its id. */
+export const fakePictures = () => {
+	const of = new Map<string, number>()
+	const full: { now: boolean } = { now: false }
+	const pictures: Pictures = {
+		keep: (session, sent) =>
+			Effect.suspend(() => {
+				if (full.now) {
+					return new PicturesError({ message: "The disk is full" })
+				}
+				const before = of.get(session) ?? 0
+				of.set(session, before + sent.length)
+				return Effect.succeed(
+					sent.map(({ kind }, at) => `/pictures/${session}/${before + at + 1}.${kind}`),
+				)
+			}),
+		clearBut: (sessions) =>
+			Effect.sync(() => {
+				for (const session of of.keys()) {
+					if (!sessions.has(session)) {
+						of.delete(session)
+					}
+				}
+			}),
+	}
+	return { ...pictures, of, full }
+}
 
 /** A bridge over the fake core and a board that keeps what it was told, with one session running. */
 export const setUp = Effect.gen(function* () {
 	const fake = fakeCore()
+	const kept = fakePictures()
 	const sessions: Array<MachineSession> = [
 		{ id: "s1", title: "Fix login", harness: "shell", terminal: null, state: null },
 	]
@@ -54,10 +85,10 @@ export const setUp = Effect.gen(function* () {
 					return Effect.void
 				}),
 		},
-		{ cwd: "/work", commands: { shell: ["sh"] }, shownEvery: 0 },
+		{ cwd: "/work", commands: { shell: ["sh"] }, shownEvery: 0, pictures: kept },
 	)
 	yield* bridge.reconcile
-	return { ...fake, bridge, sessions, told, details, shown, change, kira }
+	return { ...fake, bridge, sessions, told, details, shown, change, kira, kept }
 })
 
 /** Says one thing to the bridge down its line, and waits for its answer. */

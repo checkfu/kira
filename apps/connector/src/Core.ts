@@ -124,8 +124,6 @@ const Read = Schema.Struct({
 	why: Schema.optionalKey(Schema.NullOr(Schema.String)),
 })
 export type Read = typeof Read.Type
-/** Where a file put beside a terminal is. */
-const Landed = Schema.Struct({ path: Schema.String })
 const Attachment = Schema.Struct({ channel: Schema.Finite, terminal: Terminal })
 const Subscription = Schema.Struct({
 	channel: Schema.Finite,
@@ -417,19 +415,6 @@ export const connectCore = (
 						text: said,
 						...(onlyIdle ? { if: "idle" } : {}),
 					}),
-				),
-
-			/**
-			 * Put a file beside a live terminal for its program to read, and answer where it landed.
-			 * It is in a folder of its own, and goes with the terminal. Nothing is typed.
-			 */
-			put: (terminal: string, name: string, data: string) =>
-				Effect.map(
-					Effect.flatMap(
-						call("terminal.put", { terminal, name, data }),
-						shaped(Landed, "terminal.put"),
-					),
-					({ path }) => path,
 				),
 
 			/** End a terminal's program. */
