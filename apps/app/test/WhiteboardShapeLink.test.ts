@@ -8,6 +8,8 @@ import { NowProvider } from "../src/Now.ts"
 import { whiteboardHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import type { CanvasViewportProps } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -110,5 +112,51 @@ describe("a link to a shape", () => {
 			yield* page.expect(Locator.text("Copied the link to the shape")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(seeded()), Effect.runPromise)
 		assert.deepStrictEqual(copied, ["https://kira.test/whiteboard/w?shape=n1"])
+	})
+})
+
+// SEEN: a link to a box 100 px wide opened its board at 586%, with nothing else of the board in view
+describe("the view a link to a shape opens", () => {
+	const opened = (w: number, more: Partial<CanvasViewportProps>) =>
+		reduce(
+			{
+				label: "Board",
+				shapes: [{ id: "a", kind: "rect", name: "Step", x: 900, y: 700, w, h: w }],
+				selection: [],
+				tool: "select",
+				idPrefix: "t",
+				...more,
+			},
+			{
+				camera: { x: 0, y: 0, zoom: 1 },
+				size: { w: 1000, h: 800 },
+				gesture: { _tag: "Idle" },
+				hover: null,
+				pointer: null,
+				space: false,
+				alt: false,
+				scope: null,
+				editing: null,
+				draft: "",
+				holdDraft: false,
+				revealed: null,
+				pendingReveal: null,
+				trail: [],
+				nonce: "t",
+				counter: 0,
+			},
+			{ _tag: "ChangedReveal", reveal: "a" },
+		).model.camera
+
+	it("has the shape in its middle, no larger than it is", () => {
+		assert.deepStrictEqual(opened(100, { sketch: true }), { zoom: 1, x: 450, y: 350 })
+	})
+
+	it("takes in a shape larger than the screen", () => {
+		assert.isBelow(opened(2000, { sketch: true }).zoom, 0.5)
+	})
+
+	it("goes close to a design's layer, as before", () => {
+		assert.isAbove(opened(100, {}).zoom, 5)
 	})
 })
