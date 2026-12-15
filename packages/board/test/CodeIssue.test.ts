@@ -133,6 +133,22 @@ describe("a coding session started from an issue", () => {
 		assert.include(brief?.text, `${12 - told.length} earlier messages are left out`)
 	})
 
+	it("is outside when the message it was started from is", () => {
+		const made = board()
+		const post = (id: string, actor: ReturnType<typeof ada>) =>
+			made.messages.post({ id, homeType: "project", home: "p1", body: "Fix the login." }, actor, id)
+		post("theirs", { ...ada(5), outside: true })
+		post("ours", ada(6))
+		const asked = { title: "Fix login", prompt: "Fix the login." }
+		made.code.host({ id: "h1", ...asked }, ada(7), "k1", "theirs")
+		made.code.host({ id: "h2", ...asked }, ada(8), "k2", "ours")
+		made.code.host({ ...FROM_ISSUE, id: "h3" }, ada(9), "k3", "theirs")
+		assert.deepStrictEqual(
+			["h1", "h2", "h3"].map((id) => made.outside("code_session", id)),
+			[["created"], [], ["created"]],
+		)
+	})
+
 	it("is outside when what it is told is, and a bot that reads the session is too", () => {
 		const made = board()
 		// an untrusted bot's words on the issue's thread

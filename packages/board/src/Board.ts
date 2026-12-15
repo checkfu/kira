@@ -540,6 +540,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			outsideFields: records.outside("issue", issue.id),
 			outsideAmong: (ids) => records.outsideAmong("message", ids),
 		})
+	/** Who starts a session asked for in a message: marked outside where the message's words are. */
+	const asking = (actor: Actor, askedIn: string | null): Actor =>
+		askedIn !== null && records.outsideAmong("message", [askedIn]).has(askedIn)
+			? { ...actor, outside: true }
+			: actor
 	/**
 	 * Starts a session on the agents' host. One started from an issue works on a
 	 * standing issue, in its project; it is told the issue (outside, if any of
@@ -559,7 +564,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				session.issue === null ||
 				code.get(session.id) !== undefined
 			) {
-				return code.host(session, actor, key, askedIn)
+				return code.host(session, asking(actor, askedIn), key, askedIn)
 			}
 			const issue = issues.get(session.issue)
 			if (issue === undefined) {
@@ -579,7 +584,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			const brief = issueBrief(issue, nameOf(actor.for ?? actor.by))
 			const made = code.host(
 				{ ...session, project },
-				brief.outside ? { ...actor, outside: true } : actor,
+				brief.outside ? { ...actor, outside: true } : asking(actor, askedIn),
 				key,
 				askedIn,
 			)
@@ -908,6 +913,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		code: {
 			...code,
 			host,
+			/** Starts one on a machine (see CodeSessions.ts). */
+			start: (
+				...[session, actor, key, askedIn = null]: Parameters<typeof code.start>
+			): CodeSession => code.start(session, asking(actor, askedIn), key, askedIn),
 			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */
 			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
 				sql.atomically(() => {

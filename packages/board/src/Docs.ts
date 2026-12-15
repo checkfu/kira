@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { wordsFromOutside } from "./CopiedWords.ts"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
 import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
@@ -147,6 +148,8 @@ export const NewDoc = Schema.Struct({
 	home: Schema.optional(Schema.NullOr(DocHome)),
 	/** Only for a doc at the top. */
 	project: Schema.optional(Schema.NullOr(Id)),
+	/** The doc its title and text are a copy of: what of them is from outside stays marked. */
+	copyOf: Schema.optional(Id),
 })
 export type NewDoc = typeof NewDoc.Type
 
@@ -556,6 +559,29 @@ const TREE = `WITH RECURSIVE
 	)`
 
 export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
+	/**
+	 * Whether a doc's text reads to this reader as a bot's own words, from outside: a bot's
+	 * memory whose text its bot wrote last, read by anyone but that bot.
+	 */
+	const bornOutside = (id: string, reader: string): boolean => {
+		const bot = memoryOf(sql, id)
+		return (
+			bot !== null &&
+			bot !== reader &&
+			any(
+				sql,
+				`SELECT 1 FROM (SELECT kind FROM changes WHERE type = 'doc' AND record = ? AND field = 'body'
+					ORDER BY seq DESC LIMIT 1) WHERE kind = 'agent'`,
+				id,
+			)
+		)
+	}
+	/** Which of a doc's title and text are from outside, as a copy of it made by this writer is marked. */
+	const copiedFrom = (id: string, by: string): ReadonlyArray<string> => {
+		const words = wordsFromOutside(sql, "doc", id, ["title", "body"])
+		const whole = words.some((field) => field === "created" || field === "body")
+		return !whole && bornOutside(id, by) ? [...words, "body"] : words
+	}
 	const body = makeDocBody(sql)
 	/** The people a doc's text names now and did not before hear of it, once its line is written. */
 	const mentioned = (id: string, before: string, after: string, actor: Actor) => {
@@ -733,7 +759,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						type.checkChange?.({ ...placed, home }, "project", project)
 					}
 					sql.run("UPDATE docs SET home = ?, project = ? WHERE id = ?", home, project, doc.id)
-					records.created("doc", doc.id, fields, actor, key)
+					const copied = doc.copyOf === undefined ? [] : copiedFrom(doc.copyOf, actor.by)
+					records.created("doc", doc.id, fields, actor, key, copied)
 					mentioned(doc.id, "", doc.text ?? "", actor)
 					return doc.id
 				}),
@@ -996,23 +1023,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		},
 		/** A bot's memory doc, if it has one yet. */
 		memory: (bot: string): Doc | undefined => read(memoryId(bot)),
-		/**
-		 * Whether a doc's text reads to this reader as a bot's own words, from outside: a bot's
-		 * memory whose text its bot wrote last, read by anyone but that bot.
-		 */
-		bornOutside: (id: string, reader: string): boolean => {
-			const bot = memoryOf(sql, id)
-			return (
-				bot !== null &&
-				bot !== reader &&
-				any(
-					sql,
-					`SELECT 1 FROM (SELECT kind FROM changes WHERE type = 'doc' AND record = ? AND field = 'body'
-						ORDER BY seq DESC LIMIT 1) WHERE kind = 'agent'`,
-					id,
-				)
-			)
-		},
+		bornOutside,
 
 		/** Whether this writer changes the doc's text directly; see `writesDirectly`. */
 		writable: (id: string, actor: Actor): boolean => writesDirectly(sql, id, actor),
