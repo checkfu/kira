@@ -160,8 +160,13 @@ export const linkWords = (
 		kind === "bot"
 			? `what you write there reaches ${name} under your own sign-ins`
 			: `what you write there starts a coding session in ${name}, run under your own sign-ins`
+	// a project's session is a run on the agent service: it costs money, and the workspace pays for it
+	const costs =
+		kind === "project"
+			? " Each message there can start a coding session, and a session costs money: this workspace pays for it, as for any session started in Kira."
+			: ""
 	if (state.link === null) {
-		return `Link your own private conversation in your team's chat app: ${reaches}, never a teammate's. The app itself is made once by someone on your team, which is their own step. A group conversation in it can't be linked: the agent service doesn't say who wrote in one.`
+		return `Link your own private conversation in your team's chat app: ${reaches}, never a teammate's.${costs} The app itself is made once by someone on your team, which is their own step. A group conversation in it can't be linked: the agent service doesn't say who wrote in one.`
 	}
 	const last = state.conversations
 		.map((each) => new Date(each.at))

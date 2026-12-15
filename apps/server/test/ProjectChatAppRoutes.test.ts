@@ -57,6 +57,7 @@ const setUp = () =>
 		>()
 		const conversations = new Map<string, Array<string>>()
 		let failChannel = false
+		let failList = false
 		const client = Layer.succeed(
 			HttpClient.HttpClient,
 			HttpClient.make((request) =>
@@ -129,6 +130,9 @@ const setUp = () =>
 								})
 					}
 					if (request.method === "GET" && path.endsWith("/conversations")) {
+						if (failList) {
+							return answer(403, { error: { message: "refused" } })
+						}
 						const channel = path.split("/").at(-2) ?? ""
 						return answer(200, {
 							data: (conversations.get(channel) ?? []).map((session) => ({
@@ -208,6 +212,7 @@ const setUp = () =>
 			adopt,
 			everything,
 			failing: (on: boolean) => void (failChannel = on),
+			listFailing: (on: boolean) => void (failList = on),
 		}
 	})
 
@@ -289,6 +294,29 @@ describe("a member's chat app linked to a project", () => {
 						?.n,
 					1,
 				)
+			}),
+	)
+
+	it.effect(
+		"leaves a run alone when it cannot read the channel's conversations, and takes it up when it can",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, sessions, conversations, call, adopt, listFailing } = yield* setUp()
+				yield* call(BEN, "POST", link)
+				const channel = board.projectChat.of("p", BEN)?.id ?? ""
+				sessions.set("sess_f", { agent: "agent_code", metadata: {}, title: "Fix it" })
+				conversations.set(channel, ["sess_f"])
+				// the list cannot be read: the run is not ended, nobody holds it, and the next call looks again
+				listFailing(true)
+				assert.strictEqual(yield* adopt("sess_f", 100), "unread")
+				assert.isFalse(sent.some((each) => each.line === "POST /v1/sessions/sess_f/archive"))
+				assert.isUndefined(board.code.onRun("sess_f"))
+				listFailing(false)
+				assert.strictEqual(yield* adopt("sess_f", 101), "taken")
+				assert.strictEqual(board.code.onRun("sess_f")?.owner, BEN)
+				// a session that cannot be read at all is left alone too
+				assert.strictEqual(yield* adopt("sess_unreadable", 102), "unread")
+				assert.isFalse(sent.some((each) => each.line.endsWith("/archive")))
 			}),
 	)
 

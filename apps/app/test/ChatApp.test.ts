@@ -91,6 +91,12 @@ describe("a member's chat app linked to a bot", () => {
 		assert.include(linkWords(none, "Max"), "A group conversation in it can't be linked")
 		assert.include(linkWords(none, "Max"), "doesn't say who wrote")
 		assert.include(linkWords(none, "Launch", "project"), "starts a coding session in Launch")
+		// a session costs money, and who pays is said before anything is linked
+		assert.include(
+			linkWords(none, "Launch", "project"),
+			"a session costs money: this workspace pays for it",
+		)
+		assert.notInclude(linkWords(none, "Max"), "costs money")
 		assert.include(linkWords(none, "Max"), "your own sign-ins")
 		assert.include(linkWords(linked, "Max"), "D0BEN")
 		assert.include(linkWords(linked, "Max"), "never shown again")
