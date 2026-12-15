@@ -165,7 +165,6 @@ const ROWS = {
 	ChannelUnseen: { ask: (api, as) => api.ChannelUnseen({ id: "dm1", message: "said1" }, as) },
 	ChannelPins: { ask: (api, as) => api.ChannelPins({ id: "dm1" }, as), bobSees: true },
 	PinSet: { ask: (api, as) => api.PinSet({ message: "said1", on: true, key: "pin1" }, as) },
-	Updates: { none: "project updates" },
 	IssueFile: { none: "files an issue" },
 	IssueEdit: { none: "edits an issue" },
 	ProjectCreate: { none: "makes a project" },
@@ -205,7 +204,6 @@ const ROWS = {
 		ask: (api, as) =>
 			api.MessageEdit({ id: "said1", field: "body", was: SECRET, to: "x", key: "e1" }, as),
 	},
-	UpdatePost: { none: "a project update" },
 	AttachmentAttach: { none: "an issue's or project's links" },
 	AttachmentEdit: { none: "an issue's or project's links" },
 	Undo: {
@@ -259,7 +257,6 @@ const ROWS = {
 				as,
 			),
 	},
-	UpdateImport: { none: "project updates" },
 	IssuePurge: { none: "issues" },
 	ProjectPurge: { none: "projects" },
 	DocPurge: { none: "docs" },
@@ -411,7 +408,6 @@ const ROWS = {
 		ask: (api, as) => api.FileEdit({ id: "file1", was: false, to: true, key: "fe" }, as),
 	},
 	ContactEdit: { none: "contacts" },
-	UpdateEdit: { none: "project updates" },
 	Connections: { none: "connections" },
 	ConnectionGet: { none: "connections" },
 	ConnectionStart: { none: "connections" },

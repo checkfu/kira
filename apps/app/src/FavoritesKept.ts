@@ -1,6 +1,6 @@
 import { Command } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
-import { ProjectTab } from "./routes.ts"
+import { KeptTab, ProjectTab } from "./routes.ts"
 import { OPEN, Shelf, SHUT } from "./Sidebar.ts"
 
 // What this browser keeps for the sidebar's Favorites: whether the section is folded, and the tab
@@ -11,7 +11,7 @@ const FOLD_KEY = "favorites-fold"
 const TABS_KEY = "project-tabs"
 
 /** The tab each project was last open on, by the project's id. */
-export const TabsKept = Schema.Record(Schema.String, ProjectTab)
+export const TabsKept = Schema.Record(Schema.String, KeptTab)
 export type TabsKept = typeof TabsKept.Type
 
 const decodeTabs = Schema.decodeUnknownOption(Schema.fromJsonString(TabsKept))

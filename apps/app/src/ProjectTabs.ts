@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
-import { projectDocsHref, projectHref, projectIssuesHref, projectUpdatesHref } from "./routes.ts"
+import { projectDocsHref, projectHref, projectIssuesHref } from "./routes.ts"
 import type { ProjectTab } from "./routes.ts"
 
 // SEEN across the apps: a set of scopes is a row of separate round pills, as the issues list's views
@@ -26,7 +26,7 @@ const styles = stylex.create({
 })
 
 /**
- * The project's pages: what it is, its issues, its updates and its docs. A page may put its own
+ * The project's pages: what it is, its issues and its docs. A page may put its own
  * round buttons at the end of the same row (the issues' Filter and Display), so it has one row; the
  * buttons bring their own auto margin.
  */
@@ -53,13 +53,6 @@ export const ProjectTabs = <M, R = never>(
 					...sx(pillStyle.pill, styles.link, current === "issues" && pillStyle.on),
 				})
 				.children("Issues", h.span.attrs(sx(pillStyle.count)).children(String(issues))),
-			h.a
-				.attrs({
-					href: projectUpdatesHref(projectId),
-					"aria-current": current === "updates" ? "page" : undefined,
-					...sx(pillStyle.pill, styles.link, current === "updates" && pillStyle.on),
-				})
-				.children("Updates"),
 			h.a
 				.attrs({
 					href: projectDocsHref(projectId),

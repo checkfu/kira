@@ -6,7 +6,7 @@ import { person } from "./Values.ts"
 import type { Actor, Priority } from "./Values.ts"
 
 // What an import from another tracker brings, once its source has read it: people, teams,
-// projects, issues, comments, relations, updates and documents, each in the plain shape below. The
+// projects, issues, comments, relations and documents, each in the plain shape below. The
 // source (on the server) reads pages; this writes each page through the import door.
 // Every id here is made from the source's own, so a page sent twice, or a second import of
 // the same source, adds nothing.
@@ -93,16 +93,6 @@ export const TrackerRelation = Schema.Struct({
 })
 export type TrackerRelation = typeof TrackerRelation.Type
 
-export const TrackerUpdate = Schema.Struct({
-	id: Schema.String,
-	projectId: Schema.String,
-	body: Schema.String,
-	authorId: Schema.NullOr(Schema.String),
-	createdAt: Schema.Int,
-	health: Schema.Literals(["on_track", "at_risk", "off_track"]),
-})
-export type TrackerUpdate = typeof TrackerUpdate.Type
-
 /** A page of writing in the source: a project's, an issue's, or nobody's. */
 export const TrackerDocument = Schema.Struct({
 	id: Schema.String,
@@ -162,7 +152,6 @@ export const PAGED = [
 	"issues",
 	"comments",
 	"relations",
-	"updates",
 	"documents",
 	// a chat export's: appended, so a job kept from before goes on to read them
 	"channels",
@@ -415,27 +404,6 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			return true
 		})
 
-	const updates = (items: ReadonlyArray<TrackerUpdate>) =>
-		each(items, (update) => {
-			const project = idOf(update.projectId)
-			const body = update.body.trim()
-			if (board.projects.get(project) === undefined || body === "") {
-				return false
-			}
-			return board.updates.import(
-				{
-					id: idOf(update.id),
-					project,
-					health: update.health,
-					description: body,
-					author: authorOf(update.authorId, update.createdAt),
-					postedAt: update.createdAt,
-				},
-				actorAt(update.createdAt, update.authorId),
-				keyOf("update", update.id),
-			).added
-		})
-
 	/**
 	 * A project's document becomes a doc at the top that names the project; an issue's sits
 	 * under its issue; one under another document sits under that doc; any other goes to the top
@@ -586,8 +554,6 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					return comments(Schema.decodeUnknownSync(Schema.Array(TrackerComment))(items))
 				case "relations":
 					return relations(Schema.decodeUnknownSync(Schema.Array(TrackerRelation))(items))
-				case "updates":
-					return updates(Schema.decodeUnknownSync(Schema.Array(TrackerUpdate))(items))
 				case "documents":
 					return documents(Schema.decodeUnknownSync(Schema.Array(TrackerDocument))(items))
 				case "channels":

@@ -250,7 +250,6 @@ type Made = {
 	readonly layers: readonly [string, string]
 	readonly whiteboard: string
 	readonly suggestion: string
-	readonly update: string
 	readonly message: string
 	readonly forAda: number
 }
@@ -308,12 +307,6 @@ const ROWS = {
 		input: () => ({ project: "Launch", target: "2027-02-01" }),
 		expect: "answered",
 	},
-	ProjectPostUpdate: {
-		input: () => ({ project: "Launch", health: "on_track", description: "Going well" }),
-		expect: "answered",
-	},
-	UpdateRetract: { input: (made) => ({ update: made.update }), expect: "NotYours" },
-	UpdateRestore: { input: (made) => ({ update: made.update }), expect: "NotYours" },
 	ProjectArchive: { input: () => ({ project: "Renamed" }), expect: "answered" },
 	ProjectRestore: { input: () => ({ project: "Renamed" }), expect: "answered" },
 	// what it changed for its person is theirs to undo, not a teammate's turn's
@@ -498,7 +491,6 @@ const world = () => {
 	)
 	const whiteboard = act("WhiteboardCreate", { title: "Board" }, forAda).doc?.id ?? ""
 	act("MessagePost", { issue: "KIR-1", body: "Ada's note" }, forAda)
-	act("ProjectPostUpdate", { project: "Launch", health: "on_track", description: "Ada's" }, forAda)
 	act(
 		"DocSuggest",
 		{
@@ -524,8 +516,6 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 		const first = board.issues.list({}, { take: 10 }).entries.find((one) => one.number === 1)
 		const message = board.messages.thread("issue", first?.id ?? "").at(-1)?.id
 		const [one, two] = board.designs.edit(made.design, 0, [], ada(DAY + 500)).layers
-		const launch =
-			board.projects.list({}, { take: 10 }).entries.find((one) => one.title === "Launch")?.id ?? ""
 		const ids: Made = {
 			doc: made.doc,
 			docBase: board.docs.get(made.doc)?.body ?? "",
@@ -533,7 +523,6 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 			layers: [one?.id ?? "", two?.id ?? ""],
 			whiteboard: made.whiteboard,
 			suggestion: board.suggestions.forDoc(made.doc)[0]?.id ?? "",
-			update: board.updates.of(launch)[0]?.id ?? "",
 			message: message ?? "",
 			forAda: made.forAda,
 		}

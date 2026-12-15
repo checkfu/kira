@@ -9,7 +9,6 @@ import type { ErrorState } from "./Errors.ts"
 import type { Status } from "./Issues.ts"
 import type { ProjectStatus } from "./Projects.ts"
 import type { PullRequestState } from "./PullRequests.ts"
-import type { Health } from "./Updates.ts"
 import type { Priority } from "./Values.ts"
 
 // Every field of a record a condition or a change may name, in a person's words: what it is called,
@@ -46,11 +45,12 @@ export const PROJECT_STATUS_WORDS = {
 	canceled: "Canceled",
 } as const satisfies Readonly<Record<ProjectStatus, string>>
 
-export const HEALTH_WORDS = {
+/** What an update from before could say of its project: a saved automation may still ask it. */
+const HEALTH_WORDS = {
 	on_track: "On track",
 	at_risk: "At risk",
 	off_track: "Off track",
-} as const satisfies Readonly<Record<Health, string>>
+} as const
 
 const DOC_KIND_WORDS = {
 	doc: "Doc",

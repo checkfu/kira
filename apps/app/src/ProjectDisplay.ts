@@ -11,7 +11,6 @@ export const PROJECT_GROUPINGS: ReadonlyArray<{ readonly value: string; readonly
 		{ value: "status", label: "Status" },
 		{ value: "priority", label: "Priority" },
 		{ value: "lead", label: "Lead" },
-		{ value: "health", label: "Health" },
 	]
 
 export const PROJECT_ORDERINGS: ReadonlyArray<{ readonly value: string; readonly label: string }> =
@@ -27,12 +26,15 @@ export const PROJECT_ORDERINGS: ReadonlyArray<{ readonly value: string; readonly
 export const PROJECT_PROPERTIES: ReadonlyArray<{ readonly key: string; readonly label: string }> = [
 	{ key: "priority", label: "Priority" },
 	{ key: "status", label: "Status" },
-	{ key: "health", label: "Health" },
 	{ key: "target", label: "Target date" },
 	{ key: "issues", label: "Issues" },
 	{ key: "progress", label: "Progress" },
 	{ key: "lead", label: "Lead" },
 ]
+
+/** A grouping the menu still offers: one kept from before that it no longer does is none chosen. */
+const offered = (grouping: string | null): string | null =>
+	PROJECT_GROUPINGS.some(({ value }) => value === grouping) ? grouping : null
 
 /** The field a grouping keeps rows together by. */
 const groupField = (grouping: string): string | null => (grouping === "none" ? null : grouping)
@@ -60,14 +62,10 @@ export const projectViewOf = (display: {
 	readonly ordering: string | null
 	readonly emptyGroups: boolean
 }) => {
-	const by = display.grouping ?? "status"
+	const by = offered(display.grouping) ?? "status"
+	const under = offered(display.subGrouping)
 	const second =
-		display.subGrouping === null ||
-		display.subGrouping === "none" ||
-		by === "none" ||
-		display.subGrouping === by
-			? null
-			: groupField(display.subGrouping)
+		under === null || under === "none" || by === "none" || under === by ? null : groupField(under)
 	return {
 		groupBy: groupField(by),
 		...(second === null ? {} : { subGroupBy: second }),

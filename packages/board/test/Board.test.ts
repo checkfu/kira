@@ -7,7 +7,6 @@ import { MOST_VAULTS, repoFrom, repoName, vaultsOf } from "../src/Projects.ts"
 import { migrate } from "../src/Sql.ts"
 import { StarredList } from "../src/Stars.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
-import { updateType } from "../src/Updates.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -170,40 +169,6 @@ describe("issues", () => {
 			timedRead(() => issues.list({ text: "button" }, { take: 10 })),
 			400,
 		)
-	})
-
-	it("works out each listed project's health from a hundred thousand updates, fast", () => {
-		const sql = memory()
-		const { projects } = makeBoard(sql)
-		sql.atomically(() => {
-			for (let index = 0; index < 200; index++) {
-				sql.run(
-					"INSERT INTO projects (id, title, status, priority, created_at, updated_at) VALUES (?, ?, 'started', 'none', ?, ?)",
-					`p${index}`,
-					`Project ${index}`,
-					index,
-					index,
-				)
-				for (let update = 0; update < 500; update++) {
-					sql.run(
-						"INSERT INTO updates (id, project, author, by, health, description, created_at, updated_at) VALUES (?, ?, 'a', 'a', ?, 'Going fine', ?, ?)",
-						`u${index}_${update}`,
-						`p${index}`,
-						update % 2 === 0 ? "on_track" : "at_risk",
-						update,
-						update,
-					)
-				}
-			}
-		})
-		let listed: ReturnType<typeof projects.list> | undefined
-		assert.isBelow(
-			timedRead(() => {
-				listed = projects.list({}, { take: 100 })
-			}),
-			50,
-		)
-		assert.strictEqual(listed?.entries[0]?.health, "at_risk")
 	})
 })
 
@@ -1219,141 +1184,6 @@ describe("messages", () => {
 	})
 })
 
-const healthOf = (made: ReturnType<typeof board>) =>
-	made.projects.list({ archived: true }, { take: 10 }).entries.find((p) => p.id === "p")?.health
-
-describe("updates", () => {
-	const BOB = "bob@example.com"
-	const bob = (at = 1000): Actor => person(BOB, at)
-	const withProject = () => {
-		const made = board()
-		made.people.invite(BOB, person("ada@example.com", 1))
-		made.people.join(BOB, "Bob", person(BOB, 1))
-		made.projects.create({ id: "p", title: "Launch" }, ada(), "k0")
-		return made
-	}
-
-	it("a project's health is its latest live update's, worked out, never stored", () => {
-		const made = withProject()
-		assert.isNull(healthOf(made))
-		made.updates.post(
-			{ id: "u1", project: "p", health: "on_track", description: "Fine" },
-			ada(1),
-			"k1",
-		)
-		made.updates.post(
-			{ id: "u2", project: "p", health: "at_risk", description: "Slipping" },
-			claude,
-			"k2",
-		)
-		assert.strictEqual(healthOf(made), "at_risk")
-		assert.deepStrictEqual(
-			made.updates.of("p").map((update) => [update.id, update.author, update.by]),
-			[
-				["u2", ADA, "agent_claude"],
-				["u1", ADA, ADA],
-			],
-		)
-		// undoing a post archives it, and the health goes back
-		made.undo(made.history("update", "u2")[0]?.seq ?? 0, claude, "k3")
-		assert.strictEqual(healthOf(made), "on_track")
-		assert.deepStrictEqual(
-			made.updates.of("p").map((update) => update.id),
-			["u1"],
-		)
-	})
-
-	it("never changes: only archived moves, and only for who wrote it", () => {
-		const made = withProject()
-		made.updates.post(
-			{ id: "u1", project: "p", health: "on_track", description: "Fine" },
-			ada(),
-			"k1",
-		)
-		// no field of an update can change: a correction is a new update
-		assert.deepStrictEqual(Object.keys(updateType(memory()).fields), [])
-		refused("NotYours", () => made.updates.edit("u1", "archived", false, true, bob(), "k3"))
-		made.updates.edit("u1", "archived", false, true, ada(), "k4")
-		made.updates.edit("u1", "archived", true, false, ada(), "k5")
-		refused("BadInput", () =>
-			made.updates.post(
-				{ id: "u3", project: "p", health: "on_track", description: "" },
-				ada(),
-				"k7",
-			),
-		)
-		refused("NotFound", () =>
-			made.updates.post(
-				{ id: "u4", project: "nope", health: "on_track", description: "x" },
-				ada(),
-				"k8",
-			),
-		)
-	})
-
-	it("its writer or the person it was for archives it; no other person or bot", () => {
-		const made = withProject()
-		const other: Actor = { ...claude, by: "agent_other" }
-		made.updates.post(
-			{ id: "u1", project: "p", health: "on_track", description: "A" },
-			claude,
-			"k1",
-		)
-		made.updates.post(
-			{ id: "u2", project: "p", health: "on_track", description: "B" },
-			claude,
-			"k2",
-		)
-		made.updates.post({ id: "u3", project: "p", health: "on_track", description: "C" }, ada(), "k3")
-		// the bot its own; Ada her bot's
-		made.updates.edit("u1", "archived", false, true, claude, "k4")
-		made.updates.edit("u2", "archived", false, true, ada(), "k5")
-		refused("NotYours", () => made.updates.edit("u2", "archived", true, false, bob(), "k6"))
-		refused("NotYours", () => made.updates.edit("u2", "archived", true, false, other, "k7"))
-		// a bot never touches its person's own
-		refused("NotYours", () => made.updates.edit("u3", "archived", false, true, claude, "k8"))
-	})
-
-	it("archiving the project freezes its updates and archives nothing else", () => {
-		const made = withProject()
-		made.updates.post(
-			{ id: "u1", project: "p", health: "off_track", description: "Stuck" },
-			ada(),
-			"k1",
-		)
-		made.projects.edit("p", "archived", false, true, ada(), "k2")
-		// still there, as they were: no flag copied down
-		assert.strictEqual(made.updates.get("u1")?.archived, false)
-		assert.strictEqual(healthOf(made), "off_track")
-		refused("Archived", () => made.updates.edit("u1", "archived", false, true, ada(), "k3"))
-		refused("NotFound", () =>
-			made.updates.post(
-				{ id: "u2", project: "p", health: "on_track", description: "Late" },
-				ada(),
-				"k4",
-			),
-		)
-		made.projects.edit("p", "archived", true, false, ada(), "k5")
-		made.updates.edit("u1", "archived", false, true, ada(), "k6")
-	})
-
-	it("purging the project erases its updates: no rows, and their words nowhere", () => {
-		const made = withProject()
-		made.updates.post(
-			{ id: "u1", project: "p", health: "at_risk", description: "the heron words" },
-			ada(),
-			"k1",
-		)
-		const copy = makeBoard(memory())
-		copy.restore(made.backup())
-		assert.deepStrictEqual(copy.updates.of("p"), made.updates.of("p"))
-		made.projects.edit("p", "archived", false, true, ada(), "k2")
-		made.projects.purge("p", ada(), "k3")
-		assert.strictEqual(made.updates.get("u1"), undefined)
-		assert.isFalse(JSON.stringify(made.backup()).includes("heron"))
-	})
-})
-
 describe("sub-issues", () => {
 	it("a sub-issue shows its top's project, which only the top can change", () => {
 		const { issues, projects } = board()
@@ -1776,17 +1606,12 @@ describe("a bot's session", () => {
 			)
 			made.docs.create({ id: `d${n}`, title: `Doc ${n}`, text: "Words.\n" }, next(), `d${n}`)
 			made.tables.addRow({ id: `r${n}`, table: "t", cells: {} }, next(), `r${n}`)
-			made.updates.post(
-				{ id: `u${n}`, project: "p", health: "on_track", description: "Fine" },
-				next(),
-				`u${n}`,
-			)
 			made.labels.create({ id: `l${n}`, name: `Label ${n}` }, next(), `l${n}`)
 		}
 		const group = { by: ADA, from: 0, until: Number.MAX_SAFE_INTEGER }
 		const lines = made.undoGroups.changes(group, ada(1000))
 		const types = new Set(lines.map((line) => line.type))
-		assert.isAtLeast(lines.length, 60)
+		assert.isAtLeast(lines.length, 50)
 		assert.isAtLeast(types.size, 8)
 		// every one of the eight kinds of place is read
 		assert.sameMembers(
@@ -2314,19 +2139,6 @@ describe("a tracker import's pages", () => {
 			{ added: 2, skipped: 0 },
 		)
 		assert.strictEqual(made.issues.get("tracker:4")?.original, "tracker:1")
-		assert.deepStrictEqual(
-			run.page("updates", [
-				{
-					id: "up",
-					projectId: "p",
-					body: "On track",
-					authorId: "u1",
-					createdAt: 40,
-					health: "on_track",
-				},
-			]),
-			{ added: 1, skipped: 0 },
-		)
 		// every page again: nothing twice
 		assert.deepStrictEqual(run.page("issues", [issue("1", {}), issue("4", {})]), {
 			added: 0,

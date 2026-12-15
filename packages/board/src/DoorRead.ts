@@ -21,7 +21,6 @@ import type {
 	MessageHit,
 	ProjectSummary,
 	IssueSummary,
-	UpdateLine,
 	DoorCall,
 	CodeInFull,
 	PullRequestLine,
@@ -62,7 +61,6 @@ const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): Pu
 })
 
 const ISSUES_IN_A_PROJECT = 100
-const UPDATES_SHOWN = 5
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
 	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
@@ -76,7 +74,7 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 	target: dayText(project.target),
 	archived: project.archived,
 	progress: { done: project.done, total: project.issues },
-	health: project.health,
+	health: null,
 	url: call.link(`/project/${project.id}`),
 })
 
@@ -162,24 +160,6 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			})
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
-	/** A project's newest updates, each with who wrote it as the thread names them. */
-	const updatesOf = (project: string): ReadonlyArray<UpdateLine> => {
-		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
-		return board.updates
-			.of(project)
-			.slice(0, UPDATES_SHOWN)
-			.map((update) => {
-				const person = names.get(update.author) ?? update.author
-				const via = update.by === update.author ? undefined : board.botName(update.by)
-				return {
-					id: update.id,
-					health: update.health,
-					by: via === undefined ? person : `${person} via ${via}`,
-					said: update.description,
-					at: new Date(update.createdAt).toISOString(),
-				}
-			})
-	}
 	/** Whether a text field a list shows of a record was written from outside. */
 	const shownOutside = (type: "issue" | "project" | "message" | "doc", id: string, field: string) =>
 		board.outside(type, id).some((each) => each === field || each === "created")
@@ -699,7 +679,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					...outsideOf("project", listed.id),
 					links: linksOf("project", listed.id),
 					...onIt("project", listed.id),
-					updates: updatesOf(listed.id),
+					updates: [],
 					...threadOf("project", listed.id),
 				},
 			}

@@ -54,7 +54,14 @@ import type { ColumnWords } from "@kira/board/RowEvents"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
-import { an, conditionsOf, Backlog, HOOK_OVERLAP, STOPS_AFTER } from "@kira/board/Automations"
+import {
+	an,
+	conditionsOf,
+	Backlog,
+	HOOK_OVERLAP,
+	startsNothing,
+	STOPS_AFTER,
+} from "@kira/board/Automations"
 import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import { EVENT_CATALOG, EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
@@ -1763,6 +1770,8 @@ export const AutomationPage = Html.component({
 				latest.problems.length === 0 &&
 				!automation.archived &&
 				!(automation.on && automation.live === latest.number)
+			const nothingStarts =
+				latest === undefined ? undefined : startsNothing(latest.definition.trigger)
 			// a version with no problems may be tested up to a step, and a test that meets a bot spends
 			const testable =
 				mine && latest !== undefined && latest.problems.length === 0 && !automation.archived
@@ -2239,6 +2248,10 @@ export const AutomationPage = Html.component({
 																`${latest.problems.length} ${latest.problems.length === 1 ? "step needs" : "steps need"} fixing.`
 															}`,
 														}),
+													// one saved while there still were: its problems were found then, and none was
+													latest.problems.length === 0 &&
+														nothingStarts !== undefined &&
+														InlineNotice(h, { tone: "warning", text: nothingStarts }),
 													latest.definition.trigger.kind === "email" &&
 														mailless &&
 														InlineNotice(h, { tone: "warning", text: EMAIL_STARTS_NOTHING }),

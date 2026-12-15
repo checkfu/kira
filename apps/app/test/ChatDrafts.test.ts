@@ -8,7 +8,6 @@ import type { View } from "effect/ui"
 import { TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { NowProvider } from "../src/Now.ts"
-import { ProjectUpdates } from "../src/ProjectUpdates.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -17,7 +16,7 @@ import { sceneIn } from "./scene.ts"
 import { BEA, world } from "./world.ts"
 
 // SEEN on live: half a message was gone after a reload, and on leaving its page and coming back: a
-// channel's (to Threads and back), a project update's (to Overview and back), an issue comment's. The words are kept in this
+// channel's (to Threads and back), an issue comment's. The words are kept in this
 // tab's session storage for that channel and that person, come back when the channel's composer
 // is drawn again, and are let go of once the message is sent.
 
@@ -223,17 +222,6 @@ describe("a half-written chat message", () => {
 					props: { homeType: "channel", home: "c1", archived: false },
 				}),
 			HtmlLocator.role("combobox", { name: "Message the channel" }),
-		)
-	})
-
-	it("a project update's comes back after Overview and back, and after a reload", async () => {
-		const { layer } = world((made) => {
-			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
-		})
-		await comesBack(
-			withOutside(layer),
-			(h) => ProjectUpdates(h, { key: "project-updates:p1", props: { id: "p1" } }),
-			HtmlLocator.role("textbox", { name: "Write an update" }),
 		)
 	})
 

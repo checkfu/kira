@@ -89,7 +89,8 @@ export const CONFIRM_WITHIN = 24 * 3_600_000
 
 const JobState = Schema.Struct({
 	/** offer: read people and teams; waiting: for the person's say; then each paged kind. */
-	phase: Schema.Literals(["offer", "waiting", ...PAGED]),
+	// "updates": a job kept from when a project's updates were brought in; it goes on to documents
+	phase: Schema.Literals(["offer", "waiting", "updates", ...PAGED]),
 	after: Schema.NullOr(Schema.String),
 	failures: Schema.Int,
 	done: Schema.Int,
@@ -161,7 +162,12 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			if (source === undefined) {
 				return yield* end(id, "This workspace can't read from that source.", at)
 			}
-			const state = yield* stateOf(id)
+			const kept = yield* stateOf(id)
+			// its place among the updates is no place among the documents
+			const state =
+				kept.phase === "updates"
+					? { ...kept, phase: "documents" as const, after: null }
+					: { ...kept, phase: kept.phase }
 			const tracker = makeTrackerImport(board, id)
 			if (running.state === "uploaded") {
 				if (state.phase !== "offer") {

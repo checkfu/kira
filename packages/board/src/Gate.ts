@@ -84,7 +84,6 @@ export const REACH = {
 	Attachments: "read",
 	Contacts: "read",
 	Files: "read",
-	Updates: "read",
 
 	IssueFile: { act: ["IssueFile"] },
 	// filing a copy is filing: whoever may file may copy
@@ -177,7 +176,6 @@ export const REACH = {
 	Unlink: { act: ["IssueUnlink"] },
 	MessagePost: { act: ["MessagePost"] },
 	MessageEdit: { act: ["MessageEdit"] },
-	UpdatePost: { act: ["ProjectPostUpdate"] },
 	AttachmentAttach: { act: ["LinkAttach"] },
 	AttachmentEdit: { act: ["LinkDetach"] },
 	Undo: { act: ["Undo"] },
@@ -216,7 +214,6 @@ export const REACH = {
 	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },
 	MessageImport: { person: "ImportIssue" },
-	UpdateImport: { person: "ImportIssue" },
 	IssuePurge: { person: "PurgeIssue" },
 	ProjectPurge: { person: "PurgeProject" },
 	DocPurge: { person: "PurgeDoc" },
@@ -354,7 +351,6 @@ export const REACH = {
 	FileAttach: { notYet: "the door takes no bytes yet, so a bot has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
-	UpdateEdit: { act: ["UpdateRetract", "UpdateRestore"] },
 	Connections: "read",
 	ConnectionGet: "read",
 	ConnectionStart: { person: "Connection" },

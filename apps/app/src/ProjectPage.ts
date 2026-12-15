@@ -1,4 +1,3 @@
-import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { dayLabel } from "./Dates.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -46,19 +45,10 @@ import type { IssueListed } from "@kira/board/Issues"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
-import {
-	AppRoute,
-	projectIssuesHref,
-	projectUpdatesHref,
-	issueHref,
-	automationHref,
-	channelHref,
-} from "./routes.ts"
+import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
 
 /** What still needs doing: the statuses Overview lists. */
 const OPEN_SHOWN = 8
-import { updateLine } from "./ProjectUpdates.ts"
-import type { Update } from "@kira/board/Updates"
 import type { Channel } from "@kira/board/Channels"
 import type { Automation } from "@kira/board/Automations"
 import { automateHref, inProject } from "./AutomateLink.ts"
@@ -90,7 +80,6 @@ import {
 	refusedAs,
 	settledAs,
 	totalOf,
-	UpdatesOf,
 } from "./Kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -276,19 +265,7 @@ const styles = stylex.create({
 	},
 	openKey: { color: color.muted, flexShrink: 0 },
 	openTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	latestEmpty: { margin: 0, color: color.muted, fontSize: font.base },
-	latestSaid: {
-		margin: 0,
-		marginBlockStart: 6,
-		fontSize: font.base,
-		lineHeight: 1.5,
-		whiteSpace: "pre-wrap",
-		overflowWrap: "anywhere",
-		display: "-webkit-box",
-		WebkitLineClamp: 4,
-		WebkitBoxOrient: "vertical",
-		overflow: "hidden",
-	},
+	openEmpty: { margin: 0, color: color.muted, fontSize: font.base },
 	progressTitle: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	progressLink: {
 		color: { default: color.muted, ":hover": color.fg },
@@ -342,7 +319,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		picker: OpenPicker,
@@ -362,7 +339,6 @@ export const ProjectPage = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		host: { query: CodeHostSettings, args: () => ({}) },
-		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
 		channels: { query: ProjectChannels, args: ({ props }) => ({ project: props.id }) },
 		automations: { query: AutomationsOf, args: () => ({}) },
 		open: {
@@ -667,52 +643,18 @@ export const ProjectPage = Html.component({
 						linksOf(h.queries.detail),
 						prefixShown(h.queries.me),
 						byStatus,
-						Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
 						loadedIssues(h.queries.open),
-						nowOf(h),
 						Option.getOrUndefined(AsyncResult.value(h.queries.host)),
 						Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 						Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
 							(automation) => automation.project === h.props.id,
 						),
-						{
-							updates: AsyncResult.isInitial(h.queries.updates),
-							open: AsyncResult.isInitial(h.queries.open),
-						},
+						AsyncResult.isInitial(h.queries.open),
 					),
 			}),
 		)
 	},
 })
-
-/** The project's latest update on its Overview, or where to post the first. */
-const latestView = (
-	h: Html.H<ProjectPageMessage>,
-	projectId: string,
-	latest: Update | undefined,
-	actors: ReadonlyArray<Actor>,
-	now: number | null,
-	loading: boolean,
-) =>
-	h.section.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) }).children(
-		h.div.attrs(sx(styles.progressHead)).children(
-			h.h2.attrs({ id: "latest-heading", ...sx(styles.progressTitle) }).children("Latest update"),
-			h.a
-				.attrs({
-					href: projectUpdatesHref(projectId, latest === undefined),
-					...sx(styles.progressLink),
-				})
-				.children(latest === undefined ? "Post an update →" : "All updates →"),
-		),
-		loading && latest === undefined
-			? SkeletonList(h, { label: "Loading the latest update", count: 2 })
-			: latest === undefined
-				? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
-				: h.div.children(
-						updateLine(h, latest, actors, now),
-						h.p.attrs(sx(styles.latestSaid)).children(latest.description),
-					),
-	)
 
 /** The issues still to do in the project, the first few, each linked. */
 const openView = (
@@ -734,7 +676,7 @@ const openView = (
 		loading && open.length === 0
 			? SkeletonList(h, { label: "Loading the open issues", shape: "rows", count: 3 })
 			: open.length === 0
-				? h.p.attrs(sx(styles.latestEmpty)).children("Nothing open.")
+				? h.p.attrs(sx(styles.openEmpty)).children("Nothing open.")
 				: h.ul.attrs(sx(styles.openList)).children(
 						...open.slice(0, OPEN_SHOWN).map((issue) => {
 							const glyph = statusField.options?.find(
@@ -907,10 +849,7 @@ const projectView = (
 	links: ReadonlyArray<LinkShown>,
 	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
-	latest: Update | undefined,
 	open: ReadonlyArray<IssueListed>,
-	/** the shell's shared time, for "5m ago" */
-	now: number | null,
 	/** what the agents' host has for the project to pick; none where no host is set up */
 	host:
 		| { readonly environments: ReadonlyArray<HostThing>; readonly vaults: ReadonlyArray<HostThing> }
@@ -918,8 +857,8 @@ const projectView = (
 	/** the channels that name the project */
 	channels: ReadonlyArray<Channel>,
 	automations: ReadonlyArray<Automation>,
-	/** what is still on its way: its empty words wait for the answer, as a failure has its own */
-	loading: { readonly updates: boolean; readonly open: boolean },
+	/** whether the open issues are still on their way: their empty words wait for the answer */
+	loadingOpen: boolean,
 ) =>
 	RecordLayout(h, {
 		id: project.id,
@@ -999,9 +938,8 @@ const projectView = (
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.title),
 			model.typing.repo?._tag === "NotSaved" &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.repo),
-			latestView(h, project.id, latest, actors, now, loading.updates),
 			progressView(h, project, byStatus),
-			openView(h, project.id, open, prefix, loading.open),
+			openView(h, project.id, open, prefix, loadingOpen),
 			channelsView(h, channels),
 			automationsView(h, project, automations),
 			// one stream: what changed and what was said, in the order it happened, then the composer

@@ -70,9 +70,6 @@ export {
 	CopyIssue,
 	ReorderIssue,
 	Everything,
-	UpdatesOf,
-	PostUpdate,
-	ArchiveUpdate,
 	EditIssue,
 	PurgeIssue,
 	StarsOf,
@@ -422,7 +419,7 @@ const everything = together(
 
 /**
  * Reads everything again: the pages a screen holds, the counts, the projects,
- * the open records, threads, updates and stars. Run when the pulse says
+ * the open records, threads and stars. Run when the pulse says
  * someone changed something, and on Try again after a read failed.
  */
 export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll", {

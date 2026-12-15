@@ -243,7 +243,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 						after,
 					)
 				default:
-					// GitHub issues have no projects, relations, updates or documents to bring
+					// GitHub issues have no projects, relations or documents to bring
 					return Effect.succeed({ items: [], next: null })
 			}
 		},

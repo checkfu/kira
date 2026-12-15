@@ -87,15 +87,6 @@ const Relation = Schema.Struct({
 	issue: Schema.Struct({ id: Schema.String }),
 	relatedIssue: Schema.Struct({ id: Schema.String }),
 })
-const Update = Schema.Struct({
-	id: Schema.String,
-	body: Schema.String,
-	createdAt: Schema.String,
-	user: Ref,
-	project: Schema.Struct({ id: Schema.String }),
-	health: Schema.NullOr(Schema.String),
-})
-
 const Document = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
@@ -108,12 +99,6 @@ const Document = Schema.Struct({
 })
 
 const GROUPS = new Set(["triage", "backlog", "unstarted", "started", "completed", "canceled"])
-const HEALTH = new Map([
-	["onTrack", "on_track"],
-	["atRisk", "at_risk"],
-	["offTrack", "off_track"],
-])
-
 /** The kinds this tracker holds: a chat export's are not among them. */
 type Held = Exclude<Paged, "channels" | "messages">
 
@@ -133,9 +118,6 @@ const QUERIES: Readonly<Record<Held, string>> = {
 	relations: `query($after: String) { issueRelations(first: ${PAGE}, after: $after) {
 		nodes { id type issue { id } relatedIssue { id } }
 		pageInfo { hasNextPage endCursor } } }`,
-	updates: `query($after: String) { projectUpdates(first: ${PAGE}, after: $after) {
-		nodes { id body createdAt user { id } project { id } health }
-		pageInfo { hasNextPage endCursor } } }`,
 	documents: `query($after: String) { documents(first: ${PAGE}, after: $after) {
 		nodes { id title content createdAt creator { id } project { id } issue { id } team { id } }
 		pageInfo { hasNextPage endCursor } } }`,
@@ -146,7 +128,6 @@ const FIELD: Readonly<Record<Held, string>> = {
 	issues: "issues",
 	comments: "comments",
 	relations: "issueRelations",
-	updates: "projectUpdates",
 	documents: "documents",
 }
 
@@ -322,20 +303,6 @@ export const trackerApi =
 										]
 									: [],
 							),
-							next: forward(got.pageInfo),
-						}
-					}
-					case "updates": {
-						const got = yield* read(Schema.decodeUnknownEffect(connectionOf(Update)))
-						return {
-							items: got.nodes.map((update) => ({
-								id: update.id,
-								projectId: update.project.id,
-								body: update.body,
-								authorId: update.user?.id ?? null,
-								createdAt: time(update.createdAt),
-								health: HEALTH.get(update.health ?? "") ?? "on_track",
-							})),
 							next: forward(got.pageInfo),
 						}
 					}

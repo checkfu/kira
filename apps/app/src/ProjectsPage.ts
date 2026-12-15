@@ -20,7 +20,7 @@ import { isEmpty } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
-import { healthField, priorityField } from "./fields.ts"
+import { priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
 import { dayToIso, ProjectStatus, projectGroup } from "./Project.ts"
 import {
@@ -160,7 +160,6 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 	projectStatusField,
 	priorityField,
 	leadField(people),
-	{ ...healthField, required: false, empty: "No updates", readOnly: "From its latest update" },
 	{ key: "target", label: "Target date", kind: "text", empty: "No target" },
 	targetDayField,
 	{
@@ -182,15 +181,14 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 /**
  * Where each field sits in a row. Every named column has a width in pixels: the row of names above
  * is drawn in a smaller type, and a width in characters is measured in the element's own type, so
- * the names would sit off their columns. Health and the target date show only while a listed
- * project has one: on most boards no project does, and the column would be a name over nothing.
+ * the names would sit off their columns. The target date shows only while a listed project
+ * has one: on most boards none does, and the column would be a name over nothing.
  */
 const projectColumns = (items: ReadonlyArray<Item>): ReadonlyArray<RecordListColumn> => {
 	const anyHas = (key: string) => items.some((item) => !isEmpty(item.values[key]))
 	return [
 		{ key: "priority", at: "start", iconOnly: true },
 		{ key: "status", at: "start", iconOnly: true },
-		...(anyHas("health") ? [{ key: "health", width: 104 }] : []),
 		...(anyHas("target") ? [{ key: "target", width: 112 }] : []),
 		{ key: "issues", width: 56 },
 		{ key: "progress", width: 72 },
@@ -206,7 +204,6 @@ const toProjectItem = (project: Project, progress: Progress): Item => ({
 		status: project.status,
 		priority: project.priority === "none" ? null : project.priority,
 		lead: project.lead,
-		health: project.health,
 		target: dayLabel(project.target),
 		targetDay: dayToIso(project.target),
 		issues: progress.total,
