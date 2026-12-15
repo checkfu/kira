@@ -59,6 +59,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		return `${stem}${made}:${part}`
 	}
 	const back: Array<Op> = []
+	const freed: Array<Op> = []
 	const moves: Array<Op> = []
 	const sets: Array<Op> = []
 	const away: Array<Op> = []
@@ -178,7 +179,8 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			})
 		}
 		if (before.master !== after.master) {
-			sets.push({
+			// an instance takes no layers: one the edit made is a plain frame again before any moves back
+			;(before.master === null ? freed : sets).push({
 				id: id("layer"),
 				_tag: "SetLayer",
 				layer: after.id,
@@ -288,6 +290,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	}
 	return [
 		...back,
+		...freed,
 		...moves,
 		...styleBack,
 		...renamed,
