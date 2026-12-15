@@ -16,6 +16,9 @@ export const FilterOp = Schema.Literals([
 	"lte",
 	"before",
 	"after",
+	"hasAny",
+	"hasAll",
+	"hasNone",
 	"isEmpty",
 	"isNotEmpty",
 ])
@@ -42,21 +45,28 @@ export type ViewFilter = typeof ViewFilter.Type
 
 const EMPTY = ["isEmpty", "isNotEmpty"] as const
 const CHOICES = ["is", "isNot", ...EMPTY] as const
+const WORDS = ["contains", "notContains", "is", "isNot", ...EMPTY] as const
 
 /** What each kind of column can be asked, the first being what a new filter asks. */
 export const FILTER_OPS: Readonly<
 	Record<FieldKind, readonly [FilterOp, ...ReadonlyArray<FilterOp>]>
 > = {
-	text: ["contains", "notContains", "is", "isNot", ...EMPTY],
+	text: WORDS,
 	number: ["is", "isNot", "gt", "gte", "lt", "lte", ...EMPTY],
 	date: ["is", "before", "after", ...EMPTY],
 	choice: CHOICES,
 	status: CHOICES,
 	person: CHOICES,
 	link: EMPTY,
+	// checked or not: a box not checked holds nothing
+	checkbox: ["isNotEmpty", "isEmpty"],
+	multi: ["hasAny", "hasAll", "hasNone", ...EMPTY],
+	url: WORDS,
+	email: WORDS,
+	phone: WORDS,
 }
 
-/** What a test compares with, by its column's kind: nothing for a link, which is only there or not. */
+/** What a test compares with, by its column's kind: nothing for a link or a checkbox. */
 export const FILTER_TAKES: Readonly<
 	Record<FieldKind, "words" | "number" | "day" | "choices" | "nothing">
 > = {
@@ -67,6 +77,11 @@ export const FILTER_TAKES: Readonly<
 	status: "choices",
 	person: "choices",
 	link: "nothing",
+	checkbox: "nothing",
+	multi: "choices",
+	url: "words",
+	email: "words",
+	phone: "words",
 }
 
 /** Whether a test is only of a cell being there: it compares with nothing. */

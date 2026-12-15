@@ -168,11 +168,13 @@ export const passesAll = (
 ) => {
 	const filter = {
 		match: "all" as const,
-		conditions: filters.map(({ field, op, value }) => ({
-			key: field === title?.id ? TITLE : field,
-			op,
-			value,
-		})),
+		conditions: filters.map(({ field, op, value }) => {
+			const key = field === title?.id ? TITLE : field
+			// a box is asked by whether it is checked: one that isn't holds nothing, or false
+			return properties.some((each) => each.key === key && each.kind === "checkbox")
+				? { key, op: "is" as const, value: op === "isNotEmpty" }
+				: { key, op, value }
+		}),
 	}
 	return (item: Item) => matches(item, filter, properties)
 }
@@ -185,6 +187,11 @@ const ICONS: Readonly<Record<FieldKind, IconName>> = {
 	status: "circle",
 	person: "person",
 	link: "link",
+	checkbox: "check",
+	multi: "tag",
+	url: "globe",
+	email: "mail",
+	phone: "phone",
 }
 
 const OP_WORDS: Readonly<Record<FilterOp, string>> = {
@@ -198,9 +205,19 @@ const OP_WORDS: Readonly<Record<FilterOp, string>> = {
 	lte: "is at most",
 	before: "is before",
 	after: "is after",
+	hasAny: "has any of",
+	hasAll: "has all of",
+	hasNone: "has none of",
 	isEmpty: "is empty",
 	isNotEmpty: "is not empty",
 }
+/** How a column is asked, in words: a checkbox is checked or not, never "empty". */
+const asks = ({ kind }: TableField, op: FilterOp): string =>
+	kind === "checkbox" && asksEmpty(op)
+		? op === "isEmpty"
+			? "is not checked"
+			: "is checked"
+		: OP_WORDS[op]
 
 /** What a pill's value is typed in, which takes the caret as the filter is begun. */
 export const FilterValue = Html.ref("TableFilters.value", "input")
@@ -276,7 +293,7 @@ export const filterPills = <M>(
 		Menu(h, {
 			key: `how:${filter.id}`,
 			props: {
-				label: OP_WORDS[filter.op],
+				label: asks(field, filter.op),
 				title: field.name,
 				size: "sm",
 				emphasis: "ghost",
@@ -287,7 +304,7 @@ export const filterPills = <M>(
 						_tag: "Radio",
 						group: "how",
 						value: filter.op,
-						options: FILTER_OPS[field.kind].map((op) => ({ value: op, label: OP_WORDS[op] })),
+						options: FILTER_OPS[field.kind].map((op) => ({ value: op, label: asks(field, op) })),
 					},
 				],
 			},
@@ -303,7 +320,7 @@ export const filterPills = <M>(
 			type: "text",
 			inputmode: number ? "decimal" : undefined,
 			maxlength: "200",
-			"aria-label": `${field.name} ${OP_WORDS[filter.op]}`,
+			"aria-label": `${field.name} ${asks(field, filter.op)}`,
 			placeholder: number ? "Number" : "Words",
 			...chipInput(),
 		})
@@ -335,7 +352,7 @@ export const filterPills = <M>(
 				trigger: h.button
 					.attrs({
 						...datePickerTrigger(id),
-						"aria-label": `${field.name} ${OP_WORDS[filter.op]}: ${words}`,
+						"aria-label": `${field.name} ${asks(field, filter.op)}: ${words}`,
 						...chipValue(value === null),
 					})
 					.children(words),

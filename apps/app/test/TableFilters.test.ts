@@ -1,3 +1,4 @@
+import { CHECKED } from "@kira/board/DataTables"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -232,6 +233,45 @@ describe("a table's filters", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [])
 			yield* page.expect(Locator.text("No rows match")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a checkbox is checked or not, and several choices are had any, all or none of", async () => {
+		const { board, layer } = launch()
+		board.tables.addField("t1", { id: "f_ok", name: "Ready", kind: "checkbox" }, bea(20), "k-ok")
+		board.tables.addField(
+			"t1",
+			{ id: "f_on", name: "Channels", kind: "multi", choices: [{ name: "Mail" }, { name: "Web" }] },
+			bea(21),
+			"k-on",
+		)
+		const set = (row: string, field: string, value: string, at: number) =>
+			board.tables.setCells(row, { [field]: null }, { [field]: value }, bea(at), `c${at}`)
+		set("r1", "f_ok", CHECKED, 22)
+		set("r1", "f_on", "Mail\nWeb", 23)
+		set("r2", "f_on", "Mail", 24)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			yield* filterBy(page, "Ready")
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+			yield* ask(page, "Ready", "is checked", "is not checked")
+			assert.deepStrictEqual(shownRows(root), [RECORD, BOOK])
+			yield* page.click(button("Clear"))
+			yield* TestHost.settle
+			yield* filterBy(page, "Channels")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Mail" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
+			yield* TestHost.settle
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
+			yield* TestHost.settle
+			yield* ask(page, "Channels", "has any of", "has all of")
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+			yield* ask(page, "Channels", "has all of", "has none of")
+			assert.deepStrictEqual(shownRows(root), [BOOK])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

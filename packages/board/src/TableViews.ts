@@ -76,7 +76,9 @@ type Field = Pick<TableField, "id" | "kind" | "retired">
 
 /** A table's views as they are answered: only its live columns are named in them. */
 export const viewsFor = (text: string | null, fields: ReadonlyArray<Field>): TableViews => {
-	const live = new Map(fields.flatMap((field) => (field.retired ? [] : [[field.id, field.kind] as const])))
+	const live = new Map(
+		fields.flatMap((field) => (field.retired ? [] : [[field.id, field.kind] as const])),
+	)
 	const each = (view: TableView): TableView => ({
 		...view,
 		order: view.order.filter((field) => live.has(field)),
