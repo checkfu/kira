@@ -155,11 +155,11 @@ export const ATTACH_PX = 8
 
 /**
  * The shape an arrow's end at a world point attaches to though it missed it: the topmost shape of
- * the page within `reach` of it. Not
- * another arrow or a stroke of ink, nothing hidden or locked, and not a board.
+ * the page, or of the board under the point, within `reach` of it. Not another arrow or a stroke of
+ * ink, nothing hidden or locked, and not a board.
  */
 export const attachNear = (index: SceneIndex, point: Point, reach: number): string | null => {
-	const top = index.children.get(null) ?? []
+	const top = (index.children.get(null) ?? []).flatMap((s) => (!isBoard(s) ? [s] : s.hidden !== true && containsPoint(s, point) ? (index.children.get(s.id) ?? []) : []))
 	for (let i = top.length - 1; i >= 0; i--) {
 		const shape = top[i]!
 		if (shape.hidden === true || isConnector(shape) || shape.kind === "draw" || isBoard(shape) || isLocked(index, shape)) continue
