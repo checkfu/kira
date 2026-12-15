@@ -155,6 +155,9 @@ const styles = stylex.create({
 		padding: 6,
 		resize: "vertical",
 		minHeight: 60,
+		// as long as its words, so a long message is read whole as it is rewritten, not through two lines
+		fieldSizing: "content",
+		maxHeight: "60vh",
 	},
 	files: { display: "flex", flexDirection: "column", gap: 6, marginBlockStart: 4 },
 	sessions: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: 4 },
