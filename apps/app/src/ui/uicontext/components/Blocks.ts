@@ -3864,6 +3864,27 @@ export const asWritten = (block: Block): Block => {
 	}
 }
 
+/** An address on `origin` as its path, so it means the same wherever the app is opened; any other as it is. */
+const ownPath = (href: string, origin: string) =>
+	href.startsWith(`${origin}/`) ? href.slice(origin.length) : href
+
+/** A block with each address on `origin` as its path; an address that is its own words becomes the path too. */
+export const withOwnPaths = (block: Block, origin: string): Block =>
+	block.content.some((inline) => inline.href?.startsWith(`${origin}/`) === true)
+		? {
+				...block,
+				content: block.content.map((inline) =>
+					inline.href === undefined
+						? inline
+						: {
+								...inline,
+								href: ownPath(inline.href, origin),
+								text: inline.text === inline.href ? ownPath(inline.text, origin) : inline.text,
+							},
+				),
+			}
+		: block
+
 /** Mentions named by what they point at: the name drawn follows the record, and is no one's typing. */
 const NAMED_BY_ID: ReadonlySet<string> = new Set([
 	"person",
@@ -3894,13 +3915,27 @@ const wordsIn = (block: Block): string => {
 	return `${line.type} ${toMarkdown([{ ...line, content }], { lossless: true }).trimEnd()}`
 }
 
-/** Whether two documents say the same, line by line, whatever each line is drawn as. */
-export const sameWords = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>): boolean =>
-	a.length === b.length &&
-	a.every((block, at) => {
-		const other = b[at]
-		return other !== undefined && wordsIn(block) === wordsIn(other)
-	})
+/**
+ * Whether two documents say the same, line by line, whatever each line is drawn as. With `origin`,
+ * the app's own, an address on it and its path alone are the same address.
+ */
+export const sameWords = (
+	a: ReadonlyArray<Block>,
+	b: ReadonlyArray<Block>,
+	origin?: string,
+): boolean => {
+	const words = (block: Block) => {
+		const line = asWritten(block)
+		return wordsIn(origin === undefined ? line : withOwnPaths(line, origin))
+	}
+	return (
+		a.length === b.length &&
+		a.every((block, at) => {
+			const other = b[at]
+			return other !== undefined && words(block) === words(other)
+		})
+	)
+}
 
 /** A fingerprint of what a document says: two that are `sameWords` have the same one. */
 export const wordsOf = (blocks: ReadonlyArray<Block>): string => fingerprint(blocks.map(wordsIn))
