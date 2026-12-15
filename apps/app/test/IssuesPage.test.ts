@@ -768,11 +768,12 @@ describe("the issue list's row", () => {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(row).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// label(s) and what a row often leaves empty first, then the project, the assignee and the dates
 		assert.deepStrictEqual(cells.slice(-5), [
-			"Due date",
 			"Delegate",
 			"Project",
 			"Assignee",
+			"Due date",
 			"Created",
 		])
 	})
