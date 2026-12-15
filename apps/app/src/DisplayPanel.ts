@@ -1,6 +1,7 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -89,7 +90,7 @@ export const DisplayPanel = Html.component({
 	props: Schema.Struct({
 		/** the list's layouts; none for a list that has only rows */
 		layouts: Schema.optional(Schema.Array(Choice)),
-		layout: Schema.Literals(["list", "board"]),
+		layout: ViewLayout,
 		/** the choices of grouping and ordering a list offers, and the one each starts with */
 		groupings: Schema.Array(Choice),
 		orderings: Schema.Array(Choice),
@@ -189,7 +190,12 @@ export const DisplayPanel = Html.component({
 								value: layout,
 								options: h.props.layouts.map((each) => ({
 									...each,
-									icon: each.value === "board" ? "board" : "menu",
+									icon:
+										each.value === "board"
+											? "board"
+											: each.value === "calendar"
+												? "calendar"
+												: "menu",
 								})),
 								onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
 							}),

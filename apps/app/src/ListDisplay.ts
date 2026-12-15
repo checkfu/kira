@@ -1,4 +1,6 @@
 import { ISSUE_GROUP_KEYS, ISSUE_GROUP_LABELS } from "@kira/board/IssueGroups"
+import { ISSUE_LAYOUT_KEYS, LAYOUT_LABELS } from "@kira/board/IssueLayouts"
+import type { ViewLayout } from "@kira/board/IssueLayouts"
 import { ORDER_LABELS, VIEW_ORDER_KEYS } from "@kira/board/IssueOrders"
 import type { IssueGroup, IssueOrder } from "@kira/board/Issues"
 import { PLAIN_DISPLAY } from "@kira/board/Views"
@@ -22,12 +24,10 @@ export const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly l
 export const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> =
 	VIEW_ORDER_KEYS.map((value) => ({ value, label: ORDER_LABELS[value] }))
 
-/** A list's two layouts: rows, or a column per status. */
-export type Layout = "list" | "board"
-export const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
-	{ value: "list", label: "List" },
-	{ value: "board", label: "Board" },
-]
+/** A list's layouts: rows, a column per status, or a month by due day (the table is IssueLayouts.ts). */
+export type Layout = ViewLayout
+export const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> =
+	ISSUE_LAYOUT_KEYS.map((value) => ({ value, label: LAYOUT_LABELS[value] }))
 
 export const groupingOf = (value: string): ViewGrouping | undefined =>
 	GROUPINGS.find((each) => each.value === value)?.value

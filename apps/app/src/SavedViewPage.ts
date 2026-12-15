@@ -1,5 +1,6 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { ViewLayout } from "@kira/board/IssueLayouts"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ViewsOf } from "./Kira.ts"
@@ -20,7 +21,7 @@ export const SavedViewPage = Html.component({
 	props: Schema.Struct({
 		id: Schema.String,
 		/** the layout chosen on this page (`?layout=`), over the saved one */
-		layout: Schema.NullOr(Schema.Literals(["list", "board"])),
+		layout: Schema.NullOr(ViewLayout),
 	}),
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
