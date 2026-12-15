@@ -19,6 +19,7 @@ import {
 	MachineSignedOut,
 } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
+import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
 import { HttpApiBuilder } from "effect/http-api"
 import * as Headers from "effect/http/Headers"
@@ -34,6 +35,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
 import { sendComments } from "./CommentSending.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
+import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import type { Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
@@ -74,6 +76,11 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   POST /api/code/sessions/:id/messages    { text, pictures? } says it to its agent, in its terminal →
  *                                           { outcome }: "sent", or "queued" until it rests;
  *                                           with mode "steer", "steered" when it went into its work
+ *                                           with mode "queue", "queued" and its `id`: Kira holds it
+ *   GET /api/code/sessions/:id/waiting      { messages }: what waits for its agent, the oldest first
+ *   POST /api/code/sessions/:id/waiting/:message    sends one that was kept for its owner to send →
+ *                                           { outcome }: "sent", or "queued" until its agent rests
+ *   DELETE /api/code/sessions/:id/waiting/:message  takes it back
  *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
  *                                           agent, once it rests: none is held for it
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
@@ -170,11 +177,14 @@ export interface MachineHand {
 	readonly stop: (machine: string, session: string) => Effect.Effect<StopAsked>
 	/** Says something to a session's agent. */
 	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
+	/** Whether its line is up. */
+	readonly online: (machine: string) => Effect.Effect<boolean>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
 const TERMINALS_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
+const WAITING_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/waiting(?:\/([0-9a-z_]{1,64}))?$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
@@ -182,6 +192,26 @@ const SayRequest = Schema.Struct({
 	/** into its work now, or once it rests; left out, once it rests */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
+/** What is asked of the messages that wait: to read them, or to send one or take it back. */
+type WaitingChange =
+	| { readonly _tag: "List" }
+	| { readonly _tag: "Send" | "TakeBack"; readonly message: string }
+const waitingChange = (method: string, message: string | undefined): WaitingChange | undefined => {
+	if (message === undefined) {
+		return method === "GET" ? { _tag: "List" } : undefined
+	}
+	switch (method) {
+		case "POST": {
+			return { _tag: "Send", message }
+		}
+		case "DELETE": {
+			return { _tag: "TakeBack", message }
+		}
+		default: {
+			return undefined
+		}
+	}
+}
 /** A picture's kind as the end of its file's name on the machine. */
 const FILE_KINDS = {
 	"image/png": "png",
@@ -293,9 +323,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 	hand: MachineHand = {
 		stop: () => Effect.succeed({ _tag: "Offline" }),
 		say: () => Effect.succeed({ _tag: "Offline" }),
+		online: () => Effect.succeed(false),
 		poke: () => Effect.void,
 	},
+	/** runs work behind an answer: typing a message in may take a minute */
+	behind: (work: Effect.Effect<void>) => void = () => undefined,
 ) => {
+	const waiting = makeMachineWaiting(board, hand, behind)
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
 	 * the first time: only for a member, and never again once revoked.
@@ -371,7 +405,17 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									},
 								],
 					),
-				})),
+				})).pipe(
+					// it reads its sessions every so often: one whose agent rests with something still to
+					// read is sent it, however the word that it rests was lost
+					Effect.tap(({ sessions }) =>
+						Effect.sync(() => {
+							for (const { id } of sessions) {
+								waiting.deliver(id)
+							}
+						}),
+					),
+				),
 			projects: ({ query }) => {
 				const name = (query.name ?? "").trim().toLowerCase()
 				return Effect.succeed({
@@ -404,7 +448,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								board.code.told(session, state, person(owner, at), at, why, "host", detail).life,
 							),
 						}
-					}),
+					}).pipe(Effect.tap(() => Effect.sync(() => waiting.deliver(session)))),
 				),
 			extra: ({ payload: { session, id, terminal, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, at }) =>
@@ -615,6 +659,32 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (refused !== undefined) {
 				return yield* refused
 			}
+			if (mode === "queue") {
+				if (pictures.length > 0) {
+					return yield* new Answered({
+						status: 400,
+						message: "A message with a picture can't wait. Send it once the agent rests.",
+					})
+				}
+				const up = yield* hand.online(machine)
+				const random = yield* SecureRandom.SecureRandom
+				const ulid = yield* random.ulid
+				const kept = yield* askBoard(() =>
+					board.codeWaiting.add(
+						{
+							id: `waiting_${ulid.toLowerCase()}`,
+							session: id,
+							text: words,
+							held: up ? undefined : "offline",
+						},
+						board.bots.admit(email, null, "screen", at),
+					),
+				)
+				board.beat()
+				// it may have come to rest since its person looked
+				waiting.deliver(id)
+				return HttpServerResponse.jsonUnsafe({ outcome: "queued", id: kept.id })
+			}
 			if (words.length > SAID_MOST) {
 				return yield* new Answered({ status: 400, message: "This is too long to send." })
 			}
@@ -630,6 +700,66 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							})),
 						}),
 			})
+			const why = sayRefused(asked)
+			return why === null
+				? HttpServerResponse.jsonUnsafe({
+						outcome: asked._tag === "Answered" ? asked.outcome : "sent",
+					})
+				: yield* new Answered({ status: 409, message: why })
+		})
+
+	/** What waits for its agent: read, sent or taken back by its owner alone. */
+	const held = (id: string, change: WaitingChange) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const at = yield* Clock.currentTimeMillis
+			const actor = yield* askBoard(() => board.bots.admit(email, null, "screen", at))
+			const { machine, over } = yield* askBoard(() => board.code.steered(id, actor))
+			if (change._tag === "List") {
+				if (!(yield* hand.online(machine))) {
+					board.codeWaiting.holdAll(id, "offline")
+				}
+				return HttpServerResponse.jsonUnsafe({
+					messages: yield* askBoard(() => board.codeWaiting.list(id, actor)),
+				})
+			}
+			const found = yield* askBoard(() => board.codeWaiting.get(change.message, actor))
+			if (found.session !== id) {
+				return yield* new Answered({
+					status: 404,
+					message: "That message is not waiting any more.",
+				})
+			}
+			if (change._tag === "TakeBack") {
+				yield* askBoard(() => board.codeWaiting.remove(found.id, actor))
+				board.beat()
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			if (over) {
+				return yield* new Answered({ status: 409, message: "This session has ended." })
+			}
+			const asked = yield* waiting.send(
+				machine,
+				yield* askBoard(() => board.codeWaiting.release(found.id, actor)),
+			)
+			if (asked._tag === "OnItsWay") {
+				return yield* new Answered({
+					status: 409,
+					message: "It is on its way to the agent now.",
+				})
+			}
+			// never sent before, and its agent is not at rest: it goes by itself once it is
+			if (
+				found.sendingAt === null &&
+				asked._tag === "Answered" &&
+				(asked.outcome === "busy" || asked.outcome === "asks")
+			) {
+				return HttpServerResponse.jsonUnsafe({ outcome: "queued" })
+			}
 			const why = sayRefused(asked)
 			return why === null
 				? HttpServerResponse.jsonUnsafe({
@@ -692,8 +822,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					answering(`${method} ${path}`, terminals(of, found), "Kira couldn't do that."),
 				)
 			}
+			const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
+			const [, waitingOf, waitingMessage] = WAITING_ROUTE.exec(path) ?? []
+			if (waitingOf !== undefined) {
+				const change = waitingChange(method, waitingMessage)
+				return Option.map(
+					Option.fromUndefinedOr(isOnMachine(waitingOf) ? change : undefined),
+					(found) =>
+						answering(`${method} ${path}`, held(waitingOf, found), "Kira couldn't do that."),
+				)
+			}
 			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
-			const onMachine = method === "POST" && (board.code.get(id)?.machine ?? null) !== null
+			const onMachine = method === "POST" && isOnMachine(id)
 			return Option.map(
 				Option.fromUndefinedOr(
 					!onMachine
@@ -764,6 +904,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					? board.code.terminalOf(session, actor)
 					: board.codeTerminals.reach(terminal, session, actor)
 			}),
+		/** A machine's line came up: nothing written before that goes to it by itself. */
+		returned: waiting.returned,
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {

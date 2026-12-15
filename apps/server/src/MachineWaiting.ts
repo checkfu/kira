@@ -1,0 +1,105 @@
+import type { Board } from "@kira/board/Board"
+import { waitingName } from "@kira/board/CodeWaiting"
+import type { WaitingMessage } from "@kira/board/CodeWaiting"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import type { SayAsked } from "./Machine.ts"
+import type { Said } from "./Relay.ts"
+
+// What waits for the agent of a session on a machine, sent as it comes to rest. Kira holds the
+// messages (CodeWaiting.ts), so their owner reads them and takes them back until they go. The
+// machine is handed one when it can be typed in now, and turns it away otherwise.
+
+/** What sending one needs of a machine. */
+interface Hand {
+	readonly online: (machine: string) => Effect.Effect<boolean>
+	readonly say: (machine: string, session: string, said: Said) => Effect.Effect<SayAsked>
+}
+
+/** What came of sending one: what its machine made of it, or that it is on its way already. */
+export type WaitingSent = SayAsked | { readonly _tag: "OnItsWay" }
+
+export const makeMachineWaiting = (
+	board: Board,
+	hand: Hand,
+	/** runs work behind an answer */
+	behind: (work: Effect.Effect<void>) => void,
+) => {
+	/**
+	 * Sends one message, under its own name. One turned away waits again as it did. One whose end is
+	 * not known stays claimed, for its person to look and decide.
+	 */
+	const send = (machine: string, waiting: WaitingMessage): Effect.Effect<WaitingSent> =>
+		Effect.gen(function* () {
+			const at = yield* Clock.currentTimeMillis
+			const claimed = board.codeWaiting.claim(waiting.id, at)
+			if (claimed === undefined) {
+				return { _tag: "OnItsWay" } as const
+			}
+			board.beat()
+			const asked = yield* hand.say(machine, claimed.session, {
+				text: claimed.text,
+				mode: "rest",
+				id: waitingName(claimed.id),
+			})
+			if (asked._tag === "Offline") {
+				board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+				board.codeWaiting.holdAll(claimed.session, "offline")
+			} else if (asked._tag === "Answered") {
+				switch (asked.outcome) {
+					case "sent":
+					case "steered":
+					// a connector from before Kira held what waits: it has the message, and types it later
+					case "queued": {
+						board.codeWaiting.delivered(claimed.id)
+						break
+					}
+					case "busy":
+					case "asks":
+					case "full":
+					case "no_terminal": {
+						board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
+						break
+					}
+					case "failed": {
+						break
+					}
+				}
+			}
+			board.beat()
+			return asked
+		})
+
+	return {
+		send,
+
+		/**
+		 * Sends the oldest that waits for a session's agent, if the agent rests, behind the answer.
+		 * One at a time: the next goes the next time it is heard to rest. Never to a program that
+		 * doesn't say how it stands: it may be asking something.
+		 */
+		deliver: (id: string): void => {
+			const session = board.code.get(id)
+			if (
+				session === undefined ||
+				session.machine === null ||
+				session.archived ||
+				session.endAskedAt !== null ||
+				session.life._tag !== "Terminal" ||
+				session.life.standing !== "idle" ||
+				session.doing?.kind === "unknown"
+			) {
+				return
+			}
+			const next = board.codeWaiting.next(id)
+			if (next !== undefined) {
+				behind(Effect.asVoid(send(session.machine, next)))
+			}
+		},
+
+		/** A machine's line came up, so it was down: what waited for it meanwhile is for its owner to send. */
+		returned: (machine: string): void => {
+			board.codeWaiting.holdOn(machine, "offline")
+		},
+	}
+}
