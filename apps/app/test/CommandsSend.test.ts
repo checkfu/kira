@@ -19,6 +19,17 @@ import { BEA } from "./world.ts"
 // UIX-8: a command derived from its RPC sends its arguments as they are. These three hold one more
 // than the RPC takes, to say what to read again, so each says what it sends.
 
+/** What the workspace heard: each RPC's payload, as it came. */
+type Heard =
+	| {
+			readonly tag: "EmojiSet"
+			readonly message: string
+			readonly emoji: string
+			readonly on: boolean
+	  }
+	| { readonly tag: "HunkReject"; readonly suggestion: string; readonly i: number }
+	| { readonly tag: "SecretAskDecline"; readonly id: string }
+
 const SendsMessage = UiSchema.TaggedEnum({ Settled: {} })
 const settled = Command.match({
 	onSuccess: () => SendsMessage.Settled(),
@@ -48,10 +59,10 @@ const Sends = Html.component({
 
 describe("a command with an argument its RPC doesn't take", () => {
 	it("sends the RPC what it does take", async () => {
-		const sent: Array<readonly [string, object]> = []
-		const heard = (tag: string, payload: object) =>
+		const sent: Array<Heard> = []
+		const hear = (heard: Heard) =>
 			Effect.suspend(() => {
-				sent.push([tag, payload])
+				sent.push(heard)
 				return Effect.fail(new Refused({ tag: "Unavailable", message: "Heard." }))
 			})
 		const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
@@ -59,9 +70,12 @@ describe("a command with an argument its RPC doesn't take", () => {
 				served(
 					Effect.sync(() => ({
 						...handlers(makeBoard(memory()), PLAIN_HEADERS),
-						EmojiSet: (payload: object) => heard("EmojiSet", { ...payload }),
-						HunkReject: (payload: object) => heard("HunkReject", { ...payload }),
-						SecretAskDecline: (payload: object) => heard("SecretAskDecline", { ...payload }),
+						EmojiSet: (payload: Omit<Extract<Heard, { tag: "EmojiSet" }>, "tag">) =>
+							hear({ tag: "EmojiSet", ...payload }),
+						HunkReject: (payload: Omit<Extract<Heard, { tag: "HunkReject" }>, "tag">) =>
+							hear({ tag: "HunkReject", ...payload }),
+						SecretAskDecline: (payload: Omit<Extract<Heard, { tag: "SecretAskDecline" }>, "tag">) =>
+							hear({ tag: "SecretAskDecline", ...payload }),
 					})),
 				),
 			),
@@ -78,9 +92,9 @@ describe("a command with an argument its RPC doesn't take", () => {
 			Effect.runPromise,
 		)
 		assert.sameDeepMembers(sent, [
-			["EmojiSet", { message: "message_a", emoji: "👍", on: true }],
-			["HunkReject", { suggestion: "suggestion_a", i: 2 }],
-			["SecretAskDecline", { id: "ask_abcd" }],
+			{ tag: "EmojiSet", message: "message_a", emoji: "👍", on: true },
+			{ tag: "HunkReject", suggestion: "suggestion_a", i: 2 },
+			{ tag: "SecretAskDecline", id: "ask_abcd" },
 		])
 	})
 })
