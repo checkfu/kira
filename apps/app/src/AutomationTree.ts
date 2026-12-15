@@ -1,4 +1,5 @@
 import type { Definition, Step } from "@kira/board/Automations"
+import type { RuleTest } from "@kira/board/RuleTests"
 
 // An automation's steps as a tree a person builds: a step may own named branches, each an ordered
 // list of steps, and a branch either ends the run or rejoins the step that follows its parent. The
@@ -32,6 +33,8 @@ export type Payload = Without<Exclude<Step, { readonly kind: "parallel" }>>
 /** The steps a branch holds, and whether it goes on to the step after its parent or ends the run. */
 export interface FlowBranch {
 	readonly label: string
+	/** an if's rule as a comparison, when it is one: its label then says it in words */
+	readonly test?: RuleTest
 	readonly steps: ReadonlyArray<FlowStep>
 	readonly rejoins: boolean
 }
@@ -266,7 +269,17 @@ export const flowOf = (
 				)
 				return fork === null
 					? null
-					: { step: { id, payload: { kind: "if" }, branches: fork.branches }, next: fork.next }
+					: {
+							step: {
+								id,
+								payload: { kind: "if" },
+								branches: fork.branches.map((branch, at) => {
+									const test = step.rules[at]?.test
+									return test === undefined ? branch : { ...branch, test }
+								}),
+							},
+							next: fork.next,
+						}
 			}
 			case "decide": {
 				const fork = readFork(Object.keys(step.paths), Object.values(step.paths), outer)
@@ -389,6 +402,7 @@ export const stepsOf = (
 						rules: each.branches.slice(0, -1).map((branch) => ({
 							when: branch.label,
 							next: entryOf(branch, cont),
+							...(branch.test === undefined ? {} : { test: branch.test }),
 						})),
 						otherwise: entryOf(each.branches.at(-1), cont),
 					}

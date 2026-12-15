@@ -32,6 +32,7 @@ import {
 	offsetOf,
 } from "./AutomationDateForm.ts"
 import { actProblem, actOf } from "@kira/board/AutomationActs"
+import { RuleTest } from "@kira/board/RuleTests"
 import {
 	allSteps,
 	branchesHeld,
@@ -146,6 +147,8 @@ export const FormBranch = Schema.Struct({
 	owner: Schema.String,
 	/** an if's rule or a decide's answer as typed; the rest are named by what they are */
 	label: Schema.String,
+	/** an if's rule as a comparison, when it is one; its label then says it in words */
+	test: Schema.optional(RuleTest),
 	rejoins: Schema.Boolean,
 	steps: Schema.Array(FormStep),
 })
@@ -328,7 +331,13 @@ const formSteps = (
 		// each branch is listed before the ones inside its steps; one owner's keep their order
 		for (const branch of each.branches) {
 			const at = into.length
-			into.push({ owner: each.id, label: branch.label, rejoins: branch.rejoins, steps: [] })
+			into.push({
+				owner: each.id,
+				label: branch.label,
+				...(branch.test === undefined ? {} : { test: branch.test }),
+				rejoins: branch.rejoins,
+				steps: [],
+			})
 			const inside = formSteps(branch.steps, into)
 			if (inside === null) {
 				return null
@@ -652,6 +661,7 @@ const treeOf = (form: Form, list: ReadonlyArray<FormStep>): ReadonlyArray<FlowSt
 			branches.push({
 				// an if's last path is its otherwise, whatever it was called
 				label: step.kind === "if" && at === held.length - 1 ? OTHERWISE : branch.label.trim(),
+				...(branch.test === undefined ? {} : { test: branch.test }),
 				rejoins: branch.rejoins,
 				steps: inside,
 			})
@@ -1293,7 +1303,8 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 			}
 		}
 		case "SetBranch":
-			return withBranchEdit(form, edit.owner, edit.branch, (branch) => ({
+			// words typed over a comparison are the rule now: it no longer says them
+			return withBranchEdit(form, edit.owner, edit.branch, ({ test: _test, ...branch }) => ({
 				...branch,
 				label: edit.label,
 			}))
