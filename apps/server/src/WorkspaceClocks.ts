@@ -146,10 +146,17 @@ export const makeWorkspaceClocks = ({
 		tend: (now) =>
 			Effect.gen(function* () {
 				for (const file of board.code.staleHeldFiles(now)) {
-					if (checkfu !== undefined) {
-						yield* checkfu.dropFile(file)
+					// one the host did not drop stays, to be tried again with the next ring
+					const dropped =
+						checkfu === undefined
+							? true
+							: yield* checkfu.dropFile(file).pipe(
+									Effect.as(true),
+									Effect.orElseSucceed(() => false),
+								)
+					if (dropped) {
+						board.code.forgetHeld(file)
 					}
-					board.code.forgetHeld(file)
 				}
 			}),
 	}
