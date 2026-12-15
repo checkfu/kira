@@ -91,8 +91,13 @@ const headRow = Locator.make("the row of column names", (root) =>
 )
 
 /** A node's children's widths, in order: each column slot sets its width in its style. */
-const slotWidths = (node: Locator.Node) =>
+const slotWidths = (node: Locator.Node): ReadonlyArray<string> =>
 	(node.children ?? []).flatMap((child) => {
+		// a row's title and the cells after it sit in one box beside its marks (display: contents
+		// on a wide row), so its slots are that box's children
+		if (child.attrs?.["data-row-body"] !== undefined) {
+			return slotWidths(child)
+		}
 		const style = child.attrs?.["style"]
 		return style === undefined ? [] : [style]
 	})

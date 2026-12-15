@@ -849,7 +849,7 @@ const SearchShown = Html.component({
 							showToast({
 								id: `search:new-${kind}`,
 								title: `The new ${kind} was not made`,
-								description: reason ?? undefined,
+								...(reason === null ? {} : { description: reason }),
 								variant: "danger",
 							}),
 						)

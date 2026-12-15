@@ -17,7 +17,9 @@ const makeAsks = (): NewIssueAsksShape => {
 	const listeners = new Set<() => void>()
 	return {
 		ask: () => {
-			for (const listener of listeners) listener()
+			for (const listener of listeners) {
+				listener()
+			}
 		},
 		listen: (listener) => {
 			listeners.add(listener)

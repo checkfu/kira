@@ -462,11 +462,12 @@ const openedBy = <M extends { readonly id: string; readonly parent: string | nul
  * A thread's box: the name it is heard by and the words it shows, one from the other, so the two
  * never part. A reply's box shows the short "Reply…" beside its quote, and is named in full.
  */
-const boxWords = (
-	replying: boolean,
-	to: string | undefined,
-	homeType: HomeType,
-): { readonly name: string; readonly shown: string } => {
+interface BoxWords {
+	readonly name: string
+	readonly shown: string
+}
+
+const boxWords = (replying: boolean, to: string | undefined, homeType: HomeType): BoxWords => {
 	if (replying) {
 		return { name: "Write a reply", shown: "Reply…" }
 	}
