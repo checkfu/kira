@@ -4,7 +4,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { readFileSync } from "node:fs"
+import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { MESSAGE_MORE } from "../src/thread/MessageView.ts"
@@ -95,6 +96,48 @@ describe("a message's actions", () => {
 				)
 				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in a browser: the emoji picker opened over the message above and the More menu below
+	// it; on the way there the pointer left the message, its bar hid and took no pointer, and the
+	// popup in it, still drawn, took no click: no emoji could be picked, no session started. Focus
+	// in a popup is not focus within the bar. While a popup of the bar is open, the bar stays.
+	it("stay shown and pressable while a popup of the bar is open", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			// both popups open inside the bar, so the bar's own rule reaches them
+			yield* page.click(
+				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
+			)
+			yield* page
+				.expect(
+					Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "React with 👍" })),
+				)
+				.toExist()
+			yield* page.click(more("Bea"))
+			yield* page
+				.expect(
+					Locator.inside(
+						toolbar("Bea"),
+						HtmlLocator.role("menuitem", { name: /Start a session/u }),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the bar's style: with a popup open in it, drawn and pressable whatever the pointer hovers
+		const source = readFileSync(new URL("../src/thread/MessageView.ts", import.meta.url), "utf8")
+		const floating = /^\tfloating: \{([\s\S]*?)^\t\},$/mu.exec(source)?.[1] ?? ""
+		assert.match(floating, /opacity: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: 1/u)
+		assert.match(
+			floating,
+			/pointerEvents: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: "auto"/u,
+		)
 	})
 
 	it("offer a Code session on a message, and not on a comment about a page", async () => {

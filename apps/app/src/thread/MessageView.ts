@@ -112,6 +112,9 @@ const styles = stylex.create({
 				default: null,
 				[FLOAT]: { default: null, [HOVERS]: 1 },
 			},
+			// a popup of its own is open (the emoji picker, More): it stays while the pointer leaves
+			// the message on its way there, as focus in the popup is not focus within the bar
+			":has(:popover-open)": { default: null, [FLOAT]: { default: null, [HOVERS]: 1 } },
 		},
 		// hidden, it takes no pointer: an unseen bar over the next message's words does not hover
 		// its own message instead of the one pointed at
@@ -126,6 +129,7 @@ const styles = stylex.create({
 				default: null,
 				[FLOAT]: { default: null, [HOVERS]: "auto" },
 			},
+			":has(:popover-open)": { default: null, [FLOAT]: { default: null, [HOVERS]: "auto" } },
 		},
 	},
 
