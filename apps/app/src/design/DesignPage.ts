@@ -45,15 +45,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import {
-	actionOf,
-	ALIGN_KEYS,
-	boldToggled,
-	heardOnRow,
-	keysOf,
-	textKeyOf,
-	textStyled,
-} from "./Keys.ts"
+import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
@@ -212,6 +204,7 @@ import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
 import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { ToolStrip } from "./ToolStrip.ts"
+import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
@@ -298,6 +291,10 @@ const ReadCalm = Command.make("DesignPage.ReadCalmBots", {}, () =>
 	Effect.map(readCalmBots, (on) => DesignPageMessage.ReadCalmBots({ on })),
 )
 
+const ReadDigits = Command.make("DesignPage.ReadNumberZoom", {}, () =>
+	Effect.map(readNumberZoom, (on) => DesignPageMessage.ReadNumberZoom({ on })),
+)
+
 const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
 	Effect.map(formatsMade, (made) => DesignPageMessage.ReadFormats({ made })),
 )
@@ -305,11 +302,15 @@ const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
 /** The File menu's choices of how a press picks and how bots are shown, beside the ways to save. */
 const DEEP_PICK = "deep-pick"
 const CALM_BOTS = "calm-bots"
+const NUMBER_ZOOM = "number-zoom"
 
 /** The save a menu's pick asks for, if it names one. */
 const exportOf = (value: string) => {
 	if (value === DEEP_PICK) {
 		return DesignPageMessage.ToggledDeepPick()
+	}
+	if (value === NUMBER_ZOOM) {
+		return DesignPageMessage.ToggledNumberZoom()
 	}
 	if (value === CALM_BOTS) {
 		return DesignPageMessage.ToggledCalmBots()
@@ -534,6 +535,8 @@ const DesignPageMade = Html.component({
 		atWork: Schema.optional(Schema.Array(AtWork)),
 		/** whether they are shown without motion, as this person chose */
 		calm: Schema.optional(Schema.Boolean),
+		/** a digit alone zooms and does not set opacity, as this person chose */
+		digits: Schema.optional(Schema.Boolean),
 		/** how each layer is saved, for those changed from the first: kept while the page is open */
 		exports: Schema.optional(Schema.Record(Schema.String, Schema.Array(ExportSetting))),
 		/** the formats this browser writes beside those all do; none until it has said */
@@ -610,6 +613,7 @@ const DesignPageMade = Html.component({
 			{ key: "p", message: DesignPageMessage.ToggledPen() },
 			{ key: "i", message: DesignPageMessage.PressedEyedropper() },
 			{ key: "v", message: DesignPageMessage.PickedSelect() },
+			{ key: "h", message: DesignPageMessage.ToggledPan() },
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
 			// rows match in order and a row without shift takes it too: redo's goes first
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
@@ -745,7 +749,13 @@ const DesignPageMade = Html.component({
 			framing: "waiting",
 			error: null,
 			steps: NO_STEPS,
-		}).run(PickMint.make(), ReadDeep.make(), ReadCalm.make(), ReadFormats.make()),
+		}).run(
+			PickMint.make(),
+			ReadDeep.make(),
+			ReadCalm.make(),
+			ReadDigits.make(),
+			ReadFormats.make(),
+		),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
 		// what names the next layer this page makes: its random part, and one more than it has made
@@ -1912,6 +1922,11 @@ const DesignPageMade = Html.component({
 			},
 			BotWorked: (said) => $.evolve({ atWork: heard($.model.atWork ?? [], said) }),
 			BotWaited: (over) => $.evolve({ atWork: waited($.model.atWork ?? [], over) }),
+			ReadNumberZoom: ({ on }) => $.evolve({ digits: on }),
+			ToggledNumberZoom: () => {
+				const on = $.model.digits !== true
+				return $.evolve({ digits: on }).run(KeepNumberZoom.make({ on }).pipe(Command.asNoop))
+			},
 			ReadCalmBots: ({ on }) => $.evolve({ calm: on }),
 			ToggledCalmBots: () => {
 				const on = $.model.calm !== true
@@ -2308,6 +2323,10 @@ const DesignPageMade = Html.component({
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			Pinched: (pinch) => $.evolve({ camera: pinched($.model.camera, pinch) }),
+			ZoomedAt: ({ x, y, out }) =>
+				$.evolve({
+					camera: zoomAt($.model.camera, { x, y }, stepZoom($.model.camera.zoom, out ? -1 : 1)),
+				}),
 			ClickedZoom: ({ direction }) => zoom(direction),
 			// the zoom's menu does what its keys do; 50% and 200% are levels about the same point as the steps
 			PickedZoom: ({ value }) => {
@@ -2338,9 +2357,9 @@ const DesignPageMade = Html.component({
 					? $.model
 					: take(kind),
 			PressedStageKey: (pressed) => {
-				// Escape puts a shape's tool down
-				if (pressed.key === "Escape" && armedOf($.model.mode) !== null) {
-					return $.evolve({ mode: Mode.Idle(), marquee: null })
+				// Escape puts a shape's tool or the hand down
+				if (pressed.key === "Escape" && disarmed($.model.mode) !== $.model.mode) {
+					return $.evolve({ mode: disarmed, marquee: null })
 				}
 				// while a drawing's points are open their sheet answers the keys: Backspace there
 				// takes a point away, and must not take the layer with it; while a text is open for
@@ -2348,7 +2367,7 @@ const DesignPageMade = Html.component({
 				if ($.model.mode._tag === "Editing" || $.model.mode._tag === "Typing") {
 					return $.model
 				}
-				const action = actionOf(pressed)
+				const action = askedBy(pressed, $.model.digits === true)
 				switch (action) {
 					case "group":
 						return selected === undefined ? $.model : group()
@@ -2453,8 +2472,12 @@ const DesignPageMade = Html.component({
 									: action === "nudgeUp"
 										? { x: 0, y: -step }
 										: { x: 0, y: step }
+						// nothing to move: the view moves instead
+						if (selected === undefined) {
+							return $.evolve({ camera: lookedOn($.model.camera, by, pressed.shift) })
+						}
 						const changes =
-							selected === undefined || readFile($.queries)?.archived === true
+							readFile($.queries)?.archived === true
 								? []
 								: nudged(
 										layers.filter(
@@ -2894,6 +2917,13 @@ const DesignPageMade = Html.component({
 				$.model.mode._tag === "Drawing"
 					? $.evolve({ mode: penAway })
 					: $.evolve({ mode: disarmed, marquee: null }),
+			// the hand moves nothing but the view, so an archived design has it too
+			ToggledPan: () =>
+				$.model.mode._tag === "Panning"
+					? $.evolve({ mode: disarmed })
+					: $.model.mode._tag === "Typing"
+						? $.model
+						: enter(Mode.Panning()).evolve({ marquee: null }),
 			ToggledPen: () =>
 				$.model.mode._tag === "Drawing"
 					? $.evolve({ mode: penAway })
@@ -3380,7 +3410,12 @@ const DesignPageMade = Html.component({
 			!locked &&
 			page !== undefined &&
 			ToolStrip(h, {
-				inHand: pen === null ? (armedOf(model.mode) ?? "move") : "pen",
+				inHand:
+					model.mode._tag === "Panning"
+						? "pan"
+						: pen === null
+							? (armedOf(model.mode) ?? "move")
+							: "pen",
 				// a picture goes in the frame picked, or on empty canvas in a frame of its own
 				picture: h.label
 					.key("image")
@@ -3409,6 +3444,7 @@ const DesignPageMade = Html.component({
 					),
 				to: {
 					move: () => DesignPageMessage.PickedSelect(),
+					pan: () => DesignPageMessage.ToggledPan(),
 					pen: () => DesignPageMessage.ToggledPen(),
 					shape: (kind) => DesignPageMessage.ClickedAdd({ kind }),
 				},
@@ -3492,6 +3528,12 @@ const DesignPageMade = Html.component({
 										label: "Click picks the deepest layer",
 										disabled: false,
 										checked: model.deep === true,
+									},
+									{
+										value: NUMBER_ZOOM,
+										label: "Zoom using number keys",
+										disabled: false,
+										checked: model.digits === true,
 									},
 									{
 										value: CALM_BOTS,
@@ -3648,6 +3690,7 @@ const DesignPageMade = Html.component({
 												selected: pickedId,
 												hovered: locked ? null : (model.hovered ?? null),
 												deep: model.deep === true,
+												panning: model.mode._tag === "Panning",
 												typing,
 												held: model.held,
 												shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,

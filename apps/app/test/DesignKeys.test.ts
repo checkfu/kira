@@ -1,3 +1,5 @@
+import { heldAfter } from "../src/design/HeldKeys.ts"
+import { askedBy } from "../src/design/NumberZoom.ts"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -166,6 +168,38 @@ describe("a design's keys", () => {
 			"wider",
 		)
 		assert.isUndefined(actionOf(press("ArrowUp", "ArrowUp", { alt: true })))
+	})
+
+	it("zooms with = and -, alone or with the zoom's own modifier, and to 100% with shift+0", () => {
+		assert.strictEqual(actionOf(press("=", "Equal")), "zoomIn")
+		assert.strictEqual(actionOf(press("+", "Equal", { shift: true })), "zoomIn")
+		assert.strictEqual(actionOf(press("-", "Minus")), "zoomOut")
+		assert.strictEqual(actionOf(press(")", "Digit0", { shift: true })), "zoomReset")
+	})
+
+	it("a digit sets opacity, or zooms for who chose that, and then never sets opacity", () => {
+		assert.strictEqual(askedBy(press("1", "Digit1"), false), "opacity")
+		assert.strictEqual(askedBy(press("0", "Digit0"), true), "zoomReset")
+		assert.strictEqual(askedBy(press("1", "Digit1"), true), "fitAll")
+		assert.strictEqual(askedBy(press("2", "Digit2"), true), "fitSelected")
+		assert.isUndefined(askedBy(press("5", "Digit5"), true))
+		assert.strictEqual(askedBy(press("f", "KeyF"), true), "addFrame")
+	})
+
+	it("Space or Z does something only while held, one at a time, and the undo key holds nothing", () => {
+		const key = (type: string, code: string, metaKey = false) => ({
+			type,
+			code,
+			metaKey,
+			ctrlKey: false,
+		})
+		assert.strictEqual(heldAfter(null, key("keydown", "Space")), "carry")
+		assert.strictEqual(heldAfter("carry", key("keydown", "KeyZ")), "zoom")
+		// Space let go while Z is held leaves Z's
+		assert.strictEqual(heldAfter("zoom", key("keyup", "Space")), "zoom")
+		assert.isNull(heldAfter("zoom", key("keyup", "KeyZ")))
+		assert.isNull(heldAfter(null, key("keydown", "KeyZ", true)))
+		assert.strictEqual(heldAfter("carry", key("keydown", "KeyA")), "carry")
 	})
 
 	it("asks for what the list says, and only with the modifiers it names", () => {
