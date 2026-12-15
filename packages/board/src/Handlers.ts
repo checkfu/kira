@@ -246,6 +246,9 @@ export const handlers = (
 		// everyone the workspace knows, each with their state: the invited and the removed too,
 		// since history still names them
 		People: (_, { headers }) => read("People", headers, (actor) => board.people.everyone(actor.at)),
+		// you rename yourself: the payload names no one, the signed-in person is who is renamed
+		PersonRename: ({ name }, { headers }) =>
+			change("PersonRename", headers, (actor) => board.people.rename(actor.by, name, actor)),
 		PersonInvite: ({ email }, { headers }) =>
 			change("PersonInvite", headers, (actor) => board.people.invite(email, actor)),
 		PersonWithdraw: ({ email }, { headers }) =>

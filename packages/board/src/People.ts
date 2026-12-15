@@ -70,6 +70,7 @@ export const emailOf = (email: string): string => email.trim().toLowerCase()
  */
 export const PERSON_ONLY = [
 	"Join",
+	"Rename",
 	"ConnectBot",
 	"DisconnectBot",
 	"UndoLast",
@@ -201,6 +202,33 @@ export const makePeople = (sql: Sql) => {
 				throw refusal("NotFound")
 			}
 			return joined
+		},
+
+		/**
+		 * A member names themselves anew, under the same rule a name keeps at Join. Only a member,
+		 * only as themselves, and never through a bot; the invited and the removed are refused.
+		 */
+		rename: (email: string, name: string, actor: Actor): Person => {
+			personOnly("Rename", actor)
+			const address = emailOf(email)
+			if (emailOf(actor.by) !== address) {
+				throw refusal("NotYours", "You can only change your own name.")
+			}
+			if (!active(address)) {
+				throw refusal("NotAMember", "Only a member of this workspace can change their name.")
+			}
+			if (!Schema.is(PersonName)(name)) {
+				throw refusal(
+					"BadInput",
+					"A name needs a letter or more, up to 100, with no space at either end.",
+				)
+			}
+			sql.run("UPDATE people SET name = ? WHERE email = ?", name, address)
+			const renamed = get(address)
+			if (renamed === undefined) {
+				throw refusal("NotFound")
+			}
+			return renamed
 		},
 
 		/**
