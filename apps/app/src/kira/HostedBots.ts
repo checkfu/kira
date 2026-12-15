@@ -345,8 +345,15 @@ export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/R
 	invalidates: () => [BotTasks],
 }) {}
 
+/** Where the work on an issue given to a bot stands, for the line under its delegate. */
+export class IssueDelegationOf extends UiRpc.QueryService<IssueDelegationOf>()(
+	"kira/IssueDelegation",
+	{ group: Api, client: KiraClient, tag: "IssueDelegation", staleTime: "15 seconds" },
+) {}
+
 /** This file's services. */
 export const HostedBotsData = together(
+	refreshed(IssueDelegationOf),
 	refreshed(HostedBots),
 	refreshed(HostedBotsShared),
 	refreshed(BotChats),

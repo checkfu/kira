@@ -1,0 +1,67 @@
+import type { DelegationState } from "@kira/board/BotDelegations"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Html } from "effect/ui/html"
+import { IssueDelegationOf } from "./Kira.ts"
+import { botChatHref } from "./routes.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// Under an issue's delegate: where the work stands, when the bot works on it in a chat of its own.
+
+const styles = stylex.create({
+	line: {
+		margin: 0,
+		paddingInline: 8,
+		fontSize: font.sm,
+		color: color.muted,
+		overflowWrap: "anywhere",
+	},
+	link: { color: { default: color.muted, ":hover": color.fg } },
+})
+
+/** What the line says, in the person's words; the run it links to is the chat's. */
+export const delegationWords = (state: DelegationState): string => {
+	switch (state.state) {
+		case "paused":
+			return `Paused: ${state.bot} will not start`
+		case "queued":
+			return `${state.bot} will start shortly`
+		case "working":
+			return `${state.bot} is working on it`
+		case "waiting":
+			return `Waiting for you: ${state.bot} needs an answer`
+		case "done":
+			return state.said === null ? `Done: ${state.bot} has answered` : `Done: ${state.said}`
+	}
+}
+
+export const IssueDelegateState = Html.component({
+	name: "IssueDelegateState",
+	props: Schema.Struct({ issue: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: { state: { query: IssueDelegationOf, args: ({ props }) => ({ id: props.issue }) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const state = Option.getOrNull(AsyncResult.value(h.queries.state))
+		if (state === null) {
+			return h.div
+		}
+		return h.p
+			.attrs({ role: "status", ...sx(styles.line) })
+			.children(
+				delegationWords(state),
+				state.chat !== null &&
+					h.span.children(
+						" · ",
+						h.a
+							.attrs({ href: botChatHref(state.chat), ...sx(styles.link) })
+							.children("Open the run"),
+					),
+			)
+	},
+})

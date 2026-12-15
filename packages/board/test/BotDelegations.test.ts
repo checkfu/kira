@@ -40,6 +40,8 @@ describe("an issue given to a bot with no repository to work in", () => {
 	it("wakes the bot in a chat that names the issue, once, and not for what is taken back", () => {
 		const made = board()
 		give(made, MAX, ada(T0))
+		// the clock is handed a real time: the alarm refuses one of zero or less
+		assert.strictEqual(made.delegations.due(T0 + 1), T0 + 1)
 		const [chat = ""] = made.delegations.wake(T0 + 1)
 		made.hosted.attach(chat, "sess_1", T0 + 2)
 		// the chat is the bot's person's, with a name that says which change of delegate it is for
@@ -130,5 +132,48 @@ describe("an issue given to a bot with no repository to work in", () => {
 		made.delegations.release(chat)
 		assert.deepStrictEqual(made.delegations.released(), [])
 		assert.strictEqual(made.hosted.chat(chat)?.standing, "idle")
+	})
+
+	it("says where the work stands: starting, working, waiting on its person, done with its last comment, or paused", () => {
+		const made = board()
+		assert.isNull(made.delegations.stateOf("i1"))
+		give(made, MAX, ada(T0))
+		assert.deepStrictEqual(made.delegations.stateOf("i1"), {
+			bot: "Max",
+			state: "queued",
+			chat: null,
+			said: null,
+		})
+		const [chat = ""] = made.delegations.wake(T0 + 1)
+		made.hosted.attach(chat, "sess_1", T0 + 2)
+		assert.deepStrictEqual(
+			[made.delegations.stateOf("i1")?.state, made.delegations.stateOf("i1")?.chat],
+			["working", chat],
+		)
+		made.hosted.stood(chat, "waiting", T0 + 3)
+		assert.strictEqual(made.delegations.stateOf("i1")?.state, "waiting")
+		// it answered where it was asked to: a comment, and then its person is told
+		made.messages.post(
+			{
+				id: "m1",
+				homeType: "issue",
+				home: "i1",
+				body: "Filed all 12.\nThe last two were duplicates.",
+			},
+			actorOf(ADA, MAX, "mcp", T0 + 5),
+			"m1",
+		)
+		made.tasks.told(chat, { _tag: "Said", text: "Filed all 12." }, T0 + 6)
+		assert.deepStrictEqual(made.delegations.stateOf("i1"), {
+			bot: "Max",
+			state: "done",
+			chat,
+			said: "Filed all 12.",
+		})
+		made.bots.set(MAX, "paused", true, ada(T0 + 7))
+		assert.strictEqual(made.delegations.stateOf("i1")?.state, "paused")
+		// given to no one, or to a bot that works in a project's repository: no line
+		give(made, null, ada(T0 + 8))
+		assert.isNull(made.delegations.stateOf("i1"))
 	})
 })

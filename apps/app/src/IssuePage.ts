@@ -7,6 +7,7 @@ import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
+import { IssueDelegateState } from "./IssueDelegateState.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { Repeating } from "@kira/board/Repeats"
@@ -1059,6 +1060,8 @@ const issueView = (
 					props: { homeType: "issue", home: issue.id, readOnly: issue.archived, quiet: true },
 				}),
 				MentionedIn(h, { key: `mentioned:${issue.id}`, props: { number: issue.number } }),
+				// where the work stands, when the bot given the issue works on it in a chat of its own
+				IssueDelegateState(h, { key: `delegate:${issue.id}`, props: { issue: issue.id } }),
 				IssueCodeSessions(h, {
 					key: `code:${issue.id}`,
 					props: { issue: issue.id, issueKey: issueKey(prefix, issue), archived: issue.archived },
