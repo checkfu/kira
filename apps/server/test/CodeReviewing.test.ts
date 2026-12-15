@@ -16,7 +16,7 @@ import {
 } from "../src/CodeReviewing.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { makeCodeStandings } from "../src/CodeStandings.ts"
-import { scriptedHost } from "./host.ts"
+import { scriptedHost, toldOf } from "./host.ts"
 
 // A review of a session's changes, on the host: what its agent is given, and its findings as comments.
 
@@ -75,7 +75,7 @@ describe("a review of a hosted session's changes", () => {
 				const { asked, begin, stands } = setUp()
 				yield* begin
 				const start = asked()
-				const text = start?.text ?? ""
+				const text = toldOf(start)
 				assert.include(text, `## ${APP} (changed)`)
 				assert.include(text, "    1   one\n      - two\n    2 + 2\n    3 + extra\n    4   three")
 				assert.include(text, `- ${ENV} (its name says it holds a secret)`)
@@ -207,7 +207,7 @@ describe("a review of a hosted session's changes", () => {
 				[BIG]: text,
 			})
 			yield* begin
-			const told = asked()?.text ?? ""
+			const told = toldOf(asked())
 			assert.include(told, `- ${BIG} (past what one review reads)`)
 			assert.notInclude(told, "xxxx")
 			assert.deepStrictEqual(
@@ -313,7 +313,7 @@ describe("where the agent service can't show what a session changed", () => {
 			})
 			yield* begin
 			assert.strictEqual(asked()?.branch, branchOf("code_1"))
-			const text = asked()?.text ?? ""
+			const text = toldOf(asked())
 			assert.include(text, "   10   one\n      - two\n   11 + 2\n   12 + extra\n   13   three")
 			assert.notInclude(text, "KEY=")
 			assert.deepStrictEqual(board.codeReviews.of("code_1")[0]?.unseen, {

@@ -1,0 +1,65 @@
+import { ABOUT_SESSION } from "@kira/board/CodeFeed"
+
+// The host takes messages of a length, and refuses one that is longer, the same way each time it is
+// sent. So a long one goes as several, here and nowhere else.
+
+/** The most characters (UTF-16 code units) the host takes in one message. */
+export const MESSAGE_MOST = 16_384
+/**
+ * The least a message holds when more of its text follows. High enough that the longest prompt Kira
+ * takes (100,000 characters) is seven messages: the host takes eight events at a time.
+ */
+const MESSAGE_LEAST = 14_400
+
+/** Where to cut a text that is too long: after a paragraph, else a line, else a word, else anywhere. */
+const cutOf = (text: string, most: number): number => {
+	const least = Math.min(MESSAGE_LEAST, most - 1)
+	for (const end of ["\n\n", "\n", " "]) {
+		const at = text.lastIndexOf(end, most - end.length) + end.length
+		if (at >= least) {
+			return at
+		}
+	}
+	// never through the middle of a character that takes two units
+	return /[\uD800-\uDBFF]/u.test(text.charAt(most - 1)) ? most - 1 : most
+}
+
+/** A text as the messages it goes in, in order: put together again they are the text, unchanged. */
+export const piecesOf = (text: string, most = MESSAGE_MOST): ReadonlyArray<string> => {
+	const pieces: Array<string> = []
+	let rest = text
+	while (rest.length > most) {
+		const at = cutOf(rest, most)
+		pieces.push(rest.slice(0, at))
+		rest = rest.slice(at)
+	}
+	return [...pieces, rest]
+}
+
+/** What Kira tells an agent of its session: each message says so first, so a feed can leave it out. */
+export const aboutPieces = (text: string): ReadonlyArray<string> =>
+	text === ""
+		? []
+		: piecesOf(text, MESSAGE_MOST - ABOUT_SESSION.length).map((piece) => `${ABOUT_SESSION}${piece}`)
+
+/**
+ * A session's first messages, which the host reads as one turn: what Kira tells its agent, what its
+ * person asks, and what it is given to work on after that.
+ */
+export const openingOf = (opening: {
+	readonly about?: string | undefined
+	readonly text: string
+	readonly given?: string | undefined
+}): ReadonlyArray<string> => {
+	const asked = piecesOf(opening.text)
+	// said to the agent, and by it a feed knows the pieces for one prompt: see withOneOpening
+	const long =
+		asked.length === 1
+			? ""
+			: `What your person asks is long, so it comes as ${asked.length} messages, one after the other.`
+	return [
+		...aboutPieces([opening.about ?? "", long].filter((part) => part !== "").join("\n\n")),
+		...asked,
+		...aboutPieces(opening.given ?? ""),
+	]
+}

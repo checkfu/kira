@@ -212,20 +212,32 @@ export const standingAfter = (event: {
 					: "idle"
 			: undefined
 
-/** Between what the agent should know about the project and what the person asked. */
-export const BRIEF_END = "\n\n---\n\n"
 /** How long Checkfu has to start a run before the session says it could not be reached. */
 const START_TIMEOUT = "45 seconds"
 /** The project's first issues the agent is told about. */
 const BRIEF_ISSUES = 200
+/**
+ * The most characters an agent is told of its project, and what of them is kept for its issues when
+ * its description would take them all.
+ */
+export const BRIEF_MOST = 16_000
+const BRIEF_FOR_ISSUES = 4000
+/** Room kept for its headings and for saying what was left out. */
+const BRIEF_NOTES = 300
+
+/** A text cut to fit, saying that it was. */
+const cutTo = (text: string, most: number): string =>
+	text.length <= most
+		? text
+		: `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/u, "")}…\n(The description goes on in Kira.)`
 
 /** What a session started to Ask is told before anything else. */
 export const ASK_ONLY_BRIEF =
-	"You were asked a question about the code. You can only read and search the workspace, for the whole session: you have no shell and cannot write or change anything, and there is no branch or pull request to make. Read what you need and answer in words, saying which files you read.\n\n"
+	"You were asked a question about the code. You can only read and search the workspace, for the whole session: you have no shell and cannot write or change anything, and there is no branch or pull request to make. Read what you need and answer in words, saying which files you read."
 
 /** What a session started to plan first is told before anything else. */
 export const PLAN_FIRST_BRIEF =
-	"You were started to plan first. You can only read and search the workspace until your person approves your plan: you have no shell and cannot write or change anything. Explore what you need, then call propose_plan with your plan in markdown (the steps you mean to take and why) and wait for the answer. If they ask for another plan, propose it the same way.\n\n"
+	"You were started to plan first. You can only read and search the workspace until your person approves your plan: you have no shell and cannot write or change anything. Explore what you need, then call propose_plan with your plan in markdown (the steps you mean to take and why) and wait for the answer. If they ask for another plan, propose it the same way."
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
@@ -256,11 +268,11 @@ export const briefOf = (
 		return ""
 	}
 	const prefix = board.settings.prefix()
-	const issues = board.issues
-		.list({ project }, { take: BRIEF_ISSUES })
-		.entries.toSorted((a, b) => a.number - b.number)
+	const listed = board.issues.list({ project }, { take: BRIEF_ISSUES })
+	const issues = listed.entries
+		.toSorted((a, b) => a.number - b.number)
 		.map((issue) => `- ${prefix}-${issue.number} ${issue.title} (${issue.status})`)
-	return [
+	const opening = [
 		`This session is for the project "${found.title}" in Kira, the team's tracker.`,
 		found.repo !== null && asking
 			? `The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}, read only.`
@@ -278,8 +290,29 @@ export const briefOf = (
 				]
 					.filter((line) => line !== "")
 					.join(" "),
-		found.description === "" ? "" : `Project description:\n${found.description}`,
-		issues.length === 0 ? "" : `Its issues:\n${issues.join("\n")}`,
+	]
+		.filter((part) => part !== "")
+		.join("\n\n")
+	// its description first, leaving room for its issues; then as many whole issue lines as still fit
+	const forIssues = Math.min(BRIEF_FOR_ISSUES, issues.join("\n").length)
+	const described = cutTo(found.description, BRIEF_MOST - opening.length - forIssues - BRIEF_NOTES)
+	const told: Array<string> = []
+	let room = BRIEF_MOST - opening.length - described.length - BRIEF_NOTES
+	for (const line of issues) {
+		room -= line.length + 1
+		if (room < 0) {
+			break
+		}
+		told.push(line)
+	}
+	const left = issues.length - told.length
+	return [
+		opening,
+		found.description === "" ? "" : `Project description:\n${described}`,
+		issues.length === 0 ? "" : `Its issues:\n${told.join("\n")}`,
+		left === 0 && listed.cursor === null
+			? ""
+			: `${left === 0 ? "More" : `${left}${listed.cursor === null ? "" : " and more"}`} of its issues are not listed here.`,
 	]
 		.filter((part) => part !== "")
 		.join("\n\n")
@@ -491,9 +524,18 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			if (review !== undefined) {
 				board.codeReviews.give(session.id, review.given)
 			}
-			// where it begins and its project's brief, then what its person asked
-			const ahead = [beginning, brief].filter((part) => part !== "").join("\n\n")
-			const asked = ahead === "" ? prompt : `${ahead}${BRIEF_END}${prompt}`
+			// how it is to work, where it begins and its project's brief: apart from what its person asked
+			const about = [
+				session.mode === "only_asks"
+					? ASK_ONLY_BRIEF
+					: session.mode === "plans_first"
+						? PLAN_FIRST_BRIEF
+						: "",
+				beginning,
+				brief,
+			]
+				.filter((part) => part !== "")
+				.join("\n\n")
 			const branch = review?.branch ?? onBranch
 			return yield* checkfu.start({
 				kiraId: session.id,
@@ -515,7 +557,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(session.mode === "plans_first" ? { plan: true } : {}),
 				...(session.mode === "only_asks" ? { askOnly: true } : {}),
 				...(review === undefined ? {} : { review: true as const }),
-				text: `${session.mode === "only_asks" ? ASK_ONLY_BRIEF : session.mode === "plans_first" ? PLAN_FIRST_BRIEF : ""}${asked}${review === undefined ? "" : `\n\n${review.text}`}`,
+				text: prompt,
+				...(about === "" ? {} : { about }),
+				...(review === undefined ? {} : { given: review.text }),
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {
