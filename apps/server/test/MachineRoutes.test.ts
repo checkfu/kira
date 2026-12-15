@@ -4,7 +4,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
-import { MachineSession } from "@kira/wire/MachineApi"
+import { MachineArchiving, MachineSession } from "@kira/wire/MachineApi"
 import type { MergeOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
@@ -305,6 +305,53 @@ describe("a connector built before the calls were declared", () => {
 				standing: "working",
 			})
 		}),
+	)
+
+	it.effect(
+		"tells a machine what the projects of its sessions say of archiving, and of no others",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				const Told = Schema.Struct({ archiving: Schema.Array(MachineArchiving) })
+				const told = Effect.map(
+					send("GET", "/machine/sessions"),
+					({ text }) => Schema.decodeSync(Schema.fromJsonString(Told))(text).archiving,
+				)
+				assert.deepStrictEqual(yield* told, [])
+				for (const id of ["p1", "p2", "p3"]) {
+					board.projects.create({ id, title: `Project ${id}` }, person(ADA, 2), id)
+				}
+				board.projects.edit("p1", "archive_script", null, "stop it", person(ADA, 3), "a1")
+				board.projects.edit("p3", "delete_branch", false, true, person(ADA, 3), "a3")
+				for (const [id, project] of [
+					["s1", "p1"],
+					["s2", "p1"],
+					["s3", "p2"],
+				] as const) {
+					board.code.start(
+						{ id, title: id, machine: MINI, harness: "codex", project },
+						person(ADA, 6),
+						`k-${id}`,
+					)
+				}
+				board.code.placed("s1", "t1", person(ADA, 7), "placed")
+				board.code.housed(
+					"s1",
+					{ _tag: "Worktree", path: "/w/s1", branch: "kira/s1", base: "0123456789abcdef" },
+					person(ADA, 7),
+				)
+				board.code.edit("s1", "archived", false, true, person(ADA, 8), "archive")
+				board.code.told("s1", "ended", person(ADA, 9), 9)
+				assert.deepStrictEqual(yield* told, [
+					{
+						project: { id: "p1", title: "Project p1" },
+						script: "stop it",
+						deleteBranch: false,
+						sessions: ["s2", "s1"],
+					},
+				])
+			}),
 	)
 
 	// where a session starts from is told to its machine only until its terminal has started, and

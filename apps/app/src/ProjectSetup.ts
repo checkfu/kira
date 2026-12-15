@@ -13,6 +13,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Checkbox } from "./ui/uicontext/components/Checkbox.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -22,7 +23,7 @@ import { color, family, font } from "./ui/uicontext/components/tokens.stylex.ts"
 // page: a script, and the files to copy in. Each is a field of the project, so a change of one is a
 // line of its history and is undone like any. With neither it is one small button.
 
-const Field = Schema.Literals(["setup_script", "copy_files"])
+const Field = Schema.Literals(["setup_script", "copy_files", "archive_script"])
 type Field = typeof Field.Type
 
 const FIELDS = {
@@ -36,6 +37,12 @@ const FIELDS = {
 		hint: ".env\nconfig/*.json",
 		about:
 			"Files git ignores, one name or pattern on each line. With none set, the .env files are copied. A .worktreeinclude file in the repository goes before these.",
+	},
+	archive_script: {
+		label: "Archive script",
+		hint: "docker compose down",
+		about:
+			"Shell commands, run in a session's worktree when the session is archived, before its work is saved and the worktree is removed. It has two minutes.",
 	},
 } as const satisfies Readonly<
 	Record<Field, { readonly label: string; readonly hint: string; readonly about: string }>
@@ -51,6 +58,7 @@ const NOTHING: Writing = { _tag: "Nothing" }
 const ProjectSetupMessage = UiSchema.TaggedEnum({
 	ClickedEdit: { field: Field },
 	ClickedRemove: { field: Field },
+	ToggledBranch: { on: Schema.Boolean },
 	ClickedCancel: {},
 	Typed: { text: Schema.String },
 	Submitted: {},
@@ -95,8 +103,8 @@ const wrongWith = (field: Field, text: string): string | null => {
 	if (text.trim() === "") {
 		return null
 	}
-	if (field === "setup_script") {
-		return isScript(text) ? null : `A setup script has ${SCRIPT_MOST} characters at most.`
+	if (field !== "copy_files") {
+		return isScript(text) ? null : `A script has ${SCRIPT_MOST} characters at most.`
 	}
 	const refused = copiesIn(text).flatMap((name) => copyRefused(name) ?? [])
 	return refused[0] ?? (isCopies(text) ? null : `Name ${COPIES_MOST} files or patterns at most.`)
@@ -124,6 +132,15 @@ export const ProjectSetup = Html.component({
 					error: null,
 				}),
 			ClickedRemove: ({ field }) => $.evolve({ error: null }).run(set(field, null)),
+			ToggledBranch: ({ on }) =>
+				$.evolve({ error: null }).run(
+					EditProject.make({
+						id: $.props.project,
+						field: "delete_branch",
+						was: project?.delete_branch === true,
+						to: on,
+					}).pipe(settledAs((reason) => ProjectSetupMessage.Saved({ reason }))),
+				),
 			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
 			Typed: ({ text }) =>
 				writing._tag === "Nothing" ? $.model : $.evolve({ writing: { ...writing, text } }),
@@ -158,13 +175,15 @@ export const ProjectSetup = Html.component({
 		if (
 			writing._tag === "Nothing" &&
 			held("setup_script") === null &&
-			held("copy_files") === null
+			held("copy_files") === null &&
+			held("archive_script") === null &&
+			detail.project.delete_branch !== true
 		) {
 			return h.div.children(
 				!archived &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", ProjectSetupMessage.ClickedEdit({ field: "setup_script" }))
-						.children("Set up new worktrees"),
+						.children("Set up worktrees"),
 				wrong,
 			)
 		}
@@ -224,18 +243,24 @@ export const ProjectSetup = Html.component({
 							.children(stored),
 				)
 		}
-		return h.section
-			.attrs({ "aria-labelledby": "setup-heading", ...sx(styles.box) })
-			.children(
-				h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("New worktrees"),
-				h.p
-					.attrs(sx(styles.note))
-					.children(
-						"For coding sessions on a person's own machine. Its owner reads this and says yes before any of it is used there, and again when it changes.",
-					),
-				row("setup_script"),
-				row("copy_files"),
-				wrong,
-			)
+		return h.section.attrs({ "aria-labelledby": "setup-heading", ...sx(styles.box) }).children(
+			h.h2.attrs({ id: "setup-heading", ...sx(styles.title) }).children("Worktrees"),
+			h.p
+				.attrs(sx(styles.note))
+				.children(
+					"For coding sessions on a person's own machine. Its owner reads a script and the files to copy, and says yes there before any of it is used, and again when it changes.",
+				),
+			row("setup_script"),
+			row("copy_files"),
+			row("archive_script"),
+			Checkbox(h, {
+				key: "delete-branch",
+				checked: detail.project.delete_branch === true,
+				disabled: archived,
+				label: "Delete a session's branch when it is archived, if all of it is on the remote",
+				onToggle: (on) => ProjectSetupMessage.ToggledBranch({ on }),
+			}),
+			wrong,
+		)
 	},
 })

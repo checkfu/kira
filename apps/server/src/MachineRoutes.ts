@@ -22,6 +22,7 @@ import {
 	MachineNotFound,
 	MachineSignedOut,
 } from "@kira/wire/MachineApi"
+import type { MachineArchiving } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -483,6 +484,24 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const project = id === null ? undefined : board.projects.get(id)
 		return project === undefined ? null : { id: project.id, title: project.title }
 	}
+	/** What these sessions' projects say is done as a worktree is put away: the ones that say anything. */
+	const archivingOf = (sessions: ReadonlyArray<string>): ReadonlyArray<MachineArchiving> => {
+		const of = new Map<string, Array<string>>()
+		for (const session of sessions) {
+			const project = board.code.get(session)?.project ?? null
+			if (project !== null) {
+				of.set(project, [...(of.get(project) ?? []), session])
+			}
+		}
+		return [...of].flatMap(([id, here]) => {
+			const project = board.projects.get(id)
+			const script = project?.archive_script ?? null
+			const deleteBranch = project?.delete_branch === true
+			return project === undefined || (script === null && !deleteBranch)
+				? []
+				: [{ project: { id, title: project.title }, script, deleteBranch, sessions: here }]
+		})
+	}
 	/** Where a session about to start begins: its pick and its project's base branch; nothing to say of the default. */
 	const startOf = (session: {
 		readonly base: SessionBase | null
@@ -531,6 +550,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								],
 					),
 					archived: board.code.archivedOn(machine),
+					archiving: archivingOf([
+						...board.code.onMachine(machine).map(({ id }) => id),
+						...board.code.archivedOn(machine),
+					]),
 				})).pipe(
 					// it reads its sessions every so often: one whose agent rests with something still to
 					// read is sent it, however the word that it rests was lost

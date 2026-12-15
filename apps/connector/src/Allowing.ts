@@ -1,5 +1,5 @@
 import { oneLine, plainly } from "@kira/wire/MachineApi"
-import type { SetupPlan } from "@kira/wire/MachineApi"
+import type { MachineArchiving, SetupPlan } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import type { MachineSession } from "./Bridge.ts"
 
@@ -53,17 +53,35 @@ const shownOf = ({ project, plan, titles }: Waiting): string =>
 		"workspace can write it. If one character changes, you are asked again.",
 	].join("\n")
 
+/** What is read before an archive script is allowed. */
+const archiveShownOf = (project: string, script: string): string =>
+	[
+		`Project: ${oneLine(project)}`,
+		"Script to run when a session of it is archived:",
+		quoted(script),
+		"It runs on this machine as you, in the session's worktree, before its work is saved and the",
+		"worktree is removed. Anyone in your Kira workspace can write it. If one character changes, you",
+		"are asked again.",
+	].join("\n")
+
 /** Shows each text that waits and is not allowed yet, and keeps a yes to it. */
 export const allowing = <E, R>({
 	sessions,
 	is,
 	keep,
+	archiving = [],
+	isArchive,
+	keepArchive,
 	say,
 	ask,
 }: {
 	readonly sessions: ReadonlyArray<MachineSession>
 	readonly is: (project: string, plan: SetupPlan) => Effect.Effect<boolean, E, R>
 	readonly keep: (project: string, plan: SetupPlan) => Effect.Effect<void, E, R>
+	/** the projects with an archive script, or none said */
+	readonly archiving?: ReadonlyArray<MachineArchiving>
+	readonly isArchive: (project: string, script: string) => Effect.Effect<boolean, E, R>
+	readonly keepArchive: (project: string, script: string) => Effect.Effect<void, E, R>
 	readonly say: (line: string) => Effect.Effect<void>
 	/** says this and answers the line typed after it */
 	readonly ask: (line: string) => Effect.Effect<string>
@@ -72,7 +90,11 @@ export const allowing = <E, R>({
 		const left = yield* Effect.filter(waitingIn(sessions), ({ project, plan }) =>
 			Effect.map(is(project.id, plan), (agreed) => !agreed),
 		)
-		if (left.length === 0) {
+		const scripts = yield* Effect.filter(
+			archiving.flatMap(({ project, script }) => (script === null ? [] : [{ project, script }])),
+			({ project, script }) => Effect.map(isArchive(project.id, script), (agreed) => !agreed),
+		)
+		if (left.length === 0 && scripts.length === 0) {
 			return yield* say("Nothing waits to be allowed on this machine.")
 		}
 		for (const each of left) {
@@ -85,6 +107,16 @@ export const allowing = <E, R>({
 				yield* say(
 					"Not allowed, and nothing runs. To start the agent without it, use the session's page in Kira.",
 				)
+			}
+		}
+		for (const { project, script } of scripts) {
+			yield* say(archiveShownOf(project.title, script))
+			const typed = yield* ask("Allow this on this machine? Type yes to allow it: ")
+			if (typed.trim().toLowerCase() === "yes") {
+				yield* keepArchive(project.id, script)
+				yield* say("Allowed. It runs the next time a session of this project is archived.")
+			} else {
+				yield* say("Not allowed. Sessions are archived without it.")
 			}
 		}
 	})

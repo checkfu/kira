@@ -1,5 +1,6 @@
 import { MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
+import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -82,14 +83,17 @@ export const kiraOf = (
 		)
 	/** Said beside the sessions, so it is kept from there and not asked for again. */
 	let archived: ReadonlyArray<string> = []
+	let archiving: ReadonlyArray<MachineArchiving> = []
 	return {
 		sessions: asking((calls) => calls.sessions()).pipe(
 			Effect.map((said) => {
 				archived = said.archived ?? []
+				archiving = said.archiving ?? []
 				return said.sessions
 			}),
 		),
 		archived: Effect.sync(() => archived),
+		archiving: Effect.sync(() => archiving),
 		projects: (name) =>
 			asking((calls) => calls.projects({ query: { name } })).pipe(
 				Effect.map(({ projects }) => projects),
