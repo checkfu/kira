@@ -242,6 +242,24 @@ const textNow = (file: string): Effect.Effect<Held> =>
 /** A file that could not be read, and why, in words. */
 const failed = (why: string): FilePatch => ({ _tag: "Failed", why })
 
+/**
+ * A file with which version of it this is, so its person sees what changed since they looked: its
+ * size and when it was last written, never anything of what it holds. None for a file whose name
+ * says it holds a secret, or one that cannot be looked at.
+ */
+const marked = (dir: string, file: WorkFile): Effect.Effect<WorkFile> =>
+	holdsSecret(file.path)
+		? Effect.succeed(file)
+		: file.kind === "removed"
+			? Effect.succeed({ ...file, mark: "removed" })
+			: Effect.map(
+					attempt(() => lstat(join(dir, file.path))),
+					Option.match({
+						onNone: () => file,
+						onSome: ({ size, mtimeMs }) => ({ ...file, mark: `${size}.${Math.floor(mtimeMs)}` }),
+					}),
+				)
+
 export const makePlaces = (run: Git = git) => {
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -280,7 +298,12 @@ export const makePlaces = (run: Git = git) => {
 					lines: counted === null ? null : { added: counted, removed: 0 },
 				})
 			}
-			return { files, more: tracked.length + untracked.length - files.length }
+			return {
+				files: yield* Effect.forEach(files, (file) => marked(record.path, file), {
+					concurrency: 16,
+				}),
+				more: tracked.length + untracked.length - files.length,
+			}
 		})
 
 	/** What `git show <rev>:<path>` holds; nothing for what is not there. */

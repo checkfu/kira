@@ -129,7 +129,10 @@ export const WorkFile = Schema.Struct({
 	kind: Schema.Literals(["added", "changed", "removed", "renamed"]),
 	from: Schema.optional(WorkPath),
 	lines: Schema.NullOr(Schema.Struct({ added: WorkCount, removed: WorkCount })),
-	/** which version of the file this is, where the host says: another after each turn that changed it */
+	/**
+	 * which version of the file this is, where the host or the machine says: another each time it
+	 * changed. A name to compare, never a part of what the file holds
+	 */
 	mark: Schema.optional(Schema.String),
 })
 export type WorkFile = typeof WorkFile.Type
