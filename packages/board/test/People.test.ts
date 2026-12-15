@@ -95,7 +95,8 @@ describe("bots", () => {
 			disconnectedAt: null,
 			paused: false,
 			mayWrite: true,
-			trusted: false,
+			// an app its person connected on the consent page is them working through a tool
+			trusted: true,
 			mayStartCode: false,
 		})
 		assert.deepStrictEqual(bots.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
@@ -105,12 +106,21 @@ describe("bots", () => {
 			for: ADA,
 			door: "mcp",
 			at: 12,
-			// not trusted yet: what it writes is marked as from outside, and its new issues wait in triage
+		})
+		// its person says not to trust it: what it writes is marked as from outside, and its new
+		// issues wait in triage, until they say otherwise
+		bots.set(CLAUDE, "trusted", false, person(ADA, 13))
+		assert.deepStrictEqual(bots.admit(ADA, CLAUDE, "mcp", 14), {
+			by: CLAUDE,
+			kind: "agent",
+			for: ADA,
+			door: "mcp",
+			at: 14,
 			outside: true,
 			untrusted: true,
 		})
-		bots.set(CLAUDE, "trusted", true, person(ADA, 13))
-		assert.isUndefined(bots.admit(ADA, CLAUDE, "mcp", 14).outside)
+		bots.set(CLAUDE, "trusted", true, person(ADA, 15))
+		assert.isUndefined(bots.admit(ADA, CLAUDE, "mcp", 16).outside)
 	})
 
 	it("only its person connects or disconnects it, and never through a bot", () => {
