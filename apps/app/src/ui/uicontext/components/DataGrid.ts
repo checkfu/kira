@@ -305,6 +305,10 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	future: Schema.Array(Schema.Array(Change)),
 	/** the column being dragged to a new place */
 	dragging: Schema.NullOr(Schema.String),
+	/** the column it is over and the side it would land on; null while it would move nowhere */
+	landing: Schema.NullOr(Schema.Struct({ on: Schema.String, after: Schema.Boolean })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	/** what the last paste or fill couldn't do, said under the toolbar until the next change */
 	said: Schema.String,
 	/** the device's pointer is coarse (a finger), so rows default to a taller height */
@@ -356,6 +360,8 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedFreezeColumn: { key: Schema.String },
 	StartedColumnDrag: { key: Schema.String },
 	EndedColumnDrag: {},
+	DraggedColumnOver: { on: Schema.String, after: Schema.Boolean },
+	LeftColumn: { on: Schema.String },
 	DroppedColumn: { key: Schema.String, on: Schema.String, after: Schema.Boolean },
 	ClickedUndo: {},
 	PressedEditorUndo: {},
@@ -1209,6 +1215,9 @@ const styles = stylex.create({
 		},
 	},
 	thDragging: { opacity: state.dragged },
+	/** where a dragged header would land: a line on that side, inside, as a header clips what is past it */
+	thLandsBefore: { boxShadow: `inset 2px 0 0 ${color.accent}` },
+	thLandsAfter: { boxShadow: `inset -2px 0 0 ${color.accent}` },
 	tdInRange: { backgroundColor: `color-mix(in srgb, ${color.info} 14%, ${color.panel})` },
 	stretching: { userSelect: "none" },
 	/** keeps a focused cell clear of the sticky header and frozen columns as it scrolls into view */
@@ -1745,6 +1754,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		selecting: false,
 		targets: [],
 		dragging: null,
+		landing: null,
 		calcMenu: null,
 	}),
 }).make({
@@ -1774,6 +1784,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		history: [],
 		future: [],
 		dragging: null,
+		landing: null,
 		said: "",
 		coarse: false,
 		dropped: NOTHING_DROPPED,
@@ -2608,10 +2619,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				return requestView({ frozen: layout.frozen === at ? 0 : at }).evolve({ columnMenu: null })
 			},
 			StartedColumnDrag: ({ key }) => (props.movable === true ? $.evolve({ dragging: key }) : $.model),
-			EndedColumnDrag: () => $.evolve({ dragging: null }),
+			EndedColumnDrag: () => $.evolve({ dragging: null, landing: null }),
+			DraggedColumnOver: ({ on, after }) => {
+				if (model.dragging === null || (model.landing?.on === on && model.landing.after === after)) return $.model
+				return $.evolve({ landing: columnOrder(model.dragging, on, after) === null ? null : { on, after } })
+			},
+			LeftColumn: ({ on }) => (model.landing?.on === on ? $.evolve({ landing: null }) : $.model),
 			DroppedColumn: ({ key, on, after }) => {
 				const order = columnOrder(key, on, after)
-				const step = $.evolve({ dragging: null })
+				const step = $.evolve({ dragging: null, landing: null })
 				return order === null ? step : step.emit(DataGridEvents.RequestedView({ view: { ...layout.view, order } }))
 			},
 			ClickedUndo: () => replay("undo"),
@@ -2871,6 +2887,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							i > 0 && column.left !== undefined && styles.thFrozen,
 							i === layout.frozen && i > 0 && styles.frozenEdge,
 							model.dragging === column.key && styles.thDragging,
+							model.landing?.on === column.key && (model.landing.after ? styles.thLandsAfter : styles.thLandsBefore),
 							stylex.defaultMarker(),
 						),
 					})
@@ -2893,6 +2910,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								.on("dragstart", DataGridMessage.StartedColumnDrag({ key: column.key }))
 								.on("dragend", DataGridMessage.EndedColumnDrag())
 								.dropTarget({ accepts: [COLUMN_DRAG], dropEffect: "move" })
+								.on("dragover", ({ x, width }) => DataGridMessage.DraggedColumnOver({ on: column.key, after: x > width / 2 }))
+								.on("dragleave", DataGridMessage.LeftColumn({ on: column.key }))
 								.on("drop", ({ data, x, width }) =>
 									data[COLUMN_DRAG] === undefined
 										? undefined
