@@ -140,10 +140,9 @@ describe("a muted bot", () => {
 		woken(b, sql, 14).tasks.waitingOnYes(CHAT, "send_message", 1, 15)
 		assert.strictEqual(told(b), 1)
 		b.tasks.told(CHAT, { _tag: "Asked", what: "send_message" }, 16)
-		assert.isAbove(
-			b.notices.inbox(ADA).entries.find((one) => one.subjectType === "bot")?.count ?? 0,
-			1,
-		)
+		// the second in place of the first: it waits no more
+		const said = b.notices.inbox(ADA).entries.find((one) => one.subjectType === "bot")
+		assert.deepStrictEqual([said?.count, said?.excerpt?.startsWith("Stopped")], [1, true])
 	})
 
 	it("tells them again once it is no longer muted", () => {

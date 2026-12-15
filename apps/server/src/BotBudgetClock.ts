@@ -167,7 +167,7 @@ const botBudgetClockOf = (
 				Effect.sync(() => {
 					if (sending === "sent") {
 						sendTried.delete(chat)
-						board.hosted.stood(chat, "working", now)
+						board.tasks.goesOn(chat, now)
 					} else {
 						sendTried.set(chat, { at: now, failures: (sendTried.get(chat)?.failures ?? 0) + 1 })
 					}

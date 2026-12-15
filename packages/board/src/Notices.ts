@@ -859,6 +859,27 @@ export const makeNotices = (sql: Sql) => {
 			at,
 		)
 
+	/**
+	 * What was told of how something stood is no longer so: withdrawn, but for what came of anything
+	 * else. Which it is, is how its key begins, up to a colon.
+	 */
+	const past = (
+		[sourceType, source]: readonly [string, string],
+		keys: ReadonlyArray<string>,
+		stillSo: ReadonlyArray<string> = [],
+	): void => {
+		const begins = (among: string) =>
+			`EXISTS (SELECT 1 FROM json_each(${among}) AS so WHERE substr(notice_causes.key, 1, length(so.value) + 1) = so.value || ':')`
+		sql.run(
+			`UPDATE notice_causes SET live = 0
+			WHERE source_type = ?1 AND source = ?2 AND live = 1 AND ${begins("?3")} AND NOT ${begins("?4")}`,
+			sourceType,
+			source,
+			JSON.stringify(keys),
+			JSON.stringify(stillSo),
+		)
+	}
+
 	/** How the person hears of things: notices on unless they turned them off, the sound off until they turn it on. */
 	const settingsOf = (person: string): NotifySettings => {
 		const [row] = rows(
@@ -1130,6 +1151,62 @@ export const makeNotices = (sql: Sql) => {
 			at: number,
 		) => toldByBot({ ...notice, sourceType: "bot_task", source: notice.task }, at),
 
+		/** Whether what a bot's chat said of waiting on a yes still stands. */
+		botWaits: (chat: string): boolean =>
+			any(
+				sql,
+				`SELECT 1 FROM notice_causes WHERE source_type = 'bot_chat' AND source = ?1 AND live = 1
+					AND substr(key, 1, length(?2)) = ?2`,
+				chat,
+				`bot_chat_waits:${chat}:`,
+			),
+
+		/** A bot's chat waits on no yes now: answered, or its turn moved on. */
+		botWaitsNoMore: (chat: string): void => past(["bot_chat", chat], [`bot_chat_waits:${chat}`]),
+
+		/**
+		 * A bot's chat goes on, or was put away: that it waits, stopped short, or needs its person to say
+		 * how to go on is withdrawn. What it answered stays.
+		 */
+		botChatPast: (chat: string): void =>
+			past(
+				["bot_chat", chat],
+				[`bot_chat_waits:${chat}`, `bot_chat_stopped:${chat}`, `bot_capped:${chat}`],
+			),
+
+		/** A bot's task has a time again, or is gone: that it was paused or stopped is withdrawn. */
+		botTaskPast: (task: string): void =>
+			past(["bot_task", task], [`bot_task:${task}:failing`, `bot_task:${task}:stopped`]),
+
+		/** Whether anyone is still told of what a bot's limit left waiting. */
+		anyBotLeft: (): boolean =>
+			any(
+				sql,
+				"SELECT 1 FROM notice_causes WHERE key >= 'bot_left:' AND key < 'bot_left;' AND live = 1",
+			),
+
+		/**
+		 * What a bot's limit left waiting is now only in these conversations, and the mentions of these
+		 * bots, which their owner hears of, with a conversation of their own or by themselves.
+		 */
+		botLeftOnly: (still: {
+			readonly chats: ReadonlyArray<string>
+			readonly named: ReadonlyArray<{ readonly bot: string; readonly owner: string }>
+		}): void => {
+			sql.run(
+				`UPDATE notice_causes SET live = 0
+				WHERE key >= 'bot_left:' AND key < 'bot_left;' AND live = 1
+					AND source NOT IN (SELECT value FROM json_each(?1))
+					AND NOT EXISTS (
+						SELECT 1 FROM notices n JOIN json_each(?2) AS held
+							ON n.subject = held.value ->> 'bot' AND n.person = held.value ->> 'owner'
+						WHERE n.id = notice_causes.notice
+					)`,
+				JSON.stringify(still.chats),
+				JSON.stringify(still.named),
+			)
+		},
+
 		/** A bot's person is told it nears or reached its monthly limit; it opens the bot. The key makes it once. */
 		fromBotLimit: (
 			notice: {
@@ -1196,26 +1273,17 @@ export const makeNotices = (sql: Sql) => {
 		 * id (`code:<id>:<told>:`): how it stood (CodeTold.ts), or its setup on a machine.
 		 */
 		codePast: (session: string, stillSo: ReadonlyArray<string>): void => {
-			const all = `code:${session}:`
-			sql.run(
-				`UPDATE notice_causes SET live = 0
-				WHERE source_type = '${CODE_STANDS}' AND source = ?1 AND live = 1 AND substr(key, 1, length(?2)) = ?2
-					AND NOT EXISTS (SELECT 1 FROM json_each(?3) AS so WHERE substr(notice_causes.key, 1, length(so.value)) = so.value)`,
-				session,
-				all,
-				JSON.stringify(stillSo.map((told) => `${all}${told}:`)),
+			const all = `code:${session}`
+			past(
+				[CODE_STANDS, session],
+				[all],
+				stillSo.map((told) => `${all}:${told}`),
 			)
 		},
 
 		/** A session's limit is on the service: that it could not be put there is no longer so. */
-		codeLimitKept: (session: string): void => {
-			sql.run(
-				`UPDATE notice_causes SET live = 0
-				WHERE source_type = '${CODE_STANDS}' AND source = ?1 AND live = 1 AND substr(key, 1, length(?2)) = ?2`,
-				session,
-				`limit_unsent:${session}:`,
-			)
-		},
+		codeLimitKept: (session: string): void =>
+			past([CODE_STANDS, session], [`limit_unsent:${session}`]),
 
 		/** Its person looked a session over: what it told them is read. */
 		codeLookedOver: (person: string, session: string): void => {

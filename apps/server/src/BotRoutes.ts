@@ -300,7 +300,7 @@ export const makeBotRoutes = (
 					yield* checkfu.confirm(run, only.id, word === "yes", null)
 					const at = yield* Clock.currentTimeMillis
 					yield* askBoard(() => {
-						board.hosted.stood(id, "working", at)
+						board.tasks.goesOn(id, at)
 					})
 					yield* told
 					return HttpServerResponse.empty({ status: 204 })
@@ -338,7 +338,7 @@ export const makeBotRoutes = (
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				board.hosted.touched(id, at)
-				board.hosted.stood(id, "working", at)
+				board.tasks.goesOn(id, at)
 			})
 			yield* told
 			// a host that could not steer queued it: the page says so
@@ -414,7 +414,7 @@ export const makeBotRoutes = (
 			const why = body.why?.trim() ?? ""
 			yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
 			const at = yield* Clock.currentTimeMillis
-			board.hosted.stood(id, "working", at)
+			board.tasks.goesOn(id, at)
 			yield* told
 			return HttpServerResponse.empty({ status: 204 })
 		})
