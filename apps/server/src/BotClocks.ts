@@ -1,4 +1,4 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
 import { runNote, SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
@@ -7,6 +7,7 @@ import { limitStopOf } from "@kira/board/SpendLimits"
 import { noteOf } from "@kira/board/SentWith"
 import type { KnownNote } from "@kira/board/SentWith"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
@@ -15,6 +16,7 @@ import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
+import { Board, Host } from "./Services.ts"
 
 /** How often a chat a task started is asked after, until its bot has answered. */
 export const ASK_EVERY = 30_000
@@ -116,8 +118,13 @@ export const codeStoppedNote = (
 const heardOf = (said: string | null): Heard =>
 	said === null || said.trim() === "" ? { _tag: "Silent" } : { _tag: "Said", text: said }
 
-export const makeBotClocks = (
-	board: Board,
+export const makeBotClocks = (started: Effect.Effect<void>) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		botClocksOf(board, Option.getOrUndefined(host), started),
+	)
+
+const botClocksOf = (
+	board: TheBoard,
 	checkfu:
 		| Pick<
 				Checkfu,

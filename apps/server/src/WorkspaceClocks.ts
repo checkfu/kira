@@ -59,6 +59,7 @@ export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
 		const { tell } = yield* Pulse
 		// the clocks that read their own services, one at a time, as they move off parameters
 		const made = [
+			...(yield* makeBotClocks(given.settle)),
 			...(yield* makeCodeDeadlines(given.settle)),
 			...(yield* makeCodeStandings(given.settle)),
 			...(yield* makePullClock(given.settle)),
@@ -226,7 +227,6 @@ const clocksOf = ({
 			startFilesClock,
 			runsClock,
 			localClock,
-			...makeBotClocks(board, checkfu, settle),
 			...made,
 		],
 		other,

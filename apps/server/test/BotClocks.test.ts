@@ -2,6 +2,7 @@ import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeScheduler } from "../src/Scheduler.ts"
@@ -13,6 +14,7 @@ import {
 	GIVE_UP_AFTER,
 	makeBotClocks,
 } from "../src/BotClocks.ts"
+import { Board, Host } from "../src/Services.ts"
 import { ASK_WAIT } from "@kira/board/BotTasks"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import type { SentWith } from "@kira/board/SentWith"
@@ -85,47 +87,53 @@ const setUp = (
 		readonly why: string | null
 	}> = []
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
-	const [tasks, heard, code, named, said, rest, delegated, checks, delivering] = makeBotClocks(
-		board,
-		{
-			latest: (run: string) => {
-				asked.push(run)
-				return Effect.map(answer(run), (turn): HostTurn => ({ ...turn, asks: turn.asks ?? false }))
-			},
-			// the host's running total for every session: what the chat is found to have used
-			used: () => Effect.succeed(USED),
-			turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
-			capRead: () => Effect.succeed(cap.read),
-			// the host takes one carry-on for each turn, however often it is sent
-			carryOn: (run: string, turn: number) =>
-				Effect.sync(() => {
-					if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
-						carriedOn.push({ run, turn })
-					}
+	const [tasks, heard, code, named, said, rest, delegated, checks, delivering] = Effect.runSync(
+		makeBotClocks(Effect.sync(() => void starts++)).pipe(
+			Effect.provide([
+				Layer.succeed(Board, board),
+				Layer.mock(Host)({
+					latest: (run: string) => {
+						asked.push(run)
+						return Effect.map(answer(run), (turn): HostTurn => ({
+							...turn,
+							asks: turn.asks ?? false,
+						}))
+					},
+					// the host's running total for every session: what the chat is found to have used
+					used: () => Effect.succeed(USED),
+					turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
+					capRead: () => Effect.succeed(cap.read),
+					// the host takes one carry-on for each turn, however often it is sent
+					carryOn: (run: string, turn: number) =>
+						Effect.sync(() => {
+							if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
+								carriedOn.push({ run, turn })
+							}
+						}),
+					wanted: () => Effect.succeed("send_channel_message"),
+					asks: () => Effect.succeed(held.map((each) => ({ ...each }))),
+					confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
+						Effect.sync(() => void answered.push({ run, ask, allow, why })),
+					interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
+					message: (
+						run: string,
+						text: string,
+						_pictures?: unknown,
+						once?: string,
+						_mode?: unknown,
+						sent?: SentWith,
+					) =>
+						Effect.andThen(
+							telling(run),
+							Effect.sync(() => {
+								notes.push(sent?.kira)
+								told.push({ run, text, ...(once === undefined ? {} : { once }) })
+								return "asked" as const
+							}),
+						),
 				}),
-			wanted: () => Effect.succeed("send_channel_message"),
-			asks: () => Effect.succeed(held.map((each) => ({ ...each }))),
-			confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
-				Effect.sync(() => void answered.push({ run, ask, allow, why })),
-			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
-			message: (
-				run: string,
-				text: string,
-				_pictures?: unknown,
-				once?: string,
-				_mode?: unknown,
-				sent?: SentWith,
-			) =>
-				Effect.andThen(
-					telling(run),
-					Effect.sync(() => {
-						notes.push(sent?.kira)
-						told.push({ run, text, ...(once === undefined ? {} : { once }) })
-						return "asked" as const
-					}),
-				),
-		},
-		Effect.sync(() => void starts++),
+			]),
+		),
 	)
 	if (
 		tasks === undefined ||
@@ -193,7 +201,14 @@ const started = (
 
 describe("the clocks of bots that live in Kira", () => {
 	it("has none without a host", () => {
-		assert.deepStrictEqual(makeBotClocks(makeBoard(memory()), undefined, Effect.void), [])
+		assert.deepStrictEqual(
+			Effect.runSync(
+				makeBotClocks(Effect.void).pipe(
+					Effect.provide([Layer.succeed(Board, makeBoard(memory()))]),
+				),
+			),
+			[],
+		)
 	})
 
 	it.effect(
