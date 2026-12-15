@@ -340,6 +340,8 @@ export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	counter: Schema.Number,
 	/** a locked shape of a whiteboard just pressed: it offers to unlock it, until the next press or key */
 	unlocking: Schema.optional(Schema.NullOr(Schema.String)),
+	/** where the menu was opened, in world units, until the next press or key: its Paste goes there */
+	menuAt: Schema.optional(Schema.NullOr(P)),
 	/**
 	 * a resize or spacing drag just dropped: the layers as it left them, drawn until the app's shapes
 	 * change (a server may answer a moment after the drop; without this they'd flash back), and let go
@@ -400,7 +402,7 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** `held`: a long press, whose finger is still down: what its press began (a move, a marquee) stops */
 	OpenedMenu: { target: Schema.NullOr(Schema.String), mod: Schema.Boolean, held: Schema.optional(Schema.Boolean) },
 	/** a paste asked for from a menu (`paste`) */
-	AskedPaste: { what: PasteAsk.fields.what },
+	AskedPaste: { what: PasteAsk.fields.what, menu: PasteAsk.fields.menu },
 	/** Keep or Discard on a proposed layer */
 	ReviewedProposal: { id: Schema.String, keep: Schema.Boolean },
 	PressedMinimap: { x: Schema.Number, y: Schema.Number },
@@ -436,7 +438,8 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedFile: { uri: Schema.String, x: Schema.Number, y: Schema.Number },
 	/** Mod+V: paste what was copied (`pasteCanvas` in Editor.ts); `shapes` when they came from the system clipboard */
 	/** `source` names where layers from outside came from, for an import note */
-	RequestedPaste: { shapes: Schema.optional(Schema.Array(Shape)), source: Schema.optional(PasteSource) },
+	/** `at`, on a whiteboard: the middle of what is pasted goes there, in the frame `into` (`pasteCanvas`) */
+	RequestedPaste: { shapes: Schema.optional(Schema.Array(Shape)), source: Schema.optional(PasteSource), at: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number, into: Schema.NullOr(Schema.String) })) },
 	/** start a comment thread at a world point, on the shape there if any */
 	RequestedComment: { x: Schema.Number, y: Schema.Number, shape: Schema.NullOr(Schema.String) },
 	RequestedOpenPin: { id: Schema.String },
@@ -696,6 +699,9 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 const framedBy = (index: SceneIndex, area: Box): ReadonlyArray<string> =>
 	(index.children.get(null) ?? []).filter((s) => !isBoard(s) && !isLocked(index, s) && containsPoint(area, center(boundsOf(index, s)))).map((s) => s.id)
 
+/** How much is left to see of a shape the eraser has crossed, until it is let go. */
+const ERASED = 0.2
+
 /** The eraser takes what's on a frame, never the frame under it: but a frame with nothing on it goes like any shape. */
 const erasable = (index: SceneIndex, s: Shape) => !isBoard(s) || (index.children.get(s.id) ?? []).length === 0
 
@@ -798,11 +804,39 @@ export type Result = { readonly model: CanvasViewportModel; readonly events: Rea
 const settleCamera = (model: CanvasViewportModel, camera: Camera): Result => ({ model: { ...model, camera, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] })
 
 export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, message: CanvasViewportMessage): Result => {
-	// what was offered at the last press goes with the next
-	const offered = model.unlocking !== undefined && model.unlocking !== null && (message._tag === "PressedPointer" || message._tag === "PressedKey")
-	const result = step(props, offered ? { ...model, unlocking: null } : model, message)
+	// what the last press offered, or opened a menu for, goes with the next
+	const left = (message._tag === "PressedPointer" || message._tag === "PressedKey") && ((model.unlocking ?? null) !== null || (model.menuAt ?? null) !== null)
+	const result = step(props, left ? { ...model, unlocking: null, menuAt: null } : model, message)
 	// words opened or closed: no letters typed ahead of their field yet
 	return result.model.editing === model.editing || result.model.lead === undefined ? result : { ...result, model: { ...result.model, lead: undefined } }
+}
+
+/** On a whiteboard, where the pointer is while it is over the canvas: what is pasted goes there. */
+const pointedAt = (props: CanvasViewportProps, m: CanvasViewportModel): Point | null =>
+	props.sketch !== undefined && m.pointer !== null && containsPoint(visibleBounds(m.camera, m.size), m.pointer) ? m.pointer : null
+
+/** The same as a paste asks for it, with the frame there. */
+const pasteUnder = (props: CanvasViewportProps, m: CanvasViewportModel) => {
+	const p = pointedAt(props, m)
+	return p === null ? {} : { at: { x: p.x, y: p.y, into: boardAt(indexScene(props.shapes), p, new Set()) } }
+}
+
+/** A paste asked for with what it holds, as the same paste by Mod+V. */
+const pastedFrom = (props: CanvasViewportProps, m: CanvasViewportModel, what: PasteAsk["what"]): Result => {
+	switch (what._tag) {
+		case "Own":
+			return { model: m, events: [CanvasViewportEvents.RequestedPaste(pasteUnder(props, m))] }
+		case "Layers": {
+			const { _tag: _, ...layers } = what
+			return reduce(props, m, CanvasViewportMessage.PastedLayers(layers))
+		}
+		case "Text":
+			return reduce(props, m, CanvasViewportMessage.PastedText({ text: what.text }))
+		case "Picture": {
+			const { _tag: _, ...picture } = what
+			return reduce(props, m, CanvasViewportMessage.DroppedImage({ ...picture, x: 0, y: 0, at: false, index: 0 }))
+		}
+	}
 }
 
 const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: CanvasViewportMessage): Result => {
@@ -918,6 +952,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		const cell = cellFor(mod)
 		return cell === null ? whole(p) : { x: onGrid(p.x, cell), y: onGrid(p.y, cell) }
 	}
+	const under = pointedAt(props, m)
 	/** The line whose points are open, or asked to be: there, with points to change, and not locked. */
 	const openLine = (id: string) => {
 		const s = index.byId.get(id)
@@ -1037,8 +1072,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "ChangedFollow":
 			return m.size.w === 0 ? none : { model: { ...m, camera: message.w === undefined || message.h === undefined ? centerOn(m.camera, message, m.size) : fitBounds({ x: message.x - message.w / 2, y: message.y - message.h / 2, w: message.w, h: message.h }, m.size, { padding: 0, maxZoom: Number.POSITIVE_INFINITY }), pendingReveal: null }, events: [] }
 		case "ScrolledWheel": {
-			if (message.zoom) return settleCamera(m, wheelZoom(m.camera, message, message.dy))
-			return settleCamera(m, panBy(m.camera, -message.dx, -message.dy))
+			const camera = message.zoom ? wheelZoom(m.camera, message, message.dy) : panBy(m.camera, -message.dx, -message.dy)
+			// the pointer is still where it was on screen, over another part of the canvas
+			return settleCamera(m.pointer === null ? m : { ...m, pointer: toWorld(camera, message) }, camera)
 		}
 		case "PinchedViewport": {
 			// two fingers take over: whatever one finger started stops
@@ -1402,9 +1438,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "Erasing": {
 					const hit = pickTarget(index, aimed(message.target, p), null, true)
 					const root = hit === null ? null : topmost(index, [hit])[0] ?? hit
-					// the eraser takes what's on a section, never the section itself
+					// the eraser takes what's on a section, never the section itself; with Alt held it gives back what it took
 					const top = root === null ? null : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => erasable(index, s))?.id ?? null
-					return { model: { ...base, gesture: top === null || g.ids.includes(top) ? g : { ...g, ids: [...g.ids, top] } }, events: presence }
+					return { model: { ...base, gesture: top === null || g.ids.includes(top) !== message.alt ? g : { ...g, ids: message.alt ? g.ids.filter((id) => id !== top) : [...g.ids, top] } }, events: presence }
 				}
 				case "Ending": {
 					const onto = landing(message, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
@@ -1705,7 +1741,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "mod+shift+z": case "mod+y": return { model: m, events: edit ? [CanvasViewportEvents.RequestedRedo()] : [] }
 				case "mod+c": return ids.length === 0 ? none : { model: m, events: [CanvasViewportEvents.RequestedCopy({ ids })] }
 				case "mod+x": return ids.length === 0 || !edit ? none : { model: m, events: [CanvasViewportEvents.RequestedCut({ ids })] }
-				case "mod+v": return edit ? { model: m, events: [CanvasViewportEvents.RequestedPaste({})] } : none
+				case "mod+v": return edit ? { model: m, events: [CanvasViewportEvents.RequestedPaste(pasteUnder(props, m))] } : none
 				case "mod+a": {
 					const all = marqueeCandidates(index, m.scope).map((s) => s.id)
 					// in a single board, Mod+A picks its contents
@@ -1825,7 +1861,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			return { model: m, events: [CanvasViewportEvents.RequestedOpenPin({ id: message.id })] }
 		case "DroppedImage": {
 			if (!edit || mode !== "design") return none
-			const p = message.at ? world(message.x, message.y) : { x: view.x + view.w / 2, y: view.y + view.h / 2 }
+			const p = message.at ? world(message.x, message.y) : under ?? { x: view.x + view.w / 2, y: view.y + view.h / 2 }
 			// at its own size, unless that's larger than its share of the view
 			const share = props.pictureShare ?? 0.8
 			const k = Math.min(1, (view.w * share) / message.w, (view.h * share) / message.h)
@@ -1845,6 +1881,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			return m.dropped === undefined || m.dropped === null ? none : { model: { ...m, dropped: null }, events: [] }
 		case "PastedLayers": {
 			if (!edit) return none
+			if (under !== null && message.x === undefined) return { model: m, events: [CanvasViewportEvents.RequestedPaste({ shapes: message.shapes, ...pasteUnder(props, m), ...(message.source !== undefined && { source: message.source }) })] }
 			// layers from outside a canvas (an SVG) land in the middle of what's in view
 			const at = message.x !== undefined && message.y !== undefined ? world(message.x, message.y) : { x: view.x + view.w / 2, y: view.y + view.h / 2 }
 			// layers copied on a canvas keep their place, unless that place is out of view here (copied
@@ -1856,12 +1893,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		}
 		case "PastedText": {
 			if (!edit) return none
-			if (props.clipboardBehind === true) return { model: m, events: [CanvasViewportEvents.RequestedPaste({})] }
+			if (props.clipboardBehind === true) return { model: m, events: [CanvasViewportEvents.RequestedPaste(pasteUnder(props, m))] }
 			const size = 16
 			const lines = message.text.split("\n")
 			const w = Math.round(Math.min(480, Math.max(40, Math.max(...lines.map((l) => l.length)) * size * 0.55)))
 			const h = Math.round(lines.length * size * 1.4)
-			const p = { x: view.x + view.w / 2, y: view.y + view.h / 2 }
+			const p = under ?? { x: view.x + view.w / 2, y: view.y + view.h / 2 }
 			const id = idAt(0)
 			const board = boardAt(index, p, new Set())
 			const extra = { text: message.text, ...(board !== null && { parent: board }) }
@@ -1872,34 +1909,25 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		}
 		case "AskedPaste": {
 			if (!edit) return none
-			const { what } = message
-			switch (what._tag) {
-				case "Own":
-					return { model: m, events: [CanvasViewportEvents.RequestedPaste({})] }
-				case "Layers":
-					return reduce(props, m, CanvasViewportMessage.PastedLayers({ shapes: what.shapes, ...(what.outside === true && { outside: true }), ...(what.source !== undefined && { source: what.source }), ...(what.x !== undefined && { x: what.x }), ...(what.y !== undefined && { y: what.y }) }))
-				case "Text":
-					return reduce(props, m, CanvasViewportMessage.PastedText({ text: what.text }))
-				case "Picture": {
-					const { _tag: _, ...picture } = what
-					return reduce(props, m, CanvasViewportMessage.DroppedImage({ ...picture, x: 0, y: 0, at: false, index: 0 }))
-				}
-			}
+			// the pointer is over a menu or a window by now: a paste from the canvas's menu goes where that was opened
+			const asked = pastedFrom(props, { ...m, pointer: message.menu === true ? m.menuAt ?? null : null, menuAt: null }, message.what)
+			return { ...asked, model: { ...asked.model, pointer: m.pointer } }
 		}
 		case "OpenedMenu": {
 			if (props.tool !== "select") return none
 			if (message.held === true && m.gesture._tag !== "Idle" && m.gesture._tag !== "PathEditing") return reduce(props, { ...m, gesture: idle }, message)
 			if (m.gesture._tag !== "Idle") return none
+			const opened = { ...m, menuAt: m.pointer }
 			// a layer outside the selection becomes it; one inside keeps the whole selection; the page clears it
 			// a press inside a selected layer, a board's empty area too, is for the selection
 			const target = m.pointer === null ? message.target : aimed(message.target, m.pointer, message.held)
 			const leaf = target === null ? undefined : index.byId.get(target)
 			const held = leaf === undefined ? undefined : [leaf, ...ancestorsOf(index, leaf.id)].find((s) => props.selection.includes(s.id))
-			if (held !== undefined) return { model: m, events: [CanvasViewportEvents.RequestedMenu({ target: held.id })] }
+			if (held !== undefined) return { model: opened, events: [CanvasViewportEvents.RequestedMenu({ target: held.id })] }
 			const pick = pickAimed(target, m.pointer, message.mod || mode === "inspect", message.held)
 			const menu = CanvasViewportEvents.RequestedMenu({ target: pick })
-			if (pick === null) return { model: m, events: props.selection.length === 0 ? [menu] : [select([]), menu] }
-			return { model: m, events: props.selection.includes(pick) ? [menu] : [select([pick]), menu] }
+			if (pick === null) return { model: opened, events: props.selection.length === 0 ? [menu] : [select([]), menu] }
+			return { model: opened, events: props.selection.includes(pick) ? [menu] : [select([pick]), menu] }
 		}
 		case "ReviewedProposal":
 			return (props.proposals ?? []).includes(message.id) && edit ? { model: m, events: [CanvasViewportEvents.RequestedReview({ id: message.id, keep: message.keep })] } : none
@@ -2012,6 +2040,14 @@ export const previewOf = (props: CanvasViewportProps, index: SceneIndex, g: Gest
 		if (label === undefined) continue
 		for (const fitted of fitLabel(shape, out.get(label.id) ?? label)) out.set(fitted.id, fitted)
 	}
+	if (g._tag === "Erasing") {
+		// what the eraser has crossed is faint until it is let go; a group has no look of its own, so it is what is in it
+		const seen = (id: string): ReadonlyArray<string> => (index.byId.get(id)?.kind === "group" ? (index.children.get(id) ?? []).flatMap((s) => seen(s.id)) : [id])
+		for (const id of g.ids.flatMap(seen)) {
+			const s = index.byId.get(id)
+			if (s !== undefined) out.set(id, { ...s, opacity: (s.opacity ?? 1) * ERASED })
+		}
+	}
 	return out
 }
 
@@ -2048,7 +2084,7 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		$.props.editLine !== undefined && $.props.editLine !== null && Subscription.make("CanvasViewport.editLine", $.props.editLine, () => Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! }))),
 		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y},${$.props.follow.w},${$.props.follow.h}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
 		$.props.zoomTo !== undefined && $.props.zoomTo !== null && Subscription.make("CanvasViewport.zoomTo", String($.props.zoomTo.ask), () => Stream.make(CanvasViewportMessage.PickedZoom({ value: $.props.zoomTo!.value }))),
-		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what }))),
+		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what, ...($.props.paste!.menu === true && { menu: true }) }))),
 		$.model.dropped !== undefined && $.model.dropped !== null && Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () => Stream.fromEffect(Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()))),
 		$.model.trail.length > 0 && Subscription.make("CanvasViewport.fade", String($.model.trail.length), () => Stream.fromEffect(Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()))),
 	],
