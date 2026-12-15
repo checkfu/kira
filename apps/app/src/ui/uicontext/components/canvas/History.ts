@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Equal, Schema } from "effect"
 import { applyChanges, Shape } from "./Scene.ts"
 import type { CanvasChange } from "./Scene.ts"
 
@@ -30,7 +30,7 @@ export interface Edit {
 	readonly history: SceneHistory
 }
 
-/** Applies changes and records the scene before them, unless they continue the same `group`. */
+/** Applies changes and records the scene before them, unless they continue the same `group` or change nothing. */
 export const commit = (
 	state: Edit,
 	changes: ReadonlyArray<CanvasChange>,
@@ -39,13 +39,17 @@ export const commit = (
 	if (changes.length === 0) {
 		return options.selection === undefined ? state : { ...state, selection: options.selection }
 	}
+	const shapes = applyChanges(state.shapes, changes)
+	// a change that changes nothing is no step: nothing to undo, and what was undone can still be redone
+	if (Equal.equals(shapes, state.shapes)) {
+		return options.selection === undefined ? state : { ...state, selection: options.selection }
+	}
 	const merge = options.group !== undefined && options.group === state.history.group
 	const past = merge
 		? state.history.past
 		: [...state.history.past, { shapes: state.shapes, selection: state.selection }].slice(
 				-HISTORY_LIMIT,
 			)
-	const shapes = applyChanges(state.shapes, changes)
 	const ids = new Set(shapes.map((s) => s.id))
 	const selection = (options.selection ?? state.selection).filter((id) => ids.has(id))
 	return { shapes, selection, history: { past, future: [], group: options.group ?? null } }

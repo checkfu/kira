@@ -745,14 +745,44 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 
 // --- moving and sizing ----------------------------------------------------------------------------
 
-const movedEnds = (s: Shape, dx: number, dy: number, moving: ReadonlySet<string>): ShapePatch => {
-	const end = (p: Shape["from"]) =>
-		p === undefined
+/** Whether an end is held by a shape that is still on the board. */
+const heldBy = (index: SceneIndex, p: Shape["from"]): string | undefined =>
+	p?.shape !== undefined && index.byId.has(p.shape) ? p.shape : undefined
+
+const movedEnds = (
+	index: SceneIndex,
+	s: Shape,
+	dx: number,
+	dy: number,
+	moving: ReadonlySet<string>,
+): ShapePatch => {
+	const end = (p: Shape["from"]) => {
+		const held = heldBy(index, p)
+		return p === undefined
 			? undefined
-			: p.shape !== undefined && !moving.has(p.shape)
+			: held !== undefined && !moving.has(held)
 				? p
 				: { ...p, x: p.x + dx, y: p.y + dy }
+	}
 	return { ...(s.from && { from: end(s.from)! }), ...(s.to && { to: end(s.to)! }) }
+}
+
+/**
+ * A connector that a drag leaves where it is: both its ends are held by shapes that stay, and it
+ * bends nowhere of its own. Its ends follow those shapes, so moving its x and y would change
+ * nothing anyone can see.
+ */
+const staysPut = (index: SceneIndex, s: Shape, moving: ReadonlySet<string>): boolean => {
+	const from = heldBy(index, s.from)
+	const to = heldBy(index, s.to)
+	return (
+		isConnector(s) &&
+		connectorVia(s) === undefined &&
+		from !== undefined &&
+		to !== undefined &&
+		!moving.has(from) &&
+		!moving.has(to)
+	)
 }
 
 /** Moves shapes and everything inside them. Attached connector ends follow their shapes. */
@@ -766,12 +796,20 @@ export const moveChanges = (
 	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
 	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
 	return patch(
-		[...all].map((id) => {
+		[...all].flatMap((id) => {
 			const s = index.byId.get(id)!
-			return {
-				id,
-				patch: { x: s.x + dx, y: s.y + dy, ...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}) },
-			}
+			return staysPut(index, s, all)
+				? []
+				: [
+						{
+							id,
+							patch: {
+								x: s.x + dx,
+								y: s.y + dy,
+								...(isConnector(s) ? movedEnds(index, s, dx, dy, all) : {}),
+							},
+						},
+					]
 		}),
 	)
 }
