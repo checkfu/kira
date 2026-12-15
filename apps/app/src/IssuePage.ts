@@ -10,10 +10,10 @@ import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -84,7 +84,7 @@ import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { activityLines } from "./ActivityFeed.ts"
-import { AppRoute, issueBranchName, issueHref, projectIssuesHref } from "./routes.ts"
+import { AppRoute, issueBranchName, issueHref, issueRoute, projectIssuesHref } from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -92,6 +92,15 @@ import { IssueRemoval } from "./issue/Removal.ts"
 import { SubIssues } from "./issue/SubIssues.ts"
 import { EscapeFocus, escapeDoes } from "./issue/Escape.ts"
 import { ISSUE_PAGE_KEYS, TRIAGE_MOVES } from "./issue/Keys.ts"
+import {
+	IssueWalk,
+	KeepWalk,
+	noWalk,
+	ReadWalk,
+	walkPlace,
+	WalkSteps,
+	WalkStop,
+} from "./issue/Walk.ts"
 
 /**
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
@@ -143,6 +152,12 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUnlink: { id: Schema.String },
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
+	/** the list this tab last opened an issue from */
+	ReadWalked: { walk: IssueWalk },
+	/** to the next issue of that list, or the one before */
+	Stepped: { by: Schema.Literals([1, -1]) },
+	/** the list now stands at `to`: its page opens */
+	StepKept: { to: WalkStop },
 })
 type IssuePageMessage = typeof IssuePageMessage.Type
 
@@ -156,6 +171,12 @@ const ARCHIVED_REFUSES: ReadonlySet<IssuePageMessage["_tag"]> = new Set([
 	"PickedDue",
 	"ClickedUnlink",
 ])
+
+/** Where the issue shown stands in the list it was opened from. */
+const placeOf = (page: {
+	readonly props: { readonly number: number | null; readonly beside?: boolean | undefined }
+	readonly model: { readonly walk: IssueWalk }
+}) => walkPlace(page.props.beside === true ? noWalk : page.model.walk, page.props.number)
 
 /** The page's own container: where focus goes when Escape lets go of a field or a control. */
 const PageRoot = Html.ref("IssuePage.root", "div")
@@ -274,7 +295,11 @@ export const IssuePage = Html.component({
 	name: "IssuePage",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
-	props: Schema.Struct({ number: Schema.NullOr(Schema.Int) }),
+	props: Schema.Struct({
+		number: Schema.NullOr(Schema.Int),
+		/** drawn beside a list with its own j and k (the inbox): it has no place in another */
+		beside: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({
 		picker: PickerState,
 		typing: Schema.Record(Schema.String, Schema.Struct({ title: Schema.optional(TitleTyped) })),
@@ -283,6 +308,8 @@ export const IssuePage = Html.component({
 		starts: Schema.Int,
 		/** a label typed into the labels menu, on its way to the board; none in a page from before */
 		making: NewLabel.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noNewLabel))),
+		/** the list it was opened from; none in a page from before */
+		walk: IssueWalk.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noWalk))),
 	}),
 	message: IssuePageMessage,
 	// a label that was on its way has no answer coming to a page brought back from history
@@ -313,13 +340,15 @@ export const IssuePage = Html.component({
 	},
 })
 	.make({
-		init: () => ({
-			picker: closedPicker,
-			typing: {},
-			error: null,
-			starts: 0,
-			making: noNewLabel,
-		}),
+		init: ($) =>
+			$.set({
+				picker: closedPicker,
+				typing: {},
+				error: null,
+				starts: 0,
+				making: noNewLabel,
+				walk: noWalk,
+			}).run(ReadWalk.make({}).pipe(Command.map((walk) => IssuePageMessage.ReadWalked({ walk })))),
 		// the page's keys, from the table the keys sheet lists: the field and Triage keys not while a
 		// picker is open; Escape on the page itself (nothing focused), which `escapeDoes` reads with
 		// whether a picker is open
@@ -328,18 +357,22 @@ export const IssuePage = Html.component({
 				ISSUE_PAGE_KEYS.flatMap(({ key, act, edits }): ReadonlyArray<PageKey<IssuePageMessage>> =>
 					act._tag === "Escape"
 						? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
-						: $.model.picker !== null ||
-							  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
-							? []
-							: [
-									{
-										key,
-										message:
-											act._tag === "Field"
-												? IssuePageMessage.OpenedPicker({ key: act.field })
-												: IssuePageMessage.Triaged({ move: act.move }),
-									},
-								],
+						: act._tag === "Step"
+							? $.model.picker === null && placeOf($)._tag === "InAList"
+								? [{ key, message: IssuePageMessage.Stepped({ by: act.by }) }]
+								: []
+							: $.model.picker !== null ||
+								  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
+								? []
+								: [
+										{
+											key,
+											message:
+												act._tag === "Field"
+													? IssuePageMessage.OpenedPicker({ key: act.field })
+													: IssuePageMessage.Triaged({ move: act.move }),
+										},
+									],
 				),
 			),
 			// a title typed in is saved when typing pauses, not only when its field is left
@@ -564,6 +597,25 @@ export const IssuePage = Html.component({
 						: $.evolve({ error: null }).run(setLink(linkOf(shown.id, link), false))
 				},
 				LinkSettled: ({ reason }) => $.evolve({ error: reason }),
+				ReadWalked: ({ walk }) => $.evolve({ walk }),
+				Stepped: ({ by }) => {
+					const place = placeOf($)
+					const to = place._tag === "OnItsOwn" ? null : by === 1 ? place.next : place.previous
+					return to === null || $.model.walk._tag === "NoWalk"
+						? $.model
+						: $.run(
+								KeepWalk.make({ walk: { ...$.model.walk, at: to.number } }).pipe(
+									Command.as(IssuePageMessage.StepKept({ to })),
+								),
+							)
+				},
+				// in place of this one in the history: back, and Escape, still go to the list
+				StepKept: ({ to }) =>
+					$.run(
+						Router.replace(AppRoute, issueRoute(prefixShown($.queries.me), to)).pipe(
+							Command.as(IssuePageMessage.Left()),
+						),
+					),
 			})
 		},
 		head: ({ props, queries }) => [
@@ -583,6 +635,7 @@ export const IssuePage = Html.component({
 			) {
 				return NoSuchPage(h, { key: "no-such-issue", props: { what: "issue" } })
 			}
+			const place = placeOf({ props: h.props, model })
 			const page = Page(
 				h,
 				{
@@ -593,7 +646,12 @@ export const IssuePage = Html.component({
 								// the star and the "…" beside the breadcrumb, the link at the end of the bar
 								return {
 									beside: recordActions(h, "Issue", [star, more]),
-									actions: recordActions(h, "Issue link", [copy]),
+									// then its place in the list it was opened from
+									actions: [
+										recordActions(h, "Issue link", [copy]),
+										place._tag === "InAList" &&
+											WalkSteps(h, place, (by) => IssuePageMessage.Stepped({ by })),
+									],
 								}
 							})()
 						: {}),
@@ -658,7 +716,10 @@ export const IssuePage = Html.component({
 				)
 		},
 	})
-	.pipe(Component.provide(CopyText.layer))
+	.pipe(
+		Component.provide(CopyText.layer),
+		Component.provide(Layer.mergeAll(ReadWalk.layer, KeepWalk.layer)),
+	)
 
 type Detail = AsyncResult.AsyncResult<
 	{

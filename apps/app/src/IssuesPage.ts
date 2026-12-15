@@ -114,6 +114,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
+import { KeepWalk, walkFrom } from "./issue/Walk.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 
@@ -156,6 +157,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	RequestedMore: {},
+	/** a row is being opened, among the rows shown: its page goes on to the others */
+	OpenedIssue: { item: Schema.String, among: Schema.Array(Schema.String) },
 	OpenedFilter: {},
 	ClosedFilter: {},
 	TypedFilter: { query: Schema.String },
@@ -688,6 +691,12 @@ const IssuesPageShown = Html.component({
 			},
 			RequestedMore: () =>
 				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,
+			OpenedIssue: ({ item, among }) =>
+				$.run(
+					KeepWalk.make({
+						walk: walkFrom(item, among, loaded(), hasMoreIssues($.queries.issues)),
+					}).pipe(Command.asNoop),
+				),
 			EditSettled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: (o) =>
@@ -979,6 +988,7 @@ const IssuesPageShown = Html.component({
 								RequestedAction: ({ action, items }) =>
 									IssuesPageMessage.RequestedAction({ action, items }),
 								RequestedMore: () => IssuesPageMessage.RequestedMore(),
+								Opened: (opened) => IssuesPageMessage.OpenedIssue(opened),
 								RequestedCreate: ({ group }) =>
 									IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
 							}),
@@ -1012,5 +1022,8 @@ const IssuesPageShown = Html.component({
 	},
 })
 
-/** The list, with the clipboard its copy commands use. */
-export const IssuesPage = IssuesPageShown.pipe(Component.provide(CopyText.layer))
+/** The list, with the clipboard its copy commands use and what keeps the rows an issue was opened among. */
+export const IssuesPage = IssuesPageShown.pipe(
+	Component.provide(CopyText.layer),
+	Component.provide(KeepWalk.layer),
+)

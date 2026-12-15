@@ -6,6 +6,7 @@ import type { PullRequest } from "@kira/board/PullRequests"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import { RecordMore, RecordMoreEvents } from "../src/RecordMore.ts"
 import { IssuePage } from "../src/IssuePage.ts"
+import { noWalk, ReadWalk } from "../src/issue/Walk.ts"
 import { dueStanding } from "../src/Issue.ts"
 import { editIssue, ON_ITS_PAGE } from "../src/kira/Edits.ts"
 import { EditIssue } from "../src/kira/Issues.ts"
@@ -93,6 +94,8 @@ const listOf = (linking: boolean) =>
 const start = (loaded: Detail) =>
 	Effect.map(HtmlScene.make(IssuePage, { number: 9 }), (s) =>
 		s
+			// opened on its own, from no list
+			.resolve(ReadWalk, noWalk)
 			.loaded("me", me)
 			.loaded("detail", loaded)
 			.loaded("projects", [])

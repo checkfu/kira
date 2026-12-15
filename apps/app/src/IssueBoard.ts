@@ -2,7 +2,7 @@ import { IssueFilter, IssueOrder } from "@kira/board/Issues"
 import type { IssueListed } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { changeOf, ISSUE_KEYS, listFields, priorityField, statusField, today } from "./fields.ts"
 import { dayLabel } from "./Dates.ts"
@@ -21,6 +21,7 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import { issueHref } from "./routes.ts"
+import { KeepWalk, walkFrom } from "./issue/Walk.ts"
 import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
 import { dueStanding, Status, statusLabel, issueKey } from "./Issue.ts"
@@ -43,6 +44,8 @@ const IssueBoardMessage = UiSchema.TaggedEnum({
 	Edited: { item: Schema.String, key: Schema.String, value: Value },
 	RequestedMore: { column: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** a card is being opened, among the cards shown: its page goes on to the others */
+	Opened: { item: Schema.String, among: Schema.Array(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -107,7 +110,7 @@ const cardOf =
 		}
 	}
 
-export const IssueBoard = Html.component({
+const IssueBoardShown = Html.component({
 	name: "IssueBoard",
 	props: Schema.Struct({
 		filter: IssueFilter,
@@ -174,6 +177,17 @@ export const IssueBoard = Html.component({
 					: $.model
 			},
 			Settled: ({ reason }) => $.evolve({ error: reason }),
+			Opened: ({ item, among }) =>
+				$.run(
+					KeepWalk.make({
+						walk: walkFrom(
+							item,
+							among,
+							COLUMNS.flatMap((c) => loadedIssues($.queries[c])),
+							COLUMNS.some((c) => $.props.statuses.includes(c) && hasMoreIssues($.queries[c])),
+						),
+					}).pipe(Command.asNoop),
+				),
 		})
 	},
 	view: (h, model) => {
@@ -222,10 +236,15 @@ export const IssueBoard = Html.component({
 						? IssueBoardMessage.Moved(event)
 						: event._tag === "RequestedEdit"
 							? IssueBoardMessage.Edited(event)
-							: IssueBoardMessage.RequestedMore({ column: event.column }),
+							: event._tag === "Opened"
+								? IssueBoardMessage.Opened(event)
+								: IssueBoardMessage.RequestedMore({ column: event.column }),
 			}),
 		)
 	},
 })
+
+/** The board, with what keeps the cards an issue was opened among. */
+export const IssueBoard = IssueBoardShown.pipe(Component.provide(KeepWalk.layer))
 
 export const BOARD_COLUMNS: ReadonlyArray<Column> = COLUMNS
