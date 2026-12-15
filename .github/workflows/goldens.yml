@@ -39,7 +39,7 @@ jobs:
       # what differs is also the run's note, read without opening the log
       - shell: bash
         run: |
-          if ! bun run goldens 2>&1 | tee goldens.log; then
+          if ! bun run goldens --times 20 2>&1 | tee goldens.log; then
             echo "::error::$(grep -v '% of' goldens.log | tail -n 30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             exit 1
           fi
