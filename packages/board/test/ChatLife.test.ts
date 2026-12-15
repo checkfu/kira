@@ -77,6 +77,10 @@ const NOT_MOVES = {
 	failed: "the bot could not be made on the host: nothing of a chat",
 	retry: "its person tries making the bot again: nothing of a chat",
 	hostLost: "the bot's host forgot it, and it is made again: nothing of a chat, which waits for it",
+	seen: "its person read it up to an answer: their own state, not where the chat stands",
+	mute: "a person hears less of a bot: their own choice, nothing of a chat",
+	muted: "a read: the bots a person muted",
+	unmuteAllOf: "the mutes of a bot or person that is gone: nothing of a chat",
 	byKey: "a read: whose key this is",
 	chat: "a read of a chat",
 	zoneOf: "a read: where a person's clock is",
@@ -98,6 +102,7 @@ const NOT_MOVES = {
 	onTheHost:
 		"a read: the bots on the host whose agents' connections are kept as the board has them",
 	conversation: "a read: a person's one conversation with a bot",
+	setInstructions: "a bot writes its own instructions: nothing of a chat",
 	nudge: "what the bot's agent should hold moved: nothing of a chat",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>

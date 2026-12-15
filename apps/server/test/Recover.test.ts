@@ -5,12 +5,15 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
-import * as Stream from "effect/Stream"
+import * as Redacted from "effect/Redacted"
 import { DatabaseSync } from "node:sqlite"
+import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
 import { answeringFault } from "../src/Recover.ts"
 
@@ -67,33 +70,17 @@ describe("a route's last resort", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", person(ADA, 1))
+			// the host's own client, whose one answer read here breaks; nothing else of it is called
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make(() => Effect.die("nothing is asked of the host here")),
+				),
+			)
 			const routes = makeCodeRoutes(board, {
+				...checkfu,
 				models: () => Effect.die(new TypeError(INSIDE)),
-				environments: () => Effect.succeed([]),
-				vaults: () => Effect.succeed([]),
-				follow: () => Stream.empty,
-				message: () => Effect.succeed("asked"),
-				interrupt: () => Effect.void,
-				end: () => Effect.void,
-				asks: () => Effect.succeed([]),
-				confirm: () => Effect.void,
-				unanswered: () => Effect.succeed([]),
-				hasRoute: () => Effect.succeed(true),
-				runs: () => Effect.succeed([]),
-				runDiff: () =>
-					Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
-				workspaceFile: () => Effect.succeedNone,
-				workspaceFolder: () => Effect.succeedNone,
-				workspaceSearch: () => Effect.succeed({ matches: [], truncated: false }),
-				turnCosts: () => Effect.succeed([]),
-				answerPlans: () => Effect.succeed({ answered: 0, plan: null }),
-				answerQuestion: () => Effect.void,
-				restoreTools: () => Effect.void,
-				limitTools: () => Effect.void,
-				liveView: () => Effect.die("no browser is watched here"),
-				cloudEnvironment: () => Effect.die("no environment is made here"),
-				attach: () => Effect.die("no file is sent here"),
-				dropFile: () => Effect.void,
 			})
 			const answer = Option.getOrThrow(routes("/api/code/models", "GET"))
 			const { status, body, logged } = yield* sentAndLogged(
