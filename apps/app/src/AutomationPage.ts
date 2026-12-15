@@ -19,6 +19,7 @@ import {
 	nameOf,
 	MakeAutomationHook,
 	People,
+	ReadRunInput,
 	RetryAutomationRun,
 	StopAutomationRun,
 	RunAutomationNow,
@@ -589,6 +590,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	/** Undo, after the editor's Discard: the draft it let go is open again, as it was */
 	UndidDiscard: {},
 	Done: { error: Schema.NullOr(Schema.String) },
+	/** the webhook sample taken from the newest run's input */
+	ClickedSampleFromRun: {},
+	/** that input, as it was read: empty when the run kept none to show */
+	ReadSample: { words: Schema.String },
 	Saved: { error: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
 	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
@@ -1435,6 +1440,39 @@ export const AutomationPage = Html.component({
 					)
 				},
 				Done: ({ error }) => $.evolve({ asked: ended(error) }),
+				ClickedSampleFromRun: () => {
+					const newest = detail?.runs.at(0)
+					return newest === undefined || isBusy($.model.asked)
+						? $.model
+						: $.evolve({ asked: BUSY }).run(
+								ReadRunInput.make({ run: newest.id }).pipe(
+									Command.match({
+										onSuccess: (words) => AutomationPageMessage.ReadSample({ words }),
+										onFailure: (failure: typeof Failure.Type) =>
+											AutomationPageMessage.Done({ error: failureText(failure) }),
+									}),
+								),
+							)
+				},
+				ReadSample: ({ words }) =>
+					words === ""
+						? $.evolve({
+								asked: ended("That run kept no input to show. Send one more, or paste a sample."),
+							})
+						: $.evolve({
+								asked: IDLE,
+								draft:
+									$.model.draft._tag === "Building"
+										? {
+												_tag: "Building",
+												form: edited($.model.draft.form, {
+													_tag: "Set",
+													field: "sample",
+													value: words,
+												}),
+											}
+										: $.model.draft,
+							}),
 				Saved: ({ error }) =>
 					error === null
 						? $.evolve({
@@ -2038,6 +2076,8 @@ export const AutomationPage = Html.component({
 											botsHref: botsYoursHref(),
 											problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 											edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
+											sampleFromRun:
+												runs.length > 0 ? AutomationPageMessage.ClickedSampleFromRun() : undefined,
 											open: model.step,
 											onOpen: (step) => AutomationPageMessage.OpenedStep({ step }),
 										}),
