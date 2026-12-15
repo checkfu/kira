@@ -198,6 +198,12 @@ describe("Code's home", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
+			const launch = HtmlLocator.role("menuitemradio", { name: /Launch/u })
+			// SEEN: every project without one said "No repository" down the list; it says it once,
+			// on the one picked
+			yield* page.expect(launch).toHaveText(/^\s*Launch\s*$/u)
+			yield* page.click(launch)
+			yield* page.click(HtmlLocator.role("button", { name: "Launch" }))
 			yield* page
 				.expect(HtmlLocator.role("menuitemradio", { name: /Launch/u }))
 				.toHaveText(/No repository/u)

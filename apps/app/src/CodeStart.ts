@@ -164,7 +164,10 @@ const pickers = <M>(
 			// the project a session is filed under: it runs on the machine picked, like any other
 			// each says the repository its sessions work on; on Kira's host all run in one place
 			environments: options.projects.map((p) => {
-				const repo = p.repo === null ? "No repository" : repoName(p.repo)
+				// a project with no repository says so once it is the one picked, not on every line of
+				// the list (the picker leaves out a line that only repeats the project's name)
+				const repo =
+					p.repo !== null ? repoName(p.repo) : p.id === options.project ? "No repository" : p.title
 				return options.machine === null
 					? { id: p.id, name: p.title, repo, location: "cloud" as const }
 					: {
