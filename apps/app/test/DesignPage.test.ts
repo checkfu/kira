@@ -14,6 +14,7 @@ import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
+import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
@@ -769,10 +770,12 @@ describe("a design file's page", () => {
 			}
 			// a choice has its caption inside its frame too, and is named by it
 			const layout = HtmlLocator.role("region", { name: "Layout" })
-			for (const name of ["Display", "Align in its frame"]) {
+			for (const name of ["Align in its frame"]) {
 				yield* page.expect(HtmlLocator.role("combobox", { name })).toExist()
 			}
-			yield* page.expect(Locator.inside(layout, Locator.text("Display", { exact: true }))).toExist()
+			yield* page
+				.expect(Locator.inside(layout, Locator.text("Align in its frame", { exact: true })))
+				.toExist()
 			// every field is reached by its whole name, whatever its caption says
 			for (const name of ["Width", "Height", "Rotation", "Grow", "Opacity"]) {
 				yield* page.expect(HtmlLocator.label(name, { exact: true })).toExist()
@@ -811,8 +814,8 @@ describe("a design file's page", () => {
 			}
 			for (const says of [
 				INSPECTOR_SAYS.grow,
-				INSPECTOR_SAYS.direction,
-				INSPECTOR_SAYS.justify,
+				LINE_UP_SAYS,
+				INSPECTOR_SAYS.clip,
 				INSPECTOR_SAYS.gap,
 				INSPECTOR_SAYS.padding,
 				INSPECTOR_SAYS.linkTo,
@@ -860,7 +863,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.label("Columns")).toHaveCount(0)
-			yield* page.change(HtmlLocator.label("Display"), "grid")
+			yield* page.click(HtmlLocator.role("radio", { name: "Grid" }))
 			// a count is that many equal columns, shown back as the count
 			yield* page.change(HtmlLocator.label("Columns"), "3")
 			yield* page.expect(HtmlLocator.label("Columns")).toHaveValue("3")
@@ -989,22 +992,23 @@ describe("a design file's page", () => {
 		})
 	})
 
-	it("reads two values typed for a box's padding as CSS does, and shows them so", async () => {
+	it("sets a box's padding two sides at a time, or each side by itself", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.change(HtmlLocator.label("Padding"), "8 16")
-			yield* page.expect(HtmlLocator.label("Padding")).toHaveValue("8px 16px")
+			yield* page.change(HtmlLocator.label("Padding vertical"), "8")
+			yield* page.change(HtmlLocator.label("Padding horizontal"), "16")
+			yield* page.expect(HtmlLocator.label("Padding vertical")).toHaveValue("8")
 			// split, a field for each side, each showing its own
 			yield* page.click(HtmlLocator.role("button", { name: "Padding for each side" }))
 			yield* page.expect(HtmlLocator.label("Padding top")).toHaveValue("8")
 			yield* page.expect(HtmlLocator.label("Padding right")).toHaveValue("16")
 			yield* page.change(HtmlLocator.label("Padding left"), "24")
 			yield* page.expect(HtmlLocator.label("Padding left")).toHaveValue("24")
-			// joined again, one field writing all four
+			// joined again, a pair that differs is shown as CSS writes two
 			yield* page.click(HtmlLocator.role("button", { name: "Padding for each side" }))
-			yield* page.expect(HtmlLocator.label("Padding")).toHaveValue("8px 16px 8px 24px")
+			yield* page.expect(HtmlLocator.label("Padding horizontal")).toHaveValue("24px 16px")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(read(board).find((each) => each.id === "card")?.styles ?? {}, {
 			"padding-top": "8px",
@@ -1106,11 +1110,17 @@ describe("a design file's page", () => {
 			[
 				"card",
 				null,
-				"Padding",
+				"Padding vertical",
 				"8 16",
-				{ ...four("padding-", "", "8px"), "padding-right": "16px", "padding-left": "16px" },
+				{ "padding-top": "8px", "padding-bottom": "16px" },
 			],
-			["card", null, "Padding", "12", four("padding-", "", "12px")],
+			[
+				"card",
+				null,
+				"Padding horizontal",
+				"12",
+				{ "padding-left": "12px", "padding-right": "12px" },
+			],
 			["card", null, "Background", "#fff", { "background-color": "#fff" }],
 			["card", null, "Background", "red", { "background-color": "red" }],
 			["card", null, "Corners", "8", corners("8px")],
@@ -3801,6 +3811,47 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 			assert.strictEqual(title()?.parent, "card")
 			assert.ok(!read(board).some((each) => each.id === around?.id && each.deleted !== true))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lines a flex frame's layers up by one square, and sets its direction, wrap and clip", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Card"))
+			yield* page.click(HtmlLocator.role("radio", { name: "↓" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Bottom center" }))
+			yield* TestHost.settle
+			assert.deepInclude(card(), {
+				"flex-direction": "column",
+				"justify-content": "flex-end",
+				"align-items": "center",
+			})
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Bottom center" }))
+				.toHaveAttribute("aria-pressed", "true")
+			yield* page.click(HtmlLocator.role("switch", { name: "Space between" }))
+			yield* page.click(HtmlLocator.role("switch", { name: "Wrap" }))
+			yield* page.click(HtmlLocator.role("switch", { name: "Clip content" }))
+			yield* TestHost.settle
+			assert.deepInclude(card(), {
+				"justify-content": "space-between",
+				"flex-wrap": "wrap",
+				"overflow-x": "hidden",
+				"overflow-y": "hidden",
+			})
+			yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "ç", {
+				code: "KeyC",
+				alt: true,
+			})
+			yield* TestHost.settle
+			assert.isUndefined(card()["overflow-x"])
+			// and it can stop laying them out
+			yield* page.click(HtmlLocator.role("radio", { name: "Freeform" }))
+			yield* TestHost.settle
+			assert.strictEqual(card()["display"], "block")
+			yield* page.expect(HtmlLocator.role("button", { name: "Bottom center" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

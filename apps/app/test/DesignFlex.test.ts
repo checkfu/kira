@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { addFlex, keptPlaces, layoutOf, removeFlex, wrapped } from "../src/design/Flex.ts"
 import type { Holding, Spot } from "../src/design/Flow.ts"
+import { cellOf, cellStyles, layoutKind } from "../src/design/InspectorLayout.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // A frame that starts to lay its layers out, or stops, looks as it did; so do layers put in one.
@@ -187,5 +188,49 @@ describe("a frame put around layers", () => {
 		const changes = keptPlaces(frame, [a, layer("c", "f")], [spot("frame", 100, 200)])
 		assert.deepStrictEqual(on(changes, "a"), { left: "140px", top: "260px" })
 		assert.deepStrictEqual(on(changes, "c"), {})
+	})
+})
+
+describe("the square of nine", () => {
+	it("is across and down whichever way the frame runs", () => {
+		assert.deepStrictEqual(cellStyles({ "flex-direction": "row" }, 2, 1), [
+			["justify-content", "flex-end"],
+			["align-items", "center"],
+		])
+		assert.deepStrictEqual(cellStyles({ "flex-direction": "column" }, 2, 1), [
+			["justify-content", "center"],
+			["align-items", "flex-end"],
+		])
+	})
+
+	it("reads back each square it wrote, in every direction", () => {
+		for (const direction of ["row", "column", "row-reverse", "column-reverse"]) {
+			for (const x of [0, 1, 2]) {
+				for (const y of [0, 1, 2]) {
+					const own = { "flex-direction": direction }
+					const written = { ...own, ...Object.fromEntries(cellStyles(own, x, y)) }
+					assert.deepStrictEqual(cellOf(written), { x, y }, `${direction} ${x} ${y}`)
+				}
+			}
+		}
+	})
+
+	it("is no one square where they are spread out or stretched", () => {
+		assert.deepStrictEqual(
+			cellOf({ "justify-content": "space-between", "align-items": "center" }),
+			{
+				x: null,
+				y: 1,
+			},
+		)
+		// not said, they start at the start and fill the way across
+		assert.deepStrictEqual(cellOf({ "flex-direction": "column" }), { x: null, y: 0 })
+	})
+
+	it("knows how a frame holds its layers", () => {
+		assert.strictEqual(layoutKind({}), "freeform")
+		assert.strictEqual(layoutKind({ display: "block" }), "freeform")
+		assert.strictEqual(layoutKind({ display: "inline-flex" }), "flex")
+		assert.strictEqual(layoutKind({ display: "grid" }), "grid")
 	})
 })

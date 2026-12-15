@@ -126,6 +126,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedCopyHtml: {},
 	/** what is picked leaves its frame's flow, staying where it is, or joins it again */
 	ToggledAbsolute: {},
+	/** the selected frame holds its layers another way */
+	PickedLayout: { as: Schema.Literals(["freeform", "flex", "grid"]) },
 	/** the right-click menu's Copy and Paste: what their keys do */
 	ClickedCopy: {},
 	ClickedPaste: {},
