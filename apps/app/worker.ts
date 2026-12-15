@@ -9,6 +9,7 @@ import {
 } from "@kira/board/ScreensDoor"
 import { CONSENT_PATH } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
+import { assetAnswer } from "./AssetFiles.ts"
 import { handleConsent } from "./Consent.ts"
 
 interface Fetcher {
@@ -95,7 +96,8 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 		return handleConsent(request, env.OAUTH_KV, email?.toLowerCase())
 	}
 	if (!path.startsWith("/api")) {
-		return env.ASSETS.fetch(request)
+		// the build's own files are answered here: a file kept a year, a missing one a plain 404
+		return assetAnswer(path, await env.ASSETS.fetch(request))
 	}
 	// The code host's webhook, and automations' own: no person, no page. A signature over its bytes,
 	// or the secret its address holds, is its only gate, checked by the server; nobody is named on it.
