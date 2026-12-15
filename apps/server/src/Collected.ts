@@ -42,6 +42,7 @@ const Trace = Schema.Struct({
 						url: Schema.optional(Schema.String),
 					}),
 				),
+				rpcMethod: Schema.optional(Schema.String),
 			}),
 		),
 	),
@@ -124,6 +125,18 @@ export const makeVersionSieve = () => {
 		})
 }
 
+/** What the collector itself calls on the server, by name. */
+const HAND_OVER = /(?:^|\/)(?:errorsSeen|deploysSeen)$/u
+
+/**
+ * Whether a trace is of the collector handing something over. One that failed is never an error to
+ * hand over: that would fail too, and make the next, for as long as the server is unwell. The
+ * collector says it in its own log instead.
+ */
+const isHandOver = (event: (typeof Trace.Type)["event"]) =>
+	HAND_OVER.test(event?.rpcMethod ?? "") ||
+	HAND_OVER.test((event?.request?.url ?? "").split("?")[0] ?? "")
+
 /** The errors in a batch of traces, at most as many as the board takes at once. */
 export const seenOf = (traces: unknown, now: number): ReadonlyArray<Seen> =>
 	(Array.isArray(traces) ? traces : [])
@@ -135,7 +148,7 @@ export const seenOf = (traces: unknown, now: number): ReadonlyArray<Seen> =>
 			const trace = read.value
 			const exceptions = trace.exceptions ?? []
 			const ending = endingOf(trace.outcome ?? "unknown", exceptions.length)
-			if (ending._tag !== "Failed") {
+			if (ending._tag !== "Failed" || isHandOver(trace.event)) {
 				return []
 			}
 			const outcome = ending.outcome
