@@ -687,7 +687,7 @@ describe("the door", () => {
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
-		assert.strictEqual(describe().commands.length, 82)
+		assert.strictEqual(describe().commands.length, COMMANDS.length)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
