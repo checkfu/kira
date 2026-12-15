@@ -18,6 +18,7 @@ import {
 	deleteBlocks,
 	duplicateBlocks,
 	deleteRange,
+	endingInWords,
 	type Edit,
 	ensureLine,
 	fromHtml,
@@ -3529,6 +3530,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (id === undefined || !byId.has(id)) return
 		const language = select.value === "" ? undefined : select.value
 		apply({ blocks: updateBlock(doc, id, { language }), caret: { block: id, offset: 0 } }, "format", false)
+	})
+
+	// a line picked with a triple-click ends in its own words: what is typed over it, and a Backspace,
+	// leave the next line alone
+	on<MouseEvent>(root, "mouseup", (event) => {
+		if (event.detail < 3 || inTable(event)) return
+		const picked = read()
+		if (picked === null) return
+		const line = endingInWords(doc, picked)
+		if (line === picked) return
+		write(line)
+		syncSelection()
 	})
 
 	on<MouseEvent>(root, "click", (event) => {
