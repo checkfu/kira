@@ -38,7 +38,7 @@ const tableIn = (layout: "grid" | "board" | null) =>
 								view: () =>
 									TablePage(h, {
 										key: "page",
-										props: { id: "t1", layout, site: "https://kira.test" },
+										props: { id: "t1", layout },
 									}),
 							}),
 					}),
@@ -65,7 +65,7 @@ const ToastedTable = Html.component({
 							children: [
 								TablePage(h, {
 									key: "page",
-									props: { id: "t1", layout: null, site: "https://kira.test" },
+									props: { id: "t1", layout: null },
 								}),
 							],
 						}),

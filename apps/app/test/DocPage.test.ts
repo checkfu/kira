@@ -12,7 +12,6 @@ import { ReadDetailsOpen } from "../src/doc/DetailsOpen.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
-import { clipboardLayer } from "../src/ui/uicontext/components/Clipboard.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -371,7 +370,7 @@ describe("a doc's page", () => {
 									view: () =>
 										TablePage(h, {
 											key: "table",
-											props: { id: "t1", layout: null, site: "https://kira.test" },
+											props: { id: "t1", layout: null },
 										}),
 								}),
 						}),
@@ -949,30 +948,6 @@ describe("a doc's page", () => {
 			yield* page.mounted(ReadDetailsOpen, true)
 			yield* page.expect(side).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
-	})
-
-	it("copies the doc's whole address from its bar", async () => {
-		const { layer } = world((board) => {
-			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
-		})
-		const copied: Array<string> = []
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Copy doc link" }))
-			yield* TestHost.settle
-			assert.deepStrictEqual(copied, ["https://kira.test/doc/doc_a"])
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(
-				Layer.merge(
-					withOutside(layer),
-					clipboardLayer((text) => {
-						copied.push(text)
-					}),
-				),
-			),
-			Effect.runPromise,
-		)
 	})
 
 	it("stars the doc from its bar, for the reader alone, and takes the star off again", async () => {

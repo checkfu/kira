@@ -46,7 +46,7 @@ import { entriesOf, entriesUnder, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
 import { NewEntry } from "./NewEntry.ts"
 import { DocRowActions } from "./doc/RowActions.ts"
-import { CopyText } from "./Clipboard.ts"
+import { CopyText, linkCopied } from "./Clipboard.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
@@ -517,7 +517,7 @@ const DocsSidebarShown = Html.component({
 				$.model.making === "making" ? $.model : creating({ title: UNTITLED, home: `doc:${id}` }),
 			AskedCopyLink: ({ id, title }) =>
 				$.set($.model).run(
-					CopyText.make({ text: docHref(id), here: true, title: `Copied the link to ${title}` }),
+					CopyText.make({ text: docHref(id), here: true, title: linkCopied(title) }),
 				),
 			CopySettled: ({ title, copied }) =>
 				$.set($.model).send(

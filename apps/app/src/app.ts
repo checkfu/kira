@@ -385,11 +385,9 @@ export const app = createApp({
 			case "Table":
 				return TablePage(h, {
 					key: `table:${route.params.id}`,
-					// the shell is the one place that knows the browser's address
 					props: {
 						id: route.params.id,
 						layout: route.search.layout ?? null,
-						site: location.origin,
 					},
 				})
 			case "Doc":
