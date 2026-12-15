@@ -694,6 +694,7 @@ const styles = stylex.create({
 	sheet: { backgroundColor: color.panel },
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
+	editorTitle: { maxWidth: 400, whiteSpace: "nowrap", fontFamily: "inherit", fontSize: font.xs, lineHeight: leading.body, color: color.fg, pointerEvents: "auto" },
 	editorSticky: { textAlign: "center", padding: space.xl, boxSizing: "border-box" },
 	chrome: {
 		position: "absolute",
@@ -1450,7 +1451,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				frameLabels.map((f) => {
 					const at = toScreen(camera, { x: f.x, y: f.y })
 					const width = f.w * camera.zoom
-					if (width < 24) return null
+					// its name being typed stands in the title's place
+					if (width < 24 || (model.editing === f.id && f.kind === "frame")) return null
 					const selected = props.selection.includes(f.id)
 					const busy = generating.has(f.id)
 					return h.div.key(`label-${f.id}`).attrs({
@@ -1511,6 +1513,20 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				}),
 				editingShape !== undefined && (() => {
 					const s = live.byId.get(editingShape.id) ?? editingShape
+					// a frame's name is typed where its title stands: one line, at the title's own size
+					if (s.kind === "frame") {
+						const title = toScreen(camera, { x: s.x, y: s.y })
+						return h.textarea.key(`editor-${s.id}`).ref(DraftRef).attrs({
+							"data-canvas-ui": "",
+							"aria-label": t(h, "viewport.frameName"),
+							spellcheck: "false",
+							rows: "1",
+							...sx(styles.editor, styles.editorTitle, dyn.place("0px", "0px", px(Math.max(120, s.w * camera.zoom)), "18px"), dyn.at(`translate(${round(title.x, 1)}px, ${round(title.y - 20, 1)}px)`)),
+						}).value(model.draft)
+							.on("input", ({ value }) => CanvasViewportMessage.UpdatedDraft({ text: value }))
+							.on("blur", () => CanvasViewportMessage.FinishedDraft())
+							.on("keydown", ({ key }) => key === "Escape" || key === "Enter" ? CanvasViewportMessage.PressedDraftKey({ key, mod: false }) : undefined, { preventDefault: true })
+					}
 					const conn = isConnector(s)
 					const font = s.font ?? (conn ? { ...defaultFont, lineHeight: 1.25 } : defaultFont)
 					// a label types at its connector's middle, over the line
