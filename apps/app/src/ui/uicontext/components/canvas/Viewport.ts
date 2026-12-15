@@ -20,7 +20,7 @@ import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } fro
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
-import { dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
+import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
 	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
@@ -588,6 +588,11 @@ const styles = stylex.create({
 		pointerEvents: "auto",
 		cursor: "default",
 	},
+	// BOARD_FRAME.name, written out: a style is read before any module runs
+	labelBoard: {
+		fontSize: 14,
+		color: { default: canvasColor.boardFrameName, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
+	},
 	labelSelected: { color: { default: canvasColor.selection, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": canvasColor.selection } } },
 	labelComponent: { color: { default: canvasColor.component, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": canvasColor.component } } },
 	labelAgent: { color: { default: canvasColor.agent, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": canvasColor.agent } }, fontWeight: weight.medium },
@@ -729,6 +734,7 @@ const styles = stylex.create({
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: { maxWidth: 400, whiteSpace: "nowrap", fontFamily: "inherit", fontSize: font.xs, lineHeight: leading.body, color: color.fg, pointerEvents: "auto" },
+	editorTitleBoard: { fontSize: 14 },
 	editorHug: { whiteSpace: "pre", overflowWrap: "normal" },
 	editorSticky: { textAlign: "center", padding: space.xl, boxSizing: "border-box" },
 	chrome: {
@@ -770,6 +776,7 @@ const deepen = (tone: string) => `color-mix(in oklab, ${tone} 72%, black)`
 
 const dyn = stylex.create({
 	transform: (transform: string) => ({ transform }),
+	zoomed: (zoom: string) => ({ "--canvas-zoom": zoom }),
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates
 	place: (left: string, top: string, width: string, height: string) => ({ left, top, width, height }),
 	turn: (rotate: string) => ({ rotate }),
@@ -804,6 +811,9 @@ const boardCss = (hex: string, opacity = 1) => {
 	return toCss(hex, opacity)
 }
 type Css = (hex: string, opacity?: number) => string
+
+/** A length on the plane that stays this many pixels on screen at any zoom. */
+const perScreen = (length: number) => `calc(${length}px / var(--canvas-zoom, 1))`
 
 const backgroundColorOf = (shape: Shape, css: Css = toCss) => {
 	const fill = visiblePaints(shape.fills).at(-1)
@@ -955,7 +965,9 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 	const fx = effectsOf(s)
 	const stroke = strokeOf(s, css)
 	const radiusValue = s.kind === "ellipse" ? "50%" : px(s.radius ?? 0)
-	const look = s.kind === "group" ? null : dyn.look(
+	// a whiteboard's frame is its line alone, whatever color it was kept with: a sheet laid on a sheet is not seen
+	const bordered = board && s.kind === "frame"
+	const look = s.kind === "group" ? null : bordered ? dyn.look("none", perScreen(BOARD_FRAME.line), "solid", canvasColor.boardFrame, perScreen(-BOARD_FRAME.line / 2), "none", perScreen(BOARD_FRAME.radius), String(s.opacity ?? 1), "none") : dyn.look(
 		s.kind === "text" ? "none" : backgroundOf(s, css), stroke.width, stroke.style, stroke.color, stroke.offset, s.kind === "sticky" ? "0 1px 2px rgb(0 0 0 / 0.12), 0 6px 16px -6px rgb(0 0 0 / 0.25)" : fx.shadow,
 		radiusValue, String(s.opacity ?? 1), fx.filter,
 	)
@@ -986,7 +998,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 			s.kind === "image" && s.uploading === true && styles.uploading,
 			s.kind === "image" && s.src !== undefined && dyn.image(`url("${s.src.replaceAll("\"", "%22")}")`),
 		),
-	}).children(body, kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch, s.kind === "frame" ? backgroundColorOf(s, css) ?? ground : ground)))
+	}).children(body, kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch, s.kind === "frame" && !board ? backgroundColorOf(s, css) ?? ground : ground)))
 }
 
 const decoOf = (font: { readonly italic?: boolean | undefined; readonly decoration?: "none" | "underline" | "strike" | undefined }) =>
@@ -1342,7 +1354,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			...(props.uploads === true && { "data-uploads": "" }),
 			...sx(styles.root, props.sketch === true && styles.sheet, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
 		}).onMount(Track()).children(
-			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && styles.following, dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
+			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && styles.following, dyn.zoomed(String(camera.zoom)), dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
 				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
 					.map((s) => ShapeView(h, index, s, 0, 0, preview, model.editing, props.sketch)),
 				// a new stroke draws as the pointer moves
@@ -1514,7 +1526,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const busy = generating.has(f.id)
 					return h.div.key(`label-${f.id}`).attrs({
 						"data-shape": f.id, "data-label": "",
-						...sx(styles.label, selected && styles.labelSelected, (f.kind === "component" || f.componentSet === true) && styles.labelComponent, busy && styles.labelAgent,
+						...sx(styles.label, props.sketch !== undefined && styles.labelBoard, selected && styles.labelSelected, (f.kind === "component" || f.componentSet === true) && styles.labelComponent, busy && styles.labelAgent,
 							dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y - 20, 1)}px)`), dyn.max(px(width))),
 					}).children(busy ? t(h, "viewport.generatingName", { name: f.name }) : (f.componentSet === true ? `❖ ${f.name}` : (f.kind === "component" ? `◇ ${f.name}` : f.name)))
 				}),
@@ -1578,7 +1590,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 							"aria-label": t(h, "viewport.frameName"),
 							spellcheck: "false",
 							rows: "1",
-							...sx(styles.editor, styles.editorTitle, dyn.place("0px", "0px", px(Math.max(120, s.w * camera.zoom)), "18px"), dyn.at(`translate(${round(title.x, 1)}px, ${round(title.y - 20, 1)}px)`)),
+							...sx(styles.editor, styles.editorTitle, props.sketch !== undefined && styles.editorTitleBoard, dyn.place("0px", "0px", px(Math.max(120, s.w * camera.zoom)), "18px"), dyn.at(`translate(${round(title.x, 1)}px, ${round(title.y - 20, 1)}px)`)),
 						}).value(model.draft)
 							.on("input", ({ value }) => CanvasViewportMessage.UpdatedDraft({ text: value }))
 							.on("blur", () => CanvasViewportMessage.FinishedDraft())

@@ -6,7 +6,7 @@ import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidde
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
 import { textLines } from "./TextBox.ts"
-import { dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
+import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
 // the canvas. A board's hand-drawn or clean paths, or a design's frames and boxes with their stacked
@@ -55,7 +55,7 @@ const familyOf = (shape: Shape, sketch: boolean) => {
 	return family.includes(",") ? family : `${family}, ui-sans-serif, system-ui, sans-serif`
 }
 
-interface Context { clips: number; defs: Array<string> }
+interface Context { clips: number; defs: Array<string>; /** the frame a picture is of, and of nothing else */ alone: string | null }
 
 const opaque = (hex: string) => { const c = parseHex(hex); return c === null ? hex : toHex({ ...c, a: 1 }) }
 
@@ -172,8 +172,15 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 		case "group":
 			return `<g${opacity}>${kids}</g>`
 		case "frame": {
-			const label = textBlock([s.name], 0, -20, 13, 16, "start", "#6B6B73", appSans, 500)
-			return `<g ${at}${opacity}>${label}<rect width="${n(s.w)}" height="${n(s.h)}" rx="${n(s.radius ?? 0)}" fill="${fill ?? "none"}" stroke="#E4E4E7"/></g>${kids}`
+			const inside = kids === "" ? "" : (() => {
+				const clip = `clip-${ctx.clips++}`
+				ctx.defs.push(`<clipPath id="${clip}"><rect x="${n(s.x)}" y="${n(s.y)}" width="${n(s.w)}" height="${n(s.h)}" rx="${BOARD_FRAME.radius}"/></clipPath>`)
+				return `<g clip-path="url(#${clip})">${kids}</g>`
+			})()
+			// a picture of one frame is of what it holds
+			if (ctx.alone === s.id) return inside
+			const label = textBlock([s.name], 0, -20, BOARD_FRAME.name, 17, "start", BOARD_FRAME.nameColor, appSans, 400)
+			return `<g ${at}${opacity}>${label}<rect width="${n(s.w)}" height="${n(s.h)}" rx="${BOARD_FRAME.radius}" fill="none" stroke="${BOARD_FRAME.color}" stroke-width="${BOARD_FRAME.line}"/></g>${inside}`
 		}
 		case "rect":
 		case "ellipse":
@@ -231,6 +238,10 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 	}
 }
 
+/** The one frame of a whiteboard a picture is asked for: it is drawn without its line and its name, to its edges. */
+const aloneIn = (index: SceneIndex, ids: ReadonlyArray<string> | undefined, look: SvgOptions["look"]): string | null =>
+	look !== "design" && ids?.length === 1 && index.byId.get(ids[0]!)?.kind === "frame" ? ids[0]! : null
+
 /** The box an export covers: everything, or what's listed. */
 export const exportBounds = (shapes: ReadonlyArray<Shape>, ids?: ReadonlyArray<string>, look: SvgOptions["look"] = "board"): Box | null => {
 	const index = indexScene(shapes)
@@ -238,7 +249,7 @@ export const exportBounds = (shapes: ReadonlyArray<Shape>, ids?: ReadonlyArray<s
 	return union(roots.filter((s) => !isHidden(index, s)).map((s) => {
 		const b = boundsOf(index, s)
 		// a board frame's name sits above it
-		return s.kind === "frame" && look === "board" ? { ...b, y: b.y - 24, h: b.h + 24 } : b
+		return s.kind === "frame" && look === "board" && aloneIn(index, ids, look) === null ? { ...b, y: b.y - 24, h: b.h + 24 } : b
 	}))
 }
 
@@ -263,9 +274,10 @@ export const sceneToSvg = (shapes: ReadonlyArray<Shape>, options: SvgOptions, id
 	const roots = keep === null ? (all.children.get(null) ?? []) : shapes.filter((s) => keep.has(s.id))
 	const bounds = exportBounds(shapes, ids, options.look)
 	if (bounds === null) return null
-	const pad = options.padding ?? 32
+	const alone = aloneIn(all, ids, options.look)
+	const pad = alone === null ? options.padding ?? 32 : 0
 	const view = { x: bounds.x - pad, y: bounds.y - pad, w: bounds.w + pad * 2, h: bounds.h + pad * 2 }
-	const ctx: Context = { clips: 0, defs: [] }
+	const ctx: Context = { clips: 0, defs: [], alone }
 	const body = roots.map((s) => shapeSvg(all, s, options, ctx)).join("")
 	const bg = options.background === null ? "" : `<rect x="${n(view.x)}" y="${n(view.y)}" width="${n(view.w)}" height="${n(view.h)}" fill="${options.dark === true ? "#121212" : options.background}"/>`
 	const defs = ctx.defs.length === 0 ? "" : `<defs>${ctx.defs.join("")}</defs>`
