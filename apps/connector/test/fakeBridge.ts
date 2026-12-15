@@ -48,6 +48,8 @@ export const setUp = Effect.gen(function* () {
 	const told: Array<string> = []
 	/** What was said beside each of them. */
 	const details: Array<StandingDetail | undefined> = []
+	/** The sessions Kira was told run another program than before. */
+	const restarts: Array<string> = []
 	const shown: Array<string> = []
 	/** What was said of the terminals besides an agent's: its id, where it is, how it stands. */
 	const extras: Array<string> = []
@@ -65,9 +67,12 @@ export const setUp = Effect.gen(function* () {
 		{
 			sessions: Effect.sync(() => [...sessions]),
 			placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
-			told: (id, state, _, detail) =>
+			told: (id, state, _, detail, restarted) =>
 				Effect.sync(() => {
 					details.push(detail)
+					if (restarted === true) {
+						restarts.push(id)
+					}
 					told.push(state)
 					change(id, { state })
 				}),
@@ -105,7 +110,7 @@ export const setUp = Effect.gen(function* () {
 		},
 	)
 	yield* bridge.reconcile
-	return { ...fake, bridge, sessions, told, details, extras, shown, change, kira, kept }
+	return { ...fake, bridge, sessions, told, details, restarts, extras, shown, change, kira, kept }
 })
 
 /** Says one thing to the bridge down its line, and waits for its answer. */

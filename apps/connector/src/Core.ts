@@ -51,6 +51,8 @@ export type Status = typeof Status.Type
 export const Terminal = Schema.Struct({
 	address: Schema.String,
 	name: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	/** The program's number on this machine. */
+	pid: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
 	cwd: Schema.optionalKey(Schema.String),
 	argv: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.optionalKey(Schema.String),
@@ -416,6 +418,10 @@ export const connectCore = (
 						...(onlyIdle ? { if: "idle" } : {}),
 					}),
 				),
+
+			/** Writes on a terminal, beside what is written there already. */
+			label: (terminal: string, labels: Record<string, string>) =>
+				Effect.asVoid(call("terminal.label", { terminal, labels })),
 
 			/** End a terminal's program. */
 			kill: (terminal: string) => Effect.asVoid(call("terminal.kill", { terminal })),

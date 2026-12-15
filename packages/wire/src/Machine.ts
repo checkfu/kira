@@ -107,6 +107,11 @@ export const ToMachine = Schema.Union([
 		mode: Schema.optionalKey(Schema.Literals(["steer", "rest"])),
 		/** its name where it may be sent again: the machine types one name once. Read only with a `mode` */
 		id: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+		/**
+		 * It waited, and goes with nobody pressing Send: only to the agent Kira knows of, and answered
+		 * `no_terminal` when another program runs there. A machine built before this does not read it.
+		 */
+		byItself: Schema.optionalKey(Schema.Literal(true)),
 		/** kept as files of the session's own on the machine, whose paths go in after the words */
 		pictures: Schema.optionalKey(
 			Schema.Array(SaidPicture).check(Schema.isMaxLength(SAID_PICTURES_MOST)),

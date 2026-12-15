@@ -906,7 +906,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						heard.push(`stop ${machine} ${session}`)
 						return answer
 					}),
-				say: (machine, session, { text, pictures, mode, id }) =>
+				say: (machine, session, { text, pictures, mode, id, byItself }) =>
 					Effect.sync(() => {
 						names.push(id)
 						heard.push(
@@ -914,6 +914,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 								`say ${machine} ${session} ${text}`,
 								...(pictures ?? []).map((each) => each.kind),
 								...(mode === undefined ? [] : [mode]),
+								...(byItself === undefined ? [] : ["by itself"]),
 							].join(" "),
 						)
 						return first.shift() ?? said
@@ -998,7 +999,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			Effect.forEach(behind.splice(0), (work) => work, { discard: true }),
 		)
 		/** Its machine says how it stands now, and what that set going is done. */
-		const stands = (state: "idle" | "working" | "waiting") =>
+		const stands = (state: "idle" | "working" | "waiting", restarted?: true) =>
 			gate.calls.pipe(
 				Effect.flatMap((calls) =>
 					calls.pipe(
@@ -1012,7 +1013,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 										[MACHINE_HEADER]: MINI,
 										"content-type": "application/json",
 									},
-									body: JSON.stringify({ session: "s1", state }),
+									body: JSON.stringify({ session: "s1", state, restarted }),
 								}),
 							),
 						),
@@ -1115,7 +1116,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				yield* stands("idle")
 				assert.deepStrictEqual([heard.length, texts()], [1, ["first", "second"]])
 				yield* stands("idle")
-				assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 first rest`))
+				assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 first rest by itself`))
 				assert.strictEqual(names[0], names[1])
 				assert.deepStrictEqual(texts(), ["second"])
 				const [second] = board.codeWaiting.list("s1", person(ADA, 9))
@@ -1166,8 +1167,30 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			assert.deepStrictEqual(states(), [["before", "Waiting"]])
 			line.up = true
 			yield* stands("idle")
-			assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 before rest`))
+			assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 before rest by itself`))
 			assert.deepStrictEqual(states(), [])
+		}),
+	)
+
+	it.effect("is its owner's to send once another agent runs there", () =>
+		Effect.gen(function* () {
+			const { board, heard, placed, route, stands, waits } = working()
+			placed()
+			const states = () => board.codeWaiting.list("s1", person(ADA, 9)).map(({ state }) => state)
+			yield* route("messages", ADA, "s1", { text: "before", mode: "queue" })
+			yield* stands("idle", true)
+			yield* stands("idle")
+			assert.deepStrictEqual(heard, [])
+			assert.deepStrictEqual(states(), ["Offline"])
+			// one written since goes by itself; the one before goes as its owner presses Send
+			const [before] = board.codeWaiting.list("s1", person(ADA, 9))
+			yield* waits("POST", ADA, `${before?.id}/send`)
+			yield* route("messages", ADA, "s1", { text: "since", mode: "queue" })
+			yield* stands("idle")
+			assert.deepStrictEqual(heard, [
+				`say ${MINI} s1 before rest`,
+				`say ${MINI} s1 since rest by itself`,
+			])
 		}),
 	)
 
@@ -1413,7 +1436,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				[{ _tag: "Answered", outcome: "busy" }, "once it rests"],
 				[{ _tag: "Answered", outcome: "full" }, "Too many"],
 				[{ _tag: "Answered", outcome: "failed" }, "Look there"],
-				[{ _tag: "Answered", outcome: "no_terminal" }, "no longer there"],
+				[{ _tag: "Answered", outcome: "no_terminal" }, "no longer running there"],
 			] as const) {
 				const { placed, route } = working(STOPPED, answer)
 				placed()
