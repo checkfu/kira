@@ -142,9 +142,14 @@ export const makeScheduler = (
 				const due = yield* dueOf(clock, now)
 				if (due !== null && due <= now) {
 					// one clock failing leaves the others to run, and is tried again when next due
+					// its own span in the ring's trace, and its name on everything it logs
 					yield* clock
 						.tend(now)
-						.pipe(recovering(`scheduler: the ${clock.name} clock failed`, undefined))
+						.pipe(
+							Effect.withSpan(`clock.${clock.name}`),
+							recovering(`scheduler: the ${clock.name} clock failed`, undefined),
+							Effect.annotateLogs({ clock: clock.name }),
+						)
 				}
 			}
 			// a clock still due is one that failed: it waits RETRY_AFTER, and it alone; a clock due
