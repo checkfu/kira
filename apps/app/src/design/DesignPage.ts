@@ -110,7 +110,7 @@ import {
 import { ConnectAgent } from "./ConnectAgent.ts"
 import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
-import { Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
+import { copiesIn, Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
 	leaving,
 	Mode,
@@ -137,6 +137,7 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import { after, copiedTo, copiesOf, heldIn } from "./Copies.ts"
 import {
 	Began,
 	boxAround,
@@ -1092,6 +1093,17 @@ const DesignPageMade = Html.component({
 				height: height / camera.zoom,
 			}))
 		}
+		/** Copies made by a carry, added in one edit and picked in place of the layers they are of. */
+		const addCopies = (changes: ReadonlyArray<Change>, copies: ReadonlyArray<string>) => {
+			const [first] = copies
+			return (first === undefined ? $.evolve({}) : adding(changes)).evolve({
+				drag: released,
+				made,
+				...(first === undefined
+					? {}
+					: { selected: first, also: { with: first, layers: copies.slice(1) } }),
+			})
+		}
 		/** What was sized, as the board keeps it: only what differs from what each layer held. */
 		const changesOf = (sized: ReadonlyArray<Sized>) =>
 			sized.flatMap(({ layer, styles, was }) =>
@@ -1621,11 +1633,25 @@ const DesignPageMade = Html.component({
 			DraggedOver: ({ mark }) => $.evolve({ drop: mark }),
 			DroppedLayer: (drop) => {
 				const layer = ownerOf(drop.layer)
+				const own = layers.find((each) => each.id === layer)
+				if (drop.copy === true) {
+					const spot =
+						own === undefined || readFile($.queries)?.archived === true
+							? undefined
+							: copiedTo(layers, own, ownerOf(drop.over), drop.where)
+					if (own === undefined || spot === undefined) {
+						return $.model
+					}
+					const { changes, made: copies } = copiesOf(
+						layers,
+						[{ layer: own, spot }],
+						`copy-${minted}`,
+					)
+					return addCopies(changes, copies)
+				}
 				const move = dropped(layers, layer, ownerOf(drop.over), drop.where)
 				// a locked layer stays where it is
-				return move === undefined ||
-					layers.find((each) => each.id === layer)?.locked === true ||
-					readFile($.queries)?.archived === true
+				return move === undefined || own?.locked === true || readFile($.queries)?.archived === true
 					? $.model
 					: edit([{ _tag: "MoveLayer", layer, ...move }])
 			},
@@ -2772,7 +2798,7 @@ const DesignPageMade = Html.component({
 			},
 			// given up: the layer is drawn where the board has it, and the others are told so
 			GaveUp: () => $.evolve({ drag: released, resizing: null, guides: [] }).run(...untold()),
-			MovedLayer: ({ layer, phase, dx, dy, from }) => {
+			MovedLayer: ({ layer, phase, dx, dy, from, copy }) => {
 				const zoom = $.model.camera.zoom
 				const left = Math.round(from.x + dx / zoom)
 				const top = Math.round(from.y + dy / zoom)
@@ -2793,8 +2819,27 @@ const DesignPageMade = Html.component({
 						),
 					),
 				}))
+				const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
+				// with alt the layers stay, and copies of them go that far, each just over its own
+				if (copy === true) {
+					const going = [gesture, ...carried]
+					const { changes, made: copies } = copiesOf(
+						layers,
+						going.flatMap(({ layer: id, styles }) => {
+							const own = layers.find((each) => each.id === id)
+							return own === undefined || heldIn(layers, own, going)
+								? []
+								: [{ layer: own, spot: { ...after(layers, own), styles } }]
+						}),
+						`copy-${minted}`,
+					)
+					return phase === "end"
+						? addCopies(changes, copies).run(...untold())
+						: $.evolve({
+								drag: dragging($.model.drag, Drag.Copying({ layers: [...comingOf(changes)] })),
+							}).run(tell(null, $.model.aim))
+				}
 				if (phase !== "end") {
-					const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
 					return $.evolve({
 						drag: dragging($.model.drag, Drag.Moving({ said: gesture, along: carried })),
 					}).run(tell(gesture, $.model.aim))
@@ -3022,7 +3067,10 @@ const DesignPageMade = Html.component({
 		)
 		// SEEN by a new person: a shape drawn showed up seconds later, once the board had answered,
 		// and the drag looked as if it had done nothing. What this page asked for is drawn at once
-		const layers = withComing(canvas?.layers ?? [], model.coming ?? [])
+		const layers = withComing(canvas?.layers ?? [], [
+			...(model.coming ?? []),
+			...copiesIn(model.drag),
+		])
 			.map(gesturedBy([...theirs, ...shownBy(model.drag)]))
 			.map(sizedBy(model.resizing?.sized ?? []))
 			.map(writtenBy(model.written ?? null))
