@@ -1,5 +1,5 @@
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Command, Mount } from "effect/ui"
+import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -60,6 +60,7 @@ import {
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { LEFT_OUT, offered } from "./Offered.ts"
+import { fontsArrive, inBoardFonts } from "./BoardFonts.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import {
@@ -105,6 +106,9 @@ const DRAWS: ReadonlySet<string> = new Set([
 
 /** The shapes the board is told of: one still drawn from a local preview waits for its address. */
 const settled = (shapes: ReadonlyArray<Shape>) => shapes.filter((shape) => shape.uploading !== true)
+
+/** The board's scene as it is worked on here: in the fonts it goes by now, its words in place. */
+const taken = (shapes: ReadonlyArray<Shape>) => settle(inBoardFonts(shapes))
 
 const PictureInput = Html.ref("WhiteboardBoard.picture", "input")
 
@@ -346,7 +350,7 @@ export const Board = Html.component({
 	restore: false,
 }).make({
 	init: ({ props }) => ({
-		canvas: canvasState(settle(props.shapes)),
+		canvas: canvasState(taken(props.shapes)),
 		style: boardStyle,
 		toolLocked: false,
 		screen: Screen.Wide(),
@@ -358,8 +362,11 @@ export const Board = Html.component({
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
 	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
-	subscriptions: ($) =>
-		$.props.locked
+	subscriptions: ($) => [
+		Subscription.make("WhiteboardBoard.fonts", "", () =>
+			fontsArrive.pipe(Stream.map(() => BoardMessage.FontsArrived())),
+		),
+		...($.props.locked
 			? []
 			: [
 					HtmlSubscription.onDocument(
@@ -374,7 +381,8 @@ export const Board = Html.component({
 						},
 						{ preventDefault: true },
 					),
-				],
+				]),
+	],
 	onPropsChange: (props, previous) =>
 		props.refused !== previous.refused
 			? BoardMessage.Refused()
@@ -409,7 +417,7 @@ export const Board = Html.component({
 		const takeBoard = () => {
 			// settled as every step here is: the words in a shape are measured on this machine, and a
 			// scene taken as it was kept would read as somebody's change to each of them
-			const theirs = settle($.props.shapes)
+			const theirs = taken($.props.shapes)
 			return $.evolve({
 				mark: $.props.mark,
 				canvas: {
@@ -600,6 +608,8 @@ export const Board = Html.component({
 			ReadGrid: ({ shown }) => $.evolve({ grid: shown }),
 			PressedPaletteKey: ({ opens }) =>
 				$.evolve({ asked: { ...m.asked, [opens]: m.asked[opens] + 1 } }),
+			// not a step: the same words in the same shapes, in the font they were always in
+			FontsArrived: () => $.evolve({ canvas: { ...m.canvas, shapes: settle(m.canvas.shapes) } }),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
 				return result.changes.length === 0 || $.props.locked

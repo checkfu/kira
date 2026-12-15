@@ -100,6 +100,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ToggledToolLock: {},
 	/** the board is as narrow as a phone, or no longer */
 	MeasuredWidth: { narrow: Schema.Boolean },
+	/** a font of the board's has come: what was measured in its stand-in is measured again */
+	FontsArrived: {},
 	/** whether this person keeps the grid on their boards, as this browser remembers */
 	ReadGrid: { shown: Schema.Boolean },
 	/** a phone's Style button: its look opens over the tools, or is put away */

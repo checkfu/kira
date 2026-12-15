@@ -14,7 +14,7 @@ import {
 	resizeBox, resizeChanges, runCommand, type SceneIndex, selectionBounds, Shape, type ShapeKind, type TextStyle, topmost, type VectorPath, VerticalAlign,
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
-import { stickyHeight } from "./Sketch.ts"
+import { SKETCH_LEADING, stickyHeight } from "./Sketch.ts"
 import { fitLabel, heightToHold, heldBy, labelOf } from "./Labels.ts"
 import { PasteSource } from "./Clipboard.ts"
 import { PasteAsk } from "./PasteAsk.ts"
@@ -660,9 +660,9 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 					...(style.fillStyle !== undefined && style.fillStyle !== "solid" && { fillStyle: style.fillStyle }), ...faded(style), ...extra,
 				}
 		case "text":
-			return { ...base, ...(extra.text !== undefined && textName(extra.text) !== "" && { name: textName(extra.text) }), text: "", fills: [{ id: `${id}-f`, color: style?.stroke ?? defaultInk }], font: { ...defaultFont, size: style?.fontSize ?? 16, ...(style?.font !== undefined && { family: style.font }), ...(style?.align !== undefined && { align: style.align }) }, ...faded(style), ...extra }
+			return { ...base, ...(extra.text !== undefined && textName(extra.text) !== "" && { name: textName(extra.text) }), text: "", fills: [{ id: `${id}-f`, color: style?.stroke ?? defaultInk }], font: { ...defaultFont, ...(props.sketch !== undefined && { lineHeight: SKETCH_LEADING }), size: style?.fontSize ?? 16, ...(style?.font !== undefined && { family: style.font }), ...(style?.align !== undefined && { align: style.align }) }, ...faded(style), ...extra }
 		case "sticky":
-			return { ...base, name: "Sticky", text: "", fills: [{ id: `${id}-f`, color: style?.sticky ?? defaultSticky }], font: { ...defaultFont, size: style?.fontSize ?? 18, lineHeight: 1.35, ...(style?.font !== undefined && { family: style.font }) }, ...extra }
+			return { ...base, name: "Sticky", text: "", fills: [{ id: `${id}-f`, color: style?.sticky ?? defaultSticky }], font: { ...defaultFont, size: style?.fontSize ?? 18, lineHeight: props.sketch === undefined ? 1.35 : SKETCH_LEADING, ...(style?.font !== undefined && { family: style.font }) }, ...extra }
 		case "image":
 			return { ...base, ...extra }
 		default:
@@ -769,10 +769,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		if (props.sketch === undefined || !edit || (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond") || labels > 0 || isLocked(index, shape)) return null
 		const id = idAt(0)
 		const size = props.drawStyle?.fontSize ?? 20
-		const lh = Math.ceil(size * 1.3)
+		const lh = Math.ceil(size * SKETCH_LEADING)
 		const label = newShape(props, "text", id, { x: shape.x + 8, y: Math.round(shape.y + shape.h / 2 - lh / 2), w: Math.max(20, shape.w - 16), h: lh }, {
 			parent: shape.id, name: "Label",
-			font: { ...defaultFont, size, lineHeight: 1.3, align: "center", ...(props.drawStyle?.font !== undefined && { family: props.drawStyle.font }) },
+			font: { ...defaultFont, size, lineHeight: SKETCH_LEADING, align: "center", ...(props.drawStyle?.font !== undefined && { family: props.drawStyle.font }) },
 		})
 		return { model: { ...base, counter: m.counter + 1, editing: id, draft: "", gesture: idle }, events: [change([create([label])]), select([shape.id])], focusDraft: true }
 	}

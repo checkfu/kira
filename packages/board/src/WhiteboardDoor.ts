@@ -34,8 +34,8 @@ const CLICKED: ReadonlyMap<string, { readonly w: number; readonly h: number }> =
 )
 
 /** The hand's size and line height in a text and in a sticky note, as the screen draws them. */
-const TEXT_FONT = { size: 20, lineHeight: 1.4 }
-const STICKY_FONT = { size: 18, lineHeight: 1.35 }
+const TEXT_FONT = { size: 20, lineHeight: 1.25 }
+const STICKY_FONT = { size: 18, lineHeight: 1.25 }
 
 /** The most shapes one Draw call makes. */
 export const DRAW_SHAPES = 200
@@ -326,7 +326,7 @@ const num = (value: unknown) => (typeof value === "number" ? value : 0)
  * shape: a text inside it, centred, in the whiteboard's hand, in the shape's ink.
  */
 export const labelFor = (shape: Shape, text: string, id: string, ink: string = INK): Shape => {
-	const line = Math.ceil(20 * 1.3)
+	const line = Math.ceil(TEXT_FONT.size * TEXT_FONT.lineHeight)
 	const h = line * Math.max(1, text.split("\n").length)
 	return {
 		id,
@@ -339,7 +339,7 @@ export const labelFor = (shape: Shape, text: string, id: string, ink: string = I
 		h,
 		text,
 		fills: paint(id, "f", ink),
-		font: { ...font(20, 1.3), align: "center" },
+		font: { ...font(TEXT_FONT.size, TEXT_FONT.lineHeight), align: "center" },
 	}
 }
 

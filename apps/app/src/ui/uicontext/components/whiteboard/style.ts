@@ -1,6 +1,6 @@
 import { heldBy, holdsLabel as outlined } from "../canvas/Labels.ts"
 import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch, type VerticalAlign } from "../canvas/Scene.ts"
-import { sketchFonts } from "../canvas/Sketch.ts"
+import { SKETCH_LEADING, sketchFonts } from "../canvas/Sketch.ts"
 import type { DrawStyle } from "../canvas/Viewport.core.ts"
 
 // The board's style: what the next shape takes, and what a pick in the Style panel changes on the
@@ -61,7 +61,7 @@ export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 }
 
 const textual = (s: Shape) => s.kind === "text" || s.kind === "sticky"
-const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: 1.3, letterSpacing: 0, align: "left" as const }
+const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: SKETCH_LEADING, letterSpacing: 0, align: "left" as const }
 
 /** The shapes a pick reaches: the selection, what's inside its groups, and the labels of its shapes. */
 export const styleTargets = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>): ReadonlyArray<Shape> => {

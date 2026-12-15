@@ -27,6 +27,9 @@
       "name": "@kira/app",
       "dependencies": {
         "@fontsource-variable/inter": "5.3.1",
+        "@fontsource-variable/nunito": "5.3.1",
+        "@fontsource/comic-mono": "5.3.1",
+        "@fontsource/comic-neue": "5.3.1",
         "@kira/board": "workspace:*",
         "@kira/door": "workspace:*",
         "@kira/wire": "workspace:*",
@@ -315,6 +318,12 @@
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
 
     "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.1", "", {}, "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ=="],
+
+    "@fontsource-variable/nunito": ["@fontsource-variable/nunito@5.3.1", "", {}, "sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ=="],
+
+    "@fontsource/comic-mono": ["@fontsource/comic-mono@5.3.1", "", {}, "sha512-2Lsa2wXmvarKINYRGBHf6XMRBdrs24IOplxCWJ+EZe2+VLMeihBzdlMHcCttt4lj/QTmN4Lapwekifgdj8PQlQ=="],
+
+    "@fontsource/comic-neue": ["@fontsource/comic-neue@5.3.1", "", {}, "sha512-6ERto+92eOpG2inOrQf4KdgObng3W266D00qsq7DMaGms/MfUZTzupIJeX1Id+SzOF4of8ymY78WbruyWPWPGA=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 

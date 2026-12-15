@@ -20,11 +20,13 @@ const wraps = new Map<string, ReadonlyArray<string>>()
 const measurer = () => {
 	if (pen !== undefined) return pen
 	pen = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")
-	// a font that arrives later is measured again, not remembered as the one that stood in for it
-	if (pen !== null && typeof document.fonts?.addEventListener === "function") {
-		document.fonts.addEventListener("loadingdone", () => { widths.clear(); wraps.clear() })
-	}
 	return pen
+}
+
+/** Measures everything afresh: a font has arrived, and what stood in for it was measured till now. */
+export const forgetMeasures = () => {
+	widths.clear()
+	wraps.clear()
 }
 
 /** Keeps an answer, starting over once there are too many. */
