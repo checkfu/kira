@@ -495,6 +495,104 @@ const groupedBy = <Model, Msg, Events, Props>(
 		yield* page.click(HtmlLocator.role("menuitemradio", { name }))
 	})
 
+/** One of Display's choices, a menu opened in its row: Sub-grouping, Ordering. */
+const choseDisplay = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	row: string,
+	name: string,
+) =>
+	Effect.gen(function* () {
+		yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+		yield* page.click(
+			Locator.inside(HtmlLocator.role("group", { name: row }), HtmlLocator.role("button")),
+		)
+		yield* page.click(HtmlLocator.role("menuitemradio", { name }))
+	})
+
+/** Display's Show pills, Sub-issues and Empty groups: pressed with Display open. */
+const showToggled = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	name: string,
+) =>
+	Effect.gen(function* () {
+		yield* page.click(
+			Locator.inside(
+				HtmlLocator.role("group", { name: "Show" }),
+				HtmlLocator.role("button", { name }),
+			),
+		)
+	})
+
+describe("what Display shows beside grouping", () => {
+	const levels = (level: string) =>
+		Locator.make(`the groups of level ${level}`, (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.attrs?.["role"] === "row" &&
+					node.attrs["aria-level"] === level &&
+					node.attrs["aria-expanded"] !== undefined,
+			),
+		)
+
+	it("groups within each group by a second field", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "a", title: "Urgent todo", status: "todo", priority: "urgent" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.issues.file(
+				{ id: "b", title: "Low todo", status: "todo", priority: "low" },
+				person(BEA, 2),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Low todo")).toExist()
+			assert.lengthOf(page.root.all(levels("2")), 0)
+			yield* choseDisplay(page, "Sub-grouping", "Priority")
+			yield* TestHost.settle
+			assert.lengthOf(page.root.all(levels("1")), 1)
+			assert.lengthOf(page.root.all(levels("2")), 2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("draws a group that has no rows, when asked", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "Only one", status: "todo" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Only one")).toExist()
+			assert.lengthOf(page.root.all(levels("1")), 1)
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* showToggled(page, "Empty groups")
+			yield* TestHost.settle
+			assert.isAbove(page.root.all(levels("1")).length, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("leaves sub-issues out of the rows, until asked for them again", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "The parent" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Its child", parent: "a" }, person(BEA, 2), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Its child")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* showToggled(page, "Sub-issues")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Its child")).toBeAbsent()
+			yield* page.expect(Locator.text("The parent")).toExist()
+			yield* showToggled(page, "Sub-issues")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Its child")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the issue list grouped by labels", () => {
 	// ASKED: Display groups by labels, as it does by status or project; issues with none come last
 	it("heads a group per label, in the labels' order, with No labels last", async () => {

@@ -106,6 +106,31 @@ describe("a saved view's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// what Display shows beyond grouping and order is kept by a view too
+	it("saves what Display shows into the view: empty groups and a second grouping", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Not yet", status: "todo" }, person(BEA, 4), "k1")
+			board.views.save(TODO, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("Not yet")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("group", { name: "Show" }),
+					HtmlLocator.role("button", { name: "Empty groups" }),
+				),
+			)
+			// Display closed again, the view's menu offers what changed
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.views.of(BEA)[0]?.display?.emptyGroups, true)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("its owner shares it, and saves the list's changes back into it", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Not yet", status: "todo" }, person(BEA, 4), "k1")

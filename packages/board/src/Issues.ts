@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { COPIED_STILL } from "./CopiedWords.ts"
 import type { IssueGroup } from "./IssueGroups.ts"
+import type { IssueOrder } from "./IssueOrders.ts"
 import { namesPath } from "./DocLinks.ts"
 import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -221,19 +222,7 @@ const Ranked = Schema.Struct({
 	cursorKeys: Schema.String,
 })
 
-/**
- * The orders a list is read in: newest, oldest, by priority, the board's (status, priority), the
- * last changed first, or by due day (the soonest first, those with none after).
- */
-export const IssueOrder = Schema.Literals([
-	"newest",
-	"oldest",
-	"board",
-	"priority",
-	"updated",
-	"due",
-])
-export type IssueOrder = typeof IssueOrder.Type
+export { IssueOrder } from "./IssueOrders.ts"
 export { IssueGroup } from "./IssueGroups.ts"
 
 /** One key a page is read in: a column or expression, rising or falling. None is ever null. */
@@ -251,6 +240,8 @@ const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	// those with a due day first, the soonest first; none of the keys is ever null. Two of one
 	// day, and all those with none, come newest first: an order a person can name
 	due: [{ expr: "(issues.due IS NULL)" }, { expr: "COALESCE(issues.due, 0)" }, NEWEST],
+	// A to Z, as a person reads it: letters in either case together; two alike come newest first
+	title: [{ expr: "lower(issues.title)" }, NEWEST],
 }
 const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	status: [{ expr: "status_rank" }],

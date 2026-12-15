@@ -1896,4 +1896,9 @@ ALTER TABLE issues ADD COLUMN sla_by INTEGER;
 ALTER TABLE issues ADD COLUMN sla_told TEXT;
 CREATE INDEX issues_sla ON issues (sla_by) WHERE sla_by IS NOT NULL;
 `,
+	// what a saved view shows beyond its grouping and order (Views.ts ViewDisplay): properties
+	// pressed off, a second grouping, sub-issues listed, empty groups drawn; '{}' is all plain
+	`
+ALTER TABLE views ADD COLUMN display TEXT NOT NULL DEFAULT '{}';
+`,
 ]

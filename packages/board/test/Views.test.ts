@@ -1,4 +1,4 @@
-import { chosenText } from "../src/Views.ts"
+import { chosenText, displayText, PLAIN_DISPLAY } from "../src/Views.ts"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -62,6 +62,7 @@ const view = (id: string, part: Partial<NewView> = {}): NewView => ({
 const saved = (made: NewView, at: number, owner = ADA, shared = false) => ({
 	grouping: null,
 	ordering: null,
+	display: PLAIN_DISPLAY,
 	...made,
 	createdAt: at,
 	owner,
@@ -319,5 +320,49 @@ describe("a view's chosen filters as text", () => {
 			chosenText({ ...NOTHING, status: ["todo"], title: ["login"], not: ["title"] }),
 			old.replace("}", ',"title":["login"],"not":["title"]}'),
 		)
+	})
+})
+
+describe("how a saved view shows what it holds", () => {
+	const display = {
+		hidden: ["due"],
+		subGrouping: "labels",
+		subIssues: false,
+		emptyGroups: true,
+	} as const
+
+	it("keeps the properties pressed off, a second grouping, sub-issues and empty groups", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.views.save(view("v1", { grouping: "project", display }), person(ADA, 10))
+		made.views.save(view("v2"), person(ADA, 11))
+		assert.deepStrictEqual(
+			made.views.of(ADA).map((each) => each.display),
+			[display, PLAIN_DISPLAY],
+		)
+	})
+
+	it("is '{}' as text until something differs, so views from before it are not in conflict", () => {
+		assert.strictEqual(displayText(PLAIN_DISPLAY), "{}")
+		assert.strictEqual(
+			displayText(display),
+			'{"hidden":["due"],"subGrouping":"labels","subIssues":false,"emptyGroups":true}',
+		)
+	})
+
+	it("changes from what it was, for its owner's own view and for a shared one", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.views.save(view("v1"), person(ADA, 10))
+		made.views.change("v1", "display", "{}", displayText(display), person(ADA, 11), "e1")
+		assert.deepStrictEqual(made.views.of(ADA)[0]?.display, display)
+		// told what it was, or it is a conflict
+		refused("Changed", () => made.views.change("v1", "display", "{}", "{}", person(ADA, 12), "e2"))
+		refused("BadInput", () =>
+			made.views.change("v1", "display", displayText(display), "[1]", person(ADA, 13), "e3"),
+		)
+		made.views.share("v1", true, person(ADA, 14))
+		made.views.change("v1", "display", displayText(display), "{}", person(ADA, 15), "e4")
+		assert.deepStrictEqual(made.views.of(ADA)[0]?.display, PLAIN_DISPLAY)
 	})
 })

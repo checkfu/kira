@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { ViewGrouping, ViewGroupingRead } from "./IssueGroups.ts"
+import { ViewOrdering } from "./IssueOrders.ts"
 import { personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -74,12 +75,8 @@ export const ViewTab = Schema.Literals(["all", "active", "backlog"])
 export const ViewLayout = Schema.Literals(["list", "board"])
 // What a list's rows are grouped by: null is the list's own (by status). The table is IssueGroups.ts.
 export { ViewGrouping } from "./IssueGroups.ts"
-/**
- * The order of a list's rows: null is the list's own (by priority, then number). "updated" is the
- * last changed first; "due" the soonest due day first, those with none after.
- */
-export const ViewOrdering = Schema.Literals(["priority", "newest", "oldest", "updated", "due"])
-export type ViewOrdering = typeof ViewOrdering.Type
+// The order of a list's rows: null is the list's own (by priority, then number). The table is IssueOrders.ts.
+export { ViewOrdering } from "./IssueOrders.ts"
 
 /**
  * A view's ordering as it is read: one added since the reader's version reads as the list's own
@@ -89,6 +86,43 @@ export type ViewOrdering = typeof ViewOrdering.Type
 const ViewOrderingRead = Schema.NullOr(ViewOrdering).pipe(
 	Schema.catchDecoding(() => Effect.succeedSome(null)),
 )
+
+/**
+ * How a view shows what it holds beyond its grouping and order: the properties pressed off, a
+ * second grouping within each group, whether sub-issues are listed, whether a group with no rows
+ * still has its heading. Every field has the value a view saved before them has.
+ */
+export const ViewDisplay = Schema.Struct({
+	hidden: Schema.Array(Schema.String.check(Schema.isMaxLength(40))).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
+	subGrouping: ViewGroupingRead.pipe(Schema.withDecodingDefaultKey(Effect.succeedSome(null))),
+	subIssues: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+	emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
+export type ViewDisplay = typeof ViewDisplay.Type
+
+/** What a view that says nothing of its display shows. */
+export const PLAIN_DISPLAY: ViewDisplay = {
+	hidden: [],
+	subGrouping: null,
+	subIssues: true,
+	emptyGroups: false,
+}
+
+/**
+ * A view's display as the text that is kept and compared: only what differs from the plain, so a
+ * view that shows it plain is "{}", as every view was before there was a display to keep.
+ */
+export const displayText = (display: ViewDisplay): string =>
+	JSON.stringify({
+		...(display.hidden.length === 0 ? {} : { hidden: display.hidden }),
+		...(display.subGrouping === null || display.subGrouping === "none"
+			? {}
+			: { subGrouping: display.subGrouping }),
+		...(display.subIssues ? {} : { subIssues: false }),
+		...(display.emptyGroups ? { emptyGroups: true } : {}),
+	})
 
 /** A list as someone saved it: where it is, what it filters by and how it is laid out. */
 export const View = Schema.Struct({
@@ -101,6 +135,8 @@ export const View = Schema.Struct({
 	layout: ViewLayout,
 	grouping: Schema.optional(ViewGroupingRead),
 	ordering: Schema.optional(ViewOrderingRead),
+	/** Left out by a view from before it was kept, and by an older server: as plain. */
+	display: Schema.optional(ViewDisplay),
 	createdAt: Schema.Int,
 	/** Who saved it. */
 	owner: Schema.optional(Schema.String),
@@ -117,6 +153,12 @@ export const NewView = Schema.Struct({
 })
 export type NewView = typeof NewView.Type
 
+/** A view's display as stored: the text of a `ViewDisplay`. */
+const readDisplay = Schema.decodeUnknownOption(Schema.fromJsonString(ViewDisplay))
+const DisplayText = Schema.String.check(
+	Schema.makeFilter((text: string) => readDisplay(text)._tag === "Some"),
+)
+
 /** A view's chosen filters as stored: the text of a `ViewChosen`. */
 const readChosen = Schema.decodeUnknownOption(Schema.fromJsonString(ViewChosen))
 const ChosenText = Schema.String.check(
@@ -131,6 +173,7 @@ export const ViewField = Schema.Literals([
 	"layout",
 	"grouping",
 	"ordering",
+	"display",
 ])
 export type ViewField = typeof ViewField.Type
 const VIEW_FIELDS = {
@@ -140,6 +183,7 @@ const VIEW_FIELDS = {
 	layout: ViewLayout,
 	grouping: Schema.NullOr(ViewGrouping),
 	ordering: Schema.NullOr(ViewOrdering),
+	display: DisplayText,
 } satisfies Record<ViewField, Schema.Codec<Value>>
 
 /**
@@ -177,16 +221,21 @@ const Row = Schema.Struct({
 	layout: Schema.String,
 	grouping: Schema.NullOr(Schema.String),
 	ordering: Schema.NullOr(Schema.String),
+	display: Schema.String,
 	createdAt: Schema.Int,
 	owner: Schema.String,
 	shared: Flag,
 })
 const decodeRow = Schema.decodeUnknownOption(
-	Schema.Struct({ ...View.fields, chosen: Schema.fromJsonString(ViewChosen) }),
+	Schema.Struct({
+		...View.fields,
+		chosen: Schema.fromJsonString(ViewChosen),
+		display: Schema.fromJsonString(ViewDisplay),
+	}),
 )
 
 const SELECT =
-	"SELECT views.id, views.name, views.home, views.tab, views.chosen, views.layout, views.grouping, views.ordering, views.created_at AS createdAt, views.owner, views.shared FROM views"
+	"SELECT views.id, views.name, views.home, views.tab, views.chosen, views.layout, views.grouping, views.ordering, views.display, views.created_at AS createdAt, views.owner, views.shared FROM views"
 
 /** The person a view is for: only people have views. */
 const personOf = (actor: Actor) => {
@@ -235,7 +284,7 @@ export const makeViews = (sql: Sql, records: Records) => {
 				)
 			}
 			sql.run(
-				"INSERT INTO views (id, owner, name, home, tab, chosen, layout, grouping, ordering, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO views (id, owner, name, home, tab, chosen, layout, grouping, ordering, display, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 				view.id,
 				person,
 				view.name,
@@ -245,6 +294,7 @@ export const makeViews = (sql: Sql, records: Records) => {
 				view.layout,
 				view.grouping ?? null,
 				view.ordering ?? null,
+				displayText(view.display ?? PLAIN_DISPLAY),
 				actor.at,
 				actor.at,
 			)

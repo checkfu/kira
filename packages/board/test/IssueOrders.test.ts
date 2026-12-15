@@ -159,6 +159,15 @@ describe("an issue list's orders and groups", () => {
 		)
 	})
 
+	it("orders by title, A to Z with capitals and small letters together, the newest of two alike first", () => {
+		const entries = board.issues.list({}, { order: "title", take: 100 }).entries
+		const names = entries.map((issue) => issue.title.toLowerCase())
+		assert.deepStrictEqual(names, [...names].toSorted())
+		const [one, two] = entries.filter((issue) => issue.title === "Issue 1")
+		assert.isDefined(one)
+		assert.isUndefined(two)
+	})
+
 	it("still reads a cursor made before groups, and refuses one that is not a place in the list", () => {
 		const first = board.issues.list({}, { order: "board", take: 5 })
 		const last = first.entries.at(-1)
