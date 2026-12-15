@@ -1,3 +1,4 @@
+import { WRONG_SIGNING } from "@kira/board/SecretRefs"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
@@ -292,9 +293,13 @@ describe("a member's chat app linked to a bot", () => {
 		"is for a bot a member may chat with, with a vault of their own, and a link that reads",
 		() =>
 			Effect.gen(function* () {
-				const { board, call } = yield* setUp()
+				const { board, sent, call } = yield* setUp()
 				assert.strictEqual((yield* call(BEN, "POST", { ...link, token: "short" })).status, 400)
 				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "a b" })).status, 400)
+				// said here in its own words, with nothing sent to the service
+				const short = yield* call(BEN, "POST", { ...link, signing: "fifteen-letters" })
+				assert.deepStrictEqual([short.status, JSON.parse(short.said).error], [400, WRONG_SIGNING])
+				assert.deepStrictEqual(sent, [])
 				// not shared: Ben may not
 				board.hosted.edit(MAX, { shared: false }, person(ADA, 9))
 				assert.strictEqual((yield* call(BEN, "POST", link)).status, 404)

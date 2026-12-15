@@ -1,4 +1,4 @@
-import { SecretValue } from "@kira/board/SecretRefs"
+import { SecretValue, SigningSecret, WRONG_SIGNING } from "@kira/board/SecretRefs"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -100,7 +100,7 @@ export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatAp
 		team: Id,
 		space: Id,
 		token: Schema.Redacted(SecretValue),
-		signing: Schema.Redacted(SecretValue),
+		signing: Schema.Redacted(SigningSecret),
 	},
 	success: Settled,
 	invalidates: ({ where }) => [ChatAppOf.entry({ where })],
@@ -183,7 +183,7 @@ export const linkWords = (
 		.join(" ")
 }
 
-export const WRONG_SECRET = "A token and a signing secret are 8 characters or more, with no spaces."
+export const WRONG_TOKEN = "A token is 8 characters or more, with no spaces."
 export const WRONG_APP = "Pick the chat app your team uses."
 export const WRONG_ID =
 	"The app's ID, the workspace's ID and your conversation's ID are letters, numbers, dots, dashes or underscores."
@@ -229,8 +229,11 @@ export const ChatApp = Html.component({
 				}
 				const token = (fields["app-token"] ?? "").trim()
 				const signing = (fields["app-signing"] ?? "").trim()
-				if (!Schema.is(SecretValue)(token) || !Schema.is(SecretValue)(signing)) {
-					return $.evolve({ asked: ended(WRONG_SECRET) })
+				if (!Schema.is(SecretValue)(token)) {
+					return $.evolve({ asked: ended(WRONG_TOKEN) })
+				}
+				if (!Schema.is(SigningSecret)(signing)) {
+					return $.evolve({ asked: ended(WRONG_SIGNING) })
 				}
 				const app = $.model.app
 				if (app === "") {

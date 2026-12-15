@@ -1,3 +1,4 @@
+import { WRONG_SIGNING } from "@kira/board/SecretRefs"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
@@ -255,6 +256,15 @@ describe("a member's chat app linked to a project", () => {
 					assert.notInclude(said, SIGNING)
 				}
 			}),
+	)
+
+	it.effect("says what is wrong with a signing secret itself, and sends the service nothing", () =>
+		Effect.gen(function* () {
+			const { sent, call } = yield* setUp()
+			const short = yield* call(BEN, "POST", { ...link, signing: "fifteen-letters" })
+			assert.deepStrictEqual([short.status, JSON.parse(short.said).error], [400, WRONG_SIGNING])
+			assert.deepStrictEqual(sent, [])
+		}),
 	)
 
 	it.effect(

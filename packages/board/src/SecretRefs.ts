@@ -18,6 +18,15 @@ export const SecretValue = Schema.String.check(
 	Schema.isMaxLength(16_384),
 	Schema.isPattern(/^[!-~]+$/u),
 )
+/** A team chat app's signing secret as the agent service takes one: it signs what the app sends. */
+export const SigningSecret = Schema.String.check(
+	Schema.isMinLength(16),
+	Schema.isMaxLength(512),
+	Schema.isPattern(/^[!-~]+$/u),
+)
+/** What a person is told of a signing secret that isn't one: by the form, and by the server. */
+export const WRONG_SIGNING =
+	"A signing secret has 16 to 512 visible characters, with no spaces or line breaks."
 /** A value as a route takes one: wrapped as it is read, so it is never in a log, a fault or an answer. */
 export const SentSecret = Schema.RedactedFromValue(SecretValue)
 
