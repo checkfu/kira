@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
-import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage, TRIED } from "./ConversationRuns.ts"
+import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
 import type { ConversationRuns } from "./ConversationRuns.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
@@ -330,6 +330,13 @@ export const shortOf = (text: string) => {
 /** How much of a task's words a notice about it quotes: the whole line fits an inbox's excerpt. */
 const QUOTED = 40
 
+/** What its person is told when a task set for one time was missed: there is no next time. */
+const missedOnceWords = (task: { readonly prompt: string }): string => {
+	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
+	const quoted = words.length > QUOTED ? `${words.slice(0, QUOTED).trimEnd()}…` : words
+	return `Did not run its task "${quoted}": its time came while Kira was away. Set it for another time.`
+}
+
 /** What its person is told when a task is paused because its runs failed in a row. */
 const failingWords = (task: { readonly prompt: string }): string => {
 	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
@@ -649,7 +656,7 @@ export const makeBotTasks = (
 					)
 					conversationRuns.tried(
 						{
-							id: `${TRIED}${found.id}-${Math.floor(actor.at / 1000).toString(36)}`,
+							id: `kira-try-${found.id}-${Math.floor(actor.at / 1000).toString(36)}`,
 							sourceId: found.id,
 							bot: found.bot,
 							person: found.person,
@@ -685,7 +692,7 @@ export const makeBotTasks = (
 					...(run.sentAt === null || run.endedAt === null
 						? {}
 						: { took: Math.max(0, run.endedAt - run.sentAt) }),
-					...(run.id.startsWith(TRIED) ? { tried: true } : {}),
+					...(run.kind === "tried" ? { tried: true } : {}),
 				}))
 			const inChats = rows(
 				sql,
@@ -802,6 +809,19 @@ export const makeBotTasks = (
 							"missed while Kira was away",
 							now,
 						)
+						// one set for a time has no next time: its person is told it did not run
+						if (each.once === 1) {
+							notices.fromBotTask(
+								{
+									person: each.person,
+									bot: each.bot,
+									task: each.id,
+									said: missedOnceWords(each),
+									key: `bot_task:${each.id}:missed:${slot}`,
+								},
+								now,
+							)
+						}
 						sql.run(
 							"UPDATE bot_tasks SET next_at = ?, paused = ? WHERE id = ?",
 							life.nextAt,
@@ -1025,7 +1045,7 @@ export const makeBotTasks = (
 					null,
 					at,
 				)
-				if (ran?.source === "task" && !ran.id.startsWith(TRIED)) {
+				if (ran?.source === "task" && ran.kind !== "tried") {
 					happened(
 						{ bot: found.bot, person: found.person, task: ran.sourceId, chat },
 						stopped(heard) ? "task_failed" : "task_finished",

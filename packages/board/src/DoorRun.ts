@@ -101,7 +101,10 @@ const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape" : "sh
 const onceAt = (text: string): number => {
 	const at = Date.parse(text)
 	if (Number.isNaN(at) || !/[zZ]$|[+-]\d\d:?\d\d$/u.test(text.trim())) {
-		throw refusal("BadInput", `"${text}" isn't a date and time with its offset, such as 2027-01-05T14:30:00+01:00.`)
+		throw refusal(
+			"BadInput",
+			`"${text}" isn't a date and time with its offset, such as 2027-01-05T14:30:00+01:00.`,
+		)
 	}
 	return at
 }

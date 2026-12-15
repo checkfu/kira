@@ -383,10 +383,67 @@ describe("a task's schedules, limits and failures", () => {
 			.inbox(ADA)
 			.entries.filter((entry) => entry.subjectType === "bot")
 			.map((entry) => entry.excerpt)
-		assert.isTrue(told.some((words) => words.includes("Paused its task")))
+		assert.isTrue(told.some((words) => words?.includes("Paused its task") === true))
 		// resumed, it counts from none
 		b.tasks.edit(TASK, { paused: false }, person(ADA, nine + 8 * DAY))
 		assert.isNotNull(b.tasks.get(TASK)?.nextAt)
+	})
+
+	it("never counts a try by hand toward its failures, however it ends", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		for (let tried = 1; tried <= 4; tried += 1) {
+			const at = MONDAY_8 + tried * HOUR
+			const chat = b.tasks.runNow(TASK, person(ADA, at)).lastChat ?? ""
+			b.hosted.attach(chat, `sesn_${tried}`, at + 1)
+			b.tasks.told(chat, { _tag: "Capped" }, at + 60_000)
+		}
+		assert.isFalse(b.tasks.get(TASK)?.paused)
+		// and a try is of its own kind, whatever it is called
+		assert.deepStrictEqual(
+			b.conversationRuns.of("task", TASK, 10).map((run) => [run.kind, run.state]),
+			[
+				["tried", "stopped"],
+				["tried", "stopped"],
+				["tried", "stopped"],
+				["tried", "stopped"],
+			],
+		)
+	})
+
+	it("tells its person a task set for one time did not run when its time was missed", () => {
+		const b = board()
+		const at = Date.UTC(2026, 11, 20, 14, 30)
+		b.tasks.add({ ...MORNINGS, once: at }, person(ADA, MONDAY_8))
+		b.tasks.due(at + HOUR)
+		assert.deepStrictEqual(
+			b.conversationRuns.of("task", TASK, 5).map((run) => [run.kind, run.state, run.why]),
+			[["missed", "skipped", "missed while Kira was away"]],
+		)
+		const told = b.notices
+			.inbox(ADA)
+			.entries.filter((entry) => entry.subjectType === "bot")
+			.map((entry) => entry.excerpt)
+		assert.isTrue(
+			told.some((words) => words?.includes("its time came while Kira was away") === true),
+		)
+		// done: it never runs, and nothing is due
+		assert.isNull(b.tasks.nextDue())
+		// one set to catch up runs it, whenever Kira is back
+		const other = board()
+		other.tasks.add({ ...MORNINGS, once: at, catchUp: true }, person(ADA, MONDAY_8))
+		assert.strictEqual(other.tasks.due(at + HOUR).length, 1)
+	})
+
+	it("never counts a deploy of a few minutes as a missed time", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		// nine o'clock, rung nine minutes late
+		assert.strictEqual(b.tasks.due(MONDAY_8 + HOUR + 9 * 60_000).length, 1)
+		assert.deepStrictEqual(
+			b.conversationRuns.of("task", TASK, 5).map((run) => run.kind),
+			[],
+		)
 	})
 
 	it("is paused too when the host would not take its runs three times in a row", () => {

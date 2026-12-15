@@ -2400,10 +2400,12 @@ CREATE TABLE bot_mutes (
 	// how a task is set and goes (BotTasks.ts): `once`, set for one date and time, which it is done after;
 	// `catch_up`, a time that came while Kira was away is run once when back (off: it is skipped, and
 	// says so in the task's runs); `failures`, its runs in a row that stopped short, which three
-	// of pause it. Every task set before keeps what it had, but catches nothing up
+	// of pause it. Every task set before keeps what it had, but catches nothing up. A run says what
+	// it is (`kind`): due, tried by hand, or missed
 	`
 ALTER TABLE bot_tasks ADD COLUMN once INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE bot_tasks ADD COLUMN catch_up INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE bot_tasks ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bot_conversation_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'due';
 `,
 ]
