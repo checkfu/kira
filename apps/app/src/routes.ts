@@ -309,6 +309,22 @@ export const messageAnchor = (id: string) => `message-${id}`
 export const atMessage = (message: string | null) =>
 	message === null ? "" : `#${messageAnchor(message)}`
 
+/**
+ * The address that lands on one message: in a channel, the channel with the message's thread
+ * beside it and the message in view; anywhere else a message is read, the page it is on, at its
+ * anchor (one already at another message is moved to this one).
+ */
+export const messageLinkPath = (
+	homeType: string,
+	home: string,
+	message: string,
+	/** the page now: its path, and its query */
+	page: string,
+): string =>
+	homeType === "channel"
+		? channelAtHref(home, message)
+		: `${page.replace(/#.*$/u, "")}${atMessage(message)}`
+
 export const channelHref = (id: string, thread?: string) =>
 	AppRoute.print(
 		AppRoute.Channel({ params: { id }, search: thread === undefined ? {} : { thread } }),

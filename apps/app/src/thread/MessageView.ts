@@ -32,7 +32,7 @@ import type { Message } from "./Messages.ts"
 /** The name of a message's More menu, apart from its page's own More. */
 export const MESSAGE_MORE = "More actions"
 /** The values of a message's More menu's items. */
-const MORE = { session: "session" } as const
+const MORE = { session: "session", link: "link" } as const
 
 /** A pointer that can hover: a message's actions may wait to be wanted. */
 const HOVERS = "@media (hover: hover) and (pointer: fine)"
@@ -466,9 +466,7 @@ export const messageView = (
 									.children(message.archived ? "Restore" : "Retract"),
 							// what is not done every minute, last, behind More: starting a session spends
 							// model time, so it is not one slip of the pointer away
-							offersCode !== null &&
-								!message.archived &&
-								message.body.trim() !== "" &&
+							!message.archived &&
 								Menu(h, {
 									key: `more-${message.id}`,
 									props: {
@@ -480,18 +478,30 @@ export const messageView = (
 										entries: [
 											{
 												_tag: "Item" as const,
-												value: MORE.session,
-												label: "Start a session",
-												// a message's words as a Code session's first
-												description: `From this ${offersCode}'s words`,
+												value: MORE.link,
+												label: "Copy link",
+												description: "An address that lands on this message",
 											},
+											...(offersCode !== null && message.body.trim() !== ""
+												? [
+														{
+															_tag: "Item" as const,
+															value: MORE.session,
+															label: "Start a session",
+															// a message's words as a Code session's first
+															description: `From this ${offersCode}'s words`,
+														},
+													]
+												: []),
 										],
 									},
 									onEmit: only({
 										RequestedPick: ({ value }) =>
 											value === MORE.session
 												? ThreadMessage.PickedStartSession({ id: message.id })
-												: undefined,
+												: value === MORE.link
+													? ThreadMessage.PickedCopyLink({ id: message.id })
+													: undefined,
 									}),
 								}),
 						),
