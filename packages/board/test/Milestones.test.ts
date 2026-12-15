@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { inPlace, placeBefore } from "../src/Milestones.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -78,6 +79,34 @@ describe("a project's milestones", () => {
 			made.activity("milestone", "m1").map((line) => line.field),
 			["created", "name", "target", "archived"],
 		)
+	})
+
+	it("are put before another or last, kept in that order, and an undo puts one back", () => {
+		const made = board()
+		for (const [at, name] of ["Alpha", "Beta", "Gamma"].entries()) {
+			made.milestones.create({ id: `m${at}`, project: "p1", name }, ada(4 + at), name)
+		}
+		const move = (id: string, before: string | null, key: string) => {
+			const was = made.milestones.get(id)?.position ?? ""
+			const to = placeBefore(made.milestones.of("p1"), id, before) ?? ""
+			made.milestones.edit(id, "position", was, to, ada(9), key)
+		}
+		move("m2", "m0", "to the top")
+		assert.deepStrictEqual(milestonesOf(made), ["Gamma", "Alpha", "Beta"])
+		move("m0", null, "to the end")
+		assert.deepStrictEqual(milestonesOf(made), ["Gamma", "Beta", "Alpha"])
+		move("m0", "m1", "between")
+		assert.deepStrictEqual(milestonesOf(made), ["Gamma", "Alpha", "Beta"])
+		// the page's own order is the board's
+		assert.deepStrictEqual(
+			made.milestones.of("p1").toReversed().toSorted(inPlace),
+			made.milestones.of("p1"),
+		)
+		const line = made.activity("milestone", "m2").find((each) => each.field === "position")
+		made.undo(line?.seq ?? 0, ada(10), "u")
+		assert.deepStrictEqual(milestonesOf(made), ["Alpha", "Beta", "Gamma"])
+		// before one that is not there: no place
+		assert.isUndefined(placeBefore(made.milestones.of("p1"), "m0", "gone"))
 	})
 })
 

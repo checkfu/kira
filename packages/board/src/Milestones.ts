@@ -64,6 +64,28 @@ export const MilestoneListed = Schema.Struct({
 })
 export type MilestoneListed = typeof MilestoneListed.Type
 
+type Placed = Pick<Milestone, "id" | "project" | "position">
+
+// as SQLite compares text, not as a language sorts it
+const compared = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** The order the board lists milestones in: by project, then by place, then by id. */
+export const inPlace = (a: Placed, b: Placed) =>
+	compared(a.project, b.project) || compared(a.position, b.position) || compared(a.id, b.id)
+
+/** The place that puts a milestone before another of `list`, its project's in order (null: last). */
+export const placeBefore = (
+	list: ReadonlyArray<Placed>,
+	id: string,
+	before: string | null,
+): string | undefined => {
+	const others = list.filter((each) => each.id !== id)
+	const at = before === null ? others.length : others.findIndex((each) => each.id === before)
+	return at < 0
+		? undefined
+		: placeBetween(others.slice(0, at).at(-1)?.position ?? "", others.at(at)?.position ?? null)
+}
+
 const Row = Schema.Struct({
 	id: Id,
 	project: Id,
@@ -232,22 +254,6 @@ export const makeMilestones = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
-
-		/** The place text for a milestone put before another of its project (null: last). */
-		placeBefore: (project: string, before: string | null, except: string): string => {
-			const list = rows(
-				sql,
-				Schema.Struct({ id: Schema.String, position: Schema.String }),
-				"SELECT id, position FROM milestones WHERE project = ? AND id <> ? ORDER BY position, id",
-				project,
-				except,
-			)
-			const at = before === null ? list.length : list.findIndex((each) => each.id === before)
-			if (at < 0) {
-				throw refusal("NotFound", "There's no milestone like that.")
-			}
-			return placeBetween(list[at - 1]?.position ?? "", list[at]?.position ?? null)
-		},
 	}
 }
 export type Milestones = ReturnType<typeof makeMilestones>

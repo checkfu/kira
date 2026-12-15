@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { Milestone, MilestoneField, MilestoneName } from "@kira/board/Milestones"
+import { inPlace, Milestone, MilestoneField, MilestoneName } from "@kira/board/Milestones"
 import type { MilestoneListed } from "@kira/board/Milestones"
 import { Day, Id } from "@kira/board/Values"
 import { Value } from "@kira/board/Sql"
@@ -47,13 +47,24 @@ export class CreateMilestone extends Command.Service<CreateMilestone>()("kira/Cr
 }
 
 /**
- * Renames a milestone, moves its day, or deletes it (archives) or brings it back, against what the
- * page shows it as. Deleting or restoring changes what its issues show, so lists read again.
+ * Renames a milestone, moves its day or its place, or deletes it (archives) or brings it back,
+ * against what the page shows it as. One moved to another place is drawn there at once. Deleting
+ * or restoring changes what its issues show, so lists read again.
  */
 export class EditMilestone extends Command.Service<EditMilestone>()("kira/EditMilestone", {
 	args: { id: Id, field: MilestoneField, was: Value, to: Value },
 	success: Milestone,
 	error: Failure,
+	optimistic: ({ id, field, to }) =>
+		field === "position" && typeof to === "string"
+			? [
+					MilestonesOf.patchAll((milestones) =>
+						milestones
+							.map((each) => (each.id === id ? { ...each, position: to } : each))
+							.toSorted(inPlace),
+					),
+				]
+			: [],
 	invalidates: () => [MilestonesOf, Issues, IssueCounts, IssuePlace, IssueGet],
 }) {
 	static readonly layer = this.toLayer(
