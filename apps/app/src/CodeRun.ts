@@ -366,6 +366,8 @@ export const CodeAsk = Schema.Struct({
 	id: Schema.String,
 	tool: Schema.String,
 	input: Schema.String,
+	/** the connected server the tool belongs to, by the agent's name for it, when it is one's */
+	server: Schema.optional(Schema.String),
 })
 export type CodeAsk = typeof CodeAsk.Type
 

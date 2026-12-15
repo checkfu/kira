@@ -3,7 +3,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { BotAsks, BotAsksOf } from "../src/bots/Asks.ts"
+import { serverNameOf } from "@kira/board/Connections"
+import { appNameOf, askWords, BotAsks, BotAsksOf } from "../src/bots/Asks.ts"
 import { AnswerBotAsk } from "../src/BrowserPane.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -73,5 +74,29 @@ describe("what a bot's run waits on a yes for", () => {
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow once" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a held call of a connected app", () => {
+	const connection = {
+		id: "connection_0123456789abcdef0123456789abcdef",
+		server: "https://mcp.example.com/v1",
+	}
+	it("is said by the app's name and the tool's, with where it goes taken from the connection", () => {
+		const server = serverNameOf(connection)
+		assert.strictEqual(appNameOf(connection.server), "mcp.example.com")
+		assert.deepStrictEqual(askWords({ tool: "send_message", server }, [connection]), {
+			title: "It wants to use mcp.example.com: send_message",
+			goesTo: connection.server,
+		})
+		// the host's own tool, or a server Kira has no connection for: said as before, and no address
+		assert.deepStrictEqual(askWords({ tool: "bash" }, [connection]), {
+			title: "It wants to run a command",
+			goesTo: null,
+		})
+		assert.strictEqual(
+			askWords({ tool: "x", server: "app_000000000000" }, [connection]).goesTo,
+			null,
+		)
 	})
 })
