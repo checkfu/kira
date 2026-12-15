@@ -8,7 +8,7 @@ import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CELL_TEXT, Cells, CHECKED } from "@kira/board/DataTables"
+import { CELL_TEXT, Cells, CHECKED, choicesCell, choicesIn } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { ViewChange } from "@kira/board/TableViews"
 import {
@@ -98,6 +98,7 @@ const KINDS = [
 	{ kind: "status", label: "Status" },
 	{ kind: "person", label: "Person" },
 	{ kind: "checkbox", label: "Checkbox" },
+	{ kind: "multi", label: "Multi-select" },
 ] as const
 const AddedKind = Schema.Literals(KINDS.map((each) => each.kind))
 type AddedKind = typeof AddedKind.Type
@@ -730,14 +731,18 @@ const cellOf = (value: unknown): CellValue => {
 		return CHECKED
 	}
 	if (Schema.is(Schema.Array(Schema.String))(value)) {
-		return value[0] ?? null
+		return choicesCell(value)
 	}
 	return null
 }
 
-/** A cell's value as its column's property reads it: a checkbox's as checked or not. */
+/** A cell's value as its column's property reads it: checked or not, or a list of choices. */
 const valueOf = (value: CellValue | undefined, field: TableField): Value =>
-	field.kind === "checkbox" ? value === CHECKED : shown(value)
+	field.kind === "checkbox"
+		? value === CHECKED
+		: field.kind === "multi"
+			? choicesIn(value)
+			: shown(value)
 
 const propertyOf = (
 	field: TableField,
@@ -751,10 +756,11 @@ const propertyOf = (
 			return { key: field.id, label: field.name, kind: field.kind }
 		case "choice":
 		case "status":
+		case "multi":
 			return {
 				key: field.id,
 				label: field.name,
-				kind: "select",
+				kind: field.kind === "multi" ? "multiSelect" : "select",
 				options: field.choices.map((choice) => ({ value: choice.name, label: choice.name })),
 			}
 		case "person":
@@ -1193,7 +1199,7 @@ export const TablePage = Html.component({
 				const choices =
 					form.kind === "status"
 						? STATUS_CHOICES
-						: form.kind === "choice"
+						: form.kind === "choice" || form.kind === "multi"
 							? choicesOf(form.choices)
 							: []
 				return sending.run(
@@ -1909,7 +1915,7 @@ export const TablePage = Html.component({
 									),
 							),
 						form._tag === "Adding" &&
-							form.kind === "choice" &&
+							(form.kind === "choice" || form.kind === "multi") &&
 							h.label.attrs(sx(styles.label)).children(
 								"Choices, separated by commas",
 								Input(h)

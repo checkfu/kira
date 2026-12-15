@@ -109,3 +109,61 @@ describe("a checkbox column", () => {
 		)
 	})
 })
+
+describe("a column of several choices", () => {
+	const tagged = () => {
+		const made = launch()
+		made.board.tables.addField(
+			"t1",
+			{ id: "f_tags", name: "Tags", kind: "multi", choices: [{ name: "Web" }, { name: "Phone" }] },
+			bea(7),
+			"k-tags",
+		)
+		return made
+	}
+
+	it("is added with its choices", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(button("Add a column"))
+			yield* page.type(HtmlLocator.label("Column name"), "Where")
+			yield* page.change(HtmlLocator.label("Type"), "multi")
+			yield* page.type(HtmlLocator.label("Choices"), "Web, Phone")
+			yield* page.click(button("Add column"))
+			yield* TestHost.settle
+			assert.deepInclude(board.tables.get("t1")?.fields.at(-1), {
+				kind: "multi",
+				choices: [{ name: "Web" }, { name: "Phone" }],
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes several picks in one opening, and shows each", async () => {
+		const { board, layer } = tagged()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Post/u }))
+			yield* page.press("ArrowRight")
+			yield* page.press("ArrowRight")
+			yield* page.press("Enter")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Phone" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_tags"], "Web\nPhone")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_tags"], "Phone")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is pasted as names with commas, and left empty when one is not a choice", () => {
+		const { board } = tagged()
+		const fields = board.tables.get("t1")?.fields ?? []
+		const pasted = pastedRows("Name\tTags\nA\tPhone, Web\nB\tWeb, Desk", fields)
+		assert.deepStrictEqual(
+			pasted.rows.map((row) => row["f_tags"]),
+			["Phone\nWeb", null],
+		)
+	})
+})

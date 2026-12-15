@@ -107,6 +107,7 @@ export const cellHolds = (kind: FieldKind, choices: ReadonlyArray<string> = []):
 		case "person":
 			return { _tag: "Named", of: "person", none: "no one" }
 		case "text":
+		case "multi":
 		case "link":
 			return { _tag: "Text" }
 	}
