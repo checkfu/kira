@@ -2,7 +2,7 @@ import { defaultInk, defaultSticky, inDark, inkOn, isLight, parseHex, SHEET, toC
 import { type Box, mainCluster, union } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
-import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidden, type Paint, type SceneIndex, type Shape } from "./Scene.ts"
+import { boundsOf, connectorRoute, indexScene, isConnector, isHidden, type Paint, type SceneIndex, type Shape } from "./Scene.ts"
 import { headedLine } from "./Heads.ts"
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
@@ -152,8 +152,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 	const dashes = dashArray(s.dash, width)
 	const dash = dashes === undefined ? "" : ` stroke-dasharray="${dashes}"`
 	if (isConnector(s)) {
-		const [a, b] = connectorEnds(index, s)
-		const via = connectorVia(s)
+		const { a, b, via } = connectorRoute(index, s)
 		const { path, heads: ends, ink: drawn } = headedLine(s, a, b, via, width)
 		const color = ink ?? ctx.tone(defaultInk)
 		const heads = ends

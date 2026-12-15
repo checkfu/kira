@@ -3,7 +3,7 @@ import { type Camera, toScreen, toWorld } from "./Camera.ts"
 import { type Box, center, containsBox, containsPoint, intersects, nearSegment, type Point, rotatePoint } from "./Geometry.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
 import { insideRing, isLoop, lineThrough } from "./Line.ts"
-import { ancestorsOf, connectorEnds, connectorVia, type HandleName, isConnector, isHidden, isLocked, type SceneIndex, type Shape, boundsOf } from "./Scene.ts"
+import { ancestorsOf, connectorRoute, type HandleName, isConnector, isHidden, isLocked, type SceneIndex, type Shape, boundsOf } from "./Scene.ts"
 
 // What a point on the canvas lands on, from the scene alone: the shape under a pointer or a finger,
 // the selection handle under it, and what a marquee takes. No host is involved, so the browser, a
@@ -27,8 +27,7 @@ const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
 
 /** The points a connector's line runs through, in world units. */
 export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
-	const [a, b] = connectorEnds(index, shape)
-	const via = connectorVia(shape)
+	const { a, b, via } = connectorRoute(index, shape)
 	if (via !== undefined) return lineThrough(a, via, b, shape.route)
 	if (shape.route === "elbow") {
 		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
