@@ -2363,4 +2363,11 @@ CREATE TABLE code_hook_events (
 	PRIMARY KEY (repo, event)
 ) STRICT;
 `,
+	// what a person's machine does as it puts an archived session's worktree away: a script it runs
+	// there first, once its owner allowed that text on it; and 1 to delete the session's branch when
+	// all of it is on the remote
+	`
+ALTER TABLE projects ADD COLUMN archive_script TEXT;
+ALTER TABLE projects ADD COLUMN delete_branch INTEGER NOT NULL DEFAULT 0;
+`,
 ]
