@@ -1,9 +1,51 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { graphOf } from "../src/AutomationGraph.ts"
+import { ACT_ADDRESS_AT, ACT_SECRET_AT, ACT_SECRET_HEADER } from "../src/AutomationActWire.ts"
 import { ACTS_ALLOWED, ACTS_EXCLUDED, actOf, actProblem } from "../src/AutomationActs.ts"
+
+type Json = typeof Schema.Json.Type
+
+const issuing: Definition = {
+	trigger: { kind: "webhook" },
+	start: "file",
+	steps: {
+		file: {
+			kind: "act",
+			command: "IssueFile",
+			input: { title: "Re: {{trigger.body.title}}", status: "todo" },
+			next: null,
+			failed: null,
+		},
+	},
+	bot: `agent_${"c".repeat(32)}`,
+	budget: 100,
+}
+
+const ADA = "ada@example.com"
+const BOT = `agent_${"c".repeat(32)}`
+
+/** A draft whose only step is an act step. */
+const drafted = (act: { readonly command: string; readonly input: Json }): Definition => ({
+	trigger: { kind: "manual" },
+	start: "do",
+	steps: { do: { kind: "act", command: act.command, input: act.input, next: null } },
+	bot: BOT,
+	budget: 100,
+})
+
+/** The problems of a draft made of one act step, saved on a fresh board. */
+const saved = (act: { readonly command: string; readonly input: Json }) => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.bots.connect(BOT, "Claude", person(ADA, 2))
+	made.automations.create({ id: "a1", title: "Acts" }, person(ADA, 3), "a1")
+	return made.automations.saveDraft("a1", 0, drafted(act), person(ADA, 4), "d1")
+}
 
 // A step of kind act takes one of the door's commands: which, and whether its input fits, is
 // decided at save. A template in an input stands for whatever it says at run time.
@@ -59,27 +101,7 @@ describe("an act step's input, checked at save", () => {
 	})
 })
 
-const ADA = "ada@example.com"
-const BOT = `agent_${"c".repeat(32)}`
-
-/** A draft whose only step is an act step. */
-const drafted = (act: { readonly command: string; readonly input: unknown }): Definition => ({
-	trigger: { kind: "manual" },
-	start: "do",
-	steps: { do: { kind: "act", command: act.command, input: act.input as never, next: null } },
-	bot: BOT,
-	budget: 100,
-})
-
 describe("saving a draft with an act step", () => {
-	const saved = (act: { readonly command: string; readonly input: unknown }) => {
-		const made = makeBoard(memory())
-		made.people.join(ADA, "Ada", person(ADA, 1))
-		made.bots.connect(BOT, "Claude", person(ADA, 2))
-		made.automations.create({ id: "a1", title: "Acts" }, person(ADA, 3), "a1")
-		return made.automations.saveDraft("a1", 0, drafted(act), person(ADA, 4), "d1")
-	}
-
 	it("keeps it and says why an unknown command or a bad input cannot be turned on", () => {
 		assert.isTrue(
 			saved({ command: "Undo", input: {} }).problems.some((each) =>
@@ -96,5 +118,51 @@ describe("saving a draft with an act step", () => {
 				(each) => !each.why.startsWith("IssueFile"),
 			),
 		)
+	})
+})
+
+describe("an act step as the agent service runs it", () => {
+	it("is a request to Kira's door: the run and step in headers, the proof in one, nothing of the command in the body", () => {
+		const translated = graphOf(issuing, () => undefined)
+		assert.isTrue("graph" in translated)
+		const node = "graph" in translated ? translated.graph.nodes["file"] : undefined
+		assert.strictEqual(node?.["type"], "http")
+		assert.strictEqual(node?.["method"], "POST")
+		// placeholders the runner fills when it sends: the address, the proof, the boundary
+		assert.strictEqual(node?.["url"], ACT_ADDRESS_AT)
+		const headers = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(
+			node?.["headers"],
+		)
+		assert.strictEqual(headers[ACT_SECRET_HEADER], ACT_SECRET_AT)
+		assert.strictEqual(headers["Idempotency-Key"], "kira-{{trigger.body.run}}-file")
+		assert.strictEqual(headers["X-Kira-Act-Run"], "{{trigger.body.run}}")
+		const body = String(node?.["body"])
+		assert.notInclude(body, "IssueFile")
+		assert.notInclude(body, "todo")
+		assert.include(body, "Re: {{trigger.body.title}}")
+	})
+
+	it("says what it would do in a dry run, and the request to the door is not in it", () => {
+		const translated = graphOf(issuing, () => undefined, {}, { dry: true })
+		const node = "graph" in translated ? translated.graph.nodes["file"] : undefined
+		assert.strictEqual(node?.["type"], "code")
+		const script = String(node?.["script"])
+		assert.include(script, "would_do")
+		assert.include(script, "IssueFile")
+		assert.notInclude(script, ACT_ADDRESS_AT)
+		assert.notInclude(script, ACT_SECRET_AT)
+	})
+
+	it("can be turned on once it reads as the command's own, and is refused for the commands a run may not use", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.bots.connect(BOT, "Claude", person(ADA, 2))
+		made.automations.create({ id: "a1", title: "Acts" }, person(ADA, 3), "a1")
+		const good = made.automations.saveDraft("a1", 0, issuing, person(ADA, 4), "d1")
+		assert.deepStrictEqual(good.problems, [])
+		for (const command of ["AutomationTurnOff", "AutomationArchive"]) {
+			assert.isTrue(ACTS_EXCLUDED.has(command), command)
+			assert.isUndefined(actOf(command), command)
+		}
 	})
 })
