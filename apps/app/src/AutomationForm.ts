@@ -1,4 +1,4 @@
-import { OPERATORS, operatorOf, valueAsKept } from "@kira/board/Conditions"
+import { OPERATORS, OPERATORS_FOR, operatorOf, valueAsKept } from "@kira/board/Conditions"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
@@ -190,6 +190,8 @@ export const FormTrigger = Schema.Struct({
 	/** for "changed": the one field; empty for any */
 	whenField: Schema.String,
 	conditions: Schema.Array(FormCondition),
+	/** "Any of these": one of them must hold besides every condition above; none from before it */
+	any: Schema.Array(FormCondition).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** date: which one it waits for, and how long from it */
 	date: FormDate,
 	/** queue: which records, and what each must be */
@@ -269,6 +271,7 @@ const BLANK_TRIGGER: FormTrigger = {
 	when: "any",
 	whenField: "",
 	conditions: [],
+	any: [],
 	date: BLANK_DATE,
 	queue: BLANK_QUEUE,
 }
@@ -399,6 +402,7 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 							? trigger.when.field
 							: "",
 				conditions,
+				any: formConditions({ conditions: trigger.any }),
 			}
 		}
 		case "date": {
@@ -410,6 +414,7 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 				project: trigger.project ?? "",
 				timezone: trigger.timezone ?? BLANK_TRIGGER.timezone,
 				conditions,
+				any: formConditions({ conditions: trigger.any }),
 				date: formDate(trigger),
 			}
 		}
@@ -521,6 +526,7 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 				...(trigger.conditions.length === 0
 					? {}
 					: { conditions: trigger.conditions.map(writeCondition) }),
+				...(trigger.any.length === 0 ? {} : { any: trigger.any.map(writeCondition) }),
 			}
 		case "queue":
 			return writeQueue(trigger.queue)
@@ -539,6 +545,7 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 				...(trigger.conditions.length === 0
 					? {}
 					: { conditions: trigger.conditions.map(writeCondition) }),
+				...(trigger.any.length === 0 ? {} : { any: trigger.any.map(writeCondition) }),
 			}
 		}
 	}
@@ -893,13 +900,18 @@ export const FormEdit = Schema.Union([
 	}),
 	/** the queue it works: its records and their filters */
 	Schema.TaggedStruct("SetQueue", { edit: QueueEdit }),
-	Schema.TaggedStruct("AddCondition", {}),
+	// `group: "any"` is the "Any of these" group; left out, the conditions that must all hold
+	Schema.TaggedStruct("AddCondition", { group: Schema.optional(Schema.Literal("any")) }),
 	Schema.TaggedStruct("SetCondition", {
+		group: Schema.optional(Schema.Literal("any")),
 		index: Schema.Int,
 		field: Schema.Literals(CONDITION_FIELDS),
 		value: Schema.String,
 	}),
-	Schema.TaggedStruct("RemoveCondition", { index: Schema.Int }),
+	Schema.TaggedStruct("RemoveCondition", {
+		group: Schema.optional(Schema.Literal("any")),
+		index: Schema.Int,
+	}),
 	/** at a place on the path, before the step there; left out, at its end, before an end step */
 	Schema.TaggedStruct("AddStep", {
 		kind: Schema.Literals(FORM_KINDS),
@@ -983,6 +995,16 @@ export const typedValue = (was: typeof EventValue.Type, text: string): typeof Ev
 	return text
 }
 
+/** A trigger with one of its two lists of conditions changed: the ones that all hold, or the any-of group. */
+const inGroup = (
+	trigger: FormTrigger,
+	group: "any" | undefined,
+	change: (list: ReadonlyArray<FormCondition>) => ReadonlyArray<FormCondition>,
+): FormTrigger =>
+	group === "any"
+		? { ...trigger, any: change(trigger.any) }
+		: { ...trigger, conditions: change(trigger.conditions) }
+
 const replaced = <A>(list: ReadonlyArray<A>, index: number, change: (each: A) => A) =>
 	list.map((each, at) => (at === index ? change(each) : each))
 
@@ -1027,7 +1049,7 @@ const setTrigger = (
 			// a start by a date: its type of record, as a condition names a field of the type it was on
 			return on === undefined || on === trigger.on
 				? trigger
-				: { ...trigger, on, conditions: [], date: dateFor(trigger.date, dateOn(on)) }
+				: { ...trigger, on, conditions: [], any: [], date: dateFor(trigger.date, dateOn(on)) }
 		}
 		case "app":
 			return pickApp(trigger, value)
@@ -1172,25 +1194,32 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 		case "AddCondition":
 			return {
 				...form,
-				trigger: {
-					...form.trigger,
-					conditions: [
-						...form.trigger.conditions,
-						form.trigger.on === "issue"
-							? { field: "labels", op: "has", value: "" }
-							: { field: "", op: "is", value: "" },
-					],
-				},
+				trigger: inGroup(form.trigger, edit.group, (list) => [
+					...list,
+					form.trigger.on === "issue"
+						? { field: "labels", op: "has", value: "" }
+						: { field: "", op: "is", value: "" },
+				]),
 			}
 		case "SetCondition":
 			return {
 				...form,
-				trigger: {
-					...form.trigger,
-					conditions: replaced(form.trigger.conditions, edit.index, (condition) => {
+				trigger: inGroup(form.trigger, edit.group, (list) =>
+					replaced(list, edit.index, (condition) => {
 						switch (edit.field) {
-							case "field":
-								return { ...condition, field: edit.value }
+							case "field": {
+								// a list (an issue's labels) has or hasn't; any other field is, or compares: the
+								// operator goes with the field it was picked for
+								const list = edit.value === "labels"
+								const op = list
+									? (OPERATORS_FOR.list as ReadonlyArray<string>).includes(condition.op)
+										? condition.op
+										: "has"
+									: condition.op === "has" || condition.op === "hasNot"
+										? "is"
+										: condition.op
+								return { ...condition, field: edit.value, op }
+							}
 							case "op": {
 								const op = oneOf(OPS, edit.value)
 								return op === undefined ? condition : { ...condition, op }
@@ -1199,15 +1228,14 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 								return { ...condition, value: typedValue(condition.value, edit.value) }
 						}
 					}),
-				},
+				),
 			}
 		case "RemoveCondition":
 			return {
 				...form,
-				trigger: {
-					...form.trigger,
-					conditions: form.trigger.conditions.filter((_, at) => at !== edit.index),
-				},
+				trigger: inGroup(form.trigger, edit.group, (list) =>
+					list.filter((_, at) => at !== edit.index),
+				),
 			}
 		case "AddStep": {
 			const list = stepsIn(form, edit.within)
