@@ -108,7 +108,10 @@ export const repeatOf = (
 }
 
 /** A schedule line of these in words, or undefined for one that is not. */
-export const repeatWords = (cron: string, atOf: (hour: string, minute: string) => string): string | undefined => {
+export const repeatWords = (
+	cron: string,
+	atOf: (hour: string, minute: string) => string,
+): string | undefined => {
 	const found = repeatOf(cron)
 	if (found === undefined) {
 		return undefined

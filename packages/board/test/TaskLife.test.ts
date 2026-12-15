@@ -45,6 +45,12 @@ const MOVES = {
 			{ id: TASK, bot: MAX, prompt: "What's due today?", cron: "0 9 * * 1-5", timezone: "UTC" },
 			ada(MONDAY_8 + 2),
 		),
+	"ranBadly: once": ({ tasks }) => tasks.ranBadly(TASK, MONDAY_8 + 2),
+	"ranBadly: three times in a row": ({ tasks }) => {
+		for (const later of [2, 3, 4]) {
+			tasks.ranBadly(TASK, MONDAY_8 + later)
+		}
+	},
 	remove: ({ tasks }) => tasks.remove(TASK, ada(MONDAY_8 + 2)),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
@@ -53,7 +59,7 @@ type Move = keyof typeof MOVES
  * Every method the board's tasks have moves a task's life and is in the table, or is here for not
  * doing so. A new method fails to compile at `EVERY_METHOD` until it is put in one of the two.
  */
-const MOVED_BY = ["add", "edit", "remove", "due"] as const
+const MOVED_BY = ["add", "edit", "remove", "due", "ranBadly"] as const
 const NOT_MOVES = {
 	get: "a read",
 	of: "a read: a bot's tasks",
@@ -130,6 +136,7 @@ const after = (state: State, move: Move): string => {
  * - Pausing takes its time away; resuming gives it its next one.
  * - A paused task stays paused whatever else about it is changed, and its time never comes.
  * - At its time a scheduled task moves on to its next: the day after.
+ * - Three runs in a row that came to nothing pause it; one does not.
  * - Added again with the same id it answers as it is, paused or not.
  */
 const TABLE = {
@@ -141,6 +148,8 @@ const TABLE = {
 		"due, before its time": "Scheduled +1h",
 		"due, at its time": "Scheduled +25h",
 		"add again": "Scheduled +1h",
+		"ranBadly: once": "Scheduled +1h",
+		"ranBadly: three times in a row": "Paused",
 		remove: "gone",
 	},
 	Paused: {
@@ -151,6 +160,8 @@ const TABLE = {
 		"due, before its time": "Paused",
 		"due, at its time": "Paused",
 		"add again": "Paused",
+		"ranBadly: once": "Paused",
+		"ranBadly: three times in a row": "Paused",
 		remove: "gone",
 	},
 } satisfies {

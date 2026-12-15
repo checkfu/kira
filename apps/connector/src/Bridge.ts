@@ -964,6 +964,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								),
 							)
 						}
+						case "arrange": {
+							// not among what this connector says it can do, so Kira never asks it
+							return Effect.void
+						}
 						case "patch": {
 							// read apart from the line, so a slow git never holds up keys or views
 							return Effect.forkScoped(
