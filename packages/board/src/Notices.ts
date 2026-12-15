@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { STANDS_NOW, TOLD_WORDS } from "./CodeTold.ts"
 import { personOnly } from "./People.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
@@ -941,7 +942,10 @@ export const makeNotices = (sql: Sql) => {
 					CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 					COALESCE(last.at, latest.at) AS at,
 					-- a session's words are Kira's own sentences, said whole; a person's words are cut
-					CASE WHEN last.source_type = '${CODE_STANDS}' THEN last.why ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
+					CASE WHEN last.source_type = '${CODE_STANDS}' THEN
+						-- what came to rest says how the session stands now once it has ended, as a person last left it
+						CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
+					ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
 					messages.id AS message,
 					CASE n.subject_type WHEN 'automation' THEN '/automation/' || n.subject WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN

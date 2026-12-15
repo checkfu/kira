@@ -174,3 +174,9 @@ export const TOLD_WORDS: ToldWords = {
 	closed_waiting: "Ended: its terminal closed while it waited on you.",
 	not_started: "Didn't start.",
 }
+
+/**
+ * What a notice that a session came to rest says once the session has ended, and once its person
+ * looked it over: how it stands now, in place of "Ready for you". Read from the session, never stored.
+ */
+export const STANDS_NOW = { ended: "Ended.", reviewed: "Reviewed." } as const
