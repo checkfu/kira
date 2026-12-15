@@ -47,7 +47,7 @@ const header = HtmlLocator.role("toolbar", { name: "Channel" })
 const inHeader = (name: string) => Locator.inside(header, HtmlLocator.role("button", { name }))
 
 describe("a channel's header", () => {
-	it("is Details and More, and More mutes and archives it", async () => {
+	it("is Details and More, and More renames, mutes and archives it", async () => {
 		const { board, layer } = world((made) => {
 			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
 		})
@@ -57,7 +57,8 @@ describe("a channel's header", () => {
 			yield* page.expect(inHeader("Details")).toExist()
 			yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(2)
 			yield* page.click(inHeader("More"))
-			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(3)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename" })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Details" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Mute" }))
 			yield* TestHost.settle
