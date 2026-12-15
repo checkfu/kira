@@ -146,6 +146,7 @@ import {
 } from "./Issues.ts"
 import { Change, Id, Title } from "./Values.ts"
 import { BuiltInRule, RuleDoes, RulesShown } from "./BuiltInRules.ts"
+import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
 
@@ -1653,6 +1654,31 @@ export class BuiltInRuleSet extends Rpc.make("BuiltInRuleSet", {
 	error: Refused,
 }) {}
 
+/** The built-in rules for issues nobody touches: each one a person set, for everywhere or one project. */
+export class StaleRules extends Rpc.make("StaleRules", {
+	success: Schema.Array(StaleSet),
+	error: Refused,
+}) {}
+
+/** How many issues one of those rules would change now, were it to do this there. */
+export class StaleRuleCount extends Rpc.make("StaleRuleCount", {
+	payload: { rule: StaleRule, project: Schema.NullOr(Id), does: StaleAfter },
+	success: Schema.Int,
+	error: Refused,
+}) {}
+
+/** Sets what one of those rules does, everywhere or in one project; null takes back what was set there. */
+export class StaleRuleSet extends Rpc.make("StaleRuleSet", {
+	payload: {
+		rule: StaleRule,
+		project: Schema.NullOr(Id),
+		does: Schema.NullOr(StaleDoes),
+		key: Key,
+	},
+	success: Schema.Array(StaleSet),
+	error: Refused,
+}) {}
+
 /** Turns an automation off: nothing new runs. */
 export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
 	payload: { id: Id, key: Key },
@@ -2176,6 +2202,9 @@ export const Api = RpcGroup.make(
 	AutomationsPause,
 	BuiltInRules,
 	BuiltInRuleSet,
+	StaleRules,
+	StaleRuleCount,
+	StaleRuleSet,
 	AutomationRunRetry,
 	AutomationRunGet,
 	AutomationRunAgain,

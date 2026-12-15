@@ -356,6 +356,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							tell,
 						),
 				}
+				/** The built-in rules for issues nobody touches: once a day, or sooner while there are more. */
+				const staleClock: Timed = {
+					name: "stale issues",
+					nextDue: (now) => Effect.sync(() => board.stale.nextDue(now)),
+					tend: (now) =>
+						Effect.andThen(
+							Effect.sync(() => board.stale.tend(now)),
+							tell,
+						),
+				}
 				/** Automations' runs on Checkfu: sent, started and followed while any is going. */
 				const runner = makeAutomationRunner(board, checkfu, Date.now, actKey)
 				const runsClock: Timed = {
@@ -375,6 +385,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						schedulesClock,
 						datesClock,
 						queuesClock,
+						staleClock,
 						runsClock,
 						...makeBotClocks(board, checkfu, settle),
 						...makeCodeDeadlines(board, checkfu, settle),

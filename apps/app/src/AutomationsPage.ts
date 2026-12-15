@@ -11,6 +11,7 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LIST_ROW } from "./Density.ts"
 import { builtInItems } from "./BuiltInRulesPage.ts"
+import { staleItems } from "./StaleRuleRows.ts"
 import { faceOf } from "./bots/Face.ts"
 import type { Faced } from "./bots/Face.ts"
 import { ago, ahead } from "./Dates.ts"
@@ -21,6 +22,7 @@ import {
 	BotNames,
 	Bots,
 	BuiltInRulesOf,
+	StaleRulesOf,
 	HostedBots,
 	NOT_LOADED,
 	People,
@@ -270,6 +272,7 @@ export const AutomationsPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		rules: { query: BuiltInRulesOf, args: () => ({}) },
+		stale: { query: StaleRulesOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -315,7 +318,10 @@ export const AutomationsPage = Html.component({
 		const builtIn =
 			archived || all.length === 0 || rules === undefined
 				? []
-				: builtInItems(rules).filter((item) => !on || item.values["state"] === "On")
+				: [
+						...builtInItems(rules),
+						...staleItems(AsyncResult.getOrElse(h.queries.stale, () => [])),
+					].filter((item) => !on || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && !on && all.length === 0 && away > 0
 		return Page(

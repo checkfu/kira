@@ -12,6 +12,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { statusLabel } from "./Issue.ts"
+import { StaleRuleRows } from "./StaleRuleRows.ts"
 import { BuiltInRulesOf, Projects, readFailed, SetBuiltInRule, settledAs } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { automationsHref, builtInRulesHref } from "./routes.ts"
@@ -25,8 +26,9 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The rules Kira comes with, each a switch and a status: what a pull request does to the issues it
-// says it fixes. Set for everywhere, or for one project in its place.
+// The rules Kira comes with, each a switch and what it does: what a pull request does to the issues
+// it says it fixes, and what becomes of issues nobody touches (StaleRuleRows.ts). Set for
+// everywhere, or for one project in its place.
 
 const styles = stylex.create({
 	body: {
@@ -37,7 +39,7 @@ const styles = stylex.create({
 		padding: space.lg,
 		overflow: "auto",
 	},
-	scope: { marginBlockStart: space.lg, display: "flex", alignItems: "center", gap: space.sm },
+	scope: { marginBlockEnd: space.lg, display: "flex", alignItems: "center", gap: space.sm },
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	acts: { display: "flex", alignItems: "center", gap: space.sm, flexShrink: 0 },
 })
@@ -182,6 +184,30 @@ export const BuiltInRulesPage = Html.component({
 			h,
 			{ trail: [{ label: "Automations", href: automationsHref() }, { label: "Built in" }] },
 			h.div.attrs(sx(styles.body)).children(
+				h.label.attrs(sx(styles.scope)).children(
+					"For",
+					Select(h, { size: "sm", style: styles.fit })
+						.attrs({ "aria-label": "Where these rules are for" })
+						.on("change", ({ value }) =>
+							RulesMessage.PickedScope({ project: value === "" ? null : value }),
+						)
+						.children(
+							h.option
+								.key("")
+								.attrs({ value: "", selected: project === null ? "" : undefined })
+								.children("Every project"),
+							projects.map((each) =>
+								h.option
+									.key(each.id)
+									.attrs({ value: each.id, selected: each.id === project ? "" : undefined })
+									.children(
+										shown?.set.some((one) => one.project === each.id) === true
+											? `${each.title} (differs)`
+											: each.title,
+									),
+							),
+						),
+				),
 				...header(
 					h,
 					"Pull requests",
@@ -195,35 +221,12 @@ export const BuiltInRulesPage = Html.component({
 									tone: "info",
 									text: "No pull request has reached this workspace yet. These start once GitHub's webhook is set up, as the README says under “Webhooks from outside”.",
 								}),
-							h.label.attrs(sx(styles.scope)).children(
-								"For",
-								Select(h, { size: "sm", style: styles.fit })
-									.attrs({ "aria-label": "Where these rules are for" })
-									.on("change", ({ value }) =>
-										RulesMessage.PickedScope({ project: value === "" ? null : value }),
-									)
-									.children(
-										h.option
-											.key("")
-											.attrs({ value: "", selected: project === null ? "" : undefined })
-											.children("Every project"),
-										projects.map((each) =>
-											h.option
-												.key(each.id)
-												.attrs({ value: each.id, selected: each.id === project ? "" : undefined })
-												.children(
-													shown.set.some((one) => one.project === each.id)
-														? `${each.title} (differs)`
-														: each.title,
-												),
-										),
-									),
-							),
 							h.div
 								.attrs(sx(part.card))
 								.children(Rule.literals.map((rule) => ruleRow(rule, shown))),
 						],
 				failed(h, model.error),
+				StaleRuleRows(h, { key: `stale:${project ?? ""}`, props: { project } }),
 			),
 		)
 	},

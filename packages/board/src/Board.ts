@@ -16,6 +16,7 @@ import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makePullRequests } from "./PullRequests.ts"
+import { makeStaleRules } from "./StaleRules.ts"
 import {
 	codeSessionType,
 	HARNESS_LABELS,
@@ -706,6 +707,15 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			return now
 		})
 	const rules = makeBuiltInRules(sql, records, () => any(sql, "SELECT 1 FROM code_changes LIMIT 1"))
+	const stale = makeStaleRules(sql, records, {
+		paused: () => automations.pausing().paused,
+		edit: (id, field, was, to, actor, key) => {
+			issues.edit(id, field, was, to, actor, key)
+		},
+		say: (id, issue, body, actor, key) => {
+			messages.post({ id, homeType: "issue", home: issue, body }, actor, key)
+		},
+	})
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
@@ -822,6 +832,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		pullRequests,
 		/** The rules Kira comes with, as each is set; see BuiltInRules.ts. */
 		rules,
+		/** The built-in rules for issues nobody touches; see StaleRules.ts. */
+		stale,
 		code: {
 			...code,
 			host,
