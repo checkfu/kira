@@ -1,3 +1,4 @@
+import { pressesControl } from "../src/ui/uicontext/components/canvas/ControlFocus.ts"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 
@@ -410,14 +411,24 @@ describe("a whiteboard's canvas, drawn on", () => {
 
 	it("hears a shortcut after a press of one of its own buttons, which keep only what works them", () => {
 		// SEEN in a browser: after a press of Zoom in, no key did anything until the board was pressed
-		for (const key of ["r", "0", "1", "z", "Backspace", "?"]) {
+		for (const key of ["r", "0", "1", "z", "Backspace", "?", "Escape"]) {
 			assert.isFalse(controlKeeps(key, "button"), key)
 			assert.isTrue(controlKeeps(key, "overlay"), key)
 		}
-		for (const key of ["Enter", "Tab", "Escape", "ArrowLeft", "Home"]) {
+		for (const key of ["Enter", "Tab", "ArrowLeft", "Home"]) {
 			assert.isTrue(controlKeeps(key, "button"), key)
 		}
 		assert.isFalse(controlKeeps(" ", "button"))
+	})
+
+	it("leaves Space and Enter to a button reached by the keyboard, and not to one the mouse pressed", () => {
+		for (const key of [" ", "Enter"]) {
+			assert.isTrue(pressesControl(key, { control: true, keyed: true }))
+			assert.isFalse(pressesControl(key, { control: true, keyed: false }))
+			// the canvas itself is reached by Tab too, and is no control
+			assert.isFalse(pressesControl(key, { control: false, keyed: true }))
+		}
+		assert.isFalse(pressesControl("Escape", { control: true, keyed: true }))
 	})
 
 	it("keeps the pen in hand after a stroke, and the stroke's points", () => {

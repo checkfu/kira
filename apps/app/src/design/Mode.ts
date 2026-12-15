@@ -183,6 +183,9 @@ export const disarmed = (mode: Mode): Mode =>
 		? mode
 		: Mode.Idle()
 
+/** Whether a tool other than the pointer is in hand. */
+export const inHand = (mode: Mode): boolean => mode._tag === "Drawing" || disarmed(mode) !== mode
+
 /** The mode once the pen is put away: Idle, unless it was not the pen's. */
 export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)
 

@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import * as Agent from "../agent/Agent.ts"
 import { isTypingTarget } from "../PageKeys.ts"
+import { controlFocus } from "./ControlFocus.ts"
 import { sx, visuallyHidden } from "../Sx.ts"
 import { color, corner, density, elevation, font, motion, space, weight, family, stroke, leading } from "../tokens.stylex.ts"
 import { touchArea } from "../touch.stylex.ts"
@@ -407,8 +408,12 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				// canvas's own copy, also when no paste event comes
 				let pasting = 0
 				const pasteKey = (e: KeyboardEvent) => CanvasViewportMessage.PressedKey({ key: e.key, repeat: false, ...mods(e) })
+				const control = controlFocus(document)
 				const keydown = (e: KeyboardEvent) => {
 					if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) return
+					if (control.keeps(e.key)) return
+					// a menu open from a button closes at Escape, and the tool stays
+					if (e.key === "Escape" && document.activeElement !== node && covered()) return
 					if (ui(e) && controlKeeps(e.key, (e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay")) return
 					if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) return
 					if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
@@ -506,6 +511,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				node.addEventListener("contextmenu", keepOwnMenu)
 				node.addEventListener("touchstart", keepOwnMenu, { passive: true })
 				node.addEventListener("auxclick", gesture)
+				const unfocused = control.listen()
 				document.addEventListener("keydown", keydown)
 				document.addEventListener("keyup", keyup)
 				document.addEventListener("paste", paste)
@@ -529,6 +535,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					letGo()
 					node.removeEventListener("auxclick", gesture)
 					clearTimeout(pasting)
+					unfocused()
 					document.removeEventListener("keydown", keydown)
 					document.removeEventListener("keyup", keyup)
 					document.removeEventListener("paste", paste)

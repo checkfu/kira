@@ -1008,6 +1008,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					!event.shiftKey &&
 					!typing &&
 					node.hasAttribute("data-selected")) ||
+				// a tool is put down here: the page's own Escape, for a focus elsewhere, has nothing to do
+				(event.key === "Escape" &&
+					(node.hasAttribute("data-armed") ||
+						node.hasAttribute("data-panning") ||
+						node.hasAttribute("data-commenting"))) ||
 				// an arrow moves the selected layer, or the view with none; never the page around it
 				(event.key.startsWith("Arrow") && !typing) ||
 				// the browser's own for these is back and forward, its plain paste, and loading again

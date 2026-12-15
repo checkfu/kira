@@ -150,6 +150,7 @@ import {
 	penAway,
 	armedOf,
 	disarmed,
+	inHand,
 	penOf,
 	pointsClosed,
 	pointsOf,
@@ -828,6 +829,10 @@ const DesignPageMade = Html.component({
 			...($.model.following === undefined || $.model.following === null
 				? []
 				: [{ key: "Escape", message: DesignPageMessage.StoppedFollowing() }]),
+			// the canvas answers it itself while the focus is there, and cancels it
+			...(inHand($.model.mode)
+				? [{ key: "Escape", message: DesignPageMessage.PutToolAway() }]
+				: []),
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
 			// rows match in order and a row without shift takes it too: redo's goes first
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
@@ -2722,6 +2727,12 @@ const DesignPageMade = Html.component({
 			PressedPerson: ({ person }) =>
 				$.evolve(led(follows() === person ? null : person, $.model.points)),
 			StoppedFollowing: () => $.evolve({ following: null }),
+			PutToolAway: () =>
+				// a path begun is kept, as by Escape on the canvas
+				((penOf($.model.mode)?.points.length ?? 0) > 1
+					? endPen(false)
+					: $.evolve({ mode: (mode) => disarmed(penAway(mode)), marquee: null })
+				).run(backToCanvas()),
 			ViewMoved: () => $.run(tell(saidOf($.model.drag), $.model.aim)),
 			PressedSay: () =>
 				$.model.mode._tag === "Typing"
