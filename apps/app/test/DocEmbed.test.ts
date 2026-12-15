@@ -3,7 +3,16 @@ import { Effect } from "effect"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AS_LINK, EMBED_NOTE, withCards, withoutCards } from "../src/DocCards.ts"
+import {
+	AS_LINK,
+	EMBED_NOTE,
+	PREVIEW_NOTE,
+	titled,
+	toTitle,
+	withCards,
+	withoutCards,
+} from "../src/DocCards.ts"
+import { ReadPageTitle } from "../src/Kira.ts"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
@@ -62,16 +71,24 @@ describe("an embedded page in a doc", () => {
 		yield* TestHost.settle
 	})
 
-	it("is made by picking Embed for the address just pasted, with a line to write on after it", async () => {
+	/** Pastes the page's address on a line of its own, picks the choice `downs` below Link, and saves. */
+	const picked = (downs: number, asked: Array<string> = []) => {
 		const { board, layer } = world((made) => {
 			made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
 		})
-		await Effect.gen(function* () {
+		const titles = ReadPageTitle.toLayer(
+			Effect.succeed(({ url }) =>
+				Effect.sync(() => {
+					asked.push(url)
+					return "Area 7, a map"
+				}),
+			),
+		)
+		return Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
-			const [first] = page.root.model()?.blocks ?? []
-			assert.isDefined(first)
+			const first = page.root.model()?.blocks ?? []
 			const pasted: ReadonlyArray<Block> = [
-				first!,
+				...first,
 				{ id: "two", type: "paragraph", content: [{ text: PAGE, href: PAGE }] },
 			]
 			const end = { block: "two", offset: PAGE.length }
@@ -86,21 +103,55 @@ describe("an embedded page in a doc", () => {
 				_tag: "Triggered",
 				trigger: { kind: "link", block: "two", from: 0, query: "" },
 			})
-			// the first choice is the link it is: Down goes to Embed
-			yield* page.mounted(AttachEditor, {
-				_tag: "PressedMenuKey",
-				key: "ArrowDown",
-				blocks: pasted,
-			})
-			yield* page.mounted(AttachEditor, { _tag: "PressedMenuKey", key: "Enter", blocks: pasted })
+			for (const key of [
+				...Array.from({ length: downs }, () => "ArrowDown" as const),
+				"Enter" as const,
+			]) {
+				yield* page.mounted(AttachEditor, { _tag: "PressedMenuKey", key, blocks: pasted })
+			}
 			yield* saved
-			const blocks = page.root.model()?.blocks ?? []
-			assert.deepStrictEqual(
-				blocks.map((block) => block.note),
-				[undefined, EMBED_NOTE, undefined],
-			)
-			assert.include(board.docs.get("d")?.text, `<!-- block: ${EMBED_NOTE} -->`)
-		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+			return {
+				notes: page.root.model()?.blocks.map((block) => block.note),
+				text: board.docs.get("d")?.text ?? "",
+			}
+		}).pipe(Effect.scoped, Effect.provide([withOutside(layer), titles]), Effect.runPromise)
+	}
+
+	it("is made by picking Embed for the address just pasted, with a line to write on after it", async () => {
+		const { notes, text } = await picked(2)
+		assert.deepStrictEqual(notes, [undefined, EMBED_NOTE, undefined])
+		assert.include(text, `<!-- block: ${EMBED_NOTE} -->`)
+	})
+
+	it("is not made by picking Link: the text is the address and nothing else", async () => {
+		const asked: Array<string> = []
+		const { notes, text } = await picked(0, asked)
+		assert.deepStrictEqual(notes, [undefined, undefined])
+		assert.notInclude(text, "<!--")
+		assert.deepStrictEqual(asked, [])
+	})
+
+	it("as a preview is a card of the page's title, asked once and kept as the link's words", async () => {
+		const asked: Array<string> = []
+		const { text } = await picked(1, asked)
+		assert.deepStrictEqual(asked, [PAGE])
+		assert.include(text, `[Area 7, a map](${PAGE}) <!-- block: ${PREVIEW_NOTE} -->`)
+		const card = drawn(text).find((block) => block.type === "embed")?.embed
+		assert.deepInclude(card, { title: "Area 7, a map", detail: "maps.example", href: PAGE })
+		assert.isUndefined(card?.media)
+	})
+
+	it("asks a title only for a link just chosen, never for one an undo or another person brought", () => {
+		const bare = fromMarkdown(`[${PAGE}](${PAGE})`)
+		const chosen = bare.map((block) => ({ ...block, note: PREVIEW_NOTE }))
+		const id = bare[0]?.id ?? ""
+		assert.deepStrictEqual(toTitle(bare, chosen), { block: id, href: PAGE })
+		assert.isUndefined(toTitle(chosen, chosen))
+		assert.isUndefined(toTitle(titled(chosen, id, PAGE, "A map"), chosen))
+		assert.isUndefined(toTitle([], chosen))
+		// its words were changed while the title was on its way: they stay
+		const mine = [{ ...chosen[0]!, content: [{ text: "Mine", href: PAGE }] }]
+		assert.deepStrictEqual(titled(mine, id, PAGE, "A map"), mine)
 	})
 
 	it("is a link again when asked, and the text says nothing of it", async () => {
