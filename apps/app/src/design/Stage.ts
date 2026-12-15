@@ -290,6 +290,8 @@ export const stageMessages = {
 		keep: Schema.optional(Schema.Boolean),
 		/** alt is held: the middle stays */
 		centre: Schema.optional(Schema.Boolean),
+		/** ⌘ is held: a picture is cropped, not sized */
+		crop: Schema.optional(Schema.Boolean),
 		/** as it starts: the layers picked, as they are drawn, the selected one first */
 		found: Schema.optional(Schema.Array(Found)),
 	},
@@ -459,6 +461,7 @@ const DragHandle = Mount.makeStream(
 								dy: dy + (snap?.dy ?? 0),
 								keep: event.shiftKey,
 								centre: event.altKey,
+								crop: event.metaKey || event.ctrlKey,
 								...(found === undefined ? {} : { found }),
 							}),
 						)
