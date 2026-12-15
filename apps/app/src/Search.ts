@@ -4,9 +4,13 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
+import { branchOf } from "@kira/board/CodeSessions"
+import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
 import {
 	ARCHIVED_SAID,
+	BY_WORDS,
 	holdsEachWord,
 	inSearchOrder,
 	SAID,
@@ -26,11 +30,15 @@ import { issueFields } from "./fields.ts"
 import type { DetailedIssue, Issue, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import {
+	BotChatsMine,
 	Channels,
+	CodeReviews,
 	CreateDoc,
 	Everything,
 	failureText,
 	GetMe,
+	HostedBots,
+	HostedBotsShared,
 	IssueGet,
 	liveProjectsOf,
 	People,
@@ -39,6 +47,7 @@ import {
 	Projects,
 	readFailed,
 	TablesOf,
+	TeamCodeSessions,
 	UNTITLED,
 	ALL_LABELS,
 	LabelsOf,
@@ -61,7 +70,14 @@ import { channelName, CreateChannel, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { saidIn } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
-import { AppRoute, atMessage, placeRoute } from "./routes.ts"
+import {
+	AppRoute,
+	atMessage,
+	botChatHref,
+	codeSessionHref,
+	hostedBotHref,
+	placeRoute,
+} from "./routes.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import type { PlaceRoute } from "./routes.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -69,7 +85,9 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { commandsMatching } from "./PaletteCommands.ts"
 import { AskAutomationsOn, OnRecord } from "./AutomationsOnAsked.ts"
 import { AskNewIssue } from "./NewIssueAsked.ts"
-import type { ShellCommand } from "./PaletteCommands.ts"
+import type { ActsHere, ShellCommand } from "./PaletteCommands.ts"
+import { AskPageAct } from "./PageActs.ts"
+import { SHOWN, standingOf } from "./CodeRows.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -191,7 +209,7 @@ const groupsOf = (
 	/** where a message in a channel was said: "in # general", or "with Sam" in a direct one */
 	saidWhere: (home: { readonly id: string; readonly title: string }) => string,
 	/** what the board's search does not read, found here by name: the tables and the channels */
-	byNames: Named = { tables: [], channels: [] },
+	byNames: Named = NOTHING_NAMED,
 ): ReadonlyArray<Group> => {
 	if (found === undefined) {
 		return []
@@ -335,6 +353,43 @@ const groupsOf = (
 			),
 		},
 		{
+			name: "Coding sessions",
+			hits: sessionsAsked(
+				byNames.sessions,
+				query,
+				found.issues.find((issue) => issue.number === named)?.id,
+			).map((session) => ({
+				id: session.id,
+				href: codeSessionHref(session.id),
+				key: "",
+				lead: { icon: "branch" },
+				title: session.title === "" ? "Session" : session.title,
+				// the same titles come again: how it stands tells them apart, and its pull request
+				context:
+					session.pull === null
+						? SHOWN[standingOf(session)].word
+						: `#${session.pull}, ${SHOWN[standingOf(session)].word.toLowerCase()}`,
+				archived: session.archived,
+				rank: searchRank(session, query),
+			})),
+		},
+		{
+			name: "Bots",
+			hits: byName(
+				byNames.bots.map((bot) => ({ ...bot, title: bot.name, archived: false })),
+				query,
+			).map((bot) => ({
+				id: bot.id,
+				href: bot.chat === null ? hostedBotHref(bot.id) : botChatHref(bot.chat),
+				key: "",
+				lead: { icon: "bot" },
+				title: bot.title,
+				context: undefined,
+				archived: false,
+				rank: searchRank(bot, query),
+			})),
+		},
+		{
 			name: "Automations",
 			hits: found.automations.flatMap((automation) =>
 				placed(
@@ -397,7 +452,36 @@ const groupsOf = (
 	return groups.filter((group) => group.hits.length > 0).toSorted((a, b) => bestOf(a) - bestOf(b))
 }
 
-/** The tables and channels the palette finds by name itself, from the lists it reads. */
+/** A coding session the palette finds, with the number of the pull request open from its branch. */
+type SessionNamed = CodeSessionListed & { readonly pull: number | null }
+
+/** What a session is found by beside its title: its branch, and its pull request's number. */
+const alsoCalled = (session: SessionNamed): string =>
+	[
+		branchOf(session.id),
+		session.place !== null && "branch" in session.place ? session.place.branch : "",
+		session.pull === null ? "" : `#${session.pull}`,
+	].join(" ")
+
+/**
+ * The sessions asked for, as many as the palette shows of a kind: by the words of the title, the
+ * branch and the pull request's number together, or the ones that work on the issue a key names.
+ */
+const sessionsAsked = (
+	sessions: ReadonlyArray<SessionNamed>,
+	query: string,
+	issue: string | undefined,
+): ReadonlyArray<SessionNamed> =>
+	inSearchOrder(
+		sessions.filter(
+			(session) =>
+				(issue !== undefined && session.issue === issue) ||
+				holdsEachWord(`${session.title} ${alsoCalled(session)}`, query),
+		),
+		query,
+	).slice(0, EACH)
+
+/** What the palette finds by name itself, from the lists it reads. */
 interface Named {
 	readonly tables: ReadonlyArray<{
 		readonly id: string
@@ -405,7 +489,16 @@ interface Named {
 		readonly archived: boolean
 	}>
 	readonly channels: ReadonlyArray<ChannelListed>
+	readonly sessions: ReadonlyArray<SessionNamed>
+	/** each with the reader's conversation with it, once there is one */
+	readonly bots: ReadonlyArray<{
+		readonly id: string
+		readonly name: string
+		readonly chat: string | null
+	}>
 }
+
+const NOTHING_NAMED: Named = { tables: [], channels: [], sessions: [], bots: [] }
 
 /**
  * The records whose title holds every word asked, in search order and as many as the palette
@@ -537,19 +630,44 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
 })
 
+/** What is found by name, as far as it is read; none while a list is on its way or could not be read. */
+const namedOf = (queries: {
+	readonly tables: Read<Named["tables"]>
+	readonly channels: Read<Named["channels"]>
+	readonly sessions: Read<ReadonlyArray<CodeSessionListed>>
+	readonly reviews: Read<{
+		readonly open: ReadonlyArray<{
+			readonly pullRequest: { readonly session: string | null; readonly number: number }
+		}>
+	}>
+	readonly bots: Read<ReadonlyArray<HostedBot>>
+	readonly shared: Read<ReadonlyArray<HostedBot>>
+	readonly chats: Read<ReadonlyArray<BotChat>>
+}): Named => {
+	const listed = <A>(read: Read<ReadonlyArray<A>>) =>
+		Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<A> => [])
+	const open = Option.getOrUndefined(AsyncResult.value(queries.reviews))?.open ?? []
+	const chats = listed(queries.chats)
+	return {
+		tables: listed(queries.tables),
+		channels: listed(queries.channels),
+		sessions: listed(queries.sessions).map((session) => ({
+			...session,
+			pull:
+				open.find((each) => each.pullRequest.session === session.id)?.pullRequest.number ?? null,
+		})),
+		bots: [...listed(queries.bots), ...listed(queries.shared)].map(({ id, name }) => ({
+			id,
+			name,
+			chat: chats.find((chat) => chat.bot === id && chat.main === true)?.id ?? null,
+		})),
+	}
+}
+
 /**
  * Where a message in a channel was said, from what the search has read: "in # general", or "with
  * Sam" for a direct conversation, named by the reader's others in it.
  */
-/** The tables and channels read so far; none while a list is on its way or could not be read. */
-const namedOf = (queries: {
-	readonly tables: AsyncResult.AsyncResult<Named["tables"], unknown>
-	readonly channels: AsyncResult.AsyncResult<Named["channels"], unknown>
-}): Named => ({
-	tables: Option.getOrElse(AsyncResult.value(queries.tables), () => []),
-	channels: Option.getOrElse(AsyncResult.value(queries.channels), () => []),
-})
-
 const saidWhereBy =
 	(queries: {
 		readonly channels: AsyncResult.AsyncResult<ReadonlyArray<ChannelListed>, unknown>
@@ -639,8 +757,9 @@ const shellShown = (
 	step: SearchStep,
 	query: string,
 	record: OnRecord | null,
+	here: ActsHere | null,
 ): ReadonlyArray<ShellCommand> =>
-	step === "commands" ? commandsMatching(query, record !== null) : []
+	step === "commands" ? commandsMatching(query, record !== null, here) : []
 
 /** The record the page is of: the one its address holds, or the open issue once it is read. */
 const recordHere = (
@@ -731,6 +850,12 @@ const SearchShown = Html.component({
 		issue: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 		/** the record the page is of, where it is no issue */
 		record: Schema.optionalKey(Schema.NullOr(OnRecord)),
+		/** the section with acts of its own that is open, and whether one of its sessions or bots is */
+		acts: Schema.optionalKey(
+			Schema.NullOr(
+				Schema.Struct({ section: Schema.Literals(["Code", "Bots"]), open: Schema.Boolean }),
+			),
+		),
 	}),
 	message: SearchMessage,
 	queries: {
@@ -741,6 +866,12 @@ const SearchShown = Html.component({
 		channels: { query: Channels, args: ({ model }) => (model.open ? {} : undefined) },
 		// the tables, found by name here: the board's search reads their rows, not them
 		tables: { query: TablesOf, args: ({ model }) => (model.open ? { archived: true } : undefined) },
+		// coding sessions and bots, found by name here: the board's search reads neither
+		sessions: { query: TeamCodeSessions, args: ({ model }) => (model.open ? {} : undefined) },
+		reviews: { query: CodeReviews, args: ({ model }) => (model.open ? {} : undefined) },
+		bots: { query: HostedBots, args: ({ model }) => (model.open ? {} : undefined) },
+		shared: { query: HostedBotsShared, args: ({ model }) => (model.open ? {} : undefined) },
+		chats: { query: BotChatsMine, args: ({ model }) => (model.open ? {} : undefined) },
 		// the open issue, for its commands; and where it can be moved
 		issue: {
 			query: IssueGet,
@@ -841,6 +972,9 @@ const SearchShown = Html.component({
 					const of = recordHere($.props, $.queries.issue)
 					return of === null ? away : away.run(Command.asNoop(AskAutomationsOn.make({ of })))
 				}
+				// the section's keys hear it, and do it as the key does
+				case "Act":
+					return away.run(Command.asNoop(AskPageAct.make({ act: command.does.act })))
 				// the page's New issue opens and takes the focus
 				case "NewIssue":
 					return away.run(Command.asNoop(AskNewIssue.make({})))
@@ -900,6 +1034,7 @@ const SearchShown = Html.component({
 					$.model.step,
 					$.model.query,
 					recordHere($.props, $.queries.issue),
+					$.props.acts ?? null,
 				).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
 			},
@@ -922,7 +1057,12 @@ const SearchShown = Html.component({
 				const prefix = prefixShown($.queries.me)
 				const rows = rowsOf(
 					shownEntries(commands(), $.model.query),
-					shellShown($.model.step, $.model.query, recordHere($.props, $.queries.issue)),
+					shellShown(
+						$.model.step,
+						$.model.query,
+						recordHere($.props, $.queries.issue),
+						$.props.acts ?? null,
+					),
 					$.model.step === "commands"
 						? groupsOf(
 								Option.getOrUndefined(AsyncResult.value($.queries.found)),
@@ -988,7 +1128,12 @@ const SearchShown = Html.component({
 					saidWhereBy(h.queries),
 					namedOf(h.queries),
 				)
-		const shell = shellShown(model.step, model.query, recordHere(h.props, h.queries.issue))
+		const shell = shellShown(
+			model.step,
+			model.query,
+			recordHere(h.props, h.queries.issue),
+			h.props.acts ?? null,
+		)
 		// every row by its place: the field names the active one, which Enter opens
 		const rows = rowsOf(commands, shell, groups)
 		const active = activeOf(model.active, rows.length)

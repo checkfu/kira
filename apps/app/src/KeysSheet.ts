@@ -15,6 +15,7 @@ import { appShellLabels } from "./ui/uicontext/components/locale/en/appShell.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { BOT_ACTS, BOT_NUMBERS_KEY, CODE_ACTS } from "./PageActs.ts"
 import { INBOX_SETUP } from "./InboxNotices.ts"
 import { INBOX_KEYMAP, toolsOf } from "./ui/uicontext/components/Inbox.core.ts"
 import { boardKeymap } from "./ui/uicontext/components/RecordBoard.core.ts"
@@ -154,6 +155,8 @@ const SHEETS = {
 		{ heading: "In a description", entries: IN_A_DESCRIPTION },
 	],
 	doc: () => [...anywhere(), { heading: "In a doc", entries: IN_A_DOC }],
+	code: () => [...anywhere(), { heading: "In Code", entries: CODE_ACTS }],
+	bots: () => [...anywhere(), { heading: "In Bots", entries: [BOT_NUMBERS_KEY, ...BOT_ACTS] }],
 } satisfies Readonly<Record<string, () => Parts>>
 
 /** A page the sheet has parts for. */

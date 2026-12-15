@@ -580,6 +580,7 @@ describe("search", () => {
 		assert.deepStrictEqual(seen.empty.slice(1), [
 			"New doc",
 			"New channel",
+			"New coding session",
 			"Go to Issues",
 			"Go to All issues",
 			"Go to Inbox",
