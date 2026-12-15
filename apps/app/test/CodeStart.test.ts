@@ -2,6 +2,10 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
+import { makeBoard } from "@kira/board/Board"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { DatabaseSync } from "node:sqlite"
 import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
@@ -529,6 +533,85 @@ describe("words written while a session starts", () => {
 				.resolve(StartCode, { id: "code_1" })
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 				.expectNone()
+		})
+	})
+})
+
+// Where a session starts from: a branch the person types, or a pull request by its number. What is
+// typed is checked as a branch name here and again where it is used, and a pull request is said,
+// before it starts, to be someone else's code when it comes from a fork.
+describe("starting a session from a branch or a pull request", () => {
+	const memory = (): Sql => {
+		const database = new DatabaseSync(":memory:")
+		return {
+			all: (query, ...binds) => database.prepare(query).all(...binds),
+			run: (query, ...binds) => {
+				database.prepare(query).run(...binds)
+			},
+			atomically: (work) => work(),
+		}
+	}
+	const web = () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "k1")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 3), "k2")
+		return board.projects.list({}, { take: 1 }).entries
+	}
+	const fromWeb = (work: (s: Effect.Success<ReturnType<typeof begun>>) => void) =>
+		Effect.runSync(Effect.scoped(Effect.map(begun(), work)))
+	const begun = () => HtmlScene.make(StartSession, { project: "p1", from: null })
+	const ready = (s: Effect.Success<ReturnType<typeof begun>>) =>
+		s
+			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+			.loaded("machines", [])
+			.loaded("projects", web())
+			.loaded("models", ["sonnet"])
+			.mounted(ReadAsks, NEVER_CHOSEN)
+	const sent = { _tag: "Sent", text: "Fix the login bug", mode: null, queued: false } as const
+	const START_FROM = "Start from a branch or a pull request"
+
+	it("a branch, typed, is where it starts", () => {
+		fromWeb((s) => {
+			ready(s)
+				.type(HtmlLocator.label(START_FROM), "release/2")
+				.childEmit(Composer, "start", sent)
+				.expectExact(
+					HostCode.make({
+						prompt: "Fix the login bug",
+						project: "p1",
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+						asks: "commands_and_files",
+						base: { kind: "branch", name: "release/2" },
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("a pull request, by its number, says before it starts that a fork's is someone else's code", () => {
+		fromWeb((s) => {
+			ready(s).type(HtmlLocator.label(START_FROM), "#12")
+			s.expect(HtmlLocator.role("status", { name: "Starting from a pull request" })).toHaveText(
+				/from a fork.*someone else's code.*none of the project's secrets/u,
+			)
+			s.childEmit(Composer, "start", sent)
+				.expectExact(
+					HostCode.make({
+						prompt: "Fix the login bug",
+						project: "p1",
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+						asks: "commands_and_files",
+						base: { kind: "pull", number: 12 },
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
 })

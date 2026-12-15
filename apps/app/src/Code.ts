@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import { MachineHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId, MachineName } from "@kira/board/Machines"
+import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import { SecureRandom } from "effect/crypto"
 import { CodeSessions, KiraClient, Machines, TeamCodeSessions, Thread } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
@@ -47,6 +48,8 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		askedIn: Schema.NullOr(Schema.String),
 		/** the issue it works on, when it is started from one: it is told the issue, and the issue moves on */
 		issue: Schema.optional(Schema.NullOr(Schema.String)),
+		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
+		base: Schema.optionalKey(StartPick),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -57,7 +60,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, machine, harness, askedIn, issue }) =>
+			return ({ prompt, project, machine, harness, askedIn, issue, base }) =>
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -71,6 +74,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 							harness,
 							...(asked === "" ? {} : { prompt: asked }),
 							...(issue === undefined || issue === null ? {} : { issue }),
+							...(base === undefined ? {} : { base }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),

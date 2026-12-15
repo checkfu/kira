@@ -6,6 +6,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn, PLAN_TOOL } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
+import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
 import { FilePatch, MachineTool, SessionWork } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
@@ -119,6 +120,8 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		asks: Schema.optionalKey(AskChoice),
 		/** plan first: it reads and proposes a plan, and changes nothing until its person approves it */
 		planFirst: Schema.optionalKey(Schema.Boolean),
+		/** where it starts from: a branch or a pull request of its project; its base branch when left out */
+		base: Schema.optionalKey(StartPick),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -137,7 +140,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ id: chosen, prompt, project, model, askedIn, issue, asks, planFirst }) =>
+			return ({ id: chosen, prompt, project, model, askedIn, issue, asks, planFirst, base }) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -152,6 +155,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 							...(issue === null ? {} : { issue }),
 							...(asks === undefined || asks === "never" ? {} : { asks }),
 							...(planFirst === true ? { planFirst: true } : {}),
+							...(base === undefined ? {} : { base }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
