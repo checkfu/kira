@@ -163,6 +163,9 @@ export const chipValue = (empty: boolean) =>
 	sx(styles.part, styles.value, styles.inset, empty && styles.field)
 /** The same for one that is typed in. */
 export const chipInput = () => sx(styles.part, styles.typed)
+/** What a chip says in place of its controls: why its filter is not applied. */
+export const chipNote = <M>(h: Html.H<M>, words: string) =>
+	h.span.attrs(sx(styles.part, styles.field)).children(words)
 
 /**
  * What is chosen, as a bar of its own under the toolbar: a chip per filter (its field, "is", its

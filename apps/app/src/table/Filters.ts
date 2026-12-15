@@ -6,14 +6,14 @@ import {
 	filterFits,
 	ViewFilter,
 } from "@kira/board/TableFilters"
-import type { FilterOp } from "@kira/board/TableFilters"
+import type { FilterOp, KeptFilter } from "@kira/board/TableFilters"
 import type { ViewChange } from "@kira/board/TableViews"
 import { Effect, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { dayLabel, todayIso } from "../Dates.ts"
-import { chipInput, chipValue, FilterButton, FilterChipRow } from "../FilterParts.ts"
+import { chipInput, chipNote, chipValue, FilterButton, FilterChipRow } from "../FilterParts.ts"
 import type { FilterButtonMessages } from "../FilterParts.ts"
 import { dayFromIso } from "../Project.ts"
 import type { ChoicePickerItem } from "../ui/uicontext/components/ChoicePicker.ts"
@@ -72,8 +72,46 @@ export interface FilterStep {
 /** The table a step is of: its view, the filters kept there, and its live columns. */
 export interface Filtered {
 	readonly view: string
+	/** those applied: asked of a live column, in a way this page knows */
 	readonly filters: ReadonlyArray<ViewFilter>
+	/** those kept and not applied, each with why */
+	readonly skipped: ReadonlyArray<SkippedFilter>
 	readonly fields: ReadonlyArray<TableField>
+}
+
+/** A filter that holds no row back, and what its pill says of it. */
+export interface SkippedFilter {
+	readonly id: string
+	readonly label: string
+	readonly why: string
+}
+
+/** A view's filters, parted into those applied and those that can't be. */
+export const filteredBy = (
+	view: { readonly id: string; readonly filters: ReadonlyArray<KeptFilter> },
+	fields: ReadonlyArray<TableField>,
+): Filtered => {
+	const filters: Array<ViewFilter> = []
+	const skipped: Array<SkippedFilter> = []
+	for (const filter of view.filters) {
+		const field = fields.find((each) => each.id === filter.field)
+		if (field === undefined || field.retired) {
+			skipped.push({
+				id: filter.id,
+				label: field?.name ?? "A column that is gone",
+				why: "not applied: its column is retired",
+			})
+		} else if (filterFits(field.kind, filter)) {
+			filters.push(filter)
+		} else {
+			skipped.push({
+				id: filter.id,
+				label: field.name,
+				why: "not applied: this page can't ask its column that",
+			})
+		}
+	}
+	return { view: view.id, filters, skipped, fields: fields.filter((field) => !field.retired) }
 }
 
 /** The filters as the pills show them: those kept, then the draft. */
@@ -113,12 +151,16 @@ export const removed = (of: Filtered, filtering: Filtering, id: string): FilterS
 /** Every filter taken off. */
 export const cleared = (of: Filtered): FilterStep => ({
 	filtering: notFiltering(of.view),
-	changes: of.filters.map(({ id }) => ({ _tag: "Unfiltered", view: of.view, filter: id })),
+	changes: [...of.filters, ...of.skipped].map(({ id }) => ({
+		_tag: "Unfiltered",
+		view: of.view,
+		filter: id,
+	})),
 })
 
 /** A new filter on a column: its kind's first question, under an id no filter here has. */
 const newFilter = (of: Filtered, filtering: Filtering, field: TableField): ViewFilter => {
-	const taken = new Set(pillsOf(of, filtering).map((each) => each.id))
+	const taken = new Set([...pillsOf(of, filtering), ...of.skipped].map((each) => each.id))
 	let n = 1
 	while (taken.has(`${field.id}.${n}`)) {
 		n += 1
@@ -402,27 +444,36 @@ export const filterPills = <M>(
 			}
 		}
 	}
+	const skipped = of.skipped.map(({ id, label, why }) => ({
+		key: id,
+		label,
+		icon: "filter" as const,
+		words: why,
+		is: false,
+		asks: { how: chipNote(h, why), value: null },
+	}))
+	const applied = pillsOf(of, filtering).flatMap((filter) => {
+		const field = of.fields.find((each) => each.id === filter.field)
+		if (field === undefined) {
+			return []
+		}
+		const choices = choicesOf(field, people)
+		return [
+			{
+				key: filter.id,
+				label: field.name,
+				icon: ICONS[field.kind],
+				words:
+					choicesIn(filter)
+						.map((value) => choices.find((each) => each.value === value)?.label ?? value)
+						.join(", ") || "Choose…",
+				is: false,
+				asks: { how: how(filter, field), ...valueOf(filter, field) },
+			},
+		]
+	})
 	return FilterChipRow(h, {
-		chips: pillsOf(of, filtering).flatMap((filter) => {
-			const field = of.fields.find((each) => each.id === filter.field)
-			if (field === undefined) {
-				return []
-			}
-			const choices = choicesOf(field, people)
-			return [
-				{
-					key: filter.id,
-					label: field.name,
-					icon: ICONS[field.kind],
-					words:
-						choicesIn(filter)
-							.map((value) => choices.find((each) => each.value === value)?.label ?? value)
-							.join(", ") || "Choose…",
-					is: false,
-					asks: { how: how(filter, field), ...valueOf(filter, field) },
-				},
-			]
-		}),
+		chips: [...applied, ...skipped],
 		removed: options.removed,
 		reopened: options.reopened,
 		added: options.added,

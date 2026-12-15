@@ -108,6 +108,7 @@ import {
 	cleared,
 	edited,
 	filterButton,
+	filteredBy,
 	Filtering,
 	filterPills,
 	FilterValue,
@@ -306,10 +307,8 @@ const wordsOf = (filter: RowFilter): string | null => {
 }
 
 /** A view's filters and its table's live columns, as the filters' steps read them. */
-const filteredOf = (table: DataTable, asked: string | undefined): Filtered => {
-	const { id, filters } = shownView(table, asked)
-	return { view: id, filters, fields: table.fields.filter((field) => !field.retired) }
-}
+const filteredOf = (table: DataTable, asked: string | undefined): Filtered =>
+	filteredBy(shownView(table, asked), table.fields)
 
 /** A column menu's grouping, by the action's id: the rows under each of its choices. */
 const GROUP_BY = { id: "group-by", label: "Group by this column" }
@@ -928,7 +927,7 @@ const readsWhole = (
 	const view = shownView(table, asked.view)
 	return (
 		wordsOf(model.filter) !== null ||
-		view.filters.length > 0 ||
+		filteredOf(table, asked.view).filters.length > 0 ||
 		view.sort.length > 0 ||
 		view.group !== null ||
 		((asked.layout ?? view.layout) === "board" &&
@@ -1134,7 +1133,8 @@ export const TablePage = Html.component({
 		const keeping = (id: string): Filtering => ({
 			...filtering,
 			kept:
-				wordsOf($.model.filter) === null && (view?.filters.length ?? 0) === 0
+				wordsOf($.model.filter) === null &&
+				(table === undefined || filteredOf(table, $.props.view).filters.length === 0)
 					? []
 					: [...filtering.kept.filter((each) => each !== id), id],
 		})
