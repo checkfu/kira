@@ -11,6 +11,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -65,6 +66,9 @@ export const hitWords = (body: string): string => {
 	return line.length > SHOWN ? `${line.slice(0, SHOWN)}…` : line
 }
 
+/** The search's field: focused as the popover opens (`focusOpened`). */
+const SearchField = Html.ref("ChannelSearch.field", "input")
+
 export const ChannelSearch = Html.component({
 	name: "ChannelSearch",
 	reads: { locale: localeSource, now: nowSource },
@@ -85,7 +89,11 @@ export const ChannelSearch = Html.component({
 	init: () => ({ open: false, query: "" }),
 	update: ($, message) =>
 		ChannelSearchMessage.match(message, {
-			Toggled: ({ open }) => $.evolve({ open, query: open ? $.model.query : "" }),
+			Toggled: ({ open }) => {
+				const next = $.evolve({ open, query: open ? $.model.query : "" })
+				// opened, the field has the caret in this same turn, so what is typed next lands there
+				return open && !$.model.open ? next.run(focusOpened(SearchField)) : next
+			},
 			Typed: ({ query }) => $.evolve({ query }),
 		}),
 	view: (h, model) => {
@@ -114,6 +122,7 @@ export const ChannelSearch = Html.component({
 								placeholder: `Search ${h.props.title}`,
 								autocomplete: "off",
 							})
+							.ref(SearchField)
 							.value(model.query)
 							.on("input", ({ value }) => ChannelSearchMessage.Typed({ query: value })),
 						!asked
