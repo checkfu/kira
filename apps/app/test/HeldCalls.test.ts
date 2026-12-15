@@ -90,4 +90,43 @@ describe("a call Kira held for approval", () => {
 			),
 		)
 	})
+
+	// SEEN in a new bot's chat: it read the commands with describe, then filed an issue. The group
+	// said "1 waits for approval" and nothing waited anywhere: describe's answer lists every refusal
+	// a call can get, NeedsApproval among them, and was read as one
+	it("is the door's answer itself: a list of what refusals mean is not one, and a batch's held line is", () => {
+		const turn = [
+			event("user.message", { text: "File an issue titled 'Moss bash check'" }),
+			event("session.status_running"),
+			event("agent.mcp_tool_use", { id: "c_describe", toolId: "c_describe", tool: "describe" }),
+			event("agent.mcp_tool_result", {
+				toolId: "c_describe",
+				text: JSON.stringify({
+					commands: [{ name: "IssueFile", does: "Files an issue.", input: {} }],
+					refusals: [
+						{ refused: "NotFound", reason: "There is no such thing." },
+						{ refused: "NeedsApproval", reason: "This waits for a person's approval." },
+					],
+					mentions: "",
+				}),
+			}),
+			event("agent.mcp_tool_use", { id: "c_many", toolId: "c_many", tool: "act_many", text: "" }),
+			event("agent.mcp_tool_result", {
+				toolId: "c_many",
+				text: JSON.stringify([
+					{ index: 0, key: null, done: "Filed KIR-20." },
+					{ index: 1, key: null, refused: "NeedsApproval", reason: "This waits for a yes." },
+				]),
+			}),
+			event("agent.message", { text: "I filed KIR-20." }),
+			event("session.status_idle", { text: "end_turn" }),
+		]
+		assert.deepStrictEqual(
+			callsOf(turn).map((call) => [call.id, call.status]),
+			[
+				["c_describe", "succeeded"],
+				["c_many", "held"],
+			],
+		)
+	})
 })
