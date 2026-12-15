@@ -31,10 +31,7 @@ export const NOT_LEVEL =
  */
 type Host = Pick<Checkfu, "updateBot" | "message" | "syncSession">
 
-export const withSessionTools = <H extends Host>(
-	board: Board,
-	host: H,
-): { readonly host: H; readonly ended: (session: string) => Effect.Effect<void> } => {
+export const withSessionTools = <H extends Host>(board: Board, host: H) => {
 	/** How many times an agent was changed here: a session level with an older count is behind. */
 	const changed = new Map<string, number>()
 	/** The count each session was last made level at. */
