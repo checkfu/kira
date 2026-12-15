@@ -145,6 +145,25 @@ describe("a run's own page", () => {
 		}
 	})
 
+	it("says one stopped here is still going on the agent service, until it is stopped there", async () => {
+		const { board, layer } = world((made) => {
+			waiting()(made)
+			made.automations.stop("a1.1", person(BEA, 7), "stop")
+			made.automations.leftOnHost("a1.1", "run_1", 8)
+		})
+		const still = Locator.text("the agent service has not stopped it yet", { exact: false })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(still).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.automations.stoppedOnHost("run_1")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(Locator.text("Stopped", { exact: false })).toExist()
+			yield* page.expect(still).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("runs the same delivery again", async () => {
 		const { board, layer } = world((made) => {
 			started()(made)

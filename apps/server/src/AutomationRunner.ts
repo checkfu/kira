@@ -160,7 +160,7 @@ export const makeAutomationRunner = (
 		) {
 			return at
 		}
-		return work.follow.length > 0 ? passedAt + FOLLOW_EVERY : null
+		return work.follow.length > 0 || work.unstopped.length > 0 ? passedAt + FOLLOW_EVERY : null
 	}
 
 	const pass: Effect.Effect<void> = Effect.gen(function* () {
@@ -356,6 +356,11 @@ export const makeAutomationRunner = (
 							),
 				),
 			)
+		for (const left of board.automations.work().unstopped) {
+			if (yield* cancel(left)) {
+				board.automations.stoppedOnHost(left.checkfuRun)
+			}
+		}
 		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
 			// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing
 			const input = runInput(run, delivered)
@@ -370,8 +375,11 @@ export const makeAutomationRunner = (
 			if (queued._tag === "Success") {
 				if (!board.automations.started(run.id, queued.success, now())) {
 					// stopped while it was being started: the board has ended it, so no later pass
-					// follows it, and the host's run would go on for no one. It stops there too.
-					yield* cancel({ run: run.id, checkfuRun: queued.success })
+					// follows it, and the host's run would go on for no one. It stops there too; one the
+					// host would not stop is kept, and asked about again each pass
+					if (!(yield* cancel({ run: run.id, checkfuRun: queued.success }))) {
+						board.automations.leftOnHost(run.id, queued.success, now())
+					}
 				}
 			} else if (
 				retrying === null &&
