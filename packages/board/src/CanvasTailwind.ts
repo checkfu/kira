@@ -2,6 +2,7 @@ import { layersIn, tokensOf } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { layerJsx, styleOf } from "./CanvasReact.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
+import { TOKEN_KINDS } from "./TokenKinds.ts"
 
 /**
  * A layer as a React component dressed in Tailwind v4 classes: the same elements the React
@@ -242,6 +243,8 @@ const TEXT_SIZES: ReadonlyMap<string, string> = new Map([
 	["128px", "9xl"],
 ])
 
+const SIZE_NAMES: ReadonlySet<string> = new Set(TEXT_SIZES.values())
+
 const LEADINGS: ReadonlyMap<string, string> = new Map([
 	["1", "none"],
 	["1.25", "tight"],
@@ -320,27 +323,82 @@ const step = (value: string): string | undefined => {
 	return steps === 0.25 ? "px" : STEPS.has(steps) ? String(steps) : undefined
 }
 
-/** A length's class: a step or its negative, a word or part where `words` says, else as it is. */
-const length = (
-	prefix: string,
-	value: string,
-	...words: ReadonlyArray<ReadonlyMap<string, string>>
-): string | undefined => {
-	const word = words.map((each) => each.get(value)).find((each) => each !== undefined)
-	const plain = word ?? step(value)
-	if (plain !== undefined) {
-		return `${prefix}-${plain}`
-	}
-	const back = value.startsWith("-") ? step(value.slice(1)) : undefined
-	return back === undefined ? other(prefix, value) : `-${prefix}-${back}`
-}
-
 /** The styles of one layer not written yet: each writer takes those it has a class for. */
 interface Left {
 	readonly styles: Map<string, string>
 	readonly classes: Array<string>
 	/** the tokens the theme names: their short names may be used */
 	readonly theme: ReadonlySet<string>
+}
+
+/** The short names a kind of token can't be used by: a class of that name says something else. */
+const TAKEN = {
+	spacing: /^(?:auto|px|full|fit|min|max|none|screen|reverse|[0-9]+\/[0-9]+)$/u,
+	container: /^(?:auto|px|full|fit|min|max|none|screen|[0-9.]+|[0-9]+\/[0-9]+)$/u,
+	radius: /^(?:none|full|[tblrse]|[tbse][lres])$/u,
+	font: /^(?:features-.+)$/u,
+	"font-weight": /^(?:features-.+)$/u,
+	text: /^(?:left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|shadow.*|transparent|current|inherit|white|black)$/u,
+	leading: /^(?:none)$/u,
+	tracking: /^$/u,
+	opacity: /^$/u,
+} as const satisfies Readonly<Record<string, RegExp>>
+
+/** Kinds whose classes begin alike: a name both have says neither. */
+const ALIKE: ReadonlyMap<string, string> = new Map([
+	["text", "color"],
+	["font", "font-weight"],
+	["font-weight", "font"],
+	["container", "spacing"],
+])
+
+/** The short name of the theme's token a value is: "card" of `var(--radius-card)`. */
+const themed = (
+	theme: ReadonlySet<string>,
+	kind: keyof typeof TAKEN,
+	value: string,
+): string | undefined => {
+	const token = tokenOf(value)
+	const short = token?.startsWith(`${kind}-`) === true ? token.slice(kind.length + 1) : undefined
+	const alike = ALIKE.get(kind)
+	return short === undefined ||
+		!theme.has(`${kind}-${short}`) ||
+		TAKEN[kind].test(short) ||
+		(alike !== undefined && theme.has(`${alike}-${short}`))
+		? undefined
+		: short
+}
+
+/** A name Tailwind has for a value, unless the theme's own token of that name says another. */
+const unlessThemed = (
+	theme: ReadonlySet<string>,
+	kind: string,
+	name: string | undefined,
+): string | undefined => (name === undefined || theme.has(`${kind}-${name}`) ? undefined : name)
+
+/** The classes that take a container's width as well as a step of the spacing scale. */
+const CONTAINED: ReadonlySet<string> = new Set(["w", "min-w", "max-w", "basis"])
+
+/** A length's class: a step or its negative, a word or part where `words` says, else as it is. */
+const length = (
+	left: Left,
+	prefix: string,
+	value: string,
+	...words: ReadonlyArray<ReadonlyMap<string, string>>
+): string | undefined => {
+	const word = words.map((each) => each.get(value)).find((each) => each !== undefined)
+	const plain =
+		word ??
+		themed(left.theme, "spacing", value) ??
+		(CONTAINED.has(prefix) ? themed(left.theme, "container", value) : undefined) ??
+		unlessThemed(left.theme, "spacing", step(value))
+	if (plain !== undefined) {
+		return `${prefix}-${plain}`
+	}
+	const back = value.startsWith("-")
+		? unlessThemed(left.theme, "spacing", step(value.slice(1)))
+		: undefined
+	return back === undefined ? other(prefix, value) : `-${prefix}-${back}`
 }
 
 /** Writes one property by `as`, when it is set and `as` has a class for it. */
@@ -374,7 +432,12 @@ const color =
 	(value: string): string | undefined => {
 		const token = tokenOf(value)
 		const short = token?.startsWith("color-") === true ? token.slice("color-".length) : undefined
-		if (short !== undefined && left.theme.has(token ?? "") && !NOT_A_COLOR.test(short)) {
+		if (
+			short !== undefined &&
+			left.theme.has(token ?? "") &&
+			!NOT_A_COLOR.test(short) &&
+			!(prefix === "text" && left.theme.has(`text-${short}`))
+		) {
 			return `${prefix}-${short}`
 		}
 		const plain = value.toLowerCase()
@@ -382,9 +445,9 @@ const color =
 			? `${prefix}-transparent`
 			: plain === "currentcolor"
 				? `${prefix}-current`
-				: plain === "#fff" || plain === "#ffffff"
+				: (plain === "#fff" || plain === "#ffffff") && !left.theme.has("color-white")
 					? `${prefix}-white`
-					: plain === "#000" || plain === "#000000"
+					: (plain === "#000" || plain === "#000000") && !left.theme.has("color-black")
 						? `${prefix}-black`
 						: other(prefix, value, "color")
 	}
@@ -464,7 +527,8 @@ const edges = (left: Left): void => {
 
 const at = (place: string) => `border-${place}-radius`
 
-const inset = (prefix: string, value: string) => length(prefix, value, SIZES, PARTS)
+const inset = (left: Left, prefix: string, value: string) =>
+	length(left, prefix, value, SIZES, PARTS)
 
 const spill = (prefix: string) => (value: string) =>
 	["visible", "hidden", "clip", "auto", "scroll"].includes(value) ? `${prefix}-${value}` : undefined
@@ -488,11 +552,11 @@ export const classesOf = (
 
 	// where it is, and how it lays out what is in it
 	word("position")
-	same(left, SIDES, (value) => inset("inset", value))
-	same(left, ["left", "right"], (value) => inset("inset-x", value))
-	same(left, ["top", "bottom"], (value) => inset("inset-y", value))
+	same(left, SIDES, (value) => inset(left, "inset", value))
+	same(left, ["left", "right"], (value) => inset(left, "inset-x", value))
+	same(left, ["top", "bottom"], (value) => inset(left, "inset-y", value))
 	for (const side of SIDES) {
-		one(left, side, (value) => inset(side, value))
+		one(left, side, (value) => inset(left, side, value))
 	}
 	one(left, "z-index", (value) => (value === "auto" ? "z-auto" : whole("z")(value)))
 	one(left, "order", whole("order"))
@@ -513,7 +577,9 @@ export const classesOf = (
 	}
 	one(left, "flex-grow", (value) => (value === "1" ? "grow" : whole("grow")(value)))
 	one(left, "flex-shrink", (value) => (value === "1" ? "shrink" : whole("shrink")(value)))
-	one(left, "flex-basis", (value) => length("basis", value, PARTS, new Map([["auto", "auto"]])))
+	one(left, "flex-basis", (value) =>
+		length(left, "basis", value, PARTS, new Map([["auto", "auto"]])),
+	)
 	for (const [prop, prefix] of [
 		["grid-template-columns", "grid-cols"],
 		["grid-template-rows", "grid-rows"],
@@ -544,13 +610,13 @@ export const classesOf = (
 	]) {
 		word(prop)
 	}
-	same(left, ["row-gap", "column-gap"], (value) => length("gap", value))
-	one(left, "row-gap", (value) => length("gap-y", value))
-	one(left, "column-gap", (value) => length("gap-x", value))
+	same(left, ["row-gap", "column-gap"], (value) => length(left, "gap", value))
+	one(left, "row-gap", (value) => length(left, "gap-y", value))
+	one(left, "column-gap", (value) => length(left, "gap-x", value))
 
 	// its size and spacing
 	word("box-sizing")
-	same(left, ["width", "height"], (value) => length("size", value, SIZES, PARTS))
+	same(left, ["width", "height"], (value) => length(left, "size", value, SIZES, PARTS))
 	for (const [prop, prefix] of [
 		["width", "w"],
 		["height", "h"],
@@ -559,7 +625,7 @@ export const classesOf = (
 		["max-width", "max-w"],
 		["max-height", "max-h"],
 	] as const) {
-		one(left, prop, (value) => length(prefix, value, SIZES, PARTS))
+		one(left, prop, (value) => length(left, prefix, value, SIZES, PARTS))
 	}
 	one(left, "aspect-ratio", (value) => {
 		const ratio = value.replaceAll(/\s/gu, "")
@@ -575,13 +641,13 @@ export const classesOf = (
 		left,
 		(side) => `padding-${side}`,
 		"p",
-		(prefix, value) => length(prefix, value),
+		(prefix, value) => length(left, prefix, value),
 	)
 	sides(
 		left,
 		(side) => `margin-${side}`,
 		"m",
-		(prefix, value) => length(prefix, value, new Map([["auto", "auto"]])),
+		(prefix, value) => length(left, prefix, value, new Map([["auto", "auto"]])),
 	)
 	same(left, ["overflow-x", "overflow-y"], spill("overflow"))
 	one(left, "overflow-x", spill("overflow-x"))
@@ -601,12 +667,9 @@ export const classesOf = (
 		word(prop)
 	}
 	const corner = (prefix: string) => (value: string) => {
-		const token = tokenOf(value)
-		return token?.startsWith("radius-") === true && left.theme.has(token)
-			? `${prefix}-${token.slice("radius-".length)}`
-			: RADII.has(value)
-				? `${prefix}-${RADII.get(value)}`
-				: other(prefix, value)
+		const name =
+			themed(left.theme, "radius", value) ?? unlessThemed(left.theme, "radius", RADII.get(value))
+		return name === undefined ? other(prefix, value) : `${prefix}-${name}`
 	}
 	same(left, ["top-left", "top-right", "bottom-right", "bottom-left"].map(at), corner("rounded"))
 	for (const [edge, ...places] of [
@@ -633,9 +696,11 @@ export const classesOf = (
 	)
 	one(left, "opacity", (value) => {
 		const percent = Number((Number(value) * 100).toFixed(4))
-		return /^[0-9.]+$/u.test(value) && Number.isInteger(percent)
-			? `opacity-${percent}`
-			: other("opacity", value)
+		const whole = /^[0-9.]+$/u.test(value) && Number.isInteger(percent)
+		const name =
+			themed(left.theme, "opacity", value) ??
+			unlessThemed(left.theme, "opacity", whole ? String(percent) : undefined)
+		return name === undefined ? other("opacity", value) : `opacity-${name}`
 	})
 	word("isolation")
 	one(left, "rotate", (value) => {
@@ -644,20 +709,47 @@ export const classesOf = (
 	})
 
 	// its words
-	one(left, "font-family", (value) => other("font", value, "family-name"))
-	one(left, "font-size", (value) =>
-		left.styles.has("line-height") && TEXT_SIZES.has(value)
-			? `text-${TEXT_SIZES.get(value)}`
-			: other("text", value, "length"),
-	)
-	one(left, "line-height", (value) =>
-		LEADINGS.has(value) ? `leading-${LEADINGS.get(value)}` : length("leading", value),
-	)
-	word("font-weight")
+	one(left, "font-family", (value) => {
+		const name = themed(left.theme, "font", value)
+		return name === undefined ? other("font", value, "family-name") : `font-${name}`
+	})
+	one(left, "font-size", (value) => {
+		const lined = left.styles.has("line-height")
+		const own = themed(left.theme, "text", value)
+		const name =
+			// a token named as Tailwind names a size still sets that size's line height
+			(lined || !SIZE_NAMES.has(own ?? "") ? own : undefined) ??
+			unlessThemed(left.theme, "text", lined ? TEXT_SIZES.get(value) : undefined)
+		return name === undefined ? other("text", value, "length") : `text-${name}`
+	})
+	one(left, "line-height", (value) => {
+		const name =
+			themed(left.theme, "leading", value) ??
+			unlessThemed(left.theme, "leading", LEADINGS.get(value))
+		return name === undefined ? length(left, "leading", value) : `leading-${name}`
+	})
+	one(left, "font-weight", (value) => {
+		const own = themed(left.theme, "font-weight", value)
+		if (own !== undefined) {
+			return `font-${own}`
+		}
+		const name = NAMED.get("font-weight")?.[value]
+		const short = name?.slice("font-".length) ?? ""
+		return name === undefined
+			? tokenOf(value) === undefined
+				? undefined
+				: other("font", value, "weight")
+			: left.theme.has(`font-weight-${short}`) || left.theme.has(`font-${short}`)
+				? `font-[${value === "normal" ? 400 : value === "bold" ? 700 : value}]`
+				: name
+	})
 	word("font-style")
-	one(left, "letter-spacing", (value) =>
-		TRACKINGS.has(value) ? `tracking-${TRACKINGS.get(value)}` : other("tracking", value),
-	)
+	one(left, "letter-spacing", (value) => {
+		const name =
+			themed(left.theme, "tracking", value) ??
+			unlessThemed(left.theme, "tracking", TRACKINGS.get(value))
+		return name === undefined ? other("tracking", value) : `tracking-${name}`
+	})
 	one(left, "color", color(left, "text"))
 	for (const prop of [
 		"text-align",
@@ -725,7 +817,8 @@ export const layerTailwind = (canvas: Canvas, layer: Layer, origin = ""): string
 	// a token whose value names another can't be the theme's: the other is defined further in
 	const theme = new Map(
 		[...tokens].filter(
-			([name, value]) => /^(?:color|radius)-[a-z0-9-]+$/u.test(name) && !value.includes("var("),
+			([name, value]) =>
+				TOKEN_KINDS.some(({ prefix }) => name.startsWith(`${prefix}-`)) && !value.includes("var("),
 		),
 	)
 	const named = new Set(theme.keys())

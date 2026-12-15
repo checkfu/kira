@@ -64,6 +64,28 @@ export const kindOf = (
 	BY_LENGTH.find(({ prefix }) => token.name.startsWith(`${prefix}-`))?.kind ??
 	(COLOR.test(resolved(token.value, tokens).trim()) ? "color" : undefined)
 
+const SPACED = /^(?:(?:row|column)-gap|(?:padding|margin)-.+|top|right|bottom|left)$/u
+const SIZED = /^(?:min-|max-)?(?:width|height)$/u
+const CORNER = /^border-.+-radius$/u
+const BY_PROP: ReadonlyMap<string, ReadonlyArray<TokenKind>> = new Map([
+	["font-family", ["family"]],
+	["font-weight", ["weight"]],
+	["font-size", ["size"]],
+	["line-height", ["leading"]],
+	["letter-spacing", ["tracking"]],
+	["opacity", ["opacity"]],
+])
+
+/** The kinds of token a property takes; none for one no kind is of. A color's is its picker's. */
+export const kindsFor = (prop: string): ReadonlyArray<TokenKind> =>
+	SPACED.test(prop)
+		? ["spacing"]
+		: SIZED.test(prop)
+			? ["container", "breakpoint", "spacing"]
+			: CORNER.test(prop)
+				? ["radius"]
+				: (BY_PROP.get(prop) ?? [])
+
 /** CSS that names a token, naming another in its place. */
 export const renamedIn = (css: string, from: string, to: string): string =>
 	css.replaceAll(/var\(\s*--([a-z][a-z0-9-]*)(?=\s*[,)])/gu, (whole: string, name: string) =>

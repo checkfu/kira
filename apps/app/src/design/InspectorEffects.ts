@@ -8,7 +8,7 @@ import { carried } from "./Fills.ts"
 import { FILTER_KINDS, firstFilter, readFilters, writeFilters } from "./Filter.ts"
 import type { Filter } from "./Filter.ts"
 import { ColorCells, PickerOn } from "./InspectorColor.ts"
-import type { Palette } from "./InspectorColor.ts"
+import type { Offered } from "./InspectorColor.ts"
 import type { ListRow } from "./InspectorList.ts"
 import { InspectorList } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
@@ -61,7 +61,7 @@ export const Shadows = <M>(
 		readonly inset: boolean
 		readonly word: string
 		readonly picking: string | null
-		readonly palette: Palette
+		readonly palette: Offered<M>
 		readonly toPicking: (key: string | null) => M
 	},
 ) => {

@@ -1,9 +1,8 @@
 import type { Html } from "effect/ui/html"
-import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { ColorCells, PickerOn } from "./InspectorColor.ts"
-import type { Palette } from "./InspectorColor.ts"
-import { Section } from "./InspectorSection.ts"
+import type { Offered } from "./InspectorColor.ts"
+import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { tokenIn } from "./Layers.ts"
 import { isOpen, pickingOf } from "./SelectionColors.ts"
@@ -21,7 +20,7 @@ export const SelectionColors = <M>(
 		/** the one being changed, shown as what it is becoming */
 		readonly recolor: Recolor | null
 		readonly picking: string | null
-		readonly palette: Palette
+		readonly palette: Offered<M>
 		readonly locked: boolean
 		readonly to: {
 			readonly picking: (key: string | null) => M
@@ -41,7 +40,6 @@ export const SelectionColors = <M>(
 				used.map(({ key, written, uses }, index) => {
 					const value = recolor?.from === key ? recolor.to : written
 					const open = !locked && isOpen(key, { picking, recolor, used, tokens: palette.tokens })
-					const token = tokenIn(value)
 					const [swatch, field] = ColorCells(h, {
 						key: `${layer}:selection:${index}`,
 						label: `Selection color ${index + 1}`,
@@ -53,19 +51,21 @@ export const SelectionColors = <M>(
 						typed: (typed) => to.recolored(key, typed, false),
 					})
 					return h.li.key(String(index)).children(
-						h.div
-							.attrs(sx(styles.tinted))
-							.children(
-								swatch,
-								token === undefined
-									? field
-									: h.span
-											.attrs({ title: `The token ${token}`, ...sx(styles.control) })
-											.children(Badge(h).children(token)),
-								h.span
-									.attrs({ title: uses === 1 ? "Used once" : `Used ${uses} times` })
-									.children(String(uses)),
-							),
+						h.div.attrs(sx(styles.tinted)).children(
+							swatch,
+							field,
+							h.span
+								.attrs({ title: uses === 1 ? "Used once" : `Used ${uses} times` })
+								.children(String(uses)),
+							!locked &&
+								palette.named !== undefined &&
+								tokenIn(value) === undefined &&
+								IconButton(h, {
+									label: `Turn selection color ${index + 1} into a token`,
+									icon: "tag",
+									on: palette.named(value),
+								}),
+						),
 						open &&
 							PickerOn(h, {
 								key: `pick:${layer}:selection:${index}`,

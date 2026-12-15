@@ -6,6 +6,7 @@ import { SIZINGS, sizingOf } from "./Layers.ts"
 import type { Sizing } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { styles } from "./InspectorStyles.ts"
+import type { Tokening } from "./InspectorTokens.ts"
 import type { Layer } from "./Stage.ts"
 
 // A layer's width or height: its number, and beside it how it comes by it. One that fits what is in
@@ -49,6 +50,8 @@ export const SizeField = <M>(
 		readonly typed: (value: string) => M
 		readonly scrubbed: (value: string, live: boolean) => M
 		readonly sized: (as: Sizing) => M
+		/** gives the field the tokens it could be, or draws the one it is in its place */
+		readonly tokened: Tokening<M>
 	},
 ) => {
 	const { axis, layer, parent, locked, drawn } = options
@@ -61,37 +64,45 @@ export const SizeField = <M>(
 	const hint = drawn === null ? undefined : String(Math.round(drawn))
 	const unit = numbered?.[2] ?? (value === "" && hint !== undefined ? "px" : undefined)
 	return h.div.attrs({ title: says, ...sx(styles.wide, look.row) }).children(
-		h.label.attrs(sx(styles.field, look.size)).children(
-			InputGroup(
-				h,
-				{
-					quiet: true,
-					start:
-						locked || scrubbed(value, 0, false) === undefined
-							? caption
-							: h.span
-									.attrs({ title: "Drag sideways to change", ...sx(styles.scrub, styles.inFrame) })
-									.onMount(scrub(({ value: to, live }) => options.scrubbed(to, live)))
-									.children(caption),
-					...(unit !== undefined && { end: unit }),
-					style: styles.frame,
-				},
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:${axis}:${value}`)
-					.attrs({
-						value: numbered?.[1] ?? value,
-						"aria-label": name,
-						placeholder: hint,
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value: to }) => {
-						const typed = to.trim()
-						// a number typed over a percentage is one too, as one typed over pixels is pixels
-						return options.typed(
-							unit === "%" && typed !== "" && Number.isFinite(Number(typed)) ? `${typed}%` : typed,
-						)
-					}),
+		options.tokened(
+			{ name, caption, props: [axis], style: look.size },
+			h.label.attrs(sx(styles.field, look.size)).children(
+				InputGroup(
+					h,
+					{
+						quiet: true,
+						start:
+							locked || scrubbed(value, 0, false) === undefined
+								? caption
+								: h.span
+										.attrs({
+											title: "Drag sideways to change",
+											...sx(styles.scrub, styles.inFrame),
+										})
+										.onMount(scrub(({ value: to, live }) => options.scrubbed(to, live)))
+										.children(caption),
+						...(unit !== undefined && { end: unit }),
+						style: styles.frame,
+					},
+					Input(h, { size: "sm", style: styles.control })
+						.key(`${layer.id}:${axis}:${value}`)
+						.attrs({
+							value: numbered?.[1] ?? value,
+							"aria-label": name,
+							placeholder: hint,
+							disabled: locked ? "" : undefined,
+							spellcheck: "false",
+						})
+						.on("change", ({ value: to }) => {
+							const typed = to.trim()
+							// a number typed over a percentage is one too, as one typed over pixels is pixels
+							return options.typed(
+								unit === "%" && typed !== "" && Number.isFinite(Number(typed))
+									? `${typed}%`
+									: typed,
+							)
+						}),
+				),
 			),
 		),
 		Select(h, { size: "sm", style: look.kind })

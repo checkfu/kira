@@ -135,6 +135,7 @@ import { BotFace } from "../bots/Face.ts"
 import {
 	isColor,
 	isPickingUsed,
+	keyOf,
 	pickedWithin,
 	pickingOf,
 	recolorChanges,
@@ -3512,6 +3513,25 @@ const DesignPageMade = Html.component({
 				readFile($.queries)?.archived === true
 					? $.model
 					: edit(tokenCopied(tokensOf(canvas), name)),
+			NamedColor: ({ color }) => {
+				if (selected === undefined) {
+					return $.model
+				}
+				const tokens = tokensOf(canvas)
+				const from = keyOf(color, tokens)
+				if (from === undefined) {
+					return $.model
+				}
+				const token = nextToken(tokens, "color")
+				return atOnce([
+					{ _tag: "SetToken", token, value: color },
+					...recolorChanges(
+						pickedWithin(layers, [selected.id, ...alsoOf($.model)]),
+						{ from, to: `var(--${token})` },
+						tokens,
+					),
+				])
+			},
 			RenamedToken: ({ from, to: written }) => {
 				// as it may be copied from a style sheet
 				const name = written.trim().replace(/^--/u, "")
@@ -5390,6 +5410,7 @@ const DesignPageMade = Html.component({
 														height: model.lie.height / model.camera.zoom,
 													},
 										to: {
+											colorNamed: (color) => DesignPageMessage.NamedColor({ color }),
 											textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
 											textStyleMade: () => DesignPageMessage.MadeTextStyle(),
 											componentToggled: () => DesignPageMessage.ToggledComponent(),

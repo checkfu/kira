@@ -31,7 +31,7 @@ import {
 	stopsSpare,
 } from "./GradientStops.ts"
 import { ColorCells, PickerOn, unnamed } from "./InspectorColor.ts"
-import type { Palette } from "./InspectorColor.ts"
+import type { Offered } from "./InspectorColor.ts"
 import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS, REVERSE_PATH } from "./InspectorIcons.ts"
 import { InspectorList } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
@@ -85,7 +85,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly locked: boolean
 		/** the color whose picker is open, by its key */
 		readonly picking: string | null
-		readonly palette: Palette
+		readonly palette: Offered<M>
 		/** what a text is written in while nothing says */
 		readonly hint: string
 		/** whether a text's words are in several colors: one picked is for them all */
