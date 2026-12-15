@@ -12,7 +12,7 @@ import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
  */
 
 /** What this build's page reads of shapes: one more each time a shape gains a field or a value. */
-export const SHAPES_READ = 2
+export const SHAPES_READ = 3
 
 /** What a page reads that doesn't say. */
 export const SHAPES_READ_UNSAID = 1
