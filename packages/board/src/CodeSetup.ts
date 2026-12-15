@@ -24,6 +24,11 @@ const Row = Schema.Struct({
 const readState = Schema.decodeUnknownOption(Schema.fromJsonString(SetupState))
 const readAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(SetupAnswer))
 
+/** The machine that waits for the answer. */
+interface ToldTo {
+	readonly machine: string
+}
+
 export const makeCodeSetup = (
 	sql: Sql,
 	records: Records,
@@ -78,7 +83,7 @@ export const makeCodeSetup = (
 		 * The machine's owner answers, as a person: to the very text that is asked about, or to the run
 		 * that failed. Anything that changed since they looked is refused, so they look again.
 		 */
-		answer: (id: string, answer: SetupAnswer, actor: Actor): { readonly machine: string } => {
+		answer: (id: string, answer: SetupAnswer, actor: Actor): ToldTo => {
 			personOnly("Machine", actor)
 			const { session, machine } = onMachine(id)
 			if (session.owner !== actor.by || !steers(machine, actor)) {

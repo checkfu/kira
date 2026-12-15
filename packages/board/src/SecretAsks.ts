@@ -68,6 +68,12 @@ const shown = ({ person: _person, outside, ...ask }: typeof Row.Type): SecretAsk
 	outside: outside === 1,
 })
 
+/** A secret to keep, and the connection it is for, if the bot asked for one. */
+interface ToSave {
+	readonly secret: NewSecret
+	readonly connection: string | null
+}
+
 export const makeSecretAsks = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get">,
@@ -208,10 +214,7 @@ export const makeSecretAsks = (
 		 * What a person's Save stores for an ask: the secret as the ask named it, never as the card
 		 * was sent back. People only.
 		 */
-		toSave: (
-			id: string,
-			actor: Actor,
-		): { readonly secret: NewSecret; readonly connection: string | null } => {
+		toSave: (id: string, actor: Actor): ToSave => {
 			const found = ownOpen(id, actor)
 			const secret = {
 				name: found.name,

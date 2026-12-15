@@ -56,9 +56,9 @@ export const makeMachineWaiting = (
 				board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
 			} else if (asked._tag === "Answered") {
 				switch (asked.outcome) {
+					// queued: a connector from before Kira held what waits has it, and types it later
 					case "sent":
 					case "steered":
-					// a connector from before Kira held what waits: it has the message, and types it later
 					case "queued": {
 						board.codeWaiting.delivered(claimed.id)
 						break

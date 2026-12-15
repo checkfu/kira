@@ -178,16 +178,11 @@ export const FILE_READ_MOST = 1_048_576
  * (a secret by its name, binary, past the size the host reads, or gone).
  */
 export const FileRead = Schema.Union([
-	Schema.Struct({
-		_tag: Schema.Literal("Text"),
-		path: Schema.String,
-		size: Schema.Int,
-		text: Schema.String,
-	}),
-	Schema.Struct({ _tag: Schema.Literal("Binary"), path: Schema.String, size: Schema.Int }),
-	Schema.Struct({ _tag: Schema.Literal("TooLarge"), path: Schema.String }),
-	Schema.Struct({ _tag: Schema.Literal("Hidden"), path: Schema.String }),
-	Schema.Struct({ _tag: Schema.Literal("Gone"), path: Schema.String }),
+	Schema.TaggedStruct("Text", { path: Schema.String, size: Schema.Int, text: Schema.String }),
+	Schema.TaggedStruct("Binary", { path: Schema.String, size: Schema.Int }),
+	Schema.TaggedStruct("TooLarge", { path: Schema.String }),
+	Schema.TaggedStruct("Hidden", { path: Schema.String }),
+	Schema.TaggedStruct("Gone", { path: Schema.String }),
 ])
 export type FileRead = typeof FileRead.Type
 
