@@ -28,7 +28,8 @@ import {
 	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
-import type { Stay } from "@kira/board/StayWords"
+import type { ScriptEnd, Stay } from "@kira/board/StayWords"
+import { portOf } from "./Setup.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -124,6 +125,10 @@ const Kept = Schema.Struct({
 	saved: Schema.optional(Saved),
 	/** why it stayed when it was last put away, or did not come back whole (StayWords.ts) */
 	stays: Schema.optional(Schema.String),
+	/** how its project's archive script went, run since it was archived: it is run once */
+	script: Schema.optional(Schema.String),
+	/** its branch was deleted once it was saved, all of it being on the remote */
+	dropped: Schema.optional(Schema.Literal(true)),
 	/** how much is in its folder, in bytes, read once its session ended; null when it could not be */
 	size: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** its folder has been removed since: one there now is being brought back */
@@ -151,11 +156,20 @@ export const isNameable = (session: string) => NAMEABLE.test(session)
 export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
 
 const placeOf = (record: Kept): SessionPlace => {
-	const stayed = record.stays === undefined ? {} : { stays: record.stays }
+	const stayed = {
+		...(record.stays === undefined ? {} : { stays: record.stays }),
+		...(record.script === undefined ? {} : { script: record.script }),
+	}
 	return record.state === "cleared"
 		? { _tag: "Cleared", branch: record.branch }
 		: record.state === "saved"
-			? { _tag: "Cleared", branch: record.branch, saved: true, ...stayed }
+			? {
+					_tag: "Cleared",
+					branch: record.branch,
+					saved: true,
+					...stayed,
+					...(record.dropped === true ? { dropped: true } : {}),
+				}
 			: {
 					_tag: "Worktree",
 					path: record.cwd,
@@ -576,15 +590,57 @@ export const makePlaces = (run: Git = git) => {
 		})
 	}
 
+	/**
+	 * Deletes a put-away session's own branch when every commit on it is on the remote, which is asked
+	 * now: what this machine last heard of it may be old. When the remote can't be asked, or has
+	 * commits this machine doesn't know, the branch stays.
+	 */
+	const dropBranch = ({ top, branch, saved }: Kept) =>
+		Effect.gen(function* () {
+			const own = `refs/heads/${branch}`
+			const tip = yield* run(top, ["rev-parse", "--verify", "-q", own])
+			// the session's own, still where it was when its worktree was saved
+			if (!branch.startsWith("kira/") || saved?.on !== branch || line(tip) !== saved.head) {
+				return false
+			}
+			const asked = yield* run(top, ["ls-remote", "origin", "HEAD", own])
+			const there = asked.out.match(/^[0-9a-f]{40,64}(?=\t)/gmu) ?? []
+			if (asked.code !== 0 || there.length === 0) {
+				return false
+			}
+			const left = yield* run(top, [
+				"rev-list",
+				"--count",
+				"--ignore-missing",
+				saved.head,
+				"--not",
+				...there,
+			])
+			return (
+				left.code === 0 &&
+				line(left) === "0" &&
+				(yield* run(top, ["branch", "-D", branch])).code === 0
+			)
+		})
+
 	/** Removes the folder of a worktree that is saved, and writes down that it is gone. */
-	const clear = (session: string, record: Kept): Effect.Effect<SessionPlace | Stays> =>
+	const clear = (
+		session: string,
+		record: Kept,
+		deleteBranch: boolean,
+	): Effect.Effect<SessionPlace | Stays> =>
 		Effect.gen(function* () {
 			if (!(yield* remove(run, record))) {
 				return stays("folder_left")
 			}
 			const gone: Kept = { ...record, gone: true, stays: undefined }
 			yield* write(session, gone)
-			return placeOf(gone)
+			if (!deleteBranch || !(yield* dropBranch(record))) {
+				return placeOf(gone)
+			}
+			const dropped: Kept = { ...gone, dropped: true }
+			yield* write(session, dropped)
+			return placeOf(dropped)
 		})
 
 	/**
@@ -593,14 +649,17 @@ export const makePlaces = (run: Git = git) => {
 	 * there the next time: nothing is removed before the record says it is saved whole, and once it
 	 * says so nothing is read from the folder again. Answers nothing where there is nothing to do.
 	 */
-	const putting = (session: string): Effect.Effect<SessionPlace | Stays | undefined> =>
+	const putting = (
+		session: string,
+		deleteBranch: boolean,
+	): Effect.Effect<SessionPlace | Stays | undefined> =>
 		Effect.gen(function* () {
 			const record = yield* read(session)
 			if (record === undefined) {
 				return undefined
 			}
 			if (record.state === "saved") {
-				return record.gone === true ? undefined : yield* clear(session, record)
+				return record.gone === true ? undefined : yield* clear(session, record, deleteBranch)
 			}
 			if (record.state !== "kept" || !(yield* isThere(record.path))) {
 				return undefined
@@ -636,7 +695,7 @@ export const makePlaces = (run: Git = git) => {
 				}
 				return stays("changed")
 			}
-			return yield* clear(session, away)
+			return yield* clear(session, away, deleteBranch)
 		})
 
 	/**
@@ -652,10 +711,15 @@ export const makePlaces = (run: Git = git) => {
 	> =>
 		Effect.gen(function* () {
 			const record = yield* read(session)
-			if (record?.saved === undefined) {
+			if (record === undefined) {
 				return undefined
 			}
-			const { saved, gone: _, size: __, stays: ___, ...rest } = record
+			const { saved, gone: _, size: __, stays: ___, script: ____, dropped: _____, ...rest } = record
+			if (saved === undefined) {
+				// it stayed where it was, and is archived no more: its script runs again another time
+				yield* write(session, { ...record, stays: undefined, script: undefined })
+				return undefined
+			}
 			const aside = asidePath(session)
 			if (record.state === "kept") {
 				// archived and restored before its folder went
@@ -674,7 +738,7 @@ export const makePlaces = (run: Git = git) => {
 				return undefined
 			}
 			if (record.gone !== true) {
-				const cleared = yield* clear(session, record)
+				const cleared = yield* clear(session, record, false)
 				if (cleared._tag === "Stays") {
 					return cleared
 				}
@@ -711,7 +775,42 @@ export const makePlaces = (run: Git = git) => {
 		)
 
 	return {
-		putAway: (session: string) => noting(session, putting(session)),
+		putAway: (session: string, deleteBranch = false) =>
+			noting(session, putting(session, deleteBranch)),
+		/**
+		 * Where an archived session's script is to run before its worktree is put away, and where its
+		 * output is kept. Nothing for one that has no worktree left, or whose script ran already.
+		 */
+		scripting: (session: string) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				return record === undefined ||
+					record.state !== "kept" ||
+					record.saved !== undefined ||
+					record.script !== undefined ||
+					!(yield* isThere(record.cwd))
+					? undefined
+					: {
+							cwd: record.cwd,
+							output: join(worktreesPath(), `${session}.archive.log`),
+							env: {
+								KIRA_SESSION: session,
+								KIRA_WORKTREE: record.path,
+								KIRA_ROOT: record.top,
+								KIRA_BRANCH: record.branch,
+								KIRA_BASE: record.base,
+								KIRA_PORT: String(portOf(session)),
+							},
+						}
+			}),
+		/** Writes down how a session's archive script went. */
+		scripted: (session: string, script: ScriptEnd) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (record !== undefined) {
+					yield* write(session, { ...record, script })
+				}
+			}),
 		restore: (session: string) => noting(session, restoring(session)),
 		/**
 		 * Reads how much the worktree of one ended session takes, where that was not read yet: one at
@@ -726,7 +825,7 @@ export const makePlaces = (run: Git = git) => {
 		}),
 
 		/** The sessions that are put away, or were about to be. */
-		away: having(({ saved }) => saved !== undefined),
+		away: having(({ saved, script }) => saved !== undefined || script !== undefined),
 
 		/**
 		 * The place for a session about to start in `folder`, and the folder its terminal

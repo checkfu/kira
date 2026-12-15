@@ -1,6 +1,6 @@
 /**
- * Why the worktree of an archived session stayed on its machine, or did not come back whole, in the
- * words its machine's output and the session's page share.
+ * What came of an archived session's worktree on its machine: why it stayed or did not come back
+ * whole, and how its project's archive script went, in the words its machine's output and the session's page share.
  *
  * Imports nothing, like MachineWords.ts, so the connector takes the words without taking the board.
  */
@@ -28,3 +28,17 @@ export type Stay = keyof typeof STAY_WORDS
 /** The words for a reason; a machine newer than this page may say one it does not know. */
 export const stayWords = (why: string): string =>
 	new Map<string, string>(Object.entries(STAY_WORDS)).get(why) ?? "it could not be saved whole"
+
+/** What came of a project's archive script, run before a worktree is saved. */
+const SCRIPT_WORDS = {
+	ran: "Its project's archive script ran first.",
+	failed: "Its project's archive script ran first and failed.",
+	timed_out: "Its project's archive script ran first and was stopped after two minutes.",
+	not_allowed:
+		"Its project's archive script did not run: the machine's owner has not allowed it there.",
+} as const
+export type ScriptEnd = keyof typeof SCRIPT_WORDS
+
+export const scriptWords = (end: string): string =>
+	new Map<string, string>(Object.entries(SCRIPT_WORDS)).get(end) ??
+	"Its project has an archive script."

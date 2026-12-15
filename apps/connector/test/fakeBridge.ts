@@ -1,7 +1,7 @@
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import type { SessionPlace } from "@kira/board/MachineWords"
-import type { SetupState, StandingDetail } from "@kira/wire/MachineApi"
+import type { MachineArchiving, SetupState, StandingDetail } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
@@ -54,6 +54,8 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		]
 		/** The archived sessions Kira says still have a worktree here. */
 		const archived: Array<string> = []
+		/** What their projects say is done as they are put away. */
+		const archiving: Array<MachineArchiving> = []
 		/** Where each session was said to work. */
 		const housed: Array<readonly [string, SessionPlace]> = []
 		const told: Array<string> = []
@@ -80,6 +82,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 			{
 				sessions: Effect.sync(() => [...sessions]),
 				archived: Effect.sync(() => [...archived]),
+				archiving: Effect.sync(() => [...archiving]),
 				placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
 				told: (id, state, _, detail, restarted) =>
 					Effect.sync(() => {
@@ -138,6 +141,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 			bridge,
 			sessions,
 			archived,
+			archiving,
 			housed,
 			told,
 			details,

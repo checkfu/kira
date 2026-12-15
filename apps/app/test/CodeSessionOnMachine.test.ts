@@ -989,6 +989,14 @@ describe("A session on a machine, on the session page", () => {
 			words({ ...worktree, stays: "half_done" }, true),
 			"Its worktree was kept on Studio: a merge or a rebase is half done in it. Its work is there, on branch kira/s:",
 		)
+		assert.strictEqual(
+			words({ ...worktree, stays: "locked", script: "failed" }, true),
+			"Its project's archive script ran first and failed. Its worktree was kept on Studio: it is locked. Its work is there, on branch kira/s:",
+		)
+		assert.include(
+			words({ ...saved, script: "ran", dropped: true }, true),
+			"That branch was deleted there, as all of it is on the remote, and Restore makes it again. Its project's archive script ran first.",
+		)
 		// restored, it is a worktree like any other, whatever was said of it while it was archived
 		assert.strictEqual(
 			words({ ...worktree, stays: "half_done" }, false),

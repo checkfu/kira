@@ -54,6 +54,18 @@ export {
 /** A project as a machine is told of it: its id and its name, nothing else. */
 export { isRefName } from "@kira/board/SessionBase"
 
+/** What a project says is done as the worktrees of its archived sessions are put away. */
+export const MachineArchiving = Schema.Struct({
+	project: Schema.Struct({ id: Schema.String, title: Schema.String }),
+	/** run in the worktree first, once this machine's owner allowed this very text here */
+	script: Schema.NullOr(Schema.String),
+	/** whether the session's branch goes too, when all of it is on the remote */
+	deleteBranch: Schema.Boolean,
+	/** the sessions of it on this machine, archived or not */
+	sessions: Schema.Array(Schema.String),
+})
+export type MachineArchiving = typeof MachineArchiving.Type
+
 export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
 export type MachineProject = typeof MachineProject.Type
 
@@ -157,6 +169,8 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				 * built before this says nothing.
 				 */
 				archived: Schema.optionalKey(Schema.Array(Schema.String)),
+				/** The projects of sessions here that set either; left out by a Kira built before they could. */
+				archiving: Schema.optionalKey(Schema.Array(MachineArchiving)),
 			}),
 		}),
 		/** The live projects with this name, any case: how a machine learns the id of one its person named. */
