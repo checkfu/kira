@@ -1,6 +1,7 @@
 import { indexScene, topmost } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { marqueeCandidates } from "../ui/uicontext/components/canvas/Hit.ts"
+import type { MarqueeTakes } from "../ui/uicontext/components/canvas/Hit.ts"
 import { alignKeys, commandKeys } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
@@ -21,6 +22,8 @@ export interface OnMenu {
 	/** a look was copied, to put on others */
 	readonly look: boolean
 	readonly grid: boolean
+	/** what a drag over the board selects */
+	readonly marquee: MarqueeTakes
 }
 
 type Message = typeof BoardMessage.Type
@@ -39,6 +42,8 @@ type Part =
 	| MenuItem
 	| "line"
 	| { readonly label: string; readonly parts: ReadonlyArray<MenuItem | "line"> }
+	// one of these holds: the one `checked`
+	| { readonly label: string; readonly oneOf: ReadonlyArray<MenuItem> }
 
 const LINE = { _tag: "Separator" } as const
 
@@ -86,7 +91,7 @@ const paste = (locked: boolean): MenuItem => ({
 })
 
 /** The menu with nothing picked: what is done to the whole board. */
-const onBoard = ({ shapes, locked, grid }: OnMenu): ReadonlyArray<Part> => {
+const onBoard = ({ shapes, locked, grid, marquee }: OnMenu): ReadonlyArray<Part> => {
 	const all = marqueeCandidates(indexScene(shapes), null).map((shape) => shape.id)
 	return [
 		paste(locked),
@@ -115,6 +120,21 @@ const onBoard = ({ shapes, locked, grid }: OnMenu): ReadonlyArray<Part> => {
 			shortcut: "mod+'",
 			checked: grid,
 			sends: canvas({ _tag: "RequestedGrid", shown: !grid }),
+		},
+		{
+			label: "Select on",
+			oneOf: [
+				{
+					label: "Wrap",
+					checked: marquee === "enclosed",
+					sends: BoardMessage.PickedMarquee({ takes: "enclosed" }),
+				},
+				{
+					label: "Overlap",
+					checked: marquee === "touched",
+					sends: BoardMessage.PickedMarquee({ takes: "touched" }),
+				},
+			],
 		},
 	]
 }
@@ -209,20 +229,33 @@ const entry = (part: MenuItem | "line"): FlatEntry => {
 		: { _tag: "Checkbox", ...item, checked: part.checked }
 }
 
+const drawn = (part: Part): MenuEntry => {
+	if (part === "line" || "sends" in part) {
+		return entry(part)
+	}
+	const { label } = part
+	if ("parts" in part) {
+		return { _tag: "Submenu", value: label, label, entries: part.parts.map(entry) }
+	}
+	const options = part.oneOf.map((each) => ({ value: each.label, label: each.label }))
+	const value = part.oneOf.find((each) => each.checked === true)?.label ?? null
+	return {
+		_tag: "Submenu",
+		value: label,
+		label,
+		entries: [{ _tag: "Radio", group: label, value, options }],
+	}
+}
+
 /** The menu's entries, as it draws them. */
-export const menuEntries = (on: OnMenu): ReadonlyArray<MenuEntry> =>
-	parts(on).map((part) =>
-		part !== "line" && "parts" in part
-			? { _tag: "Submenu", value: part.label, label: part.label, entries: part.parts.map(entry) }
-			: entry(part),
-	)
+export const menuEntries = (on: OnMenu): ReadonlyArray<MenuEntry> => parts(on).map(drawn)
+
+const itemsOf = (part: Part): ReadonlyArray<MenuItem | "line"> =>
+	part === "line" || "sends" in part ? [part] : "parts" in part ? part.parts : part.oneOf
 
 /** What a pick in the menu sends. */
 export const menuMessage = (event: typeof MenuEvents.Type, on: OnMenu): Message | undefined => {
-	const flat = parts(on).flatMap((part) =>
-		part !== "line" && "parts" in part ? part.parts : [part],
-	)
-	for (const part of flat) {
+	for (const part of parts(on).flatMap(itemsOf)) {
 		if (part !== "line" && part.label === event.value && part.off !== true) {
 			return part.sends
 		}

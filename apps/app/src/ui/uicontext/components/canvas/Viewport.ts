@@ -13,7 +13,7 @@ import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
 import { defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, inkPath, intersects, type Point, round, union } from "./Geometry.ts"
-import { cornersOnScreen, handlePoints, turnPoint, marqueeCandidates } from "./Hit.ts"
+import { cornersOnScreen, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
@@ -297,7 +297,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					// pointer events carry no click count: a press near the last one, soon after, counts up
 					const near = Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 && e.timeStamp - lastPress.t < 450
 					lastPress = { x: e.clientX, y: e.clientY, t: e.timeStamp, n: near ? lastPress.n + 1 : 1 }
-					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...mods(e) }))
+					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...(e.pointerType === "touch" && { touch: true }), ...mods(e) }))
 				}
 				const move = (e: PointerEvent) => {
 					if (holding !== null && Math.max(Math.abs(e.clientX - holding.x), Math.abs(e.clientY - holding.y)) > HOLD_SLOP) letGo()
@@ -1262,7 +1262,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const selRotation = turning !== null ? turning.angle - turning.from : turned ? selectionShape.rotation ?? 0 : 0
 		const hover = model.hover !== null && !props.selection.includes(model.hover) && gesture._tag === "Idle" ? live.byId.get(model.hover) : undefined
 		const marqueeArea = gesture._tag === "Marquee" ? boxFromPoints(gesture.start, gesture.current) : null
-		const marqueeHits = marqueeArea === null ? [] : marqueeCandidates(index, gesture._tag === "Marquee" ? gesture.scope : null).filter((s) => intersects(boundsOf(index, s), marqueeArea))
+		const marqueeHits = marqueeArea === null ? [] : shapesIn(index, marqueeArea, gesture._tag === "Marquee" ? gesture.scope : null, props.marquee)
 		const measuring = (model.alt || mode === "inspect") && selBox !== null && gesture._tag === "Idle" && model.hover !== null && !props.selection.includes(model.hover)
 		const measureTarget = measuring ? live.byId.get(model.hover!) : selBox !== null && gesture._tag === "Idle" && props.measureTo !== undefined && props.measureTo !== null && !props.selection.includes(props.measureTo) ? live.byId.get(props.measureTo) : undefined
 		const measures = measureTarget === undefined || selBox === null ? [] : measureBetween(selBox, boundsOf(live, measureTarget))

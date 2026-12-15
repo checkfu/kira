@@ -136,6 +136,8 @@ const rect = (id: string, x: number, y: number): Shape => ({
 	y,
 	w: 80,
 	h: 40,
+	// with a color, so it is held by its middle
+	fills: [{ id: `${id}-fill`, color: "#A5D8FF" }],
 })
 
 const frames = (shapes: ReadonlyArray<Shape>) => shapes.filter((each) => each.kind === "frame")

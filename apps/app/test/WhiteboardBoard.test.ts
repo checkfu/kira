@@ -3,7 +3,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { Board, MeasureWidth, ReadGrid } from "../src/whiteboard/Board.ts"
+import { Board, MeasureWidth } from "../src/whiteboard/Board.ts"
+import { ReadChoices } from "../src/whiteboard/Choices.ts"
 import { offered } from "../src/whiteboard/Offered.ts"
 import { world } from "./world.ts"
 
@@ -261,7 +262,7 @@ describe("a whiteboard's canvas", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
-			yield* page.mounted(ReadGrid, false)
+			yield* page.mounted(ReadChoices, { grid: false, marquee: "enclosed" })
 			yield* page.click(zoom)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Show grid" }))
 			// the grid is drawn now, and this browser keeps the choice for the next board
@@ -270,7 +271,7 @@ describe("a whiteboard's canvas", () => {
 			assert.strictEqual(kept.get("whiteboard-grid"), "shown")
 			// someone who chose the grid before finds it on the next board they open
 			const next = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
-			yield* next.mounted(ReadGrid, true)
+			yield* next.mounted(ReadChoices, { grid: true, marquee: "enclosed" })
 			yield* next.click(zoom)
 			yield* next.expect(HtmlLocator.role("menuitem", { name: "Hide grid" })).toExist()
 			// and taking it away is kept too

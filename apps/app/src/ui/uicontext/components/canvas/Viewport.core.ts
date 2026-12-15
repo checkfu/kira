@@ -7,7 +7,7 @@ import { themeSource } from "../theme/key.ts"
 import { bringIntoView, Camera, centerOn, fitBounds, fitWidth, initialCamera, panBy, stepZoom, toScreen, toWorld, visibleBounds, wheelZoom, zoomAt } from "./Camera.ts"
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCluster, type Point, rotatePoint, round, thinPoints, union } from "./Geometry.ts"
-import { attachNear, isBoard, marqueeCandidates, pickTarget } from "./Hit.ts"
+import { aimedAt, attachNear, isBoard, marqueeCandidates, MarqueeTakes, pickTarget, shapesIn } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
 	connectorEnds, HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
@@ -147,6 +147,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),
 	/** offer the grid as a choice, in the zoom menu and by Mod+': the app keeps what is chosen */
 	gridChoice: Schema.optional(Schema.Boolean),
+	/** what a marquee selects: what it touches (the default), or only what is wholly inside it */
+	marquee: Schema.optional(MarqueeTakes),
 	/** snap to edges, centres and equal gaps while moving and resizing; on by default */
 	snap: Schema.optional(Schema.Boolean),
 	/** rulers along the top and left; drag from one to add a guide */
@@ -310,7 +312,7 @@ export type CanvasViewportModel = typeof CanvasViewportModel.Type
 const Modifiers = { shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Boolean }
 
 export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
-	PressedPointer: { x: Schema.Number, y: Schema.Number, button: Schema.Number, clicks: Schema.Number, target: Schema.NullOr(Schema.String), handle: Schema.NullOr(Schema.String), label: Schema.Boolean, ...Modifiers },
+	PressedPointer: { x: Schema.Number, y: Schema.Number, button: Schema.Number, clicks: Schema.Number, target: Schema.NullOr(Schema.String), handle: Schema.NullOr(Schema.String), label: Schema.Boolean, /** by a finger, which reaches further than a mouse */ touch: Schema.optional(Schema.Boolean), ...Modifiers },
 	MovedPointer: { x: Schema.Number, y: Schema.Number, target: Schema.NullOr(Schema.String), pressed: Schema.Boolean, ...Modifiers },
 	ReleasedPointer: { x: Schema.Number, y: Schema.Number, target: Schema.NullOr(Schema.String), ...Modifiers },
 	CancelledPointer: {},
@@ -786,6 +788,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		if (shape === undefined || !edit || (shape.kind !== "text" && shape.kind !== "sticky" && !labelled)) return none
 		return { model: { ...m, editing: shape.id, draft: shape.text ?? "", gesture: idle }, events: [select([id])], focusDraft: true }
 	}
+	/** The shape a pointer is on: on a whiteboard the inside of an empty shape is looked through. */
+	const aimed = (seen: string | null, at: Point, touch = false) =>
+		props.sketch === undefined ? seen : aimedAt(index, seen, at, { zoom: m.camera.zoom, slop: touch ? 12 : 4, picked: props.tool === "select" ? props.selection : [] })
 	// what fitting keeps clear of: the bars floating over the canvas, and the rulers
 	const ruler = props.rulers === true ? RULER : 0
 	const insets = { ...props.insets, top: Math.max(props.insets?.top ?? 0, ruler), left: Math.max(props.insets?.left ?? 0, ruler) }
@@ -904,7 +909,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			if (edit && (tool === "pen" || tool === "highlighter")) return out({ ...pre, gesture: { _tag: "Drawing", points: [[p.x, p.y]] } })
 			if (edit && tool === "eraser") {
-				const hit = pickTarget(index, message.target, null, true)
+				const hit = pickTarget(index, aimed(message.target, p, message.touch), null, true)
 				const top = hit === null ? undefined : [index.byId.get(hit)!, ...ancestorsOf(index, hit)].reverse().find((s) => erasable(index, s))
 				return out({ ...pre, gesture: { _tag: "Erasing", ids: top === undefined ? [] : [top.id] } })
 			}
@@ -948,7 +953,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				return out({ ...pre, gesture: { _tag: "Resizing", ids, handle: decoded.value, start: p, from, to: from, guides: [], gaps: [], hints: [] } })
 			}
 			const deep = message.mod || mode === "inspect"
-			const pick = message.label && message.target !== null ? message.target : pickTarget(index, message.target, m.scope, deep)
+			const on = message.label ? message.target : aimed(message.target, p, message.touch)
+			// a double-click inside an empty shape is for its words, though one press there goes through it
+			const target = message.clicks >= 2 ? (on ?? message.target) : on
+			const pick = message.label && target !== null ? target : pickTarget(index, target, m.scope, deep)
 			if (message.clicks >= 2 && pick !== null) {
 				const shape = index.byId.get(pick)!
 				const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
@@ -962,7 +970,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const labelled = startLabel(shape, labels.length, pre)
 				if (labelled !== null) return { ...labelled, events: [...preEvents, ...labelled.events] }
 				if (isContainer(shape) && props.selection.includes(pick)) {
-					const inner = pickTarget(index, message.target, pick, false)
+					const inner = pickTarget(index, target, pick, false)
 					return out({ ...pre, scope: pick }, inner === null ? [] : [select([inner])])
 				}
 			}
@@ -980,7 +988,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					}
 				}
 				// a board's empty area, or the page: draw a marquee there
-				const leaf = message.target === null ? null : index.byId.get(message.target)
+				const leaf = target === null ? null : index.byId.get(target)
 				const scope = leaf !== null && leaf !== undefined && isBoard(leaf) && !isLocked(index, leaf) ? leaf.id : m.scope
 				const base = message.shift ? props.selection : []
 				return out({ ...pre, gesture: { _tag: "Marquee", start: p, current: p, base, scope } }, !message.shift && props.selection.length > 0 ? [select([])] : [])
@@ -1006,7 +1014,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const base = { ...m, pointer: p, alt: message.alt }
 			switch (g._tag) {
 				case "Idle": {
-					const hover = props.tool === "select" || props.tool === "comment" ? pickTarget(index, message.target, m.scope, message.mod || mode === "inspect") : null
+					const hover = props.tool === "select" || props.tool === "comment" ? pickTarget(index, props.tool === "select" ? aimed(message.target, p) : message.target, m.scope, message.mod || mode === "inspect") : null
 					return { model: { ...base, hover }, events: presence }
 				}
 				case "Panning":
@@ -1117,7 +1125,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { model: { ...base, gesture: { ...g, nodes: [...g.nodes.slice(0, -1), smoothNode(last, { x: round(p.x), y: round(p.y) })] } }, events: presence }
 				}
 				case "Erasing": {
-					const hit = pickTarget(index, message.target, null, true)
+					const hit = pickTarget(index, aimed(message.target, p), null, true)
 					const root = hit === null ? null : topmost(index, [hit])[0] ?? hit
 					// the eraser takes what's on a section, never the section itself
 					const top = root === null ? null : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => erasable(index, s))?.id ?? null
@@ -1221,7 +1229,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "Marquee": {
 					const area = boxFromPoints(g.start, g.current)
 					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX) return { model: { ...done, scope: g.scope === m.scope ? m.scope : m.scope }, events: [] }
-					const hits = marqueeCandidates(index, g.scope).filter((s) => intersects(boundsOf(index, s), area)).map((s) => s.id)
+					const hits = shapesIn(index, area, g.scope, props.marquee).map((s) => s.id)
 					return { model: done, events: [select([...g.base, ...hits.filter((id) => !g.base.includes(id))])] }
 				}
 				case "Creating": {
@@ -1530,10 +1538,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			if (m.gesture._tag !== "Idle") return none
 			// a layer outside the selection becomes it; one inside keeps the whole selection; the page clears it
 			// a press inside a selected layer, a board's empty area too, is for the selection
-			const leaf = message.target === null ? undefined : index.byId.get(message.target)
+			const target = m.pointer === null ? message.target : aimed(message.target, m.pointer, message.held)
+			const leaf = target === null ? undefined : index.byId.get(target)
 			const held = leaf === undefined ? undefined : [leaf, ...ancestorsOf(index, leaf.id)].find((s) => props.selection.includes(s.id))
 			if (held !== undefined) return { model: m, events: [CanvasViewportEvents.RequestedMenu({ target: held.id })] }
-			const pick = pickTarget(index, message.target, m.scope, message.mod || mode === "inspect")
+			const pick = pickTarget(index, target, m.scope, message.mod || mode === "inspect")
 			const menu = CanvasViewportEvents.RequestedMenu({ target: pick })
 			if (pick === null) return { model: m, events: props.selection.length === 0 ? [menu] : [select([]), menu] }
 			return { model: m, events: props.selection.includes(pick) ? [menu] : [select([pick]), menu] }
