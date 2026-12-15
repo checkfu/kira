@@ -1,0 +1,113 @@
+import { BORDER_SIDES, borderProps } from "./InspectorBorder.ts"
+import { linesOf } from "./Clamp.ts"
+import { FILL_PROPS } from "./Fills.ts"
+import { isAbsolute } from "./Flow.ts"
+import type { Layer } from "./Stage.ts"
+
+// Which of a layer's styles a control of the inspector shows, and when: a gap is shown while the
+// frame stacks its layers, an offset while the layer is placed by one. What no control shows is
+// listed under Other styles, so every style a layer has is somewhere, and in one place. A control
+// added to the inspector adds its properties here.
+
+const SIDES = ["top", "right", "bottom", "left"] as const
+
+export const PADDING = SIDES.map((side) => `padding-${side}`)
+export const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
+	(corner) => `border-${corner}-radius`,
+)
+export const OVERFLOW = ["overflow-x", "overflow-y"]
+export const LIMIT_PROPS = ["min-width", "min-height", "max-width", "max-height"]
+export const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
+export const UNDERLINE = [
+	"text-decoration-line",
+	"text-decoration-style",
+	"text-decoration-thickness",
+	"text-decoration-color",
+	"text-decoration-skip-ink",
+	"text-underline-offset",
+]
+export const TEXT_STROKE = ["-webkit-text-stroke-width", "-webkit-text-stroke-color", "paint-order"]
+
+export const isFlex = (layer: Layer): boolean =>
+	layer.kind === "frame" &&
+	(layer.styles["display"] === "flex" || layer.styles["display"] === "inline-flex")
+export const isGrid = (layer: Layer): boolean =>
+	layer.kind === "frame" &&
+	(layer.styles["display"] === "grid" || layer.styles["display"] === "inline-grid")
+const isFrame = (layer: Layer) => layer.kind === "frame"
+const isText = (layer: Layer) => layer.kind === "text"
+const isCut = (layer: Layer) => isText(layer) && linesOf(layer.styles) !== null
+
+interface Owner {
+	readonly props: ReadonlyArray<string>
+	/** when its control is shown; always, when not said */
+	readonly when?: (layer: Layer, parent: Layer | undefined) => boolean
+}
+
+export const OWNERS: ReadonlyArray<Owner> = [
+	{ props: ["width", "height", ...LIMIT_PROPS, "rotate", "align-self", "flex-grow"] },
+	// the switch is for absolute or not: another position, such as relative, is a style of its own
+	{
+		props: ["position"],
+		when: (layer) => isAbsolute(layer.styles) || layer.styles["position"] === "static",
+	},
+	{ props: ["left", "top"], when: (layer) => isAbsolute(layer.styles) },
+	{
+		props: ["grid-column-end", "grid-row-end"],
+		when: (_, parent) => parent !== undefined && isGrid(parent),
+	},
+	{ props: ["display", ...PADDING], when: isFrame },
+	{ props: ["flex-direction", "flex-wrap"], when: isFlex },
+	{
+		props: ["align-items", "justify-content", "row-gap", "column-gap"],
+		when: (layer) => isFlex(layer) || isGrid(layer),
+	},
+	{ props: ["grid-template-columns", "grid-template-rows", "grid-auto-flow"], when: isGrid },
+	{ props: OVERFLOW },
+	{ props: ["display", "-webkit-line-clamp", "-webkit-box-orient"], when: isCut },
+	{ props: RADIUS },
+	{ props: ["opacity", "mix-blend-mode", "filter", "backdrop-filter", "box-shadow"] },
+	{ props: FILL_PROPS },
+	{ props: ["color", "text-shadow"], when: isText },
+	// a text's fills cut to its letters; cut any other way it is a style of its own
+	{
+		props: ["background-clip"],
+		when: (layer) => isText(layer) && layer.styles["background-clip"] === "text",
+	},
+	{ props: ["object-fit", "object-position"], when: (layer) => layer.kind === "image" },
+	{
+		props: [
+			"font-family",
+			"font-size",
+			"font-weight",
+			"font-style",
+			"line-height",
+			"letter-spacing",
+			"text-align",
+			"text-transform",
+			"text-wrap",
+		],
+		when: isText,
+	},
+	{ props: [...UNDERLINE, ...TEXT_STROKE, ...OUTLINE] },
+	{
+		props: BORDER_SIDES.flatMap((side) => [
+			...borderProps(side, "width"),
+			...borderProps(side, "style"),
+			...borderProps(side, "color"),
+		]),
+	},
+]
+
+/** The styles a layer has that no control shows, by name. */
+export const otherStyles = (
+	layer: Layer,
+	parent: Layer | undefined,
+): ReadonlyArray<readonly [prop: string, value: string]> => {
+	const owned = new Set(
+		OWNERS.flatMap(({ props, when }) => (when === undefined || when(layer, parent) ? props : [])),
+	)
+	return Object.entries(layer.styles)
+		.filter(([prop, value]) => value !== "" && !owned.has(prop))
+		.toSorted(([one], [other]) => (one < other ? -1 : 1))
+}
