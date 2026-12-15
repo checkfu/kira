@@ -542,7 +542,13 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		 * are found too, and say so (`homeArchived`), as an archived issue or doc is. No words, no
 		 * messages.
 		 */
-		find: (text: string, take: number, reader: string): ReadonlyArray<MessageFound> => {
+		find: (
+			text: string,
+			take: number,
+			reader: string,
+			/** only what was said in this channel */
+			channel?: string,
+		): ReadonlyArray<MessageFound> => {
 			const found = containing(text, "message_words", "messages.body", "messages.rowid")
 			if (found.where.length === 0) {
 				return []
@@ -553,9 +559,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				`${FOUND}
 					AND ${found.where.join(" AND ")}
 					AND ${readable.message()}
+					${channel === undefined ? "" : "AND messages.home_type = 'channel' AND messages.home = ?"}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				...found.binds,
 				reader,
+				...(channel === undefined ? [] : [channel]),
 				take,
 			).map(shapedFound)
 		},

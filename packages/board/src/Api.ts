@@ -974,6 +974,8 @@ export class Search extends Rpc.make("Search", {
 	payload: {
 		text: Schema.String.check(Schema.isMaxLength(200)),
 		take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+		/** only what was said in this channel (or direct conversation): search inside it */
+		channel: Schema.optional(Id),
 	},
 	success: Found,
 	error: Refused,

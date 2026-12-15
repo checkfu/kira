@@ -55,7 +55,9 @@ describe("a channel's header", () => {
 			const page = yield* HtmlPlay.make(TheChannel, {})
 			yield* TestHost.settle
 			yield* page.expect(inHeader("Details")).toExist()
-			yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(2)
+			// the search, Details and More: what was said here is found from the header
+			yield* page.expect(inHeader("Search this conversation")).toExist()
+			yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(3)
 			yield* page.click(inHeader("More"))
 			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(5)
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename" })).toExist()

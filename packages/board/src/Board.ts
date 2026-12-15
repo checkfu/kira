@@ -1044,10 +1044,21 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		/** Who a call reads as, by the rule in Channels.ts. */
 		readerOf: (actor: Actor) => readerOf(sql, actor),
 
-		search: (text: string, take: number, reader: string) => {
+		search: (text: string, take: number, reader: string, channel?: string) => {
 			const words = text.trim()
 			if (words === "") {
 				return { issues: [], projects: [], docs: [], messages: [], rows: [], automations: [] }
+			}
+			// inside one conversation: what was said there, and nothing else of the workspace
+			if (channel !== undefined) {
+				return {
+					issues: [],
+					projects: [],
+					docs: [],
+					messages: messages.find(words, take, reader, channel),
+					rows: [],
+					automations: [],
+				}
 			}
 			// a number or this workspace's key puts the issue it names first; everything that holds
 			// the words follows, so a year, a status code or a build number is found where it is said
