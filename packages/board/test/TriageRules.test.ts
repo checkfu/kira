@@ -127,6 +127,22 @@ describe("a new issue in Triage", () => {
 		assert.deepStrictEqual(filed(made, "i3", "Another crash", "backlog"), [])
 	})
 
+	it("shows each thing a rule set in its activity, and a person can undo it", () => {
+		const made = board()
+		made.triage.takeTurns([BOB], ada(), "turns")
+		made.triage.add(crashes, ada(), "r1")
+		filed(made, "i1", "A crash")
+		const set = made.activity("issue", "i1").filter((line) => line.by === BOT)
+		assert.sameMembers(
+			set.map((line) => line.field),
+			["labels", "priority", "assignee", "project", "status"],
+		)
+		const assigned = set.find((line) => line.field === "assignee")
+		assert.deepStrictEqual([assigned?.was, assigned?.now, assigned?.for], [null, BOB, ADA])
+		made.undo(assigned?.seq ?? 0, ada(NOW + 120_000), "u1")
+		assert.isNull(made.issues.get("i1")?.assignee)
+	})
+
 	it("goes on past one marked so, in the order the rules are put", () => {
 		const made = board()
 		made.triage.takeTurns([ADA], ada(), "turns")
