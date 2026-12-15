@@ -897,6 +897,27 @@ describe("a new automation", () => {
 	})
 })
 
+// SEEN: off, its page offered only Turn on: someone who wanted to run it by hand was not told
+// it had to be on first. Run now stands there too, and asks to turn it on and run it
+const offTidy = () =>
+	world((made) => {
+		made.bots.connect(BOT, "Claude", person(BEA, 2))
+		made.automations.create({ id: "a1", title: "Tidy" }, person(BEA, 3), "a1")
+		made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				trigger: { kind: "manual" },
+				start: "tidy",
+				steps: { tidy: { kind: "agent", prompt: "Tidy the board.", next: null } },
+				bot: BOT,
+				budget: 100,
+			},
+			person(BEA, 4),
+			"d1",
+		)
+	})
+
 describe("an automation's page", () => {
 	// SEEN: asked to draft it, its new page said "No draft yet" and offered to write one, with no
 	// sign of the bot at work, until version 1 showed by itself
@@ -1432,26 +1453,6 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// SEEN: off, its page offered only Turn on: someone who wanted to run it by hand was not told
-	// it had to be on first. Run now stands there too, and asks to turn it on and run it
-	const offTidy = () =>
-		world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.automations.create({ id: "a1", title: "Tidy" }, person(BEA, 3), "a1")
-			made.automations.saveDraft(
-				"a1",
-				0,
-				{
-					trigger: { kind: "manual" },
-					start: "tidy",
-					steps: { tidy: { kind: "agent", prompt: "Tidy the board.", next: null } },
-					bot: BOT,
-					budget: 100,
-				},
-				person(BEA, 4),
-				"d1",
-			)
-		})
 	const runNow = HtmlLocator.role("button", { name: "Run now" })
 	const askRun = HtmlLocator.role("dialog", { name: "Turn on version 1 and run it now?" })
 
