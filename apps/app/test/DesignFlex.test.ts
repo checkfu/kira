@@ -113,12 +113,35 @@ describe("add flex and remove flex", () => {
 			"row-gap": "12px",
 			"padding-top": "16px",
 			"padding-left": "20px",
-			"padding-right": "180px",
-			"padding-bottom": "240px",
+			"padding-right": "20px",
+			"padding-bottom": "16px",
 		})
 		assert.deepStrictEqual(on(changes, "a"), { position: null, left: null, top: null })
 		// they are in that order already
 		assert.deepStrictEqual(moves(changes), [])
+	})
+
+	// SEEN building a page: a page stacked with its header in it got 944 pixels of padding at its foot,
+	// and the next layer put in it squashed the header
+	it("has no more room after its layers than before them, and less where there was less", () => {
+		const low = holding(spot("a", 20, 16), spot("b", 20, 68), spot("c", 20, 350))
+		assert.deepInclude(on(addFlex(frame, boxes, low), "frame"), { "padding-bottom": "10px" })
+		const row = [spot("a", 20, 16), spot("b", 132, 16)]
+		assert.deepInclude(on(addFlex(frame, boxes.slice(0, 2), holding(...row)), "frame"), {
+			"flex-direction": "row",
+			"padding-right": "20px",
+			"padding-bottom": "16px",
+		})
+	})
+
+	it("keeps the room beside layers lined up by their middles or their ends, which stand by it", () => {
+		const middles = holding(spot("a", 20, 16, 100), spot("b", 45, 68, 50))
+		assert.deepInclude(on(addFlex(frame, boxes.slice(0, 2), middles), "frame"), {
+			"align-items": "center",
+			"padding-left": "20px",
+			"padding-right": "180px",
+			"padding-bottom": "16px",
+		})
 	})
 
 	it("puts them in the order they are seen in", () => {
