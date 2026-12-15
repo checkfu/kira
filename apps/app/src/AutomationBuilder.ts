@@ -19,6 +19,7 @@ import {
 } from "./AutomationForm.ts"
 import type { NamedStep } from "./AutomationSteps.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
+import { WebHeadersFields } from "./WebHeadersFields.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -577,6 +578,12 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 						),
 				),
 				stepText(h, options_, step, at, "url", "Address", "line"),
+				WebHeadersFields(h, {
+					rows: step.headers,
+					of: nameWords(step.id),
+					fills: [...stepsBefore(options_.form, at), ...startedFields(options_.form.trigger)],
+					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, edit }),
+				}),
 				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose"),
 			]
 		case "code":

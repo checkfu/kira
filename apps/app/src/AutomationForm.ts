@@ -5,7 +5,15 @@ import {
 	EVENT_FIELDS,
 	EventValue,
 } from "@kira/board/Automations"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
+import {
+	editedHeaders,
+	headerRows,
+	HeaderRow,
+	HeadersEdit,
+	unwrittenHeaders,
+	withHeaders,
+} from "./WebHeadersForm.ts"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
 // other, its bot and what a run may spend. The form holds what the definition holds, as text where
@@ -42,6 +50,7 @@ export const FormStep = Schema.Struct({
 	/** web; an empty body is none */
 	method: Schema.Literals(METHODS),
 	url: Schema.String,
+	headers: Schema.Array(HeaderRow).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	body: Schema.String,
 	/** code; its tools are kept as they are */
 	script: Schema.String,
@@ -102,6 +111,7 @@ export const blankStep = (id: string, kind: FormKind): FormStep => ({
 	prompt: "",
 	method: "GET",
 	url: "",
+	headers: [],
 	body: "",
 	script: "",
 	tools: [],
@@ -143,6 +153,7 @@ const formStep = (id: string, step: Step): Option.Option<FormStep> => {
 						...blank("web"),
 						method: step.method,
 						url: step.url,
+						headers: headerRows(step.headers),
 						body: step.body ?? "",
 					})
 				: Option.none()
@@ -294,14 +305,20 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 				next,
 			}
 		}
-		case "web":
+		case "web": {
+			const why = unwrittenHeaders(step.headers)
+			if (why !== null) {
+				return { step: step.id, why }
+			}
 			return {
 				kind: "web",
 				method: step.method,
 				url: step.url.trim(),
+				...withHeaders(step.headers),
 				...(step.body === "" ? {} : { body: step.body }),
 				next,
 			}
+		}
 		case "code":
 			return { kind: "code", script: step.script, tools: step.tools, next }
 		case "wait": {
@@ -473,6 +490,8 @@ export const FormEdit = Schema.Union([
 		field: Schema.Literals(["prompt", "url", "body", "script", "result"]),
 		text: Schema.String,
 	}),
+	/** a web step's headers: one added, changed or taken away */
+	Schema.TaggedStruct("SetHeaders", { index: Schema.Int, edit: HeadersEdit }),
 	Schema.TaggedStruct("MoveStep", { index: Schema.Int, by: Schema.Literals([-1, 1]) }),
 	Schema.TaggedStruct("RemoveStep", { index: Schema.Int }),
 	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
@@ -680,6 +699,14 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 					[edit.field]: `${step[edit.field]}${step[edit.field] === "" || step[edit.field].endsWith(" ") ? "" : " "}${edit.text}`,
 				})),
 			}
+		case "SetHeaders":
+			return {
+				...form,
+				steps: replaced(form.steps, edit.index, (step) => ({
+					...step,
+					headers: editedHeaders(step.headers, edit.edit),
+				})),
+			}
 		case "MoveStep": {
 			const to = edit.index + edit.by
 			const from = form.steps[edit.index]
@@ -756,12 +783,19 @@ const withRefsTo = (step: FormStep, from: string, to: string): FormStep => ({
 	...Object.fromEntries(
 		TEXT_FIELDS.map((field) => [field, step[field].replaceAll(refTo(from), `$1${to}$2`)]),
 	),
+	headers: step.headers.map((row) => ({
+		...row,
+		value: row.value.replaceAll(refTo(from), `$1${to}$2`),
+	})),
 })
 
 /** The steps that take what a step gives: renaming it changes what they say too. */
 export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
 	form.steps.filter(
-		(step) => step.id !== id && TEXT_FIELDS.some((field) => refTo(id).test(step[field])),
+		(step) =>
+			step.id !== id &&
+			(TEXT_FIELDS.some((field) => refTo(id).test(step[field])) ||
+				step.headers.some((row) => refTo(id).test(row.value))),
 	)
 
 /**
