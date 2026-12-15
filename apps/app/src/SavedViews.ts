@@ -1,4 +1,11 @@
-import { chosenText, ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import {
+	chosenText,
+	displayText,
+	PLAIN_DISPLAY,
+	ViewDisplay,
+	ViewGrouping,
+	ViewOrdering,
+} from "@kira/board/Views"
 import type { View as SavedView } from "@kira/board/Views"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -106,8 +113,18 @@ export const differences = (
 		readonly layout: SavedView["layout"]
 		readonly grouping: ViewGrouping | null
 		readonly ordering: ViewOrdering | null
+		readonly display: ViewDisplay
 	},
 ) => [
+	...(displayText(view.display ?? PLAIN_DISPLAY) === displayText(now.display)
+		? []
+		: [
+				{
+					field: "display" as const,
+					was: displayText(view.display ?? PLAIN_DISPLAY),
+					now: displayText(now.display),
+				},
+			]),
 	...((view.grouping ?? null) === now.grouping
 		? []
 		: [{ field: "grouping" as const, was: view.grouping ?? null, now: now.grouping }]),
@@ -148,6 +165,8 @@ export const SavedViews = Html.component({
 		layout: Schema.Literals(["list", "board"]),
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
+		/** the properties pressed off, a second grouping, sub-issues, empty groups */
+		display: ViewDisplay,
 		/** a narrow frame: its icon alone */
 		iconOnly: Schema.optional(Schema.Boolean),
 		/** "save": just a Save button (the filter bar's), keeping the same view as the menu's Save view */
@@ -223,6 +242,7 @@ export const SavedViews = Html.component({
 										layout: $.props.layout,
 										grouping: $.props.grouping,
 										ordering: $.props.ordering,
+										display: $.props.display,
 									})
 						return view === undefined || changes.length === 0 || isBusy($.model.asked)
 							? $.model
@@ -279,9 +299,11 @@ export const SavedViews = Html.component({
 								),
 							)
 				}
-				const { home: of, tab, chosen, layout, grouping, ordering } = $.props
+				const { home: of, tab, chosen, layout, grouping, ordering, display } = $.props
 				return $.evolve({ asked: BUSY }).run(
-					SaveView.make({ view: { name, home: of, tab, chosen, layout, grouping, ordering } }).pipe(
+					SaveView.make({
+						view: { name, home: of, tab, chosen, layout, grouping, ordering, display },
+					}).pipe(
 						Command.match({
 							onSuccess: (id) => SavedViewsMessage.Saved({ id, reason: null }),
 							onFailure: (failure) =>
@@ -320,6 +342,7 @@ export const SavedViews = Html.component({
 				layout: props.layout,
 				grouping: props.grouping,
 				ordering: props.ordering,
+				display: props.display,
 			}).length > 0
 		const naming = model.naming
 		// a list a queue can't follow says why where it would be picked

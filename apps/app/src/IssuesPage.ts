@@ -86,7 +86,7 @@ import { searchOf } from "./ListAddress.ts"
 import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
-import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { TriageRules } from "./TriageRules.ts"
 import { AppRoute, issueHref, MINE_TABS, projectHref } from "./routes.ts"
 import type { ListSearch, MineTab } from "./routes.ts"
@@ -193,6 +193,9 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
 	ChoseGrouping: { value: Schema.String },
 	ChoseOrdering: { value: Schema.String },
+	ChoseSubGrouping: { value: Schema.String },
+	/** sub-issues, or groups with no rows, shown or left out */
+	ToggledShown: { key: Schema.Literals(["subIssues", "emptyGroups"]) },
 	/** a property pressed off or on in Display: the rows show it or leave it out */
 	ToggledProperty: { key: Schema.String },
 	/** what this browser kept of the Display choices, read as the page opens */
@@ -337,9 +340,15 @@ const listFilter = (
 	},
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 	chosen: Chosen,
+	/** Display's "Sub-issues", off: only the issues that are nobody's sub-issue, unless a parent was asked for */
+	subIssues = true,
 ): IssueFilter | undefined => {
 	// what the reader chose narrows the list; what the list itself is (a project, mine, triage) holds
-	const base = { ...filterOf(chosen), ...within(props.project) }
+	const base = {
+		...filterOf(chosen),
+		...within(props.project),
+		...(subIssues || chosen.parent.length > 0 ? {} : { parent: null }),
+	}
 	switch (props.list) {
 		case "all":
 			return base
@@ -412,6 +421,7 @@ const IssuesPageShown = Html.component({
 				chosen: Chosen,
 				grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
 				ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
+				display: Schema.optional(ViewDisplay),
 			}),
 		),
 	}),
@@ -428,6 +438,12 @@ const IssuesPageShown = Html.component({
 		/** how the rows show: null is the list's own (by status; by priority, then number) */
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
+		/** a second grouping inside each group; a list that shows sub-issues; groups kept with no rows */
+		subGrouping: Schema.NullOr(ViewGrouping).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+		subIssues: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+		emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the properties pressed off in Display, on this page only */
 		hidden: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** the frame is narrow: the toolbar's Filter and Display are icons (Narrow.ts) */
@@ -449,7 +465,7 @@ const IssuesPageShown = Html.component({
 		issues: {
 			query: Issues,
 			args: ({ props, model, queries }) => {
-				const filter = listFilter(props, queries.me, model.chosen)
+				const filter = listFilter(props, queries.me, model.chosen, model.subIssues)
 				// triage is one status, oldest first; the other lists take the tab's statuses
 				const tab =
 					props.list === "triage" || props.list === "mine" ? undefined : statusesOf(model.tab)
@@ -474,7 +490,7 @@ const IssuesPageShown = Html.component({
 		counts: {
 			query: IssueCounts,
 			args: ({ props, model, queries }) => {
-				const filter = listFilter(props, queries.me, model.chosen)
+				const filter = listFilter(props, queries.me, model.chosen, model.subIssues)
 				return filter === undefined ? undefined : { filter }
 			},
 		},
@@ -496,7 +512,10 @@ const IssuesPageShown = Html.component({
 		filterMenu: null,
 		grouping: $.props.view?.grouping ?? null,
 		ordering: $.props.view?.ordering ?? null,
-		hidden: [],
+		subGrouping: $.props.view?.display?.subGrouping ?? null,
+		subIssues: $.props.view?.display?.subIssues ?? true,
+		emptyGroups: $.props.view?.display?.emptyGroups ?? false,
+		hidden: $.props.view?.display?.hidden ?? [],
 		narrow: false,
 	}),
 	subscriptions: ($) => [
@@ -627,6 +646,9 @@ const IssuesPageShown = Html.component({
 				hidden: $.model.hidden,
 				grouping: $.model.grouping,
 				ordering: $.model.ordering,
+				subGrouping: $.model.subGrouping,
+				subIssues: $.model.subIssues,
+				emptyGroups: $.model.emptyGroups,
 				...change,
 			}
 			const evolved = $.evolve(change)
@@ -650,6 +672,11 @@ const IssuesPageShown = Html.component({
 			// a saved view has its own display: what a person picks on it is not kept for the lists
 			ChoseGrouping: ({ value }) => kept({ grouping: groupingOf(value) ?? null }),
 			ChoseOrdering: ({ value }) => kept({ ordering: orderingOf(value) ?? null }),
+			ChoseSubGrouping: ({ value }) => kept({ subGrouping: groupingOf(value) ?? null }),
+			ToggledShown: ({ key }) =>
+				key === "subIssues"
+					? kept({ subIssues: !$.model.subIssues })
+					: kept({ emptyGroups: !$.model.emptyGroups }),
 			ToggledProperty: ({ key }) =>
 				kept({
 					hidden: $.model.hidden.includes(key)
@@ -659,7 +686,14 @@ const IssuesPageShown = Html.component({
 			ReadDisplay: ({ kept }) =>
 				kept === null || $.props.view !== undefined
 					? $.model
-					: $.evolve({ hidden: kept.hidden, grouping: kept.grouping, ordering: kept.ordering }),
+					: $.evolve({
+							hidden: kept.hidden,
+							grouping: kept.grouping,
+							ordering: kept.ordering,
+							subGrouping: kept.subGrouping,
+							subIssues: kept.subIssues,
+							emptyGroups: kept.emptyGroups,
+						}),
 			Went: () => $.model,
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
@@ -856,7 +890,7 @@ const IssuesPageShown = Html.component({
 				? undefined
 				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects)
-		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
+		const boardFilter = listFilter(h.props, h.queries.me, model.chosen, model.subIssues)
 		// the list's saved views: on a narrow frame its icon alone
 		const savedViews = (trigger: "menu" | "save" = "menu") =>
 			SavedViews(h, {
@@ -869,6 +903,12 @@ const IssuesPageShown = Html.component({
 					layout: h.props.layout,
 					grouping: model.grouping,
 					ordering: model.ordering,
+					display: {
+						hidden: model.hidden,
+						subGrouping: model.subGrouping,
+						subIssues: model.subIssues,
+						emptyGroups: model.emptyGroups,
+					},
 					...(trigger === "save" ? { trigger } : model.narrow ? { iconOnly: true } : {}),
 				},
 			})
@@ -923,6 +963,9 @@ const IssuesPageShown = Html.component({
 							layout: h.props.layout,
 							grouping: model.grouping,
 							ordering: model.ordering,
+							subGrouping: model.subGrouping,
+							subIssues: model.subIssues,
+							emptyGroups: model.emptyGroups,
 							groups: !onBoard(h.props.list, h.props.layout),
 							properties: ISSUE_PROPERTIES,
 							hidden: model.hidden,
@@ -935,8 +978,11 @@ const IssuesPageShown = Html.component({
 										})
 									: choice === "grouping"
 										? IssuesPageMessage.ChoseGrouping({ value })
-										: IssuesPageMessage.ChoseOrdering({ value }),
+										: choice === "subGrouping"
+											? IssuesPageMessage.ChoseSubGrouping({ value })
+											: IssuesPageMessage.ChoseOrdering({ value }),
 							ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+							ToggledShown: ({ key }) => IssuesPageMessage.ToggledShown({ key }),
 						}),
 					}),
 			)
@@ -1092,7 +1138,7 @@ const IssuesPageShown = Html.component({
 								view:
 									h.props.list === "triage"
 										? { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] }
-										: shownOf(model.grouping, model.ordering),
+										: shownOf(model.grouping, model.ordering, model),
 								columns: columnsShown(model.hidden, [
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },

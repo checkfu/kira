@@ -39,17 +39,23 @@ export const ISSUE_PROPERTIES: ReadonlyArray<DisplayProperty> = [
 
 const DisplayPanelMessage = UiSchema.TaggedEnum({
 	Toggled: { open: Schema.Boolean },
-	Chose: { choice: Schema.Literals(["layout", "grouping", "ordering"]), value: Schema.String },
+	Chose: {
+		choice: Schema.Literals(["layout", "grouping", "subGrouping", "ordering"]),
+		value: Schema.String,
+	},
 	Pressed: { key: Schema.String },
+	/** one of the two things Display can show or leave out: sub-issues, groups with no rows */
+	Showed: { key: Schema.Literals(["subIssues", "emptyGroups"]) },
 })
 
 /** What the panel asks the list to change. */
 export const DisplayPanelEvents = UiSchema.TaggedEnum({
 	ChoseDisplay: {
-		choice: Schema.Literals(["layout", "grouping", "ordering"]),
+		choice: Schema.Literals(["layout", "grouping", "subGrouping", "ordering"]),
 		value: Schema.String,
 	},
 	ToggledProperty: { key: Schema.String },
+	ToggledShown: { key: Schema.Literals(["subIssues", "emptyGroups"]) },
 })
 
 const styles = stylex.create({
@@ -83,6 +89,12 @@ export const DisplayPanel = Html.component({
 		layout: Schema.Literals(["list", "board"]),
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
+		/** a second grouping within each group; null for none */
+		subGrouping: Schema.NullOr(ViewGrouping),
+		/** sub-issues are listed among the rows (or only the issues that are nobody's sub-issue) */
+		subIssues: Schema.Boolean,
+		/** a group with no rows still has its heading */
+		emptyGroups: Schema.Boolean,
 		/** a board's columns are its groups: it offers no grouping */
 		groups: Schema.Boolean,
 		properties: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
@@ -99,16 +111,24 @@ export const DisplayPanel = Html.component({
 			Toggled: ({ open }) => $.evolve({ open }),
 			Chose: ({ choice, value }) => $.emit(DisplayPanelEvents.ChoseDisplay({ choice, value })),
 			Pressed: ({ key }) => $.emit(DisplayPanelEvents.ToggledProperty({ key })),
+			Showed: ({ key }) => $.emit(DisplayPanelEvents.ToggledShown({ key })),
 		}),
 	view: (h, model) => {
 		const { layout, grouping, ordering, groups, properties, hidden } = h.props
+		const { subGrouping, subIssues, emptyGroups } = h.props
 		const id = h.id("display")
 		// not the way a list starts: a board, a grouping or an order picked, a property pressed off
 		const changed =
-			layout === "board" || grouping !== null || ordering !== null || hidden.length > 0
+			layout === "board" ||
+			grouping !== null ||
+			ordering !== null ||
+			hidden.length > 0 ||
+			(subGrouping !== null && subGrouping !== "none") ||
+			!subIssues ||
+			emptyGroups
 		const picker = (
 			label: string,
-			choice: "grouping" | "ordering",
+			choice: "grouping" | "subGrouping" | "ordering",
 			options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
 			value: string,
 		) =>
@@ -161,7 +181,35 @@ export const DisplayPanel = Html.component({
 							onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
 						}),
 						groups && picker("Grouping", "grouping", GROUPINGS, grouping ?? "status"),
+						// within each group; not while there are no groups
+						groups &&
+							grouping !== "none" &&
+							picker(
+								"Sub-grouping",
+								"subGrouping",
+								GROUPINGS.filter((each) => each.value !== (grouping ?? "status")),
+								subGrouping ?? "none",
+							),
 						picker("Ordering", "ordering", ORDERINGS, ordering ?? "priority"),
+						h.p.attrs(sx(styles.heading)).children("Show"),
+						h.div.attrs({ role: "group", "aria-label": "Show", ...sx(styles.pills) }).children(
+							...(
+								[
+									["subIssues", "Sub-issues", subIssues],
+									...(groups ? [["emptyGroups", "Empty groups", emptyGroups] as const] : []),
+								] as const
+							).map(([key, label, on]) =>
+								h.button
+									.key(key)
+									.attrs({
+										type: "button",
+										"aria-pressed": on ? "true" : "false",
+										...sx(styles.pill, on && styles.pillOn),
+									})
+									.on("click", DisplayPanelMessage.Showed({ key }))
+									.children(label),
+							),
+						),
 						h.p.attrs(sx(styles.heading)).children("Display properties"),
 						h.div
 							.attrs({ role: "group", "aria-label": "Display properties", ...sx(styles.pills) })

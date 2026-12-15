@@ -50,6 +50,7 @@ export const SavedViewPage = Html.component({
 					chosen: view.chosen,
 					grouping: view.grouping ?? null,
 					ordering: view.ordering ?? null,
+					...(view.display === undefined ? {} : { display: view.display }),
 				},
 			},
 		})
