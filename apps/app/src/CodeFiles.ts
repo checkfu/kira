@@ -485,10 +485,10 @@ export const FilesPanel = Html.component({
 							type: "search",
 							"aria-label": "Search for text in the files",
 							placeholder: "Search the files",
-							value: model.query,
 							autocomplete: "off",
 							spellcheck: "false",
 						})
+						.value(model.query)
 						.on("input", ({ value }) => PanelMessage.TypedQuery({ query: value })),
 					Button(h, { size: "sm" }).attrs({ type: "submit" }).children("Search"),
 					model.searched !== null &&

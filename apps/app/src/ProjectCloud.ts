@@ -185,9 +185,9 @@ export const ProjectCloud = Html.component({
 						rows: String(rows),
 						placeholder,
 						spellcheck: "false",
-						value: model.draft[field],
 						...(locked ? { disabled: "" } : {}),
 					})
+					.value(model.draft[field])
 					.on("input", ({ value }) => CloudMessage.Typed({ field, value })),
 			)
 		return h.div.children(
@@ -234,6 +234,7 @@ export const ProjectCloud = Html.component({
 							"Machine size",
 							Select(h, { size: "sm" })
 								.attrs({ "aria-label": "Machine size", ...(locked ? { disabled: "" } : {}) })
+								.value(model.draft.size)
 								.on("change", ({ value }) => {
 									const size = (Object.keys(CLOUD_SIZES) as ReadonlyArray<CloudSize>).find(
 										(each) => each === value,
@@ -242,10 +243,7 @@ export const ProjectCloud = Html.component({
 								})
 								.children(
 									(Object.keys(CLOUD_SIZES) as ReadonlyArray<CloudSize>).map((size) =>
-										h.option
-											.key(size)
-											.attrs({ value: size, selected: model.draft.size === size ? "" : undefined })
-											.children(sizeWords(size)),
+										h.option.key(size).attrs({ value: size }).children(sizeWords(size)),
 									),
 								),
 						),
@@ -257,15 +255,16 @@ export const ProjectCloud = Html.component({
 									inputmode: "numeric",
 									min: "1",
 									max: "60",
-									value: model.draft.idle,
 									...(locked ? { disabled: "" } : {}),
 								})
+								.value(model.draft.idle)
 								.on("input", ({ value }) => CloudMessage.Typed({ field: "idle", value })),
 						),
 						h.label.attrs(sx(styles.field)).children(
 							"Network",
 							Select(h, { size: "sm" })
 								.attrs({ "aria-label": "Network", ...(locked ? { disabled: "" } : {}) })
+								.value(model.draft.network)
 								.on("change", ({ value }) =>
 									value === "default" || value === "listed"
 										? CloudMessage.PickedNetwork({ network: value })
@@ -274,17 +273,11 @@ export const ProjectCloud = Html.component({
 								.children(
 									h.option
 										.key("default")
-										.attrs({
-											value: "default",
-											selected: model.draft.network === "default" ? "" : undefined,
-										})
+										.attrs({ value: "default" })
 										.children("As the host's default"),
 									h.option
 										.key("listed")
-										.attrs({
-											value: "listed",
-											selected: model.draft.network === "listed" ? "" : undefined,
-										})
+										.attrs({ value: "listed" })
 										.children("Only these hosts, plus package registries"),
 								),
 						),
