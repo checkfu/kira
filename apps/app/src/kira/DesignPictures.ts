@@ -63,9 +63,8 @@ export class BringPictures extends Command.Service<BringPictures>()("kira/BringP
 			/** Its bytes and what kind they are: from the browser's own file, or from where it is. */
 			const readFrom = (picture: GivenFile) => {
 				const { name, type } = picture
-				return picture instanceof globalThis.File
-					? Effect.map(bytesOf(picture), (bytes) => ({ bytes, type }))
-					: http.get(picture.uri).pipe(
+				return "uri" in picture
+					? http.get(picture.uri).pipe(
 							Effect.flatMap(HttpClientResponse.filterStatusOk),
 							Effect.flatMap((got) =>
 								Effect.map(got.arrayBuffer, (bytes) => ({
@@ -84,10 +83,11 @@ export class BringPictures extends Command.Service<BringPictures>()("kira/BringP
 							Effect.timeout(WAITS),
 							Effect.mapError(() => uploadRefused(`${name} couldn't be read.`)),
 						)
+					: Effect.map(bytesOf(picture), (bytes) => ({ bytes, type }))
 			}
 			const bring = (id: string, picture: GivenFile) => {
 				const { name } = picture
-				const uri = picture instanceof globalThis.File ? "" : picture.uri
+				const uri = "uri" in picture ? picture.uri : ""
 				return Effect.gen(function* () {
 					const answer = yield* readFrom(picture)
 					if (answer.type === "image/svg+xml") {

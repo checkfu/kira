@@ -316,12 +316,12 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 			return ({ homeType, home, files }) =>
 				Effect.forEach(files, (file) =>
 					Effect.gen(function* () {
-						const bytes = yield* file instanceof globalThis.File
-							? bytesOf(file)
-							: http.get(file.uri).pipe(
+						const bytes = yield* "uri" in file
+							? http.get(file.uri).pipe(
 									Effect.flatMap((answer) => answer.arrayBuffer),
 									Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
 								)
+							: bytesOf(file)
 						const id = yield* upload(file.name, file.type, bytes)
 						const key = yield* random.uuidV4()
 						yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
