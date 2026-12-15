@@ -1,12 +1,24 @@
-import { checkTokenValue, TOKEN_NAME } from "./Canvas.ts"
+import {
+	checkStyle,
+	checkTokenValue,
+	TEXT_STYLE_PARTS,
+	TEXT_STYLE_PROPS,
+	TOKEN_NAME,
+} from "./Canvas.ts"
+import type { TextStyleValue } from "./Canvas.ts"
 
-// A design's tokens as a style sheet's theme, to copy into a project, and read back from one.
+// A design's tokens and text styles as a style sheet's theme, to copy into a project, and read back from one.
 
 /** A token as a theme says it: its name, what it is, and what it is for, when that is said. */
 export interface Themed {
 	readonly name: string
 	readonly value: string
 	readonly description?: string | undefined
+}
+
+/** A text style as a theme says it. */
+export interface ThemedText extends TextStyleValue {
+	readonly name: string
 }
 
 /** How long what a token is for may be. */
@@ -21,8 +33,15 @@ export const describedAs = (words: string): string =>
 		.slice(0, DESCRIPTION_LIMIT)
 		.trim()
 
-/** The tokens as one `@theme` block, each with what it is for in a comment after it. */
-export const themeCss = (tokens: ReadonlyArray<Themed>): string =>
+/**
+ * The tokens as one `@theme` block, each with what it is for in a comment after it, then each text
+ * style as a class of its own, `type-` and its name: a theme's own `--text-` names hold no family,
+ * and could be a token's.
+ */
+export const themeCss = (
+	tokens: ReadonlyArray<Themed>,
+	styles: ReadonlyArray<ThemedText> = [],
+): string =>
 	[
 		"@theme {",
 		...tokens.map(({ name, value, description = "" }) => {
@@ -30,6 +49,12 @@ export const themeCss = (tokens: ReadonlyArray<Themed>): string =>
 			return `  --${name}: ${value};${words === "" ? "" : ` /* ${words} */`}`
 		}),
 		"}",
+		...styles.flatMap((style) => [
+			"",
+			`@utility type-${style.name} {`,
+			...TEXT_STYLE_PARTS.map((part) => `  ${TEXT_STYLE_PROPS[part]}: ${style[part]};`),
+			"}",
+		]),
 	].join("\n")
 
 /** What is directly in a block, what is in blocks within it (`@keyframes`) left out. */
@@ -53,13 +78,39 @@ const DECLARED = /--([\w-]+)\s*:\s*([^;]*?)\s*(?:;|$)(?:[^\S\n]*\/\*([\s\S]*?)\*
 /** A comment that is not one after a value on its own line says nothing of a token. */
 const LOOSE = /(?<=(?:^|[{}\n])\s*)\/\*[\s\S]*?\*\//gu
 
+const TEXT_STYLE = /@utility\s+type-([\w-]+)\s*\{/gu
+const SET = /(?:^|;)\s*([a-z-]+)\s*:\s*([^;]*?)\s*(?=;|$)/gu
+
+/** The text style a `type-` class is, once it says every part of one. */
+const textIn = (name: string, block: string): ThemedText | undefined => {
+	const said = new Map(
+		[...block.matchAll(SET)].map(([, prop = "", value = ""]) => [prop, value] as const),
+	)
+	const part = (key: keyof TextStyleValue) => said.get(TEXT_STYLE_PROPS[key]) ?? ""
+	return TOKEN_NAME.test(name) &&
+		TEXT_STYLE_PARTS.every((key) => checkStyle(TEXT_STYLE_PROPS[key], part(key)))
+		? {
+				name,
+				fontFamily: part("fontFamily"),
+				fontSize: part("fontSize"),
+				fontWeight: part("fontWeight"),
+				lineHeight: part("lineHeight"),
+				letterSpacing: part("letterSpacing"),
+			}
+		: undefined
+}
+
 /**
- * The tokens a style sheet's `@theme` and `:root` blocks define, or, with neither, those it is a
+ * The text styles a style sheet's `type-` classes are, and the tokens its `@theme` and `:root` blocks define, or, with neither, those it is a
  * bare list of; the last said of a name wins. What no token can be is counted, not taken.
  */
 export const readTheme = (
 	css: string,
-): { readonly tokens: ReadonlyArray<Themed>; readonly skipped: number } => {
+): {
+	readonly tokens: ReadonlyArray<Themed>
+	readonly styles: ReadonlyArray<ThemedText>
+	readonly skipped: number
+} => {
 	const said = css.replaceAll("\r\n", "\n").replaceAll(LOOSE, "")
 	const blocks = [...said.matchAll(BLOCK)].map((block) =>
 		directly(said, block.index + block[0].length),
@@ -77,8 +128,17 @@ export const readTheme = (
 			found.set(name, { name, value, ...(description !== "" && { description }) })
 		}
 	}
+	const classes = [...said.matchAll(TEXT_STYLE)].map((each) =>
+		textIn(each[1] ?? "", directly(said, each.index + each[0].length)),
+	)
+	const styles = new Map(
+		classes.flatMap((style) => (style === undefined ? [] : [[style.name, style] as const])),
+	)
 	return {
 		tokens: [...found.values()],
-		skipped: [...skipped].filter((name) => !found.has(name)).length,
+		styles: [...styles.values()],
+		skipped:
+			[...skipped].filter((name) => !found.has(name)).length +
+			classes.filter((style) => style === undefined).length,
 	}
 }

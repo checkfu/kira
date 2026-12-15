@@ -4303,13 +4303,16 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Paste theme" }))
 			yield* page.expect(Locator.text("The clipboard holds no theme")).toExist()
 			clipboard.held =
-				"@theme { --color-brand: #0a7; --radius-card: 12px; /* Cards */ --logo: url(x) }"
+				"@theme { --color-brand: #0a7; --radius-card: 12px; /* Cards */ --logo: url(x) } @utility type-title { font-family: Inter; font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: 0 }"
 			yield* page.click(theme)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Paste theme" }))
 			yield* page
-				.expect(Locator.text("Pasted 2 tokens. 1 left out: it isn't a value a token can be."))
+				.expect(
+					Locator.text("Pasted 2 tokens and 1 text style. 1 left out: the theme can't hold it."),
+				)
 				.toExist()
 			yield* page.expect(HtmlLocator.label("Token radius-card")).toHaveValue("12px")
+			yield* page.expect(HtmlLocator.role("button", { name: "Delete text style title" })).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(layer),
@@ -4322,6 +4325,25 @@ describe("a design file's page", () => {
 			["spacing-4", "20px", undefined],
 			["radius-card", "12px", "Cards"],
 		])
+	})
+
+	it("makes two tokens when + is pressed again before the first is back", async () => {
+		const { state, wait, letGo } = holding()
+		const { board, layer } = seeded(wait)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			state.on = true
+			const add = HtmlLocator.role("button", { name: "New radius token" })
+			yield* page.click(add)
+			yield* page.click(add)
+			yield* letGo
+			yield* page.expect(HtmlLocator.label("Token radius-2")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.sameMembers(
+			board.designs.edit("f", 0, [], person(BEA, 9)).tokens.map((token) => token.name),
+			["radius-1", "radius-2"],
+		)
 	})
 
 	it("puts a token on a field of its kind, shows it as a chip, and takes it off again", async () => {
@@ -5095,6 +5117,30 @@ describe("a design file's page", () => {
 				Effect.provide(Layer.merge(layer, TestClock.layer())),
 				Effect.runPromise,
 			)
+		})
+
+		it("turns the color of the words picked into a token on those words alone", async () => {
+			const { board, layer } = seeded()
+			const title = () => read(board).find((each) => each.id === "title")
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, { _tag: "PickedPart", layer: "title", from: 6, to: 11 })
+				yield* page.click(HtmlLocator.role("button", { name: "Pick color" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Turn into a token" }))
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("button", { name: "Color: color-1" })).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+			assert.strictEqual(title()?.styles["color"], "red")
+			assert.deepStrictEqual(title()?.runs, [
+				{ from: 6, to: 11, styles: { color: "var(--color-1)" } },
+			])
 		})
 
 		it("undoes how a word was drawn, closed with nothing else changed", async () => {
