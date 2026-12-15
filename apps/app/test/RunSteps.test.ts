@@ -320,6 +320,16 @@ describe("a run's steps as rows", () => {
 		)
 	})
 
+	// SEEN: a run was stopped while its question was open, and its step went on saying it waited
+	it("says an approval waits only while its run goes and it has no answer", () => {
+		const said = (more: Parameters<typeof ranStep>[0], going: boolean) =>
+			stepRows([ranStep({ ...more, step: "ask", kind: "approve" })], going)[0]?.summary
+		assert.strictEqual(said({}, true), "Waits for approval")
+		assert.strictEqual(said({}, false), "Approval")
+		assert.strictEqual(said({ output: { approved: true } }, true), "Approval")
+		assert.strictEqual(said({ reached: false }, true), "Approval · Not reached yet")
+	})
+
 	it("says no time for a bot step: what the host timed there is not the bot's work", () => {
 		// as seen on a real try: the bot answered after eight seconds and the step read "0.1s",
 		// with its way out named (the run had waited for it)
