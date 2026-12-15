@@ -1,7 +1,12 @@
 import { blocksOf, placeBetween } from "@kira/board/Body"
 import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
-import { fromMarkdown, toMarkdown } from "../ui/uicontext/components/Blocks.ts"
+import {
+	fromMarkdown,
+	isTextBlock,
+	plainText,
+	toMarkdown,
+} from "../ui/uicontext/components/Blocks.ts"
 import { readMentions, writtenMentions } from "./Mentions.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 
@@ -316,6 +321,15 @@ export const clashes = (
 	}
 	return found
 }
+
+/**
+ * Another's words for an item as the page reads them, a line for each of its blocks: the text,
+ * with no marks or escapes written out (a notice quotes them; it does not edit them).
+ */
+export const readWords = (content: string): string =>
+	readMentions(fromMarkdown(content))
+		.flatMap((block) => (isTextBlock(block) ? [plainText(block.content)] : []))
+		.join("\n")
 
 /** The reader's words for the items that clash, as the editor would write them: shown, to copy, when they take the other's. */
 export const wordsOf = (
