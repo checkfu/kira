@@ -283,11 +283,11 @@ const standIn = () => {
 		script,
 		[
 			'[ "$1" = "--" ] && shift',
-			'printf "%s\\n" "$*" > first.txt',
+			String.raw`printf "%s\n" "$*" > first.txt`,
 			'echo "stand-in started on: $*"',
 			"while IFS= read -r line; do",
 			'  [ "$line" = "/exit" ] && { echo "stand-in done"; exit 0; }',
-			'  printf "%s\\n" "$line" >> said.txt',
+			String.raw`  printf "%s\n" "$line" >> said.txt`,
 			'  echo "stand-in heard: $line"',
 			"done",
 			"",

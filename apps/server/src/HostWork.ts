@@ -73,13 +73,11 @@ export const hunksByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<Hu
 	const found = new Map<string, Array<Hunk>>()
 	const lines = patch.split("\n")
 	let path: string | null = null
-	let oldPath: string | null = null
 	let at = 0
 	while (at < lines.length) {
 		const line = lines[at] ?? ""
 		if (line.startsWith("--- ") && (lines[at + 1] ?? "").startsWith("+++ ")) {
-			oldPath = headerPath(line)
-			path = headerPath(lines[at + 1] ?? "") ?? oldPath
+			path = headerPath(lines[at + 1] ?? "") ?? headerPath(line)
 			at += 2
 			continue
 		}

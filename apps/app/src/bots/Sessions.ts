@@ -25,7 +25,8 @@ import type { Item, Property } from "../ui/uicontext/components/domain/Record.ts
 import { RecordList } from "../ui/uicontext/components/RecordList.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, signal } from "../ui/uicontext/components/tokens.stylex.ts"
-import { faceOf, type Faced } from "./Face.ts"
+import { faceOf } from "./Face.ts"
+import type { Faced } from "./Face.ts"
 import { facedBot, sessionName } from "./parts.ts"
 
 const styles = stylex.create({
@@ -36,15 +37,17 @@ const REVIEWED = "Reviewed"
 const NOT_REVIEWED = "Not reviewed"
 
 /** The list's fields: each bot shown by its face, and whether its day was looked at, by a mark. */
-const fieldsOf = (bots: ReadonlyArray<readonly [string, Faced]>): ReadonlyArray<Property> => [
+const fieldsOf = (
+	bots: ReadonlyArray<{ readonly bot: Faced; readonly name: string }>,
+): ReadonlyArray<Property> => [
 	{
 		key: "bot",
 		label: "Bot",
 		kind: "select",
 		readOnly: "The bot that made the changes",
-		options: bots.map(([id, bot]) => ({
-			value: id,
-			label: bot.name,
+		options: bots.map(({ bot, name }) => ({
+			value: bot.id,
+			label: name,
 			glyph: { _tag: "Face" as const, persona: faceOf(bot) },
 		})),
 	},
@@ -135,9 +138,11 @@ export const Sessions = Html.component({
 			...Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
 			...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
 		]
-		const bots = [...new Set(sessions.map((session) => session.bot))].map(
-			(id): readonly [string, Faced] => [id, facedBot(id, known)],
-		)
+		// each bot once, by the name its sessions carry
+		const bots = [...new Set(sessions.map((session) => session.bot))].map((id) => ({
+			bot: facedBot(id, known),
+			name: sessions.find((session) => session.bot === id)?.client ?? "A bot",
+		}))
 		const failed = readFailed(h.queries.sessions)
 		return Page(
 			h,
