@@ -508,6 +508,11 @@ export const makeDesigns = (
 	/** whether a file is attached to a design file: the only images it may show */
 	attached: (design: string, file: string) => boolean,
 ) => {
+	/** Which addresses a design may show: the files attached to it. */
+	const ownPictures = (design: string) => (address: string) => {
+		const file = STORED.exec(address)?.[1]
+		return file !== undefined && attached(design, file)
+	}
 	const told = (file: string, since: number, seq: number) => ({
 		seq,
 		pages: pagesOf(sql, file, since)
@@ -591,10 +596,7 @@ export const makeDesigns = (
 					}
 				}
 				// an image, in a layer or behind one, is a file attached to this design
-				const mayLoad = (address: string) => {
-					const file = STORED.exec(address)?.[1]
-					return file !== undefined && attached(id, file)
-				}
+				const mayLoad = ownPictures(id)
 				const shows = (op: Op): string | undefined =>
 					op._tag === "SetFont"
 						? (op.file ?? undefined)
@@ -849,7 +851,7 @@ export const makeDesigns = (
 		 * read or holds nothing; answers the layers added and the styles left out.
 		 */
 		paste: (id: string, home: Home, html: string, actor: Actor, key: string): CanvasPasted => {
-			const read = fromHtml(html)
+			const read = fromHtml(html, ownPictures(id))
 			if (typeof read === "string") {
 				throw refusal("BadInput", UNREAD[read])
 			}
