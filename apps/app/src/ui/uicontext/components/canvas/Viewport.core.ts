@@ -1058,7 +1058,7 @@ export const endChange = (
 	const moved = { x: g.current.x, y: g.current.y, ...g.onto }
 	// a ring starts and ends at one point, which moves as one
 	if (isLoop(line)) {
-		return dragged(line, {
+		return dragged(index, line, {
 			what: { _tag: "Points", at: [0] },
 			start: line.from ?? g.current,
 			current: g.current,
