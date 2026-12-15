@@ -125,7 +125,10 @@ export const accountOf = (
 	const said = within.find((event) => event.type === "agent.message" && event.text !== "")
 	const parts = [
 		about === "" ? "" : `About this session:\n${cut(about, Math.floor(most / 4))}`,
-		words === "" ? "" : `What you were asked:\n${cut(words, Math.floor(most / 3))}`,
+		// SEEN on a real deployment: told only what it was asked, a bot obeyed a "stop" it still remembered
+		words === ""
+			? ""
+			: `What you were asked, after everything you remember, so it stands over anything earlier:\n${cut(words, Math.floor(most / 3))}`,
 		said === undefined ? "" : `What you said last:\n${cut(said.text, Math.floor(most / 8))}`,
 	].filter((part) => part !== "")
 	let left = most - parts.reduce((sum, part) => sum + part.length + 2, 0)
