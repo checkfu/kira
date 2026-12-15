@@ -1,5 +1,13 @@
 import { assert, describe, it } from "vitest"
-import { actFieldsOf, fieldText, inputForCommand, withFieldText } from "../src/AutomationActForm.ts"
+import {
+	actFieldsOf,
+	fieldText,
+	inputForCommand,
+	pickedValue,
+	picksOf,
+	withFieldText,
+	withItem,
+} from "../src/AutomationActForm.ts"
 import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
 import type { FormEdit } from "../src/AutomationForm.ts"
 import { stepEntries, stepPicked } from "../src/AutomationStepPick.ts"
