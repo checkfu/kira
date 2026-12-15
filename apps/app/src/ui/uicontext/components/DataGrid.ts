@@ -3131,8 +3131,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								.on("input", ({ value: text }) => DataGridMessage.UpdatedDraft({ text }))
 								.on(
 									"keydown",
-									({ key: pressed, shift, ctrl, meta }) =>
-										pressed === "Escape" || pressed === "Tab"
+									({ key: pressed, shift, ctrl, meta, composing }) =>
+										// Enter saves here, not by the form: a browser sends no form from a date field
+										pressed === "Enter" && !composing && !shift && !ctrl && !meta
+											? DataGridMessage.SubmittedDraft()
+											: pressed === "Escape" || pressed === "Tab"
 											? DataGridMessage.PressedEditorKey({ key: pressed, shift })
 											: // nothing typed yet: Mod+Z undoes the grid's last change, not the field's text
 												(ctrl || meta) &&
