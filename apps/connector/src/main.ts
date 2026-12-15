@@ -66,12 +66,8 @@ const SIGNED_OUT =
 const now = Clock.currentTimeMillis
 
 /** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
-const asked = (line: string) =>
-	Effect.gen(function* () {
-		const terminal = yield* Terminal.Terminal
-		yield* terminal.display(line)
-		return yield* terminal.readLine
-	}).pipe(Effect.orElseSucceed(() => ""))
+const asking = (terminal: Terminal.Terminal) => (line: string) =>
+	Effect.andThen(terminal.display(line), terminal.readLine).pipe(Effect.orElseSucceed(() => ""))
 
 /** Why a command did nothing. The command line says it to whoever ran it, and ends with 1. */
 const notDone = (message: string) => Effect.fail(new CliError.UserError({ cause: message }))
@@ -196,7 +192,7 @@ const cli = runCli({
 			isArchive: isArchiveAgreed,
 			keepArchive: keepArchiveAgreed,
 			say: (line) => Console.log(line),
-			ask: asked,
+			ask: asking(yield* Terminal.Terminal),
 		})
 	}).pipe(saying),
 })
