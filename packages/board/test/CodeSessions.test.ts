@@ -1,8 +1,9 @@
+import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { SHOWN_MOST, terminalIn } from "../src/CodeSessions.ts"
-import { migrate } from "../src/Sql.ts"
+import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -207,9 +208,10 @@ describe("code sessions", () => {
 			ADA,
 			MINI.id,
 		)
-		const before = sql.all("SELECT * FROM code_sessions")
+		const whole = Schema.Record(Schema.String, Schema.Unknown)
+		const before = rows(sql, whole, "SELECT * FROM code_sessions")
 		migrate(sql, MIGRATIONS)
-		const after = sql.all("SELECT * FROM code_sessions")
+		const after = rows(sql, whole, "SELECT * FROM code_sessions")
 		// each of its columns as it was: what later versions add beside them is theirs to test
 		assert.deepStrictEqual(
 			after.map((row) => Object.fromEntries(Object.keys(before[0] ?? {}).map((k) => [k, row[k]]))),
