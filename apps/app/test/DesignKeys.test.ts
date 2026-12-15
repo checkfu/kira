@@ -169,12 +169,15 @@ describe("a design's keys", () => {
 		}
 	})
 
-	it("adds and removes flex, and wraps in a frame, by their keys; mod+G does nothing", () => {
+	it("adds and removes flex, and wraps in a frame, by their keys; mod+G groups, as its Shift is the way back", () => {
 		assert.strictEqual(actionOf(press("A", "KeyA", { shift: true })), "addFlex")
 		assert.strictEqual(actionOf(press("Å", "KeyA", { shift: true, alt: true })), "removeFlex")
 		assert.strictEqual(actionOf(press("©", "KeyG", { mod: true, alt: true })), "wrap")
 		assert.strictEqual(actionOf(press("F", "KeyF", { shift: true })), "wrap")
-		assert.isUndefined(actionOf(press("g", "KeyG", { mod: true })))
+		// SEEN by a newcomer who knows the reference: ⌘G did nothing, while ⇧⌘G took a frame apart
+		assert.strictEqual(actionOf(press("g", "KeyG", { mod: true })), "wrap")
+		assert.strictEqual(actionOf(press("G", "KeyG", { mod: true, shift: true })), "ungroup")
+		assert.isUndefined(actionOf(press("g", "KeyG")))
 	})
 
 	it("aligns with alt and a letter, and sets opacity by a digit", () => {
