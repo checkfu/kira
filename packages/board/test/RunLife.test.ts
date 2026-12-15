@@ -110,6 +110,8 @@ const MOVED_BY = [
 const MAKES_A_RUN = {
 	admit: "a trigger is let in: the one way a run is made, which the others below go through",
 	runNow: "a person, or a bot for them, runs it by hand",
+	runAgain:
+		"a person runs an ended run's delivery again: another run, and that one stays as it ended",
 	child: "a step of one run starts a run of another automation",
 	heard: "a change on the board matched its trigger",
 	tendQueues: "a queue it watches had something for it",
@@ -137,6 +139,7 @@ const NOT_MOVES = {
 	life: "a read: where a run is",
 	run: "a read",
 	runs: "a read",
+	runRead: "a read: one run, with what it was started with",
 	runsListed: "a read",
 	triggers: "a read",
 	traced: "a read: the host's run behind a run",
