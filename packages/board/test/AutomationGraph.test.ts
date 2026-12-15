@@ -140,6 +140,19 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
+	it("asks a question that fills in what an earlier step wrote where the service fills it", () => {
+		const question = "Is {{nodes.a.output.text}} urgent?"
+		const made = graphOf(
+			definition({
+				a: { kind: "agent", prompt: "Look", next: "d" },
+				d: { kind: "decide", question, paths: { yes: null, no: null } },
+			}),
+			none,
+		)
+		const nodes = "graph" in made ? made.graph.nodes : assert.fail(JSON.stringify(made.problems))
+		assert.isTrue(String(nodes["d__judge"]?.["prompt"]).startsWith(`${question}\n`))
+	})
+
 	it("tests no more answers at one step than the service takes", () => {
 		const paths = Object.fromEntries(Array.from({ length: 32 }, (_, at) => [`Team ${at}`, null]))
 		const made = graphOf(definition({ d: { kind: "decide", question: "Who?", paths } }), none)
