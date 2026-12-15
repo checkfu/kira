@@ -236,6 +236,13 @@ const styles = stylex.create({
 	sentence: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	/** a row's own action, at its end */
 	end: { marginInlineStart: "auto", flexShrink: 0 },
+	backlog: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "flex-start",
+		gap: space.sm,
+		minWidth: 0,
+	},
 	actions: { display: "flex", gap: space.sm },
 	test: { display: "flex", flexDirection: "column", gap: space.xs },
 	editor: {
@@ -2673,7 +2680,8 @@ export const AutomationPage = Html.component({
 										),
 								),
 								asksBacklog &&
-									h.div.attrs(sx(styles.actions)).children(
+									// the column beside the automation is narrow: one answer under the other
+									h.div.attrs(sx(styles.backlog)).children(
 										h.p
 											.attrs(sx(styles.state))
 											.children(
@@ -2685,7 +2693,9 @@ export const AutomationPage = Html.component({
 										})
 											.attrs({ disabled: busy ? "" : undefined })
 											.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: "work" }))
-											.children(`Turn on and work these ${matching} too`),
+											.children(
+												`Turn on and work ${matching === 1 ? "this one" : `these ${matching}`} too`,
+											),
 										Button(h, {
 											size: "sm",
 											emphasis: matching > queueMostOf(latest.definition) ? "solid" : "ghost",
