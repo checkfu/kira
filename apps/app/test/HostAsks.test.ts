@@ -6,8 +6,15 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AnswerCodeAsk, CodeAsks } from "../src/CodeRun.ts"
-import { doingOf, HostAsks, HostAsksEvents, READING_LENGTH, readingOf } from "../src/HostAsks.ts"
+import { AnswerCodeAsk, AnswerCodeQuestion, CodeAsks } from "../src/CodeRun.ts"
+import {
+	answerOf,
+	doingOf,
+	HostAsks,
+	HostAsksEvents,
+	READING_LENGTH,
+	readingOf,
+} from "../src/HostAsks.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -75,6 +82,126 @@ describe("what a coding session waits on a yes for", () => {
 				.emitted(HostAsksEvents.Answering())
 				.resolve(AnswerCodeAsk, undefined)
 				.emitted(HostAsksEvents.Answered())
+		})
+	})
+
+	// CODE-23: the agent's question, drawn as its words, answered once by the session's owner
+	describe("the agent's question", () => {
+		const question = {
+			id: "sevt_q",
+			tool: "ask",
+			input: JSON.stringify({ question: "Which branch?", choices: ["main", "dev"] }),
+		}
+		const many = {
+			id: "sevt_m",
+			tool: "ask",
+			input: JSON.stringify({
+				question: "Which checks?",
+				choices: ["lint", "types", "tests"],
+				many: true,
+			}),
+		}
+
+		it("is quoted as the agent's own words, with its choices, to its owner", () => {
+			scene(
+				true,
+				(s) => {
+					s.expect(HtmlLocator.role("group", { name: "A question from Pi" }))
+						.toExist()
+						.expect(Locator.text("Which branch?"))
+						.toExist()
+						.expect(HtmlLocator.role("radio", { name: "main" }))
+						.toExist()
+						// nothing taken, nothing typed: nothing to send yet
+						.expect(HtmlLocator.role("button", { name: "Answer" }))
+						.toBeDisabled()
+				},
+				[question],
+			)
+		})
+
+		it("answers with the choice taken, once, and the page is told when it is back", () => {
+			scene(
+				true,
+				(s) => {
+					s.click(HtmlLocator.role("radio", { name: "dev" }))
+						.click(HtmlLocator.role("button", { name: "Answer" }))
+						.expectExact(
+							AnswerCodeQuestion.make({ id: SESSION, ask: "sevt_q", answer: "dev" }).pipe(asked),
+						)
+						.emitted(HostAsksEvents.Answering())
+						.resolve(AnswerCodeQuestion, undefined)
+						.emitted(HostAsksEvents.Answered())
+				},
+				[question],
+			)
+		})
+
+		it("takes any number of the choices of one that allows many, and words of one's own besides", () => {
+			scene(
+				true,
+				(s) => {
+					s.click(HtmlLocator.role("checkbox", { name: "lint" }))
+						.click(HtmlLocator.role("checkbox", { name: "tests" }))
+						.type(HtmlLocator.label("Your answer to Pi"), "  and the docs  ")
+						.click(HtmlLocator.role("button", { name: "Answer" }))
+						.expectExact(
+							AnswerCodeQuestion.make({
+								id: SESSION,
+								ask: "sevt_m",
+								answer: "lint, tests, and the docs",
+							}).pipe(asked),
+						)
+						.emitted(HostAsksEvents.Answering())
+						.resolve(AnswerCodeQuestion, undefined)
+						.emitted(HostAsksEvents.Answered())
+				},
+				[many],
+			)
+		})
+
+		it("goes away from a second open tab once the first answered it, sending nothing and saying nothing", () => {
+			scene(
+				true,
+				(s) => {
+					// this tab still shows it; another tab of its owner answered, and the next read says nothing waits
+					s.expect(Locator.text("Which branch?"))
+						.toExist()
+						.loaded("asks", { asks: [], owner: ADA, answerable: true })
+						.expect(Locator.text("Which branch?"))
+						.toBeAbsent()
+						.expect(HtmlLocator.role("alert"))
+						.toBeAbsent()
+						.expect(HtmlLocator.role("status"))
+						.toBeAbsent()
+				},
+				[question],
+			)
+		})
+
+		it("is shown to anyone else with nothing to answer", () => {
+			scene(
+				false,
+				(s) => {
+					s.expect(Locator.text("Which branch?"))
+						.toExist()
+						.expect(HtmlLocator.role("button", { name: "Answer" }))
+						.toBeAbsent()
+				},
+				[question],
+			)
+		})
+
+		it("answers as words from the agent: a question that is no question is a held call as before", () => {
+			assert.deepStrictEqual(answerOf(["a", "b"], "  c "), "a, b, c")
+			assert.strictEqual(answerOf([], "   "), "")
+			scene(
+				true,
+				(s) => {
+					s.expect(HtmlLocator.role("group", { name: "A question from Pi" })).toBeAbsent()
+				},
+				[{ id: "sevt_x", tool: "ask", input: "not json" }],
+			)
 		})
 	})
 

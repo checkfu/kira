@@ -485,6 +485,34 @@ export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/Answer
 	)
 }
 
+/** A session's owner answers the question its agent asked: the words are the agent's to read. */
+export class AnswerCodeQuestion extends Command.Service<AnswerCodeQuestion>()(
+	"kira/AnswerCodeQuestion",
+	{
+		args: { id: Schema.String, ask: Schema.String, answer: Schema.String },
+		success: Schema.Void,
+		/** the server's words for why not */
+		error: Schema.String,
+		// the session works again: its page, its row and what it waits on say so at once
+		invalidates: () => [CodeAsks, CodeSessions, TeamCodeSessions, CodeGet],
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, ask, answer }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/asks/${encodeURIComponent(ask)}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ answer }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /**
  * One file a session on a machine changed, read from that machine now for the person whose
  * session and machine it is: its text where the session's branch began, and its text now.
@@ -638,6 +666,7 @@ export const CodeCommands = Layer.mergeAll(
 	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	CloseTerminal.layer,
 	AnswerCodeAsk.layer,
+	AnswerCodeQuestion.layer,
 	ReadPatch.layer,
 	HostWork.layer,
 	SessionPatch.layer,

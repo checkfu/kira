@@ -33,6 +33,7 @@ import {
 	endingWords,
 	endOnMachineWords,
 	HostWork,
+	CodeAsks,
 	SendCode,
 	saidBy,
 	turnsOf,
@@ -110,6 +111,7 @@ import { PullComments } from "./PullComments.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { MachineComposer } from "./MachineComposer.ts"
+import { ASK_TOOL } from "@kira/board/CodeFeed"
 import { asking, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -723,6 +725,17 @@ export const CodeSessionPage = Html.component({
 					? { id: props.id, rests: restsIn(model.events) }
 					: undefined,
 		},
+		// what a hosted session's turn waits on, only while its row says it waits: whether it is a
+		// question only (answered by words, or skipped by a message) or a call awaiting a yes
+		asks: {
+			query: CodeAsks,
+			args: ({ props, queries }) => {
+				const card = sessionOf(queries.detail)
+				return card?.machine === null && standingIn(card.life) === "waiting"
+					? { id: props.id }
+					: undefined
+			},
+		},
 		// its project, for the saved prompts "/" offers; a machine's composer reads them itself
 		prompts: {
 			query: ProjectGet,
@@ -1068,6 +1081,12 @@ export const CodeSessionPage = Html.component({
 				!ended &&
 				run === "running" &&
 				(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
+			// only questions wait: a message sent instead skips them, so the composer stays its person's
+			const waiting = Option.getOrElse(
+				Option.map(AsyncResult.value(h.queries.asks), (read) => read.asks),
+				() => [],
+			)
+			const questionsOnly = waiting.length > 0 && waiting.every((each) => each.tool === ASK_TOOL)
 			const state =
 				card === undefined
 					? ""
@@ -1710,7 +1729,7 @@ export const CodeSessionPage = Html.component({
 									autoFocus:
 										card.owner === me?.email &&
 										card.archived !== true &&
-										!asking &&
+										(!asking || questionsOnly) &&
 										run === "running"
 											? "fine"
 											: false,
@@ -1719,7 +1738,7 @@ export const CodeSessionPage = Html.component({
 											? archivedWords("session")
 											: card !== undefined && card.owner !== me?.email
 												? `Only ${person} can message this session.`
-												: asking
+												: asking && !questionsOnly
 													? // one thing at a time: a Deny says why, which is how it is told another way
 														"Allow or deny what it asks, above. A Deny can say why."
 													: run === "failed"

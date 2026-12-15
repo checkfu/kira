@@ -228,6 +228,56 @@ export const planProgress = (plan: ReadonlyArray<PlanStep>) => ({
 	all: plan.length,
 })
 
+/**
+ * The tool the host's agent asks its person a question with. Kira does not answer it by itself: the
+ * session rests on it as on a held command, until its owner answers (or sends a message instead,
+ * which skips it).
+ */
+export const ASK_TOOL = "ask"
+
+/** What an agent's question to its person says it was asked with. */
+export const QuestionAsked = Schema.Struct({
+	question: Schema.String,
+	choices: Schema.optional(Schema.Array(Schema.String)),
+	/** more than one of the choices may be taken */
+	many: Schema.optional(Schema.Boolean),
+})
+export type QuestionAsked = typeof QuestionAsked.Type
+
+const readQuestion = Schema.decodeUnknownOption(Schema.fromJsonString(QuestionAsked))
+
+/** The most characters of a question, and of one choice, that are drawn. */
+export const QUESTION_WORDS_MOST = 2000
+export const CHOICE_WORDS_MOST = 200
+/** The most choices drawn. */
+export const CHOICES_MOST = 12
+
+/**
+ * A question as its card draws it, from the call's input as text: the agent's words, cut to length, and
+ * at most a few short choices. None when the input is no question at all.
+ */
+export const questionOf = (input: string): QuestionAsked | undefined => {
+	const read = readQuestion(input)
+	if (read._tag === "None" || read.value.question.trim() === "") {
+		return undefined
+	}
+	const cut = (text: string, most: number) =>
+		text.length > most ? `${text.slice(0, most - 1)}…` : text
+	const choices = (read.value.choices ?? [])
+		.map((choice) => choice.trim())
+		.filter((choice) => choice !== "")
+		.slice(0, CHOICES_MOST)
+		.map((choice) => cut(choice, CHOICE_WORDS_MOST))
+	return {
+		question: cut(read.value.question.trim(), QUESTION_WORDS_MOST),
+		...(choices.length === 0 ? {} : { choices }),
+		...(read.value.many === true && choices.length > 0 ? { many: true } : {}),
+	}
+}
+
+/** What an agent's question is answered with when its person sends a message instead. */
+export const QUESTION_SKIPPED = "Skipped: see the next message"
+
 /** The tool an agent drives its browser with, and the one it asks its person to take the browser over with. */
 export const BROWSER_TOOL = "browser"
 export const HANDOFF_TOOL = "request_browser_handoff"
