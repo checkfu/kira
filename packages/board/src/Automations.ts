@@ -36,6 +36,7 @@ import {
 	WAS,
 } from "./Conditions.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
+import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -127,7 +128,8 @@ export const Step = Schema.Union([
 	/** Paths by rule: the first whose rule holds, else `otherwise`. */
 	Schema.Struct({
 		kind: Schema.Literal("if"),
-		rules: Schema.Array(Schema.Struct({ when: Text, next: Next })),
+		// `when` is the text a person reads; with a `test` the rule is that comparison, and `when` says it
+		rules: Schema.Array(Schema.Struct({ when: Text, next: Next, test: Schema.optional(RuleTest) })),
 		otherwise: Next,
 	}),
 	/** Paths by a model's judgment: a question and a step for each answer. */
@@ -571,6 +573,14 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		}
 		if (step.kind === "code" && step.tools.length > 0) {
 			problems.push({ step: name, why: `Its code calls tools in connected apps: ${NO_APPS}` })
+		}
+		if (step.kind === "if") {
+			for (const rule of step.rules) {
+				const why = rule.test === undefined ? null : testProblem(rule.test)
+				if (why !== null) {
+					problems.push({ step: name, why })
+				}
+			}
 		}
 		if (step.kind === "web" && hostOf(step.url) === null) {
 			problems.push({

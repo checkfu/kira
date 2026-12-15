@@ -1,4 +1,5 @@
 import type { Definition, Step } from "@kira/board/Automations"
+import { comparisonsOf } from "@kira/board/RuleTests"
 import { nameWords, unnamed } from "./AutomationForm.ts"
 import { listed } from "./ScheduleWords.ts"
 
@@ -206,7 +207,15 @@ const textsOf = (step: Step): ReadonlyArray<string> => {
 		case "code":
 			return [step.script]
 		case "if":
-			return step.rules.map((rule) => rule.when)
+			// a rule with a comparison fills in what it compares, besides the words that say it
+			return step.rules.flatMap((rule) =>
+				rule.test === undefined
+					? [rule.when]
+					: comparisonsOf(rule.test).flatMap((comparison) => [
+							comparison.value,
+							String(comparison.to ?? ""),
+						]),
+			)
 		case "decide":
 			return [step.question]
 		case "transform":

@@ -1,4 +1,5 @@
 import type { Definition, Policies, Problem, Step } from "./Automations.ts"
+import { serviceWhen } from "./RuleTests.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
 import {
@@ -320,13 +321,17 @@ const nodeOf = (
 				node: {
 					type: "if",
 					cases: step.rules.map((rule) => ({
-						// a rule holds when its text reads as true: the word or the value
-						when: {
-							any: [
-								{ value: rule.when, op: "equals", to: true },
-								{ value: rule.when, op: "equals", to: "true" },
-							],
-						},
+						// a rule with a comparison is that comparison; one with only text holds when the text
+						// reads as true: the word or the value
+						when:
+							rule.test === undefined
+								? {
+										any: [
+											{ value: rule.when, op: "equals", to: true },
+											{ value: rule.when, op: "equals", to: "true" },
+										],
+									}
+								: serviceWhen(rule.test),
 						then: rule.next,
 					})),
 					else: step.otherwise,
