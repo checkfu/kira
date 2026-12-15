@@ -246,9 +246,11 @@ export const BranchColumns = <M>(
 				),
 			),
 		add !== null &&
-			Button(h, { size: "sm", emphasis: "outline" })
-				.attrs(sx(styles.add))
-				.on("click", options_.edit({ _tag: "AddBranch", owner: step.id }))
-				.children(add),
+			// its place is its box's: a class of its own would take the button's look away
+			h.div.attrs(sx(styles.add)).children(
+				Button(h, { size: "sm", emphasis: "outline" })
+					.on("click", options_.edit({ _tag: "AddBranch", owner: step.id }))
+					.children(add),
+			),
 	]
 }
