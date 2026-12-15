@@ -82,8 +82,8 @@ describe("the rules for stale issues", () => {
 
 	it("leaves one that is due today or later, until its day has gone", () => {
 		const made = board()
-		made.issues.edit("old", "due", null, 20261214, ada(THEN), "today")
-		made.issues.edit("in_p1", "due", null, 20261201, ada(THEN), "gone")
+		made.issues.edit("old", "due", null, 20_261_214, ada(THEN), "today")
+		made.issues.edit("in_p1", "due", null, 20_261_201, ada(THEN), "gone")
 		assert.strictEqual(made.stale.count("close_stale", null, CLOSES, NOW), 1)
 		made.stale.set("close_stale", null, CLOSES, ada(NOW), "on")
 		assert.deepStrictEqual(made.stale.tend(NOW), ["in_p1"])

@@ -70,7 +70,7 @@ const setUp = (definition: Definition = big, manual = false) => {
 	let clock = 1000
 	const runner = makeLocalRunner(board, () => clock)
 	let sent = 0
-	const deliver = (body: object) => {
+	const deliver = (body: Readonly<Record<string, string | number>>) => {
 		sent += 1
 		const admitted = board.automations.delivered(
 			"a1",

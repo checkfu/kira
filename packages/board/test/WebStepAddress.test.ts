@@ -47,8 +47,8 @@ describe("the host of a web request", () => {
 		for (const url of [
 			"https://trusted.example@evil.example/x",
 			"https://trusted.example:pw@evil.example/x",
-			"https://evil.example\\@trusted.example/x",
-			"https://trusted.example\\.evil.example/x",
+			String.raw`https://evil.example\@trusted.example/x`,
+			String.raw`https://trusted.example\.evil.example/x`,
 			"https://{{trigger.body.host}}/x",
 			"https://trusted.example@{{trigger.body.host}}/x",
 			"http://api.example.com/x",

@@ -1,3 +1,4 @@
+import type { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import {
 	formatProblems,
@@ -6,17 +7,16 @@ import {
 	FORMATTERS,
 } from "../src/AutomationFormat.ts"
 import { graphOf } from "../src/AutomationGraph.ts"
+import type { FormatterName } from "../src/AutomationFormat.ts"
 import type { Definition } from "../src/Automations.ts"
 import { STEPS_RUN } from "../src/Automations.ts"
+import { ranScript } from "./scripts.ts"
 
 // KIR-335: a format step makes text or JSON from what a run holds, in a code step of its own. The
 // script is run here as the agent service runs it: handed the trigger and each step's answer.
 
-const run = (
-	template: string,
-	trigger: Record<string, unknown> = {},
-	nodes: Record<string, unknown> = {},
-) => new Function("trigger", "nodes", formatScript(template))(trigger, nodes)
+const run = (template: string, trigger: Schema.Json = {}, nodes: Schema.Json = {}) =>
+	ranScript(formatScript(template), trigger, nodes)
 
 const body = {
 	body: {
@@ -108,7 +108,7 @@ describe("a format step", () => {
 	})
 
 	it("has each formatter in the table do something", () => {
-		const examples: Record<string, string> = {
+		const examples = {
 			upper: "upper",
 			lower: "lower",
 			trim: "trim",
@@ -119,7 +119,7 @@ describe("a format step", () => {
 			pick: "pick:a",
 			default: "default:x",
 			map: "map:a=b",
-		}
+		} satisfies Record<FormatterName, string>
 		for (const { name } of FORMATTERS) {
 			const used = examples[name]
 			assert.isDefined(used, `an example for ${name}`)

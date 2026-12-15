@@ -44,14 +44,12 @@ describe("the values an act step takes in", () => {
 	it("cannot add a field or change one: a value that tries is only that value", () => {
 		const trick = 'x","project":"Other","status":"done'
 		const filled = filledInput(INPUT, [trick, "b", "c"])
-		assert.deepStrictEqual(Object.keys(filled as object), [
-			"title",
-			"description",
-			"labels",
-			"status",
-		])
-		assert.strictEqual((filled as { title: string }).title, trick)
-		assert.strictEqual((filled as { status: string }).status, "todo")
+		assert.deepStrictEqual(filled, {
+			title: trick,
+			description: "b",
+			labels: ["fixed", "c"],
+			status: "todo",
+		})
 	})
 
 	it("cannot end its piece early with a guess at the boundary", () => {
