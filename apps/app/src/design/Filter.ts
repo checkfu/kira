@@ -28,7 +28,7 @@ export type Filter =
 	  }
 	| { readonly _tag: "Css"; readonly css: string }
 
-export const firstFilter = (shape: FilterShape): Filter => ({
+export const firstFilter = (shape: FilterShape): Extract<Filter, { readonly _tag: "Known" }> => ({
 	_tag: "Known",
 	shape,
 	amount: shape.first,

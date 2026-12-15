@@ -72,7 +72,7 @@ const ContextKeys = /* @__PURE__ */ Mount.makeStream("ContextMenu.Keys", {}, (no
 /** Makes a `div` builder an area that opens the menu, with the id `state.target` will hold. */
 export type ContextMenuArea = <B extends View.PartTarget<"div">>(builder: B, id?: string, style?: Style) => ReturnType<B["attr"]>
 
-export interface ContextMenuOptions<M, C extends View.Content<M>> {
+export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
 	/** Names the menu among others in the same view; needed for more than one. */
 	readonly key?: string
 	/** Whether it's open, for which area, and which submenu: the app keeps it. */
@@ -93,7 +93,7 @@ export interface ContextMenuOptions<M, C extends View.Content<M>> {
 }
 
 /** A right-click menu over the areas `view` marks. */
-export const ContextMenu = <M, C extends View.Content<M>>(h: Html.H<M>, options: ContextMenuOptions<M, C>) => {
+export const ContextMenu = <M, C extends View.Content<M, any>>(h: Html.H<M>, options: ContextMenuOptions<M, C>) => {
 	const { state } = options
 	return KitContextMenu(h, {
 		...(options.key === undefined ? {} : { key: options.key }),

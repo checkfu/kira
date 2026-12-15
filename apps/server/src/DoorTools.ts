@@ -711,23 +711,25 @@ export const doorHandlers = (
 					answer: told(asking, door.get(given, asking, reading)),
 					caller: asking,
 				}))
-				if (answer.picture !== undefined && given.picture !== undefined) {
-					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture)
+				if (answer.picture !== undefined) {
+					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture ?? {})
 					const shown = { ...answer, picture: { ...answer.picture, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
 					yield* modelOutput(besides(said, "layer.png", bytes))
 					return shown
 				}
-				if (answer.board !== undefined && given.picture !== undefined) {
-					const { bytes, ...size } = yield* lookOver(answer.board.whiteboard, given.picture)
+				if (answer.board !== undefined) {
+					const { bytes, ...size } = yield* lookOver(answer.board.whiteboard, given.picture ?? {})
 					const shown = { ...answer, board: { ...answer.board, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
 					yield* modelOutput(besides(said, "whiteboard.png", bytes))
 					return shown
 				}
-				if (answer.design !== undefined && given.read !== undefined) {
+				if (answer.design !== undefined) {
 					const { origin, ...design } = answer.design
-					const read = yield* worded(answerDesign(board, eyes, design.id, given.read, origin))
+					// a design is answered here only when a read of it was asked for
+					const asked = given.read ?? { what: "overview" as const }
+					const read = yield* worded(answerDesign(board, eyes, design.id, asked, origin))
 					return { ...answer, design: { ...design, read } }
 				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)

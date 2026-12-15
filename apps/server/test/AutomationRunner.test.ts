@@ -161,7 +161,13 @@ const setUp = () => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
 			}),
 		agentVersion: (_agent: string) => Effect.succeed(3),
-		credentials: (vault: string) => Effect.succeed(credentials.get(vault) ?? []),
+		credentials: (vault: string) =>
+			Effect.succeed(
+				(credentials.get(vault) ?? []).map(({ id, auth }) => ({
+					id,
+					auth: { type: "static_bearer", ...auth },
+				})),
+			),
 		testTools: (graph: Graph) =>
 			Effect.sync(() => {
 				toolsAsked.push(graph)

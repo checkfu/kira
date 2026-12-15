@@ -294,7 +294,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 			case "Sub": {
 				const sub = board.automations.child(run.id, step, visit, at)
 				if (sub.outcome !== "admitted") {
-					return finish({ reason: `the automation it runs couldn't start: ${sub.why}` }, true)
+					return finish({ reason: `the automation it runs couldn't start: ${"why" in sub ? sub.why : sub.outcome === "off" ? "it is turned off." : "it has nothing to do."}` }, true)
 				}
 				const child = board.automations.run(sub.run)
 				if (child === undefined || child.state !== "ended") {

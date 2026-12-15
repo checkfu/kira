@@ -373,6 +373,17 @@ const ROWS = {
 		input: (made) => ({ design: made.design, page: "Second", name: "Two" }),
 		expect: "answered",
 	},
+	DesignMovePage: { input: (made) => ({ design: made.design, page: "Two" }), expect: "answered" },
+	DesignDuplicate: {
+		input: (made) => ({ design: made.design, layer: made.layers[0] }),
+		expect: "answered",
+	},
+	DesignRemovePage: { input: (made) => ({ design: made.design, page: "Two" }), expect: "answered" },
+	// the server reads a font's file before the door is asked: here there is none to take off
+	DesignSetFont: {
+		input: (made) => ({ design: made.design, family: "Brand" }),
+		expect: "NotFound",
+	},
 	DesignSetToken: {
 		input: (made) => ({ design: made.design, token: "brand", value: "#336699" }),
 		expect: "answered",
@@ -393,6 +404,7 @@ const ROWS = {
 		input: (made) => ({ design: made.design, layer: made.layers[1] }),
 		expect: "answered",
 	},
+	DesignDone: { input: (made) => ({ design: made.design }), expect: "answered" },
 	WhiteboardCreate: { input: () => ({ title: "Ben's board" }), expect: "answered" },
 	WhiteboardDraw: {
 		input: (made) => ({
