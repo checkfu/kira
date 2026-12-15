@@ -2,6 +2,7 @@ import { receiptsOf } from "@kira/board/ChatMade"
 import type { MadeReceipt } from "@kira/board/ChatMade"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
+import { faultOf } from "./HostWhy.ts"
 
 // Which lines of history a run's agent steps wrote. A call at the door says whose it is and not
 // which session made it, so nothing is known while it is made; but the door answers a bot that
@@ -26,7 +27,7 @@ export const receiptsIn = (
 						Effect.as(
 							Effect.logWarning("automations: what a session changed could not be read", {
 								session,
-								why: error.message,
+								...faultOf(error),
 							}),
 							[],
 						),

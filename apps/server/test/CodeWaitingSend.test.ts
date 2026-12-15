@@ -5,7 +5,7 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Stream } from "effect"
-import { CheckfuError } from "../src/Checkfu.ts"
+import { CheckfuError, failureOf } from "../src/Checkfu.ts"
 import { sendNext, sendOne } from "../src/CodeWaitingSend.ts"
 import { keepingEnd } from "../src/CodeRoutes.ts"
 
@@ -51,10 +51,9 @@ const setUp = () => {
 					? Effect.succeed("asked" as const)
 					: Effect.fail(
 							answer === "waits_on_a_yes"
-								? new CheckfuError({
-										status: 409,
-										// the host's envelope, as its API schema gives every error
-										message: JSON.stringify({
+								? failureOf(
+										409,
+										JSON.stringify({
 											type: "error",
 											error: {
 												type: "conflict_error",
@@ -63,7 +62,7 @@ const setUp = () => {
 											},
 											request_id: "req_1",
 										}),
-									})
+									)
 								: new CheckfuError({ status: answer, message: "no" }),
 						)
 			}),

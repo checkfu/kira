@@ -21,7 +21,7 @@ import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
 import type { Graph } from "@kira/board/AutomationGraph"
 import { actAddressOf } from "../src/AutomationAct.ts"
 import * as Schema from "effect/Schema"
-import { CheckfuError, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
+import { CheckfuError, failureOf, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
 import type { CheckfuRun } from "../src/Checkfu.ts"
 
 // Automations run on Checkfu: the runner sends the live version, starts runs with their own id as
@@ -60,13 +60,13 @@ const morning: Definition = {
 /** A board with one automation on, and a Checkfu that keeps what it was asked and answers as told. */
 /** The host's own answer that it doesn't know a thing, as it words one. */
 const notFound = (what: string, id: string) =>
-	new CheckfuError({
-		status: 404,
-		message: JSON.stringify({
+	failureOf(
+		404,
+		JSON.stringify({
 			type: "error",
 			error: { type: "not_found_error", message: `${what} ${id} not found.` },
 		}),
-	})
+	)
 
 const setUp = () => {
 	const board = makeBoard(memory())

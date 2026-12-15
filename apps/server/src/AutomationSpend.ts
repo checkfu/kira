@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
 import type { Checkfu, CheckfuRun } from "./Checkfu.ts"
+import { faultOf } from "./HostWhy.ts"
 
 // What a run of an automation spent. The agent service prices each model request as it is made,
 // from its model's own price, and keeps it on the session that made it: an agent step's session is
@@ -65,7 +66,7 @@ export const spendsOf = (
 								Effect.logWarning("automations: what a step spent could not be read", {
 									run: run.id,
 									step: step.node,
-									why: error.message,
+									...faultOf(error),
 								}),
 								NOTHING,
 							),

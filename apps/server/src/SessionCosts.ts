@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
+import { faultOf } from "./HostWhy.ts"
 
 /**
  * Keeps what a session's turns cost, once one of them has ended: a coding session's and a bot's chat
@@ -20,7 +21,7 @@ export const keepCosts = (
 			Effect.as(
 				Effect.logWarning("costs: what a session cost could not be read", {
 					session,
-					why: error.message,
+					...faultOf(error),
 				}),
 				false,
 			),

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import { faultOf } from "./HostWhy.ts"
 import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
@@ -146,7 +147,7 @@ export const makeBotClocks = (
 						Effect.logWarning("bots: a run could not be sent to its conversation", {
 							run: run.id,
 							conversation: where.chat,
-							why: error.message,
+							...faultOf(error),
 						}).pipe(
 							Effect.andThen(
 								now - run.slot > SEND_GIVE_UP
@@ -425,7 +426,7 @@ export const makeBotClocks = (
 								Effect.andThen(
 									Effect.logWarning("bots: the coding session could not be followed", {
 										session: follow.code,
-										why: error.message,
+										...faultOf(error),
 									}),
 									isGone(error) || waited > CODE_WAIT_MOST ? stopWaiting : Effect.void,
 								),
@@ -504,7 +505,7 @@ export const makeBotClocks = (
 								Effect.logWarning("bots: a run for an issue taken away could not be stopped", {
 									chat,
 									run,
-									why: error.message,
+									...faultOf(error),
 								}),
 							),
 							Effect.andThen(Effect.sync(() => board.delegations.release(chat))),

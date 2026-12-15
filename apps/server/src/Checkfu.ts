@@ -45,6 +45,7 @@ import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { openingOf, piecesOf } from "./HostMessages.ts"
+import type { HostNote } from "./HostWhy.ts"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
 
 /**
@@ -64,15 +65,20 @@ export const atOf = (stamp: string | undefined): { readonly at?: number } => {
 	return Number.isFinite(at) ? { at } : {}
 }
 
+/**
+ * The host said no, or did not answer. `message` is the host's own words when the answer was its
+ * own (then `note` is there), and else what came, cut short. Made from an answer by `failureOf`.
+ */
 export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly status: number
 	readonly message: string
+	readonly note?: HostNote
 }> {}
 
 /**
  * The host's own words for a failure, as it sends every one: `{type: "error", error: {type,
- * message, code?}}`. Everything Kira decides from a failed answer is read from this, here, and
- * never by looking for words in the answer's text.
+ * message, code?}, request_id}`. Everything Kira decides from a failed answer is read from this,
+ * once and whole, here.
  */
 const HostFailure = Schema.fromJsonString(
 	Schema.Struct({
@@ -82,9 +88,28 @@ const HostFailure = Schema.fromJsonString(
 			message: Schema.String,
 			code: Schema.optional(Schema.String),
 		}),
+		request_id: Schema.optional(Schema.String),
 	}),
 )
 const readHostFailure = Schema.decodeUnknownOption(HostFailure)
+/** The most kept of an answer that was not the host's own. */
+const ANSWER_MOST = 500
+
+/** A failed answer, read: its whole text, since the host's words for a bad request can be long. */
+export const failureOf = (status: number, text: string): CheckfuError =>
+	Option.match(readHostFailure(text), {
+		onNone: () => new CheckfuError({ status, message: text.slice(0, ANSWER_MOST) }),
+		onSome: ({ error: { type, message, code }, request_id: request }) =>
+			new CheckfuError({
+				status,
+				message,
+				note: {
+					type,
+					...(code === undefined ? {} : { code }),
+					...(request === undefined ? {} : { request }),
+				},
+			}),
+	})
 
 /** What a failed answer was, as far as Kira acts on it. */
 export type HostSaid =
@@ -116,27 +141,25 @@ export const hostSaid = (error: {
 	readonly _tag: string
 	readonly status?: number
 	readonly message?: string
+	readonly note?: HostNote
 }): HostSaid => {
-	const said =
-		error._tag === "CheckfuError"
-			? Option.getOrUndefined(readHostFailure(error.message ?? ""))
-			: undefined
-	if (said === undefined) {
+	const { message = "", note } = error
+	if (note === undefined) {
 		return { _tag: "Other" }
 	}
-	if (error.status === 409 && said.error.code === "session_awaiting_action") {
+	if (error.status === 409 && note.code === "session_awaiting_action") {
 		return { _tag: "AwaitsAction" }
 	}
-	if (error.status !== 404 || said.error.type !== "not_found_error") {
+	if (error.status !== 404 || note.type !== "not_found_error") {
 		return { _tag: "Other" }
 	}
-	if (NOT_SAVED.test(said.error.message)) {
+	if (NOT_SAVED.test(message)) {
 		return { _tag: "NotSaved" }
 	}
-	if (NO_ROUTE.test(said.error.message)) {
+	if (NO_ROUTE.test(message)) {
 		return { _tag: "NoRoute" }
 	}
-	const forgot = FORGOT.exec(said.error.message)?.[1]
+	const forgot = FORGOT.exec(message)?.[1]
 	return forgot === undefined ? { _tag: "Other" } : { _tag: "Forgot", id: forgot }
 }
 
@@ -144,18 +167,18 @@ export const hostSaid = (error: {
 const WORDS_MOST = 300
 
 /**
- * A failed answer in words for a person: the host's own message when the answer is its envelope,
- * and never the envelope itself. SEEN: a run's page read `{"type":"error","error":{…},"request_id":…}`.
+ * A failed answer in words for a person: the host's own message, whole, when the answer is its own.
  * An answer that is not the host's (a proxy's page, a dropped connection) is said as it came, cut
  * short.
  */
-export const hostWords = (error: { readonly message?: string }): string => {
+export const hostWords = (error: {
+	readonly message?: string
+	readonly note?: HostNote
+}): string => {
 	const text = error.message ?? ""
-	const said = Option.getOrUndefined(readHostFailure(text))
-	if (said !== undefined) {
-		return said.error.message
-	}
-	return text.length > WORDS_MOST ? `${text.slice(0, WORDS_MOST)}…` : text
+	return error.note === undefined && text.length > WORDS_MOST
+		? `${text.slice(0, WORDS_MOST)}…`
+		: text
 }
 
 /**
@@ -164,7 +187,12 @@ export const hostWords = (error: { readonly message?: string }): string => {
  * host that still had it.
  */
 export const forgets = (
-	error: { readonly _tag: string; readonly status?: number; readonly message?: string },
+	error: {
+		readonly _tag: string
+		readonly status?: number
+		readonly message?: string
+		readonly note?: HostNote
+	},
 	ids: ReadonlyArray<string>,
 ): boolean => {
 	const said = hostSaid(error)
@@ -965,8 +993,7 @@ const withTools = <A>(
 const failed = (response: HttpClientResponse.HttpClientResponse) =>
 	Effect.flatMap(
 		Effect.orElseSucceed(response.text, () => ""),
-		(text) =>
-			Effect.fail(new CheckfuError({ status: response.status, message: text.slice(0, 500) })),
+		(text) => Effect.fail(failureOf(response.status, text)),
 	)
 
 /** The most tool calls and results read for a session's changes, in one page. */

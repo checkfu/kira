@@ -17,6 +17,7 @@ import { receiptsIn } from "./RunReceipts.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import { forgets, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
+import { faultOf } from "./HostWhy.ts"
 import { isGone } from "./CodeRuns.ts"
 
 /**
@@ -223,7 +224,7 @@ export const makeAutomationRunner = (
 			if (stepped._tag === "Failure") {
 				yield* Effect.logWarning("automations: a run could not be sent", {
 					run: each.id,
-					why: stepped.failure.message,
+					...faultOf(stepped.failure),
 				})
 				continue
 			}
@@ -243,7 +244,7 @@ export const makeAutomationRunner = (
 				if (toolled._tag === "Failure") {
 					yield* Effect.logWarning("automations: a run could not be sent", {
 						run: each.id,
-						why: toolled.failure.message,
+						...faultOf(toolled.failure),
 					})
 					continue
 				}
@@ -280,7 +281,7 @@ export const makeAutomationRunner = (
 			} else {
 				yield* Effect.logWarning("automations: a run could not be sent", {
 					run: each.id,
-					why: sent.failure.message,
+					...faultOf(sent.failure),
 				})
 				if (refused(sent.failure)) {
 					board.automations.unsendable(
@@ -309,7 +310,7 @@ export const makeAutomationRunner = (
 			if (stepped._tag === "Failure") {
 				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
 					run: each.id,
-					why: stepped.failure.message,
+					...faultOf(stepped.failure),
 				})
 				continue
 			}
@@ -348,7 +349,7 @@ export const makeAutomationRunner = (
 			} else {
 				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
 					run: each.id,
-					why: sent.failure.message,
+					...faultOf(sent.failure),
 				})
 			}
 		}
@@ -383,7 +384,7 @@ export const makeAutomationRunner = (
 						Effect.catch((error) =>
 							Effect.logWarning("automations: what a run changed could not be read", {
 								run: going.run,
-								why: error.message,
+								...faultOf(error),
 							}),
 						),
 					),
@@ -395,7 +396,7 @@ export const makeAutomationRunner = (
 						: Effect.as(
 								Effect.logWarning("automations: a run could not be stopped", {
 									run: going.run,
-									why: error.message,
+									...faultOf(error),
 								}),
 								false,
 							),
@@ -459,7 +460,7 @@ export const makeAutomationRunner = (
 			} else {
 				yield* Effect.logWarning("automations: a run could not start", {
 					run: run.id,
-					why: queued.failure.message,
+					...faultOf(queued.failure),
 				})
 			}
 		}
@@ -484,7 +485,7 @@ export const makeAutomationRunner = (
 			if (read._tag === "Failure") {
 				yield* Effect.logWarning("automations: a run could not be read", {
 					run: going.run,
-					why: read.failure.message,
+					...faultOf(read.failure),
 				})
 				// the host no longer has it: it will never be read, so it ends here as failed. Left
 				// running, its automation would start no other run, ever
@@ -555,7 +556,7 @@ export const makeAutomationRunner = (
 						if (woke._tag === "Failure") {
 							yield* Effect.logWarning("automations: a run could not be woken", {
 								run: going.run,
-								why: woke.failure.message,
+								...faultOf(woke.failure),
 							})
 						}
 					}

@@ -10,13 +10,13 @@ import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import * as Option from "effect/Option"
-import * as Schema from "effect/Schema"
 import { carryOn } from "./CarryOnLook.ts"
 import { changesToReview } from "./CodeReviewing.ts"
 import type { ChangesHost } from "./HostChanges.ts"
 import { CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
+import type { HostNote } from "./HostWhy.ts"
+import { faultOf } from "./HostWhy.ts"
 import { recovering } from "./Recover.ts"
 
 /**
@@ -160,7 +160,7 @@ export const look = (
 							Effect.as(
 								Effect.logWarning(
 									"code: a session rests on a yes nobody can give, and the host would not stop it",
-									{ session: session.id, why: error.message },
+									{ session: session.id, ...faultOf(error) },
 								),
 								stands("waiting"),
 							),
@@ -183,7 +183,7 @@ export const look = (
 				return Effect.as(
 					Effect.logWarning("code: how a session stands on the host could not be read", {
 						session: session.id,
-						why: error.message,
+						...faultOf(error),
 					}),
 					{ _tag: "Down" } satisfies Looked,
 				)
@@ -339,12 +339,6 @@ export const attemptOf = (board: Board, session: string): string => {
 /** The project names an environment or vault the host no longer has. */
 class SettingsGone extends Data.TaggedError("SettingsGone") {}
 
-/** Whether these are the host's own words for a failure: it answers failures with a JSON object. */
-const decodeHostWords = Schema.decodeUnknownOption(
-	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
-)
-const saidByHost = (message: string): boolean => Option.isSome(decodeHostWords(message))
-
 /**
  * What a start that failed is kept as, by how it failed. The host saying no (a 4xx about the
  * model or the keys) is a refusal: the same start would be refused again. Everything else is
@@ -355,7 +349,7 @@ const saidByHost = (message: string): boolean => Option.isSome(decodeHostWords(m
 export const startFailureOf = (failure: {
 	readonly _tag: string
 	readonly status?: number
-	readonly message?: string
+	readonly note?: HostNote
 }): "refused" | "unreachable" => {
 	if (failure._tag !== "CheckfuError" || failure.status === undefined) {
 		return "unreachable"
@@ -364,7 +358,7 @@ export const startFailureOf = (failure: {
 	if (status < 400 || status >= 500 || status === 408 || status === 429) {
 		return "unreachable"
 	}
-	return status === 404 && !saidByHost(failure.message ?? "") ? "unreachable" : "refused"
+	return status === 404 && failure.note === undefined ? "unreachable" : "refused"
 }
 
 /**
