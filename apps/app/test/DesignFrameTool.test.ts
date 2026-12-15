@@ -12,6 +12,7 @@ import {
 	plainFrame,
 	presetNamed,
 	presetOf,
+	presetsFound,
 } from "../src/design/FramePresets.ts"
 import { Track } from "../src/design/Stage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -87,6 +88,39 @@ const viewed = {
 	height: 800,
 	all: { x: 100, y: 80, width: 200, height: 100 },
 } as const
+
+describe("the search of the frame sizes", () => {
+	const names = (typed: string) =>
+		presetsFound(typed).flatMap(({ presets }) => presets.map((each) => each.name))
+
+	it("finds one by its name, by what it is for, or by a number in its size", () => {
+		assert.deepStrictEqual(names("a4"), ["A4"])
+		assert.deepStrictEqual(names("watch"), ["Watch, small", "Watch, large"])
+		assert.deepStrictEqual(names("1280"), ["Tablet, wide", "Laptop", "Video thumbnail"])
+		for (const typed of ["1280x720", "1280 × 720", "1280*72", " 1280X720 "]) {
+			assert.deepStrictEqual(names(typed), ["Video thumbnail"])
+		}
+		assert.deepStrictEqual(names("1280x"), ["Tablet, wide", "Laptop", "Video thumbnail"])
+		assert.deepStrictEqual(names("16:9"), ["Slide 16:9"])
+		assert.deepStrictEqual(names("billboard"), [])
+		assert.lengthOf(names(""), FRAME_PRESETS.flatMap(({ presets }) => [...presets]).length)
+	})
+
+	it("is at the top of the list, and what it finds is picked as any is", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, viewed)
+			yield* page.click(tool)
+			yield* page.type(HtmlLocator.label("Search frame sizes"), "1280x720")
+			const rows = Locator.inside(sizes, HtmlLocator.role("button"))
+			yield* page.expect(rows).toHaveCount(1)
+			yield* page.click(rows)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(sizeOf(made(board)[0]).slice(0, 2), ["1280px", "720px"])
+	})
+})
 
 describe("the frame tool", () => {
 	it("draws a plain frame as large as it is dragged, and a click makes the size last picked", async () => {
