@@ -65,7 +65,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** someone changed this design: the workspace says so, not what */
 	Nudged: {},
 	Reread: {},
-	/** an agent asked to see a layer, and this page is the one asked to draw it */
+	/** an agent asked what an open page knows of this design, and this page is asked: see `DrawLook` */
 	AskedLook: { look: Schema.String },
 	LookDrawn: {},
 	/** the random part of the ids this page makes, picked once as it starts: see `PickMint` */

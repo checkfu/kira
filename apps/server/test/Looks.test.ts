@@ -84,13 +84,13 @@ const setUp = (seats: ReadonlyArray<string>) => {
 				),
 			),
 		)
-	const see = Effect.gen(function* () {
-		const tools = yield* DoorTools.pipe(
-			Effect.provide(doorHandlers(board, PLAIN_HEADERS, false, undefined, undefined, looks)),
-		)
-		const results = yield* tools
-			.handle("get", { doc: "d1", picture: { layer: frame?.id ?? "", scale: 2 } })
-			.pipe(
+	/** What the agent is answered for a `get` of the design. */
+	const get = (given: Record<string, unknown>) =>
+		Effect.gen(function* () {
+			const tools = yield* DoorTools.pipe(
+				Effect.provide(doorHandlers(board, PLAIN_HEADERS, false, undefined, undefined, looks)),
+			)
+			const results = yield* tools.handle("get", { doc: "d1", ...given }).pipe(
 				Effect.flatMap(Stream.runCollect),
 				Effect.provideService(
 					HttpServerRequest.HttpServerRequest,
@@ -101,9 +101,10 @@ const setUp = (seats: ReadonlyArray<string>) => {
 					),
 				),
 			)
-		return [...results].at(-1)
-	})
-	return { asked, send, see, frame: frame?.id ?? "" }
+			return [...results].at(-1)
+		})
+	const see = get({ picture: { layer: frame?.id ?? "", scale: 2 } })
+	return { get, asked, send, see, frame: frame?.id ?? "" }
 }
 
 /** Lets the agent's call run until it waits for a page. */
@@ -176,6 +177,62 @@ describe("an agent's look at a design", () => {
 			const answer = yield* Fiber.join(seeing)
 			assert.isTrue(answer?.isFailure)
 			assert.include(JSON.stringify(answer?.result), "couldn't draw it")
+		}),
+	)
+
+	it.effect("reads what people have selected, with each layer's size as an open page drew it", () =>
+		Effect.gen(function* () {
+			const { asked, get, send, frame } = setUp([ADA, EVE])
+			const reading = yield* Effect.forkChild(get({ read: { what: "selection" } }))
+			yield* settle
+			// every page is asked at once what is selected in it
+			assert.deepStrictEqual(
+				asked.map(({ seat }) => seat.person),
+				[ADA, EVE],
+			)
+			const say = (at: number, as: string, told: unknown) =>
+				send(
+					"PUT",
+					`${LOOK_PATH}${asked[at]?.look}`,
+					as,
+					new TextEncoder().encode(JSON.stringify(told)),
+				)
+			// a page answers what it was asked, and nothing else
+			assert.strictEqual((yield* say(0, ADA, { _tag: "Layout", layers: [] })).status, 400)
+			assert.strictEqual((yield* say(0, ADA, { _tag: "Selection", layers: [frame] })).status, 204)
+			yield* TestClock.adjust("3 seconds")
+			yield* settle
+			// then one page is asked where the layer is
+			const told = yield* send("GET", `${LOOK_PATH}${asked[2]?.look}`, ADA)
+			const wanted = JSON.parse(yield* Effect.promise(() => HttpServerResponse.toWeb(told).text()))
+			assert.strictEqual(wanted._tag, "Layout")
+			assert.deepStrictEqual(wanted.layers, [frame])
+			yield* say(2, ADA, {
+				_tag: "Layout",
+				layers: [{ id: frame, x: 0, y: 0, width: 390, height: 64, computed: {} }],
+			})
+			const answer = yield* Fiber.join(reading)
+			const said = JSON.parse(JSON.stringify(answer?.encodedResult)).design.read
+			assert.strictEqual(said.what, "selection")
+			assert.strictEqual(said.people.length, 1)
+			assert.strictEqual(said.people[0].person, "Ada")
+			assert.deepStrictEqual(said.people[0].layers[0].box, { x: 0, y: 0, width: 390, height: 64 })
+		}),
+	)
+
+	it.effect("with nobody there, still says what layers are, and why they have no size", () =>
+		Effect.gen(function* () {
+			const { get, frame } = setUp([])
+			const answer = yield* get({ read: { what: "info", layers: [frame, "nowhere"] } })
+			const said = JSON.parse(JSON.stringify(answer?.encodedResult)).design.read
+			assert.strictEqual(said.layers[0].kind, "frame")
+			assert.strictEqual(said.layers[0].children.length, 1)
+			assert.isUndefined(said.layers[0].box)
+			assert.deepStrictEqual(said.missing, ["nowhere"])
+			assert.include(said.unmeasured, "Nobody has this design open")
+			const wrong = yield* get({ read: { what: "info", layers: [frame], styles: ["colour"] } })
+			assert.isTrue(wrong?.isFailure)
+			assert.include(JSON.stringify(wrong?.result), "colour")
 		}),
 	)
 
