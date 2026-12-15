@@ -498,6 +498,24 @@ describe("the issue list, by keyboard", () => {
 	})
 })
 
+// SEEN in a bug bash: F on the issue list did nothing; Filter was reached only by the pointer. F
+// opens the Filter menu at its fields, as the keys sheet says
+describe("the issue list's F", () => {
+	it("opens the Filter menu, at its fields", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Fix the login" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			yield* page.press("f", { code: "KeyF" })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Status" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Priority" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the issue list's row", () => {
 	// SEEN: a row ended with its date, a wide gap, then the assignee at the edge; the assignee comes
 	// before the date, and the date ends the row. The often-empty cells (due date, delegate) come
