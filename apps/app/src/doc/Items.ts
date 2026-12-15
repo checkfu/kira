@@ -67,6 +67,14 @@ export const blocksOfItem = (item: Told): ReadonlyArray<Block> => {
 	return blocks.length === 0 ? [{ id: item.id, type: "paragraph", content: [] }] : blocks
 }
 
+/** An item's blocks as the board has them now, folded where the reader had them folded. */
+const foldedAs = (had: ReadonlyArray<Block> | undefined, item: Told): ReadonlyArray<Block> =>
+	blocksOfItem(item).map((block, index) =>
+		had?.[index]?.collapsed === true && (block.type === "toggle" || block.toggle === true)
+			? { ...block, collapsed: true }
+			: block,
+	)
+
 /** What the editor shows: its blocks, and which item each belongs to. */
 export interface Page {
 	readonly blocks: ReadonlyArray<Block>
@@ -95,7 +103,8 @@ export interface Wanted {
 }
 
 /** The markdown of a run of blocks that are one item, with nothing after its last line. */
-const contentOf = (blocks: ReadonlyArray<Block>) => toMarkdown(writtenMentions(blocks)).trimEnd()
+const contentOf = (blocks: ReadonlyArray<Block>) =>
+	toMarkdown(writtenMentions(blocks), { lossless: true }).trimEnd()
 
 /**
  * An item's words as the editor would write them. The board keeps an item as it was written
@@ -430,7 +439,7 @@ export const redrawn = (
 			local === undefined || (was !== undefined && contentOf(local) === asEdited(was))
 		const drawnAs =
 			local === undefined || (untouched && contentOf(local) !== asEdited(item.content))
-				? blocksOfItem(item)
+				? foldedAs(local, item)
 				: local
 		use.set(item.id, drawnAs)
 		for (const block of drawnAs) {
