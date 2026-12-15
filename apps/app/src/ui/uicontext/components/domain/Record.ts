@@ -74,6 +74,8 @@ export const PropertyOption = /* @__PURE__ */ Schema.Struct({
 	offered: Schema.optional(Schema.Boolean),
 	/** dim words after the label in a picker, telling like-named choices apart: "3d ago" */
 	hint: Schema.optional(Schema.String),
+	/** a relation's record: its own page, so its chip opens it */
+	href: Schema.optional(Schema.String),
 })
 export type PropertyOption = typeof PropertyOption.Type
 
@@ -122,6 +124,11 @@ export const Property = /* @__PURE__ */ Schema.Struct({
 	 * `RequestedNewChoice`.
 	 */
 	create: Schema.optional(Schema.String),
+	/**
+	 * relation: `options` are only those found so far. Its menu asks for what is typed in it with
+	 * `RequestedOptions`, and a pasted value not among them is asked for too: the app says whether it is one.
+	 */
+	searched: Schema.optional(Schema.Boolean),
 	/**
 	 * how an empty value looks in a cell, a row or a card: nothing ("blank"), a faint ring where an
 	 * avatar or status would be ("ring"), "–" ("dash"), or the `empty` words ("label"). Quiet by

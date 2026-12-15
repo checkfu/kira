@@ -253,7 +253,7 @@ export const invalidValue = (property: Property, value: Value): string | undefin
 		case "multiSelect":
 			return isList(value) && value.every(known) ? undefined : `${property.label} takes a list of its choices.`
 		case "relation":
-			if (!isList(value) || !value.every(known)) return `${property.label} takes a list of record ids it can link.`
+			if (!isList(value) || (property.searched !== true && !value.every(known))) return `${property.label} takes a list of record ids it can link.`
 			return property.relation?.multiple === false && value.length > 1
 				? `${property.label} links one record.`
 				: undefined

@@ -13,8 +13,10 @@ import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "
 import {
 	ArchiveRow,
 	failureText,
+	GetMe,
 	People,
 	peopleOf,
+	prefixShown,
 	readFailed,
 	refusedAs,
 	RowOf,
@@ -22,6 +24,8 @@ import {
 	undoToast,
 } from "./Kira.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
+import { linkHref, linkSaid, linkWord } from "./TableLinks.ts"
+import type { LinkWords } from "./TableLinks.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -77,11 +81,12 @@ const words = (
 	value: CellValue | undefined,
 	field: TableField | undefined,
 	names: ReadonlyMap<string, string>,
+	links: LinkWords = linkWord,
 ) =>
 	value === undefined || value === null
 		? null
 		: typeof value === "object"
-			? `${value.type} ${value.id}`
+			? links(value)
 			: field?.kind === "person" && typeof value === "string"
 				? (names.get(value) ?? value)
 				: cellSaid(value, field?.kind)
@@ -91,13 +96,14 @@ const shown = (
 	value: CellValue | undefined,
 	field: TableField,
 	names: ReadonlyMap<string, string>,
+	links: LinkWords,
 	locale: string | undefined,
 ) =>
 	field.kind === "date" && typeof value === "string"
 		? formatDate(value, locale)
 		: field.kind === "checkbox"
 			? (value ?? "No").toString()
-			: words(value, field, names)
+			: words(value, field, names, links)
 
 /**
  * A row's name: its first live text field's words, or null while that holds nothing (or the
@@ -131,6 +137,7 @@ export const rowSaid = (
 	line: Change,
 	table: DataTable,
 	names: ReadonlyMap<string, string>,
+	links: LinkWords = linkWord,
 ): string => {
 	switch (line.field) {
 		case "created":
@@ -153,8 +160,8 @@ export const rowSaid = (
 						field === undefined
 							? "a field since taken back"
 							: `${field.name}${field.retired ? " (retired)" : ""}`
-					const from = words(was[id], field, names)
-					const to = words(now[id], field, names)
+					const from = words(was[id], field, names, links)
+					const to = words(now[id], field, names, links)
 					return to === null
 						? `cleared ${name}${from === null ? "" : ` (was ${from})`}`
 						: from === null
@@ -172,9 +179,10 @@ const linesOf = (
 	history: ReadonlyArray<Change>,
 	table: DataTable,
 	names: ReadonlyMap<string, string>,
+	links: LinkWords = linkWord,
 ) =>
 	history.map((line): StreamLine => {
-		const said = rowSaid(line, table, names)
+		const said = rowSaid(line, table, names, links)
 		const shown = line.undoes === null ? said : `${said}, undoing an earlier change`
 		return {
 			id: String(line.seq),
@@ -204,6 +212,7 @@ export const RowPage = Html.component({
 	queries: {
 		row: { query: RowOf, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ archiving: AS_READ }),
@@ -275,6 +284,8 @@ export const RowPage = Html.component({
 			archived: archivedShown(model.archiving, read.row.id, read.row.archived),
 		}
 		const names = new Map(peopleOf(h.queries.people).map((person) => [person.email, person.name]))
+		const prefix = prefixShown(h.queries.me)
+		const links: LinkWords = (link) => linkSaid(link, row.links, prefix)
 		const live = table.fields.filter((field) => !field.retired)
 		const titleField = live.find((field) => field.kind === "text")
 		const title = rowName(row, table, names) || "Untitled row"
@@ -331,8 +342,13 @@ export const RowPage = Html.component({
 					live
 						.filter((field) => field !== titleField)
 						.flatMap((field) => {
-							const value = shown(row.cells[field.id], field, names, localeOf(h, undefined))
+							const cell = row.cells[field.id]
+							const value = shown(cell, field, names, links, localeOf(h, undefined))
 							const { kind } = field
+							const record =
+								typeof cell === "object" && cell !== null
+									? linkHref(cell, row.links, prefix)
+									: undefined
 							return [
 								h.dt.key(`${field.id}:name`).attrs(sx(styles.name)).children(field.name),
 								h.dd
@@ -349,7 +365,9 @@ export const RowPage = Html.component({
 														...sx(styles.link),
 													})
 													.children(value)
-											: (value ?? "Empty"),
+											: value !== null && record !== undefined
+												? h.a.attrs({ href: record, ...sx(styles.link) }).children(value)
+												: (value ?? "Empty"),
 									),
 							]
 						}),
@@ -361,7 +379,7 @@ export const RowPage = Html.component({
 						home: row.id,
 						archived: row.archived,
 						heading: "Activity",
-						lines: linesOf(history, table, names),
+						lines: linesOf(history, table, names, links),
 					},
 					onEmit: only({
 						PressedLine: ({ line, action }) => RowPageMessage.PressedLine({ line, action }),
