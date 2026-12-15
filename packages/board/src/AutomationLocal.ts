@@ -32,9 +32,12 @@ export interface Scope {
 	readonly outputs: ReadonlyMap<string, Json>
 }
 
-/** A text filled in as the host fills it, and what it can't find as nothing. */
-export const fillAll = (text: string, scope: Scope): string =>
-	fillText(text, scope).replaceAll(/\{\{[^}]*\}\}/gu, "")
+/**
+ * A text filled in as the host fills it: each placeholder once, in one pass, and one it can't find
+ * as nothing. What a value holds is never read again: someone's words that hold `{{name}}` come
+ * out as those very characters.
+ */
+export const fillAll = (text: string, scope: Scope): string => fillText(text, scope, "")
 
 /** An action's input with each string filled in, as the pieces the agent service sends are. */
 export const fillInput = (input: Json, scope: Scope): Json => {
