@@ -107,6 +107,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	WatchRemove: ["Removing a watch", "Removed a watch"],
 	InstructionsSet: ["Updating what it should do", "Updated what it should do"],
 	Handoff: ["Handing work to another bot", "Handed work to another bot"],
+	SkillSave: ["Drafting a skill", "Drafted a skill"],
 	Remember: ["Keeping a note", "Kept a note"],
 	Propose: ["Proposing a note", "Proposed a note"],
 	Forget: ["Deleting a note", "Deleted a note"],
@@ -209,6 +210,10 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["HostedBotRestore", "Restoring a bot"],
 	["HostedBotDelete", "Deleting a bot"],
 	["HostedBotRetry", "Starting a bot again"],
+	["SkillMake", "Writing a skill"],
+	["SkillEdit", "Saving a skill"],
+	["SkillArchive", "Putting a skill away or back"],
+	["HostedBotSkills", "Changing a bot's skills"],
 	["BotChatStart", "Starting a chat with a bot"],
 	["BotMute", "Muting a bot"],
 	["BotChatRetry", "Retrying a chat"],
@@ -427,6 +432,9 @@ const going = (call: ToolCall) => call.status === "running" || call.status === "
 /** Under a second, a step's time says nothing: "0s" reads as if it did not happen. */
 const SAID_FROM = 1000
 
+/** Where the agent service keeps a bot's skills: reading one is using it, and is said so. */
+const SKILL_READ = /^\/mnt\/skills\/([^/]+)\/SKILL\.md$/u
+
 /**
  * A bot's call as its chat shows it, by the name of the tool it called (`tool`, from its event):
  * said by what it did, never by that name, and a target written out whole by what it names. A
@@ -435,6 +443,10 @@ const SAID_FROM = 1000
 export const spoken = (call: ToolCall, tool: string | null = null): ToolCall => {
 	const { duration, ...rest } = call
 	const timed = duration === undefined || duration < SAID_FROM ? rest : { ...rest, duration }
+	const skill = call.kind === "read" ? SKILL_READ.exec(call.target.trim())?.[1] : undefined
+	if (skill !== undefined) {
+		return { ...timed, label: `${going(call) ? "Using" : "Used"} the skill ${skill}`, target: "" }
+	}
 	const name =
 		tool ??
 		(call.label !== undefined && call.label.startsWith("Called ")

@@ -144,6 +144,7 @@ const BOT: HostedBot = {
 	offered: false,
 	shared: false,
 	remadeAt: null,
+	skills: [],
 	purpose: "",
 	draft: null,
 }

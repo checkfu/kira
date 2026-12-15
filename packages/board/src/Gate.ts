@@ -46,6 +46,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	TaskSuggest: "BotTaskAdd",
 	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
 	WorkOffer: "IssueEdit",
+	// a bot drafts a skill at the door; a person writes one on the Skills page, saved as it is made
+	SkillSave: "SkillMake",
 }
 
 export const REACH = {
@@ -248,6 +250,13 @@ export const REACH = {
 	BotSuggestionAnswer: { person: "ChatWithBot" },
 	BotCheckIn: "read",
 	BotCheckInSet: { person: "ChatWithBot" },
+	// the workspace's skills: anyone reads them; a person writes and saves one, a bot drafts one
+	SkillList: "read",
+	SkillGet: "read",
+	SkillMake: { person: "Skill" },
+	SkillEdit: { person: "Skill" },
+	SkillArchive: { person: "Skill" },
+	HostedBotSkills: { person: "ChangeBot" },
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
 	BotTemplates: "read",

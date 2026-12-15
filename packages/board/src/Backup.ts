@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
+import { SKILL_SEEN_BY } from "./Skills.ts"
 import { any, migrate, rows, stepsDone } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
@@ -106,6 +107,7 @@ export const TABLES = [
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
+	"skills",
 	"bot_watch_hits",
 	"bot_code",
 	"connections",
@@ -249,6 +251,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
 	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
 	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
+	// a skill is the workspace's once a person saved it; a draft is its person's alone
+	skills: SKILL_SEEN_BY("?1"),
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
 	// a run in a conversation holds what a watch heard in channels: its person's alone, as the conversation is
@@ -274,7 +278,7 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_group_turns: "grp IN (SELECT id FROM bot_groups WHERE person = ?1)",
 	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
 	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),
-	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${OTHERS_MEMORY.replaceAll("{id}", "changes.record")} IS NOT TRUE)`,
+	changes: `${readable.change("changes", "?1")} AND NOT (changes.type = 'doc' AND ${OTHERS_MEMORY.replaceAll("{id}", "changes.record")} IS NOT TRUE) AND NOT (changes.type = 'skill' AND EXISTS (SELECT 1 FROM skills WHERE skills.id = changes.record AND NOT ${SKILL_SEEN_BY("?1")}))`,
 	// comments on what is on a person's machine are theirs
 	code_comments: readable.comment("code_comments", "?1"),
 	// which files someone looked at is their own

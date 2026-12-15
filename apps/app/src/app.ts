@@ -48,6 +48,7 @@ import {
 	TablePage,
 	ThreadsPage,
 	WhiteboardPage,
+	Skills,
 	Yours,
 	channelProps,
 	docProps,
@@ -313,6 +314,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	HostedBotActivity: "bots",
 	BotChat: "bots",
 	BotsGroups: "bots",
+	BotsSkills: "bots",
 	BotGroup: "bots",
 }
 
@@ -614,6 +616,8 @@ export const app = createApp({
 				})
 			case "BotsGroups":
 				return BotGroups(h, { fallback: arriving(h), key: "bots-groups" })
+			case "BotsSkills":
+				return Skills(h, { fallback: arriving(h), key: "bots-skills" })
 			case "BotGroup":
 				return BotGroupPage(h, {
 					fallback: arriving(h),
@@ -797,7 +801,9 @@ export const app = createApp({
 														? "connections"
 														: route._tag === "BotsGroups" || route._tag === "BotGroup"
 															? "groups"
-															: null,
+															: route._tag === "BotsSkills"
+																? "skills"
+																: null,
 							},
 						}),
 					]

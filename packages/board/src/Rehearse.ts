@@ -110,6 +110,7 @@ const heldBy = (sql: Sql) => ({
 	sessions: idsOf(sql, "code_sessions", "id", "WHERE bot IS NULL"),
 	bots: idsOf(sql, "bots"),
 	hosted: idsOf(sql, "hosted_bots", "bot"),
+	skills: idsOf(sql, "skills"),
 	chats: rows(
 		sql,
 		Schema.Struct({ id: Schema.String, person: Schema.String }),
@@ -225,6 +226,24 @@ const readsOf = (
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotWatches({ bot }, who),
+		),
+		SkillList: [
+			{
+				of: "every skill, those put away too",
+				call: Effect.map(
+					Effect.all([
+						api.SkillList({ archived: false }, who),
+						api.SkillList({ archived: true }, who),
+					]),
+					(sides) => sides.flat().map((skill) => skill.id),
+				),
+				holds: { table: "skills", ids: held.skills },
+			},
+		],
+		SkillGet: each(
+			held.skills,
+			(id) => `skills ${id}`,
+			(id) => api.SkillGet({ id }, who),
 		),
 		BotNotes: each(
 			held.botOwners.filter((bot) => bot.owner === me),
