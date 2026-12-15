@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { TOLD_AFTER } from "../src/Backoff.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { Board, Host as HostService } from "../src/Services.ts"
@@ -147,7 +148,12 @@ describe("a bot's monthly limit on the agent service", () => {
 				let at = T
 				const gaps: Array<number> = []
 				for (let tried = 1; tried <= 7; tried += 1) {
+					const pulse = board.pulse()
 					yield* clock.tend(at)
+					// the notice writes no change line: the pages are told by the pulse moving
+					if (tried === TOLD_AFTER) {
+						assert.isAbove(board.pulse(), pulse)
+					}
 					const due = (yield* clock.nextDue(at)) ?? at
 					gaps.push((due - at) / 60_000)
 					// nothing is said before the fifth

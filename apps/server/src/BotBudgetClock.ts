@@ -76,6 +76,8 @@ const botBudgetClockOf = (
 						},
 						now,
 					)
+					// a notice writes no change line: open pages read the inbox again only when the pulse moves
+					board.beat()
 				}
 			}),
 		)
