@@ -42,6 +42,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	InstructionsSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
+	// a bot drafts a skill at the door; a person writes one on the Skills page, saved as it is made
+	SkillSave: "SkillMake",
 }
 
 export const REACH = {
@@ -235,6 +237,13 @@ export const REACH = {
 	BotNoteUndo: { person: "ChangeBot" },
 	BotNoteProposals: "read",
 	BotNoteProposalAnswer: { person: "ChangeBot" },
+	// the workspace's skills: anyone reads them; a person writes and saves one, a bot drafts one
+	SkillList: "read",
+	SkillGet: "read",
+	SkillMake: { person: "Skill" },
+	SkillEdit: { person: "Skill" },
+	SkillArchive: { person: "Skill" },
+	HostedBotSkills: { person: "ChangeBot" },
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
 	BotTemplates: "read",

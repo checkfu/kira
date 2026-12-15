@@ -11,6 +11,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { SkillIds, SkillIdsText, skillIdsOf } from "./Skills.ts"
 
 /**
  * Bots that live in Kira. A member makes one with a name and instructions; its brain runs on the
@@ -105,6 +106,8 @@ export const HostedBot = Schema.Struct({
 	draft: Schema.NullOr(Instructions).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** When its host was found not to know it any more, and Kira made it there again; null if never. */
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The skills it has, by id (Skills.ts). */
+	skills: SkillIds.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type HostedBot = typeof HostedBot.Type
 
@@ -387,6 +390,7 @@ const BotRow = Schema.Struct({
 	remadeAt: Schema.NullOr(Schema.Int),
 	stay: BotStay,
 	endedAt: Schema.NullOr(Schema.Int),
+	skills: Schema.String,
 })
 /**
  * A bot's stay in Kira, as the one word the rest of this file and its queries ask for: it is read
@@ -395,7 +399,7 @@ const BotRow = Schema.Struct({
 const STAY = `CASE WHEN b.connected = 1 THEN 'live' WHEN h.retired_at IS NOT NULL THEN 'retired' ELSE 'gone' END`
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
-	h.purpose, h.draft, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt
+	h.purpose, h.draft, h.remade_at AS remadeAt, ${STAY} AS stay, b.disconnected_at AS endedAt, h.skills
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -487,6 +491,7 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	purpose: row.purpose,
 	draft: row.draft,
 	remadeAt: lifeOfRow(row).again,
+	skills: skillIdsOf(row.skills),
 })
 
 const ChatRow = Schema.Struct({
@@ -533,7 +538,11 @@ export const hostedBotType = (
 	table: "hosted_bots",
 	key: "bot",
 	// when its person retired it: setting it retires the bot, clearing it brings the bot back
-	fields: { instructions: Instructions, retired_at: Schema.NullOr(Schema.Int) },
+	fields: {
+		instructions: Instructions,
+		skills: SkillIdsText,
+		retired_at: Schema.NullOr(Schema.Int),
+	},
 	mayChange: (record, actor, field) => {
 		const [owned] = rows(
 			sql,
@@ -998,7 +1007,8 @@ export const makeHostedBots = (
 				return
 			}
 			sql.run(
-				`UPDATE hosted_bots SET agent = ?, vault = ?, key_digest = ?, behind = 0, failure = NULL, updated_at = ?
+				// its skills are told to it once it is made, before its first chat
+				`UPDATE hosted_bots SET agent = ?, vault = ?, key_digest = ?, behind = skills <> '[]', failure = NULL, updated_at = ?
 				WHERE bot = ? AND agent IS NULL`,
 				host.agent,
 				host.vault,

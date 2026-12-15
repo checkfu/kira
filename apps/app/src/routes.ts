@@ -198,6 +198,8 @@ export const AppRoute = Route.union(
 		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
 		// a person's groups of their own bots, and one of them
 		BotsGroups: Route.make("/bots/groups"),
+		// how jobs are done, written once for any bot
+		BotsSkills: Route.make("/bots/skills"),
 		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
@@ -517,6 +519,9 @@ export const hostedBotHref = (id: string) => AppRoute.HostedBot.href({ params: {
 
 /** The caller's groups of their own bots. */
 export const botsGroupsHref = () => AppRoute.BotsGroups.href()
+
+/** The workspace's skills. */
+export const botsSkillsHref = () => AppRoute.print(AppRoute.BotsSkills())
 
 /** One group of bots. */
 export const botGroupHref = (id: string) => AppRoute.BotGroup.href({ params: { id } })

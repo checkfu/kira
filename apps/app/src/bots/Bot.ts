@@ -63,6 +63,7 @@ import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { Tasks } from "./Tasks.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
+import { BotSkills } from "./Skills.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
@@ -889,6 +890,14 @@ const BotHomeShown = Html.component({
 							h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
 							BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
+				!teammate &&
+					h.section.attrs({ "aria-label": "Skills", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("Skills"),
+						BotSkills(h, {
+							key: `skills:${bot.id}`,
+							props: { bot: bot.id, name: bot.name, has: bot.skills },
+						}),
+					),
 				!teammate &&
 					h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),

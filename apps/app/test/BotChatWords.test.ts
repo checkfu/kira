@@ -187,6 +187,16 @@ describe("a bot's steps in its chat", () => {
 		)
 	})
 
+	it("say that a skill is used when its file is read", () => {
+		const read = (target: string, status: "running" | "succeeded") =>
+			spoken({ id: "c", kind: "read", target, status }, "read_file")
+		const file = "/mnt/skills/weekly-report/SKILL.md"
+		assert.strictEqual(read(file, "running").label, "Using the skill weekly-report")
+		assert.strictEqual(read(file, "succeeded").label, "Used the skill weekly-report")
+		assert.strictEqual(read(file, "succeeded").target, "")
+		assert.notInclude(read("/workspace/SKILL.md", "succeeded").label ?? "", "the skill")
+	})
+
 	it("say each of the door's tools and commands in words, and any other tool by its name made words", () => {
 		assert.deepStrictEqual(
 			[

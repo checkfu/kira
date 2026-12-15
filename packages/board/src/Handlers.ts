@@ -386,6 +386,32 @@ export const handlers = (
 			change("BotNoteProposalAnswer", headers, (actor) =>
 				board.noteProposals.answer(id, add, actor),
 			),
+		SkillList: ({ archived }, { headers }) =>
+			read("SkillList", headers, () => board.skills.list(archived)),
+		SkillGet: ({ id }, { headers }) =>
+			read("SkillGet", headers, () => {
+				const skill = board.skills.get(id)
+				if (skill === undefined) {
+					throw refusal("NotFound")
+				}
+				return { skill, history: board.history("skill", id) }
+			}),
+		SkillMake: ({ skill, key }, { headers }) =>
+			change("SkillMake", headers, (actor) => board.skills.make(skill, actor, key)),
+		SkillEdit: ({ change: edit, key }, { headers }) =>
+			change("SkillEdit", headers, (actor) => board.skills.save(edit, actor, key)),
+		SkillArchive: ({ id, archived, key }, { headers }) =>
+			change("SkillArchive", headers, (actor) => board.skills.archive(id, archived, actor, key)),
+		HostedBotSkills: ({ id, was, to, key }, { headers }) =>
+			change("HostedBotSkills", headers, (actor) => {
+				board.hosted.own(id, actor)
+				board.skills.give(id, was, to, actor, key)
+				const bot = board.hosted.get(id)
+				if (bot === undefined) {
+					throw refusal("NotFound")
+				}
+				return bot
+			}),
 		BotNoteUndo: ({ bot, seq }, { headers }) =>
 			change("BotNoteUndo", headers, (actor) => board.botNotes.undo(bot, seq, actor)),
 		BotTemplates: (_, { headers }) =>

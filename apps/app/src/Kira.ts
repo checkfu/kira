@@ -21,6 +21,7 @@ import { TablesData } from "./kira/Tables.ts"
 import { ConnectionsData } from "./kira/Connections.ts"
 import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
+import { SkillsData } from "./kira/Skills.ts"
 import { AutomationsData } from "./kira/Automations.ts"
 import { TriageData } from "./kira/Triage.ts"
 import { RepeatsData } from "./kira/Repeats.ts"
@@ -320,6 +321,15 @@ export {
 	ErrorsData,
 } from "./kira/Errors.ts"
 export {
+	ArchiveSkill,
+	GiveSkills,
+	MakeSkill,
+	SaveSkill,
+	SkillOf,
+	SkillsData,
+	SkillsOf,
+} from "./kira/Skills.ts"
+export {
 	DashboardsOf,
 	DashboardOf,
 	CreateDashboard,
@@ -448,6 +458,7 @@ const everything = together(
 	ViewsData,
 	TablesData,
 	ErrorsData,
+	SkillsData,
 	DashboardsData,
 	AutomationsData,
 	AutomationSecretsData,

@@ -162,6 +162,8 @@ export const HISTORY_IN_A_DIRECT = {
 	hosted_bot: "never",
 	// a group of a person's own bots: theirs alone, never a conversation
 	bot_group: "never",
+	// how a job is done, for any bot: the workspace's, never a conversation's
+	skill: "never",
 	// a pin is a message's, in a channel or a direct conversation: held back by its channel
 	pin: "held back by its pin",
 } as const satisfies Record<

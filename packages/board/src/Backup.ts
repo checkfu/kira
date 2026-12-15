@@ -98,6 +98,7 @@ export const TABLES = [
 	"bot_conversation_runs",
 	"bot_handoffs",
 	"bot_note_proposals",
+	"skills",
 	"bot_watch_hits",
 	"bot_code",
 	"connections",

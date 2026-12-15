@@ -90,6 +90,7 @@ import { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
 import { Repeat, Repeating } from "./Repeats.ts"
 import { AutomationSecret, SecretName } from "./SecretRefs.ts"
 import { AskId, SecretAskShown } from "./SecretAsks.ts"
+import { NewSkill, Skill, SkillChange, SkillIds, SkillLine } from "./Skills.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
 import {
@@ -302,6 +303,48 @@ export class BotNoteProposals extends Rpc.make("BotNoteProposals", {
 export class BotNoteProposalAnswer extends Rpc.make("BotNoteProposalAnswer", {
 	payload: { id: Schema.String, add: Schema.Boolean },
 	success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+	error: Refused,
+}) {}
+
+/** The workspace's skills: how a job is done, for any bot. Drafts first, then by name. */
+export class SkillList extends Rpc.make("SkillList", {
+	payload: { archived: Schema.Boolean },
+	success: Schema.Array(SkillLine),
+	error: Refused,
+}) {}
+
+/** One skill whole, with its history. */
+export class SkillGet extends Rpc.make("SkillGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ skill: Skill, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+/** Writes a skill. Any member, on a screen: a bot's are drafts, written at the door. */
+export class SkillMake extends Rpc.make("SkillMake", {
+	payload: { skill: NewSkill, key: Key },
+	success: Skill,
+	error: Refused,
+}) {}
+
+/** Saves what a person made of a skill, all of it or none: a draft becomes one bots can be given. */
+export class SkillEdit extends Rpc.make("SkillEdit", {
+	payload: { change: SkillChange, key: Key },
+	success: Skill,
+	error: Refused,
+}) {}
+
+/** Puts a skill away, or back. */
+export class SkillArchive extends Rpc.make("SkillArchive", {
+	payload: { id: Id, archived: Schema.Boolean, key: Key },
+	success: Skill,
+	error: Refused,
+}) {}
+
+/** Sets which skills a bot has. Only its person. */
+export class HostedBotSkills extends Rpc.make("HostedBotSkills", {
+	payload: { id: BotId, was: SkillIds, to: SkillIds, key: Key },
+	success: HostedBot,
 	error: Refused,
 }) {}
 
@@ -2607,6 +2650,12 @@ export const PeopleCalls = RpcGroup.make(
 	BotNoteUndo,
 	BotNoteProposals,
 	BotNoteProposalAnswer,
+	SkillList,
+	SkillGet,
+	SkillMake,
+	SkillEdit,
+	SkillArchive,
+	HostedBotSkills,
 	BotTaskRemove,
 	BotTemplates,
 	BotWatches,
