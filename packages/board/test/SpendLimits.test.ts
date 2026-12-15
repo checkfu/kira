@@ -153,12 +153,23 @@ describe("a session the service stopped for its limit", () => {
 		assert.strictEqual(made.spendLimits.stopOf("h1"), "reached")
 		assert.isTrue(made.spendLimits.told("h1", TEN, 120))
 		assert.strictEqual(made.spendLimits.stopOf("h1"), null)
-		assert.deepStrictEqual(told(made), [[TOLD_WORDS.at_limit, 1, "read"]])
+		assert.deepStrictEqual(told(made), [])
 		made.code.stood("h1", "idle", 130, "host", { stop: "reached", at: 100 })
 		assert.strictEqual(made.spendLimits.stopOf("h1"), null)
 		// another turn that ends at the new limit does
 		made.code.stood("h1", "idle", 200, "host", { stop: "reached", at: 200 })
 		assert.strictEqual(made.spendLimits.stopOf("h1"), "reached")
+	})
+
+	it("is told no more that its limit could not be put on the service once it is there", () => {
+		const made = limited()
+		const said = "Kira could not put this session's spending limit on the agent service."
+		made.notices.fromCode({ person: ADA, session: "h1", said, key: "limit_unsent:h1:9" }, 9)
+		// how it stands is another matter: at work, the limit is still not there
+		made.code.stood("h1", "working", 10)
+		assert.deepStrictEqual(told(made), [[said, 1, "unread"]])
+		made.spendLimits.told("h1", FIVE, 11)
+		assert.deepStrictEqual(told(made), [])
 	})
 
 	it("whose request had no price goes on only without a limit", () => {

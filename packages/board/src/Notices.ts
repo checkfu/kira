@@ -966,7 +966,7 @@ export const makeNotices = (sql: Sql) => {
 					-- a session's words are Kira's own sentences, said whole; a person's words are cut
 					CASE WHEN last.source_type = '${CODE_STANDS}' THEN
 						-- what came to rest says how the session stands now once it has ended, as a person last left it
-						CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
+						CASE WHEN last.why = '${TOLD_WORDS.ready}' AND told_sessions.reviewed = 1 THEN '${STANDS_NOW.reviewed}' WHEN last.why IN ('${TOLD_WORDS.ready}', '${TOLD_WORDS.needs_you}') AND told_sessions.state = 'ended' THEN '${STANDS_NOW.ended}' ELSE last.why END
 					ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
 					messages.id AS message,
@@ -1189,6 +1189,33 @@ export const makeNotices = (sql: Sql) => {
 				},
 				at,
 			),
+
+		/**
+		 * A session went on, or stands another way: what it told its person of how it stood is
+		 * withdrawn, but for what is still so. What it told is the key's first word after the session's
+		 * id (`code:<id>:<told>:`): how it stood (CodeTold.ts), or its setup on a machine.
+		 */
+		codePast: (session: string, stillSo: ReadonlyArray<string>): void => {
+			const all = `code:${session}:`
+			sql.run(
+				`UPDATE notice_causes SET live = 0
+				WHERE source_type = '${CODE_STANDS}' AND source = ?1 AND live = 1 AND substr(key, 1, length(?2)) = ?2
+					AND NOT EXISTS (SELECT 1 FROM json_each(?3) AS so WHERE substr(notice_causes.key, 1, length(so.value)) = so.value)`,
+				session,
+				all,
+				JSON.stringify(stillSo.map((told) => `${all}${told}:`)),
+			)
+		},
+
+		/** A session's limit is on the service: that it could not be put there is no longer so. */
+		codeLimitKept: (session: string): void => {
+			sql.run(
+				`UPDATE notice_causes SET live = 0
+				WHERE source_type = '${CODE_STANDS}' AND source = ?1 AND live = 1 AND substr(key, 1, length(?2)) = ?2`,
+				session,
+				`limit_unsent:${session}:`,
+			)
+		},
 
 		/** Its person looked a session over: what it told them is read. */
 		codeLookedOver: (person: string, session: string): void => {
