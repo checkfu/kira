@@ -88,6 +88,7 @@ import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { pickerEmpty, pickerIcon, PickerSearch, pickerTrigger } from "./PropertyPickers.ts"
+import { ProjectCloud } from "./ProjectCloud.ts"
 import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 
 /** Where the page draws the project's properties: the pills under its name, and the side column. */
@@ -1043,5 +1044,10 @@ const projectView = (
 									),
 							),
 			),
+			// what each of its sessions' machines has, and how it reaches out: its lead's to set
+			ProjectCloud(h, {
+				key: `cloud:${project.id}`,
+				props: { id: project.id, archived: project.archived, stored: project.cloud ?? null },
+			}),
 		],
 	})
