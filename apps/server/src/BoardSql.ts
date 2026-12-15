@@ -12,23 +12,11 @@ interface Storage {
 }
 
 /** The board's database: the object's own SQLite. */
-export const sqlOf = (storage: Storage): Sql => {
-	let depth = 0
-	return {
-		all: (query, ...binds) => storage.sql.exec(query, ...binds).toArray(),
-		run: (query, ...binds) => {
-			storage.sql.exec(query, ...binds)
-		},
-		atomically: (work) => {
-			if (depth > 0) {
-				return work()
-			}
-			depth += 1
-			try {
-				return storage.transactionSync(work)
-			} finally {
-				depth -= 1
-			}
-		},
-	}
-}
+export const sqlOf = (storage: Storage): Sql => ({
+	all: (query, ...binds) => storage.sql.exec(query, ...binds).toArray(),
+	run: (query, ...binds) => {
+		storage.sql.exec(query, ...binds)
+	},
+	// one inside another is a savepoint of its own there: what throws takes back only its own
+	atomically: (work) => storage.transactionSync(work),
+})
