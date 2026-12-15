@@ -1,4 +1,6 @@
+import type { Trigger } from "@kira/board/Automations"
 import type { TableField } from "@kira/board/DataTables"
+import type { DocFilter } from "@kira/board/Docs"
 import type { NamedKind, NameOf } from "@kira/board/FieldWords"
 import { columnsInWords } from "@kira/board/RowEvents"
 import type { ColumnWords } from "@kira/board/RowEvents"
@@ -37,6 +39,8 @@ export const namesFrom = (read: {
 	}>
 	readonly channels: ReadonlyArray<Titled & { readonly direct: boolean }>
 	readonly tables: ReadonlyArray<Titled & { readonly fields: ReadonlyArray<TableField> }>
+	/** docs, designs or whiteboards: those `docsNamed` asks for */
+	readonly docs?: ReadonlyArray<Titled>
 }): Names => {
 	const titled = ({ id, title, archived }: Titled): NamedThing => ({
 		id,
@@ -60,9 +64,23 @@ export const namesFrom = (read: {
 		// what is said to one person is heard by no automation
 		channel: read.channels.filter((channel) => !channel.direct).map(titled),
 		table: read.tables.map(titled),
+		doc: (read.docs ?? []).map(titled),
 		columns: new Map(read.tables.map(({ id, fields }) => [id, columnsInWords(fields)] as const)),
 	}
 }
+
+/**
+ * The docs, designs or whiteboards a page reads by name: those of the kind that starts it, as a
+ * condition on one of them names it ("Automate…" on a doc). Undefined, so none are read, for any
+ * other start.
+ */
+export const docsNamed = (
+	trigger: (Pick<Trigger, "kind"> & { readonly on?: string | undefined }) | undefined,
+): { readonly filter: DocFilter } | undefined =>
+	trigger?.kind === "event" &&
+	(trigger.on === "doc" || trigger.on === "design" || trigger.on === "whiteboard")
+		? { filter: { kind: trigger.on, archived: true } }
+		: undefined
 
 /** A table's columns in words; none for one not read yet, or gone. */
 export const columnsFor = (names: Names, table: string): ReadonlyArray<ColumnWords> =>

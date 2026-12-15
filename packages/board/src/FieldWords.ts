@@ -179,6 +179,11 @@ const ITS_OWN: ReadonlyArray<FieldWords> = [
 	kept("updated_at", "Last change", MOMENT),
 ]
 const CANVAS = kept("canvas", "Drawing", NUMBER)
+/** What every doc, design and whiteboard has of its own: which one it is, read by its name. */
+const A_DOCS_OWN: ReadonlyArray<FieldWords> = [
+	kept("id", "Name", named("doc")),
+	...ITS_OWN.filter((each) => each.field !== "id"),
+]
 
 /** Each type of record's fields, in the order a person is offered them. */
 export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
@@ -229,10 +234,10 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		kept("home", "Place", TEXT),
 		kept("body", "Text", TEXT),
 		CANVAS,
-		...ITS_OWN,
+		...A_DOCS_OWN,
 	],
-	design: [TITLE, PROJECT, MAKER, ARCHIVED, CANVAS, ...ITS_OWN],
-	whiteboard: [TITLE, PROJECT, MAKER, ARCHIVED, CANVAS, ...ITS_OWN],
+	design: [TITLE, PROJECT, MAKER, ARCHIVED, CANVAS, ...A_DOCS_OWN],
+	whiteboard: [TITLE, PROJECT, MAKER, ARCHIVED, CANVAS, ...A_DOCS_OWN],
 	table: [TITLE, PROJECT, MAKER, ARCHIVED, kept("fields", "Columns", TEXT), ...ITS_OWN],
 	row: [
 		offered("table_id", "Table", named("table")),

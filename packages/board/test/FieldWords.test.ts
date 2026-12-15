@@ -15,6 +15,7 @@ const NAMES = new Map([
 	["channel:chn_1", "launch"],
 	["table:tbl_1", "Leads"],
 	["actor:agent_1", "Claude"],
+	["doc:doc_1", "Home page"],
 ])
 const nameOf = (of: NamedKind, id: string) => NAMES.get(`${of}:${id}`)
 
@@ -80,6 +81,8 @@ describe("a field in words", () => {
 			["message", { field: "home_type", is: "row" }, "its place is a table's row"],
 			["message", { field: "by", is: "agent_1" }, "the one who changed it is Claude"],
 			["row", { field: "table_id", is: "tbl_1" }, "its table is Leads"],
+			// "Automate…" on a doc, a design or a whiteboard
+			["design", { field: "id", is: "doc_1" }, "its name is Home page"],
 			// one that is gone, or not read yet, is said for what it is: never by its id
 			["row", { field: "table_id", is: "tbl_9" }, "its table is a table"],
 			["issue", { field: "made_up", is: "x" }, 'its made up is "x"'],
