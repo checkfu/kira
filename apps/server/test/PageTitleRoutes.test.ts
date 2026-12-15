@@ -5,11 +5,11 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { DatabaseSync } from "node:sqlite"
 import { makePageTitleRoutes } from "../src/PageTitleRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 // A member's page asks what another site's page is called. The server reads no address but one on
 // the public web, wherever it is sent on to, and says nothing of why it could not.
@@ -66,17 +66,12 @@ const setUp = () => {
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const read: Array<string> = []
 	const sent: Array<string> = []
-	const routes = makePageTitleRoutes(board)
+	const routes = builtOf(makePageTitleRoutes(board))
 	const ask = (body: unknown, who: string | null = ADA) =>
 		Effect.gen(function* () {
-			const answer = yield* Option.getOrThrow(routes.route("/api/page-title", "POST"))
-			const response = HttpServerResponse.toWeb(answer)
-			const text = yield* Effect.promise(() => response.text())
-			return { status: response.status, body: JSON.parse(text) as unknown }
-		}).pipe(
-			Effect.provideService(
-				HttpServerRequest.HttpServerRequest,
-				HttpServerRequest.fromWeb(
+			const answer = yield* Effect.map(
+				answeredBy(
+					routes,
 					new Request("http://kira/api/page-title", {
 						method: "POST",
 						body: JSON.stringify(body),
@@ -87,7 +82,12 @@ const setUp = () => {
 						},
 					}),
 				),
-			),
+				Option.getOrThrow,
+			)
+			const response = HttpServerResponse.toWeb(answer)
+			const text = yield* Effect.promise(() => response.text())
+			return { status: response.status, body: JSON.parse(text) as unknown }
+		}).pipe(
 			Effect.provideService(FetchHttpClient.Fetch, (async (
 				input: URL | string | Request,
 				init?: RequestInit,
@@ -179,8 +179,17 @@ describe("a web page's title, read by the server", () => {
 				title: null,
 				frame: null,
 			})
-			assert.isTrue(Option.isNone(routes.route("/api/page-title", "GET")))
-			assert.isTrue(Option.isNone(routes.route("/api/page-title/x", "POST")))
+			assert.isTrue(
+				Option.isNone(yield* answeredBy(routes, new Request("http://kira/api/page-title"))),
+			)
+			assert.isTrue(
+				Option.isNone(
+					yield* answeredBy(
+						routes,
+						new Request("http://kira/api/page-title/x", { method: "POST" }),
+					),
+				),
+			)
 		}),
 	)
 })
