@@ -16,6 +16,7 @@ import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { CodeFilesReads } from "../src/CodeFiles.ts"
 import { CodeFeedOf } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import type * as KiraSaid from "../src/KiraSaid.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { WaitingLayers } from "../src/WaitingMessages.ts"
@@ -29,7 +30,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const drawn = vi.hoisted(() => new Map<string, number>())
 vi.mock("../src/KiraSaid.ts", async (original) => {
-	const real = await original<typeof import("../src/KiraSaid.ts")>()
+	const real = await original<typeof KiraSaid>()
 	return {
 		...real,
 		openedLabel: (opening: Parameters<typeof real.openedLabel>[0]) => {
