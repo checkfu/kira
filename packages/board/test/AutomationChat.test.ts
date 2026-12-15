@@ -155,12 +155,50 @@ describe("a message that starts an automation", () => {
 		assert.deepInclude(input(bots), { mentions: [ADA, BOT], mentioned: true })
 	})
 
+	it("by an edit that newly mentions somebody, and says only whom it added", () => {
+		const made = listening("message.mentions")
+		const edit = (was: string, now: string, at: number) =>
+			made.messages.edit("m1", "body", was, now, ada(at), `e${at}`)
+		post(made, "m1", "See this", 10)
+		edit("See this", `@${BOB} see this`, 11)
+		assert.strictEqual(runs(made), 1)
+		assert.deepInclude(input(made), { change: "body", mentions: [BOB], mentioned: true })
+		// words changed around the same person, and one taken out and put back, are no news
+		edit(`@${BOB} see this`, `@${BOB} see that`, 12)
+		edit(`@${BOB} see that`, "See that", 13)
+		edit("See that", `@${BOB} see that`, 14)
+		assert.strictEqual(runs(made), 1)
+		edit(`@${BOB} see that`, `@${BOB} and @${ADA} see that`, 15)
+		assert.strictEqual(runs(made), 2)
+
+		const bobs = listening("message.mentions", [{ field: "mentions", has: BOB }])
+		post(bobs, "m1", `@${BOB} see this`, 10)
+		bobs.messages.edit("m1", "body", `@${BOB} see this`, `@${BOB} @${ADA}`, ada(11), "e1")
+		assert.strictEqual(runs(bobs), 1)
+		// any other start by a message posted hears no edit
+		const posted = listening("message.in_channel")
+		post(posted, "m1", "See this", 10)
+		posted.messages.edit("m1", "body", "See this", `@${BOB} see this`, ada(11), "e1")
+		assert.strictEqual(runs(posted), 1)
+	})
+
+	it("as a comment on a table's row", () => {
+		const made = listening("message.on_row")
+		made.tables.create({ id: "t1", title: "Leads" }, ada(7), "t1")
+		made.tables.addRow({ id: "r1", table: "t1", cells: {} }, ada(8), "r1")
+		post(made, "m1", "In a channel", 10)
+		post(made, "m2", "Call them", 11, ["row", "r1"])
+		assert.strictEqual(runs(made), 1)
+		assert.deepInclude(input(made), { home: "r1", home_type: "row", body: "Call them" })
+	})
+
 	it("never in a direct conversation, whatever it says, mentions or replies to", () => {
 		for (const event of ["message.in_channel", "message.replied", "message.mentions"]) {
 			const made = listening(event)
 			made.channels.start({ id: "dm1", with: [BOB] }, ada(10), "dm")
 			post(made, "m1", `@${BOB} a refund`, 11, ["channel", "dm1"])
 			post(made, "m2", `@${BOB} a refund`, 12, ["channel", "dm1"], "m1")
+			made.messages.edit("m1", "body", `@${BOB} a refund`, `@${ADA} it`, ada(12), "e1")
 			assert.strictEqual(runs(made), 0, event)
 			post(made, "m3", `@${BOB} a refund`, 13)
 			post(made, "m4", `@${BOB} a refund`, 14, ["channel", "c1"], "m3")
