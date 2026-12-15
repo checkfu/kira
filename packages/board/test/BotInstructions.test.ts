@@ -148,7 +148,7 @@ describe("a bot writing its own instructions", () => {
 		)
 		// a person changes them on a screen; the door command is the bot's own
 		assert.strictEqual(
-			tagOf(() => b.hosted.setInstructions(MAX, "By hand.", person(ADA, T0))),
+			tagOf(() => b.hosted.setInstructions(MAX, "By hand.", person(ADA, T0), "i5")),
 			"PeopleOnly",
 		)
 		assert.strictEqual(instructions(), "Keep the board tidy.")
