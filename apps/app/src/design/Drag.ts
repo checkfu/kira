@@ -2,8 +2,9 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { LayerTold } from "@kira/board/Designs"
 import type { Gesture } from "./Layers.ts"
+import { SPACINGS } from "./Spacing.ts"
 
-// What this page is dragging on the canvas, as one state: nothing, or one of five drags, each
+// What this page is dragging on the canvas, as one state: nothing, or one of six drags, each
 // with what the others are told of it while it lasts. One pointer makes one drag: a drag that
 // starts while another is going takes its place, and nothing of the earlier one is kept.
 
@@ -24,6 +25,8 @@ export const Drag = UiSchema.TaggedEnum({
 	},
 	/** a side or corner pulled */
 	Sizing: { said: GestureSchema },
+	/** a space in a flex frame pulled: which, and what it is now */
+	Spacing: { spacing: Schema.Literals(SPACINGS), value: Schema.Finite, said: GestureSchema },
 	/** a color pulled about in its picker */
 	Tinting: { said: GestureSchema },
 	/** a layer carried, and the layers picked with it that go as far */
@@ -46,6 +49,7 @@ export const shownBy = (drag: Drag): ReadonlyArray<Gesture> =>
 		None: () => [],
 		Turning: ({ said }) => [said],
 		Sizing: ({ said }) => [said],
+		Spacing: ({ said }) => [said],
 		Tinting: ({ said }) => [said],
 		Moving: ({ said, along }) => [said, ...along],
 		Copying: () => [],
