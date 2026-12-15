@@ -114,6 +114,9 @@ describe("a design's keys", () => {
 		for (const code of ["KeyL", "KeyT", "KeyR"]) {
 			assert.strictEqual(actionOf(press("¬", code, { mod: true, alt: true })), "textStyle", code)
 		}
+		assert.strictEqual(actionOf(press("≥", "Period", { alt: true })), "textStyle")
+		assert.strictEqual(actionOf(press("˘", "Period", { shift: true, alt: true })), "textStyle")
+		assert.isUndefined(actionOf(press(".", "Period")))
 		// what is kept, what is drawn, what the key sets: null takes the kept style away
 		const rows: ReadonlyArray<
 			readonly [string, string | undefined, string | undefined, string | null | undefined]
@@ -133,6 +136,20 @@ describe("a design's keys", () => {
 			["mod+shift+.", "1.5rem", "24px", "25px"],
 			["mod+shift+.", undefined, undefined, "17px"],
 			["mod+shift+,", "1px", "1px", "1px"],
+			["mod+alt+j", undefined, "left", "justify"],
+			["mod+shift+x", "underline", "underline", "line-through"],
+			["mod+shift+x", "line-through", "line-through", null],
+			// a hundred either way, from a word for a weight too, and no further than CSS goes
+			["mod+alt+.", undefined, "400", "500"],
+			["mod+alt+,", "bold", "700", "600"],
+			["mod+alt+.", "900", "900", "900"],
+			// a share of the letters' size unless it is kept, or drawn, in pixels
+			["shift+alt+.", undefined, undefined, "1.3"],
+			["shift+alt+,", "1.5", "24px", "1.4"],
+			["shift+alt+.", "24px", "24px", "25px"],
+			["alt+.", undefined, undefined, "0.01em"],
+			["alt+,", "-0.02em", "-0.32px", "-0.03em"],
+			["alt+.", "0.5px", "0.5px", "0.6px"],
 		]
 		for (const [keys, stored, computed, set] of rows) {
 			assert.strictEqual(

@@ -36,6 +36,9 @@ const LENGTHS = new Set([
 	"border-left-width",
 	"outline-width",
 	"outline-offset",
+	"text-decoration-thickness",
+	"text-underline-offset",
+	"-webkit-text-stroke-width",
 ])
 
 /**
@@ -44,12 +47,28 @@ const LENGTHS = new Set([
  */
 const LINE_MULTIPLE = 4
 
+/**
+ * A letter spacing this small typed alone is a share of the letters' size: no one means a fiftieth
+ * of a pixel, and a designer typing -0.02 means -0.02em; 0.5 stays half a pixel.
+ */
+const SPACING_SHARE = 0.2
+
 const NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/u
 
 /** `value` as CSS reads what was meant: a lone number with the unit its property needs. */
 export const withUnit = (prop: string, value: string): string => {
+	if (prop === "line-height" && value.toLowerCase() === "auto") {
+		return "normal"
+	}
 	if (!NUMBER.test(value)) {
 		return value
+	}
+	if (
+		prop === "letter-spacing" &&
+		Number(value) !== 0 &&
+		Math.abs(Number(value)) <= SPACING_SHARE
+	) {
+		return `${value}em`
 	}
 	if (prop === "rotate") {
 		return `${value}deg`

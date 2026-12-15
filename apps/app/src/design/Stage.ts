@@ -6,6 +6,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { CarryFonts } from "./Fonts.ts"
+import { unclamped } from "./Clamp.ts"
+import { textKeyOf } from "./Keys.ts"
 import { penMessages, PenTrack } from "./Pen.ts"
 import type { PenShown } from "./Pen.ts"
 import { panBy, wheelZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
@@ -914,7 +916,17 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// an arrow moves the selected layer, not the page around the canvas
 				(event.key.startsWith("Arrow") && node.hasAttribute("data-selected") && !typing) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
-				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2"))
+				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2")) ||
+				// the browser's own for some of these is its source or its console; in words being typed
+				// alt with a mark is a letter
+				(!typing &&
+					textKeyOf({
+						key: event.key,
+						code: event.code,
+						mod,
+						shift: event.shiftKey,
+						alt: event.altKey,
+					}) !== undefined)
 			) {
 				// the browser's own zoom would scale the whole page, not the canvas: the key
 				// itself is said by the stage's keydown (PressedStageKey)
@@ -2201,7 +2213,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 									at: options.caretAt ?? null,
 								}).pipe(Mount.map(options.to)),
 							)
-							.style(styled(layer))
+							.style(unclamped(styled(layer)))
 							.children(
 								options.shows ?? ((options.held ?? "") === "" ? layer.content : options.held),
 							)

@@ -78,12 +78,13 @@ export const ALIGN_KEYS = [
 
 /**
  * The text keys: each sets one of the picked layers' text styles. A toggle (italic, underline)
- * goes back to its off word when the text has it already; a step makes the font a pixel bigger
- * or smaller. Matched by the key's place, so a layout or Shift does not change them.
+ * goes back to its off word when the text has it already; a step makes the text a little bigger,
+ * heavier, taller or wider, or less so. Matched by the key's place, so a layout or Shift does not change them.
  */
 export const TEXT_KEYS = [
 	{
 		keys: "mod+i",
+		mod: true,
 		code: "KeyI",
 		shift: false,
 		alt: false,
@@ -94,6 +95,7 @@ export const TEXT_KEYS = [
 	},
 	{
 		keys: "mod+u",
+		mod: true,
 		code: "KeyU",
 		shift: false,
 		alt: false,
@@ -104,6 +106,7 @@ export const TEXT_KEYS = [
 	},
 	{
 		keys: "mod+alt+l",
+		mod: true,
 		code: "KeyL",
 		shift: false,
 		alt: true,
@@ -113,6 +116,7 @@ export const TEXT_KEYS = [
 	},
 	{
 		keys: "mod+alt+t",
+		mod: true,
 		code: "KeyT",
 		shift: false,
 		alt: true,
@@ -122,6 +126,7 @@ export const TEXT_KEYS = [
 	},
 	{
 		keys: "mod+alt+r",
+		mod: true,
 		code: "KeyR",
 		shift: false,
 		alt: true,
@@ -131,6 +136,7 @@ export const TEXT_KEYS = [
 	},
 	{
 		keys: "mod+shift+.",
+		mod: true,
 		code: "Period",
 		shift: true,
 		alt: false,
@@ -140,11 +146,93 @@ export const TEXT_KEYS = [
 	},
 	{
 		keys: "mod+shift+,",
+		mod: true,
 		code: "Comma",
 		shift: true,
 		alt: false,
 		label: "Make the text a pixel smaller",
 		prop: "font-size",
+		step: -1,
+	},
+	{
+		keys: "mod+alt+j",
+		mod: true,
+		code: "KeyJ",
+		shift: false,
+		alt: true,
+		label: "Justify text",
+		prop: "text-align",
+		on: "justify",
+	},
+	{
+		keys: "mod+shift+x",
+		mod: true,
+		code: "KeyX",
+		shift: true,
+		alt: false,
+		label: "Strike text through, or not",
+		prop: "text-decoration-line",
+		on: "line-through",
+		off: "none",
+	},
+	{
+		keys: "mod+alt+.",
+		mod: true,
+		code: "Period",
+		shift: false,
+		alt: true,
+		label: "Make the text heavier",
+		prop: "font-weight",
+		step: 1,
+	},
+	{
+		keys: "mod+alt+,",
+		mod: true,
+		code: "Comma",
+		shift: false,
+		alt: true,
+		label: "Make the text lighter",
+		prop: "font-weight",
+		step: -1,
+	},
+	{
+		keys: "shift+alt+.",
+		mod: false,
+		code: "Period",
+		shift: true,
+		alt: true,
+		label: "Make the lines taller",
+		prop: "line-height",
+		step: 1,
+	},
+	{
+		keys: "shift+alt+,",
+		mod: false,
+		code: "Comma",
+		shift: true,
+		alt: true,
+		label: "Make the lines shorter",
+		prop: "line-height",
+		step: -1,
+	},
+	{
+		keys: "alt+.",
+		mod: false,
+		code: "Period",
+		shift: false,
+		alt: true,
+		label: "Space the letters out",
+		prop: "letter-spacing",
+		step: 1,
+	},
+	{
+		keys: "alt+,",
+		mod: false,
+		code: "Comma",
+		shift: false,
+		alt: true,
+		label: "Bring the letters closer",
+		prop: "letter-spacing",
 		step: -1,
 	},
 ] as const
@@ -153,14 +241,57 @@ export const TEXT_KEYS = [
 export const textKeyOf = (pressed: Pressed) =>
 	TEXT_KEYS.find(
 		(each) =>
-			pressed.mod &&
+			pressed.mod === each.mod &&
 			pressed.shift === each.shift &&
 			pressed.alt === each.alt &&
 			pressed.code === each.code,
 	)
 
-const PIXELS = /^(-?[\d.]+)px$/u
-const DEFAULT_FONT_SIZE = 16
+const AMOUNT = /^(-?\d*\.?\d+)(px|em)?$/u
+const WEIGHTS = new Map([
+	["normal", 400],
+	["bold", 700],
+])
+
+const rounded = (value: number) => Math.round(value * 1000) / 1000
+
+/**
+ * One step of a text's size, weight, line height or letter spacing, in the unit it is kept in, or
+ * else the one it is drawn in. A line height or a spacing that nothing has set starts as a share of
+ * the letters' size, so it follows them.
+ */
+const stepped = (
+	prop: "font-size" | "font-weight" | "line-height" | "letter-spacing",
+	step: number,
+	stored: string | undefined,
+	computed: string | undefined,
+): string => {
+	const [amount] = [stored, computed].flatMap((each) => {
+		const [, number, unit = ""] = AMOUNT.exec(each ?? "") ?? []
+		return number === undefined ? [] : [{ value: Number(number), unit }]
+	})
+	switch (prop) {
+		case "font-size": {
+			const px = [stored, computed].flatMap((each) => {
+				const [, number, unit] = AMOUNT.exec(each ?? "") ?? []
+				return unit === "px" ? [Number(number)] : []
+			})[0]
+			return `${Math.max(1, Math.round(px ?? 16) + step)}px`
+		}
+		case "font-weight": {
+			const now = WEIGHTS.get(stored ?? computed ?? "") ?? amount?.value ?? 400
+			return String(Math.min(900, Math.max(100, (Math.round(now / 100) + step) * 100)))
+		}
+		case "line-height":
+			return amount?.unit === "px" || amount?.unit === "em"
+				? `${Math.max(1, rounded(amount.value + (amount.unit === "px" ? step : step / 10)))}${amount.unit}`
+				: String(Math.max(0.1, rounded((amount?.value ?? 1.2) + step / 10)))
+		case "letter-spacing":
+			return amount?.unit === "px" && amount.value !== 0
+				? `${rounded(amount.value + step / 10)}px`
+				: `${rounded((amount?.value ?? 0) + step / 100)}em`
+	}
+}
 
 /**
  * What a text key sets a layer's style to, from what the layer keeps and what the browser
@@ -172,11 +303,7 @@ export const textStyled = (
 	computed: string | undefined,
 ): string | null | undefined => {
 	if ("step" in text) {
-		const base = [stored, computed].flatMap((each) => {
-			const px = PIXELS.exec(each ?? "")?.[1]
-			return px === undefined ? [] : [Number(px)]
-		})[0]
-		return `${Math.max(1, Math.round(base ?? DEFAULT_FONT_SIZE) + text.step)}px`
+		return stepped(text.prop, text.step, stored, computed)
 	}
 	const now = stored ?? computed
 	if ("off" in text) {
