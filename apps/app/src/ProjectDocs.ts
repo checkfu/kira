@@ -22,6 +22,7 @@ import {
 	UNTITLED_TABLE,
 } from "./Kira.ts"
 import { failedRead, NotLoaded } from "./NotLoaded.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
@@ -59,7 +60,6 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	empty: { margin: 0, color: color.muted, fontSize: font.base },
 	error: { margin: 0, color: color.danger, fontSize: font.base },
 })
 
@@ -230,7 +230,11 @@ export const ProjectDocs = Html.component({
 							? SkeletonList(h, { label: "Loading the docs", shape: "rows", count: 4 })
 							: AsyncResult.isSuccess(h.queries.docs) &&
 								AsyncResult.isSuccess(h.queries.tables) &&
-								h.p.attrs(sx(styles.empty)).children("No docs in this project yet.")
+								EmptyState(h, {
+									title: "No docs in this project yet",
+									hint: "A doc written here is kept with the project.",
+									density: "compact",
+								})
 						: h.ul.attrs({ "aria-label": "Docs", ...sx(styles.list) }).children(
 								tree.map(({ entry, level }) => {
 									const { id, title } = factsOf(entry)
