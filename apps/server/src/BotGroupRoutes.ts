@@ -9,11 +9,13 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * A person's group conversations with several of their own bots. A group is the order of what they
@@ -35,11 +37,14 @@ import { answeringFault } from "./Recover.ts"
 type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "message" | "latest">
 
 const GROUPS = "/api/bots/groups"
-const ONE = new RegExp(`^${GROUPS}/(group_[0-9a-z]{8,64})(?:/(messages))?$`, "u")
-const PASS = new RegExp(
-	`^${GROUPS}/(group_[0-9a-z]{8,64})/passes/([0-9]{1,9})/(take|decline)$`,
-	"u",
+/** What the parts of a group route's path must look like: one that does not is not this file's. */
+const GroupName = Schema.String.check(Schema.isPattern(/^group_[0-9a-z]{8,64}$/u))
+const PassNumber = Schema.NumberFromString.check(
+	Schema.isInt(),
+	Schema.isBetween({ minimum: 0, maximum: 999_999_999 }),
 )
+const OfGroup = Schema.Struct({ id: GroupName })
+const OfPass = Schema.Struct({ id: GroupName, seq: PassNumber })
 
 const Said = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
@@ -190,46 +195,41 @@ export const makeBotGroupRoutes = (
 			return shown(yield* askBoard(() => board.botGroups.view(id, actor)))
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		if (path === GROUPS) {
-			return method === "GET" ? list : method === "POST" ? make : undefined
-		}
-		const pass = PASS.exec(path)
-		if (pass !== null && method === "POST") {
-			const [, id, seq, what] = pass
-			return what === "take" ? take(id ?? "", Number(seq)) : decline(id ?? "", Number(seq))
-		}
-		const one = ONE.exec(path)
-		if (one !== null) {
-			const [, id, messages] = one
-			if (messages === "messages") {
-				return method === "POST" ? say(id ?? "") : undefined
-			}
-			return method === "GET" ? view(id ?? "") : method === "PUT" ? edit(id ?? "") : undefined
-		}
-		return undefined
-	}
-
-	/** Answers a group's route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTags({
-					Answered: (refused) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+	/** What a route answers with: a refusal in its words, the agent service's fault as one plain sentence. */
+	const answering = (answer: Answer) =>
+		answer.pipe(
+			Effect.catchTags({
+				Answered: (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
+				CheckfuError: () =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe(
+							{ error: "The agent service couldn't be reached just now: try again." },
+							{ status: 502 },
 						),
-					CheckfuError: () =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe(
-								{ error: "The agent service couldn't be reached just now: try again." },
-								{ status: 502 },
-							),
-						),
-				}),
-				answeringFault("groups: a group's request failed", "Kira couldn't do that for the group."),
-			),
+					),
+			}),
+			answeringFault("groups: a group's request failed", "Kira couldn't do that for the group."),
 		)
+	const ofGroup = (answer: (id: string) => Answer) =>
+		partsOf(OfGroup).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
+	const ofPass = (answer: (id: string, seq: number) => Answer) =>
+		partsOf(OfPass).pipe(Effect.flatMap(({ id, seq }) => answering(answer(id, seq))))
+
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", GROUPS, answering(list)),
+		HttpRouter.add("POST", GROUPS, answering(make)),
+		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/take`, ofPass(take)),
+		HttpRouter.add("POST", `${GROUPS}/:id/passes/:seq/decline`, ofPass(decline)),
+		HttpRouter.add("POST", `${GROUPS}/:id/messages`, ofGroup(say)),
+		HttpRouter.add("GET", `${GROUPS}/:id`, ofGroup(view)),
+		HttpRouter.add("PUT", `${GROUPS}/:id`, ofGroup(edit)),
+	)
+
+	/** Answers a group's call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
 
 export { GroupId }

@@ -1,0 +1,47 @@
+import * as Effect from "effect/Effect"
+import { HttpServerError, RouteNotFound } from "effect/http/HttpServerError"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpRouter from "effect/http/HttpRouter"
+import type * as Option from "effect/Option"
+import type * as Schema from "effect/Schema"
+import type * as Scope from "effect/Scope"
+
+/**
+ * What a route file hands the workspace: the answer to a call that is one of its own, or None
+ * where it is not, so the server's next routes try it.
+ */
+export type Calls = Effect.Effect<
+	Option.Option<HttpServerResponse.HttpServerResponse>,
+	never,
+	HttpServerRequest
+>
+
+/** A path that is not as a route says is not that file's: the server's next routes try it. */
+export const notOurs = Effect.flatMap(HttpServerRequest, (request) =>
+	Effect.fail(new HttpServerError({ reason: new RouteNotFound({ request }) })),
+)
+
+/** The parts of a route's path, read as the schema says; a path that is not as it says is not that file's. */
+export const partsOf = <A, I extends Readonly<Record<string, string | undefined>>, RD>(
+	schema: Schema.ConstraintCodec<A, I, RD, unknown>,
+) => HttpRouter.schemaPathParams(schema).pipe(Effect.catchTag("SchemaError", () => notOurs))
+
+/**
+ * A router's calls, as the workspace asks for them: each one in a scope of its own, and a path
+ * the router has no route for is None. Any other fault of the router is a defect.
+ */
+export const orNotOurs = (
+	calls: Effect.Effect<
+		HttpServerResponse.HttpServerResponse,
+		HttpServerError,
+		HttpServerRequest | Scope.Scope
+	>,
+): Calls =>
+	calls.pipe(
+		Effect.scoped,
+		Effect.asSome,
+		Effect.catchTag("HttpServerError", (failed) =>
+			failed.reason._tag === "RouteNotFound" ? Effect.succeedNone : Effect.die(failed),
+		),
+	)
