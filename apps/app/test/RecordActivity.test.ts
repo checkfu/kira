@@ -57,7 +57,8 @@ const TheProject = Html.component({
 })
 
 /**
- * A project date's type-a-date field. Opening its popover focuses a field, which a page on the
+ * A project date's type-a-date field, in the side column (the pills under the name have their
+ * own). Opening its popover focuses a field, which a page on the
  * test host has no document for, so the field is typed into as it stands.
  */
 const typedDay = (key: "start" | "target") =>
@@ -66,7 +67,7 @@ const typedDay = (key: "start" | "target") =>
 			(node) =>
 				node.tag === "input" &&
 				node.attrs?.["aria-label"] === "Type a date" &&
-				(node.attrs["aria-describedby"] ?? "").includes(key),
+				[key, "side"].every((part) => (node.attrs?.["aria-describedby"] ?? "").includes(part)),
 		),
 	)
 
