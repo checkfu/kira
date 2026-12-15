@@ -4,11 +4,12 @@ import { Command } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { zipSync } from "fflate"
-import { heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
+import { appFacesIn, heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
 import { picturesPdf } from "../design/ExportPdf.ts"
 import { Format, MIME, pixelsOf } from "../design/ExportSettings.ts"
 import type { Pixels } from "../design/ExportSettings.ts"
 import { fontsIn } from "../design/Fonts.ts"
+import { facesHere } from "../PageFaces.ts"
 import { copyExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 
 // What leaves a design as a file or on the clipboard: its layers as pictures, documents and pages.
@@ -68,21 +69,21 @@ const asPicture = (
 
 /**
  * What a layer's HTML draws from this site, read as data so a picture or a page of it fetches
- * nothing: the stored files it shows, and those of the design's fonts it names. A stored file
- * that cannot be read is left out.
+ * nothing: the stored files it shows, those of the design's fonts it names, and the app's own
+ * fonts its words are in. A file that cannot be read is left out.
  */
 export const carriedBy = (
 	http: HttpClient.HttpClient,
 	html: string,
 	fonts: ReadonlyArray<FontSource>,
 ) => {
-	const dataOf = (src: string) =>
+	const dataOf = (src: string, kind?: string) =>
 		http.get(src).pipe(
 			Effect.flatMap(HttpClientResponse.filterStatusOk),
 			Effect.flatMap((got) =>
 				Effect.map(got.arrayBuffer, (bytes): ReadonlyArray<string> => [
 					asDataUrl(
-						got.headers["content-type"] ?? "application/octet-stream",
+						kind ?? got.headers["content-type"] ?? "application/octet-stream",
 						new Uint8Array(bytes),
 					),
 				]),
@@ -96,7 +97,20 @@ export const carriedBy = (
 		const held = yield* Effect.forEach(fontsIn(html, fonts), (font) =>
 			Effect.map(dataOf(font.file), (data) => data.map((each) => ({ ...font, data: each }))),
 		)
-		return { files: read.flat(), faces: held.flat() }
+		const own = yield* Effect.forEach(
+			appFacesIn(html, facesHere()),
+			({ family, weight, style, range, url }) =>
+				Effect.map(dataOf(url, "font/woff2"), (data) =>
+					data.map((each) => ({
+						family,
+						weight,
+						style: style === "italic" ? ("italic" as const) : ("normal" as const),
+						...(range !== "" && { range }),
+						data: each,
+					})),
+				),
+		)
+		return { files: read.flat(), faces: [...own.flat(), ...held.flat()] }
 	})
 }
 

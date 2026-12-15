@@ -7,7 +7,7 @@ import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { SKETCH_LEADING, sketchFonts } from "../src/ui/uicontext/components/canvas/Sketch.ts"
 import { dataOf, facesFor, inBoardFonts, withFaces } from "../src/whiteboard/BoardFonts.ts"
-import type { Face } from "../src/whiteboard/BoardFonts.ts"
+import type { Face } from "../src/PageFaces.ts"
 
 // A whiteboard's three fonts come with the app, and a picture of the board takes them along.
 
