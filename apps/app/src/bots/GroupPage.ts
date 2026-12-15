@@ -62,6 +62,7 @@ const styles = stylex.create({
 	// as tall as its link: a line box around it would set it off the title's line
 	memberItem: { display: "flex" },
 	memberName: { display: { default: "inline", [NAMELESS]: "none" } },
+	memberState: { color: color.faint },
 	unread: { paddingBlock: 16, paddingInline: 16 },
 	viewport: {
 		flexGrow: 1,
@@ -224,6 +225,13 @@ export const BotGroupPage = Html.component({
 											state: standingFace(member),
 										}),
 										h.span.attrs(sx(styles.memberName)).children(member.name),
+										// said in words where there is room, not only by its face: the ones that need a look
+										(member.failure !== null ||
+											member.standing === "waiting" ||
+											member.standing === "working") &&
+											h.span
+												.attrs(sx(styles.memberName, styles.memberState))
+												.children(`· ${standingWords(member)}`),
 									),
 							),
 					),
@@ -243,6 +251,15 @@ export const BotGroupPage = Html.component({
 					},
 					slots: {
 						content: h.div.attrs(sx(turnLook.transcript)).children(
+							// a bot that could not start says why, where its answer would be
+							group.members.map((member) =>
+								member.failure === null
+									? null
+									: InlineNotice(h, {
+											tone: "danger",
+											text: `${member.name} couldn't start: ${member.failure}`,
+										}),
+							),
 							group.turns.length === 0 &&
 								h.p
 									.attrs(sx(styles.note))
