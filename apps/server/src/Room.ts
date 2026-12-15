@@ -25,8 +25,15 @@ export interface Sitter {
 	readonly close: () => void
 }
 
-/** A record's id: its kind, then 32 hex digits. The room knows no more of what it names. */
-const ID = /^[a-z]+_[0-9a-f]{32}$/u
+/**
+ * A record's id: its kind, then its own letters and digits. A page makes 32 hex digits; what a bot
+ * makes has an id of the door's (26 letters and digits, and after them which of a list it was).
+ * The room knows no more of what it names: `mayRead` says whether there is one to open.
+ *
+ * SEEN: with the page's kind alone taken, nobody was ever here on a doc or a design a bot had made,
+ * so it showed no one's pointer, and a bot could not be shown a picture of its own drawing.
+ */
+const ID = /^[a-z]+_[0-9a-z_]{1,190}$/u
 
 /** A number no seat here has: the smallest free one, from 1. */
 export const freeTab = (taken: ReadonlyArray<number>): number => {
