@@ -1,13 +1,15 @@
-import { FilesBackDone, FilesBackOffer } from "@kira/board/FilesBack"
+import { FilesBackDone } from "@kira/board/FilesBack"
 import type { FilesBackLine as Line } from "@kira/board/FilesBack"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
+import { CodeApi } from "@kira/wire/CodeApi"
 import { AppCommand } from "./AppCommand.ts"
+import { CodeClient } from "./CodeClient.ts"
 import { call, HostWork } from "./CodeRun.ts"
 import { WorkFiles } from "./CodeWork.ts"
 import { CodeGet } from "./kira/Code.ts"
@@ -21,26 +23,15 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // changes, before it is done; the line in the conversation that says it was; and taking it back.
 
 /** What putting the files back to before a turn would change, read as its dialog opens. */
-export class FilesBackLook extends Query.Service<FilesBackLook>()("kira/FilesBackLook", {
+export class FilesBackLook extends UiHttpApi.QueryService<FilesBackLook>()("kira/FilesBackLook", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "session",
+	endpoint: "filesBack",
 	args: { id: Schema.String, turn: Schema.Int },
-	success: FilesBackOffer,
-	/** the server's words for why not */
-	error: Schema.String,
+	request: ({ id, turn }) => ({ params: { id }, query: { turn } }),
 	staleTime: "0 millis",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id, turn }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/files-back?turn=${turn}`),
-						FilesBackOffer,
-					),
-		),
-	)
-}
+}) {}
 
 /** Puts the files back to before the turn that ended at `turn`, and says whether the agent was told. */
 export class PutFilesBack extends AppCommand.Service<PutFilesBack>()("kira/PutFilesBack", {
@@ -93,7 +84,7 @@ export class UndoFilesBack extends AppCommand.Service<UndoFilesBack>()("kira/Und
 }
 
 export const FilesBackLive = Layer.mergeAll(
-	FilesBackLook.layer,
+	FilesBackLook.layer.pipe(Layer.provide(CodeClient.layer)),
 	PutFilesBack.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 	UndoFilesBack.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
