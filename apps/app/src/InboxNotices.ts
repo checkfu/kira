@@ -224,7 +224,8 @@ const rowOf = (
 		// of subject added since this page was loaded opens where the server says.
 		href:
 			notice.subjectType === "automation"
-				? automationHref(notice.subject)
+				? // the run it is about, when it is about one
+					(notice.path ?? automationHref(notice.subject))
 				: notice.subjectType === "code_session"
 					? codeSessionHref(notice.subject)
 					: notice.subjectType === "bot" && notice.path !== null

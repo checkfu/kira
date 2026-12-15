@@ -63,7 +63,7 @@ export const endWords = (run: {
 }
 
 /** A title as a link's words: what would end the link early is left out. */
-const linkWords = (title: string): string => title.replace(/[[\]\\]/gu, "")
+const linkWords = (title: string): string => title.replaceAll(/[[\]\\]/gu, "")
 
 /**
  * The same, as a message in a channel: the automation named, and its run linked. What a step said may hold
@@ -74,4 +74,4 @@ export const endMessage = (
 	run: number,
 	words: string,
 ) =>
-	`[${linkWords(automation.title)}](/automation/${automation.id}/run/${run}): ${words.replace(/@/gu, "＠").replace(/[[\]\\`]/gu, "")}`
+	`[${linkWords(automation.title)}](/automation/${automation.id}/run/${run}): ${words.replaceAll("@", "＠").replaceAll(/[[\]\\`]/gu, "")}`
