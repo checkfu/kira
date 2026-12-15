@@ -1,6 +1,7 @@
 import type {
 	ExtraTerminal,
 	FilePatch,
+	MachineStart,
 	SessionPlace,
 	SessionState,
 	SessionWork,
@@ -77,6 +78,8 @@ export interface MachineSession {
 	readonly terminals?: ReadonlyArray<ExtraTerminal> | undefined
 	/** What readies its folder before its agent starts. Left out by a Kira that knows of none. */
 	readonly setup?: SetupWanted | undefined
+	/** Where it starts from, when that is not the default. */
+	readonly start?: MachineStart | undefined
 }
 
 /** What the bridge asks of Kira. */
@@ -281,6 +284,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		 * 404, and is not asked again while this program runs.
 		 */
 		let takesShown: "yes" | "no" = "yes"
+		/** Asked again after each answer: one may have turned it to "no" meanwhile. */
+		const isShownTaken = () => takesShown === "yes"
 		const shownEvery = options.shownEvery ?? SHOWN_EVERY
 		/** When each going session's terminal was last read and what it showed was taken, or was nothing new. */
 		const shownReadAt = new Map<string, number>()
@@ -593,12 +598,12 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					// what each one's terminal showed: read now and then while it goes, and once more
 					// as it was left when it ended. Then a terminal that is over is removed, so they do
 					// not pile up here; one that ended while this program was not running is too
-					if (takesShown === "yes") {
+					if (isShownTaken()) {
 						const now = yield* Clock.currentTimeMillis
 						for (const terminal of terminals) {
 							const id = terminal.labels?.[SESSION_LABEL]
 							if (
-								takesShown === "yes" &&
+								isShownTaken() &&
 								id !== undefined &&
 								stateOf(terminal) !== "ended" &&
 								sessions.some((each) => each.id === id) &&
@@ -611,7 +616,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						for (const terminal of yield* core.finished) {
 							const id = terminal.labels?.[SESSION_LABEL]
 							if (
-								takesShown === "no" ||
+								!isShownTaken() ||
 								id === undefined ||
 								shownLeft.has(terminal.address) ||
 								// one of another Kira this machine is signed in to is not this one's to remove
