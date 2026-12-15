@@ -3,7 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -513,6 +513,74 @@ describe("the issue list's F", () => {
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Status" })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Priority" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// SEEN in a bug bash: with the pointer on a row and no row focused by keys, S, x and Enter did
+// nothing for that row. The pointer's row is what the keys act on until j or k moves focus
+describe("the issue list's row under the pointer", () => {
+	const filed = () =>
+		world((board) => {
+			board.issues.file({ id: "issue_a", title: "First one" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "issue_b", title: "Second one" }, person(BEA, 3), "k2")
+		})
+	const pointAt = (title: string) => HtmlLocator.role("row", { name: new RegExp(title, "u") })
+
+	it("takes S: its status picker opens, and a pick sets that row's status", async () => {
+		const { board, layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First one")).toExist()
+			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
+			yield* page.press("s", { code: "KeyS" })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Done/u }))
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.get("issue_a")?.status, "done")
+			assert.strictEqual(board.issues.get("issue_b")?.status, "backlog")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes x, and Enter opens it", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First one")).toExist()
+			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
+			yield* page.press("x", { code: "KeyX" })
+			yield* TestHost.settle
+			yield* page.expect(pointAt("First one")).toHaveAttribute("aria-selected", "true")
+			yield* page.expect(pointAt("Second one")).toHaveAttribute("aria-selected", "false")
+			yield* page.press("Enter", { code: "Enter" })
+			yield* TestHost.settle
+			const at = yield* Router.currentRoute(AppRoute)
+			assert.strictEqual(at._tag, "Issue")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+	// SEEN in review: with New issue focused and the mouse resting on a row, Enter opened the row
+	// and the button was never pressed
+	it("leaves Enter and its keys to a focused button outside the list", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First one")).toExist()
+			yield* page.focus(HtmlLocator.role("button", { name: "New issue" }))
+			// as the browser does: an element's focus passes the window first
+			yield* TestGlobalEvents.fire("window", "focus")
+			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
+			yield* page.press("Enter", { code: "Enter" })
+			yield* page.expectIgnored()
+			yield* page.press("s", { code: "KeyS" })
+			yield* page.expectIgnored()
+			yield* TestHost.settle
+			const at = yield* Router.currentRoute(AppRoute)
+			assert.notStrictEqual(at._tag, "Issue")
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /Done/u })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, TestGlobalEvents.layer)),
+			Effect.runPromise,
+		)
 	})
 })
 
