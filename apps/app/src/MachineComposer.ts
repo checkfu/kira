@@ -18,8 +18,14 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 })
 
+/** A picture picked in the composer, by its id there. */
+const Held = Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) })
+
 const MachineComposerMessage = UiSchema.TaggedEnum({
-	Sent: { text: Schema.String, request: Schema.String },
+	/** `files`: the pictures that go with it, by the composer's ids for them */
+	Sent: { text: Schema.String, files: Schema.Array(Schema.String), request: Schema.String },
+	/** the pictures picked changed: `ids` is the list now, `added` the new ones */
+	Attached: { ids: Schema.Array(Schema.String), added: Schema.Array(Held) },
 	/** the machine has it: typed in, or held until its agent rests */
 	Taken: { request: Schema.String, outcome: Schema.Literals(["sent", "queued"]) },
 	NotTaken: { request: Schema.String, error: Schema.String },
@@ -38,23 +44,32 @@ export const MachineComposer = Html.component({
 		sending: Schema.NullOr(Outcome),
 		/** what became of the last message */
 		last: Schema.NullOr(Schema.Literals(["sent", "queued"])),
+		/** the pictures picked, until the message goes */
+		held: Schema.Array(Held),
 	}),
 	message: MachineComposerMessage,
 	queries: { me: { query: GetMe, args: () => ({}) } },
 }).make({
-	init: () => ({ sending: null, last: null }),
+	init: () => ({ sending: null, last: null, held: [] }),
 	update: ($, message) =>
 		MachineComposerMessage.match(message, {
-			Sent: ({ text, request }) =>
+			Sent: ({ text, files, request }) =>
 				$.evolve({ sending: pending(request), last: null }).run(
-					SayOnMachine.make({ id: $.props.session, text }).pipe(
+					SayOnMachine.make({
+						id: $.props.session,
+						text,
+						files: files.flatMap((id) => $.model.held.find((held) => held.id === id)?.file ?? []),
+					}).pipe(
 						Command.match({
 							onSuccess: ({ outcome }) => MachineComposerMessage.Taken({ request, outcome }),
 							onFailure: (error: string) => MachineComposerMessage.NotTaken({ request, error }),
 						}),
 					),
 				),
-			Taken: ({ request, outcome }) => $.evolve({ sending: accepted(request), last: outcome }),
+			Attached: ({ ids, added }) =>
+				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
+			Taken: ({ request, outcome }) =>
+				$.evolve({ sending: accepted(request), last: outcome, held: [] }),
 			NotTaken: ({ request, error }) => $.evolve({ sending: refused(request, error) }),
 		}),
 	view: (h, model) => {
@@ -82,12 +97,22 @@ export const MachineComposer = Html.component({
 					busy: stands === "working",
 					disabledReason: stands === "waiting" ? "Answer in the terminal first." : null,
 					hints: false,
+					attachments: true,
 					outcome: model.sending,
 				},
 				onEmit: (event) =>
 					event._tag === "Sent"
-						? MachineComposerMessage.Sent({ text: event.text, request: event.request ?? "send" })
-						: undefined,
+						? MachineComposerMessage.Sent({
+								text: event.text,
+								files: (event.files ?? []).map((file) => file.id),
+								request: event.request ?? "send",
+							})
+						: event._tag === "Attached"
+							? MachineComposerMessage.Attached({
+									ids: (event.files ?? []).map((file) => file.id),
+									added: event.added ?? [],
+								})
+							: undefined,
 			}),
 		)
 	},

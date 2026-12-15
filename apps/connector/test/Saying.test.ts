@@ -110,6 +110,37 @@ describe("what its owner says to an agent from Kira", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
+	it.effect("has its pictures put beside its terminal, and their paths after the words", () =>
+		Effect.gen(function* () {
+			const { direct, asked, state, typed, says } = yield* talking
+			const pictures = [
+				{ kind: "png", data: "aGk=" },
+				{ kind: "jpg", data: "eW8=" },
+			] as const
+			assert.strictEqual(yield* direct.say("s1", "like this", pictures), "sent")
+			assert.deepStrictEqual(asked.slice(-3), [
+				"put t1 picture-1.png aGk=",
+				"put t1 picture-2.jpg eW8=",
+				"send t1: like this\n/put/t1/picture-1.png\n/put/t1/picture-2.jpg",
+			])
+			// held with its words; one that only asks puts nothing
+			assert.strictEqual(yield* direct.say("s1", "", pictures.slice(0, 1)), "queued")
+			says("t1", { state: "done" })
+			yield* direct.drain
+			assert.strictEqual(typed().at(-1), "send t1: /put/t1/picture-1.png")
+			says("t1", { state: "blocked" })
+			const before = asked.length
+			assert.strictEqual(yield* direct.say("s1", "x", pictures), "asks")
+			assert.strictEqual(asked.length, before)
+			// one that could not be put: the words do not go without it
+			says("t1", { state: "done" })
+			state.putFails = "unavailable"
+			const refused = yield* Effect.flip(direct.say("s1", "x", pictures))
+			assert.strictEqual(refused.kind, "unavailable")
+			assert.strictEqual(typed().length, 2)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
 	it.effect("is refused past the most that is held, let go of at the end, and never logged", () =>
 		Effect.gen(function* () {
 			const { direct, logged, says, ends, typed, state } = yield* talking

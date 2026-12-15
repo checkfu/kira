@@ -75,6 +75,9 @@ export type StopAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
 	| { readonly _tag: "Offline" }
 
+/** What is said to an agent: its words, with the pictures sent with them when there are some. */
+export type Said = Pick<Extract<ToMachine, { readonly _tag: "say" }>, "text" | "pictures">
+
 /** How saying something to an agent on a machine came out. */
 export type SayAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: SayOutcome }
@@ -255,9 +258,9 @@ export const makeRelay = (lines: Lines) => {
 				},
 			),
 		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
-		askSay: (session: string, text: string, answer: (answer: SayAnswer) => void) =>
+		askSay: (session: string, said: Said, answer: (answer: SayAnswer) => void) =>
 			put(
-				(ask) => ({ _tag: "say", ask, session, text }),
+				(ask) => ({ _tag: "say", ask, session, ...said }),
 				(reply) => {
 					if (reply === null) {
 						answer({ _tag: "Offline" })
