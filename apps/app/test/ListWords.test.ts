@@ -55,6 +55,21 @@ describe("an issue list's words", () => {
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
+	// SEEN in a bug bash: Triage says new issues wait there, yet its New issue filed in Backlog and
+	// the issue went somewhere else. Filed from Triage, an issue waits in Triage
+	it("files a new issue from Triage into Triage, where it is listed", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const triage = yield* HtmlPlay.make(TheList, { list: "triage" })
+			yield* triage.expect(Locator.text("Nothing to triage")).toExist()
+			yield* triage.press("c")
+			yield* triage.type(HtmlLocator.label("Issue title"), "prj-tri waits")
+			yield* triage.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* triage.expect(Locator.text("prj-tri waits")).toExist()
+			yield* triage.expect(Locator.text("Nothing to triage")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("counts a row's sub-issues in words where it shows a percent", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Launch" }, person(BEA, 2), "k1")

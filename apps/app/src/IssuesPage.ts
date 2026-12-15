@@ -263,7 +263,7 @@ const EMPTY = {
 	mine: { title: "Nothing is assigned to you", hint: "Issues assigned to you show here." },
 	triage: {
 		title: "Nothing to triage",
-		hint: "Issues filed by a bot you don't trust wait here for a yes or a no.",
+		hint: "Issues filed here, or by a bot you don't trust, wait here for a yes or a no.",
 	},
 	/** any list, saved view or not, once a filter leaves nothing: the way back is Clear filters */
 	filtered: { title: "No issues match these filters." },
@@ -502,8 +502,13 @@ const IssuesPageShown = Html.component({
 			},
 			ClearedFilters: () =>
 				$.evolve({ chosen: nothingChosen }).run(addressed($.props.layout, nothingChosen)),
+			// Triage's own New issue files in Triage, where its page says new issues wait
 			ChangedComposer: ({ open }) =>
-				open ? opens(writing("backlog", inProject)) : $.evolve({ draft: closeDraft }),
+				!open
+					? $.evolve({ draft: closeDraft })
+					: $.props.list === "triage"
+						? opens(writing("triage", inProject), "triage")
+						: opens(writing("backlog", inProject)),
 			// a group's own New issue: what was kept is taken up again, in that group's status
 			ComposedInGroup: ({ group }) => {
 				const decoded = Schema.decodeUnknownOption(Status)(group)
