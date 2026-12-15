@@ -928,14 +928,14 @@ export const DESIGN_PARTS: ReadonlyArray<{
 		test: (binding: Binding) => !ADDING.has(binding.keys) && !isViewing(binding),
 	},
 	{ heading: "The canvas", test: isViewing },
-].map(({ heading, test }) => ({
-	heading,
-	// two keys for one thing are one row: the sheet tells its rows apart by what they do
-	entries: BINDINGS.filter(test).reduce<ReadonlyArray<KeymapEntry>>(
-		(rows, { keys, label }) =>
-			rows.some((row) => row.does === label)
-				? rows.map((row) => (row.does === label ? { ...row, keys: [...row.keys, keys] } : row))
-				: [...rows, { keys: [keys], does: label }],
-		[],
-	),
-}))
+].map(({ heading, test }) => {
+	const bound = BINDINGS.filter(test)
+	return {
+		heading,
+		// two keys for one thing are one row: the sheet tells its rows apart by what they do
+		entries: [...new Set(bound.map(({ label }) => label))].map((does): KeymapEntry => ({
+			keys: bound.flatMap(({ keys, label }) => (label === does ? [keys] : [])),
+			does,
+		})),
+	}
+})

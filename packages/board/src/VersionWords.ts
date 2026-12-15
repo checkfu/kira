@@ -27,7 +27,7 @@ export const firstSavedOutside = (
 	text: string,
 ): boolean => {
 	const wordsOf = ({ trigger, steps }: typeof Words.Type) => sorted({ trigger, steps })
-	const words = wordsOf(Schema.decodeUnknownSync(Schema.fromJsonString(Words))(text))
+	const words = wordsOf(Schema.decodeSync(Schema.fromJsonString(Words))(text))
 	const first = automations
 		.flatMap((automation) =>
 			rows(

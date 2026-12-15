@@ -22,7 +22,7 @@ import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
 import { healthField, priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
-import { ProjectStatus, projectGroup } from "./Project.ts"
+import { dayToIso, ProjectStatus, projectGroup } from "./Project.ts"
 import {
 	leadField,
 	openProjectPicker,
@@ -44,7 +44,6 @@ import {
 	toProjectDescription,
 } from "./NewProject.ts"
 import { projectHref } from "./routes.ts"
-import { dayToIso } from "./Project.ts"
 import {
 	progressByProject,
 	editProject,

@@ -82,7 +82,7 @@ const setUp = () => {
 	return { board, door, call, file, run, runsOf }
 }
 
-const textOf = (said: object) => [{ type: "text", text: JSON.stringify(said) }]
+const textOf = (text: string) => [{ type: "text", text }]
 const called = (id: string, name: string, server = "kira") => ({
 	id,
 	seq: 1,
@@ -147,12 +147,12 @@ describe("what an agent step changed", () => {
 					called("u5", "act"),
 				],
 				[
-					answered("u1", textOf(one)),
-					answered("u2", textOf(many)),
+					answered("u1", textOf(JSON.stringify(one))),
+					answered("u2", textOf(JSON.stringify(many))),
 					// another tool's words, or another server's, are no receipt
-					answered("u3", textOf(elsewhere)),
-					answered("u4", textOf(elsewhere)),
-					answered("u5", textOf({ ...quoted, receipt: undefined })),
+					answered("u3", textOf(JSON.stringify(elsewhere))),
+					answered("u4", textOf(JSON.stringify(elsewhere))),
+					answered("u5", textOf(JSON.stringify({ ...quoted, receipt: undefined }))),
 				],
 			)
 			const receipts = yield* receiptsIn(checkfu, ["s1"])

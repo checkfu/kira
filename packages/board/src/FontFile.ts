@@ -98,6 +98,12 @@ export const fontRule = (
 export const sameFaces = (one: FontFaces | undefined, other: FontFaces | undefined): boolean =>
 	JSON.stringify(one ?? null) === JSON.stringify(other ?? null)
 
+/** What two files of a family say, once for each tag: the later one's words. */
+const merged = <A extends { readonly tag: string }>(
+	had: ReadonlyArray<A>,
+	more: ReadonlyArray<A>,
+): ReadonlyArray<A> => [...new Map([...had, ...more].map((each) => [each.tag, each])).values()]
+
 /**
  * A family with one more file in it: in place of the one that drew the same weight and slant.
  * A file it was drawn from before its files were read counts as its regular weight.
@@ -125,10 +131,6 @@ export const withFace = (
 			Number.parseInt(one.weight, 10) - Number.parseInt(other.weight, 10) ||
 			(one.style < other.style ? 1 : one.style > other.style ? -1 : 0),
 	)
-	const merged = <A extends { readonly tag: string }>(
-		had: ReadonlyArray<A>,
-		more: ReadonlyArray<A>,
-	): ReadonlyArray<A> => [...new Map([...had, ...more].map((each) => [each.tag, each])).values()]
 	return {
 		files,
 		axes: merged(before?.axes ?? [], read.axes),
@@ -321,14 +323,15 @@ const MEANT = new Map([
 	[275, 200],
 ])
 
+/** A weight as CSS has them, from 1 to 1000. */
+const cssWeight = (value: number) => Math.min(1000, Math.max(1, Math.round(value)))
+
 const told = (tables: Tables): FontRead => {
 	const names = namesOf(tables.get("name"))
 	const look = tables.get("OS/2")
 	const axes = axesOf(tables.get("fvar"), names)
 	const weight = axes.find((axis) => axis.tag === "wght")
 	const said = look?.getUint16(4) || 400
-	// CSS has weights from 1 to 1000
-	const within = (value: number) => Math.min(1000, Math.max(1, Math.round(value)))
 	const features = new Map<string, FontFeature>()
 	for (const feature of [
 		...featuresOf(tables.get("GSUB"), names),
@@ -343,8 +346,8 @@ const told = (tables: Tables): FontRead => {
 		family: familyFrom(names.get(16) ?? names.get(1) ?? ""),
 		weight:
 			weight === undefined
-				? String(within(MEANT.get(said) ?? said))
-				: `${within(weight.min)} ${within(weight.max)}`,
+				? String(cssWeight(MEANT.get(said) ?? said))
+				: `${cssWeight(weight.min)} ${cssWeight(weight.max)}`,
 		// italic, or slanted: CSS asks for either by the first
 		style: ((look?.getUint16(62) ?? 0) & 0b10_0000_0001) === 0 ? "normal" : "italic",
 		axes,

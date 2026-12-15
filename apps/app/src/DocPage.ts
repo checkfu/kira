@@ -35,7 +35,6 @@ import {
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { issueKey } from "./Issue.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
 
 import { DocBody } from "./doc/Body.ts"
 

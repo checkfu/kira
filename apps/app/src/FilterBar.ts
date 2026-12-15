@@ -8,14 +8,8 @@ import { FilterButton, FilterChipRow } from "./FilterParts.ts"
 import type { FilterButtonMessages } from "./FilterParts.ts"
 import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
 import type { BotChoice, Label } from "./Kira.ts"
-import {
-	canBeNot,
-	DUE_PRESETS,
-	FILTER_LABELS,
-	FILTER_TAKES,
-	FilterField,
-	WHEN_PRESETS,
-} from "@kira/board/IssueFilters"
+import { canBeNot, FILTER_LABELS, FILTER_TAKES, FilterField } from "@kira/board/IssueFilters"
+import type { DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
 import { Status } from "@kira/board/Issues"
 import { dueSpan, timeSpan } from "./FilterWhen.ts"
 import type { Person, Priority } from "./Issue.ts"
