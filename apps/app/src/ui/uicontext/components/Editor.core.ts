@@ -236,6 +236,8 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedOpenMention: { id: Schema.String, mention: MentionRef },
 	/** the caret or the selection moved, or left the text (null) */
 	ChangedSelection: { id: Schema.String, range: Schema.NullOr(Range) },
+	/** "Copy link to block" in the block menu was done, or the browser would not: say which */
+	CopiedBlockLink: { id: Schema.String, copied: Schema.Boolean },
 	/** focus left the editor and its parts: a good time to save */
 	Blurred: { id: Schema.String },
 	/** a comment's highlight or bubble was clicked: show its thread */

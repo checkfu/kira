@@ -42,7 +42,7 @@ const TheTable = Html.component({
 						Toaster(h, {
 							children: TablePage(h, {
 								key: "page",
-								props: { id: "t1", layout: null, site: "https://kira.test" },
+								props: { id: "t1", layout: null },
 							}),
 						}),
 				}),

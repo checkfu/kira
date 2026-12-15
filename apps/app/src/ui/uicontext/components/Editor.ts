@@ -236,6 +236,7 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** "+": a line below the block, or above it with Alt held */
 	ClickedAddBlock: { above: Schema.optional(Schema.Boolean) },
 	PickedBlockAction: { value: Schema.String },
+	CompletedCopyLink: { copied: Schema.Boolean },
 	PickedBlockOption: { group: Schema.String, value: Schema.String },
 	/** an item in a table cell's menu, for the cell written in last */
 	PickedCellAction: { value: Schema.String, checked: Schema.optional(Schema.Boolean) },
@@ -739,9 +740,14 @@ const TurnSelect = /* @__PURE__ */ Html.ref("Editor.turn", "select")
 const LinkInput = /* @__PURE__ */ Html.ref("Editor.link", "input")
 const silent = () => Component.noop
 
-/** Copies a link to a block. Nothing to report: the menu has closed. */
+/** Copies a link to a block: the menu has closed, so the app says it is copied. */
 const CopyBlockLink = /* @__PURE__ */ Command.make("Editor.CopyBlockLink", { args: { text: Schema.String } }, ({ text }) =>
-	writeClipboard(text).pipe(Effect.ignore, Effect.as(Component.noop)),
+	writeClipboard(text).pipe(
+		Effect.match({
+			onSuccess: () => EditorMessage.CompletedCopyLink({ copied: true }),
+			onFailure: () => EditorMessage.CompletedCopyLink({ copied: false }),
+		}),
+	),
 )
 
 /** The id a link to a block names it by, when it has one that will still find it. */
@@ -1232,6 +1238,8 @@ export const Editor = /* @__PURE__ */ Html.component({
 				const at = { block: line.id, offset: 1 }
 				return edits($.evolve({ select: { range: { anchor: at, focus: at }, nonce: $.model.nonce + 1, slash: true }, nonce: (n) => n + 1, minted: ids.minted }), blocks)
 			}
+			case "CompletedCopyLink":
+				return $.emit(EditorEvents.CopiedBlockLink({ id: p.id, copied: message.copied }))
 			case "PickedBlockAction": {
 				const targets = present(p.blocks, menuTargets($.model))
 				const first = targets[0]

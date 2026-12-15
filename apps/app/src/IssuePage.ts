@@ -21,7 +21,7 @@ import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
-import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
+import { record, recordActions, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { besideSource } from "./ui/uicontext/components/Beside.ts"
 import { BackOr, FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
@@ -30,6 +30,7 @@ import { PickerSearch } from "./PropertyPickers.ts"
 import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
+import { CopyLink } from "./CopyLink.ts"
 import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -153,12 +154,7 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** a due day picked in its date picker, or null when it was cleared */
 	PickedDue: { id: Schema.String, day: Schema.NullOr(Day) },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
-	ClickedCopy: {
-		text: Schema.String,
-		title: Schema.String,
-		/** a path on this site: its whole address is copied */
-		here: Schema.optional(Schema.Boolean),
-	},
+	ClickedCopy: { text: Schema.String, title: Schema.String },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUnlink: { id: Schema.String },
@@ -593,8 +589,7 @@ export const IssuePage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
 				PickedDue: ({ id, day }) => save(id, { due: day }),
-				ClickedCopy: ({ text, title, here }) =>
-					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
+				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				ClickedArchive: ({ archived }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
@@ -813,16 +808,10 @@ const issueActions = (
 	const key = issueKey(prefix, issue)
 	return [
 		StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
-		recordButton(
-			h,
-			"link",
-			"Copy issue link",
-			IssuePageMessage.ClickedCopy({
-				text: issueHref(prefix, issue),
-				here: true,
-				title: `Copied the link to ${key}`,
-			}),
-		),
+		CopyLink(h, {
+			key: `link:${issue.id}`,
+			props: { href: issueHref(prefix, issue), label: "Copy issue link", of: key },
+		}),
 		recordMore(h, {
 			key: `more:${issue.id}`,
 			follow: { type: "issue", id: issue.id },

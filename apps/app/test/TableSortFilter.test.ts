@@ -34,7 +34,7 @@ const TheTable = Html.component({
 							children: [
 								TablePage(h, {
 									key: "page",
-									props: { id: "t1", layout: null, site: "https://kira.test" },
+									props: { id: "t1", layout: null },
 								}),
 							],
 						}),

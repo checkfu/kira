@@ -12,7 +12,7 @@ import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Queue, Schema, Stream } from "effect"
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
-import { CopyText } from "./Clipboard.ts"
+import { CopyText, linkCopied } from "./Clipboard.ts"
 import { AppRoute, atMessage, messageLinkPath } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { Html } from "effect/ui/html"
@@ -791,13 +791,13 @@ const ThreadPanelShown = Html.component({
 						? CopyText.make({
 								text: messageLinkPath("channel", $.props.home, id, ""),
 								here: true,
-								title: "Copied the link to the message",
+								title: linkCopied("the message"),
 							})
 						: // elsewhere the page it is read on, at its anchor
 							CopyText.make({
 								text: "",
 								atHash: atMessage(id),
-								title: "Copied the link to the message",
+								title: linkCopied("the message"),
 							}),
 				),
 			CopySettled: ({ title, copied }) =>

@@ -43,7 +43,7 @@ const TheTable = Html.component({
 							view: () =>
 								TablePage(h, {
 									key: "page",
-									props: { id: "t1", layout: null, site: "https://kira.test" },
+									props: { id: "t1", layout: null },
 								}),
 						}),
 				}),

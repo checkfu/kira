@@ -58,7 +58,7 @@ import { toolbarTrigger } from "./ListToolbar.ts"
 import { menuTriggerStyle } from "./ui/uicontext/components/Menu.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
-import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { CopyLink } from "./CopyLink.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { pastedRows } from "./PastedRows.ts"
@@ -827,8 +827,6 @@ export const TablePage = Html.component({
 		id: Schema.String,
 		/** the layout in the address (`?layout=`); a grid when absent */
 		layout: Schema.NullOr(Layout),
-		/** this site's address: the table's link is copied with it */
-		site: Schema.String,
 	}),
 	model: Schema.Struct({
 		view: Schema.NullOr(View),
@@ -1497,16 +1495,9 @@ export const TablePage = Html.component({
 								TablePageMessage.ChoseLayout({ layout: value === "board" ? "board" : "grid" }),
 						}),
 
-					CopyButton(h, {
+					CopyLink(h, {
 						key: `copy:${table.id}`,
-						props: {
-							value: `${h.props.site}${tableHref(table.id)}`,
-							label: "Copy table link",
-							iconOnly: true,
-							glyph: "link",
-							round: true,
-							emphasis: "ghost",
-						},
+						props: { href: tableHref(table.id), label: "Copy table link", of: table.title },
 					}),
 				]),
 				beside: recordActions(h, "Table", [

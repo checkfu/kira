@@ -42,8 +42,10 @@ import {
 	UNTITLED_TABLE,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
-import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
+import { CopyLink } from "../CopyLink.ts"
 import { StarButton } from "../Stars.ts"
+import { linkCopied, NOT_COPIED } from "../Clipboard.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { OpenedByKey } from "./OpenedByKey.ts"
@@ -328,6 +330,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** whether this person keeps the details open, read as the page opens */
 	ReadDetails: { open: Schema.Boolean },
 	ToggledDetails: {},
+	/** a block's link copied from its menu, or not */
+	CopiedBlockLink: { copied: Schema.Boolean },
 	OpenedHistory: {},
 	ClosedHistory: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -1293,6 +1297,15 @@ export const DocBody = Html.component({
 			// in its project.
 			ReadDetails: ({ open }) => $.evolve({ details: open }),
 			// on a phone they open under the text: they come into view, however long the doc is
+			CopiedBlockLink: ({ copied }) =>
+				$.send(
+					ToastProvider,
+					showToast({
+						id: "copy:block",
+						title: copied ? linkCopied("the block") : NOT_COPIED,
+						variant: copied ? "success" : "danger",
+					}),
+				),
 			ToggledDetails: () => {
 				const open = !$.model.details
 				const next = $.evolve({ details: open }).run(
@@ -1456,18 +1469,9 @@ export const DocBody = Html.component({
 							.children(Avatar(h, who, 20)),
 					),
 				),
-			// its whole address; the button itself says it's copied. The round link icon of every
-			// record's bar (an issue's, a project's, a table's), named for the doc
-			CopyButton(h, {
+			CopyLink(h, {
 				key: `copy:${props.id}`,
-				props: {
-					value: `${props.site}${docHref(props.id)}`,
-					label: "Copy doc link",
-					iconOnly: true,
-					glyph: "link",
-					round: true,
-					emphasis: "ghost",
-				},
+				props: { href: docHref(props.id), label: "Copy doc link", of: props.title },
 			}),
 			// an archived doc keeps it, so the bar does not shift: its comments are read there, and the
 			// thread says why it takes no new one
@@ -1798,6 +1802,7 @@ export const DocBody = Html.component({
 						action === "comment" ? DocBodyMessage.ChoseWords({ range }) : undefined,
 					RequestedOpenComment: ({ comment }) => DocBodyMessage.OpenedComment({ id: comment }),
 					RequestedOpenLink: ({ href }) => DocBodyMessage.Followed({ href }),
+					CopiedBlockLink: ({ copied }) => DocBodyMessage.CopiedBlockLink({ copied }),
 					// a person named has no page to open; a doc named does
 					RequestedOpenMention: ({ mention }) =>
 						mention.href === undefined
