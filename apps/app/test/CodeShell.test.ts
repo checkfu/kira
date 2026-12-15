@@ -101,7 +101,7 @@ describe("the commands of a session, folded out of its turns", () => {
 	})
 })
 
-const Stage = (list: ReadonlyArray<ShellEntry>, jumped: Array<string>) =>
+const Stage = (list: ReadonlyArray<ShellEntry>, jumped: Array<string>, unread = false) =>
 	Html.component({
 		name: "ShellStage",
 		model: Schema.Struct({}),
@@ -115,7 +115,7 @@ const Stage = (list: ReadonlyArray<ShellEntry>, jumped: Array<string>) =>
 				view: () =>
 					ShellPanel(h, {
 						key: "shell",
-						props: { entries: list },
+						props: { entries: list, unread },
 						onEmit: ({ turn }) => {
 							jumped.push(turn)
 							return undefined
@@ -156,6 +156,15 @@ describe("the Shell panel", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Show where it ran: bun test" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(jumped, ["e9"])
+	})
+
+	it("says it could not read what ran, not that nothing ran, while its feed is not coming through", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage([], [], true), {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't read what it ran")).toExist()
+			yield* page.expect(Locator.text("No commands yet")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("says there are no commands yet, and that this is a record", async () => {

@@ -352,6 +352,10 @@ const ROOT = new URL("../src/", import.meta.url)
 const NO_READ = new Map<string, string>([
 	["NoSuchPage.ts", "an address that leads nowhere: nothing is read"],
 	["NotLoaded.ts", "the could-not-load state itself"],
+	[
+		"CodeShell.ts",
+		"its commands come from the feed the session page reads; a feed that broke is handed on as `unread` and said in its own words",
+	],
 ])
 
 /** Every TypeScript file under src that is ours (not the vendored kit), as a path from it. */

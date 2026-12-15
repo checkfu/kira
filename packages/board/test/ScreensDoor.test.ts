@@ -15,6 +15,10 @@ const ask = (given: Partial<Parameters<typeof fromAnotherSite>[0]>) =>
 describe("the screens door", () => {
 	it("no page loads inside another site's frame", () => {
 		assert.match(FRAME_HEADERS["Content-Security-Policy"], /frame-ancestors 'none'/u)
+		// and what Kira's page frames is its own address or an https one, never http, data: or blob:
+		const policy = FRAME_HEADERS["Content-Security-Policy"]
+		assert.match(policy, /(?:^|;\s*)frame-src 'self' https:(?:;|$)/u)
+		assert.notMatch(policy, /frame-src[^;]*(?:\bhttp:|data:|blob:|\*)/u)
 		assert.strictEqual(FRAME_HEADERS["X-Frame-Options"], "DENY")
 	})
 
