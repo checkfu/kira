@@ -311,6 +311,46 @@ describe("changing a task from its row", () => {
 		assert.isUndefined(momentIn("tomorrow", "14:30", "UTC"))
 	})
 
+	it("brings back when a task runs, and where, with the words a cancel let go of", () => {
+		const day = HtmlLocator.label("On day")
+		const undo = HtmlLocator.role("button", { name: "Undo" })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [{ ...task(0), cron: "0 9 15 * *" }])
+						.expectMount(DialogFrame({}))
+						.click(change)
+						.resolve(HtmlCommand.Focus, { found: true })
+						.expect(day)
+						.toHaveValue("15")
+						.type(day, "20")
+						.type(words, "What is stuck?")
+						.click(HtmlLocator.role("button", { name: "Discard" }))
+						.expect(day)
+						.toBeAbsent()
+						.click(undo)
+						.expect(day)
+						.toHaveValue("20")
+						.click(save)
+						.expectExact(
+							EditBotTask.make({
+								id: TASK,
+								edit: {
+									prompt: "What is stuck?",
+									cron: "0 9 20 * *",
+									timezone: "UTC",
+									runsIn: "chat",
+									catchUp: false,
+								},
+							}).pipe(asked),
+						)
+						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "0 9 20 * *" })
+				}),
+			),
+		)
+	})
+
 	it("puts the form back as it was on a cancel", () => {
 		Effect.runSync(
 			Effect.scoped(

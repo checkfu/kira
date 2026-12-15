@@ -73,14 +73,16 @@ const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 /** A cron line the form makes: a minute, an hour, and one of its days. */
 const FORM_CRON = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/u
 
+/** A time of day as its reader writes it. */
+const timeOf = (hour: string, minute: string) =>
+	new Date(Date.UTC(2000, 0, 1, Number(hour), Number(minute))).toLocaleTimeString([], {
+		hour: "numeric",
+		minute: "2-digit",
+		timeZone: "UTC",
+	})
+
 /** A schedule in words where it is one the form makes, else the line itself. */
 export const scheduleWords = (cron: string, once = false) => {
-	const timeOf = (hour: string, minute: string) =>
-		new Date(Date.UTC(2000, 0, 1, Number(hour), Number(minute))).toLocaleTimeString([], {
-			hour: "numeric",
-			minute: "2-digit",
-			timeZone: "UTC",
-		})
 	if (once) {
 		const [minute = "0", hour = "0", day = "1", month = "1"] = cron.trim().split(/\s+/u)
 		const date = new Date(Date.UTC(2000, Number(month) - 1, Number(day))).toLocaleDateString([], {
@@ -281,6 +283,17 @@ const TasksMessage = UiSchema.TaggedEnum({
  */
 const Editing = Schema.Struct({ id: Schema.String, schedule: Schema.Boolean })
 
+/** When the form says, beside its time and days, and whether a missed run is caught up. */
+const WhenFields = {
+	/** the number of minutes or hours, the day of the month, and the date of one set for once */
+	every: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(BLANK.every))),
+	day: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(BLANK.day))),
+	date: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(BLANK.date))),
+	/** empty for the browser's own */
+	zone: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(BLANK.zone))),
+	catchUp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(BLANK.catchUp))),
+}
+
 /**
  * What Discard let go of: the form as it was, and the task it was changing, if any. Until it is
  * typed over, used, or brought back with Undo.
@@ -291,6 +304,8 @@ const LetGo = Schema.Union([
 		prompt: Schema.String,
 		time: Schema.String,
 		days: Schema.String,
+		runsIn: RunsIn.pipe(Schema.withDecodingDefaultKey(Effect.succeed(BLANK.runsIn))),
+		...WhenFields,
 		editing: Schema.NullOr(Editing),
 	}),
 ])
@@ -459,14 +474,7 @@ export const Tasks = Html.component({
 		prompt: Schema.String,
 		time: Schema.String,
 		days: Schema.String,
-		/** the number of minutes or hours, the day of the month, and the date of one set for once */
-		every: Schema.String,
-		day: Schema.String,
-		date: Schema.String,
-		/** the zone its time is in; empty for the reader's own */
-		zone: Schema.String,
-		/** whether a time missed is run late */
-		catchUp: Schema.Boolean,
+		...WhenFields,
 		/** where each run happens */
 		runsIn: RunsIn,
 		/** the add or change on its way, or the last thing asked here that did not happen */
@@ -519,6 +527,12 @@ export const Tasks = Html.component({
 			prompt: $.model.prompt,
 			time: $.model.time,
 			days: $.model.days,
+			runsIn: $.model.runsIn,
+			every: $.model.every,
+			day: $.model.day,
+			date: $.model.date,
+			zone: $.model.zone,
+			catchUp: $.model.catchUp,
 			editing: $.model.editing,
 		})
 		return TasksMessage.match(message, {
@@ -532,6 +546,12 @@ export const Tasks = Html.component({
 							prompt: letGo.prompt,
 							time: letGo.time,
 							days: letGo.days,
+							runsIn: letGo.runsIn,
+							every: letGo.every,
+							day: letGo.day,
+							date: letGo.date,
+							zone: letGo.zone,
+							catchUp: letGo.catchUp,
 							editing: letGo.editing,
 							letGo: KEPT,
 						})

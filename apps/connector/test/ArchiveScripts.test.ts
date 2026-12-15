@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node"
-import { assert, describe, it } from "@effect/vitest"
+import { afterEach, assert, describe, it, vi } from "@effect/vitest"
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -32,13 +32,17 @@ const sh = (cwd: string, ...args: ReadonlyArray<string>) =>
 		stdio: "pipe",
 	}).trim()
 
+afterEach(() => {
+	vi.unstubAllEnvs()
+})
+
 const BRANCH = "refs/heads/kira/code_a"
 const has = (repo: string, ref: string) => sh(repo, "for-each-ref", ref) !== ""
 
 /** An ended session with a commit and a file beside it, in a repository with a remote. */
 const ended = Effect.gen(function* () {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-archive-script-")))
-	process.env["KIRA_CONFIG_DIR"] = join(root, "config")
+	vi.stubEnv("KIRA_CONFIG_DIR", join(root, "config"))
 	const remote = join(root, "remote.git")
 	const repo = join(root, "repo")
 	mkdirSync(remote)

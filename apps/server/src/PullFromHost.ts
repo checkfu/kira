@@ -40,8 +40,10 @@ const Compared = Schema.Struct({
 		),
 	),
 })
+type FileKind = WorkFile["kind"]
+
 /** What the code host calls a file's change, as Kira has it; any other is a file that changed. */
-const KINDS = new Map<string, WorkFile["kind"]>([
+const KINDS = new Map<string, FileKind>([
 	["added", "added"],
 	["copied", "added"],
 	["removed", "removed"],

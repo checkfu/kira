@@ -62,7 +62,7 @@ describe("what a bot said that its person has not read", () => {
 		b.hosted.seen(CHAT, 20, person(ADA, 43))
 		assert.isNull(unread(b))
 		// nor does a time past the answer read what is not said yet
-		b.hosted.seen(CHAT, 9_000, person(ADA, 44))
+		b.hosted.seen(CHAT, 9000, person(ADA, 44))
 		b.hosted.stood(CHAT, "working", 50)
 		b.hosted.stood(CHAT, "idle", 60)
 		assert.strictEqual(unread(b), 60)
