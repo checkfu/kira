@@ -294,6 +294,20 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
+		HostedBotCopy: ({ from, id, zone }, { headers }) =>
+			change("HostedBotCopy", headers, (actor) => {
+				personOnly("MakeBot", actor)
+				if (!hosted) {
+					throw refusal("Unavailable", NO_HOST)
+				}
+				return board.copyBot(
+					from,
+					id,
+					zone,
+					actor,
+					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
+				)
+			}),
 		HostedBotEdit: ({ id, edit }, { headers }) =>
 			change("HostedBotEdit", headers, (actor) => board.hosted.edit(id, edit, actor)),
 		HostedBotRemove: ({ id }, { headers }) =>
@@ -365,12 +379,12 @@ export const handlers = (
 				return board.hosted.templates(actor.for ?? actor.by).map((template) => ({
 					...template,
 					byName: names.get(template.by) ?? template.by,
-					tasks: board.tasks
-						.of(template.id, template.by)
-						.map(({ prompt, cron, timezone }) => ({ prompt, cron, timezone })),
-					watches: board.watches
-						.of(template.id, template.by)
-						.map(({ prompt, phrase }) => ({ prompt, phrase })),
+					tasks: board
+						.templateParts(template.id, template.by)
+						.tasks.map(({ prompt, cron, timezone }) => ({ prompt, cron, timezone })),
+					watches: board
+						.templateParts(template.id, template.by)
+						.watches.map(({ prompt, phrase }) => ({ prompt, phrase })),
 				}))
 			}),
 		BotWatches: ({ bot }, { headers }) =>
