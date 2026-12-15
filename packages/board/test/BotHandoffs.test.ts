@@ -31,19 +31,14 @@ const world = () => {
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BOB, person(ADA, 1))
 	board.people.join(BOB, "Bob", person(BOB, 1))
-	const names: Record<string, string> = {
-		[MAX]: "Max",
-		[OWL]: "Owl",
-		[FOX]: "Fox",
-		[EEL]: "Eel",
-		[COD]: "Cod",
-	}
-	for (const id of [MAX, OWL, FOX, EEL, COD]) {
-		board.hosted.make(
-			{ id, name: names[id] ?? "Bot", emoji: "🦊", instructions: "" },
-			person(ADA, 2),
-			null,
-		)
+	for (const [id, name] of [
+		[MAX, "Max"],
+		[OWL, "Owl"],
+		[FOX, "Fox"],
+		[EEL, "Eel"],
+		[COD, "Cod"],
+	] as const) {
+		board.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(ADA, 2), null)
 		board.hosted.made(
 			id,
 			{ agent: `agent_host_${id.slice(6, 8)}`, vault: "vlt", keyDigest: `d_${id}` },

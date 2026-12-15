@@ -41,6 +41,12 @@ export const Handoff = Schema.Struct({
 })
 export type Handoff = typeof Handoff.Type
 
+/** A hand-off that may be made: to which bot, and how deep it goes. */
+interface HandoffPlan {
+	readonly to: HostedBot
+	readonly depth: number
+}
+
 const Row = Handoff
 
 /** A hand-off as the first bot's chat shows it: the other bot, with its mark, and how its chat stands. */
@@ -88,12 +94,7 @@ export const makeBotHandoffs = (
 	 * paused, not the first itself; at most three deep, and ten a day for the first. Refused in
 	 * words that say why. Answers the other bot, and how deep this makes it.
 	 */
-	const plan = (
-		from: string,
-		person: string,
-		named: string,
-		at: number,
-	): { readonly to: HostedBot; readonly depth: number } => {
+	const plan = (from: string, person: string, named: string, at: number): HandoffPlan => {
 		const me = hosted.get(from)
 		const owner = emailOf(person)
 		if (me === undefined || me.owner !== owner) {

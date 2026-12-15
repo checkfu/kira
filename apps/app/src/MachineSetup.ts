@@ -178,7 +178,7 @@ export const MachineSetup = Html.component({
 				read._tag === "Stands" ? Option.some(read.arrangement) : Option.none(),
 			),
 		)
-		const send = (change: typeof ArrangeChange.Type, back: typeof ArrangeChange.Type) =>
+		const send = (change: ArrangeChange, back: ArrangeChange) =>
 			came._tag === "Sending"
 				? $.model
 				: $.evolve({ came: { _tag: "Sending", change, back } as const }).run(
