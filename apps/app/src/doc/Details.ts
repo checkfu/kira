@@ -34,6 +34,7 @@ import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { DocsOn } from "../DocsOn.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 
@@ -638,6 +639,12 @@ export const Details = Html.component({
 						),
 						pickers([parent]),
 					],
+			// the docs inside it, each a link, and a way to start one there: the sidebar's tree is not
+			// beside it on a phone, nor at hand when the doc is opened from a link
+			DocsOn(h, {
+				key: `inside:${props.id}`,
+				props: { homeType: "doc", home: props.id, readOnly: props.archived, quiet: true },
+			}),
 			edits.length > 0 &&
 				h.section.attrs({ "aria-label": "Edits", ...sx(styles.versions) }).children(
 					h.h2.attrs(sx(record.sideLabel)).children("Edits"),
