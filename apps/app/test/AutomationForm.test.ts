@@ -246,11 +246,17 @@ describe("filling in the form", () => {
 		assert.strictEqual(wrote.trigger.timezone, "Europe/Oslo")
 	})
 
-	it("says to pick a bot when the form names none", () => {
-		assert.deepStrictEqual(definitionOf({ ...formFrom(held(0)), bot: "" }), {
-			step: null,
-			why: "Pick the bot it runs as, under Runs as.",
-		})
+	// KIR-339: with no bot in a new workspace, Save draft and Edit as text both refused. A draft is
+	// written without one; what it saves as says "Pick who it runs as", and cannot be turned on
+	it("writes a draft that names no bot, and turns to text and back", () => {
+		const form = { ...formFrom(held(0)), bot: "" }
+		const written = definitionOf(form)
+		assert.isTrue("definition" in written)
+		assert.strictEqual("definition" in written ? written.definition.bot : null, "")
+		const text = turned({ _tag: "Building", form })
+		assert.isTrue("draft" in text && text.draft._tag === "Writing")
+		const back = "draft" in text ? turned(text.draft) : text
+		assert.isTrue("draft" in back && back.draft._tag === "Building")
 	})
 
 	const start = formFrom(held(0))
