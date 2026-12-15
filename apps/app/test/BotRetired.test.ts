@@ -16,6 +16,7 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // A bot its person retired: its page says so and gives the way back, and what was said with it is
 // read and not written to.
@@ -118,10 +119,10 @@ describe("a retired bot's conversation", () => {
 			tokens: 0,
 			change: null,
 		})
-		const feed = `bot-chat-feed:${JSON.stringify(CHAT)}`
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.readChat(CHAT, person(BEA, 8)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
@@ -134,7 +135,7 @@ describe("a retired bot's conversation", () => {
 						said(2, "agent.message", "Sorted by region."),
 						said(3, "session.status_idle", "end_turn"),
 					]) {
-						s.subscription(feed, { _tag: "GotEvent", event: each })
+						s.loaded("feed", hears({ _tag: "Event", event: each }))
 					}
 					// the turn ended: its files are read again
 					s.loaded("files", [])

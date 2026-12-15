@@ -2,8 +2,8 @@ import { assert, describe, it } from "vitest"
 import { Clock, Effect, Fiber, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
-import { afterAsk, feedAt } from "../src/CodeRun.ts"
-import type { Asking, CodeFeedNews } from "../src/CodeRun.ts"
+import { afterAsk, feedAt, feedHeard } from "../src/CodeRun.ts"
+import type { Asking, CodeFeedNews, FeedHeard } from "../src/CodeRun.ts"
 
 const event = (seq: number) => ({
 	seq,
@@ -136,5 +136,59 @@ describe("following a feed", () => {
 		const { asks, news } = await following([line({ _tag: "Event", event: event(1) })], "whole", 2)
 		assert.deepStrictEqual(asks, [0])
 		assert.deepStrictEqual(news, ["Event"])
+	})
+})
+
+describe("what a page has heard of a feed", () => {
+	const said = (seq: number) => line({ _tag: "Event", event: event(seq) })
+	/** Each value a page is given over this many seconds of following. */
+	const given = (bodies: ReadonlyArray<string | number>, read: "live" | "whole", seconds: number) =>
+		Effect.gen(function* () {
+			const { client } = answering(bodies)
+			const values: Array<FeedHeard> = []
+			const fiber = yield* Effect.forkChild(
+				Stream.runForEach(feedHeard(client, "/feed", read), (heard) =>
+					Effect.sync(() => void values.push(heard)),
+				),
+			)
+			for (let second = 0; second < seconds; second += 1) {
+				yield* TestClock.adjust("1 second")
+			}
+			yield* Fiber.interrupt(fiber)
+			return values
+		}).pipe(Effect.provide(TestClock.layer()), Effect.runPromise)
+	const seqs = (heard: FeedHeard | undefined) => heard?.events.map((each) => each.seq)
+
+	it("gives a thousand stored events in a few steps, not one each", async () => {
+		const stored = Array.from({ length: 1000 }, (_, at) => said(at + 1)).join("")
+		const values = await given([stored, ""], "live", 20)
+		assert.strictEqual(values.at(-1)?.events.length, 1000)
+		assert.isBelow(values.length, 10)
+	})
+
+	it("holds each event once, in order, over a break and what is said again after it", async () => {
+		const values = await given([said(1) + said(2) + BROKE, said(2) + said(3), ""], "live", 3)
+		assert.deepStrictEqual(seqs(values.at(-1)), [1, 2, 3])
+		assert.isFalse(values.at(-1)?.lost)
+		// what came before the break is kept through it, and the page can say it is broken
+		assert.deepStrictEqual(seqs(values.find((each) => each.lost)), [1, 2])
+	})
+
+	it("says a feed is broken that broke on its first ask", async () => {
+		const [first] = await given([503], "live", 1)
+		assert.deepStrictEqual(first, { events: [], preview: null, lost: true })
+	})
+
+	it("gives one that is over once, at its end: never a part of it", async () => {
+		const values = await given([said(1) + said(2)], "whole", 2)
+		assert.deepStrictEqual(values.map(seqs), [[1, 2]])
+	})
+
+	it("shows the reply so far until the event that is it", async () => {
+		const preview = line({ _tag: "Preview", id: "e2", text: "h" })
+		const before = await given([said(1) + preview, ""], "live", 3)
+		assert.deepStrictEqual(before.at(-1)?.preview, { id: "e2", text: "h" })
+		const after = await given([said(1) + preview, said(2), ""], "live", 5)
+		assert.isNull(after.at(-1)?.preview)
 	})
 })
