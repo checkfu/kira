@@ -3,6 +3,7 @@ import * as designs from "./designs.ts"
 import * as pages from "./pages.ts"
 import { bea, BEA } from "./scene.ts"
 import type { Scene } from "./scene.ts"
+import { writing } from "./writing.ts"
 
 // What `bun run look` can put on an empty workspace before it opens a page.
 
@@ -21,6 +22,7 @@ export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
 	["automation", pages.automation],
 	["table", pages.table],
 	["chat", pages.chat],
+	["writing", writing],
 	["suggestions", pages.suggestions],
 ])
 
