@@ -430,6 +430,30 @@ export const handlers = (
 		BotCheckIn: ({ bot }) => acting((actor) => board.botSuggestions.checkIn(bot, actor)),
 		BotCheckInSet: ({ bot, on, timezone }) =>
 			acting((actor) => board.botSuggestions.setCheckIn(bot, on, timezone, actor)),
+		SkillList: ({ archived }) =>
+			acting((actor) => board.skills.list(archived, actor.for ?? actor.by)),
+		SkillGet: ({ id }) =>
+			acting((actor) => {
+				const skill = board.skills.seenBy(id, actor.for ?? actor.by)
+				if (skill === undefined) {
+					throw refusal("NotFound")
+				}
+				return { skill, history: board.history("skill", id) }
+			}),
+		SkillMake: ({ skill, key }) => acting((actor) => board.skills.make(skill, actor, key)),
+		SkillEdit: ({ change: edit, key }) => acting((actor) => board.skills.save(edit, actor, key)),
+		SkillArchive: ({ id, archived, key }) =>
+			acting((actor) => board.skills.archive(id, archived, actor, key)),
+		HostedBotSkills: ({ id, was, to, key }) =>
+			acting((actor) => {
+				board.hosted.own(id, actor)
+				board.skills.give(id, was, to, actor, key)
+				const bot = board.hosted.get(id)
+				if (bot === undefined) {
+					throw refusal("NotFound")
+				}
+				return bot
+			}),
 		BotNoteUndo: ({ bot, seq }) => acting((actor) => board.botNotes.undo(bot, seq, actor)),
 		BotTemplates: (_) =>
 			acting((actor) => {

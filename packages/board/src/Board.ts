@@ -38,6 +38,7 @@ import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
+import { makeSkills, skillType } from "./Skills.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
@@ -434,6 +435,7 @@ export const makeBoard = (
 			labelType(sql),
 			milestoneType(sql),
 			hostedBotType(sql, { end: endAccess, giveBack: giveAccessBack }),
+			skillType(sql),
 			botGroupType(sql),
 			pinType(sql),
 			connectionType(sql),
@@ -550,6 +552,7 @@ export const makeBoard = (
 	const tables = makeDataTables(sql, records)
 	const deploys = makeDeploys(sql, records)
 	const dashboards = makeDashboards(sql, records)
+	const skills = makeSkills(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
 	const hostHook = makeHostHook(sql)
@@ -1516,6 +1519,7 @@ export const makeBoard = (
 		chatChannels,
 		projectChat,
 		signIns,
+		skills,
 		handoffs,
 		botGroups,
 		timeline,

@@ -7,6 +7,8 @@ import * as Effect from "effect/Effect"
 import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
+import type { SkillOnHost } from "@kira/board/Skills"
+import { skillFile } from "./SkillFile.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
@@ -31,6 +33,12 @@ const failureOf = (error: { readonly _tag: string; readonly message?: string }) 
 /** What a bot, or a teammate's key to one, says when Kira can't tell where its door is. */
 const NO_DOOR =
 	"Kira doesn't know its own web address here, so the bot would have no way to reach it. Make the bot from the deployed app."
+
+/** The call a host that gives its agents skills answers. */
+const SKILL_ROUTE = "/v1/artifacts/{artifact_id}/skill"
+/** What a bot with skills says where the host gives its agents none. */
+export const NO_SKILLS =
+	"This workspace's agent service is too old to give a bot skills. Turn its skills off and try again, or ask whoever runs the workspace to update it."
 
 /** What its person is told when the host's answer could not be kept: a fault of Kira's, not the host's. */
 export const UNKEPT = "Kira couldn't keep what the agent service answered. Try again."
@@ -72,6 +80,8 @@ export const makeBotTending = (
 				Checkfu,
 				| "makeBot"
 				| "updateBot"
+				| "putSkill"
+				| "hasRoute"
 				| "startChat"
 				| "makeTeammateKey"
 				| "dropVault"
@@ -92,6 +102,8 @@ const tending = (
 				Checkfu,
 				| "makeBot"
 				| "updateBot"
+				| "putSkill"
+				| "hasRoute"
 				| "startChat"
 				| "makeTeammateKey"
 				| "dropVault"
@@ -115,12 +127,37 @@ const tending = (
 		again: work.bot.remadeAt,
 	})
 
+	/** Has the host hold a skill as it is now: asked only when its words changed since it last did. */
+	const keepSkill = (skill: SkillOnHost) =>
+		Effect.gen(function* () {
+			const file = skillFile(skill)
+			const digest = yield* digestOf(file)
+			if (skill.kept?.held === digest) {
+				return skill.kept
+			}
+			const kept = yield* checkfu.putSkill(
+				{ id: skill.id, name: skill.name, file },
+				digest,
+				skill.kept,
+			)
+			board.skills.held(skill.id, { ...kept, held: digest })
+			return kept
+		})
+
 	const tendBot = (work: HostedBotWork): Effect.Effect<boolean> =>
 		Effect.gen(function* () {
 			const id = work.bot.id
 			if (work.agent !== null) {
 				const agent = work.agent
-				yield* checkfu.updateBot(agent, onHost(work)).pipe(
+				const has = board.skills.given(work.bot.skills)
+				// an agent service with no skills would leave them out and say nothing: its person is told
+				if (has.length > 0 && !(yield* checkfu.hasRoute("GET", SKILL_ROUTE))) {
+					const at = yield* Clock.currentTimeMillis
+					board.hosted.failed(id, NO_SKILLS, at)
+					return
+				}
+				yield* Effect.forEach(has, keepSkill).pipe(
+					Effect.flatMap((skills) => checkfu.updateBot(agent, { ...onHost(work), skills })),
 					Effect.timeout(ASK_FOR),
 					Effect.andThen(Effect.sync(() => board.hosted.heard(id, work.asOf))),
 					// the host no longer knows its agent: it lets go of what it held there, and the
@@ -133,6 +170,20 @@ const tending = (
 									board.hosted.hostLost(id, agent, at)
 								}),
 							),
+					),
+					// nor a skill of it: that is kept there again at the next look, and the bot told then
+					Effect.catchIf(
+						(error) =>
+							forgets(
+								error,
+								has.flatMap(({ kept }) => kept?.artifact ?? []),
+							),
+						() =>
+							Effect.sync(() => {
+								for (const { id: skill } of has) {
+									board.skills.forgotten(skill)
+								}
+							}),
 					),
 				)
 				return

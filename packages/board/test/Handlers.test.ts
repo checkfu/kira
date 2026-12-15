@@ -681,6 +681,7 @@ describe("the server's answers", () => {
 				),
 				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
 				AcceptHunk: refusedTag(api.HunkAccept({ suggestion: "s", i: 0, key: "h" }, CLAUDE)),
+				Skill: refusedTag(api.SkillArchive({ id: "none", archived: true, key: "sk" }, CLAUDE)),
 				Dashboard: refusedTag(
 					api.DashboardCreate({ dashboard: { id: "dash_x", title: "Mine" }, key: "dc" }, CLAUDE),
 				),
