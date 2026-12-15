@@ -676,6 +676,30 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	return {
 		issues: {
 			...issues,
+			/**
+			 * Files an issue (see Issues.ts), and attaches the pictures its description names that its
+			 * filer uploaded and has not attached anywhere: a picture pasted into the new issue dialog
+			 * is uploaded before there is an issue to hold it. One that cannot be attached (not theirs,
+			 * more than an hour old, already on something) is left as it was; filing never fails for it.
+			 */
+			file: (issue: Parameters<typeof issues.file>[0], actor: Actor, key: string): Issue =>
+				sql.atomically(() => {
+					const filed = issues.file(issue, actor, key)
+					for (const match of new Set(
+						(issue.description ?? "").matchAll(/\/api\/files\/(file_[0-9a-f]{32})\b/gu),
+					)) {
+						const id = match[1]
+						if (id === undefined) {
+							continue
+						}
+						try {
+							files.attach(id, "issue", filed.id, actor, `${key}${postedWith}${id}`)
+						} catch {
+							// not attachable: the picture stays as it was, and so does the issue
+						}
+					}
+					return filed
+				}),
 			/** Changes one field (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
 			edit: (
 				id: string,

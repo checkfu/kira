@@ -31,7 +31,15 @@ const FilesOnMessage = UiSchema.TaggedEnum({
 
 /** What the page hears: files were stored and attached, so a description can name a picture. */
 export const FilesOnEvents = UiSchema.TaggedEnum({
-	Attached: { files: Schema.Array(Stored) },
+	/** files were taken and are going up: a page can say so where they will go */
+	Adding: {
+		request: Schema.String,
+		files: Schema.Array(Schema.Struct({ name: Schema.String, type: Schema.String })),
+	},
+	/** `request` is the one `Adding` told of; `files` are in the order it gave them */
+	Attached: { request: Schema.String, files: Schema.Array(Stored) },
+	/** the files of an `Adding` did not go up */
+	Refused: { request: Schema.String },
 })
 
 const styles = stylex.create({
@@ -79,15 +87,22 @@ export const FilesOn = Html.component({
 			settledAs((reason) => FilesOnMessage.Settled({ request, reason }))
 		return FilesOnMessage.match(message, {
 			Add: ({ request, files }) =>
-				$.evolve({ outcome: pending(request) }).run(
-					AttachFiles.make({ homeType: $.props.homeType, home: $.props.home, files }).pipe(
-						Command.match({
-							onSuccess: (stored) => FilesOnMessage.Attached({ request, files: stored }),
-							onFailure: (failure) =>
-								FilesOnMessage.Settled({ request, reason: failureText(failure) }),
+				$.evolve({ outcome: pending(request) })
+					.emit(
+						FilesOnEvents.Adding({
+							request,
+							files: files.map((file) => ({ name: file.name, type: file.type })),
 						}),
+					)
+					.run(
+						AttachFiles.make({ homeType: $.props.homeType, home: $.props.home, files }).pipe(
+							Command.match({
+								onSuccess: (stored) => FilesOnMessage.Attached({ request, files: stored }),
+								onFailure: (failure) =>
+									FilesOnMessage.Settled({ request, reason: failureText(failure) }),
+							}),
+						),
 					),
-				),
 			Remove: ({ request, id }) =>
 				$.evolve({ outcome: pending(request) }).run(
 					ArchiveFile.make({
@@ -98,9 +113,13 @@ export const FilesOn = Html.component({
 					}).pipe(settle(request)),
 				),
 			Attached: ({ request, files }) =>
-				$.evolve({ outcome: accepted(request) }).emit(FilesOnEvents.Attached({ files })),
+				$.evolve({ outcome: accepted(request) }).emit(FilesOnEvents.Attached({ request, files })),
 			Settled: ({ request, reason }) =>
-				$.evolve({ outcome: reason === null ? accepted(request) : refused(request, reason) }),
+				reason === null
+					? $.evolve({ outcome: accepted(request) })
+					: $.evolve({ outcome: refused(request, reason) }).emit(
+							FilesOnEvents.Refused({ request }),
+						),
 		})
 	},
 	view: (h, model) => {

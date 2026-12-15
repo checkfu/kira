@@ -261,6 +261,36 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 	)
 }
 
+/**
+ * Uploads pictures that belong to nothing yet: a picture pasted into the new issue dialog goes up
+ * as it is pasted, and is attached to the issue once it is filed (the board does that, for the
+ * pictures the description names). `uploads` are the files as the browser holds them.
+ */
+export class UploadPictures extends Command.Service<UploadPictures>()("kira/UploadPictures", {
+	args: { uploads: Schema.Array(Schema.instanceOf(globalThis.File)) },
+	/** what went up, in the order given: a picture's id is what a description names it by */
+	success: Schema.Array(
+		Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String }),
+	),
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const upload = yield* makeUpload
+			return ({ uploads }) =>
+				Effect.forEach(uploads, (file) =>
+					Effect.tryPromise({
+						try: () => file.arrayBuffer(),
+						catch: () => uploadRefused(`${file.name} couldn't be read. Paste it again.`),
+					}).pipe(
+						Effect.flatMap((bytes) => upload(file.name, file.type, bytes)),
+						Effect.map((id) => ({ id, name: file.name, type: file.type })),
+					),
+				)
+		}),
+	)
+}
+
 /** Takes a file off what it is on, or puts it back: it stays in history either way. */
 export class ArchiveFile extends Command.Service<ArchiveFile>()("kira/ArchiveFile", {
 	args: { id: Schema.String, homeType: FileHome, home: Schema.String, archived: Schema.Boolean },
@@ -344,6 +374,7 @@ export const MessagesData = pipe(
 	and(held(SetEmoji)),
 	and(held(EditMessage)),
 	and(held(AttachFiles)),
+	and(held(UploadPictures)),
 	and(held(ArchiveFile)),
 	and(held(AttachLink)),
 	and(held(DetachLink)),

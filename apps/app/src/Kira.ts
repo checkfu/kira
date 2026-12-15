@@ -142,6 +142,7 @@ export {
 	EditMessage,
 	FilesOf,
 	AttachFiles,
+	UploadPictures,
 	ArchiveFile,
 	AttachmentsOf,
 	AttachLink,

@@ -38,6 +38,33 @@ const png = (id: string, size = 1000) => ({
 })
 const at = (who: string, when: number): Actor => person(who, when)
 
+describe("an issue filed with pictures in its description", () => {
+	const MINE = `file_${"a".repeat(32)}`
+	const THEIRS = `file_${"b".repeat(32)}`
+	const LOST = `file_${"c".repeat(32)}`
+
+	it("takes the pictures its filer uploaded, and files all the same when one cannot be taken", () => {
+		const made = board()
+		const { files, issues } = made
+		files.begin(png(MINE), "blob-mine", at(ADA, 10))
+		files.begin(png(THEIRS), "blob-theirs", at(BEN, 10))
+		const description = [MINE, THEIRS, LOST].map((id) => `![shot](/api/files/${id})`).join("\n\n")
+		const filed = issues.file(
+			{ id: "n1", title: "With pictures", description },
+			at(ADA, 20),
+			"k-n1",
+		)
+		// what Ada uploaded is on the issue; another's is not, and one that is not there is passed over
+		assert.deepStrictEqual([files.get(MINE)?.homeType, files.get(MINE)?.home], ["issue", filed.id])
+		assert.isNull(files.get(THEIRS)?.home ?? null)
+		// filing again with the same key attaches nothing twice and files nothing twice
+		assert.strictEqual(
+			issues.file({ id: "n1", title: "With pictures", description }, at(ADA, 21), "k-n1").id,
+			filed.id,
+		)
+	})
+})
+
 describe("files", () => {
 	it("are uploaded first, within their kind's limit, then attached by whoever uploaded them", () => {
 		const { files, issues } = board()
