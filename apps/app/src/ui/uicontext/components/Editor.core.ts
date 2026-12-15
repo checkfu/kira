@@ -242,6 +242,8 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedPickCommand: { id: Schema.String, command: Schema.String, block: Schema.String },
 	/** the person typed after `@`: answer with `mentionOptions` */
 	RequestedQueryMention: { id: Schema.String, query: Schema.String },
+	/** a web address was pasted on a line of its own, and `linkChoices` are offered for it: a choice that needs the page read can join them once it is */
+	RequestedLinkChoices: { id: Schema.String, href: Schema.String },
 	/** a toolbar action on the selection */
 	RequestedAction: { id: Schema.String, action: Schema.String, range: Range, text: Schema.String, markdown: Schema.String },
 	/** Mod+click on a link, or a click on a card */

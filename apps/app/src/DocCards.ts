@@ -1,8 +1,9 @@
 import { pdfViewOf } from "@kira/board/Files"
+import { Schema } from "effect"
 import { storedFileOf } from "./DescriptionBlocks.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
 import type { Status } from "./Issue.ts"
-import { asWritten, CARD, pageOnLine } from "./ui/uicontext/components/Blocks.ts"
+import { asWritten, CARD, frameSrc, pageOnLine } from "./ui/uicontext/components/Blocks.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 import type { LinkChoice } from "./ui/uicontext/components/Editor.core.ts"
 
@@ -84,14 +85,20 @@ const linked = (block: Block, origin: string) => {
 		: { kind: "row" as const, row, href: only.href, label: only.label }
 }
 
-/** What a line's note says when the page it links to is shown in the doc. */
+/**
+ * What a line's note says when the page it links to is shown in the doc: the word alone for the page
+ * itself, or with the address the page gives to be shown at, `embed=https://…`.
+ */
 export const EMBED_NOTE = "embed"
+const EMBED_AT = `${EMBED_NOTE}=`
+
+/** A note is words with spaces between, and never holds this mark: the address is written without it. */
+const noted = (address: string) => new URL(address).href.replaceAll("|", "%7C")
 
 /** What a line's note says when its link is drawn as a card, its words the page's title. */
 export const PREVIEW_NOTE = "preview"
 
-/** The ways a pasted address may show in a doc: the first is the link it already is. */
-export const LINK_CHOICES: ReadonlyArray<LinkChoice> = [
+const LINK_CHOICES: ReadonlyArray<LinkChoice> = [
 	{ id: "link", label: "Link", description: "Keep the address as a link", glyph: "↗" },
 	{
 		id: "preview",
@@ -100,14 +107,32 @@ export const LINK_CHOICES: ReadonlyArray<LinkChoice> = [
 		glyph: "▤",
 		note: PREVIEW_NOTE,
 	},
-	{
-		id: "embed",
-		label: "Embed",
-		description: "Show the page here, if its site allows it",
-		glyph: "▭",
-		note: EMBED_NOTE,
-	},
 ]
+
+/** The address last pasted on a line of its own, and what shows it in a frame: null until its page says. */
+export const PastedPage = Schema.Struct({
+	href: Schema.String,
+	frame: Schema.NullOr(Schema.String),
+})
+
+/**
+ * The ways a pasted address may show in a doc: the first is the link it already is. Embed comes
+ * last, and only once the page has said where it may be shown: one that can't be is never offered.
+ */
+export const linkChoices = (page: typeof PastedPage.Type | null): ReadonlyArray<LinkChoice> =>
+	page === null || page.frame === null || frameSrc(page.frame) === undefined
+		? LINK_CHOICES
+		: [
+				...LINK_CHOICES,
+				{
+					id: "embed",
+					label: "Embed",
+					description: "Show the page here",
+					glyph: "▭",
+					note:
+						noted(page.frame) === noted(page.href) ? EMBED_NOTE : `${EMBED_AT}${noted(page.frame)}`,
+				},
+			]
 
 /** The one action of a link shown as a card or a page: the line is a link again. */
 export const AS_LINK = "link"
@@ -119,7 +144,10 @@ export const asLink = (block: Block): Block => {
 	const { note, ...rest } = block
 	const left = (note ?? "")
 		.split(" ")
-		.filter((word) => word !== "" && word !== EMBED_NOTE && word !== PREVIEW_NOTE)
+		.filter(
+			(word) =>
+				word !== "" && word !== EMBED_NOTE && !word.startsWith(EMBED_AT) && word !== PREVIEW_NOTE,
+		)
 	return left.length === 0 ? rest : { ...rest, note: left.join(" ") }
 }
 
@@ -167,12 +195,22 @@ export const titled = (
 const plainWords = (block: Block) => block.content.map((inline) => inline.text).join("")
 
 /**
- * The other site's page a line shows, when its note says so and it is one the page may frame. This
- * app's own address is never framed in it: the frame could then act as the page around it.
+ * The other site's page a line shows, and the address it is framed from, when its note says so and
+ * both are ones the page may frame. This app's own address is never framed in it: the frame could
+ * then act as the page around it.
  */
 const embedded = (block: Block, origin: string) => {
-	const href = says(block, EMBED_NOTE) ? pageOnLine(block) : undefined
-	return href === undefined || new URL(href).origin === origin ? undefined : href
+	const href = pageOnLine(block)
+	const word = block.note
+		?.split(" ")
+		.find((each) => each === EMBED_NOTE || each.startsWith(EMBED_AT))
+	if (href === undefined || word === undefined) {
+		return undefined
+	}
+	const frame = word === EMBED_NOTE ? href : frameSrc(word.slice(EMBED_AT.length))
+	return frame === undefined || [href, frame].some((each) => new URL(each).origin === origin)
+		? undefined
+		: { href, frame }
 }
 
 /** The number of the issue a block is the card of, when it is one. */
@@ -342,7 +380,7 @@ export const withCards = (
 ): ReadonlyArray<Block> =>
 	blocks.map((block): Block => {
 		const framed = embedded(block, origin)
-		const page = framed ?? (says(block, PREVIEW_NOTE) ? pageOnLine(block) : undefined)
+		const page = framed?.href ?? (says(block, PREVIEW_NOTE) ? pageOnLine(block) : undefined)
 		if (page !== undefined) {
 			const label = plainWords(block)
 			const { host } = new URL(page)
@@ -356,7 +394,7 @@ export const withCards = (
 					title: label === page ? host : label,
 					...(label === page ? {} : { detail: host }),
 					href: page,
-					...(framed === undefined ? {} : { media: "frame" as const }),
+					...(framed === undefined ? {} : { media: "frame" as const, src: framed.frame }),
 					...(acting ? { actions: [{ id: AS_LINK, label: "Show as link" }] } : {}),
 				},
 			}

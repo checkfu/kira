@@ -27,15 +27,37 @@ const memory = (): Sql => {
 	}
 }
 
+const html =
+	(head: string, headers: Record<string, string> = {}) =>
+	() =>
+		new Response(head, { headers: { "content-type": "text/html; charset=utf-8", ...headers } })
+const REFUSES = { "x-frame-options": "SAMEORIGIN" }
+const ASKS = (href: string) =>
+	`<title>T</title><link rel="alternate" type="application/json+oembed" href="${href}">`
 const to = (location: string) => () => new Response(null, { status: 302, headers: { location } })
 const WEB = new Map(
 	Object.entries({
-		"https://maps.example.com/7": () => new Response("<title>Area 7</title>"),
+		"https://maps.example.com/7": html("<title>Area 7</title>"),
 		"https://maps.example.com/moved": to("/7"),
 		"https://maps.example.com/inside": to("https://10.0.0.1/admin"),
 		"https://maps.example.com/local": to("https://printer.local/"),
 		"https://maps.example.com/plain": to("http://maps.example.com/7"),
 		"https://maps.example.com/gone": () => new Response("<title>Not here</title>", { status: 404 }),
+		"https://tube.example.com/watch": html(
+			'<title>T</title><meta property="og:video:url" content="/embed/9?a=1&amp;b=2">',
+			REFUSES,
+		),
+		"https://tube.example.com/shut": html("<title>T</title>", REFUSES),
+		"https://tube.example.com/asks": html(ASKS("/oembed?u=9"), REFUSES),
+		"https://tube.example.com/oembed?u=9": () =>
+			Response.json({
+				html: '<b>hi</b><iframe width=2 src="https://tube.example.com/e/9"></iframe>',
+			}),
+		"https://tube.example.com/asks-inside": html(ASKS("https://10.0.0.1/oembed"), REFUSES),
+		"https://tube.example.com/asks-away": html(ASKS("/sends-inside"), REFUSES),
+		"https://tube.example.com/sends-inside": to("https://printer.local/oembed"),
+		"https://tube.example.com/file": () =>
+			new Response("%PDF-1.7", { headers: { "content-type": "application/pdf" } }),
 	}),
 )
 
@@ -86,7 +108,9 @@ describe("a web page's title, read by the server", () => {
 			for (const path of ["7", "moved"]) {
 				const { status, body } = yield* ask({ url: `https://maps.example.com/${path}` })
 				assert.strictEqual(status, 200)
-				assert.deepStrictEqual(body, { title: "Area 7" })
+				// shown by its own address, as it was asked for: nothing on it says it may not be
+				const frame = `https://maps.example.com/${path}`
+				assert.deepStrictEqual(body, { title: "Area 7", frame })
 			}
 			// nothing of the person's goes with it
 			assert.notInclude(sent, "cookie")
@@ -110,17 +134,36 @@ describe("a web page's title, read by the server", () => {
 				"file:///etc/passwd",
 				"words",
 			]) {
-				assert.deepStrictEqual((yield* ask({ url })).body, { title: null }, url)
+				assert.deepStrictEqual((yield* ask({ url })).body, { title: null, frame: null }, url)
 			}
 			assert.deepStrictEqual(read, [])
 			for (const path of ["inside", "local", "plain"]) {
 				const { body } = yield* ask({ url: `https://maps.example.com/${path}` })
-				assert.deepStrictEqual(body, { title: null }, path)
+				assert.deepStrictEqual(body, { title: null, frame: null }, path)
 			}
 			assert.deepStrictEqual(
 				read,
 				["inside", "local", "plain"].map((path) => `https://maps.example.com/${path}`),
 			)
+		}),
+	)
+
+	it.effect("comes with the address that shows the page in a frame, when there is one", () =>
+		Effect.gen(function* () {
+			const { ask, read } = setUp()
+			for (const [path, frame] of [
+				["watch", "https://tube.example.com/embed/9?a=1&b=2"],
+				["shut", null],
+				["asks", "https://tube.example.com/e/9"],
+				// what it says to ask is read by the same rules as any address
+				["asks-inside", null],
+				["asks-away", null],
+				["file", null],
+			] as const) {
+				const { body } = yield* ask({ url: `https://tube.example.com/${path}` })
+				assert.deepStrictEqual(body, { title: path === "file" ? null : "T", frame }, path)
+			}
+			assert.isTrue(read.every((url) => url.startsWith("https://tube.example.com/")))
 		}),
 	)
 
@@ -134,6 +177,7 @@ describe("a web page's title, read by the server", () => {
 			assert.deepStrictEqual(read, [])
 			assert.deepStrictEqual((yield* ask({ url: "https://maps.example.com/gone" })).body, {
 				title: null,
+				frame: null,
 			})
 			assert.isTrue(Option.isNone(routes.route("/api/page-title", "GET")))
 			assert.isTrue(Option.isNone(routes.route("/api/page-title/x", "POST")))

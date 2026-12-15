@@ -5,14 +5,16 @@ import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	AS_LINK,
+	asLink,
 	EMBED_NOTE,
+	linkChoices,
 	PREVIEW_NOTE,
 	titled,
 	toTitle,
 	withCards,
 	withoutCards,
 } from "../src/DocCards.ts"
-import { ReadPageTitle } from "../src/Kira.ts"
+import { ReadWebPage } from "../src/Kira.ts"
 import { DocBodyMessage } from "../src/doc/Body.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
@@ -72,15 +74,15 @@ describe("an embedded page in a doc", () => {
 	})
 
 	/** Pastes the page's address on a line of its own, picks the choice `downs` below Link, and saves. */
-	const picked = (downs: number, asked: Array<string> = []) => {
+	const picked = (downs: number, asked: Array<string> = [], frame: string | null = PAGE) => {
 		const { board, layer } = world((made) => {
 			made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
 		})
-		const titles = ReadPageTitle.toLayer(
+		const titles = ReadWebPage.toLayer(
 			Effect.succeed(({ url }) =>
 				Effect.sync(() => {
 					asked.push(url)
-					return "Area 7, a map"
+					return { title: "Area 7, a map", frame }
 				}),
 			),
 		)
@@ -101,8 +103,10 @@ describe("an embedded page in a doc", () => {
 			})
 			yield* page.mounted(AttachEditor, {
 				_tag: "Triggered",
-				trigger: { kind: "link", block: "two", from: 0, query: "" },
+				trigger: { kind: "link", block: "two", from: 0, query: PAGE },
 			})
+			// the page says whether it may be shown, while the menu is open
+			yield* TestHost.settle
 			for (const key of [
 				...Array.from({ length: downs }, () => "ArrowDown" as const),
 				"Enter" as const,
@@ -123,18 +127,51 @@ describe("an embedded page in a doc", () => {
 		assert.include(text, `<!-- block: ${EMBED_NOTE} -->`)
 	})
 
+	it("is framed from the address its page gives for that, which the line's note keeps", async () => {
+		const frame = "https://play.example/embed/7?a=1&b=x|y"
+		const { text } = await picked(2, [], frame)
+		const kept = "https://play.example/embed/7?a=1&b=x%7Cy"
+		assert.include(text, `[${PAGE}](${PAGE}) <!-- block: embed=${kept} -->`)
+		const blocks = drawn(text, true)
+		const card = blocks.find((block) => block.type === "embed")
+		assert.deepInclude(card?.embed, { href: PAGE, media: "frame", src: kept })
+		// read and written again it is the same text, and as a link again nothing is left of it
+		assert.strictEqual(textOf(withoutCards(blocks)).trim(), text.trim())
+		assert.isUndefined(asLink(fromMarkdown(text)[1]!).note)
+	})
+
+	it("is never offered for a page that refuses to be shown, nor before its page has said", async () => {
+		const offered = (page: Parameters<typeof linkChoices>[0]) =>
+			linkChoices(page).map((choice) => choice.id)
+		assert.deepStrictEqual(offered(null), ["link", "preview"])
+		assert.deepStrictEqual(offered({ href: PAGE, frame: null }), ["link", "preview"])
+		assert.deepStrictEqual(offered({ href: PAGE, frame: "http://a.example/" }), ["link", "preview"])
+		assert.deepStrictEqual(offered({ href: PAGE, frame: PAGE }), ["link", "preview", "embed"])
+		// two steps down from Link is Link again: there is no third choice to reach
+		const { text } = await picked(2, [], null)
+		assert.notInclude(text, "<!--")
+	})
+
+	it("is never framed from this app's own address, nor one that isn't https", () => {
+		for (const frame of [`${ORIGIN}/design/d1`, "http://a.example/", "javascript:alert(1)", ""]) {
+			const line = `[a](${PAGE}) <!-- block: embed=${frame} -->`
+			assert.notStrictEqual(drawn(line)[0]?.type, "embed", line)
+		}
+	})
+
 	it("is not made by picking Link: the text is the address and nothing else", async () => {
 		const asked: Array<string> = []
 		const { notes, text } = await picked(0, asked)
 		assert.deepStrictEqual(notes, [undefined, undefined])
 		assert.notInclude(text, "<!--")
-		assert.deepStrictEqual(asked, [])
+		// asked once, for what it may offer
+		assert.deepStrictEqual(asked, [PAGE])
 	})
 
-	it("as a preview is a card of the page's title, asked once and kept as the link's words", async () => {
+	it("as a preview is a card of the page's title, kept as the link's words", async () => {
 		const asked: Array<string> = []
 		const { text } = await picked(1, asked)
-		assert.deepStrictEqual(asked, [PAGE])
+		assert.deepStrictEqual(asked, [PAGE, PAGE])
 		assert.include(text, `[Area 7, a map](${PAGE}) <!-- block: ${PREVIEW_NOTE} -->`)
 		const card = drawn(text).find((block) => block.type === "embed")?.embed
 		assert.deepInclude(card, { title: "Area 7, a map", detail: "maps.example", href: PAGE })
