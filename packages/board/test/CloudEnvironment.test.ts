@@ -25,6 +25,21 @@ describe("a project's cloud environment", () => {
 		assert.isFalse(valid({ ...NO_CLOUD, apt: Array.from({ length: 65 }, (_, n) => `p${n}`) }))
 	})
 
+	// SEEN by reading: the form took what the agent service refuses when the environment is made, with no reason given
+	it("holds packages to the agent service's own patterns: an exact version, never a range or a tag", () => {
+		assert.isFalse(valid({ ...NO_CLOUD, npm: ["typescript@latest"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, npm: ["react@18"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, npm: ["React"] }))
+		assert.isTrue(valid({ ...NO_CLOUD, npm: ["typescript@5.6.2"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, pip: ["requests>=2"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, pip: ["numpy<2"] }))
+		assert.isTrue(valid({ ...NO_CLOUD, pip: ["requests==2.32.0", "Flask"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, apt: ["Curl"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, apt: ["curl=7.0"] }))
+		assert.isFalse(valid({ ...NO_CLOUD, apt: ["libc6:amd64"] }))
+		assert.isTrue(valid({ ...NO_CLOUD, apt: ["g++", "libssl-dev"] }))
+	})
+
 	it("limits the script, the idle time and the hosts to what the service takes", () => {
 		assert.isTrue(valid({ ...NO_CLOUD, setup: "x".repeat(16_384) }))
 		assert.isFalse(valid({ ...NO_CLOUD, setup: "x".repeat(16_385) }))
