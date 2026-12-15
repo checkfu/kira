@@ -1,4 +1,4 @@
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { LIST_ROW } from "./Density.ts"
@@ -402,7 +402,7 @@ export const ProjectsPage = Html.component({
 		})
 	},
 	head: () => [Head.title("Projects")],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const people = peopleOf(h.queries.people)
 		const progress = progressByProject(h.queries.projects)
 		const projects = projectsOf(h.queries.projects).filter((project) =>

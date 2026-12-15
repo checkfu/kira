@@ -1,6 +1,6 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
@@ -1312,7 +1312,7 @@ export const CodeSessionPage = Html.component({
 		const title = card === undefined ? "Code" : card.title
 		return [Head.title(title === "" ? "Code" : title)]
 	},
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const card = sessionOf(h.queries.detail)
 		// the issue it works on, as it stands

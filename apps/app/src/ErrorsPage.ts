@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { ErrorListed, ErrorState } from "@kira/board/Errors"
 import { REFUSALS } from "@kira/board/Refused"
@@ -129,7 +129,7 @@ export const ErrorsPage = Html.component({
 				}),
 		}),
 	head: () => [Head.title("Errors")],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const people = peopleOf(h.queries.people)
 		const now = nowOf(h)
 		const groups = AsyncResult.getOrElse(h.queries.errors, () => [])

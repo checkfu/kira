@@ -1,6 +1,6 @@
 import { Refused } from "@kira/board/Refused"
 import { Effect, Schema, Stream } from "effect"
-import type { Layer, Scope } from "effect"
+import type { Layer } from "effect"
 import { Command } from "effect/ui"
 import { Faults } from "./kira/Faults.ts"
 import { BROKEN } from "./kira/Readable.ts"
@@ -11,9 +11,6 @@ import { BROKEN } from "./kira/Readable.ts"
 
 /** What a command that can fail is refused with: the board's refusal, or words. */
 type Why = Refused | string
-
-type Work = Effect.Effect<unknown, Why, Scope.Scope> | Stream.Stream<unknown, Why, Scope.Scope>
-type Run = (...args: ReadonlyArray<never>) => Work
 
 /**
  * How a run ends whose command can't fail: as a stopped run does, which sends its component no
@@ -39,53 +36,69 @@ const endOf = (error: Schema.Top | undefined): Effect.Effect<never, Why> => {
 	return Schema.is(error)(BROKEN) ? Effect.fail(BROKEN) : stopped
 }
 
-interface Made {
-	readonly name: string
-	readonly stream: boolean
-	readonly error?: Schema.Top | undefined
-}
+/** What a command is run with: any command's own args. */
+type Args = Command.ArgsOf<Command.ArgsInput>
 
-/** `run`, whose every fault ends it as `endOf` says, one thrown before there is work to run too. */
-const guarded = (made: Made, run: Run): Run => {
-	const end = endOf(made.error)
-	const broke = (fault: unknown) =>
-		Effect.logError(`The command ${made.name} broke`, fault).pipe(Effect.andThen(end))
-	return (...args) => {
-		try {
-			const work = run(...args)
-			return Stream.isStream(work)
-				? work.pipe(Stream.catchDefect((fault) => Stream.fromEffect(broke(fault))))
-				: work.pipe(Effect.catchDefect(broke))
-		} catch (error) {
-			return made.stream ? Stream.fromEffect(broke(error)) : broke(error)
-		}
-	}
-}
+type Run = (
+	args: Args,
+) =>
+	| Effect.Effect<unknown, Why, Command.FrameworkService>
+	| Stream.Stream<unknown, Why, Command.FrameworkService>
 
-type Options = Parameters<typeof Command.make>[1]
-
-/** `Command.make`, whose last argument is what it runs. */
-const make = new Proxy(Command.make, {
-	apply: (target, _self, [name, options, run]: readonly [string, Options, Run]) =>
-		target(name, options, guarded({ name, stream: false }, run)),
-})
-
-interface ServiceOptions {
+interface Options {
 	readonly stream?: boolean
 	readonly error?: Schema.Top
 }
 
-type Build = Run | Effect.Effect<Run, never, Scope.Scope>
+/** `run`, whose every fault ends it as `endOf` says, one thrown before there is work to do too. */
+const guarded = (name: string, run: Run, options: Options = {}): Run => {
+	const broke = (fault: unknown) =>
+		Effect.logError(`The command ${name} broke`, fault).pipe(Effect.andThen(endOf(options.error)))
+	const work = (args: Args) => {
+		try {
+			return run(args)
+		} catch (error) {
+			return options.stream === true ? Stream.die(error) : Effect.die(error)
+		}
+	}
+	return (args) => {
+		const made = work(args)
+		return Stream.isStream(made)
+			? made.pipe(Stream.catchDefect((fault) => Stream.fromEffect(broke(fault))))
+			: made.pipe(Effect.catchDefect(broke))
+	}
+}
+
+/** `Command.make`, whose last argument is what it runs. */
+const make = new Proxy(Command.make, {
+	apply: (target, _self, [name, options, run]: [string, Options, Run]) => {
+		const made: Pick<Makes, "make"> = { make: target }
+		return made.make(name, options, guarded(name, run))
+	},
+})
+
+// `Command`'s own functions, as far as they are used here: what each is given is checked where a
+// command is written, by the types of `Command.make` and `Command.Service` themselves.
+interface Makes {
+	make(name: string, options: Options, run: Run): object
+	define(name: string, options?: Options): Made
+}
+
+type Build = Run | Effect.Effect<Run>
+
+interface Made {
+	toLayer(this: void, build: Build): Layer.Layer<never>
+}
 
 /** `Command.Service`, whose every `toLayer` guards what it is given, a test's stand-in too. */
 const Service = new Proxy(Command.Service, {
 	apply:
 		(target) =>
-		(name: string, options: ServiceOptions = {}) => {
-			const made = target()(name, options)
-			const toLayer: (build: Build) => Layer.Layer<never> = made.toLayer
-			const guard = (run: Run) =>
-				guarded({ name, stream: options.stream === true, error: options.error }, run)
+		(name: string, options?: Options): Made => {
+			const { define }: Pick<Makes, "define"> = { define: target() }
+			const made = define(name, options)
+			const toLayer = made.toLayer
+			const guard = (run: Run) => guarded(name, run, options)
 			return Object.assign(made, {
 				toLayer: (build: Build) =>
 					toLayer(Effect.isEffect(build) ? Effect.map(build, guard) : guard(build)),

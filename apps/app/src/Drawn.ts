@@ -27,9 +27,9 @@ const styles = stylex.create({
 		width: "fit-content",
 		maxWidth: "min(92vw, 720px)",
 		zIndex: 10,
-		backgroundColor: color.surface,
-		borderRadius: corner.md,
-		boxShadow: elevation.overlay,
+		backgroundColor: color.overlay,
+		borderRadius: corner.card,
+		boxShadow: elevation.menu,
 	},
 	actions: { display: "inline-flex", alignItems: "center", gap: space.sm, flexShrink: 0 },
 })
@@ -82,18 +82,18 @@ const FaultLogged = Html.component({
 	message: Schema.Never,
 	props: Schema.Struct({ fault: Schema.Unknown }),
 }).make({
-	init: ($) => $.set({}).run(LogFault.make({ fault: $.props.fault })),
+	init: ($) => $.set({}).run(LogFault.make({ fault: $.props.fault }).pipe(Command.asNoop)),
 	update: ($) => $.model,
 	view: (h) => h.span.attrs({ hidden: "" }),
 })
 
-/** A page's `view`, kept from failing the page: `view: drawn((h, model) => …)`. */
-export const drawn = <M, R, H extends Html.H<M>, Model>(
-	view: (h: H, model: Model) => View.Content<M, R>,
+/** A page's `view`, kept from failing the page: `view: keptDrawn((h, model) => …)`. */
+export const keptDrawn = <M, H, Model, V extends View.Content<M, unknown>>(
+	view: (h: H & Html.H<M>, model: Model) => V,
 ) => {
 	// what each open page drew last, for when the next try fails
-	const last = new WeakMap<Opened, View.Content<M, R>>()
-	return (h: H, model: Model) =>
+	const last = new WeakMap<Opened, V>()
+	return (h: H & Html.H<M>, model: Model): View.Child<M, View.Requirements<V>> =>
 		Drawing(h, {
 			view: ({ opened, again, reload }) => {
 				const actions = h.span
@@ -106,8 +106,8 @@ export const drawn = <M, R, H extends Html.H<M>, Model>(
 					const now = view(h, model)
 					last.set(opened, now)
 					return h.div.attrs(sx(styles.through)).children(now)
-				} catch (fault) {
-					const logged = FaultLogged(h, { key: String(fault), props: { fault } })
+				} catch (error) {
+					const logged = FaultLogged(h, { key: String(error), props: { fault: error } })
 					const before = last.get(opened)
 					return before === undefined
 						? h.div

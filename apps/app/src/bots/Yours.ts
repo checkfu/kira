@@ -1,6 +1,6 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
 import type { HostedBot } from "@kira/board/HostedBots"
-import { drawn } from "../Drawn.ts"
+import { keptDrawn } from "../Drawn.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
@@ -279,7 +279,7 @@ const YoursShown = Html.component({
 				return left === null ? $.model : $.evolve({ leaving: left.leaving }).run(left.retry)
 			},
 		}),
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const making = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const unsaved = unsavedHere(model)

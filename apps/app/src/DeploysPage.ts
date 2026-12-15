@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Deploy } from "@kira/board/Deploys"
 import { Schema } from "effect"
@@ -72,7 +72,7 @@ export const DeploysPage = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	head: () => [Head.title("Deploys")],
-	view: drawn((h) => {
+	view: keptDrawn((h) => {
 		const now = nowOf(h)
 		const failed = readFailed(h.queries.deploys)
 		const deploys = AsyncResult.getOrElse(h.queries.deploys, () => [])

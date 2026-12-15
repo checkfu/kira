@@ -1,4 +1,4 @@
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { PageLoading } from "./PageLoading.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
@@ -727,7 +727,7 @@ export const IssuePage = Html.component({
 						: issueKey(prefixShown(queries.me), { number: props.number })),
 			),
 		],
-		view: drawn((h, model) => {
+		view: keptDrawn((h, model) => {
 			const issue = issueOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
 			if (

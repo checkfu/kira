@@ -1,6 +1,6 @@
 import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
-import { drawn } from "../Drawn.ts"
+import { keptDrawn } from "../Drawn.ts"
 import { AppCommand } from "../AppCommand.ts"
 import { divided, DrawText, marked, shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
 import type { TextMark } from "./TextMarks.ts"
@@ -4627,7 +4627,7 @@ const DesignPageMade = Html.component({
 			}),
 		),
 	],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const file = readFile(h.queries)
 		const canvas = readCanvas(h.queries)
 		const missing = unread(h.queries.file, h.queries.canvas)

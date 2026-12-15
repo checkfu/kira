@@ -1,4 +1,4 @@
-import { drawn } from "./Drawn.ts"
+import { keptDrawn } from "./Drawn.ts"
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { docsNamed, issuesNamed } from "./Naming.ts"
 import { LIST_ROW } from "./Density.ts"
@@ -1084,7 +1084,7 @@ const IssuesPageShown = Html.component({
 					: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
 		),
 	],
-	view: drawn((h, model) => {
+	view: keptDrawn((h, model) => {
 		const inProject = projectOf(h.props.project)
 		const project =
 			inProject === null
