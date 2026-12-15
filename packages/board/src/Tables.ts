@@ -1995,4 +1995,8 @@ CREATE INDEX issues_place ON issues (place) WHERE place IS NOT NULL;
 	`
 ALTER TABLE design_tokens ADD COLUMN description TEXT;
 `,
+	// how big an issue is, in plain points (Issues.ts ESTIMATES): null for none
+	`
+ALTER TABLE issues ADD COLUMN estimate INTEGER;
+`,
 ]

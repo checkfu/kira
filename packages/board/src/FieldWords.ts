@@ -180,6 +180,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		offered("delegate", "Bot", named("bot", "no bot")),
 		PROJECT,
 		offered("due", "Due date", DAY),
+		offered("estimate", "Estimate", NUMBER),
 		TITLE,
 		DESCRIPTION,
 		ARCHIVED,

@@ -13,6 +13,7 @@ import {
 	STATUSES,
 	statusLabel,
 } from "./Issue.ts"
+import { ESTIMATES, Estimate } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
@@ -113,6 +114,20 @@ export const priorityField: Property = {
 
 export const issueFields: ReadonlyArray<Property> = [statusField, priorityField]
 
+/** An issue's points: 1, 2, 3, 5 or 8, or none. A choice, its values the points as text. */
+export const estimateField: Property = {
+	key: "estimate",
+	label: "Estimate",
+	kind: "select",
+	empty: "No estimate",
+	emptyAs: "blank",
+	options: ESTIMATES.map((points) => ({
+		value: String(points),
+		label: points === 1 ? "1 point" : `${points} points`,
+		glyph: { _tag: "Text" as const, text: String(points) },
+	})),
+}
+
 const HEALTHS = [
 	{ value: "on_track", label: HEALTH_WORDS.on_track, color: color.success },
 	{ value: "at_risk", label: HEALTH_WORDS.at_risk, color: color.warning },
@@ -175,6 +190,7 @@ export const toItem =
 			// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
 			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 			due: dayToIso(issue.due),
+			estimate: issue.estimate === null ? null : String(issue.estimate),
 			// what the groups by due day and by month filed are made of: not a column of its own
 			dueDay: dayToIso(issue.due),
 			createdMonth: monthOf(issue.createdAt),
@@ -216,6 +232,14 @@ export const changeOf = (key: string, value: Value): IssueChange | undefined => 
 	if (key === "priority") {
 		const priority = decodePriority(value ?? "none")
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
+	}
+	if (key === "estimate") {
+		const points = value === null || value === "" ? null : Number(value)
+		return points === null
+			? { estimate: null }
+			: Schema.is(Estimate)(points)
+				? { estimate: points }
+				: undefined
 	}
 	if (key === "assignee" && (value === null || typeof value === "string")) {
 		return { assignee: value === null || value === "" ? null : value }
@@ -418,6 +442,7 @@ export const listFields = (
 	{ ...delegateField(bots, "all"), emptyAs: "blank" },
 	labelsField(labels),
 	projectField(projects),
+	estimateField,
 	dueField,
 	{ key: "sla", label: "SLA", kind: "text", empty: "", readOnly: "Counted down to by its SLA" },
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
