@@ -108,6 +108,7 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { onNarrow } from "./Narrow.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
@@ -414,7 +415,16 @@ const IssuesPageShown = Html.component({
 		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
 		// list only stands behind another page (an issue, Settings), whose C is the shell's
 		...($.props.over === undefined
-			? [pageKeys([{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) }])]
+			? [
+					pageKeys([
+						{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) },
+						// F opens the Filter menu at its fields, as a press on Filter does
+						...ISSUE_LIST_KEYS.map(({ key }) => ({
+							key,
+							message: IssuesPageMessage.OpenedFilter(),
+						})),
+					]),
+				]
 			: []),
 		// the row just filed is tinted, then let go: the list fades it back
 		...freshFades($.model.fresh, () => IssuesPageMessage.FreshFaded()),
