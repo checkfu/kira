@@ -201,7 +201,7 @@ describe("settings: removing a member automations run as", () => {
 			)
 			made.automations.turnOn("a1", 1, saved.digest, {}, by(BEN, 5), "on")
 		})
-		await Effect.gen(function* () {
+		const driven = Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Members, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Remove Ben" }))
 			yield* page
@@ -211,7 +211,8 @@ describe("settings: removing a member automations run as", () => {
 			yield* page.change(HtmlLocator.label("Ask to take them over"), CY)
 			yield* page.click(HtmlLocator.role("button", { name: "Remove" }))
 			yield* TestHost.settle
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(layer))
+		await Effect.runPromise(driven)
 		assert.isFalse(board.automations.get("a1")?.on)
 		assert.strictEqual(board.notices.inbox(CY).entries[0]?.subject, "a1")
 	})

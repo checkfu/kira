@@ -1827,7 +1827,8 @@ export const AutomationPage = Html.component({
 			// a draft, runs it, stops it or puts it away; turned on by someone else, it is theirs
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
 			const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
-			// a version that is not on is tried by the person it would run as. A server from before says only who the automation runs as, which was the same person then
+			// a version that is not on is tried by the person it would run as. A server from before says
+			// only who the automation runs as, which was the same person then
 			const draftIs = detail.draftRunsAs ?? detail.runsAs
 			const drafts = draftIs !== null && me === draftIs.toLowerCase()
 			// archived, it is read: only Restore and Duplicate act on it

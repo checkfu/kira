@@ -1688,7 +1688,8 @@ export const makeBoard = (
 		 * issues assigned to them are unassigned and lose those bots as
 		 * delegates, the projects they lead have no lead, and the automations
 		 * that run as them turn off and are offered to someone. Each is a change in
-		 * history by whoever removed them, and can be put back. Their direct
+		 * history by whoever removed them, and can be put back, but for an automation, which
+		 * someone turns on as theirs. Their direct
 		 * conversations keep them: what was said there is theirs too.
 		 */
 		removePerson: (
