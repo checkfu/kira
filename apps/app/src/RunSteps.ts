@@ -320,7 +320,8 @@ export const stepCost = (micros: number): string =>
  * A run's steps as rows that open: each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
  * still be. The agent service lists a step only once it is over, so one at work reads the same as
- * one not begun: "Not done yet" is true of both. `inKira` says Kira ran them itself: a step's failure is then in plain words already.
+ * one not begun: "Not done yet" is true of both. `inKira` says Kira ran them itself: a step's
+ * failure is then in plain words already.
  */
 export const stepRows = (
 	steps: ReadonlyArray<TraceStep>,

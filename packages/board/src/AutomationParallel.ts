@@ -57,7 +57,10 @@ export const heldIn = (definition: Definition): ReadonlyMap<string, string> => {
 	return new Map([
 		...entries.flatMap(([name, step]) =>
 			step.kind === "parallel"
-				? [...reachedFrom(definition.steps, step.branches)].map((each) => [each, name] as const)
+				? [...reachedFrom(definition.steps, step.branches)]
+						// a draft may lead a branch back to its own step, which is refused when it is saved
+						.filter((each) => each !== name)
+						.map((each) => [each, name] as const)
 				: [],
 		),
 		// a loop inside a branch is the branch's, and what it runs is the loop's: said last, it stands
