@@ -135,6 +135,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
+import { AutomationsOf } from "./kira/Automations.ts"
 import { peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -990,6 +991,8 @@ export const AutomationPage = Html.component({
 		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
+		// a "Run another automation" step picks one by its name
+		automations: { query: AutomationsOf, args: () => ({}) },
 	},
 })
 	.make({
@@ -2089,6 +2092,10 @@ export const AutomationPage = Html.component({
 											form: written.form,
 											names,
 											projects: projectsOf(h.queries.projects),
+											// never this one: a step that runs its own automation would run itself
+											automations: AsyncResult.getOrElse(h.queries.automations, () => []).filter(
+												(each) => each.id !== h.props.id,
+											),
 											people: queuePeople(h.queries.people, h.queries.bots),
 											bots: choices,
 											channels: openChannels(
