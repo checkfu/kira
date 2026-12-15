@@ -470,7 +470,7 @@ const utf8 = new TextEncoder()
 
 /** A page's route answered: a refusal as its sentence, a fault of ours as one too. */
 const answering = <R2>(
-	asked: string,
+	call: { readonly method: string; readonly path: string },
 	found: Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, R2>,
 	fault: string,
 ) =>
@@ -480,7 +480,7 @@ const answering = <R2>(
 				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 			),
 		),
-		answeringFault(`code: ${asked} failed`, fault),
+		answeringFault("code: a request failed", fault, call),
 	)
 
 export const makeMachineRoutes = <E, R, BodyE>(
@@ -1247,7 +1247,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const asked =
 					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
 				return Option.map(Option.fromUndefinedOr(asked), (found) =>
-					answering(`${method} ${path}`, arrange(arrangeOf, found), "Kira couldn't do that."),
+					answering({ method, path }, arrange(arrangeOf, found), "Kira couldn't do that."),
 				)
 			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
@@ -1259,7 +1259,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							? ({ _tag: "Close", terminal } as const)
 							: undefined
 				return Option.map(Option.fromUndefinedOr(change), (found) =>
-					answering(`${method} ${path}`, terminals(of, found), "Kira couldn't do that."),
+					answering({ method, path }, terminals(of, found), "Kira couldn't do that."),
 				)
 			}
 			const [, waitingOf, waitingMessage, send] = WAITING_ROUTE.exec(path) ?? []
@@ -1267,8 +1267,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				const change = waitingChange(method, waitingMessage, send !== undefined)
 				return Option.map(
 					Option.fromUndefinedOr(isOnMachine(waitingOf) ? change : undefined),
-					(found) =>
-						answering(`${method} ${path}`, held(waitingOf, found), "Kira couldn't do that."),
+					(found) => answering({ method, path }, held(waitingOf, found), "Kira couldn't do that."),
 				)
 			}
 			const [, setupOf] = SETUP_ROUTE.exec(path) ?? []
@@ -1283,14 +1282,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? setupAnswered(setupOf)
 									: undefined,
 					),
-					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "Kira couldn't do that."),
 				)
 			}
 			const turn = turns(path, method)
 			if (turn !== undefined) {
 				return Option.map(
 					Option.fromUndefinedOr(isOnMachine(turn.session) ? turn.answers : undefined),
-					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "Kira couldn't do that."),
 				)
 			}
 			const [, landOf, land] = LAND_ROUTE.exec(path) ?? []
@@ -1309,7 +1308,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? mergeLook(landOf)
 									: undefined,
 					),
-					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+					(found) => answering({ method, path }, found, "Kira couldn't do that."),
 				)
 			}
 			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
@@ -1326,7 +1325,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? act(id, action)
 									: undefined,
 				),
-				(found) => answering(`POST ${path}`, found, "Kira couldn't do that."),
+				(found) => answering({ method: "POST", path }, found, "Kira couldn't do that."),
 			)
 		},
 		/** Answers the route for one changed file, or None when the path is not it. */
@@ -1334,7 +1333,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const [, id] = PATCH_ROUTE.exec(path) ?? []
 			return Option.map(
 				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : patch(id)),
-				(found) => answering(`GET ${path}`, found, "Kira couldn't read that."),
+				(found) => answering({ method: "GET", path }, found, "Kira couldn't read that."),
 			)
 		},
 		/** Answers the route for what a terminal showed, or None when the path is not it. */
@@ -1352,7 +1351,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								),
 							),
 						),
-						answeringFault(`code: GET ${path} failed`, "Kira couldn't read that."),
+						answeringFault("code: a request failed", "Kira couldn't read that.", {
+							method: "GET",
+							path,
+						}),
 					),
 			)
 		},

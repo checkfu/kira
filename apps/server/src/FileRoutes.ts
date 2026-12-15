@@ -219,7 +219,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
 					),
-					answeringFault(`files: ${method} ${path} failed`, "Files couldn't do that."),
+					answeringFault("files: a request failed", "Files couldn't do that.", { method, path }),
 				),
 			)
 		},

@@ -30,7 +30,8 @@ export const makePullClock = (
 				onFailure: (failed) =>
 					Effect.gen(function* () {
 						yield* Effect.logWarning(
-							`code: what was written on ${tell.change} could not be sent to ${tell.session}`,
+							"code: what was written on a change could not be sent to its session",
+							{ change: tell.change, session: tell.session },
 							failed,
 						)
 						// one whose end is not known stays claimed, and goes again under its name

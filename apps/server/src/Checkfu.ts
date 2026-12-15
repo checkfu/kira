@@ -1221,7 +1221,8 @@ export const makeCheckfu = (
 					// a host that always names a next page would be read for ever: what was read is
 					// answered, and it is said that there was more
 					yield* Effect.logWarning(
-						`host: ${path} has more than ${PAGES_MOST} pages; the rest were not read`,
+						"host: a list has more pages than are read; the rest were left",
+						{ path, read: PAGES_MOST },
 					)
 				}
 				return items
@@ -2070,10 +2071,11 @@ export const makeCheckfu = (
 											onSome: (data) => Effect.succeed(Result.succeed({ data })),
 											onNone: () =>
 												Effect.as(
-													Effect.logWarning(
-														`host: an event of ${session} could not be read and was left out`,
-														{ id: event.id, kind: event.event },
-													),
+													Effect.logWarning("host: an event could not be read and was left out", {
+														session,
+														event: event.id,
+														kind: event.event,
+													}),
 													Result.fail(undefined),
 												),
 										}),
@@ -2992,7 +2994,12 @@ const encodeBroke = Schema.encodeSync(Schema.fromJsonString(CodeFeedBroke))
  * would ask again a second later for ever. One line is logged for it, with no trace: the same
  * failure comes back on every ask until the host does.
  */
-export const feedBody = <E, R>(whose: string, feed: Stream.Stream<CodeFeedItem, E, R>) =>
+export const feedBody = <E, R>(
+	whose: string,
+	/** The session or the chat it is of, as the log names it. */
+	session: string,
+	feed: Stream.Stream<CodeFeedItem, E, R>,
+) =>
 	feed.pipe(
 		Stream.map(sseOf),
 		Stream.catchCause((cause) => {
@@ -3001,9 +3008,8 @@ export const feedBody = <E, R>(whose: string, feed: Stream.Stream<CodeFeedItem, 
 			return Stream.unwrap(
 				Effect.as(
 					Effect.logWarning(
-						status === 0
-							? `${whose} broke before the host answered`
-							: `${whose} broke: the host answered ${status}`,
+						status === 0 ? `${whose} broke before the host answered` : `${whose} broke`,
+						status === 0 ? { session } : { session, status },
 					),
 					Stream.succeed(
 						Sse.encoder.write({

@@ -103,7 +103,8 @@ export const makeCodeStandings = (
 						session.reviews === null || session.life._tag === "Idle"
 							? Effect.succeed(false)
 							: settleReview(board, checkfu, session, run, now).pipe(
-									recovering(`code: the findings of ${session.id} could not be taken yet`, false),
+									recovering("code: a review's findings could not be taken yet", false),
+									Effect.annotateLogs({ session: session.id }),
 								)
 					return Effect.zipWith(
 						taken,

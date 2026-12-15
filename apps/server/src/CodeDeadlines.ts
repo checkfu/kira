@@ -91,10 +91,11 @@ export const makeCodeDeadlines = (
 			// long as it takes (a run past its deadline goes on costing until the host ends it),
 			// and said each time, so a run that will not end can be seen
 			recovering(
-				`code deadlines: ${session.id} is past its deadline and the host would not end it`,
+				"code deadlines: a run is past its deadline and the host would not end it",
 				false,
 				"Warn",
 			),
+			Effect.annotateLogs({ session: session.id }),
 		)
 	const deadlines: Clock = {
 		name: "code deadlines",

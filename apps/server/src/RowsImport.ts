@@ -122,9 +122,10 @@ export const makeRowsImport = (board: Board, store: JobStore, held: HeldUpload) 
 						return end(read.why)
 					}
 					yield* store.put(jobName(id), { failures })
-					yield* Effect.logWarning(
-						`imports: the upload of ${id} could not be read, try ${failures}`,
-					)
+					yield* Effect.logWarning("imports: the upload could not be read", {
+						import: id,
+						failures,
+					})
 					return { _tag: "After", ms: wait } as const
 				}
 				if (failuresOf(yield* store.get(jobName(id))) > 0) {

@@ -130,9 +130,10 @@ export const makeBotTending = (
 					Effect.sync(() => board.hosted.failed(work.bot.id, failureOf(error), at)),
 				),
 			),
-			orRecorded(`bots: tending ${work.bot.id} died`, (why, at) =>
+			orRecorded("bots: tending a bot died", (why, at) =>
 				board.hosted.failed(work.bot.id, why, at),
 			),
+			Effect.annotateLogs({ bot: work.bot.id }),
 		)
 
 	/**
@@ -162,9 +163,10 @@ export const makeBotTending = (
 					),
 				),
 			),
-			orRecorded(`bots: a teammate's key to ${wanted.bot} died`, (why, at) =>
+			orRecorded("bots: a teammate's key to a bot died", (why, at) =>
 				board.hosted.keyFailed(wanted.bot, wanted.person, why, at),
 			),
+			Effect.annotateLogs({ bot: wanted.bot }),
 		)
 
 	/** A vault whose key went with what it stood on: deleted on the host, then let go here. */
@@ -175,7 +177,10 @@ export const makeBotTending = (
 			Effect.as(true),
 			// the host down: the vault stays queued, and is asked about at the next change
 			Effect.catch((error) =>
-				Effect.as(Effect.logWarning(`bots: dropping a vault: ${failureOf(error)}`), false),
+				Effect.as(
+					Effect.logWarning("bots: a vault could not be dropped", { vault, why: failureOf(error) }),
+					false,
+				),
 			),
 		)
 
@@ -244,15 +249,16 @@ export const makeBotTending = (
 			// a host that is down is asked again at the next change: its bot is not failed for it
 			Effect.catch((error) =>
 				Effect.as(
-					Effect.logWarning(
-						`bots: a bot's connections could not be told to the host: ${failureOf(error)}`,
-					),
+					Effect.logWarning("bots: a bot's connections could not be told to the host", {
+						bot: work.bot.id,
+						why: failureOf(error),
+					}),
 					false,
 				),
 			),
 			Effect.catchCause((cause) =>
 				Effect.as(
-					Effect.logError(`bots: telling ${work.bot.id} its connections died`, cause),
+					Effect.logError("bots: telling a bot its connections died", { bot: work.bot.id }, cause),
 					false,
 				),
 			),
@@ -301,9 +307,10 @@ export const makeBotTending = (
 					Effect.sync(() => board.hosted.failChat(waiting.chat.id, failureOf(error), at)),
 				),
 			),
-			orRecorded(`bots: starting the chat ${waiting.chat.id} died`, (why, at) =>
+			orRecorded("bots: starting a chat died", (why, at) =>
 				board.hosted.failChat(waiting.chat.id, why, at),
 			),
+			Effect.annotateLogs({ conversation: waiting.chat.id }),
 		)
 
 	const tend: Effect.Effect<void> = Effect.sync(() => {

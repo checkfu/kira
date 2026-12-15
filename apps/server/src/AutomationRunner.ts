@@ -213,14 +213,18 @@ export const makeAutomationRunner = (
 			// a step done by another of the person's bots runs as that bot's own agent and vault
 			const stepped = yield* Effect.result(withStepBots(board, checkfu, graph))
 			if (stepped._tag === "Failure") {
-				yield* Effect.logWarning(
-					`automations: ${each.id} could not be sent: ${stepped.failure.message}`,
-				)
+				yield* Effect.logWarning("automations: a run could not be sent", {
+					run: each.id,
+					why: stepped.failure.message,
+				})
 				continue
 			}
 			if ("why" in stepped.success) {
 				// a bot still being made on the host: it is sent when it is there, and not turned off
-				yield* Effect.logWarning(`automations: ${each.id} waits: ${stepped.success.why}`)
+				yield* Effect.logWarning("automations: a run waits", {
+					run: each.id,
+					why: stepped.success.why,
+				})
 				continue
 			}
 			graph = stepped.success.graph
@@ -229,9 +233,10 @@ export const makeAutomationRunner = (
 			if (hasTools(graph)) {
 				const toolled = yield* Effect.result(withTools(board, checkfu, graph, each.bot))
 				if (toolled._tag === "Failure") {
-					yield* Effect.logWarning(
-						`automations: ${each.id} could not be sent: ${toolled.failure.message}`,
-					)
+					yield* Effect.logWarning("automations: a run could not be sent", {
+						run: each.id,
+						why: toolled.failure.message,
+					})
 					continue
 				}
 				if ("why" in toolled.success) {
@@ -261,9 +266,10 @@ export const makeAutomationRunner = (
 				// is sent once it is. Nothing is refused
 				board.hosted.hostLost(each.bot, as.agent, now())
 			} else {
-				yield* Effect.logWarning(
-					`automations: ${each.id} could not be sent: ${sent.failure.message}`,
-				)
+				yield* Effect.logWarning("automations: a run could not be sent", {
+					run: each.id,
+					why: sent.failure.message,
+				})
 				if (refused(sent.failure)) {
 					board.automations.unsendable(
 						each.id,
@@ -289,13 +295,17 @@ export const makeAutomationRunner = (
 			const as = board.hosted.onHost(each.bot)
 			const stepped = yield* Effect.result(withStepBots(board, checkfu, each.translated.graph))
 			if (stepped._tag === "Failure") {
-				yield* Effect.logWarning(
-					`automations: ${each.id}'s dry twin could not be sent: ${stepped.failure.message}`,
-				)
+				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
+					run: each.id,
+					why: stepped.failure.message,
+				})
 				continue
 			}
 			if ("why" in stepped.success) {
-				yield* Effect.logWarning(`automations: ${each.id}'s dry twin waits: ${stepped.success.why}`)
+				yield* Effect.logWarning("automations: a run's dry twin waits", {
+					run: each.id,
+					why: stepped.success.why,
+				})
 				continue
 			}
 			const sent = yield* Effect.result(
@@ -324,9 +334,10 @@ export const makeAutomationRunner = (
 					`The agent service refused it: ${hostWords(sent.failure)}`,
 				)
 			} else {
-				yield* Effect.logWarning(
-					`automations: ${each.id}'s dry twin could not be sent: ${sent.failure.message}`,
-				)
+				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
+					run: each.id,
+					why: sent.failure.message,
+				})
 			}
 		}
 		/**
@@ -358,9 +369,10 @@ export const makeAutomationRunner = (
 					checkfu.automationRun(going.checkfuRun).pipe(
 						Effect.flatMap((over) => claim(going.run, over)),
 						Effect.catch((error) =>
-							Effect.logWarning(
-								`automations: what ${going.run} changed could not be read: ${error.message}`,
-							),
+							Effect.logWarning("automations: what a run changed could not be read", {
+								run: going.run,
+								why: error.message,
+							}),
 						),
 					),
 				),
@@ -369,9 +381,10 @@ export const makeAutomationRunner = (
 					isGone(error)
 						? Effect.succeed(true)
 						: Effect.as(
-								Effect.logWarning(
-									`automations: ${going.run} could not be stopped: ${error.message}`,
-								),
+								Effect.logWarning("automations: a run could not be stopped", {
+									run: going.run,
+									why: error.message,
+								}),
 								false,
 							),
 				),
@@ -417,7 +430,8 @@ export const makeAutomationRunner = (
 				// the host no longer knows its copy: it is sent again, as new, and this run waits for
 				// it, counted as nothing
 				yield* Effect.logWarning(
-					`automations: ${run.automation}'s copy is unknown to the host; it is made again`,
+					"automations: an automation's copy is unknown to the host; it is made again",
+					{ automation: run.automation },
 				)
 			} else if (refused(queued.failure)) {
 				// it never started: counted as a failure, so a run that can never start turns it off
@@ -431,9 +445,10 @@ export const makeAutomationRunner = (
 					`The agent service would not start it: ${hostWords(queued.failure)}`,
 				)
 			} else {
-				yield* Effect.logWarning(
-					`automations: ${run.id} could not start: ${queued.failure.message}`,
-				)
+				yield* Effect.logWarning("automations: a run could not start", {
+					run: run.id,
+					why: queued.failure.message,
+				})
 			}
 		}
 		const following = board.automations.work()
@@ -455,9 +470,10 @@ export const makeAutomationRunner = (
 			}
 			const read = yield* Effect.result(checkfu.automationRun(going.checkfuRun))
 			if (read._tag === "Failure") {
-				yield* Effect.logWarning(
-					`automations: ${going.run} could not be read: ${read.failure.message}`,
-				)
+				yield* Effect.logWarning("automations: a run could not be read", {
+					run: going.run,
+					why: read.failure.message,
+				})
 				// the host no longer has it: it will never be read, so it ends here as failed. Left
 				// running, its automation would start no other run, ever
 				if (isGone(read.failure)) {
@@ -516,9 +532,10 @@ export const makeAutomationRunner = (
 					if (child?.state === "ended") {
 						const woke = yield* Effect.result(checkfu.signal(going.checkfuRun, at))
 						if (woke._tag === "Failure") {
-							yield* Effect.logWarning(
-								`automations: ${going.run} could not be woken: ${woke.failure.message}`,
-							)
+							yield* Effect.logWarning("automations: a run could not be woken", {
+								run: going.run,
+								why: woke.failure.message,
+							})
 						}
 					}
 				}
