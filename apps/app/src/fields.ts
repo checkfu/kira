@@ -16,6 +16,7 @@ import { ESTIMATES, Estimate } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
+import { faceOf } from "./bots/Face.ts"
 import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { dayFromIso, dayToIso, projectRing, projectStatusLabel } from "./Project.ts"
@@ -394,7 +395,8 @@ export const botNames = (bots: ReadonlyArray<BotChoice>): ReadonlyMap<string, st
  * The delegate field. A picker offers the bots that can be given work, and
  * keeps the one named now (`current`) even if it was disconnected, so its name
  * still shows; a list shows every bot ever named (`current: "all"`). Each is
- * named apart from the others it is listed with (`botNames`).
+ * named apart from the others it is listed with (`botNames`). A bot made in Kira is drawn by its
+ * own face, as in the Bots list and a chat; an app someone connected has none, so the agent's mark.
  */
 export const delegateField = (
 	bots: ReadonlyArray<BotChoice>,
@@ -413,7 +415,14 @@ export const delegateField = (
 			return {
 				value: bot.id,
 				label: name,
-				glyph: { _tag: "Person" as const, id: bot.id, name, agent: true },
+				glyph:
+					bot.emoji === undefined
+						? { _tag: "Person" as const, id: bot.id, name, agent: true }
+						: {
+								_tag: "Face" as const,
+								persona: faceOf({ id: bot.id, emoji: bot.emoji }),
+								small: true,
+							},
 			}
 		}),
 	}
