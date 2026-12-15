@@ -431,9 +431,14 @@ export const makeConnectionSignInRoutes = (
 	})
 
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", CALLBACK_PATH, answering(callback)),
 		// reading it uses it up: a HEAD (a link checker's look) is none of ours, as it was before the router
-		HttpRouter.add("HEAD", CALLBACK_PATH, notOurs),
+		HttpRouter.add(
+			"GET",
+			CALLBACK_PATH,
+			Effect.flatMap(HttpServerRequest, (request) =>
+				request.method === "HEAD" ? notOurs : answering(callback),
+			),
+		),
 		HttpRouter.add("POST", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(begin)),
 		HttpApiBuilder.layer(ConnectionSignInApi).pipe(
 			Layer.provide(signInGroup),
