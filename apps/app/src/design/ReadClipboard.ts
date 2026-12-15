@@ -1,0 +1,55 @@
+import { Effect, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { HeldFile } from "../kira/Messages.ts"
+import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
+
+// The menu's Paste. The paste key is given the clipboard by the browser; a menu has to ask for it,
+// and the browser may ask the person first, or refuse.
+
+/** What the clipboard holds that a design takes. */
+export const Clipped = UiSchema.TaggedEnum({
+	Html: { html: Schema.String },
+	Pictures: { pictures: Schema.Array(HeldFile) },
+	/** nothing a design takes */
+	Nothing: {},
+	/** the browser would not say */
+	Refused: {},
+})
+export type Clipped = typeof Clipped.Type
+
+const textOf = (items: ReadonlyArray<ClipboardItem>, type: string) => {
+	const item = items.find((each) => each.types.includes(type))
+	return item === undefined
+		? Effect.succeed("")
+		: Effect.tryPromise(() => item.getType(type).then((blob) => blob.text()))
+}
+
+const picturesIn = (items: ReadonlyArray<ClipboardItem>) =>
+	Effect.forEach(
+		items.flatMap((item) => {
+			const type = item.types.find((each) => each.startsWith("image/"))
+			return type === undefined ? [] : [{ item, type }]
+		}),
+		({ item, type }) =>
+			Effect.tryPromise(() =>
+				item.getType(type).then((blob) => new File([blob], "Picture", { type })),
+			),
+	)
+
+const read = Effect.gen(function* () {
+	const items = yield* Effect.tryPromise(() => navigator.clipboard.read())
+	const plain = yield* textOf(items, "text/plain")
+	const rich = yield* textOf(items, "text/html")
+	const pictures = pastesPictures({ plain, rich }) ? heldPictures(yield* picturesIn(items)) : []
+	const html = pastedHtml({ plain, rich })
+	return pictures.length > 0
+		? Clipped.Pictures({ pictures: [...pictures] })
+		: html === ""
+			? Clipped.Nothing()
+			: Clipped.Html({ html })
+})
+
+/** Reads the clipboard, as the paste key is given it. */
+export const ReadClipboard = Command.make("design/ReadClipboard", {}, () =>
+	read.pipe(Effect.catch(() => Effect.succeed(Clipped.Refused()))),
+)

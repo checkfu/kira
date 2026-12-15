@@ -24,9 +24,10 @@ import type { AtWork } from "./AtWork.ts"
 import { distances } from "./Measure.ts"
 import { Edge, Found, pullsOf } from "./Resize.ts"
 import { turnOf } from "./Turn.ts"
+import { isMac } from "../ui/uicontext/components/Kbd.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
-import { heldPictures, pastesPictures } from "./Pictures.ts"
+import { heldPictures, pastedHtml, pastesPictures } from "./Pictures.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
 import type { Measure } from "./Measure.ts"
@@ -171,6 +172,8 @@ export const stageMessages = {
 	TappedLayer: { layer: Schema.String },
 	/** ⌘-right-click: every layer drawn there, the front one first, to pick one from */
 	Listed: { layers: Schema.Array(Schema.String) },
+	/** a right click: the menu opens for this layer, or with none for the canvas */
+	AskedMenu: { layer: Schema.NullOr(Schema.String) },
 	/** the layer a press would pick where the pointer is; none off the layers */
 	Hovered: { layer: Schema.NullOr(Schema.String) },
 	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
@@ -588,10 +591,11 @@ const DRAG_START = 6
 /** The least time between two reports of where the pointer is: under what the workspace passes on. */
 const POINT_GAP = 60
 
-const escaped = (text: string) =>
-	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-
 const isHtml = (element: Element): element is HTMLElement => "offsetWidth" in element
+
+/** A long press, which the browser says as a right click with no right button. */
+const touched = (event: MouseEvent) =>
+	"pointerType" in event && (event.pointerType === "touch" || event.pointerType === "pen")
 
 const isElement = (target: EventTarget | null): target is Element =>
 	target !== null && "closest" in target
@@ -705,8 +709,12 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 		/** Whether a press goes straight to the deepest layer: with ⌘, or always for who wants that. */
+		// On a Mac, Ctrl with a press is a right click
+		const mac = isMac()
+		const deepKey = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) =>
+			event.metaKey || (event.ctrlKey && !mac)
 		const deeply = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) =>
-			event.metaKey || event.ctrlKey || node.hasAttribute("data-deep")
+			deepKey(event) || node.hasAttribute("data-deep")
 		// a pointer press carries no count of presses: the double click does
 		const onDouble = (event: MouseEvent) => {
 			// what is drawn at that point, through the picked layer's resize handles: they cover a few
@@ -728,7 +736,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			const reached = doublePressed(
 				layersUnder(under),
 				node.getAttribute("data-selected"),
-				event.shiftKey || event.metaKey || event.ctrlKey,
+				event.shiftKey || deepKey(event),
 			)
 			// a level in, until it is on the layer itself: then it is opened
 			if (reached !== null && !reached.opens) {
@@ -746,17 +754,40 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				offer(StageMessage.OpenedPath({ layer: drawn }))
 			}
 		}
-		// ⌘-right-click lists the layers there. Any other right click is the browser's, as it was: it
-		// stops here, before the area around the stage that opens the list
+		// A right click opens the menu for the layer there, picked first unless it is among those
+		// picked; with ⌘ it lists every layer there instead. In words being typed it is the browser's:
+		// it stops here, before the area around the stage that opens the menu
 		const onContext = (event: MouseEvent) => {
-			if (event.metaKey || event.ctrlKey) {
-				offer(StageMessage.Listed({ layers: layersAt(event.clientX, event.clientY) }))
-			} else {
+			const target = isElement(event.target) ? event.target : null
+			if (target !== null && target.closest("[contenteditable]") !== null) {
 				event.stopPropagation()
+				return
 			}
+			// asked for by the Menu key, it is for what is picked, not for what the pointer is over
+			if (event.button !== 2 && !event.ctrlKey && !touched(event)) {
+				return
+			}
+			if (deepKey(event)) {
+				offer(StageMessage.Listed({ layers: layersAt(event.clientX, event.clientY) }))
+				return
+			}
+			// the bars over the stage are not the canvas
+			if (target !== node && (target?.closest("[data-plane], [data-handle]") ?? null) === null) {
+				return
+			}
+			const under = document
+				.elementsFromPoint(event.clientX, event.clientY)
+				.find((each) => each.closest("[data-handle]") === null)
+			offer(
+				StageMessage.AskedMenu({
+					layer: pressed(
+						layersUnder(under ?? null),
+						pickedOn(node),
+						node.hasAttribute("data-deep"),
+					),
+				}),
+			)
 		}
-		// What a paste holds, as HTML: markup copied as text (a layer's Copy HTML) is that
-		// markup, a rich copy is its HTML, and plain words are a paragraph of them.
 		const onPaste = (event: ClipboardEvent) => {
 			const target = event.target
 			const held = event.clipboardData
@@ -771,13 +802,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				offer(StageMessage.PastedPictures({ pictures }))
 				return
 			}
-			const html = plain.trimStart().startsWith("<")
-				? plain
-				: rich === ""
-					? plain.trim() === ""
-						? ""
-						: `<p>${escaped(plain)}</p>`
-					: rich
+			const html = pastedHtml({ plain, rich })
 			if (html !== "") {
 				event.preventDefault()
 				const stage = node.getBoundingClientRect()
@@ -967,7 +992,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						node.style.cursor = "grabbing"
 						return
 					}
-					if (event.button !== 0) {
+					if (event.button !== 0 || (mac && event.ctrlKey)) {
 						return
 					}
 					const under = document.elementFromPoint(event.clientX, event.clientY)
@@ -1539,7 +1564,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						event.buttons !== 0 ||
 							event.pointerType === "touch" ||
 							node.hasAttribute("data-armed") ||
-							under?.closest("[contenteditable]") != null
+							(under?.closest("[contenteditable]") ?? null) !== null
 							? null
 							: pressed(layersUnder(under), pickedOn(node), deeply(event)),
 					)

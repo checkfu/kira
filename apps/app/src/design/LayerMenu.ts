@@ -1,0 +1,162 @@
+import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
+import { DesignPageMessage } from "./DesignPageMessages.ts"
+import { keysOf, pressOf } from "./Keys.ts"
+import type { DesignAction } from "./Keys.ts"
+import type { Layer } from "./Stage.ts"
+
+// The design's right-click menu, on the canvas and on the list's rows: for the layers picked, or
+// for the canvas when none are. What has a key sends that key, so the two do the same, and shows
+// it. An item that does nothing here is there and dimmed, so each keeps its place.
+
+/** What the menu is about. */
+export interface OnLayers {
+	/** the layer picked, none for the canvas itself */
+	readonly selected: Layer | undefined
+	/** how many are picked with it, itself among them */
+	readonly count: number
+	/** a look was copied, to put on others */
+	readonly look: boolean
+	/** the picked layer is drawn, so a picture can be made of it */
+	readonly drawn: boolean
+}
+
+type Message = typeof DesignPageMessage.Type
+
+interface Item {
+	readonly label: string
+	readonly shortcut?: string | undefined
+	readonly off?: boolean
+	readonly danger?: boolean
+	readonly sends: Message
+}
+
+type Part = Item | "line" | { readonly label: string; readonly parts: ReadonlyArray<Item> }
+
+/** An item that does what a key on the canvas does, by that key. */
+const keyed = (label: string, action: DesignAction, off = false): Item => ({
+	label,
+	shortcut: keysOf(action),
+	off,
+	sends: DesignPageMessage.PressedStageKey(pressOf(action)),
+})
+
+const PASTE: Item = {
+	label: "Paste",
+	shortcut: "mod+v",
+	sends: DesignPageMessage.ClickedPaste(),
+}
+
+const ON_CANVAS: ReadonlyArray<Part> = [
+	PASTE,
+	keyed("Select all", "selectAll"),
+	"line",
+	keyed("Zoom in", "zoomIn"),
+	keyed("Zoom out", "zoomOut"),
+	keyed("Zoom to 100%", "zoomReset"),
+	keyed("Fit every frame", "fitAll"),
+]
+
+/** A picture kept with the design, at its address here. */
+const PICTURE = /^\/api\/files\/[\w-]+$/u
+
+/** What an instance or a component offers: those that do not apply are left out, not dimmed. */
+const componentItems = (layer: Layer): ReadonlyArray<Item> => [
+	...(layer.master === null
+		? [
+				{
+					label: layer.component ? "Stop being a component" : "Make component",
+					off: layer.kind !== "frame",
+					sends: DesignPageMessage.ToggledComponent(),
+				},
+			]
+		: []),
+	...(layer.component || layer.master !== null
+		? [{ label: "Create instance", sends: DesignPageMessage.AddedInstance() }]
+		: []),
+	...(layer.master === null
+		? []
+		: [
+				{ label: "Detach", sends: DesignPageMessage.Detached() },
+				{ label: "Go to component", sends: DesignPageMessage.WentToComponent() },
+			]),
+]
+
+const onLayer = (layer: Layer, { count, look, drawn }: OnLayers): ReadonlyArray<Part> => [
+	{ label: "Copy", shortcut: "mod+c", sends: DesignPageMessage.ClickedCopy() },
+	PASTE,
+	{ label: "Duplicate", shortcut: "mod+d", sends: DesignPageMessage.ClickedDuplicate() },
+	{ ...keyed("Delete", "delete", layer.locked && count === 1), danger: true },
+	"line",
+	{
+		label: "Copy as",
+		parts: [
+			keyed("PNG", "copyPng", !drawn),
+			{
+				label: "SVG",
+				off: layer.kind !== "vector",
+				sends: DesignPageMessage.ClickedCopyCode({ as: "svg" }),
+			},
+			{ label: "HTML", sends: DesignPageMessage.ClickedCopyHtml() },
+			keyed("Tailwind", "copyTailwind"),
+			keyed("React", "copyReact"),
+		],
+	},
+	"line",
+	keyed("Copy styles", "copyStyles"),
+	keyed("Paste styles", "pasteStyles", !look),
+	"line",
+	keyed("Put in a frame", "group"),
+	keyed("Ungroup", "ungroup", layer.kind !== "frame" || layer.master !== null),
+	"line",
+	...componentItems(layer),
+	"line",
+	{ label: "Bring to front", sends: DesignPageMessage.ClickedOrder({ direction: 1, end: true }) },
+	{ label: "Send to back", sends: DesignPageMessage.ClickedOrder({ direction: -1, end: true }) },
+	keyed("Bring forward", "forward"),
+	keyed("Send backward", "back"),
+	"line",
+	keyed(layer.hidden ? "Show" : "Hide", "toggleHidden"),
+	keyed(layer.locked ? "Unlock" : "Lock", "toggleLocked"),
+	...(layer.kind === "image" && PICTURE.test(layer.content)
+		? ([
+				"line",
+				{ label: "Open image in new tab", sends: DesignPageMessage.ClickedOpenImage() },
+			] as const)
+		: []),
+]
+
+const partsOf = (on: OnLayers): ReadonlyArray<Part> =>
+	on.selected === undefined ? ON_CANVAS : onLayer(on.selected, on)
+
+// an item's words name it: no two items of one menu say the same
+const entry = (item: Item): FlatEntry => ({
+	_tag: "Item",
+	value: item.label,
+	label: item.label,
+	disabled: item.off === true,
+	...(item.shortcut !== undefined && { shortcut: item.shortcut }),
+	...(item.danger === true && { tone: "danger" as const }),
+})
+
+/** The menu's entries, as it draws them. */
+export const layerEntries = (on: OnLayers): ReadonlyArray<MenuEntry> =>
+	partsOf(on).map((part) =>
+		part === "line"
+			? { _tag: "Separator" }
+			: "parts" in part
+				? {
+						_tag: "Submenu",
+						value: part.label,
+						label: part.label,
+						entries: part.parts.map(entry),
+					}
+				: entry(part),
+	)
+
+/** What a pick in the menu sends. */
+export const layerPicked = (event: typeof MenuEvents.Type, on: OnLayers): Message | undefined =>
+	event._tag !== "RequestedPick"
+		? undefined
+		: partsOf(on)
+				.flatMap((part) => (part === "line" ? [] : "parts" in part ? part.parts : [part]))
+				.find((item) => item.label === event.value && item.off !== true)?.sends

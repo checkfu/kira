@@ -33,6 +33,22 @@ export const heldPictures = (files: Iterable<File>): ReadonlyArray<HeldFile> =>
 export const pastesPictures = (held: { readonly plain: string; readonly rich: string }): boolean =>
 	held.rich === "" || held.plain.trim() === ""
 
+const escaped = (text: string) =>
+	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
+/**
+ * What a paste holds, as HTML: markup copied as text (a layer's Copy) is that markup, a rich copy
+ * is its HTML, and plain words are a paragraph of them. "" when it holds none of these.
+ */
+export const pastedHtml = (held: { readonly plain: string; readonly rich: string }): string =>
+	held.plain.trimStart().startsWith("<")
+		? held.plain
+		: held.rich !== ""
+			? held.rich
+			: held.plain.trim() === ""
+				? ""
+				: `<p>${escaped(held.plain)}</p>`
+
 /** Where pictures go, said as they are let go: the canvas may move while they are being kept. */
 export const PictureSpot = UiSchema.TaggedEnum({
 	/** at the end of what a frame holds */
