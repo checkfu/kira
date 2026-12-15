@@ -200,8 +200,14 @@ const sharedOf = (
 }
 
 /** What a field says, greyed, while its properties hold values it can't show as one. */
-const mixedIn = (layer: Layer, props: ReadonlyArray<string>): string =>
-	shared(layer, props) === "" && holds(layer, props) ? "Mixed" : ""
+const mixedOf = (
+	layer: Layer,
+	mixed: ReadonlySet<string>,
+	props: ReadonlyArray<string>,
+): string =>
+	(shared(layer, props) === "" && holds(layer, props)) || props.some((prop) => mixed.has(prop))
+		? "Mixed"
+		: ""
 
 /** What each part of a text style is called beside its field. */
 const TEXT_STYLE_WORDS = {
@@ -310,6 +316,8 @@ export const Inspector = <M, R>(
 		/** the row over its sections: who else is here, and the zoom (PanelTop.ts) */
 		readonly top?: View.Content<M, R> | false
 		readonly layer: Layer | undefined
+		/** the properties a text's words, or those picked, differ in: each is left unset in `layer` */
+		readonly mixed: ReadonlySet<string>
 		readonly locked: boolean
 		/** the words being typed for a text, kept by the page until they are written */
 		readonly typing: { readonly layer: string; readonly words: string } | null
@@ -410,7 +418,8 @@ export const Inspector = <M, R>(
 		// what the page's color picker offers: the colors the design uses, and its tokens
 		const pageColors = { colors: options.colors, tokens: options.tokens }
 		return h.aside
-			.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
+			// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
+		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
 			.onMount(leaveOnEscape())
 			.children(
 				options.top ?? false,
@@ -588,7 +597,7 @@ export const Inspector = <M, R>(
 		}: { wide?: boolean; named?: string; says?: string | undefined } = {},
 	) => {
 		const value = shared(layer, props)
-		const hint = mixedIn(layer, props) || drawnAs(props)
+		const hint = mixedOf(layer, options.mixed, props) || drawnAs(props)
 		const px = value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined
 		const caption = captionOf(label)
 		// pointed at, it says what it does when its name alone would not
@@ -701,7 +710,7 @@ export const Inspector = <M, R>(
 		first: ReadonlyArray<readonly [string, string]>,
 		...fields: C
 	) =>
-		holds(layer, props)
+		holds(layer, props) || props.some((prop) => options.mixed.has(prop))
 			? group(name, removes(`Remove ${name.toLowerCase()}`, to.dressed(cleared(props))), ...fields)
 			: group(name, adds(`Add ${name.toLowerCase()}`, to.dressed(first)))
 	/** How many lines a text shows before it is cut with an ellipsis; emptied, it shows them all. */
@@ -760,7 +769,7 @@ export const Inspector = <M, R>(
 					key: `${layer.id}:${prop}`,
 					label,
 					value,
-					hint: mixedIn(layer, props) || drawnAs(props),
+					hint: mixedOf(layer, options.mixed, props) || drawnAs(props),
 					open,
 					locked,
 					palette,
@@ -858,7 +867,7 @@ export const Inspector = <M, R>(
 		// a value written some other way stays a choice, so picking does not lose it unseen
 		const values = now === "" || given.includes(now) ? given : [now, ...given]
 		// nothing stored: the choice left empty says, greyed, what the layer is drawn with
-		const drawn = now === "" ? mixedIn(layer, props) || drawnAs(props) : ""
+		const drawn = now === "" ? mixedOf(layer, options.mixed, props) || drawnAs(props) : ""
 		// its caption inside the frame before the choice, as every field here has it; a caption and a
 		// word chosen need the panel's width, so a choice has a row of its own
 		return h.label.attrs({ title: says ?? label, ...sx(styles.field, styles.wide) }).children(
@@ -982,7 +991,8 @@ export const Inspector = <M, R>(
 		)
 	}
 	return h.aside
-		.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
+		// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
+		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
 		.onMount(leaveOnEscape())
 		.children(
 			options.top ?? false,
@@ -1271,6 +1281,7 @@ export const Inspector = <M, R>(
 				palette,
 				// a text is written in some color, whatever it keeps
 				hint: layer.kind === "text" ? drawnAs(["color"]) : "",
+				mixed: options.mixed.has("color"),
 				fields: [
 					layer.kind === "image" &&
 						choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
@@ -1343,7 +1354,7 @@ export const Inspector = <M, R>(
 							key: `${layer.id}:font`,
 							props: {
 								value: shared(layer, ["font-family"]),
-								drawn: drawnAs(["font-family"]),
+								drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
 								carried: options.fonts.map((each) => each.family),
 								locked,
 							},

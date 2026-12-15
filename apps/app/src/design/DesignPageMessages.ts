@@ -1,4 +1,5 @@
 import { SIZINGS } from "./Layers.ts"
+import { Run } from "@kira/board/Runs"
 import { CONSTRAINTS } from "./Constraints.ts"
 import { SpacingPull } from "./SpacingHandles.ts"
 import { Clipped } from "./ReadClipboard.ts"
@@ -299,7 +300,11 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** a key pressed while a text just added waits to open: see `held` */
 	HeldKey: { key: Schema.String },
 	/** typing in a text paused on these words: they are kept, and it stays open */
-	TypingPaused: { layer: Schema.String, words: Schema.String },
+	TypingPaused: {
+		layer: Schema.String,
+		words: Schema.String,
+		runs: Schema.optional(Schema.Array(Run)),
+	},
 	/** ⌘Z and ⌘⇧Z, outside a field: see Steps.ts */
 	PressedUndo: {},
 	PressedRedo: {},

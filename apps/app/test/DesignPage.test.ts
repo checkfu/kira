@@ -4786,6 +4786,67 @@ describe("a design file's page", () => {
 			assert.strictEqual(title(), "Leaving words")
 		})
 
+		it("draws the words picked in their own color, keeps it, and says the text's are mixed", async () => {
+			const { board, layer } = seeded()
+			const title = () => read(board).find((each) => each.id === "title")
+			const blue = [{ from: 6, to: 11, styles: { color: "#0000ff" } }]
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, { _tag: "PickedPart", layer: "title", from: 6, to: 11 })
+				yield* page.change(HtmlLocator.label("Color"), { value: "#0000ff" })
+				yield* page.mounted(TypeWords, { _tag: "MarkedPart", layer: "title", mark: "italic" })
+				yield* page.mounted(TypeWords, { _tag: "MarkedPart", layer: "title", mark: "italic" })
+				// nothing is set on the whole text, and nothing is sent until the typing pauses
+				assert.isUndefined(title()?.runs)
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				assert.strictEqual(title()?.styles["color"], "red")
+				assert.strictEqual(title()?.runs?.at(0)?.styles["color"], "#0000ff")
+				yield* page.mounted(TypeWords, {
+					_tag: "ClosedText",
+					layer: "title",
+					content: "Hello there",
+					runs: blue,
+				})
+				yield* TestHost.settle
+				assert.deepStrictEqual(title()?.runs, blue)
+				yield* page.expect(canvasText("there")).toExist()
+				yield* page
+					.expect(
+						HtmlLocator.label("Color").pipe(Locator.and(Locator.attr("placeholder", "Mixed"))),
+					)
+					.toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+		})
+
+		it("undoes how a word was drawn, closed with nothing else changed", async () => {
+			const { board, layer } = seeded()
+			const runs = () => read(board).find((each) => each.id === "title")?.runs
+			const bold = [{ from: 6, to: 11, styles: { "font-weight": "700" } }]
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, {
+					_tag: "ClosedText",
+					layer: "title",
+					content: "Hello there",
+					runs: bold,
+				})
+				yield* TestHost.settle
+				assert.deepStrictEqual(runs(), bold)
+				yield* page.press("z", { code: "KeyZ", meta: true })
+				yield* TestHost.settle
+				assert.isUndefined(runs())
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+
 		// SEEN in review: a phone that hides the tab may discard it before the pause ends
 		it("keeps the words at once when the page hides, before the pause", async () => {
 			const { board, layer } = seeded()

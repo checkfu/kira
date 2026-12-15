@@ -1,3 +1,5 @@
+import { Run } from "@kira/board/Runs"
+import type { Part, Rich } from "@kira/board/Runs"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { PenPoint } from "./Pen.ts"
@@ -82,7 +84,12 @@ export const Mode = UiSchema.TaggedEnum({
 	Typing: {
 		layer: Schema.String,
 		words: Schema.optional(Schema.String),
+		/** how parts of `words` are drawn, and how those of `shows` were (Runs.ts) */
+		runs: Schema.optional(Schema.Array(Run)),
 		shows: Schema.optional(Schema.String),
+		showsRuns: Schema.optional(Schema.Array(Run)),
+		/** the part of its words picked, in letters; none while only the caret is in it */
+		part: Schema.optional(Schema.Struct({ from: Schema.Int, to: Schema.Int })),
 		/** where it was double-clicked, on the screen: its caret goes there, not round all its words */
 		at: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 	},
@@ -136,18 +143,34 @@ export const typed = (mode: Mode, layer: string): Mode =>
 	(mode._tag === "Typing" || mode._tag === "Ending") && mode.layer === layer ? Mode.Idle() : mode
 
 /** The mode once the text `layer` being typed holds `words`; unchanged when it is not typed. */
-export const wordsTyped = (mode: Mode, layer: string, words: string): Mode =>
+export const wordsTyped = (
+	mode: Mode,
+	layer: string,
+	words: string,
+	runs?: ReadonlyArray<Run>,
+): Mode =>
+	mode._tag === "Typing" && mode.layer === layer ? Mode.Typing({ ...mode, words, runs }) : mode
+
+/** The mode once part of the words in the text `layer` is picked; unchanged when it is not typed. */
+export const partPicked = (mode: Mode, layer: string, part: Part): Mode =>
 	mode._tag === "Typing" && mode.layer === layer
-		? Mode.Typing({ layer, words, shows: mode.shows, at: mode.at })
+		? Mode.Typing({ ...mode, part: part.from < part.to ? part : undefined })
 		: mode
 
 /**
  * The mode once the words typed in `layer` are kept: it holds none waiting, and draws `shows`
  * from then on, unless it drew some already.
  */
-export const wordsKept = (mode: Mode, layer: string, shows: string | undefined): Mode =>
+export const wordsKept = (mode: Mode, layer: string, shows: Rich | undefined): Mode =>
 	mode._tag === "Typing" && mode.layer === layer
-		? Mode.Typing({ layer, shows: mode.shows ?? shows, at: mode.at })
+		? Mode.Typing({
+				layer,
+				...(mode.shows === undefined
+					? { shows: shows?.content, showsRuns: shows?.runs }
+					: { shows: mode.shows, showsRuns: mode.showsRuns }),
+				at: mode.at,
+				part: mode.part,
+			})
 		: mode
 
 /** The shape whose tool is in hand, being dragged out or not; null when none is. */

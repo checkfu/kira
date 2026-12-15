@@ -1,5 +1,7 @@
 import { constraintOf } from "./Constraints.ts"
 import { isAbsolute } from "./Flow.ts"
+import { sameRuns } from "@kira/board/Runs"
+import type { Rich } from "@kira/board/Runs"
 import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
@@ -161,10 +163,17 @@ export const tokenIn = (value: string): string | undefined =>
 
 /** A text drawn with the words typed on it, while it still holds the words it held. */
 export const writtenBy =
-	(written: { readonly layer: string; readonly content: string; readonly was: string } | null) =>
+	(
+		written:
+			| (Rich & { readonly layer: string; readonly was: string; readonly wasRuns?: Rich["runs"] })
+			| null,
+	) =>
 	(layer: Layer): Layer =>
-		written !== null && layer.id === written.layer && layer.content === written.was
-			? { ...layer, content: written.content }
+		written !== null &&
+		layer.id === written.layer &&
+		layer.content === written.was &&
+		sameRuns(layer.runs, written.wasRuns)
+			? { ...layer, content: written.content, runs: written.runs }
 			: layer
 
 /**

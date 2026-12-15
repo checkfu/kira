@@ -114,7 +114,9 @@ export const detached = (
 				home: { parent: into },
 				place: layer.place,
 				name: layer.name,
+				// the instance's own words are drawn plain, as the instance drew them
 				content: words.get(layer.id) ?? layer.content,
+				...(!words.has(layer.id) && layer.runs !== undefined && { runs: layer.runs }),
 				styles: layer.styles,
 			})
 			if (layer.master === null) {

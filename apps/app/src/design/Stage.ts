@@ -1,3 +1,8 @@
+import { piecesOf, Run } from "@kira/board/Runs"
+import type { Rich } from "@kira/board/Runs"
+import { TEXT_MARKS } from "./TextMarks.ts"
+import { richIn, runAttrs } from "./TextDom.ts"
+import { hearTyping } from "./TextTyping.ts"
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount, UiSchema } from "effect/ui"
@@ -314,9 +319,21 @@ export const stageMessages = {
 		at: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 	},
 	/** typing in place ended: the words as they were left, or null when it was given up */
-	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
+	ClosedText: {
+		layer: Schema.String,
+		content: Schema.NullOr(Schema.String),
+		runs: Schema.optional(Schema.Array(Run)),
+	},
 	/** a text typed in place holds these words now: kept once the typing pauses */
-	TypedText: { layer: Schema.String, content: Schema.String },
+	TypedText: {
+		layer: Schema.String,
+		content: Schema.String,
+		runs: Schema.optional(Schema.Array(Run)),
+	},
+	/** part of the words of a text typed in place was picked, in letters; none, only its caret moved */
+	PickedPart: { layer: Schema.String, from: Schema.Int, to: Schema.Int },
+	/** ⌘I or ⌘U in a text typed in place: on the words picked, or on all of them */
+	MarkedPart: { layer: Schema.String, mark: Schema.Literals(TEXT_MARKS) },
 	...penMessages,
 	...pointMessages,
 	/** a drawing double-clicked: its points to be moved */
@@ -1912,7 +1929,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
  * says what it holds as each key changes it, and again when the caret leaves. A page left with
  * the caret still in it says nothing more: the page keeps the words said once typing pauses.
  * Escape gives the typing up; Enter with the command key ends it. Its keys stay its own: the
- * canvas does not hear them.
+ * canvas does not hear them. It says which part of the words is picked; with one picked, the
+ * caret may go to the inspector to style it, and the typing goes on.
  */
 export const TypeWords = Mount.makeStream(
 	"DesignStage.TypeWords",
@@ -1931,34 +1949,15 @@ export const TypeWords = Mount.makeStream(
 				Effect.sync(() => {
 					// its words were ended before it was made: it says what it holds, and is not opened
 					if (ended) {
-						offer(StageMessage.ClosedText({ layer, content: node.innerText }))
+						offer(StageMessage.ClosedText({ layer, ...richIn(node) }))
 						return () => {}
 					}
-					// Escape leaves the text as ⌘Enter does, keeping what was typed: words written and then
-					// lost to the key that ends the writing are the surprise; ⌘Z takes them back
-					const onKey = (event: KeyboardEvent) => {
-						event.stopPropagation()
-						if (
-							event.key === "Escape" ||
-							(event.key === "Enter" && (event.metaKey || event.ctrlKey))
-						) {
-							event.preventDefault()
-							// the caret goes to the canvas, which hears its keys only while it has it: left
-							// on the page, the next Backspace or arrow would go nowhere. The text hears the
-							// caret leave, and says what it holds
-							const canvas = node.closest<HTMLElement>('[role="application"]')
-							if (canvas === null) {
-								node.blur()
-							} else {
-								canvas.focus({ preventScroll: true })
-							}
-						}
-					}
-					const onBlur = () => offer(StageMessage.ClosedText({ layer, content: node.innerText }))
-					const onInput = () => offer(StageMessage.TypedText({ layer, content: node.innerText }))
-					node.addEventListener("keydown", onKey)
-					node.addEventListener("blur", onBlur)
-					node.addEventListener("input", onInput)
+					const stop = hearTyping(node, {
+						closed: (rich) => offer(StageMessage.ClosedText({ layer, ...rich })),
+						typed: (rich) => offer(StageMessage.TypedText({ layer, ...rich })),
+						picked: (part) => offer(StageMessage.PickedPart({ layer, ...part })),
+						marked: (mark) => offer(StageMessage.MarkedPart({ layer, mark })),
+					})
 					node.focus()
 					// words typed before it opened are kept, and go on after; double-clicked, the caret is
 					// where it was clicked; else, a text just made, its words are picked to be typed over.
@@ -1974,11 +1973,7 @@ export const TypeWords = Mount.makeStream(
 					} else {
 						selection?.selectAllChildren(node)
 					}
-					return () => {
-						node.removeEventListener("keydown", onKey)
-						node.removeEventListener("blur", onBlur)
-						node.removeEventListener("input", onInput)
-					}
+					return stop
 				}),
 				(stop) => Effect.sync(stop),
 			).pipe(Effect.andThen(Effect.never))
@@ -2325,7 +2320,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		 * the words that text goes on drawing once some typed in it were kept, whatever the board
 		 * holds since: drawn anew, its words and caret would be put back to them
 		 */
-		readonly shows?: string | undefined
+		readonly shows?: Rich | undefined
 		/** where a layer being dragged would go, in the stage's own pixels */
 		readonly drop: Box | null
 		/** the selected layer as HTML, for a copy or a cut; null when nothing is selected */
@@ -2395,6 +2390,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						? lined(layer.styles, "dotted")
 						: layer.styles
 	}
+	/** A text's words, each part drawn differently in a span of its own. */
+	const wordsDrawn = (rich: Rich): ReadonlyArray<View.Input<M, never>> =>
+		piecesOf(rich).map(({ text, styles: own }) =>
+			own.size === 0
+				? text
+				: h.span.attrs(runAttrs(own)).style(Object.fromEntries(own)).children(text),
+		)
 	const draw = (layer: Layer): View.Content<M> => {
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
@@ -2429,9 +2431,12 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							)
 							.style(unclamped(styled(layer)))
 							.children(
-								options.shows ?? ((options.held ?? "") === "" ? layer.content : options.held),
+								wordsDrawn(
+									options.shows ??
+										((options.held ?? "") === "" ? layer : { content: options.held ?? "" }),
+								),
 							)
-					: element.style(styled(layer)).children(layer.content)
+					: element.style(styled(layer)).children(wordsDrawn(layer))
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
 				return STORED.test(layer.content)

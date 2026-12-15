@@ -182,3 +182,92 @@ export const cutTo = (rich: Rich, most: number): Rich =>
 					),
 				}),
 			)
+
+/** A part of a text, from one letter up to another. */
+export interface Part {
+	readonly from: number
+	readonly to: number
+}
+
+/** A text's stretches cut so that a part of it is whole ones: those before it, in it and after it. */
+const cutAt = (rich: Rich, { from, to }: Part) => {
+	const before: Array<Piece> = []
+	const within: Array<Piece> = []
+	const after: Array<Piece> = []
+	let at = 0
+	for (const { text, styles } of piecesOf(rich)) {
+		const start = Math.max(0, Math.min(text.length, from - at))
+		const end = Math.max(start, Math.min(text.length, to - at))
+		before.push({ text: text.slice(0, start), styles })
+		within.push({ text: text.slice(start, end), styles })
+		after.push({ text: text.slice(end), styles })
+		at += text.length
+	}
+	return { before, within: within.filter((each) => each.text !== ""), after }
+}
+
+/** The stretches in a part of a text, or of all of it. */
+export const piecesIn = (rich: Rich, part: Part): ReadonlyArray<Piece> => cutAt(rich, part).within
+
+/**
+ * A text with a part of it given styles; null takes one off, so the part is drawn as the text is.
+ * So does the value the text has itself (`own`).
+ */
+export const restyled = (
+	rich: Rich,
+	part: Part,
+	styles: ReadonlyArray<readonly [string, string | null]>,
+	own: Readonly<Record<string, string>> = {},
+): Rich => {
+	const { before, within, after } = cutAt(rich, part)
+	return richOf([
+		...before,
+		...within.map((piece) => {
+			const now = new Map(piece.styles)
+			for (const [prop, value] of styles) {
+				if (value === null || value === own[prop]) {
+					now.delete(prop)
+				} else {
+					now.set(prop, value)
+				}
+			}
+			return { text: piece.text, styles: now }
+		}),
+		...after,
+	])
+}
+
+/** A text with none of these properties set on any part of it: each is the text's own again. */
+export const without = (rich: Rich, props: ReadonlyArray<string>): Rich =>
+	restyled(
+		rich,
+		{ from: 0, to: rich.content.length },
+		props.map((prop) => [prop, null] as const),
+	)
+
+/**
+ * A text holding other words, where only words are known: what is the same at its start and its
+ * end keeps how it was drawn, and what is new between them is drawn as the letter before it.
+ */
+export const reworded = (rich: Rich, content: string): Rich => {
+	if (rich.runs === undefined) {
+		return { content }
+	}
+	const was = rich.content
+	const most = Math.min(was.length, content.length)
+	let start = 0
+	while (start < most && was[start] === content[start]) {
+		start += 1
+	}
+	let end = 0
+	while (end < most - start && was.at(-1 - end) === content.at(-1 - end)) {
+		end += 1
+	}
+	const { before, after } = cutAt(rich, { from: start, to: was.length - end })
+	const beside = before.findLast((each) => each.text !== "")
+	return richOf([
+		...before,
+		{ text: content.slice(start, content.length - end), styles: beside?.styles ?? NONE },
+		...after,
+	])
+}
