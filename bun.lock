@@ -90,6 +90,7 @@
         "@effect/vitest": "catalog:",
         "@modelcontextprotocol/conformance": "0.1.16",
         "vitest": "catalog:",
+        "workerd": "1.20261117.1",
       },
     },
     "packages/board": {
