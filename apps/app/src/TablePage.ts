@@ -1646,7 +1646,10 @@ export const TablePage = Html.component({
 										"the rows",
 										table.archived
 											? { title: "This table has no rows." }
-											: { title: "No rows yet", hint: "Add one with New row." },
+											: words !== null && rows.length + archivedRows.length > 0
+												? // a filter that keeps nothing of rows that are there: say so, not that there are none
+													{ title: "No rows match", hint: "Change the words, or Clear filter." }
+												: { title: "No rows yet", hint: "Add one with New row." },
 									),
 									outcomes: model.outcomes,
 									...(table.archived ? { readOnly: TABLE_READ_ONLY } : {}),

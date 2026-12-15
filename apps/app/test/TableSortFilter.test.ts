@@ -182,6 +182,25 @@ describe("a table's rows, sorted by a column", () => {
 })
 
 describe("a table's rows, narrowed by words", () => {
+	// SEEN: a filter that kept no row said "No rows yet. Add one with New row", as if the table were empty
+	it("says no rows match when the words keep none of the rows that are there, and Clear filter brings them", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* TestHost.settle
+			yield* page.type(filterBox, "no row has these words")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No rows match")).toExist()
+			yield* page.expect(Locator.text("No rows yet")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Clear filter" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No rows match")).toBeAbsent()
+			assert.deepStrictEqual(shownRows(page.root.container), [WRITE, RECORD, BOOK])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("Filter keeps the rows with the words in any cell, says how many, and clears", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
