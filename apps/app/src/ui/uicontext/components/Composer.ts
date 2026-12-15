@@ -107,6 +107,8 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	EndedDictation: { why: Schema.NullOr(Schema.String) },
 	/** the words of a refused send, offered beside new ones: put them back in the box */
 	ClickedPutBack: {},
+	/** the app gave words back (`given`): they go before what is written, with the caret after them */
+	GaveWords: { text: Schema.String },
 })
 
 /** What the composer asks of the app. */
@@ -921,6 +923,11 @@ const ComposerShown = Html.component({
 		draftKey: Schema.optional(Schema.String),
 		/** in a thread: the label of a checkbox that sends the reply to the channel too, "Also send to #general" */
 		broadcast: Schema.optional(Schema.String),
+		/**
+		 * Words the app gives back to the person, a message they took back before it was read: put before
+		 * what is written, once for each new `id`. Nothing written is lost.
+		 */
+		given: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String }))),
 		/** show the keyboard hints beside the send button (on by default where there's room) */
 		hints: Schema.optional(Schema.Boolean),
 		/**
@@ -976,6 +983,7 @@ const ComposerShown = Html.component({
 			: $.set(model).run(restored($.props.draftKey))
 	},
 	onPropsChange: (props, previous) =>
+		props.given != null && props.given.id !== previous.given?.id ? ComposerMessage.GaveWords({ text: props.given.text }) :
 		props.draftKey !== previous.draftKey && props.draftKey !== undefined ? ComposerMessage.ChangedDraftKey() : undefined,
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
@@ -1003,6 +1011,14 @@ const ComposerShown = Html.component({
 			text === "" || $.model.draft !== "" ? $.model : $.evolve({ draft: text, caret: null }),
 		ChangedDraftKey: ($) =>
 			$.props.draftKey === undefined || $.model.draft !== "" ? $.model : $.run(restored($.props.draftKey)),
+		GaveWords: ($, { text }) => {
+			const draft = [text, $.model.draft].filter((words) => words !== "").join("\n\n")
+			return $.evolve({ draft, caret: text.length, mention: 0, hearing: undefined })
+				.emit(ComposerEvents.Drafted({ text: draft }))
+				.run(...kept($.props, draft))
+				.run(HtmlCommand.focus(Draft, silent))
+				.run(HtmlCommand.select(Draft, silent, { start: text.length }))
+		},
 		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret }) => {
 			const typed = $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text))

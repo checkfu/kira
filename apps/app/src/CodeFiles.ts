@@ -341,7 +341,7 @@ const FileViewMessage = UiSchema.TaggedEnum({ Noop: {} })
 /** One file read from the last save: its text, or the words for why there is none. */
 export const FileView = Html.component({
 	name: "FileView",
-	props: Schema.Struct({ session: Schema.String, path: Schema.String }),
+	props: Schema.Struct({ kind: SavedKind, session: Schema.String, path: Schema.String }),
 	model: Schema.Struct({}),
 	message: FileViewMessage,
 	queries: {
@@ -381,7 +381,7 @@ const SearchEvents = UiSchema.TaggedEnum({ Opened: { path: Schema.String } })
 /** The lines of the saved files that hold the text asked for: each opens its file. */
 export const SearchResults = Html.component({
 	name: "SearchResults",
-	props: Schema.Struct({ session: Schema.String, query: Schema.String }),
+	props: Schema.Struct({ kind: SavedKind, session: Schema.String, query: Schema.String }),
 	model: Schema.Struct({}),
 	message: SearchResultsMessage,
 	events: SearchEvents,
