@@ -1,7 +1,7 @@
 import { MEMORY_NOTE } from "./BotNotes.ts"
 import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
-import { admitRpc } from "./Gate.ts"
+import { admitRpc, REACH } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
 import { outwardOf } from "./Automations.ts"
 import type { TraceStep } from "./Automations.ts"
@@ -9,15 +9,25 @@ import { runInput } from "./AutomationFill.ts"
 import { startedWith, withWritten } from "./AutomationTrace.ts"
 import { Clock, Effect, Layer, Option } from "effect"
 import { Headers } from "effect/http"
+import type { RpcMiddleware } from "effect/rpc"
 import { actorOf } from "./Bots.ts"
-import { Api, AutomationCalls, PageCalls, PeopleCalls, TalkCalls, WorkCalls } from "./Api.ts"
+import {
+	Api,
+	AutomationCalls,
+	Caller,
+	Gated,
+	PageCalls,
+	PeopleCalls,
+	TalkCalls,
+	WorkCalls,
+} from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { personOnly } from "./People.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
-import { asking, refusal } from "./Refused.ts"
+import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
@@ -53,6 +63,9 @@ export const BOT_KEY_HEADER = "x-kira-bot-key"
  * ended (disconnected, or its person removed), so the worker ends its grant.
  */
 export const SIGNED_OUT_HEADER = "x-kira-signed-out"
+
+/** Whether a call's name is one the gate knows: every call of the Api is. */
+const isRpc = (name: string): name is Rpc => name in REACH
 
 /** The plain names, as a test's caller sets them. The server never passes these. */
 export const PLAIN_HEADERS: CallerHeaders = { actor: ACTOR_HEADER, bot: AGENT_HEADER }
@@ -130,11 +143,8 @@ export const handlers = (
 		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
 	}: HandlerOptions = {},
 ) => {
-	/** A refusal in words where there is no host: never a session that nothing will run. */
-	const hosting = (headers: Headers.Headers) =>
-		hosted
-			? Effect.void
-			: Effect.flatMap(member(headers), () => Effect.fail(refusal("Unavailable", NO_HOST)))
+	/** A refusal in words where there is no host: the caller is a member already, the gate saw to it. */
+	const hosting = hosted ? Effect.void : Effect.fail(refusal("Unavailable", NO_HOST))
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board, hosted)
 	/** What a doc's home names, for a page to link to: an issue by number, a doc by id. */
@@ -211,17 +221,26 @@ export const handlers = (
 			)
 		}
 	}
-	const read = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
-		Effect.flatMap(gate(name, headers), (actor) => unavailable(name)(asking(() => work(actor))))
-	/** A command: by a member, who is written into history. */
-	const change = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
-		Effect.flatMap(gate(name, headers), (actor) =>
-			Effect.tapError(
-				asking(() => work(actor)),
-				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
-			),
-		)
-	return Api.of({
+	/**
+	 * The caller the gate admitted. Asked for as an option, so a handler needs nothing in its type (the
+	 * group's layers would each ask for `Caller` of the handlers that are not theirs): a call that reached
+	 * a handler without the gate has no caller, and is refused as a signed-out one is.
+	 */
+	const caller = Effect.flatMap(
+		Effect.serviceOption(Caller),
+		Option.match({
+			onNone: () => Effect.fail(refusal("SignedOut")),
+			onSome: (actor) => Effect.succeed(actor),
+		}),
+	)
+	/**
+	 * A piece of the board, done for the caller the gate admitted (`Gated`): a refusal of the board's is
+	 * the call's failure, anything else a defect. Whether a read that cannot be answered is Unavailable,
+	 * and a refusal noted in the gate's log, is the gate's, once, by the call's name.
+	 */
+	const acting = <A>(work: (actor: Actor) => A) =>
+		Effect.flatMap(caller, (actor) => asking(() => work(actor)))
+	const answers = Api.of({
 		// Read under the same guard as every other read: a database that can't answer is
 		// Unavailable, which the screen words and tries again, where a throw here failed the
 		// first call every page makes.
@@ -255,33 +274,26 @@ export const handlers = (
 			}),
 		// everyone the workspace knows, each with their state: the invited and the removed too,
 		// since history still names them
-		People: (_, { headers }) => read("People", headers, (actor) => board.people.everyone(actor.at)),
+		People: (_) => acting((actor) => board.people.everyone(actor.at)),
 		// you rename yourself: the payload names no one, the signed-in person is who is renamed
-		PersonRename: ({ name }, { headers }) =>
-			change("PersonRename", headers, (actor) => board.people.rename(actor.by, name, actor)),
-		PersonInvite: ({ email }, { headers }) =>
-			change("PersonInvite", headers, (actor) => board.people.invite(email, actor)),
-		PersonWithdraw: ({ email }, { headers }) =>
-			change("PersonWithdraw", headers, (actor) => board.people.withdraw(email, actor)),
-		PersonRemove: ({ email, key }, { headers }) =>
-			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
-		Bots: (_, { headers }) =>
-			read("Bots", headers, (actor) =>
+		PersonRename: ({ name }) => acting((actor) => board.people.rename(actor.by, name, actor)),
+		PersonInvite: ({ email }) => acting((actor) => board.people.invite(email, actor)),
+		PersonWithdraw: ({ email }) => acting((actor) => board.people.withdraw(email, actor)),
+		PersonRemove: ({ email, key }) => acting((actor) => board.removePerson(email, actor, key)),
+		Bots: (_) =>
+			acting((actor) =>
 				board.bots
 					.of(actor.for ?? actor.by)
 					.map((bot) => ({ ...bot, memory: board.docs.memory(bot.id)?.id ?? null })),
 			),
-		BotNames: (_, { headers }) => read("BotNames", headers, () => board.bots.names()),
-		BotDisconnect: ({ id }, { headers }) =>
-			change("BotDisconnect", headers, (actor) => board.disconnectBot(id, actor)),
-		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
-		HostedBots: (_, { headers }) =>
-			read("HostedBots", headers, (actor) => board.hosted.of(actor.for ?? actor.by)),
-		HostedBotsShared: (_, { headers }) =>
-			read("HostedBotsShared", headers, (actor) => board.hosted.sharedWith(actor.for ?? actor.by)),
+		BotNames: (_) => acting(() => board.bots.names()),
+		BotDisconnect: ({ id }) => acting((actor) => board.disconnectBot(id, actor)),
+		Pulse: (_) => acting(() => board.pulse()),
+		HostedBots: (_) => acting((actor) => board.hosted.of(actor.for ?? actor.by)),
+		HostedBotsShared: (_) => acting((actor) => board.hosted.sharedWith(actor.for ?? actor.by)),
 		// a bot is refused as a bot first; a person, where there is no host to make it on
 		HostedBotMake: ({ bot }, { headers }) =>
-			change("HostedBotMake", headers, (actor) => {
+			acting((actor) => {
 				personOnly("MakeBot", actor)
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
@@ -293,7 +305,7 @@ export const handlers = (
 				)
 			}),
 		HostedBotCopy: ({ from, id, zone }, { headers }) =>
-			change("HostedBotCopy", headers, (actor) => {
+			acting((actor) => {
 				personOnly("MakeBot", actor)
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
@@ -306,59 +318,46 @@ export const handlers = (
 					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
 				)
 			}),
-		HostedBotEdit: ({ id, edit }, { headers }) =>
-			change("HostedBotEdit", headers, (actor) => board.hosted.edit(id, edit, actor)),
-		HostedBotRemove: ({ id }, { headers }) =>
-			change("HostedBotRemove", headers, (actor) => {
+		HostedBotEdit: ({ id, edit }) => acting((actor) => board.hosted.edit(id, edit, actor)),
+		HostedBotRemove: ({ id }) =>
+			acting((actor) => {
 				board.hosted.own(id, actor)
 				return board.disconnectBot(id, actor)
 			}),
-		HostedBotsRetired: (_, { headers }) =>
-			read("HostedBotsRetired", headers, (actor) => board.hosted.retired(actor.for ?? actor.by)),
-		HostedBotRestore: ({ id }, { headers }) =>
-			change("HostedBotRestore", headers, (actor) => board.restoreBot(id, actor)),
-		HostedBotDelete: ({ id }, { headers }) =>
-			change("HostedBotDelete", headers, (actor) => board.deleteBot(id, actor)),
-		HostedBotRetry: ({ id }, { headers }) =>
-			change("HostedBotRetry", headers, (actor) => board.hosted.retry(id, actor)),
-		BotChatsMine: (_, { headers }) =>
-			read("BotChatsMine", headers, (actor) => board.hosted.chatsOf(actor.for ?? actor.by)),
-		BotChats: ({ bot }, { headers }) =>
-			read("BotChats", headers, (actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
-		BotChatGet: ({ id }, { headers }) =>
-			read("BotChatGet", headers, (actor) => board.hosted.readChat(id, actor)),
-		BotChatMade: ({ id, asked }, { headers }) =>
-			read("BotChatMade", headers, (actor) => board.chatMade(id, asked, actor)),
-		BotChatHandoffs: ({ id }, { headers }) =>
-			read("BotChatHandoffs", headers, (actor) => {
+		HostedBotsRetired: (_) => acting((actor) => board.hosted.retired(actor.for ?? actor.by)),
+		HostedBotRestore: ({ id }) => acting((actor) => board.restoreBot(id, actor)),
+		HostedBotDelete: ({ id }) => acting((actor) => board.deleteBot(id, actor)),
+		HostedBotRetry: ({ id }) => acting((actor) => board.hosted.retry(id, actor)),
+		BotChatsMine: (_) => acting((actor) => board.hosted.chatsOf(actor.for ?? actor.by)),
+		BotChats: ({ bot }) => acting((actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
+		BotChatGet: ({ id }) => acting((actor) => board.hosted.readChat(id, actor)),
+		BotChatMade: ({ id, asked }) => acting((actor) => board.chatMade(id, asked, actor)),
+		BotChatHandoffs: ({ id }) =>
+			acting((actor) => {
 				board.hosted.readChat(id, actor)
 				return board.handoffs.ofChat(id)
 			}),
-		BotChatStart: ({ chat }, { headers }) =>
-			change("BotChatStart", headers, (actor) => {
+		BotChatStart: ({ chat }) =>
+			acting((actor) => {
 				personOnly("ChatWithBot", actor)
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
 				}
 				return board.hosted.startChat(chat, actor)
 			}),
-		BotTasks: ({ bot }, { headers }) =>
-			read("BotTasks", headers, (actor) => board.tasks.of(bot, actor.for ?? actor.by)),
-		BotTaskAdd: ({ task }, { headers }) =>
-			change("BotTaskAdd", headers, (actor) => board.tasks.add(task, actor)),
-		BotTaskEdit: ({ id, edit }, { headers }) =>
-			change("BotTaskEdit", headers, (actor) => board.tasks.edit(id, edit, actor)),
-		BotTaskRun: ({ id }, { headers }) =>
-			change("BotTaskRun", headers, (actor) => {
+		BotTasks: ({ bot }) => acting((actor) => board.tasks.of(bot, actor.for ?? actor.by)),
+		BotTaskAdd: ({ task }) => acting((actor) => board.tasks.add(task, actor)),
+		BotTaskEdit: ({ id, edit }) => acting((actor) => board.tasks.edit(id, edit, actor)),
+		BotTaskRun: ({ id }) =>
+			acting((actor) => {
 				if (!hosted) {
 					throw refusal("Unavailable", NO_HOST)
 				}
 				return board.tasks.runNow(id, actor)
 			}),
-		BotTaskRuns: ({ id }, { headers }) =>
-			read("BotTaskRuns", headers, (actor) => board.tasks.history(id, actor)),
-		BotNotes: ({ bot }, { headers }) =>
-			read("BotNotes", headers, (actor) => {
+		BotTaskRuns: ({ id }) => acting((actor) => board.tasks.history(id, actor)),
+		BotNotes: ({ bot }) =>
+			acting((actor) => {
 				const person = actor.for ?? actor.by
 				const notes = board.botNotes.list(bot, person)
 				// its old memory doc held words that are in no note: too long to be one, or not moved yet
@@ -368,28 +367,18 @@ export const handlers = (
 					board.botNotes.history(bot, MEMORY_NOTE, actor).length === 0
 				return { notes, unmoved }
 			}),
-		BotNoteGet: ({ bot, path }, { headers }) =>
-			read(
-				"BotNoteGet",
-				headers,
-				(actor) => board.botNotes.get(bot, actor.for ?? actor.by, path) ?? null,
-			),
-		BotNoteHistory: ({ bot, path }, { headers }) =>
-			read("BotNoteHistory", headers, (actor) => board.botNotes.history(bot, path, actor)),
-		BotNoteSave: ({ bot, path, text, base }, { headers }) =>
-			change("BotNoteSave", headers, (actor) => board.botNotes.save(bot, path, text, base, actor)),
-		BotNoteDrop: ({ bot, path }, { headers }) =>
-			change("BotNoteDrop", headers, (actor) => board.botNotes.drop(bot, path, actor)),
-		BotNoteProposals: ({ bot }, { headers }) =>
-			read("BotNoteProposals", headers, (actor) => board.noteProposals.of(bot, actor)),
-		BotNoteProposalAnswer: ({ id, add }, { headers }) =>
-			change("BotNoteProposalAnswer", headers, (actor) =>
-				board.noteProposals.answer(id, add, actor),
-			),
-		BotNoteUndo: ({ bot, seq }, { headers }) =>
-			change("BotNoteUndo", headers, (actor) => board.botNotes.undo(bot, seq, actor)),
-		BotTemplates: (_, { headers }) =>
-			read("BotTemplates", headers, (actor) => {
+		BotNoteGet: ({ bot, path }) =>
+			acting((actor) => board.botNotes.get(bot, actor.for ?? actor.by, path) ?? null),
+		BotNoteHistory: ({ bot, path }) => acting((actor) => board.botNotes.history(bot, path, actor)),
+		BotNoteSave: ({ bot, path, text, base }) =>
+			acting((actor) => board.botNotes.save(bot, path, text, base, actor)),
+		BotNoteDrop: ({ bot, path }) => acting((actor) => board.botNotes.drop(bot, path, actor)),
+		BotNoteProposals: ({ bot }) => acting((actor) => board.noteProposals.of(bot, actor)),
+		BotNoteProposalAnswer: ({ id, add }) =>
+			acting((actor) => board.noteProposals.answer(id, add, actor)),
+		BotNoteUndo: ({ bot, seq }) => acting((actor) => board.botNotes.undo(bot, seq, actor)),
+		BotTemplates: (_) =>
+			acting((actor) => {
 				const names = new Map(board.people.list().map((each) => [each.email, each.name]))
 				return board.hosted.templates(actor.for ?? actor.by).map((template) => ({
 					...template,
@@ -402,38 +391,28 @@ export const handlers = (
 						.watches.map(({ prompt, phrase }) => ({ prompt, phrase })),
 				}))
 			}),
-		BotWatches: ({ bot }, { headers }) =>
-			read("BotWatches", headers, (actor) => board.watches.of(bot, actor.for ?? actor.by)),
-		BotWatchAdd: ({ watch }, { headers }) =>
-			change("BotWatchAdd", headers, (actor) => board.watches.add(watch, actor)),
-		BotWatchAddress: ({ id }, { headers }) =>
+		BotWatches: ({ bot }) => acting((actor) => board.watches.of(bot, actor.for ?? actor.by)),
+		BotWatchAdd: ({ watch }) => acting((actor) => board.watches.add(watch, actor)),
+		BotWatchAddress: ({ id }) =>
 			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
-				change("BotWatchAddress", headers, (actor) => {
+				acting((actor) => {
 					board.watches.makeAddress(id, digest, actor)
 					return { path: automationHookPath(id, secret) }
 				}),
 			),
-		BotWatchRunsIn: ({ id, runsIn }, { headers }) =>
-			change("BotWatchRunsIn", headers, (actor) => board.watches.runsIn(id, runsIn, actor)),
-		BotWatchPause: ({ id, paused }, { headers }) =>
-			change("BotWatchPause", headers, (actor) => board.watches.pause(id, paused, actor)),
-		BotWatchRemove: ({ id }, { headers }) =>
-			change("BotWatchRemove", headers, (actor) => board.watches.remove(id, actor)),
-		BotTaskRemove: ({ id }, { headers }) =>
-			change("BotTaskRemove", headers, (actor) => board.tasks.remove(id, actor)),
-		BotChatEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("BotChatEdit", headers, (actor) => board.editChat(id, field, was, to, actor, key)),
-		BotChatSeen: ({ id, at }, { headers }) =>
-			change("BotChatSeen", headers, (actor) => board.hosted.seen(id, at, actor)),
-		BotsMuted: (_, { headers }) =>
-			read("BotsMuted", headers, (actor) => board.hosted.muted(actor.for ?? actor.by)),
-		BotMute: ({ id, on }, { headers }) =>
-			change("BotMute", headers, (actor) => board.hosted.mute(id, on, actor)),
-		BotChatRetry: ({ id }, { headers }) =>
-			change("BotChatRetry", headers, (actor) => board.hosted.retryChat(id, actor)),
+		BotWatchRunsIn: ({ id, runsIn }) => acting((actor) => board.watches.runsIn(id, runsIn, actor)),
+		BotWatchPause: ({ id, paused }) => acting((actor) => board.watches.pause(id, paused, actor)),
+		BotWatchRemove: ({ id }) => acting((actor) => board.watches.remove(id, actor)),
+		BotTaskRemove: ({ id }) => acting((actor) => board.tasks.remove(id, actor)),
+		BotChatEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.editChat(id, field, was, to, actor, key)),
+		BotChatSeen: ({ id, at }) => acting((actor) => board.hosted.seen(id, at, actor)),
+		BotsMuted: (_) => acting((actor) => board.hosted.muted(actor.for ?? actor.by)),
+		BotMute: ({ id, on }) => acting((actor) => board.hosted.mute(id, on, actor)),
+		BotChatRetry: ({ id }) => acting((actor) => board.hosted.retryChat(id, actor)),
 
-		IssueList: ({ filter, order, group, after, take }, { headers }) =>
-			read("IssueList", headers, () =>
+		IssueList: ({ filter, order, group, after, take }) =>
+			acting(() =>
 				board.issues.list(filter, {
 					take,
 					...(order === undefined ? {} : { order }),
@@ -441,20 +420,18 @@ export const handlers = (
 					...(after === undefined ? {} : { after }),
 				}),
 			),
-		IssuePlace: ({ number, filter, order, group, columns }, { headers }) =>
-			read("IssuePlace", headers, () =>
+		IssuePlace: ({ number, filter, order, group, columns }) =>
+			acting(() =>
 				board.issues.place(number, filter, {
 					...(order === undefined ? {} : { order }),
 					...(group === undefined ? {} : { group }),
 					...(columns === undefined ? {} : { columns }),
 				}),
 			),
-		IssueCounts: ({ filter }, { headers }) =>
-			read("IssueCounts", headers, () => board.issues.counts(filter)),
-		IssueDelegation: ({ id }, { headers }) =>
-			read("IssueDelegation", headers, () => board.delegations.stateOf(id)),
-		IssueGet: ({ number }, { headers }) =>
-			read("IssueGet", headers, () => {
+		IssueCounts: ({ filter }) => acting(() => board.issues.counts(filter)),
+		IssueDelegation: ({ id }) => acting(() => board.delegations.stateOf(id)),
+		IssueGet: ({ number }) =>
+			acting(() => {
 				const issue = found(board.issues.byNumber(number))
 				const original = issue.original === null ? undefined : board.issues.get(issue.original)
 				const parent = issue.parent === null ? undefined : board.issues.get(issue.parent)
@@ -477,26 +454,23 @@ export const handlers = (
 					repeats: board.repeats.of(issue.id),
 				}
 			}),
-		IssueFile: ({ issue, key }, { headers }) =>
-			change("IssueFile", headers, (actor) => board.issues.file(issue, actor, key)),
-		IssueReorder: ({ id, before }, { headers }) =>
-			change("IssueReorder", headers, () => board.issues.reorder(id, before)),
-		IssueCopy: ({ from, id, key }, { headers }) =>
-			change("IssueCopy", headers, (actor) => board.issues.copy(from, id, actor, key)),
-		IssueImport: ({ issue, key }, { headers }) =>
-			change("IssueImport", headers, (actor) => {
+		IssueFile: ({ issue, key }) => acting((actor) => board.issues.file(issue, actor, key)),
+		IssueReorder: ({ id, before }) => acting(() => board.issues.reorder(id, before)),
+		IssueCopy: ({ from, id, key }) => acting((actor) => board.issues.copy(from, id, actor, key)),
+		IssueImport: ({ issue, key }) =>
+			acting((actor) => {
 				personOnly("ImportIssue", actor)
 				return board.issues.import(issue, { ...actor, door: "import" }, key)
 			}),
-		IssueEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("IssueEdit", headers, (actor) => board.issues.edit(id, field, was, to, actor, key)),
+		IssueEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.issues.edit(id, field, was, to, actor, key)),
 
-		ProjectList: ({ filter, after, take }, { headers }) =>
-			read("ProjectList", headers, () =>
+		ProjectList: ({ filter, after, take }) =>
+			acting(() =>
 				board.projects.list(filter, { take, ...(after === undefined ? {} : { after }) }),
 			),
-		ProjectGet: ({ id }, { headers }) =>
-			read("ProjectGet", headers, () => {
+		ProjectGet: ({ id }) =>
+			acting(() => {
 				const project = found(board.projects.get(id))
 				return {
 					project,
@@ -506,20 +480,16 @@ export const handlers = (
 					...(project.repo === null ? {} : { hook: board.hookEvents.of(project.repo) }),
 				}
 			}),
-		ProjectCreate: ({ project, key }, { headers }) =>
-			change("ProjectCreate", headers, (actor) => board.projects.create(project, actor, key)),
-		ProjectEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("ProjectEdit", headers, (actor) =>
-				board.projects.edit(id, field, was, to, actor, key),
-			),
-		IssuePurge: ({ id, key }, { headers }) =>
-			change("IssuePurge", headers, (actor) => board.issues.purge(id, actor, key)),
-		ProjectPurge: ({ id, key }, { headers }) =>
-			change("ProjectPurge", headers, (actor) => board.projects.purge(id, actor, key)),
+		ProjectCreate: ({ project, key }) =>
+			acting((actor) => board.projects.create(project, actor, key)),
+		ProjectEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.projects.edit(id, field, was, to, actor, key)),
+		IssuePurge: ({ id, key }) => acting((actor) => board.issues.purge(id, actor, key)),
+		ProjectPurge: ({ id, key }) => acting((actor) => board.projects.purge(id, actor, key)),
 
-		DocList: ({ filter }, { headers }) => read("DocList", headers, () => board.docs.list(filter)),
-		DocGet: ({ id }, { headers }) =>
-			read("DocGet", headers, (actor) => ({
+		DocList: ({ filter }) => acting(() => board.docs.list(filter)),
+		DocGet: ({ id }) =>
+			acting((actor) => ({
 				doc: found(board.docs.get(id)),
 				under: underOf(found(board.docs.get(id)).home),
 				history: board.activity("doc", id),
@@ -532,89 +502,61 @@ export const handlers = (
 				],
 				versions: board.docs.versions(id),
 			})),
-		DocVersionGet: ({ id, digest }, { headers }) =>
-			read("DocVersionGet", headers, () => found(board.docs.version(id, digest))),
-		DocMentionedIn: ({ id }, { headers }) =>
-			read("DocMentionedIn", headers, (actor) => {
+		DocVersionGet: ({ id, digest }) => acting(() => found(board.docs.version(id, digest))),
+		DocMentionedIn: ({ id }) =>
+			acting((actor) => {
 				found(board.docs.get(id))
 				return board.mentionsOfDoc(id, board.readerOf(actor))
 			}),
-		DocEdits: ({ id }, { headers }) =>
-			read("DocEdits", headers, () => {
+		DocEdits: ({ id }) =>
+			acting(() => {
 				found(board.docs.get(id))
 				return board.docs.edits(id)
 			}),
-		DocCreate: ({ doc, key }, { headers }) =>
-			change("DocCreate", headers, (actor) => board.docs.create(doc, actor, key)),
-		DocEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("DocEdit", headers, (actor) => board.docs.edit(id, field, was, to, actor, key)),
-		DocSave: ({ id, was, text, key, back }, { headers }) =>
-			change("DocSave", headers, (actor) =>
-				board.docs.save(id, was, text, actor, key, back === true),
-			),
-		DocBodyEdit: ({ id, since, ops, key }, { headers }) =>
-			change("DocBodyEdit", headers, (actor) => board.docs.editBody(id, since, ops, actor, key)),
-		DocSuggestions: ({ doc }, { headers }) =>
-			read("DocSuggestions", headers, () => board.suggestions.forDoc(doc)),
-		DocSuggest: ({ id, doc, summary, edits }, { headers }) =>
-			change("DocSuggest", headers, (actor) =>
-				board.suggestions.suggest({ id, doc, summary, edits }, actor),
-			),
-		SuggestionWithdraw: ({ suggestion }, { headers }) =>
-			change("SuggestionWithdraw", headers, (actor) =>
-				board.suggestions.withdraw(suggestion, actor),
-			),
-		HunkAccept: ({ suggestion, i, force, key }, { headers }) =>
-			change("HunkAccept", headers, (actor) =>
-				board.suggestions.accept(suggestion, i, force === true, actor, key),
-			),
-		HunkReject: ({ suggestion, i }, { headers }) =>
-			change("HunkReject", headers, (actor) => board.suggestions.reject(suggestion, i, actor)),
-		DesignEdit: ({ id, since, ops }, { headers }) =>
+		DocCreate: ({ doc, key }) => acting((actor) => board.docs.create(doc, actor, key)),
+		DocEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.docs.edit(id, field, was, to, actor, key)),
+		DocSave: ({ id, was, text, key, back }) =>
+			acting((actor) => board.docs.save(id, was, text, actor, key, back === true)),
+		DocBodyEdit: ({ id, since, ops, key }) =>
+			acting((actor) => board.docs.editBody(id, since, ops, actor, key)),
+		DocSuggestions: ({ doc }) => acting(() => board.suggestions.forDoc(doc)),
+		DocSuggest: ({ id, doc, summary, edits }) =>
+			acting((actor) => board.suggestions.suggest({ id, doc, summary, edits }, actor)),
+		SuggestionWithdraw: ({ suggestion }) =>
+			acting((actor) => board.suggestions.withdraw(suggestion, actor)),
+		HunkAccept: ({ suggestion, i, force, key }) =>
+			acting((actor) => board.suggestions.accept(suggestion, i, force === true, actor, key)),
+		HunkReject: ({ suggestion, i }) =>
+			acting((actor) => board.suggestions.reject(suggestion, i, actor)),
+		DesignEdit: ({ id, since, ops }) =>
 			ops.length === 0
-				? read("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor))
-				: change("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor)),
-		DesignPaste: ({ id, home, html, key }, { headers }) =>
-			change("DesignPaste", headers, (actor) => board.designs.paste(id, home, html, actor, key)),
-		DesignVersions: ({ id }, { headers }) =>
-			read("DesignVersions", headers, () => board.designs.history(id)),
-		DesignAgentEdits: ({ id }, { headers }) =>
-			read("DesignAgentEdits", headers, (actor) =>
-				board.designs.agentEdits(id, actor.for ?? actor.by),
-			),
-		DesignAgentEditsSeen: ({ id, at }, { headers }) =>
-			change("DesignAgentEditsSeen", headers, (actor) =>
-				board.designs.agentEditsSeen(id, at, actor),
-			),
-		DesignRestore: ({ id, mark, key }, { headers }) =>
-			change("DesignRestore", headers, (actor) => board.designs.restore(id, mark, actor, key)),
-		WhiteboardGet: ({ id, since }, { headers }) =>
-			read("WhiteboardGet", headers, () => board.whiteboards.read(id, since)),
-		WhiteboardChange: ({ id, changes, key }, { headers }) =>
-			change("WhiteboardChange", headers, (actor) =>
-				board.whiteboards.change(id, changes, actor, key),
-			),
-		WhiteboardItems: (_, { headers }) =>
-			read("WhiteboardItems", headers, () => board.whiteboardItems.list()),
-		WhiteboardItemAdd: ({ item }, { headers }) =>
-			change("WhiteboardItemAdd", headers, (actor) => board.whiteboardItems.add(item, actor)),
-		WhiteboardItemRename: ({ id, name }, { headers }) =>
-			change("WhiteboardItemRename", headers, (actor) =>
-				board.whiteboardItems.rename(id, name, actor),
-			),
-		WhiteboardItemArchive: ({ id, archived }, { headers }) =>
-			change("WhiteboardItemArchive", headers, (actor) =>
-				board.whiteboardItems.archive(id, archived, actor),
-			),
-		DocPurge: ({ id, key }, { headers }) =>
-			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
-		DocDiscard: ({ id, key }, { headers }) =>
-			change("DocDiscard", headers, (actor) => board.docs.discard(id, actor, key)),
-		TableDiscard: ({ id, key }, { headers }) =>
-			change("TableDiscard", headers, (actor) => board.tables.discard(id, actor, key)),
+				? acting((actor) => board.designs.edit(id, since, ops, actor))
+				: acting((actor) => board.designs.edit(id, since, ops, actor)),
+		DesignPaste: ({ id, home, html, key }) =>
+			acting((actor) => board.designs.paste(id, home, html, actor, key)),
+		DesignVersions: ({ id }) => acting(() => board.designs.history(id)),
+		DesignAgentEdits: ({ id }) =>
+			acting((actor) => board.designs.agentEdits(id, actor.for ?? actor.by)),
+		DesignAgentEditsSeen: ({ id, at }) =>
+			acting((actor) => board.designs.agentEditsSeen(id, at, actor)),
+		DesignRestore: ({ id, mark, key }) =>
+			acting((actor) => board.designs.restore(id, mark, actor, key)),
+		WhiteboardGet: ({ id, since }) => acting(() => board.whiteboards.read(id, since)),
+		WhiteboardChange: ({ id, changes, key }) =>
+			acting((actor) => board.whiteboards.change(id, changes, actor, key)),
+		WhiteboardItems: (_) => acting(() => board.whiteboardItems.list()),
+		WhiteboardItemAdd: ({ item }) => acting((actor) => board.whiteboardItems.add(item, actor)),
+		WhiteboardItemRename: ({ id, name }) =>
+			acting((actor) => board.whiteboardItems.rename(id, name, actor)),
+		WhiteboardItemArchive: ({ id, archived }) =>
+			acting((actor) => board.whiteboardItems.archive(id, archived, actor)),
+		DocPurge: ({ id, key }) => acting((actor) => board.docs.purge(id, actor, key)),
+		DocDiscard: ({ id, key }) => acting((actor) => board.docs.discard(id, actor, key)),
+		TableDiscard: ({ id, key }) => acting((actor) => board.tables.discard(id, actor, key)),
 
-		BackupTake: (_, { headers }) =>
-			read("BackupTake", headers, (actor) => {
+		BackupTake: (_) =>
+			acting((actor) => {
 				personOnly("TakeBackup", actor)
 				// a person's own copy: the direct conversations they are not in are left out
 				return board.backup(actor.by)
@@ -625,8 +567,8 @@ export const handlers = (
 				signedIn(headers),
 				asking(() => board.restore(backup)),
 			),
-		CodeList: ({ filter, after, take }, { headers }) =>
-			read("CodeList", headers, (actor) => {
+		CodeList: ({ filter, after, take }) =>
+			acting((actor) => {
 				const page = board.code.list(
 					filter.everyone === true ? null : (actor.for ?? actor.by),
 					filter,
@@ -645,8 +587,8 @@ export const handlers = (
 					}),
 				}
 			}),
-		CodeGet: ({ id }, { headers }) =>
-			read("CodeGet", headers, (actor) => {
+		CodeGet: ({ id }) =>
+			acting((actor) => {
 				const session = found(board.code.get(id))
 				const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 				return {
@@ -672,216 +614,157 @@ export const handlers = (
 					],
 				}
 			}),
-		CodeNotes: ({ session }, { headers }) =>
-			read("CodeNotes", headers, (actor) => ({
+		CodeNotes: ({ session }) =>
+			acting((actor) => ({
 				...board.codeComments.of(session, actor),
 				reviews: board.codeReviews.of(session),
 			})),
-		CodeReviewAsk: ({ session, review, key }, { headers }) =>
+		CodeReviewAsk: ({ session, review, key }) =>
 			Effect.andThen(
-				hosting(headers),
-				change("CodeReviewAsk", headers, (actor) =>
-					board.codeReviews.ask(session, review, actor, key),
-				),
+				hosting,
+				acting((actor) => board.codeReviews.ask(session, review, actor, key)),
 			),
-		CodePullComments: ({ session }, { headers }) =>
-			read("CodePullComments", headers, (actor) => board.pullComments.of(session, actor.at)),
-		CodeCommentAdd: ({ comment, key }, { headers }) =>
-			change("CodeCommentAdd", headers, (actor) => board.codeComments.add(comment, actor, key)),
-		CodeCommentEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("CodeCommentEdit", headers, (actor) =>
-				board.codeComments.edit(id, field, was, to, actor, key),
-			),
-		CodeViewed: ({ session, path, mark }, { headers }) =>
-			change("CodeViewed", headers, (actor) =>
-				board.codeComments.viewed(session, path, mark, actor),
-			),
-		CodeReviews: (_, { headers }) =>
-			read("CodeReviews", headers, () => ({
+		CodePullComments: ({ session }) => acting((actor) => board.pullComments.of(session, actor.at)),
+		CodeCommentAdd: ({ comment, key }) =>
+			acting((actor) => board.codeComments.add(comment, actor, key)),
+		CodeCommentEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.codeComments.edit(id, field, was, to, actor, key)),
+		CodeViewed: ({ session, path, mark }) =>
+			acting((actor) => board.codeComments.viewed(session, path, mark, actor)),
+		CodeReviews: (_) =>
+			acting(() => ({
 				open: board.pullRequests.open(),
 				seen: board.pullRequests.told(),
 			})),
-		CodeStart: ({ session, key, askedIn }, { headers }) =>
-			change("CodeStart", headers, (actor) => {
+		CodeStart: ({ session, key, askedIn }) =>
+			acting((actor) => {
 				// started from a message: one that still stands, as the board has it, not as the caller says
 				if (askedIn !== undefined) {
 					startable(askedIn, actor)
 				}
 				return board.code.start(session, actor, key, askedIn ?? null)
 			}),
-		CodeHost: ({ session, key, askedIn }, { headers }) =>
+		CodeHost: ({ session, key, askedIn }) =>
 			Effect.andThen(
-				hosting(headers),
-				change("CodeHost", headers, (actor) => {
+				hosting,
+				acting((actor) => {
 					if (askedIn !== undefined) {
 						startable(askedIn, actor)
 					}
 					return board.code.host(session, actor, key, askedIn ?? null)
 				}),
 			),
-		CodeRetry: ({ id, key }, { headers }) =>
+		CodeRetry: ({ id, key }) =>
 			Effect.andThen(
-				hosting(headers),
-				change("CodeRetry", headers, (actor) => board.code.retry(id, actor, key)),
+				hosting,
+				acting((actor) => board.code.retry(id, actor, key)),
 			),
-		CodeTerminal: ({ id }, { headers }) =>
-			read("CodeTerminal", headers, (actor) => board.code.terminalOf(id, actor)),
-		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("CodeEdit", headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
+		CodeTerminal: ({ id }) => acting((actor) => board.code.terminalOf(id, actor)),
+		CodeEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.code.edit(id, field, was, to, actor, key)),
 
-		Search: ({ text, take, channel }, { headers }) =>
-			read("Search", headers, (actor) => board.search(text, take, board.readerOf(actor), channel)),
-		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
-		BotSet: ({ id, choice, to }, { headers }) =>
-			change("BotSet", headers, (actor) => board.bots.set(id, choice, to, actor)),
-		Approvals: (_, { headers }) => read("Approvals", headers, (actor) => door.inbox(actor)),
-		ApprovalsPast: ({ take }, { headers }) =>
-			read("ApprovalsPast", headers, (actor) =>
+		Search: ({ text, take, channel }) =>
+			acting((actor) => board.search(text, take, board.readerOf(actor), channel)),
+		Refusals: ({ take }) => acting(() => board.refusals.list(take)),
+		BotSet: ({ id, choice, to }) => acting((actor) => board.bots.set(id, choice, to, actor)),
+		Approvals: (_) => acting((actor) => door.inbox(actor)),
+		ApprovalsPast: ({ take }) =>
+			acting((actor) =>
 				board.approvals.list(actor.at, take).filter((approval) => personsOwn(approval, actor)),
 			),
-		ApprovalAnswer: ({ id, yes }, { headers }) =>
-			change("ApprovalAnswer", headers, (actor) => door.answer(id, yes, actor)),
-		Sessions: ({ take }, { headers }) => read("Sessions", headers, () => board.sessions.list(take)),
-		SessionChanges: ({ bot, day }, { headers }) =>
-			read("SessionChanges", headers, () => board.sessions.changes(bot, day)),
-		BotTimeline: ({ asked }, { headers }) =>
-			read("BotTimeline", headers, (actor) => board.timeline.of(asked, actor)),
-		SessionUndo: ({ bot, day, key }, { headers }) =>
-			change("SessionUndo", headers, (actor) => board.sessions.undo(bot, day, actor, key)),
-		SessionUndoPlan: ({ bot, day }, { headers }) =>
-			read("SessionUndoPlan", headers, (actor) => board.sessions.plan(bot, day, actor)),
-		SessionReview: ({ bot, day, on }, { headers }) =>
-			change("SessionReview", headers, (actor) => board.sessions.review(bot, day, on, actor)),
-		Channels: ({ archived }, { headers }) =>
-			read("Channels", headers, (actor) =>
-				board.channels.list(board.readerOf(actor), archived === true),
-			),
-		ProjectThreads: (_, { headers }) =>
-			read("ProjectThreads", headers, () => board.messages.projectThreads()),
-		ChannelGet: ({ id }, { headers }) =>
-			read("ChannelGet", headers, (actor) => ({
+		ApprovalAnswer: ({ id, yes }) => acting((actor) => door.answer(id, yes, actor)),
+		Sessions: ({ take }) => acting(() => board.sessions.list(take)),
+		SessionChanges: ({ bot, day }) => acting(() => board.sessions.changes(bot, day)),
+		BotTimeline: ({ asked }) => acting((actor) => board.timeline.of(asked, actor)),
+		SessionUndo: ({ bot, day, key }) =>
+			acting((actor) => board.sessions.undo(bot, day, actor, key)),
+		SessionUndoPlan: ({ bot, day }) => acting((actor) => board.sessions.plan(bot, day, actor)),
+		SessionReview: ({ bot, day, on }) =>
+			acting((actor) => board.sessions.review(bot, day, on, actor)),
+		Channels: ({ archived }) =>
+			acting((actor) => board.channels.list(board.readerOf(actor), archived === true)),
+		ProjectThreads: (_) => acting(() => board.messages.projectThreads()),
+		ChannelGet: ({ id }) =>
+			acting((actor) => ({
 				channel: board.channels.readableBy(id, board.readerOf(actor)),
 				history: board.history("channel", id),
 			})),
-		DirectStart: ({ direct, key }, { headers }) =>
-			change("DirectStart", headers, (actor) => board.channels.start(direct, actor, key)),
-		ChannelCreate: ({ channel, key }, { headers }) =>
-			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
+		DirectStart: ({ direct, key }) => acting((actor) => board.channels.start(direct, actor, key)),
+		ChannelCreate: ({ channel, key }) =>
+			acting((actor) => board.channels.create(channel, actor, key)),
 		// from before every channel was open: refused in words, never made open in its stead
-		PrivateChannelCreate: (_, { headers }) =>
-			change("PrivateChannelCreate", headers, (actor) => board.channels.refusePrivate(actor)),
+		PrivateChannelCreate: (_) => acting((actor) => board.channels.refusePrivate(actor)),
 		// every channel is open: answered in words, for a page or an agent from before
-		ChannelMemberAdd: ({ id, person, key }, { headers }) =>
-			change("ChannelMemberAdd", headers, (actor) =>
-				board.channels.addMember(id, person, actor, key ?? ""),
-			),
-		ChannelLeave: ({ id, key }, { headers }) =>
-			change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor, key ?? "")),
-		Connections: ({ owner }, { headers }) =>
-			read("Connections", headers, () => board.connections.list(owner)),
-		ConnectionGet: ({ id }, { headers }) =>
-			read("ConnectionGet", headers, () => {
+		ChannelMemberAdd: ({ id, person, key }) =>
+			acting((actor) => board.channels.addMember(id, person, actor, key ?? "")),
+		ChannelLeave: ({ id, key }) => acting((actor) => board.channels.leave(id, actor, key ?? "")),
+		Connections: ({ owner }) => acting(() => board.connections.list(owner)),
+		ConnectionGet: ({ id }) =>
+			acting(() => {
 				const found = board.connections.get(id)
 				if (found === undefined) {
 					throw refusal("NotFound", "There's no such connection.")
 				}
 				return found
 			}),
-		ConnectionStart: ({ connection, key }, { headers }) =>
-			change("ConnectionStart", headers, (actor) =>
-				board.connections.start(connection, actor, key),
-			),
-		ConnectionConfirm: ({ id, was, tools, key }, { headers }) =>
-			change("ConnectionConfirm", headers, (actor) =>
-				board.connections.confirm(id, was, tools, actor, key),
-			),
-		ConnectionToolName: ({ id, tool, key }, { headers }) =>
+		ConnectionStart: ({ connection, key }) =>
+			acting((actor) => board.connections.start(connection, actor, key)),
+		ConnectionConfirm: ({ id, was, tools, key }) =>
+			acting((actor) => board.connections.confirm(id, was, tools, actor, key)),
+		ConnectionToolName: ({ id, tool, key }) =>
 			Effect.flatMap(
-				read("ConnectionToolName", headers, (actor) =>
-					board.connections.toolToName(id, tool, actor),
-				),
+				acting((actor) => board.connections.toolToName(id, tool, actor)),
 				(found) =>
 					Effect.flatMap(checkTool(found, tool), (problem) =>
 						problem === null
-							? change("ConnectionToolName", headers, (actor) =>
-									board.connections.nameTool(id, tool, actor, key),
-								)
+							? acting((actor) => board.connections.nameTool(id, tool, actor, key))
 							: Effect.fail(refusal("BadInput", problem)),
 					),
 			),
-		ConnectionBringsOutside: ({ id, was, to, key }, { headers }) =>
-			change("ConnectionBringsOutside", headers, (actor) =>
-				board.connections.bringsOutside(id, was, to, actor, key),
-			),
-		ToolPolicySet: ({ connection, tool, was, to, key }, { headers }) =>
-			change("ToolPolicySet", headers, (actor) =>
-				board.connections.setPolicy(connection, tool, was, to, actor, key),
-			),
-		ConnectionReconnect: ({ id, key }, { headers }) =>
-			change("ConnectionReconnect", headers, (actor) =>
-				board.connections.reconnect(id, actor, key),
-			),
-		StandingList: ({ connection }, { headers }) =>
-			read("StandingList", headers, () => board.standing.list(connection)),
-		StandingGrant: ({ standing, key }, { headers }) =>
-			change("StandingGrant", headers, (actor) => board.standing.grant(standing, actor, key)),
-		StandingRevoke: ({ id, key }, { headers }) =>
-			change("StandingRevoke", headers, (actor) => board.standing.revoke(id, actor, key)),
-		ConnectionDisconnect: ({ id, key }, { headers }) =>
-			change("ConnectionDisconnect", headers, (actor) =>
-				board.connections.disconnect(id, actor, key),
-			),
-		ChannelEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("ChannelEdit", headers, (actor) =>
-				board.channels.edit(id, field, was, to, actor, key),
-			),
-		Labels: ({ archived }, { headers }) =>
-			read("Labels", headers, () => board.labels.list(archived === true)),
-		LabelCreate: ({ label, key }, { headers }) =>
-			change("LabelCreate", headers, (actor) => board.labels.create(label, actor, key)),
-		LabelEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("LabelEdit", headers, (actor) => board.labels.edit(id, field, was, to, actor, key)),
-		Milestones: ({ project }, { headers }) =>
-			read("Milestones", headers, () => board.milestones.of(project ?? null)),
-		MilestoneCreate: ({ milestone, key }, { headers }) =>
-			change("MilestoneCreate", headers, (actor) => board.milestones.create(milestone, actor, key)),
-		MilestoneEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("MilestoneEdit", headers, (actor) =>
-				board.milestones.edit(id, field, was, to, actor, key),
-			),
-		ChannelPurge: ({ id, key }, { headers }) =>
-			change("ChannelPurge", headers, (actor) => board.channels.purge(id, actor, key)),
-		ChannelMute: ({ id, on }, { headers }) =>
-			change("ChannelMute", headers, (actor) => board.channels.mute(id, on, actor)),
-		ThreadsMine: (_, { headers }) =>
-			read("ThreadsMine", headers, (actor) => board.channels.threads(board.readerOf(actor))),
-		ThreadReplySeen: ({ top }, { headers }) =>
-			change("ThreadReplySeen", headers, (actor) => {
+		ConnectionBringsOutside: ({ id, was, to, key }) =>
+			acting((actor) => board.connections.bringsOutside(id, was, to, actor, key)),
+		ToolPolicySet: ({ connection, tool, was, to, key }) =>
+			acting((actor) => board.connections.setPolicy(connection, tool, was, to, actor, key)),
+		ConnectionReconnect: ({ id, key }) =>
+			acting((actor) => board.connections.reconnect(id, actor, key)),
+		StandingList: ({ connection }) => acting(() => board.standing.list(connection)),
+		StandingGrant: ({ standing, key }) =>
+			acting((actor) => board.standing.grant(standing, actor, key)),
+		StandingRevoke: ({ id, key }) => acting((actor) => board.standing.revoke(id, actor, key)),
+		ConnectionDisconnect: ({ id, key }) =>
+			acting((actor) => board.connections.disconnect(id, actor, key)),
+		ChannelEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.channels.edit(id, field, was, to, actor, key)),
+		Labels: ({ archived }) => acting(() => board.labels.list(archived === true)),
+		LabelCreate: ({ label, key }) => acting((actor) => board.labels.create(label, actor, key)),
+		LabelEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.labels.edit(id, field, was, to, actor, key)),
+		Milestones: ({ project }) => acting(() => board.milestones.of(project ?? null)),
+		MilestoneCreate: ({ milestone, key }) =>
+			acting((actor) => board.milestones.create(milestone, actor, key)),
+		MilestoneEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.milestones.edit(id, field, was, to, actor, key)),
+		ChannelPurge: ({ id, key }) => acting((actor) => board.channels.purge(id, actor, key)),
+		ChannelMute: ({ id, on }) => acting((actor) => board.channels.mute(id, on, actor)),
+		ThreadsMine: (_) => acting((actor) => board.channels.threads(board.readerOf(actor))),
+		ThreadReplySeen: ({ top }) =>
+			acting((actor) => {
 				inReach("message", top, actor)
 				return board.channels.threadSeen(top, actor)
 			}),
-		ProjectChannels: ({ project }, { headers }) =>
-			read("ProjectChannels", headers, (actor) =>
-				board.channels.of(project, board.readerOf(actor)),
-			),
-		Stars: (_, { headers }) =>
-			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
-		Views: (_, { headers }) =>
-			read("Views", headers, (actor) => board.views.of(actor.for ?? actor.by)),
-		ViewSave: ({ view }, { headers }) =>
-			change("ViewSave", headers, (actor) => board.views.save(view, actor)),
-		ViewRename: ({ id, name }, { headers }) =>
-			change("ViewRename", headers, (actor) => board.views.rename(id, name, actor)),
-		ViewDelete: ({ id }, { headers }) =>
-			change("ViewDelete", headers, (actor) => board.views.remove(id, actor)),
-		ViewShare: ({ id, shared }, { headers }) =>
-			change("ViewShare", headers, (actor) => board.views.share(id, shared, actor)),
-		ViewEdit: ({ id, field, was, now, key }, { headers }) =>
-			change("ViewEdit", headers, (actor) => board.views.change(id, field, was, now, actor, key)),
-		ErrorList: ({ state }, { headers }) =>
-			read("ErrorList", headers, (actor) => board.errors.list(state, actor.at)),
-		ErrorGet: ({ id }, { headers }) =>
-			read("ErrorGet", headers, (actor) => {
+		ProjectChannels: ({ project }) =>
+			acting((actor) => board.channels.of(project, board.readerOf(actor))),
+		Stars: (_) => acting((actor) => board.stars.of(actor.for ?? actor.by)),
+		Views: (_) => acting((actor) => board.views.of(actor.for ?? actor.by)),
+		ViewSave: ({ view }) => acting((actor) => board.views.save(view, actor)),
+		ViewRename: ({ id, name }) => acting((actor) => board.views.rename(id, name, actor)),
+		ViewDelete: ({ id }) => acting((actor) => board.views.remove(id, actor)),
+		ViewShare: ({ id, shared }) => acting((actor) => board.views.share(id, shared, actor)),
+		ViewEdit: ({ id, field, was, now, key }) =>
+			acting((actor) => board.views.change(id, field, was, now, actor, key)),
+		ErrorList: ({ state }) => acting((actor) => board.errors.list(state, actor.at)),
+		ErrorGet: ({ id }) =>
+			acting((actor) => {
 				const group = board.errors.get(id)
 				if (group === undefined) {
 					throw refusal("NotFound")
@@ -900,10 +783,9 @@ export const handlers = (
 							: { number: issue.number, title: issue.title, status: issue.status },
 				}
 			}),
-		DashboardList: ({ archived }, { headers }) =>
-			read("DashboardList", headers, () => board.dashboards.list(archived === true)),
-		DashboardGet: ({ id }, { headers }) =>
-			read("DashboardGet", headers, (actor) => {
+		DashboardList: ({ archived }) => acting(() => board.dashboards.list(archived === true)),
+		DashboardGet: ({ id }) =>
+			acting((actor) => {
 				const dashboard = found(board.dashboards.get(id))
 				return {
 					dashboard,
@@ -911,20 +793,15 @@ export const handlers = (
 					history: board.history("dashboard", id),
 				}
 			}),
-		DashboardCreate: ({ dashboard, key }, { headers }) =>
-			change("DashboardCreate", headers, (actor) => board.dashboards.create(dashboard, actor, key)),
-		DashboardEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("DashboardEdit", headers, (actor) =>
-				board.dashboards.edit(id, field, was, to, actor, key),
-			),
-		AutomationList: ({ archived }, { headers }) =>
-			read("AutomationList", headers, () => board.automations.list(archived === true)),
-		AutomationGlances: ({ archived }, { headers }) =>
-			read("AutomationGlances", headers, (actor) =>
-				board.automations.glances(actor.at, archived === true),
-			),
-		AutomationGet: ({ id }, { headers }) =>
-			read("AutomationGet", headers, (actor) => {
+		DashboardCreate: ({ dashboard, key }) =>
+			acting((actor) => board.dashboards.create(dashboard, actor, key)),
+		DashboardEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.dashboards.edit(id, field, was, to, actor, key)),
+		AutomationList: ({ archived }) => acting(() => board.automations.list(archived === true)),
+		AutomationGlances: ({ archived }) =>
+			acting((actor) => board.automations.glances(actor.at, archived === true)),
+		AutomationGet: ({ id }) =>
+			acting((actor) => {
 				const automation = found(board.automations.get(id))
 				const latest = board.automations.version(id, automation.latest)
 				return {
@@ -946,58 +823,42 @@ export const handlers = (
 					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
-		AutomationCreate: ({ automation, key }, { headers }) =>
-			change("AutomationCreate", headers, (actor) =>
-				board.automations.create(automation, actor, key),
-			),
-		AutomationEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("AutomationEdit", headers, (actor) =>
-				board.automations.edit(id, field, was, to, actor, key),
-			),
-		AutomationSaveDraft: ({ id, was, definition, key }, { headers }) =>
-			change("AutomationSaveDraft", headers, (actor) =>
-				board.automations.saveDraft(id, was, definition, actor, key),
-			),
-		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }, { headers }) =>
-			change("AutomationTurnOn", headers, (actor) =>
-				board.automations.turnOn(id, was, digest, policies, actor, key, backlog),
-			),
-		AutomationTurnOff: ({ id, key }, { headers }) =>
-			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
-		AutomationsPaused: (_, { headers }) =>
-			read("AutomationsPaused", headers, () => board.automations.pausing()),
-		AutomationsPause: ({ paused, key }, { headers }) =>
-			change("AutomationsPause", headers, (actor) => ({
+		AutomationCreate: ({ automation, key }) =>
+			acting((actor) => board.automations.create(automation, actor, key)),
+		AutomationEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.automations.edit(id, field, was, to, actor, key)),
+		AutomationSaveDraft: ({ id, was, definition, key }) =>
+			acting((actor) => board.automations.saveDraft(id, was, definition, actor, key)),
+		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }) =>
+			acting((actor) => board.automations.turnOn(id, was, digest, policies, actor, key, backlog)),
+		AutomationTurnOff: ({ id, key }) =>
+			acting((actor) => board.automations.turnOff(id, actor, key)),
+		AutomationsPaused: (_) => acting(() => board.automations.pausing()),
+		AutomationsPause: ({ paused, key }) =>
+			acting((actor) => ({
 				paused: board.automations.pause(paused, actor, key),
 			})),
-		BuiltInRules: (_, { headers }) => read("BuiltInRules", headers, () => board.rules.shown()),
-		TriageRules: (_, { headers }) =>
-			read("TriageRules", headers, (actor) => board.triage.shown(actor.at)),
-		TriageRuleAdd: ({ rule, key }, { headers }) =>
-			change("TriageRuleAdd", headers, (actor) => board.triage.add(rule, actor, key)),
-		TriageRulesArrange: ({ rules, key }, { headers }) =>
-			change("TriageRulesArrange", headers, (actor) => board.triage.arrange(rules, actor, key)),
-		TriageRuleRemove: ({ automation, key }, { headers }) =>
-			change("TriageRuleRemove", headers, (actor) => board.triage.remove(automation, actor, key)),
-		TriageTurns: ({ people, key }, { headers }) =>
-			change("TriageTurns", headers, (actor) => board.triage.takeTurns(people, actor, key)),
-		BuiltInRuleSet: ({ rule, project, does, key }, { headers }) =>
-			change("BuiltInRuleSet", headers, (actor) =>
-				board.rules.set(rule, project, does, actor, key),
-			),
-		StaleRules: (_, { headers }) => read("StaleRules", headers, () => board.stale.shown()),
-		StaleRuleCount: ({ rule, project, does }, { headers }) =>
-			read("StaleRuleCount", headers, (actor) => board.stale.count(rule, project, does, actor.at)),
-		StaleRuleSet: ({ rule, project, does, key }, { headers }) =>
-			change("StaleRuleSet", headers, (actor) => board.stale.set(rule, project, does, actor, key)),
-		Slas: (_, { headers }) => read("Slas", headers, () => board.slas.shown()),
-		SlaKeep: ({ sla, key }, { headers }) =>
-			change("SlaKeep", headers, (actor) => board.slas.keep(sla, actor, key)),
-		SlaDrop: ({ id, key }, { headers }) =>
-			change("SlaDrop", headers, (actor) => board.slas.drop(id, actor, key)),
-		AutomationHookMake: ({ id, key, by }, { headers }) =>
+		BuiltInRules: (_) => acting(() => board.rules.shown()),
+		TriageRules: (_) => acting((actor) => board.triage.shown(actor.at)),
+		TriageRuleAdd: ({ rule, key }) => acting((actor) => board.triage.add(rule, actor, key)),
+		TriageRulesArrange: ({ rules, key }) =>
+			acting((actor) => board.triage.arrange(rules, actor, key)),
+		TriageRuleRemove: ({ automation, key }) =>
+			acting((actor) => board.triage.remove(automation, actor, key)),
+		TriageTurns: ({ people, key }) => acting((actor) => board.triage.takeTurns(people, actor, key)),
+		BuiltInRuleSet: ({ rule, project, does, key }) =>
+			acting((actor) => board.rules.set(rule, project, does, actor, key)),
+		StaleRules: (_) => acting(() => board.stale.shown()),
+		StaleRuleCount: ({ rule, project, does }) =>
+			acting((actor) => board.stale.count(rule, project, does, actor.at)),
+		StaleRuleSet: ({ rule, project, does, key }) =>
+			acting((actor) => board.stale.set(rule, project, does, actor, key)),
+		Slas: (_) => acting(() => board.slas.shown()),
+		SlaKeep: ({ sla, key }) => acting((actor) => board.slas.keep(sla, actor, key)),
+		SlaDrop: ({ id, key }) => acting((actor) => board.slas.drop(id, actor, key)),
+		AutomationHookMake: ({ id, key, by }) =>
 			Effect.flatMap(by === "email" ? newMailSecret : newHookSecret, ({ secret, digest }) =>
-				change("AutomationHookMake", headers, (actor) => {
+				acting((actor) => {
 					const made = board.automations.makeHook(id, digest, actor, key)
 					return {
 						path: made && by !== "email" ? automationHookPath(id, secret) : null,
@@ -1005,43 +866,31 @@ export const handlers = (
 					}
 				}),
 			),
-		AutomationSecretList: (_, { headers }) =>
-			read("AutomationSecretList", headers, (actor) => board.secrets.list(actor)),
-		SecretAsks: ({ bot }, { headers }) =>
-			read("SecretAsks", headers, (actor) => board.secretAsks.of(bot, actor)),
-		SecretAskDecline: ({ id }, { headers }) =>
-			change("SecretAskDecline", headers, (actor) => board.secretAsks.declined(id, actor)),
-		AutomationSecretRemove: ({ name }, { headers }) =>
-			change("AutomationSecretRemove", headers, (actor) => ({
+		AutomationSecretList: (_) => acting((actor) => board.secrets.list(actor)),
+		SecretAsks: ({ bot }) => acting((actor) => board.secretAsks.of(bot, actor)),
+		SecretAskDecline: ({ id }) => acting((actor) => board.secretAsks.declined(id, actor)),
+		AutomationSecretRemove: ({ name }) =>
+			acting((actor) => ({
 				name: board.secrets.remove(name, actor),
 			})),
-		AutomationRunRetry: ({ was, key }, { headers }) =>
-			change("AutomationRunRetry", headers, (actor) => ({
+		AutomationRunRetry: ({ was, key }) =>
+			acting((actor) => ({
 				run: board.automations.retry(was, actor, key),
 			})),
-		AutomationRunGet: ({ run }, { headers }) =>
-			read("AutomationRunGet", headers, (actor) => board.automations.runRead(run, actor)),
-		AutomationRunAgain: ({ was, input, key }, { headers }) =>
-			change("AutomationRunAgain", headers, (actor) =>
-				board.automations.runAgain(was, actor, key, input),
-			),
-		AutomationRunList: ({ filter, take, after }, { headers }) =>
-			read("AutomationRunList", headers, (actor) =>
-				board.automations.runsListed(filter, { take, after }, actor),
-			),
-		AutomationRunsWaiting: (_, { headers }) =>
-			read("AutomationRunsWaiting", headers, (actor) => ({
+		AutomationRunGet: ({ run }) => acting((actor) => board.automations.runRead(run, actor)),
+		AutomationRunAgain: ({ was, input, key }) =>
+			acting((actor) => board.automations.runAgain(was, actor, key, input)),
+		AutomationRunList: ({ filter, take, after }) =>
+			acting((actor) => board.automations.runsListed(filter, { take, after }, actor)),
+		AutomationRunsWaiting: (_) =>
+			acting((actor) => ({
 				count: board.automations.runsWaiting(actor),
 			})),
-		AutomationRunsListed: (_, { headers }) =>
-			read(
-				"AutomationRunsListed",
-				headers,
-				(actor) => board.automations.runsListed({}, { take: RUNS_AT_ONCE }, actor).entries,
-			),
-		AutomationRunTrace: ({ run: id }, { headers }) =>
+		AutomationRunsListed: (_) =>
+			acting((actor) => board.automations.runsListed({}, { take: RUNS_AT_ONCE }, actor).entries),
+		AutomationRunTrace: ({ run: id }) =>
 			Effect.flatMap(
-				read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
+				acting((actor) => board.automations.traced(id, actor)),
 				(traced) =>
 					Effect.map(
 						// a run Kira ran itself has its steps in its own table, none on the agent service
@@ -1054,19 +903,17 @@ export const handlers = (
 						}),
 					),
 			),
-		AutomationRunStop: ({ run, key }, { headers }) =>
-			change("AutomationRunStop", headers, (actor) => {
+		AutomationRunStop: ({ run, key }) =>
+			acting((actor) => {
 				board.automations.stop(run, actor, key)
 				return {}
 			}),
-		IssueRepeat: ({ issue, automation, bot, repeat, key }, { headers }) =>
-			change("IssueRepeat", headers, (actor) =>
-				board.repeats.start({ issue, automation, bot }, repeat, actor, key),
-			),
-		AutomationsHere: ({ on, record }, { headers }) =>
-			read("AutomationsHere", headers, (actor) => board.automations.onRecord(on, record, actor.at)),
-		AutomationRunNow: ({ id, key, dry, version, step, record }, { headers }) =>
-			change("AutomationRunNow", headers, (actor) =>
+		IssueRepeat: ({ issue, automation, bot, repeat, key }) =>
+			acting((actor) => board.repeats.start({ issue, automation, bot }, repeat, actor, key)),
+		AutomationsHere: ({ on, record }) =>
+			acting((actor) => board.automations.onRecord(on, record, actor.at)),
+		AutomationRunNow: ({ id, key, dry, version, step, record }) =>
+			acting((actor) =>
 				board.automations.runNow(id, actor, key, {
 					...(dry === undefined ? {} : { dry }),
 					...(version === undefined ? {} : { version }),
@@ -1074,53 +921,42 @@ export const handlers = (
 					...(record === undefined ? {} : { record }),
 				}),
 			),
-		QuestionAsk: ({ question }, { headers }) =>
-			read("QuestionAsk", headers, (actor) => board.ask(question, actor.at)),
-		DeployList: ({ worker }, { headers }) =>
-			read("DeployList", headers, () => board.deploys.list(worker)),
-		ErrorEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("ErrorEdit", headers, (actor) => board.errors.edit(id, field, was, to, actor, key)),
-		RowsOpen: (_, { headers }) =>
-			read("RowsOpen", headers, (actor) => board.tables.openFor(actor.for ?? actor.by)),
-		TableList: ({ project, archived, inDocs }, { headers }) =>
-			read("TableList", headers, () =>
-				board.tables.list(project, archived === true, inDocs === true),
-			),
-		TableGet: ({ id }, { headers }) =>
-			read("TableGet", headers, () => {
+		QuestionAsk: ({ question }) => acting((actor) => board.ask(question, actor.at)),
+		DeployList: ({ worker }) => acting(() => board.deploys.list(worker)),
+		ErrorEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.errors.edit(id, field, was, to, actor, key)),
+		RowsOpen: (_) => acting((actor) => board.tables.openFor(actor.for ?? actor.by)),
+		TableList: ({ project, archived, inDocs }) =>
+			acting(() => board.tables.list(project, archived === true, inDocs === true)),
+		TableGet: ({ id }) =>
+			acting(() => {
 				const found = board.tables.get(id)
 				if (found === undefined) {
 					throw refusal("NotFound")
 				}
 				return found
 			}),
-		TableCreate: ({ table, key }, { headers }) =>
-			change("TableCreate", headers, (actor) => board.tables.create(table, actor, key)),
-		TableEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("TableEdit", headers, (actor) => board.tables.edit(id, field, was, to, actor, key)),
-		FieldAdd: ({ table, field, key }, { headers }) =>
-			change("FieldAdd", headers, (actor) => board.tables.addField(table, field, actor, key)),
-		FieldEdit: ({ table, field, change: what, key }, { headers }) =>
-			change("FieldEdit", headers, (actor) =>
-				board.tables.editField(table, field, what, actor, key),
-			),
-		TableViewChange: ({ table, change: what, key }, { headers }) =>
-			change("TableViewChange", headers, (actor) =>
-				board.tables.changeView(table, what, actor, key),
-			),
-		RowList: ({ table, after, take, archived }, { headers }) =>
-			read("RowList", headers, () =>
+		TableCreate: ({ table, key }) => acting((actor) => board.tables.create(table, actor, key)),
+		TableEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.tables.edit(id, field, was, to, actor, key)),
+		FieldAdd: ({ table, field, key }) =>
+			acting((actor) => board.tables.addField(table, field, actor, key)),
+		FieldEdit: ({ table, field, change: what, key }) =>
+			acting((actor) => board.tables.editField(table, field, what, actor, key)),
+		TableViewChange: ({ table, change: what, key }) =>
+			acting((actor) => board.tables.changeView(table, what, actor, key)),
+		RowList: ({ table, after, take, archived }) =>
+			acting(() =>
 				board.tables.rows(table, {
 					take,
 					...(after === undefined ? {} : { after }),
 					...(archived === undefined ? {} : { archived }),
 				}),
 			),
-		RowsMovedSince: ({ table, since }, { headers }) =>
-			read("RowsMovedSince", headers, () => board.tables.rowsMoved(table, since)),
-		RowCards: ({ ids }, { headers }) => read("RowCards", headers, () => board.tables.cardsOf(ids)),
-		RowGet: ({ id }, { headers }) =>
-			read("RowGet", headers, () => {
+		RowsMovedSince: ({ table, since }) => acting(() => board.tables.rowsMoved(table, since)),
+		RowCards: ({ ids }) => acting(() => board.tables.cardsOf(ids)),
+		RowGet: ({ id }) =>
+			acting(() => {
 				const row = board.tables.row(id)
 				const table = row === undefined ? undefined : board.tables.get(row.table)
 				if (row === undefined || table === undefined) {
@@ -1134,103 +970,88 @@ export const handlers = (
 				const links = board.tables.linksIn([row.cells, ...before])
 				return { row: { ...row, links }, table, history }
 			}),
-		RowAdd: ({ row, key }, { headers }) =>
-			change("RowAdd", headers, (actor) => board.tables.addRow(row, actor, key)),
-		RowCells: ({ id, was, now, key }, { headers }) =>
-			change("RowCells", headers, (actor) => board.tables.setCells(id, was, now, actor, key)),
-		RowEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("RowEdit", headers, (actor) => board.tables.editRow(id, field, was, to, actor, key)),
-		StarSet: ({ type, id, on }, { headers }) =>
-			change("StarSet", headers, (actor) =>
+		RowAdd: ({ row, key }) => acting((actor) => board.tables.addRow(row, actor, key)),
+		RowCells: ({ id, was, now, key }) =>
+			acting((actor) => board.tables.setCells(id, was, now, actor, key)),
+		RowEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.tables.editRow(id, field, was, to, actor, key)),
+		StarSet: ({ type, id, on }) =>
+			acting((actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
 			),
-		Machines: (_, { headers }) =>
+		Machines: (_) =>
 			Effect.flatMap(
-				read("Machines", headers, (actor) => board.machines.all(actor)),
+				acting((actor) => board.machines.all(actor)),
 				(machines) =>
 					Effect.map(linesUp(machines.map((each) => each.id)), (up) =>
 						machines.map((machine) => ({ ...machine, online: up.has(machine.id) })),
 					),
 			),
-		MachineRename: ({ id, name }, { headers }) =>
-			change("MachineRename", headers, (actor) => board.machines.rename(id, name, actor)),
-		MachineRevoke: ({ id }, { headers }) =>
-			change("MachineRevoke", headers, (actor) => board.machines.revoke(id, actor)),
-		NotificationsGet: (_, { headers }) =>
-			read("NotificationsGet", headers, (actor) => board.notices.settings(actor.for ?? actor.by)),
-		NotificationsSet: (settings, { headers }) =>
-			change("NotificationsSet", headers, (actor) => board.notices.setSettings(settings, actor)),
-		InboxRead: (_, { headers }) =>
-			read("InboxRead", headers, (actor) =>
-				board.notices.inbox(actor.for ?? actor.by, board.readerOf(actor)),
-			),
-		AutomationNoticeMark: ({ id, state }, { headers }) =>
-			change("AutomationNoticeMark", headers, (actor) =>
-				board.notices.markFromAutomation(id, state, actor),
-			),
-		NoticeMark: ({ id, state }, { headers }) =>
-			change("NoticeMark", headers, (actor) => board.notices.mark(id, state, actor)),
-		Following: ({ type, id }, { headers }) =>
-			read("Following", headers, (actor) => {
+		MachineRename: ({ id, name }) => acting((actor) => board.machines.rename(id, name, actor)),
+		MachineRevoke: ({ id }) => acting((actor) => board.machines.revoke(id, actor)),
+		NotificationsGet: (_) => acting((actor) => board.notices.settings(actor.for ?? actor.by)),
+		NotificationsSet: (settings) => acting((actor) => board.notices.setSettings(settings, actor)),
+		InboxRead: (_) =>
+			acting((actor) => board.notices.inbox(actor.for ?? actor.by, board.readerOf(actor))),
+		AutomationNoticeMark: ({ id, state }) =>
+			acting((actor) => board.notices.markFromAutomation(id, state, actor)),
+		NoticeMark: ({ id, state }) => acting((actor) => board.notices.mark(id, state, actor)),
+		Following: ({ type, id }) =>
+			acting((actor) => {
 				inReach(type, id, actor)
 				return board.notices.following(actor.for ?? actor.by, type, id)
 			}),
-		ThreadSeen: ({ type, id }, { headers }) =>
-			change("ThreadSeen", headers, (actor) => {
+		ThreadSeen: ({ type, id }) =>
+			acting((actor) => {
 				inReach(type, id, actor)
 				return board.notices.seen(type, id, actor)
 			}),
-		FollowSet: ({ type, id, on }, { headers }) =>
-			change("FollowSet", headers, (actor) => {
+		FollowSet: ({ type, id, on }) =>
+			acting((actor) => {
 				inReach(type, id, actor)
 				return board.notices.follow(type, id, on, actor)
 			}),
-		LinkSet: ({ link, key }, { headers }) =>
-			change("LinkSet", headers, (actor) => board.links.link(link, actor, key)),
-		Unlink: ({ link, key }, { headers }) =>
-			change("Unlink", headers, (actor) => board.links.unlink(link, actor, key)),
-		Attachments: ({ homeType, home }, { headers }) =>
-			read("Attachments", headers, (actor) => {
+		LinkSet: ({ link, key }) => acting((actor) => board.links.link(link, actor, key)),
+		Unlink: ({ link, key }) => acting((actor) => board.links.unlink(link, actor, key)),
+		Attachments: ({ homeType, home }) =>
+			acting((actor) => {
 				inReach(homeType, home, actor)
 				return board.attachments.of(homeType, home)
 			}),
-		AttachmentAttach: ({ attachment, key }, { headers }) =>
-			change("AttachmentAttach", headers, (actor) =>
-				board.attachments.attach(attachment, actor, key),
-			),
-		AttachmentEdit: ({ id, was, to, key }, { headers }) =>
-			change("AttachmentEdit", headers, (actor) => board.attachments.edit(id, was, to, actor, key)),
-		Contacts: ({ take }, { headers }) => read("Contacts", headers, () => board.contacts.list(take)),
-		ContactMirror: ({ contact, key }, { headers }) =>
-			change("ContactMirror", headers, (actor) => board.contacts.mirror(contact, actor, key)),
-		ContactEdit: ({ id, was, to, key }, { headers }) =>
-			change("ContactEdit", headers, (actor) => board.contacts.edit(id, was, to, actor, key)),
-		ContactPurge: ({ id, key }, { headers }) =>
-			change("ContactPurge", headers, (actor) => board.contacts.purge(id, actor, key)),
-		Files: ({ homeType, home }, { headers }) =>
-			read("Files", headers, (actor) => {
+		AttachmentAttach: ({ attachment, key }) =>
+			acting((actor) => board.attachments.attach(attachment, actor, key)),
+		AttachmentEdit: ({ id, was, to, key }) =>
+			acting((actor) => board.attachments.edit(id, was, to, actor, key)),
+		Contacts: ({ take }) => acting(() => board.contacts.list(take)),
+		ContactMirror: ({ contact, key }) =>
+			acting((actor) => board.contacts.mirror(contact, actor, key)),
+		ContactEdit: ({ id, was, to, key }) =>
+			acting((actor) => board.contacts.edit(id, was, to, actor, key)),
+		ContactPurge: ({ id, key }) => acting((actor) => board.contacts.purge(id, actor, key)),
+		Files: ({ homeType, home }) =>
+			acting((actor) => {
 				inReach(homeType, home, actor)
 				return board.files.of(homeType, home)
 			}),
-		FileAttach: ({ id, homeType, home, key }, { headers }) =>
-			change("FileAttach", headers, (actor) => {
+		FileAttach: ({ id, homeType, home, key }) =>
+			acting((actor) => {
 				inReach(homeType, home, actor)
 				return board.files.attach(id, homeType, home, actor, key)
 			}),
-		FileEdit: ({ id, was, to, key }, { headers }) =>
-			change("FileEdit", headers, (actor) => {
+		FileEdit: ({ id, was, to, key }) =>
+			acting((actor) => {
 				const file = board.files.get(id)
 				if (file !== undefined && file.homeType !== null && file.home !== null) {
 					inReach(file.homeType, file.home, actor)
 				}
 				return board.files.edit(id, was, to, actor, key)
 			}),
-		ChannelUnseen: ({ id, message }, { headers }) =>
-			change("ChannelUnseen", headers, (actor) => ({
+		ChannelUnseen: ({ id, message }) =>
+			acting((actor) => ({
 				unread: board.channels.unseenFrom(id, message, actor),
 			})),
-		ChannelPins: ({ id }, { headers }) =>
-			read("ChannelPins", headers, (actor) =>
+		ChannelPins: ({ id }) =>
+			acting((actor) =>
 				board.pins.list(id, board.readerOf(actor)).flatMap((pin) => {
 					const said = board.messages.get(pin.message)
 					return said === undefined
@@ -1246,18 +1067,18 @@ export const handlers = (
 							]
 				}),
 			),
-		PinSet: ({ message, on, key }, { headers }) =>
-			change("PinSet", headers, (actor) => {
+		PinSet: ({ message, on, key }) =>
+			acting((actor) => {
 				board.pins.set(message, on, actor, key)
 				return { pinned: board.pins.pinned(message) }
 			}),
-		ChannelFiles: ({ id }, { headers }) =>
-			read("ChannelFiles", headers, (actor) => {
+		ChannelFiles: ({ id }) =>
+			acting((actor) => {
 				inReach("channel", id, actor)
 				return board.files.inThread("channel", id).toReversed()
 			}),
-		Thread: ({ homeType, home }, { headers }) =>
-			read("Thread", headers, (actor) => {
+		Thread: ({ homeType, home }) =>
+			acting((actor) => {
 				inReach(homeType, home, actor)
 				const thread = board.messages.thread(homeType, home)
 				const outside = board.outsideAmong(
@@ -1283,63 +1104,79 @@ export const handlers = (
 					),
 				}))
 			}),
-		MessageGet: ({ id }, { headers }) =>
-			read("MessageGet", headers, (actor) => ({
+		MessageGet: ({ id }) =>
+			acting((actor) => ({
 				message: (() => {
 					inReach("message", id, actor)
 					return standingMessage(id)
 				})(),
 				asked: door.asked(id),
 			})),
-		MessageImport: ({ message, key }, { headers }) =>
-			change("MessageImport", headers, (actor) => {
+		MessageImport: ({ message, key }) =>
+			acting((actor) => {
 				personOnly("ImportIssue", actor)
 				return board.messages.import(message, { ...actor, door: "import" }, key)
 			}),
-		EmojiSet: ({ message, emoji, on }, { headers }) =>
-			change("EmojiSet", headers, (actor) => {
+		EmojiSet: ({ message, emoji, on }) =>
+			acting((actor) => {
 				inReach("message", message, actor)
 				return board.emoji.set(message, emoji, on, actor)
 			}),
-		MessagePost: ({ message, key }, { headers }) =>
-			change("MessagePost", headers, (actor) => board.postMessage(message, actor, key)),
-		MessageEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("MessageEdit", headers, (actor) =>
-				board.messages.edit(id, field, was, to, actor, key),
-			),
+		MessagePost: ({ message, key }) => acting((actor) => board.postMessage(message, actor, key)),
+		MessageEdit: ({ id, field, was, to, key }) =>
+			acting((actor) => board.messages.edit(id, field, was, to, actor, key)),
 
-		GroupUndo: ({ group, key }, { headers }) =>
-			change("GroupUndo", headers, (actor) => board.undoGroups.run(group, actor, key)),
-		ImportList: (_, { headers }) =>
-			read("ImportList", headers, (actor) => {
+		GroupUndo: ({ group, key }) => acting((actor) => board.undoGroups.run(group, actor, key)),
+		ImportList: (_) =>
+			acting((actor) => {
 				personOnly("Import", actor)
 				return board.imports.list()
 			}),
-		ImportConfirm: ({ id, people, ticked }, { headers }) =>
+		ImportConfirm: ({ id, people, ticked }) =>
 			Effect.tap(
-				change("ImportConfirm", headers, (actor) =>
-					board.imports.confirm(id, people, ticked, actor),
-				),
+				acting((actor) => board.imports.confirm(id, people, ticked, actor)),
 				() => importMoved(id),
 			),
-		ImportStop: ({ id }, { headers }) =>
+		ImportStop: ({ id }) =>
 			Effect.tap(
-				change("ImportStop", headers, (actor) => board.imports.stop(id, actor)),
+				acting((actor) => board.imports.stop(id, actor)),
 				() => importMoved(id),
 			),
-		GroupChanges: ({ group }, { headers }) =>
-			read("GroupChanges", headers, (actor) => board.undoGroups.changes(group, actor)),
-		GroupUndoPlan: ({ group }, { headers }) =>
-			read("GroupUndoPlan", headers, (actor) => board.undoGroups.plan(group, actor)),
-		GoBack: ({ type, id, seq, key }, { headers }) =>
-			change("GoBack", headers, (actor) => board.goBack.run(type, id, seq, actor, key)),
-		GoBackPlan: ({ type, id, seq }, { headers }) =>
-			read("GoBackPlan", headers, (actor) => board.goBack.plan(type, id, seq, actor)),
-		Undo: ({ seq, key }, { headers }) =>
-			change("Undo", headers, (actor) => board.undo(seq, actor, key)),
-		UndoLast: ({ since, inside, key }, { headers }) =>
-			change("UndoLast", headers, (actor) => board.undoLast(actor, since, key, inside)),
+		GroupChanges: ({ group }) => acting((actor) => board.undoGroups.changes(group, actor)),
+		GroupUndoPlan: ({ group }) => acting((actor) => board.undoGroups.plan(group, actor)),
+		GoBack: ({ type, id, seq, key }) =>
+			acting((actor) => board.goBack.run(type, id, seq, actor, key)),
+		GoBackPlan: ({ type, id, seq }) => acting((actor) => board.goBack.plan(type, id, seq, actor)),
+		Undo: ({ seq, key }) => acting((actor) => board.undo(seq, actor, key)),
+		UndoLast: ({ since, inside, key }) =>
+			acting((actor) => board.undoLast(actor, since, key, inside)),
 	})
+	/**
+	 * The gate (Gate.ts), once, for every call but `Me`, `Join` and `BackupRestore`: a member, then
+	 * whether they may send this call, then the call with them as `Caller`. A refusal of the gate's own,
+	 * and of the board's after it, is noted in the gate's log under the call's name. A read the board could
+	 * not answer (a database that can't) is Unavailable, which a screen can word, not a defect that fails
+	 * the reader; a change's defect stays one.
+	 */
+	const gated: RpcMiddleware.RpcMiddleware<Caller, Refused, never> = (effect, { rpc, headers }) => {
+		const name = rpc._tag
+		if (!isRpc(name)) {
+			return Effect.fail(refusal("NotFound"))
+		}
+		return Effect.flatMap(gate(name, headers), (actor) => {
+			const called = Effect.provideService(effect, Caller, actor)
+			return REACH[name] === "read"
+				? unavailable(name)(called)
+				: Effect.tapError(called, (error) =>
+						isRefused(error)
+							? Effect.sync(() => board.refusals.note(name, error.tag, actor))
+							: Effect.void,
+					)
+		})
+	}
+	// the gate rides with the answers, so whoever serves them (served) serves it too, and a test that
+	// spreads the answers to wrap one keeps it
+	return { ...answers, gating: Layer.succeed(Gated, gated) }
 }
 
 /** The handlers as the layer that serves the Api, made once and given to each group of calls. */
@@ -1352,6 +1189,7 @@ export const served = (build: Effect.Effect<ReturnType<typeof handlers>>) =>
 				PageCalls.toLayer(made),
 				TalkCalls.toLayer(made),
 				WorkCalls.toLayer(made),
+				made.gating,
 			),
 		),
 	)

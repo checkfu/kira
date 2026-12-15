@@ -21,8 +21,8 @@ import { NoteProposal } from "./BotNoteProposals.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { RunsIn } from "./ConversationRuns.ts"
 import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
-import { Effect, Schema } from "effect"
-import { Rpc, RpcGroup } from "effect/rpc"
+import { Context, Effect, Schema } from "effect"
+import { Rpc, RpcGroup, RpcMiddleware } from "effect/rpc"
 import { DelegationState } from "./BotDelegations.ts"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Approval, Asked } from "./Approvals.ts"
@@ -174,6 +174,7 @@ import {
 } from "./Issues.ts"
 import { RunFilter, RunsWaiting } from "./RunList.ts"
 import { Change, Email, Id, Title } from "./Values.ts"
+import type { Actor } from "./Values.ts"
 import { BuiltInRule, RuleDoes, RulesShown } from "./BuiltInRules.ts"
 import { RulePlace } from "./TriageOrder.ts"
 import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
@@ -2566,9 +2567,22 @@ export class FileEdit extends Rpc.make("FileEdit", {
 // handler with every call.
 
 /** Who is here: people, bots, machines, what they may do, and what waits for a yes. */
+/** Whoever made a call, as the gate admitted them: a member, or the bot acting for one. */
+export class Caller extends Context.Service<Caller, Actor>()("kira/board/Caller") {}
+
+/**
+ * The gate every call passes but `Me`, `Join` and `BackupRestore` (Gate.ts): it admits the caller,
+ * checks they may send this call, and gives it to the handler as `Caller`. Implemented once, in
+ * `handlers`. The calls added after `.middleware(Gated)` below are the ones it does not cover.
+ */
+export class Gated extends RpcMiddleware.Service<Gated, { provides: Caller }>()(
+	"kira/board/Gated",
+	{
+		error: Refused,
+	},
+) {}
+
 export const PeopleCalls = RpcGroup.make(
-	Me,
-	Join,
 	People,
 	Bots,
 	BotNames,
@@ -2647,6 +2661,8 @@ export const PeopleCalls = RpcGroup.make(
 	MachineRename,
 	MachineRevoke,
 )
+	.middleware(Gated)
+	.add(Me, Join)
 
 /** Automations, their runs and secrets, and the rules that run by themselves. */
 export const AutomationCalls = RpcGroup.make(
@@ -2691,7 +2707,7 @@ export const AutomationCalls = RpcGroup.make(
 	AutomationRunsListed,
 	QuestionAsk,
 	AutomationNoticeMark,
-)
+).middleware(Gated)
 
 /** Docs, designs, whiteboards, tables, dashboards and files. */
 export const PageCalls = RpcGroup.make(
@@ -2749,7 +2765,7 @@ export const PageCalls = RpcGroup.make(
 	Files,
 	FileAttach,
 	FileEdit,
-)
+).middleware(Gated)
 
 /** Channels, messages, threads and the inbox. */
 export const TalkCalls = RpcGroup.make(
@@ -2784,7 +2800,7 @@ export const TalkCalls = RpcGroup.make(
 	MessageGet,
 	MessagePost,
 	MessageEdit,
-)
+).middleware(Gated)
 
 /** Issues, projects, code, and everything else. */
 export const WorkCalls = RpcGroup.make(
@@ -2854,8 +2870,9 @@ export const WorkCalls = RpcGroup.make(
 	ImportStop,
 	UndoLast,
 	BackupTake,
-	BackupRestore,
 )
+	.middleware(Gated)
+	.add(BackupRestore)
 
 /**
  * Every call a page or a bot may make. An answer only ever gains fields, and a field it gains
