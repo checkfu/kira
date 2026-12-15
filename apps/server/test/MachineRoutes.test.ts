@@ -2059,7 +2059,7 @@ describe("setting a machine up", () => {
 					return { _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const
 				}),
 		})
-		const ask = (as: string, change?: Said) => {
+		const ask = (as: string, change?: Said, headers: Record<string, string> = {}) => {
 			const path = `/api/code/machines/${MINI}/setup`
 			const method = change === undefined ? "GET" : "POST"
 			return Option.getOrThrow(gate.act(path, method)).pipe(
@@ -2068,7 +2068,7 @@ describe("setting a machine up", () => {
 					HttpServerRequest.fromWeb(
 						new Request(`http://kira${path}`, {
 							method,
-							headers: { [ACTOR_HEADER]: as },
+							headers: { [ACTOR_HEADER]: as, ...headers },
 							...(change === undefined ? {} : { body: JSON.stringify({ change }) }),
 						}),
 					),
@@ -2086,6 +2086,8 @@ describe("setting a machine up", () => {
 			const change = { _tag: "Folder", project: "p1", path: "/work/web" }
 			assert.strictEqual(yield* ask(BEN), 403)
 			assert.strictEqual(yield* ask(BEN, change), 403)
+			// nor an app acting for its owner
+			assert.strictEqual(yield* ask(ADA, change, { [AGENT_HEADER]: "agent_1" }), 403)
 			assert.deepStrictEqual(asked, [])
 			assert.strictEqual(yield* ask(ADA), 200)
 			assert.strictEqual(yield* ask(ADA, change), 200)
