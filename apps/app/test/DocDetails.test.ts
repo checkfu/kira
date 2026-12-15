@@ -33,6 +33,8 @@ const listed = (id: string, title: string, home: string | null = null): DocListe
 	title,
 	home,
 	project: null,
+	icon: null,
+	cover: null,
 	createdBy: "ada@example.com",
 	archived: false,
 	createdAt: 1,

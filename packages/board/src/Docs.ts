@@ -4,7 +4,7 @@ import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
 import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
 import { undoneOver } from "./CanvasUndo.ts"
-import { attachedTo } from "./Files.ts"
+import { attachedTo, SHOWN_PICTURES } from "./Files.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { docPath, namesPath } from "./DocLinks.ts"
 import { personOnly } from "./People.ts"
@@ -57,16 +57,28 @@ export const DocHome = Schema.String.check(
 /** A body's digest: what a save names as the text it changes. */
 export const BodyDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}-\d+$/u))
 
+/** One emoji, whole: with its skin tone, a joined one (a family), a flag or a keycap. */
+const PICTOGRAM = String.raw`\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:[\u{E0020}-\u{E007F}]+)?`
+const ONE_EMOJI = new RegExp(
+	String.raw`^(?:${PICTOGRAM}(?:\u200D${PICTOGRAM})*|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)$`,
+	"u",
+)
+/** The picture beside a doc's name: one emoji. */
+export const DocIcon = Schema.String.check(Schema.isMaxLength(40), Schema.isPattern(ONE_EMOJI))
+
 const DocFields = {
 	title: Title,
 	body: BodyDigest,
 	home: Schema.NullOr(DocHome),
 	project: Schema.NullOr(Id),
+	icon: Schema.NullOr(DocIcon),
+	/** the picture across the top of its page: the id of one stored with a doc's files */
+	cover: Schema.NullOr(Id),
 	/** a design file's: the mark of the version of its canvas shown (CanvasStore.ts) */
 	canvas: Schema.Int,
 }
 
-export const DocField = Schema.Literals(["title", "home", "project", "archived"])
+export const DocField = Schema.Literals(["title", "home", "project", "archived", "icon", "cover"])
 
 /**
  * What a row of docs is: a doc, whose body is text, or a design file, whose body is a canvas
@@ -101,6 +113,9 @@ export const Doc = Schema.Struct({
 	home: Schema.NullOr(DocHome),
 	/** Its own project at the top; under a doc, its top's. Null under an issue. */
 	project: Schema.NullOr(Id),
+	/** The emoji beside its name, and the picture across its top (a file's id). From before they were answered, none. */
+	icon: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	cover: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdBy: Schema.String,
 	archived: Schema.Boolean,
 	/** A doc above it is archived: it is put away with it, and comes back with it. */
@@ -260,6 +275,10 @@ const parentOf = (home: string | null): string | null =>
 
 const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
 const Count = Schema.Struct({ count: Schema.Int })
+const Look = Schema.Struct({
+	icon: Schema.NullOr(Schema.String),
+	cover: Schema.NullOr(Schema.String),
+})
 
 /** How many levels down a doc sits: 1 at the top or on an issue. Stops at a loop. */
 const levelOf = (sql: Sql, home: string | null): number => {
@@ -389,6 +408,19 @@ export const docType = (sql: Sql): RecordType => ({
 			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
 		) {
 			throw refusal("NotFound", "There's no such project.")
+		}
+		// a copy of a doc keeps its cover, so the picture may be another doc's
+		if (
+			field === "cover" &&
+			typeof value === "string" &&
+			!rows(
+				sql,
+				Schema.Struct({ kind: Schema.String }),
+				"SELECT kind FROM files WHERE id = ? AND home_type = 'doc' AND home IS NOT NULL AND archived = 0",
+				value,
+			).some((file) => SHOWN_PICTURES.has(file.kind))
+		) {
+			throw refusal("NotFound", "There's no such picture stored with a doc.")
 		}
 	},
 	checkChange: (record, field, to) => {
@@ -552,7 +584,7 @@ const DocRow = Schema.Struct({
 	archived: Flag,
 })
 /** A listed doc's columns, over `docs` and the doc at the top of its tree as `top`. */
-const LISTED_COLUMNS = `docs.id, docs.kind, docs.title, docs.home, top.project, docs.created_by AS createdBy,
+const LISTED_COLUMNS = `docs.id, docs.kind, docs.title, docs.home, top.project, docs.icon, docs.cover, docs.created_by AS createdBy,
 	docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt`
 /** Each doc with the doc at the top of its tree, and the docs put away by an archive above them. */
 const TREE = `WITH RECURSIVE
@@ -605,7 +637,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		const [row] = rows(
 			sql,
 			DocRow,
-			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project,
+			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project, docs.icon, docs.cover,
 				COALESCE((SELECT seq FROM doc_heads WHERE doc_heads.doc = docs.id), 0) AS edits,
 				docs.created_by AS createdBy, docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
 			FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top WHERE docs.id = ?`,
@@ -794,16 +826,30 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 							: { relinked: (text: string) => text, docs: [] }
 					const text = copies.relinked(doc.text ?? "")
 					const body = digestOf(text)
-					const fields = { title: doc.title, body, home, project }
+					// a copy looks like what it copies
+					const [look] =
+						doc.copyOf === undefined
+							? []
+							: rows(sql, Look, "SELECT icon, cover FROM docs WHERE id = ?", doc.copyOf)
+					const fields = {
+						title: doc.title,
+						body,
+						home,
+						project,
+						...(typeof look?.icon === "string" ? { icon: look.icon } : {}),
+						...(typeof look?.cover === "string" ? { cover: look.cover } : {}),
+					}
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO docs (id, kind, title, body, text, home, project, created_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
+						`INSERT INTO docs (id, kind, title, body, text, home, project, icon, cover, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`,
 						doc.id,
 						kind,
 						doc.title,
 						body,
 						text,
+						look?.icon ?? null,
+						look?.cover ?? null,
 						actor.for ?? actor.by,
 						actor.at,
 						actor.at,
@@ -830,7 +876,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				}),
 			),
 
-		/** Changes the title, the project, or puts it away or back; see `Records.edit`. */
+		/** Changes the title, the project, the icon or the cover, or puts it away or back; see `Records.edit`. */
 		edit: (
 			id: string,
 			field: typeof DocField.Type,
