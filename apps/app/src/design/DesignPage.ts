@@ -3340,6 +3340,13 @@ const DesignPageMade = Html.component({
 					? $.model
 					: edit([{ _tag: "SetPage", page: id, slot: "name", value: named }])
 			},
+			PaintedPage: ({ page: id, value }) => {
+				const page = canvas?.pages.find((each) => each.id === id)
+				const painted = value.trim()
+				return page === undefined || painted === (page.background ?? "")
+					? $.model
+					: edit([{ _tag: "SetPage", page: id, slot: "background", value: painted }])
+			},
 			// heard too as Escape takes the field away: given up by then, it names nothing
 			RenamedPage: ({ page: id, name }) => {
 				const named = name.trim()
@@ -4639,6 +4646,7 @@ const DesignPageMade = Html.component({
 												deep: model.deep === true,
 												panning: model.mode._tag === "Panning",
 												commenting: model.mode._tag === "Commenting",
+												background: page?.background,
 												typing,
 												held: model.held,
 												shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
@@ -4998,6 +5006,8 @@ const DesignPageMade = Html.component({
 										pageNamed: (name) =>
 											DesignPageMessage.NamedPage({ page: page?.id ?? "", name }),
 										pageRemoved: () => DesignPageMessage.RemovedPage({ page: page?.id ?? "" }),
+										pageBackground: (value) =>
+											DesignPageMessage.PaintedPage({ page: page?.id ?? "", value }),
 										screened: (width, height) => DesignPageMessage.Screened({ width, height }),
 										picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 										eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),

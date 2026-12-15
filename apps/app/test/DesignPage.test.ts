@@ -2590,6 +2590,23 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("colors the page behind its layers from the Page section, and takes the color off again", async () => {
+		const { board, layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const background = () => board.designs.canvas("f").pages.get(FIRST_PAGE)?.background
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(canvas).toHaveAttribute("data-background", "")
+			yield* page.change(HtmlLocator.label("Page background"), "#112233")
+			// the stage is drawn with it, and the page keeps it
+			yield* page.expect(canvas).toHaveAttribute("data-background", "#112233")
+			assert.strictEqual(background(), "#112233")
+			yield* page.change(HtmlLocator.label("Page background"), "")
+			yield* page.expect(canvas).toHaveAttribute("data-background", "")
+			assert.isUndefined(background())
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows who else has the design open", async () => {
 		const { layer, here } = seeded()
 		const also = HtmlLocator.role("group", { name: "Also here" })

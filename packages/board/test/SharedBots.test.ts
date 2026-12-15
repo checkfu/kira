@@ -373,6 +373,10 @@ const ROWS = {
 		input: (made) => ({ design: made.design, page: "Second", name: "Two" }),
 		expect: "answered",
 	},
+	DesignSetPageBackground: {
+		input: (made) => ({ design: made.design, page: "Two", color: "#112233" }),
+		expect: "answered",
+	},
 	DesignMovePage: { input: (made) => ({ design: made.design, page: "Two" }), expect: "answered" },
 	DesignDuplicate: {
 		input: (made) => ({ design: made.design, layer: made.layers[0] }),

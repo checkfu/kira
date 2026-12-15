@@ -252,6 +252,8 @@ export interface InspectorTo<M> {
 	readonly moved: (frame: string) => M
 	/** the page shown takes this name */
 	readonly pageNamed: (name: string) => M
+	/** the color behind the page's layers written or picked; nothing written clears it */
+	readonly pageBackground: (value: string) => M
 	/** the page shown is deleted, with what is on it */
 	readonly pageRemoved: () => M
 	/** the frame takes a screen's size: its width, and the least it is tall */
@@ -301,6 +303,9 @@ export interface InspectorTo<M> {
 	}) => M
 }
 
+/** The picker the Page section's background opens, told from every layer's property. */
+const PAGE_BACKGROUND = "page-background"
+
 export const Inspector = <M, R>(
 	h: Html.H<M>,
 	options: {
@@ -316,7 +321,7 @@ export const Inspector = <M, R>(
 		readonly used: ReadonlyArray<UsedColor>
 		readonly recolor: Recolor | null
 		/** the page shown: its name is changed here while no layer is selected */
-		readonly page: { readonly name: string } | undefined
+		readonly page: { readonly name: string; readonly background?: string | undefined } | undefined
 		/** whether the page shown may be deleted: not the only one */
 		readonly spare: boolean
 		/** the frames a click on the selected layer could show when presented: those on a page, by page */
@@ -404,6 +409,8 @@ export const Inspector = <M, R>(
 		),
 	)
 	if (layer === undefined) {
+		// what the page's color picker offers: the colors the design uses, and its tokens
+		const pageColors = { colors: options.colors, tokens: options.tokens }
 		return h.aside
 			.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
 			.onMount(leaveOnEscape())
@@ -417,6 +424,33 @@ export const Inspector = <M, R>(
 								.key(`page:${options.page.name}`)
 								.attrs({ value: options.page.name, disabled: locked ? "" : undefined })
 								.on("change", ({ value }) => to.pageNamed(value.trim())),
+						),
+						// the color behind the page's layers: a swatch and the value, the picker under them
+						h.div.attrs(sx(styles.field, styles.wide)).children(
+							h.span.children("Page background"),
+							h.div.attrs(sx(styles.tinted)).children(
+								...ColorCells(h, {
+									key: PAGE_BACKGROUND,
+									label: "Page background",
+									value: options.page.background ?? "",
+									hint: "Default",
+									open: options.picking === PAGE_BACKGROUND && !locked,
+									locked,
+									palette: pageColors,
+									toggled: to.picking(options.picking === PAGE_BACKGROUND ? null : PAGE_BACKGROUND),
+									typed: to.pageBackground,
+								}),
+							),
+							options.picking === PAGE_BACKGROUND &&
+								!locked &&
+								PickerOn(h, {
+									key: "pick:page-background",
+									value: options.page.background ?? "",
+									otherwise: "#EEEEEE",
+									palette: pageColors,
+									tinted: (picked, live) => (live ? undefined : to.pageBackground(picked)),
+									typed: to.pageBackground,
+								}),
 						),
 						options.spare &&
 							!locked &&

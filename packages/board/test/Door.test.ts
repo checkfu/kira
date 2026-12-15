@@ -1560,6 +1560,38 @@ describe("the door", () => {
 			["Page 1", "Mobile"],
 		)
 		assert.include(pages[1]?.html ?? "", ">One<")
+		// a page's background set by its name, refused when it is not a color, and cleared
+		const backgroundOf = (name: string) =>
+			[...board.designs.canvas(id).pages.values()].find((page) => page.name === name)?.background
+		act(
+			{
+				command: "DesignSetPageBackground",
+				input: { design: id, page: "Mobile", color: "#112233" },
+				key: "bg1",
+			},
+			call,
+		)
+		assert.strictEqual(backgroundOf("Mobile"), "#112233")
+		assert.isUndefined(backgroundOf("Page 1"))
+		assert.strictEqual(
+			refusedBy(() =>
+				act(
+					{
+						command: "DesignSetPageBackground",
+						input: { design: id, page: "Mobile", color: "red; position: fixed" },
+						key: "bg2",
+					},
+					call,
+				),
+			)?.tag,
+			"BadInput",
+		)
+		assert.strictEqual(backgroundOf("Mobile"), "#112233")
+		act(
+			{ command: "DesignSetPageBackground", input: { design: id, page: "Mobile" }, key: "bg3" },
+			call,
+		)
+		assert.isUndefined(backgroundOf("Mobile"))
 		// a token set, read on each page's frames, refused when misnamed, and deleted
 		act(
 			{

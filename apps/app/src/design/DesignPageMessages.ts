@@ -181,6 +181,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { page: Schema.String, name: Schema.String },
+	/** the color behind a page's layers is set, or with nothing written cleared */
+	PaintedPage: { page: Schema.String, value: Schema.String },
 	/** a page was named in its row, which was opened to rename it, or is closed (null) */
 	RenamedPage: { page: Schema.String, name: Schema.String },
 	RenamingPage: { page: Schema.NullOr(Schema.String) },
