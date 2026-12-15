@@ -39,7 +39,7 @@ import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { insertNamed } from "./ui/uicontext/components/Mention.ts"
 import { MentionMenu, namingField } from "./ui/uicontext/components/MentionMenu.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
 
