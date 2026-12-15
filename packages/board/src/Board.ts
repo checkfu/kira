@@ -1635,7 +1635,13 @@ export const makeBoard = (
 					"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE bot = ?)",
 					id,
 				)
-				for (const table of ["bot_tasks", "bot_watches", "bot_notes", "bot_note_history"]) {
+				for (const table of [
+					"bot_tasks",
+					"bot_watches",
+					"bot_notes",
+					"bot_note_history",
+					"bot_note_proposals",
+				]) {
 					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
 				}
 				hosted.unmuteAllOf({ bot: id })

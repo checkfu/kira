@@ -23,6 +23,7 @@ import {
 	GetMe,
 	prefixShown,
 	HostedBots,
+	HostedBotsRetired,
 	HostedBotsShared,
 	readFailed,
 	refusedAs,
@@ -456,6 +457,21 @@ export const BotChatPage = Html.component({
 		bots: { query: HostedBots, args: () => ({}) },
 		// a teammate's chat is with a bot shared with them: its name and face are there
 		shared: { query: HostedBotsShared, args: () => ({}) },
+		// its bot is in neither: retired or deleted, its name and face are there, and how it stands
+		retired: {
+			query: HostedBotsRetired,
+			args: ({ queries }) => {
+				const bot = Option.getOrUndefined(AsyncResult.value(queries.chat))?.bot
+				const own = Option.getOrUndefined(AsyncResult.value(queries.bots))
+				const shared = Option.getOrUndefined(AsyncResult.value(queries.shared))
+				return bot === undefined ||
+					own === undefined ||
+					shared === undefined ||
+					[...own, ...shared].some((each) => each.id === bot)
+					? undefined
+					: {}
+			},
+		},
 		// what became of what it held for a yes: a held call waits only while its approval does
 		approvals: { query: ApprovalsPastOf, args: () => ({ take: 50 }) },
 		// what its calls made or changed in Kira, as the door answered them: its cards
@@ -682,7 +698,16 @@ export const BotChatPage = Html.component({
 				...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 				...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
 			].find((each) => each.id === chat.bot)
-			const name = bot?.name ?? "Your bot"
+			// retired or deleted, the conversation is read and not changed: no box to write in, nothing to
+			// answer, reset or put away
+			const ended =
+				bot === undefined
+					? Option.getOrElse(AsyncResult.value(h.queries.retired), () => []).find(
+							(each) => each.id === chat.bot,
+						)
+					: undefined
+			const faced: Faced | undefined = bot ?? ended
+			const name = bot?.name ?? ended?.name ?? "Your bot"
 			const turns = withAnswers(
 				turnsOf(model.events, model.preview),
 				model.events,
@@ -736,7 +761,10 @@ export const BotChatPage = Html.component({
 							ShowSidebarButton(h),
 							h.a
 								.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
-								.children(bot !== undefined && BotFace(h, { bot, size: "sm", doing, now }), name),
+								.children(
+									faced !== undefined && BotFace(h, { bot: faced, size: "sm", doing, now }),
+									name,
+								),
 							// the conversation is the bot's one with this person: it has no title of its own
 							chat.main === true
 								? h.span.attrs(sx(styles.title)).children("Your conversation")
@@ -745,7 +773,7 @@ export const BotChatPage = Html.component({
 											type: "text",
 											"aria-label": "Title",
 											// put away, it is read as it was: restored, it is renamed again
-											readonly: chat.archived === true ? "" : undefined,
+											readonly: chat.archived === true || ended !== undefined ? "" : undefined,
 											...sx(record.field, styles.title),
 										})
 										.value(model.title ?? chat.title)
@@ -755,10 +783,21 @@ export const BotChatPage = Html.component({
 							h.span
 								.attrs(sx(...factLook()))
 								.children(
-									FrameIcon(h, chat.archived === true ? "archive" : "pulse", 12),
-									chat.archived === true ? "Archived" : state,
+									FrameIcon(
+										h,
+										chat.archived === true || ended !== undefined ? "archive" : "pulse",
+										12,
+									),
+									ended !== undefined
+										? ended.stay === "retired"
+											? "Retired"
+											: "Deleted"
+										: chat.archived === true
+											? "Archived"
+											: state,
 								),
-							(browsed || model.watching) &&
+							ended === undefined &&
+								(browsed || model.watching) &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-pressed": model.watching ? "true" : "false" })
 									.on(
@@ -771,20 +810,25 @@ export const BotChatPage = Html.component({
 									"Earlier conversations",
 								),
 							chat.main === true &&
+								ended === undefined &&
 								ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
 									"Settings",
 								),
-							chat.archived === true
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", ChatMessage.ClickedRestore())
-										.children("Restore")
-								: Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", ChatMessage.ClickedArchive())
-										.children(chat.main === true ? "Reset conversation" : "Archive"),
+							ended !== undefined
+								? null
+								: chat.archived === true
+									? Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", ChatMessage.ClickedRestore())
+											.children("Restore")
+									: Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", ChatMessage.ClickedArchive())
+											.children(chat.main === true ? "Reset conversation" : "Archive"),
 						),
 					h.props.embedded !== true &&
 						h.div.attrs(sx(styles.beside)).children(
-							chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
+							chat.main === true &&
+								ended === undefined &&
+								h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
 							h.div.attrs(sx(styles.besideButtons)).children(
 								besideButton(h, "files", model.beside),
 								besideButton(h, "library", model.beside),
@@ -804,7 +848,8 @@ export const BotChatPage = Html.component({
 										.children("Export"),
 							),
 						),
-					(model.watching || hand._tag !== "Agent") &&
+					ended === undefined &&
+						(model.watching || hand._tag !== "Agent") &&
 						h.div.attrs(sx(styles.browser)).children(
 							hand._tag !== "Agent" &&
 								HandoffCard(h, {
@@ -831,6 +876,7 @@ export const BotChatPage = Html.component({
 							slots: {
 								content: h.div.attrs(sx(styles.transcript)).children(
 									life._tag === "NotStarted" &&
+										ended === undefined &&
 										InlineNotice(h, {
 											tone: "danger",
 											text: life.why,
@@ -838,9 +884,15 @@ export const BotChatPage = Html.component({
 												.on("click", ChatMessage.ClickedRetry())
 												.children("Try again"),
 										}),
+									// it never began, and now it won't
+									turns.length === 0 &&
+										ended !== undefined &&
+										chat.run === null &&
+										h.p.attrs(sx(styles.note)).children("Nothing was said here."),
 									turns.length === 0 &&
 										life._tag !== "NotStarted" &&
 										model.lost === null &&
+										(ended === undefined || chat.run !== null) &&
 										h.p
 											.attrs({ role: "status", ...sx(styles.starting) })
 											.children(
@@ -859,7 +911,7 @@ export const BotChatPage = Html.component({
 											index === turns.length - 1,
 											prefixShown(h.queries.me),
 											tools,
-											bot,
+											faced,
 											madeOf,
 										),
 									),
@@ -895,35 +947,50 @@ export const BotChatPage = Html.component({
 						// what it handed to other bots of its person's, each with its face and a link to its run
 						HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
 						// what the host holds its run for a yes on: read while the turn rests on one
-						turns.at(-1)?.state === "asked" &&
+						ended === undefined &&
+							turns.at(-1)?.state === "asked" &&
 							BotAsks(h, { key: `host-asks:${chat.id}`, props: { id: chat.id, bot: chat.bot } }),
 						// what it holds for its person's yes, answered here, where it asked
-						ApprovalCards(h, {
-							key: `asks:${chat.id}`,
-							props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
-							// the bot hears its person's answer in the chat, as if they had said it
-							onEmit: only({
-								Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
+						ended === undefined &&
+							ApprovalCards(h, {
+								key: `asks:${chat.id}`,
+								props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
+								// the bot hears its person's answer in the chat, as if they had said it
+								onEmit: only({
+									Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
+								}),
 							}),
-						}),
 						// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
-						SecretAskCards(h, {
-							key: `secrets:${chat.id}`,
-							props: { bot: chat.bot, name },
-							onEmit: only({
-								Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
+						ended === undefined &&
+							SecretAskCards(h, {
+								key: `secrets:${chat.id}`,
+								props: { bot: chat.bot, name },
+								onEmit: only({
+									Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
+								}),
 							}),
-						}),
 						model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 						// what was written for the bot while it worked and is not read yet: kept by Kira, each
 						// with a way to take it back, and sent when the bot rests
 						h.props.embedded !== true &&
+							ended === undefined &&
 							WaitingMessages(h, {
 								key: `waiting:${chat.id}`,
 								props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
 								onEmit: ({ given }) => ChatMessage.TookBack({ given }),
 							}),
 						h.props.embedded !== true &&
+							ended !== undefined &&
+							InlineNotice(h, {
+								tone: "info",
+								text: `${name} ${ended.stay === "retired" ? "is retired" : "was deleted"}. You can read this conversation and export it.`,
+								action: ButtonLink(h, hostedBotHref(ended.id), {
+									size: "sm",
+									emphasis: "ghost",
+								}).children(`About ${name}`),
+							}),
+						h.props.embedded !== true &&
+							ended === undefined &&
 							Composer(h, {
 								key: h.props.id,
 								props: {
