@@ -51,6 +51,7 @@ import {
 	LabelAnswer,
 	labelAnswered,
 	makeLabel,
+	copiedToast,
 	filedToast,
 	onOpenFiled,
 	openFiled,
@@ -114,6 +115,7 @@ import {
 	projectsOf,
 	failureText,
 	FileIssue,
+	CopyIssue,
 	GetMe,
 	People,
 	peopleOf,
@@ -174,6 +176,9 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	FreshFaded: {},
 	/** Open on a filed issue's notice: its key */
 	OpenedFiled: { key: Schema.String },
+	/** a copy of an issue was made, or why it was not */
+	CopiedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	FailedCopy: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
 	/** a row's menu opened, for that issue or for every selected one */
@@ -597,6 +602,23 @@ const IssuesPageShown = Html.component({
 							),
 						),
 					)
+				case "Copy":
+					return $.run(
+						...issues.slice(0, 1).map(({ id }) =>
+							CopyIssue.make({ from: id }).pipe(
+								Command.match({
+									onSuccess: (issue) =>
+										IssuesPageMessage.CopiedIssue({
+											id: issue.id,
+											number: issue.number,
+											title: issue.title,
+										}),
+									onFailure: (failure) =>
+										IssuesPageMessage.FailedCopy({ reason: failureText(failure) }),
+								}),
+							),
+						),
+					)
 				case "OpenTab":
 					return $.run(
 						...issues
@@ -706,6 +728,21 @@ const IssuesPageShown = Html.component({
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
 			OpenedFiled: ({ key }) => $.run(openFiled(key)),
+			CopiedIssue: ({ id, number, title }) =>
+				$.send(
+					ToastProvider,
+					copiedToast(id, issueKey(prefixShown($.queries.me), { number }), title),
+				),
+			FailedCopy: ({ reason }) =>
+				$.send(
+					ToastProvider,
+					showToast({
+						id: "copy-issue",
+						title: "Couldn't make a copy",
+						description: reason,
+						variant: "danger",
+					}),
+				),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			OpenedFilterField: ({ field }) => $.evolve({ filterMenu: { step: field, query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),

@@ -9,7 +9,8 @@ import { IssuePage } from "../src/IssuePage.ts"
 import { noWalk, ReadWalk } from "../src/issue/Walk.ts"
 import { dueStanding } from "../src/Issue.ts"
 import { editIssue, ON_ITS_PAGE } from "../src/kira/Edits.ts"
-import { EditIssue } from "../src/kira/Issues.ts"
+import { CopyIssue, EditIssue } from "../src/kira/Issues.ts"
+import { copiedToast } from "../src/NewIssue.ts"
 import {
 	EnterAddsChoice,
 	LastTriggerTakesFocusBack,
@@ -155,6 +156,17 @@ describe("the issue page, under the description", () => {
 				.expectExact(CopyText.make({ text: "kir-9-fix-the-login-page", title }))
 				.resolve(CopyText, CopySettled.make({ title, copied: true }))
 				.sent(ToastProvider, showToast({ id: `copy:${title}`, title, variant: "success" }))
+		})
+	})
+})
+
+describe("the issue's Make a copy", () => {
+	it("files a copy from More, and says what it was filed as, with a way to open it", () => {
+		scene(detail, (s) => {
+			s.childEmit(RecordMore, "more:issue_1", RecordMoreEvents.Picked({ value: "copy" }))
+				.expectExact(CopyIssue.make({ from: "issue_1" }))
+				.resolve(CopyIssue, { ...issue, id: "issue_2", number: 10 })
+				.sent(ToastProvider, copiedToast("issue_2", "KIR-10", issue.title))
 		})
 	})
 })

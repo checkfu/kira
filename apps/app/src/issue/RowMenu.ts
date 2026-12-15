@@ -16,6 +16,7 @@ import type { RecordMenu } from "../ui/uicontext/components/RecordMenu.core.ts"
 const DUE = "due"
 const NO_DAY = "none"
 const OPEN_TAB = "open-tab"
+const MAKE_COPY = "make-copy"
 const STAR = "star"
 
 /** What a pick of the app's own entries asks for. */
@@ -26,6 +27,7 @@ export type RowPick =
 	  }
 	| { readonly _tag: "Star"; readonly on: boolean }
 	| { readonly _tag: "OpenTab" }
+	| { readonly _tag: "Copy" }
 
 const icon = (name: NonNullable<Extract<Glyph, { readonly _tag: "Text" }>["icon"]>): Glyph => ({
 	_tag: "Text",
@@ -109,6 +111,7 @@ export const rowMenu = (issues: ReadonlyArray<Acted>, starred: ReadonlySet<strin
 						{ _tag: "Item", value: "copy-link", label: "Copy link", glyph: icon("link") },
 						{ _tag: "Item", value: "copy-id", label: "Copy key", glyph: icon("copy") },
 						{ _tag: "Item", value: OPEN_TAB, label: "Open in new tab", glyph: icon("open") },
+						{ _tag: "Item", value: MAKE_COPY, label: "Make a copy", glyph: icon("copy") },
 						{ _tag: "Separator" },
 					] as const)
 				: []),
@@ -143,6 +146,9 @@ export const rowPick = (
 	}
 	if (action === OPEN_TAB) {
 		return Option.some({ _tag: "OpenTab" })
+	}
+	if (action === MAKE_COPY) {
+		return issues.length === 1 ? Option.some({ _tag: "Copy" }) : Option.none()
 	}
 	if (action.startsWith(`${DUE}:`)) {
 		const day = action.slice(DUE.length + 1)

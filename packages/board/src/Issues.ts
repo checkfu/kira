@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
-import { COPIED_STILL } from "./CopiedWords.ts"
+import { COPIED_STILL, wordsFromOutside } from "./CopiedWords.ts"
 import type { IssueGroup } from "./IssueGroups.ts"
 import type { IssueOrder } from "./IssueOrders.ts"
 import { namesPath } from "./DocLinks.ts"
@@ -913,6 +913,41 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					const fields = insert(issue, nextNumber(), actor.at)
 					records.created("issue", issue.id, fields, actor, key, copied)
 					return issue.id
+				}),
+			),
+
+		/**
+		 * Files a copy of an issue: its title, description, labels, project and priority, as a new
+		 * issue with the next number and the usual status. Words of the first that came from outside
+		 * stay marked in the copy, as in an issue that repeats (Repeats.ts), until they are changed.
+		 * Its comments, assignee, due day and place in a parent are not copied. Sent again with the
+		 * same key, it copies nothing twice.
+		 */
+		copy: (from: string, id: string, actor: Actor, key: string): Issue =>
+			existing(
+				records.once(key, () => {
+					const source = existing(from)
+					const fields = insert(
+						{
+							id,
+							title: source.title,
+							description: source.description,
+							priority: source.priority,
+							project: source.project,
+							labels: [...source.labels],
+						},
+						nextNumber(),
+						actor.at,
+					)
+					records.created(
+						"issue",
+						id,
+						fields,
+						actor,
+						key,
+						wordsFromOutside(sql, "issue", from, ["title", "description"]),
+					)
+					return id
 				}),
 			),
 

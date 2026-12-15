@@ -80,8 +80,10 @@ import {
 	SetLink,
 	botsOf,
 	settledAs,
+	CopyIssue,
 	ON_ITS_PAGE,
 } from "./Kira.ts"
+import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
@@ -154,6 +156,12 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** a due day picked in its date picker, or null when it was cleared */
 	PickedDue: { id: Schema.String, day: Schema.NullOr(Day) },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** Make a copy: asked, made (its number and title), or refused */
+	ClickedMakeCopy: {},
+	CopiedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	FailedCopy: { reason: Schema.String },
+	/** Open, on the notice of a copy just made */
+	OpenedFiled: { key: Schema.String },
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
@@ -408,6 +416,8 @@ export const IssuePage = Html.component({
 			// and a reload or a closed tab is asked about while a title typed is not kept
 			Object.values($.model.typing).some(({ title }) => titleUnsent(title)) &&
 				Subscription.make("issue-title-leave", "", () => leavePrompt),
+			// Open on the notice of a copy made from this page
+			onOpenFiled((key) => IssuePageMessage.OpenedFiled({ key })),
 		],
 		update: ($, message) => {
 			const save = (_id: string, change: IssueChange) => {
@@ -603,6 +613,41 @@ export const IssuePage = Html.component({
 						ToastProvider,
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
+				ClickedMakeCopy: () => {
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
+					return shown === undefined
+						? $.evolve({ error: REFUSALS.NotFound })
+						: $.run(
+								CopyIssue.make({ from: shown.id }).pipe(
+									Command.match({
+										onSuccess: (issue) =>
+											IssuePageMessage.CopiedIssue({
+												id: issue.id,
+												number: issue.number,
+												title: issue.title,
+											}),
+										onFailure: (failure) =>
+											IssuePageMessage.FailedCopy({ reason: failureText(failure) }),
+									}),
+								),
+							)
+				},
+				CopiedIssue: ({ id, number, title }) =>
+					$.send(
+						ToastProvider,
+						copiedToast(id, issueKey(prefixShown($.queries.me), { number }), title),
+					),
+				FailedCopy: ({ reason }) =>
+					$.send(
+						ToastProvider,
+						showToast({
+							id: "copy-issue",
+							title: "Couldn't make a copy",
+							description: reason,
+							variant: "danger",
+						}),
+					),
+				OpenedFiled: ({ key }) => $.run(openFiled(key)),
 				EditSettled: ({ request, reason }) => {
 					// a new label answered: the board's label takes its place, or its name goes back in the
 					// labels menu's search to send again
@@ -839,6 +884,11 @@ const issueActions = (
 							...(repeats?.on === true ? [] : [{ repeats: { id: issue.id, title: issue.title } }]),
 						],
 				[
+					{
+						value: "copy",
+						label: "Make a copy",
+						does: IssuePageMessage.ClickedMakeCopy(),
+					},
 					{
 						value: "archive",
 						label: issue.archived ? "Restore issue" : "Archive issue",
