@@ -100,20 +100,53 @@ describe("comments on a session's lines", () => {
 		)
 	})
 
-	it("are none on a machine's session: what it changed is its person's alone to read", () => {
+	it("are its person's alone on a machine's session, in its history and a backup too", () => {
 		const { made } = board()
 		const machine = `machine_${"a".repeat(32)}`
 		made.machines.connect({ id: machine, name: "Studio" }, ada(3))
 		made.code.start({ id: "code_2", title: "Mine", machine, harness: "codex" }, ada(4), "s2")
 		assert.strictEqual(
-			refusedAs(() => made.codeComments.add(comment("c1", { session: "code_2" }), ada(5), "k1")),
-			"NotAllowedHere",
+			refusedAs(() => made.codeComments.add(comment("c1", { session: "code_2" }), ben(5), "k1")),
+			"NotYours",
 		)
 		assert.strictEqual(
-			refusedAs(() => made.codeComments.viewed("code_2", "src/a.ts", "m", ada(5))),
-			"NotAllowedHere",
+			refusedAs(() => made.codeComments.viewed("code_2", "src/a.ts", "m", ben(5))),
+			"NotYours",
 		)
-		assert.deepStrictEqual(made.codeComments.of("code_2", ben(6)), { comments: [], viewed: [] })
+		made.codeComments.add(comment("c2", { session: "code_2" }), ada(6), "k2")
+		made.codeComments.add(comment("c3"), ada(7), "k3")
+		assert.deepStrictEqual(made.codeComments.of("code_2", ben(8)), { comments: [], viewed: [] })
+		assert.strictEqual(made.codeComments.of("code_2", ada(8)).comments.length, 1)
+		assert.strictEqual(
+			refusedAs(() => made.codeComments.edit("c2", "archived", false, true, ben(9), "k4")),
+			"NotYours",
+		)
+		const heard = (reader: string) =>
+			made
+				.changesSince(0, 100, reader)
+				.flatMap((line) => (line.type === "code_comment" ? [line.record] : []))
+		assert.deepStrictEqual(heard(ben(1).by), ["c3"])
+		assert.deepStrictEqual(heard(ada(1).by).toSorted(), ["c2", "c3"])
+		const kept = (reader?: string) =>
+			(made.backup(reader).tables["code_comments"] ?? []).map((row) => row["id"]).toSorted()
+		assert.deepStrictEqual(kept(ben(1).by), ["c3"])
+		assert.deepStrictEqual(kept(), ["c2", "c3"])
+		// and so are the files each looked at
+		made.codeComments.viewed("code_1", "src/a.ts", "m", ada(10))
+		assert.deepStrictEqual(made.backup(ben(1).by).tables["code_viewed"], [])
+		assert.strictEqual(made.backup(ada(1).by).tables["code_viewed"]?.length, 1)
+	})
+
+	it("sent without word that they arrived are settled by their owner, one way or the other", () => {
+		const { made } = board()
+		made.codeComments.add(comment("c1"), ada(3), "k1")
+		const state = () => made.codeComments.of("code_1", ada(9)).comments.map((each) => each.state)
+		made.codeComments.claim("code_1", ["c1"], "batch_1")
+		made.codeComments.settle("code_1", false, 5)
+		assert.deepStrictEqual(state(), [{ _tag: "Draft" }])
+		made.codeComments.claim("code_1", ["c1"], "batch_2")
+		made.codeComments.settle("code_1", true, 6)
+		assert.deepStrictEqual(state(), [{ _tag: "Sent", at: 6 }])
 	})
 
 	it("go to the agent in one message, which a second press finds again instead of another", () => {

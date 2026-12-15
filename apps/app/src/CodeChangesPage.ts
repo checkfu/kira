@@ -69,8 +69,9 @@ import { color, corner, family, font, space } from "./ui/uicontext/components/to
 // them, its old text next to its new. On a phone the two take turns: the files, then the file
 // opened from them, with a way back. Read from where the session's work is, and kept nowhere.
 //
-// On a session of the agents' host its lines take comments, kept on the board until the session's
-// owner sends them to its agent together, and each reader marks the files they have looked at.
+// Its lines take comments from whoever reads them (every member a hosted session's, and only its
+// person one's on their machine), kept on the board until the session's owner sends them to its
+// agent together. Each reader marks the files they have looked at.
 
 type File = SessionWork["files"][number]
 
@@ -142,6 +143,8 @@ const Message = UiSchema.TaggedEnum({
 	OpenedComment: { place: Place },
 	ClickedDelete: { id: Schema.String },
 	ClickedSend: { comments: Schema.Array(Schema.String) },
+	/** its owner looked whether what was sent without word arrived */
+	ClickedArrived: { arrived: Schema.Boolean },
 	/** what was asked of the board or the agent happened, or why it did not */
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -150,6 +153,10 @@ const Message = UiSchema.TaggedEnum({
 const NARROW = "@container page (max-width: 639px)"
 
 const settled = settledAs((reason) => Message.Settled({ reason }))
+const sent = Command.match({
+	onSuccess: () => Message.Settled({ reason: null }),
+	onFailure: (reason: string) => Message.Settled({ reason }),
+})
 
 const ShownRow = Html.ref("CodeChanges.shown", "button")
 
@@ -264,6 +271,7 @@ const styles = stylex.create({
 		paddingBlockEnd: space.md,
 		paddingInline: space.xl,
 	},
+	settle: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
 	comments: {
 		listStyle: "none",
 		margin: 0,
@@ -307,13 +315,10 @@ export const CodeChangesPage = Html.component({
 	message: Message,
 	queries: {
 		people: { query: People, args: () => ({}) },
-		// what is said of a hosted session's changes: one on a machine has none
+		// what is said of its changes, to whoever reads them: one on a machine answers only its person
 		notes: {
 			query: CodeNotesOf,
-			args: ({ props, queries }) =>
-				Option.getOrUndefined(AsyncResult.value(queries.detail))?.session.machine === null
-					? { session: props.id }
-					: undefined,
+			args: ({ props }) => ({ session: props.id }),
 		},
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
@@ -345,7 +350,13 @@ export const CodeChangesPage = Html.component({
 				const file = fileShown([...toReview, ...done], model.reading)
 				return file === undefined || (!hosted && detail.session.owner !== me?.email)
 					? undefined
-					: { id: props.id, path: file.path, hosted, changed: detail.session.updatedAt }
+					: {
+							id: props.id,
+							path: file.path,
+							hosted,
+							changed: detail.session.updatedAt,
+							...(file.mark === undefined ? {} : { mark: file.mark }),
+						}
 			},
 		},
 	},
@@ -398,12 +409,17 @@ export const CodeChangesPage = Html.component({
 				isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							SendComments.make({ id: $.props.id, comments }).pipe(
-								Command.match({
-									onSuccess: () => Message.Settled({ reason: null }),
-									onFailure: (reason) => Message.Settled({ reason }),
-								}),
-							),
+							SendComments.make({ id: $.props.id, comments }).pipe(sent),
+						),
+			ClickedArrived: ({ arrived }) =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							SendComments.make({
+								id: $.props.id,
+								comments: [],
+								settle: arrived ? "arrived" : "not_arrived",
+							}).pipe(sent),
 						),
 			Settled: ({ reason }) => $.evolve({ asked: ended(reason) }),
 		}),
@@ -417,6 +433,8 @@ export const CodeChangesPage = Html.component({
 		const session = detail?.session
 		const hosted = session !== undefined && session.machine === null
 		const mine = session !== undefined && session.owner === me?.email
+		// who reads its changes writes on them, and marks what they looked at
+		const reads = hosted || mine
 		const hostWork = Option.getOrNull(AsyncResult.value(h.queries.work))
 		const work: WorkShown =
 			session === undefined
@@ -519,6 +537,7 @@ export const CodeChangesPage = Html.component({
 		}
 
 		/** Every comment on the session's changes, and for its owner the button that sends them. */
+		const unknown = waiting.filter((comment) => comment.state._tag === "Sending").length
 		const commentsBar =
 			notes.comments.length > 0 &&
 			h.div.attrs(sx(styles.bar)).children(
@@ -537,7 +556,7 @@ export const CodeChangesPage = Html.component({
 				}),
 				mine &&
 					waiting.length > 0 &&
-					(session.life._tag === "Ended"
+					(session.life._tag === "Ended" || session.life._tag === "Closed"
 						? h.span
 								.attrs(sx(styles.said))
 								.children("The session ended, so its agent takes no comments.")
@@ -547,6 +566,29 @@ export const CodeChangesPage = Html.component({
 								.children(
 									`Send ${waiting.length} ${waiting.length === 1 ? "comment" : "comments"} to the agent`,
 								)),
+				// asked only once the answer did not come: while a press is on its way nobody is late
+				mine &&
+					unknown > 0 &&
+					!busy &&
+					h.div
+						.attrs({
+							role: "group",
+							"aria-label": "Comments not known to have arrived",
+							...sx(styles.settle),
+						})
+						.children(
+							h.span
+								.attrs(sx(styles.said))
+								.children(
+									`${unknown} ${unknown === 1 ? "was" : "were"} sent without word of arriving. Look at what the agent was told.`,
+								),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", Message.ClickedArrived({ arrived: true }))
+								.children(unknown === 1 ? "It arrived" : "They arrived"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", Message.ClickedArrived({ arrived: false }))
+								.children(unknown === 1 ? "It did not" : "They did not"),
+						),
 			)
 
 		/** The file being read: its change, or why there is none to draw. */
@@ -587,7 +629,7 @@ export const CodeChangesPage = Html.component({
 							after: opened.after,
 							title: file.path,
 							layout: model.layout,
-							...(hosted ? { can: CAN_COMMENT } : {}),
+							...(reads ? { can: CAN_COMMENT } : {}),
 							comments: markersOf(placed),
 							openComment:
 								open === null
@@ -715,8 +757,7 @@ export const CodeChangesPage = Html.component({
 									...sx(styles.files, model.reading._tag === "File" && styles.away),
 								})
 								.children(
-									// what each reader looked at is kept for a session on the agents' host
-									...(hosted
+									...(reads
 										? [
 												group("to-review", "To review", groups.toReview),
 												group("viewed", "Viewed", groups.viewed),
@@ -733,7 +774,8 @@ export const CodeChangesPage = Html.component({
 										Button(h, { size: "sm", emphasis: "ghost", style: styles.back })
 											.on("click", Message.ClickedBack())
 											.children("Back to the files"),
-										shown.mark !== undefined &&
+										reads &&
+											shown.mark !== undefined &&
 											Checkbox(h, {
 												key: `viewed:${shown.path}`,
 												checked: isViewed(shown, notes.viewed),
@@ -746,7 +788,7 @@ export const CodeChangesPage = Html.component({
 													}),
 											}),
 									),
-									hosted || mine
+									reads
 										? fileRead(shown)
 										: h.p.attrs(sx(styles.said)).children(workNote(work, false)),
 								),

@@ -860,7 +860,13 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 	const STOPPED: StopAsked = { _tag: "Answered", outcome: "stopped" }
 	const SAID: SayAsked = { _tag: "Answered", outcome: "sent" }
 	/** Ada's working session on her machine, which answers a stop as `answer` says. */
-	const working = (answer: StopAsked = STOPPED, said: SayAsked = SAID) => {
+	const working = (
+		answer: StopAsked = STOPPED,
+		said: SayAsked = SAID,
+		/** what each message is answered before `said`, in order */
+		first: Array<SayAsked> = [],
+	) => {
+		const names: Array<string | undefined> = []
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.people.invite(BEN, person(ADA, 1))
@@ -872,8 +878,9 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 					heard.push(`stop ${machine} ${session}`)
 					return answer
 				}),
-			say: (machine, session, { text, pictures, mode }) =>
+			say: (machine, session, { text, pictures, mode, id }) =>
 				Effect.sync(() => {
+					names.push(id)
 					heard.push(
 						[
 							`say ${machine} ${session} ${text}`,
@@ -881,7 +888,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 							...(mode === undefined ? [] : [mode]),
 						].join(" "),
 					)
-					return said
+					return first.shift() ?? said
 				}),
 			poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 		})
@@ -939,7 +946,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			Effect.map(({ sessions }) => sessions),
 			Effect.scoped,
 		)
-		return { board, gate, heard, placed, route, read }
+		return { board, gate, heard, names, placed, route, read }
 	}
 
 	it.effect("is stopped by its owner alone, and nobody is told of what they did themselves", () =>
@@ -1065,6 +1072,90 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			assert.strictEqual(board.codeTerminals.of("s1")[0]?.closing, true)
 			yield* told({ ...said, state: "ended" })
 			assert.deepStrictEqual(board.codeTerminals.of("s1"), [])
+		}),
+	)
+
+	it.effect(
+		"is sent comments on its changes by its owner alone, once it rests, and each once",
+		() =>
+			Effect.gen(function* () {
+				const { board, heard, names, placed, route } = working(STOPPED, SAID, [
+					{ _tag: "Answered", outcome: "busy" },
+					{ _tag: "Unanswered" },
+				])
+				placed()
+				board.codeComments.add(
+					{
+						id: "comment_1",
+						session: "s1",
+						path: "src/a.ts",
+						side: "after",
+						from: 3,
+						to: 3,
+						quoted: "const a = 1",
+						text: "Why one?",
+					},
+					person(ADA, 6),
+					"c1",
+				)
+				const send = (as: string, more: object = {}) =>
+					route("comments", as, "s1", { ids: ["comment_1"], ...more })
+				const state = () => board.codeComments.of("s1", person(ADA, 9)).comments.at(0)?.state._tag
+				assert.strictEqual((yield* send(BEN)).status, 403)
+				assert.deepStrictEqual(heard, [])
+				// at work: turned away whole, so it is still unsent
+				const busy = yield* send(ADA)
+				assert.deepStrictEqual([busy.status, busy.said.includes("once it rests")], [409, true])
+				assert.include(heard.at(0) ?? "", "Why one?")
+				assert.match(heard.at(0) ?? "", / rest$/u)
+				assert.strictEqual(state(), "Draft")
+				// no answer: nobody knows, so the same message goes again under the same name
+				assert.strictEqual((yield* send(ADA)).status, 409)
+				assert.strictEqual(state(), "Sending")
+				assert.strictEqual((yield* send(ADA)).status, 204)
+				assert.strictEqual(state(), "Sent")
+				assert.strictEqual(names.length, 3)
+				assert.strictEqual(names.at(1), names.at(2))
+				assert.notStrictEqual(names.at(0), names.at(1))
+				// sent is sent: pressed again nothing is said
+				assert.strictEqual((yield* send(ADA)).status, 204)
+				assert.strictEqual(heard.length, 3)
+			}),
+	)
+
+	it.effect("has comments nobody knows the end of settled by its owner's own word", () =>
+		Effect.gen(function* () {
+			const { board, heard, placed, route } = working(STOPPED, {
+				_tag: "Answered",
+				outcome: "failed",
+			})
+			placed()
+			board.codeComments.add(
+				{
+					id: "comment_1",
+					session: "s1",
+					path: "src/a.ts",
+					side: "after",
+					from: 3,
+					to: 3,
+					quoted: "const a = 1",
+					text: "Why one?",
+				},
+				person(ADA, 6),
+				"c1",
+			)
+			const send = (as: string, more: object = {}) =>
+				route("comments", as, "s1", { ids: ["comment_1"], ...more })
+			const state = () => board.codeComments.of("s1", person(ADA, 9)).comments.at(0)?.state._tag
+			assert.strictEqual((yield* send(ADA)).status, 409)
+			assert.strictEqual(state(), "Sending")
+			assert.strictEqual((yield* send(BEN, { settle: "arrived" })).status, 403)
+			assert.strictEqual((yield* send(ADA, { settle: "not_arrived" })).status, 204)
+			assert.strictEqual(state(), "Draft")
+			assert.strictEqual((yield* send(ADA)).status, 409)
+			assert.strictEqual((yield* send(ADA, { settle: "arrived" })).status, 204)
+			assert.strictEqual(state(), "Sent")
+			assert.strictEqual(heard.length, 2)
 		}),
 	)
 

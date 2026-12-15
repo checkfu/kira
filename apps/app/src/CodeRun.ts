@@ -210,7 +210,12 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
  * is sent again under its own name first, so pressing twice says nothing twice.
  */
 export class SendComments extends Command.Service<SendComments>()("kira/SendComments", {
-	args: { id: Schema.String, comments: Schema.Array(Schema.String) },
+	args: {
+		id: Schema.String,
+		comments: Schema.Array(Schema.String),
+		/** instead of sending: what became of those sent without word that they arrived, as their owner saw */
+		settle: Schema.optional(Schema.Literals(["arrived", "not_arrived"])),
+	},
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -220,11 +225,14 @@ export class SendComments extends Command.Service<SendComments>()("kira/SendComm
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, comments }) =>
+				({ id, comments, settle }) =>
 					http
 						.execute(
 							HttpClientRequest.post(`/api/code/sessions/${id}/comments`).pipe(
-								HttpClientRequest.bodyJsonUnsafe({ ids: comments }),
+								HttpClientRequest.bodyJsonUnsafe({
+									ids: comments,
+									...(settle === undefined ? {} : { settle }),
+								}),
 							),
 						)
 						.pipe(
@@ -483,7 +491,8 @@ const readPatch = (http: HttpClient.HttpClient, id: string, path: string, hosted
 /**
  * The file a page of changes is reading, as `ReadPatch` reads it, with its path: a page holds the
  * last answer until the next comes, and has to know whose it is. `changed` is when the session
- * last moved on, so a file is read again after a turn.
+ * last moved on, and `mark` the version of the file its list says is there, so a file is read again
+ * after a turn and whenever it changed.
  */
 export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPatch", {
 	args: {
@@ -491,6 +500,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
 		path: Schema.String,
 		hosted: Schema.Boolean,
 		changed: Schema.Int,
+		mark: Schema.optional(Schema.String),
 	},
 	success: Schema.Struct({ path: Schema.String, patch: FilePatch }),
 	/** the server's words for why not */

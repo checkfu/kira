@@ -32,6 +32,7 @@ import * as Schema from "effect/Schema"
 import type * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
+import { sendComments } from "./CommentSending.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import type { Said } from "./Relay.ts"
@@ -73,6 +74,8 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   POST /api/code/sessions/:id/messages    { text, pictures? } says it to its agent, in its terminal →
  *                                           { outcome }: "sent", or "queued" until it rests;
  *                                           with mode "steer", "steered" when it went into its work
+ *   POST /api/code/sessions/:id/comments    { ids, settle? } says those comments on its changes to its
+ *                                           agent, once it rests: none is held for it
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
  *                                           the owner's shell (tool null), or another agent
@@ -84,7 +87,7 @@ import { answeringFault, recovering } from "./Recover.ts"
  * A machine acts as nobody but its owner, and only to say where a session's
  * terminal is and how it stands. It reads no issue, message or file. A changed file its
  * person asks to read is answered on its line and passed to that person's page: no byte of
- * it is kept or logged. Of a terminal, only the
+ * it is kept or logged, but the lines they put a comment on: those stay with it, theirs to read. Of a terminal, only the
  * end of what it showed passes through here, into the workspace's bucket: the board keeps how
  * much, never the text, and nothing of it is logged. It is kept until its session is archived. Of projects it learns an id and a name: the ones its sessions are filed
  * under, and one its person names to it, so it can keep a folder of its own for each.
@@ -170,9 +173,9 @@ export interface MachineHand {
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
-const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|interrupt|end)$/u
 const TERMINALS_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
+const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
@@ -222,6 +225,13 @@ export const sayRefused = (asked: SayAsked): string | null => {
 		}
 	}
 }
+
+/**
+ * Whether what was said to an agent was turned away with nothing of it typed. No answer leaves that
+ * unknown, and so does one that could not say whether its words went in.
+ */
+const turnedAway = (asked: SayAsked): boolean =>
+	asked._tag === "Offline" || (asked._tag === "Answered" && asked.outcome !== "failed")
 
 /** Why a stop did not stop it, in words; null when it did. */
 export const stopRefused = (asked: StopAsked): string | null => {
@@ -623,6 +633,42 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				: yield* new Answered({ status: 409, message: why })
 		})
 
+	/**
+	 * Its owner sends comments on its changes to its agent. Only to one at rest: the machine holds
+	 * nothing, so comments it turns away are still unsent. Each batch goes under a name of its own,
+	 * which the machine types once.
+	 */
+	const comments = (id: string) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const at = yield* Clock.currentTimeMillis
+			const { machine, over } = yield* askBoard(() =>
+				board.code.steered(
+					id,
+					board.bots.admit(email, null, "screen", at),
+					"Its terminal is not open yet. Send them once it is.",
+				),
+			)
+			if (over) {
+				return yield* new Answered({ status: 409, message: "This session has ended." })
+			}
+			return yield* sendComments(board, id, (text, name) =>
+				Effect.map(hand.say(machine, id, { text, mode: "rest", id: name }), (asked) => {
+					const why = sayRefused(asked)
+					return why === null
+						? { _tag: "Taken" as const }
+						: {
+								_tag: turnedAway(asked) ? ("TurnedAway" as const) : ("NotKnown" as const),
+								failed: new Answered({ status: 409, message: why }),
+							}
+				}),
+			)
+		})
+
 	return {
 		/**
 		 * Answers the routes that speak to, stop and end a session on a machine, or None when the path is
@@ -649,9 +695,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						? undefined
 						: action === "messages"
 							? message(id)
-							: action === "interrupt" || action === "end"
-								? act(id, action)
-								: undefined,
+							: action === "comments"
+								? comments(id)
+								: action === "interrupt" || action === "end"
+									? act(id, action)
+									: undefined,
 				),
 				(found) => answering(`POST ${path}`, found, "Kira couldn't do that."),
 			)

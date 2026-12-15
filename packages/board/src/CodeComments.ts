@@ -1,9 +1,10 @@
 import { Schema } from "effect"
+import { readable } from "./Channels.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { holdsSecret } from "./MachineWords.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { Flag, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -13,6 +14,10 @@ import type { Actor } from "./Values.ts"
 // A comment is a record: written, changed and deleted with a line of history, and undone like any.
 // Its line never holds the code it quotes. It is kept here until the session's owner sends it to the
 // agent, with the others, as one message.
+//
+// Who reads a session's changes reads what is said of them, and nobody else: every member a hosted
+// session's, and only its person one's on their machine (`readable.comment` is the same rule, for
+// lines of history and a person's backup).
 //
 // A viewed mark is one person's own, with no history: which version of a file they looked at. A
 // later version of the file is one they have not.
@@ -163,13 +168,30 @@ export const commentsMessage = (
 		),
 	].join("\n\n")
 
+/** Whether a person reads a session's changes, and so writes on them. */
+const readsChanges = (session: Pick<CodeSession, "machine" | "owner">, actor: Actor): boolean =>
+	session.machine === null || session.owner === (actor.for ?? actor.by)
+
+const ON_A_MACHINE = "Only the person whose session this is comments on files on their machine."
+
 export const codeCommentType = (sql: Sql): RecordType => ({
 	name: "code_comment",
 	table: "code_comments",
 	fields: { text: CommentText },
 	// its words are its writer's, as a message's are; deleting one, or bringing it back, is anyone's
 	mayChange: (comment, actor, field) => {
-		if (field === "text" && comment["by"] !== (actor.for ?? actor.by)) {
+		const reader = actor.for ?? actor.by
+		if (
+			!any(
+				sql,
+				`SELECT 1 FROM code_comments WHERE id = ? AND ${readable.comment()}`,
+				comment["id"] ?? null,
+				reader,
+			)
+		) {
+			throw refusal("NotYours", ON_A_MACHINE)
+		}
+		if (field === "text" && comment["by"] !== reader) {
 			throw refusal("NotYours", "Only who wrote a comment changes its words.")
 		}
 	},
@@ -210,20 +232,14 @@ export const makeCodeComments = (
 	records: Records,
 	sessionOf: (id: string) => CodeSession | undefined,
 ) => {
-	/**
-	 * A session on the agents' host, whose changes every member reads. One on a person's machine is
-	 * refused for now: its patches are its person's alone, and so would what is said of them be.
-	 */
-	const hosted = (id: string): CodeSession => {
+	/** A session whose changes the caller reads: the only one they write on. */
+	const readBy = (id: string, actor: Actor): CodeSession => {
 		const session = sessionOf(id)
 		if (session === undefined) {
 			throw refusal("NotFound")
 		}
-		if (session.machine !== null) {
-			throw refusal(
-				"NotAllowedHere",
-				"Comments and viewed marks are for sessions on the agent service, not yet for one on a machine.",
-			)
+		if (!readsChanges(session, actor)) {
+			throw refusal("NotYours", ON_A_MACHINE)
 		}
 		return session
 	}
@@ -246,13 +262,13 @@ export const makeCodeComments = (
 		text: commentsMessage(taken),
 	})
 	return {
-		/** A session's comments, oldest first, and the files this reader looked at. None on a machine's. */
+		/** A session's comments, oldest first, and the files this reader looked at. None where its changes are not theirs to read. */
 		of: (session: string, actor: Actor): CodeNotes => {
 			const found = sessionOf(session)
 			if (found === undefined) {
 				throw refusal("NotFound")
 			}
-			return found.machine !== null
+			return !readsChanges(found, actor)
 				? { comments: [], viewed: [] }
 				: {
 						comments: live(session).map(shaped),
@@ -270,7 +286,7 @@ export const makeCodeComments = (
 		add: (comment: NewCodeComment, actor: Actor, key: string): CodeComment =>
 			existing(
 				records.once(key, () => {
-					if (hosted(comment.session).archived) {
+					if (readBy(comment.session, actor).archived) {
 						throw refusal("Archived")
 					}
 					if (holdsSecret(comment.path)) {
@@ -343,7 +359,7 @@ export const makeCodeComments = (
 		): CodeComment =>
 			existing(
 				records.once(key, () => {
-					hosted(existing(id).session)
+					readBy(existing(id).session, actor)
 					records.edit("code_comment", id, field, was, to, actor, key)
 					return id
 				}),
@@ -351,7 +367,7 @@ export const makeCodeComments = (
 
 		/** The reader looked at this version of a file; with no mark, they are to look again. */
 		viewed: (session: string, path: string, mark: string | null, actor: Actor): void => {
-			hosted(session)
+			readBy(session, actor)
 			if (mark === null) {
 				sql.run(
 					"DELETE FROM code_viewed WHERE session = ? AND person = ? AND path = ?",
@@ -410,6 +426,21 @@ export const makeCodeComments = (
 			sql.run("UPDATE code_comments SET sent_at = ? WHERE batch = ? AND sent_at IS NULL", at, batch)
 			records.beat()
 		},
+
+		/**
+		 * Its owner's word on what was sent without word that it arrived: they looked at what its agent
+		 * was told, and it is there or it is not.
+		 */
+		settle: (session: string, arrived: boolean, at: number): void =>
+			sql.atomically(() => {
+				const unsettled = "session = ? AND batch IS NOT NULL AND sent_at IS NULL"
+				if (arrived) {
+					sql.run(`UPDATE code_comments SET sent_at = ? WHERE ${unsettled}`, at, session)
+				} else {
+					sql.run(`UPDATE code_comments SET batch = NULL WHERE ${unsettled}`, session)
+				}
+				records.beat()
+			}),
 
 		/** The host said no to a batch: none of it arrived, and its comments can be changed and sent again. */
 		refused: (batch: string): void => {

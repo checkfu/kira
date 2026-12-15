@@ -18,6 +18,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 // them. The host is not here: what it would answer is given.
 
 const ADA = "ada@example.com"
+const STUDIO = `machine_${"a".repeat(32)}`
 
 const Stage = Html.component({
 	name: "Stage",
@@ -50,6 +51,8 @@ const page = (
 	work: SessionWork,
 	patchOf: (path: string) => Effect.Effect<FilePatch, string>,
 	owner = ADA,
+	/** where the session is, and whether its agent is heard to take what it is sent */
+	{ on = "host", answers = true }: { on?: "host" | "machine"; answers?: boolean } = {},
 ) => {
 	const asked: Array<string> = []
 	const sent: Array<ReadonlyArray<string>> = []
@@ -57,6 +60,23 @@ const page = (
 		(board) => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada", person(ADA, 1))
+			if (on === "machine") {
+				const who = person(owner, Date.now())
+				board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+				board.code.start(
+					{ id: "code_one", title: "Fix the login", machine: STUDIO, harness: "codex" },
+					who,
+					"s1",
+				)
+				board.code.placed("code_one", "t1", who, "p1")
+				board.code.housed(
+					"code_one",
+					{ _tag: "Worktree", path: "/w/one", branch: "kira/one", base: "0123abc" },
+					who,
+				)
+				board.code.worked("code_one", work, who)
+				return
+			}
 			board.code.host(
 				{ id: "code_one", title: "Fix the login", prompt: "Fix the login", model: "sonnet" },
 				person(owner, Date.now()),
@@ -68,14 +88,29 @@ const page = (
 	)
 	const layers = [
 		layer,
-		// the host takes whatever it is sent, the first time it is asked
+		// its agent takes whatever it is sent, unless it is not heard to
 		SendComments.toLayer(
-			Effect.succeed(({ comments }: { readonly comments: ReadonlyArray<string> }) =>
-				Effect.sync(() => {
-					sent.push(comments)
-					board.codeComments.claim("code_one", comments, `batch_${sent.length}`)
-					board.codeComments.sent(`batch_${sent.length}`, Date.now())
-				}),
+			Effect.succeed(
+				({
+					comments,
+					settle,
+				}: {
+					readonly comments: ReadonlyArray<string>
+					readonly settle?: "arrived" | "not_arrived" | undefined
+				}) =>
+					Effect.suspend(() => {
+						if (settle !== undefined) {
+							board.codeComments.settle("code_one", settle === "arrived", Date.now())
+							return Effect.void
+						}
+						sent.push(comments)
+						board.codeComments.claim("code_one", comments, `batch_${sent.length}`)
+						if (!answers) {
+							return Effect.fail("Its machine did not answer.")
+						}
+						board.codeComments.sent(`batch_${sent.length}`, Date.now())
+						return Effect.void
+					}),
 			),
 		),
 		HostWork.toLayer(Effect.succeed(() => Effect.succeed(work))),
@@ -264,6 +299,65 @@ describe("what is said of a session's changes", () => {
 				.expect(HtmlLocator.role("list", { name: "Comments on line 4" }))
 				.toHaveText(/Ada's/u)
 			yield* play.expect(HtmlLocator.role("button", { name: "Edit" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("takes its person's comments on a machine's session, and asks them of any not heard of", async () => {
+		const { board, layers } = page(MARKED, () => Effect.succeed(THREE), BEA, {
+			on: "machine",
+			answers: false,
+		})
+		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play.expect(HtmlLocator.role("checkbox", { name: "Viewed" })).toExist()
+			yield* play.click(lineButton(4))
+			yield* TestHost.settle
+			yield* play.type(box, "Why four?")
+			yield* play.click(HtmlLocator.role("button", { name: "Comment" }))
+			yield* TestHost.settle
+			yield* play.click(HtmlLocator.role("button", { name: "Send 1 comment to the agent" }))
+			yield* TestHost.settle
+			yield* play.expect(Locator.text("Its machine did not answer.")).toExist()
+			assert.strictEqual(kept().at(0)?.state._tag, "Sending")
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		// opened again, as the server's push has an open page do: it asks what became of it
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play.click(HtmlLocator.role("button", { name: "It did not" }))
+			yield* TestHost.settle
+			assert.strictEqual(kept().at(0)?.state._tag, "Draft")
+			yield* play.expect(HtmlLocator.role("button", { name: "It did not" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("says nothing of them to anyone else, whose machine it is not", async () => {
+		const { asked, board, layers } = page(MARKED, () => Effect.succeed(THREE), ADA, {
+			on: "machine",
+		})
+		board.codeComments.add(
+			{
+				id: "comment_1",
+				session: "code_one",
+				path: "src/login.ts",
+				side: "after",
+				from: 4,
+				to: 4,
+				quoted: "four",
+				text: "Ada's own",
+			},
+			person(ADA, 5),
+			"c1",
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play.expect(fileRow(/login/u)).toExist()
+			yield* play.expect(HtmlLocator.role("button", { name: /comment/iu })).toBeAbsent()
+			yield* play.expect(HtmlLocator.role("checkbox")).toBeAbsent()
+			assert.deepStrictEqual(asked, [])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
 	})
 
