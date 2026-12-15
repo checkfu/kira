@@ -11,6 +11,8 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { SecureRandom } from "effect/crypto"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
@@ -25,6 +27,7 @@ import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoute
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { savedFiles } from "./SavedFiles.ts"
 
 /**
@@ -78,23 +81,30 @@ const MessageRequest = Schema.Struct({
 	/** what the host does with it while the bot works: none, from a page that cannot say, as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
-const WAITING_ROUTE =
-	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
-const CHAT_ROUTE =
-	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files|library|asks)$/u
-
-const SAVED_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/saved(?:\/(content|search))?$/u
-
-const ASK_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
 	allow: Schema.Boolean,
 	/** for a no: what the bot is told, in its person's words */
 	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
 })
 
-const RETIRE_ROUTE = /^\/api\/bots\/(agent_[0-9a-f]{32})\/retire$/u
-
-const FILE_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/files\/([0-9A-Za-z_-]{1,200})$/u
+/** What the parts of a route's path must look like: one that does not is not this file's. */
+const ChatName = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
+const OfChat = Schema.Struct({ id: ChatName })
+const OfWaiting = Schema.Struct({
+	id: ChatName,
+	waited: Schema.String.check(Schema.isPattern(/^[0-9a-z_]{1,200}$/u)),
+})
+const OfAsk = Schema.Struct({
+	id: ChatName,
+	ask: Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,200}$/u)),
+})
+const OfFile = Schema.Struct({
+	id: ChatName,
+	file: Schema.String.check(Schema.isPattern(/^[0-9A-Za-z_-]{1,200}$/u)),
+})
+const OfAgent = Schema.Struct({
+	agent: Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u)),
+})
 
 export { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 
@@ -103,6 +113,37 @@ type Answer = Effect.Effect<
 	Answered | CheckfuError,
 	HttpServerRequest
 >
+
+/** What a route answers with: a refusal in its words, the host's fault as the host's, any other fault plainly. */
+const answering = (answer: Answer) =>
+	Effect.flatMap(HttpServerRequest, (request) =>
+		answer.pipe(
+			Effect.catchTags({
+				Answered: (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
+				CheckfuError: (failed) => {
+					const { status, body } = passedOn(failed)
+					return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
+				},
+			}),
+			answeringFault("bots: a request failed", "The bot couldn't do that.", {
+				method: request.method,
+				path: new URL(request.url, "http://localhost").pathname,
+			}),
+		),
+	)
+const ofChat = (answer: (id: string) => Answer) =>
+	partsOf(OfChat).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
+const ofWaiting = (answer: (id: string, waited: string) => Answer) =>
+	partsOf(OfWaiting).pipe(Effect.flatMap(({ id, waited }) => answering(answer(id, waited))))
+const ofAsk = (answer: (id: string, ask: string) => Answer) =>
+	partsOf(OfAsk).pipe(Effect.flatMap(({ id, ask }) => answering(answer(id, ask))))
+const ofFile = (answer: (id: string, file: string) => Answer) =>
+	partsOf(OfFile).pipe(Effect.flatMap(({ id, file }) => answering(answer(id, file))))
+const ofAgent = (answer: (agent: string) => Answer) =>
+	partsOf(OfAgent).pipe(Effect.flatMap(({ agent }) => answering(answer(agent))))
 
 /** How long the host may take to stop a turn of a bot being retired. */
 const STOP_FOR = Duration.seconds(10)
@@ -531,85 +572,39 @@ export const makeBotRoutes = (
 			}
 		})
 
-	const route = (path: string, method: string): Answer | undefined => {
-		const [, waitedIn = "", waited, send] = WAITING_ROUTE.exec(path) ?? []
-		if (waitedIn !== "") {
-			if (waited === undefined) {
-				return method === "GET" ? waitingList(waitedIn) : undefined
-			}
-			if (send === undefined) {
-				return method === "DELETE" ? waitingRemove(waitedIn, waited) : undefined
-			}
-			return method === "POST" ? waitingSend(waitedIn, waited) : undefined
-		}
-		const [, retired] = RETIRE_ROUTE.exec(path) ?? []
-		if (retired !== undefined) {
-			return method === "POST" ? retire(retired) : undefined
-		}
-		const [, chat = "", file] = FILE_ROUTE.exec(path) ?? []
-		if (file !== undefined) {
-			return method === "GET" ? download(chat, file) : undefined
-		}
-		const [, savedIn = "", savedAction] = SAVED_ROUTE.exec(path) ?? []
-		if (savedIn !== "") {
-			return method !== "GET"
-				? undefined
-				: savedOf(
-						savedIn,
-						savedAction === "content"
-							? saved.file
-							: savedAction === "search"
-								? saved.search
-								: saved.folder,
-					)
-		}
-		const [, asked = "", ask] = ASK_ROUTE.exec(path) ?? []
-		if (ask !== undefined) {
-			return method === "POST" ? answer(asked, ask) : undefined
-		}
-		const [, id = "", action] = CHAT_ROUTE.exec(path) ?? []
-		if (action === "feed" && method === "GET") {
-			return feed(id)
-		}
-		if (action === "messages" && method === "POST") {
-			return message(id)
-		}
-		if (action === "files" && method === "POST") {
-			return attach(id)
-		}
-		if (action === "files" && method === "GET") {
-			return made(id)
-		}
-		if (action === "library" && method === "GET") {
-			return library(id)
-		}
-		if (action === "asks" && method === "GET") {
-			return asks(id)
-		}
-		if (action === "live" && method === "POST") {
-			return live(id)
-		}
-		if (action === "interrupt" && method === "POST") {
-			return interrupt(id)
-		}
-		return undefined
-	}
+	const CHAT = "/api/bots/chats/:id"
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", `${CHAT}/waiting`, ofChat(waitingList)),
+		HttpRouter.add("DELETE", `${CHAT}/waiting/:waited`, ofWaiting(waitingRemove)),
+		HttpRouter.add("POST", `${CHAT}/waiting/:waited/send`, ofWaiting(waitingSend)),
+		HttpRouter.add("POST", "/api/bots/:agent/retire", ofAgent(retire)),
+		HttpRouter.add("GET", `${CHAT}/files/:file`, ofFile(download)),
+		HttpRouter.add(
+			"GET",
+			`${CHAT}/saved`,
+			ofChat((id) => savedOf(id, saved.folder)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${CHAT}/saved/content`,
+			ofChat((id) => savedOf(id, saved.file)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${CHAT}/saved/search`,
+			ofChat((id) => savedOf(id, saved.search)),
+		),
+		HttpRouter.add("POST", `${CHAT}/asks/:ask`, ofAsk(answer)),
+		HttpRouter.add("GET", `${CHAT}/feed`, ofChat(feed)),
+		HttpRouter.add("POST", `${CHAT}/messages`, ofChat(message)),
+		HttpRouter.add("POST", `${CHAT}/files`, ofChat(attach)),
+		HttpRouter.add("GET", `${CHAT}/files`, ofChat(made)),
+		HttpRouter.add("GET", `${CHAT}/library`, ofChat(library)),
+		HttpRouter.add("GET", `${CHAT}/asks`, ofChat(asks)),
+		HttpRouter.add("POST", `${CHAT}/live`, ofChat(live)),
+		HttpRouter.add("POST", `${CHAT}/interrupt`, ofChat(interrupt)),
+	)
 
-	/** Answers a chat route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTags({
-					Answered: (refused) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-						),
-					CheckfuError: (failed) => {
-						const { status, body } = passedOn(failed)
-						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
-					},
-				}),
-				answeringFault("bots: a request failed", "The bot couldn't do that.", { method, path }),
-			),
-		)
+	/** Answers a chat call, or None when it is not one. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
