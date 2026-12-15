@@ -72,6 +72,8 @@ export const WHITEBOARD_VIEW: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["shift+2", "shift+3"], does: "Zoom to the picked shapes" },
 	{ keys: ["shift+0", "mod+0"], does: "Zoom to 100%" },
 	{ keys: ["mod+=", "mod+-"], does: "Zoom in, zoom out" },
+	{ keys: ["mod+'"], does: "Show the grid, and land on it; hold Ctrl/Cmd to go free" },
+	{ keys: ["alt+s"], does: "Snap to objects, or stop" },
 	{ keys: ["space"], does: "Hold and drag to move around" },
 	{ keys: ["mod+z"], does: "Undo" },
 	{ keys: ["mod+shift+z"], does: "Redo" },

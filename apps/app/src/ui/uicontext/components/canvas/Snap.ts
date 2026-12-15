@@ -185,6 +185,9 @@ export const snapEdges = (b: Box, targets: ReadonlyArray<Box>, threshold: number
 	return { box: next, guides, gaps }
 }
 
+/** A measure at the nearest line of a grid of `cell`s. */
+export const onGrid = (v: number, cell: number) => Math.round(v / cell) * cell
+
 /** A red measurement: a gap between two boxes on one axis, with its length. */
 export interface Measure {
 	readonly axis: "x" | "y"

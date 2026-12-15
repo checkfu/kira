@@ -67,7 +67,7 @@ import { offered } from "./Offered.ts"
 import { fontsArrive, inBoardFonts } from "./BoardFonts.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
-import { Choices, FIRST, KeepChoices, ReadChoices } from "./Choices.ts"
+import { CELL, Choices, FIRST, KeepChoices, ReadChoices } from "./Choices.ts"
 import type { SomeChoices } from "./Choices.ts"
 import { BoardEvents, BoardMessage, COMMANDS, LookPick, Screen } from "./BoardMessages.ts"
 import {
@@ -507,6 +507,8 @@ export const Board = Html.component({
 				switch (event._tag) {
 					case "RequestedGrid":
 						return chose({ grid: event.shown })
+					case "RequestedSnap":
+						return chose({ objects: event.on })
 					case "RequestedSelect":
 						return $.evolve({ canvas: { ...m.canvas, selection: [...event.ids] } }).emit(
 							BoardEvents.Selected({ ids: [...event.ids] }),
@@ -836,6 +838,9 @@ export const Board = Html.component({
 										zoomSide: "start",
 										zoomTo: m.zoomTo,
 										gridChoice: true,
+										...(m.choices.grid && { snapGrid: CELL }),
+										snap: m.choices.objects,
+										snapChoice: true,
 										minimap: false,
 										// the bars float over the board: fitting keeps clear of them
 										insets: { top: 64, bottom: 60, left: 12, right: 12 },

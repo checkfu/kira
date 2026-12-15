@@ -96,6 +96,7 @@ describe("the board's menu", () => {
 			"Unlock all",
 			"Show hidden",
 			"Show grid",
+			"Snap to objects",
 		])
 		assert.deepStrictEqual(labels({ selection: ["a"] }), [
 			"Cut",
