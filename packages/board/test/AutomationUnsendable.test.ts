@@ -108,6 +108,14 @@ const cannot = {
 		"b",
 		/has not run before it/u,
 	],
+	"a decision's question reading a step that has not run": [
+		{
+			a: { kind: "decide", question: "Is {{nodes.b.output}} fine?", paths: { yes: "b", no: null } },
+			b: bot,
+		},
+		"a",
+		/has not run before it/u,
+	],
 	"an automation never turned on": [
 		{ a: { ...bot, next: "b" }, b: { kind: "sub", automation: "a2", next: null } },
 		"b",

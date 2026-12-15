@@ -742,6 +742,13 @@ const retryOf = (retries: Retries | undefined) =>
 const keyOf = (step: Web, id: string): string | undefined =>
 	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
 
+/**
+ * What a question that fills in what earlier steps wrote is asked by: the service fills in the input
+ * of a decision and nothing else, and asks its question as it stands, so such a question goes in the
+ * input, and what is asked of the model is to answer it.
+ */
+const ASK_OF_THE_INPUT = "Answer the question at the start of the input, about what follows it."
+
 /** Yes and no as Checkfu's yes-or-no question; any other answers as a choice among them. */
 const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {
 	const answers = Object.keys(step.paths)
@@ -754,15 +761,17 @@ const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {
 	const named = answerNames(answers)
 	const names = new Set(named.values())
 	const yesNo = names.size === 2 && names.has("yes") && names.has("no")
+	const filled = step.question.includes("{{")
+	const ask = filled ? ASK_OF_THE_INPUT : step.question
 	return {
 		node: {
 			type: "decide",
-			input: "{{trigger.body}}",
+			input: filled ? `${step.question}\n\n{{trigger.body}}` : "{{trigger.body}}",
 			question: yesNo
-				? { type: "yes_no", ask: step.question }
+				? { type: "yes_no", ask }
 				: {
 						type: "choose",
-						ask: step.question,
+						ask,
 						options: Object.fromEntries(
 							[...named].map(([words, name]) => [
 								name,
