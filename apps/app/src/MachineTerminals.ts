@@ -79,7 +79,7 @@ export const ArchiveConfirm = <M>(
 		key: "archive-session",
 		open: session !== undefined,
 		title: `Archive ${session?.title ?? "this session"}?`,
-		description: `${closesWords(machine?.name ?? "its machine", machine?.online === true, session?.otherTerminals ?? 0)} What it changed stays there.`,
+		description: `${closesWords(machine?.name ?? "its machine", machine?.online === true, session?.otherTerminals ?? 0)} What it changed is kept there, and restoring the session brings it back.`,
 		confirmLabel: "Archive and close",
 		onCancel: options.onCancel,
 		onConfirm: options.onConfirm,
