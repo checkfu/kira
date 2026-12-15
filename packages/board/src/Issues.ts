@@ -766,10 +766,11 @@ export const issueType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound", "No connected bot by that name.")
 		}
 	},
-	checkChange: (issue, field, to) => {
+	checkChange: (issue, field, to, back = false) => {
 		const id = String(issue["id"])
-		// a label put on is one the workspace has, live; one archived since may stay where it was
-		if (field === "labels" && typeof to === "string") {
+		// a label put on is one the workspace has, live; one archived since may stay where it was, and
+		// an undo that puts one back may bring it back archived, as it may a project
+		if (field === "labels" && typeof to === "string" && !back) {
 			const had = labelIdsOf(String(issue["labels"] ?? "[]"))
 			const added = labelIdsOf(to).filter((label) => !had.includes(label))
 			if (
