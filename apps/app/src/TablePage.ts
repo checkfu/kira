@@ -119,6 +119,8 @@ import {
 	TableFilterMenu,
 } from "./table/Filters.ts"
 import type { Filtered, FilterStep } from "./table/Filters.ts"
+import { readingOf, readingWords, readsOn } from "./table/Reading.ts"
+import type { RowsRead } from "./table/Reading.ts"
 import { ViewTabs, viewRoute } from "./table/ViewTabs.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
@@ -574,7 +576,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	ChoseLayout: { layout: Layout },
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
 	Went: {},
-	AskedMore: {},
+	/** Show more rows, or the page reading on by itself */
+	AskedMore: { of: Schema.Literals(["rows", "archivedRows"]) },
 	OpenedPaste: {},
 	TypedPaste: { value: Schema.String },
 	ClosedPaste: {},
@@ -901,6 +904,39 @@ const findBar = (h: Html.H<typeof TablePageMessage.Type>, filter: RowFilter) => 
 	)
 }
 
+/** One list of rows as far as it has been read. */
+const rowsRead = (list: {
+	readonly items: ReadonlyArray<unknown>
+	readonly pages: ReadonlyArray<{ readonly total: number | null }>
+	readonly more: { readonly _tag: RowsRead["more"] }
+}): RowsRead => ({
+	read: list.items.length,
+	total: list.pages[0]?.total ?? null,
+	more: list.more._tag,
+})
+
+/**
+ * Whether what the page shows is about the whole table: rows narrowed, sorted, grouped, or counted in
+ * a board's columns. A row just made goes last, so the rows are read until it is there too.
+ */
+const readsWhole = (
+	table: DataTable,
+	asked: { readonly view?: string | undefined; readonly layout: typeof Layout.Type | null },
+	model: { readonly filter: RowFilter; readonly focus: string | null },
+	rows: ReadonlyArray<DataRow>,
+): boolean => {
+	const view = shownView(table, asked.view)
+	return (
+		wordsOf(model.filter) !== null ||
+		view.filters.length > 0 ||
+		view.sort.length > 0 ||
+		view.group !== null ||
+		((asked.layout ?? view.layout) === "board" &&
+			table.fields.some((field) => !field.retired && field.kind === "status")) ||
+		(model.focus !== null && !rows.some((row) => row.id === model.focus))
+	)
+}
+
 /** A table's page: its rows in a grid. */
 export const TablePage = Html.component({
 	name: "TablePage",
@@ -1014,6 +1050,19 @@ export const TablePage = Html.component({
 				rows !== undefined &&
 				asMade(table, rows.items.length, $.model) &&
 				Router.blocked(`table:${table.id}`, (attempt) => TablePageMessage.Leaving({ attempt })),
+			// what answers about the whole table reads the rest of it, a page after another
+			...(["rows", "archivedRows"] as const).map((of) => {
+				const list = Option.getOrUndefined(AsyncResult.value($.queries[of]))
+				return (
+					table !== undefined &&
+					list !== undefined &&
+					readsWhole(table, $.props, $.model, rows?.items ?? []) &&
+					readsOn(rowsRead(list)) &&
+					Subscription.make(`read-on:${of}`, String(list.pages.length), () =>
+						Stream.succeed(TablePageMessage.AskedMore({ of })),
+					)
+				)
+			}),
 			// a name typed in is saved when typing pauses, not only when its field is left
 			$.model.title?._tag === "Typing" &&
 				saveAfterPause("table-title", $.model.title.words, () => TablePageMessage.TitlePaused()),
@@ -1600,10 +1649,10 @@ export const TablePage = Html.component({
 							),
 						),
 			Discarded: ({ attempt }) => $.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)),
-			AskedMore: () =>
-				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
-					? $.set($.model).loadMore("rows")
-					: $.model,
+			AskedMore: ({ of }) => {
+				const more = Option.getOrUndefined(AsyncResult.value($.queries[of]))?.more._tag
+				return more === "Available" || more === "Failed" ? $.set($.model).loadMore(of) : $.model
+			},
 		})
 	},
 	head: ({ queries }) => [
@@ -1670,6 +1719,21 @@ export const TablePage = Html.component({
 				passesFilters(itemOf(row, columns, title)))
 		const liveLeft = rows.filter(passes)
 		const archivedLeft = archivedRows.filter(passes)
+		const archivedRead =
+			model.rowsShown === "live" || table.archived
+				? undefined
+				: Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))
+		const reading =
+			loaded !== undefined && readsWhole(table, h.props, model, loaded.items)
+				? readingOf([
+						rowsRead(loaded),
+						...(archivedRead === undefined ? [] : [rowsRead(archivedRead)]),
+					])
+				: null
+		const said =
+			reading === null
+				? null
+				: readingWords(reading, narrowed ? liveLeft.length + archivedLeft.length : null)
 		// a sent form shows what it sent until the board answers
 		const form = model.form._tag === "Sending" ? model.form.sent : model.form
 		const retired = table.fields.filter((field) => field.retired)
@@ -1683,6 +1747,11 @@ export const TablePage = Html.component({
 		const person = live.find((field) => field.kind === "person")
 		const layout = h.props.layout ?? view.layout
 		const asBoard = status !== undefined && layout === "board"
+		// rows to read that the page is not reading by itself
+		const offersMore =
+			loaded !== undefined &&
+			(loaded.more._tag === "Available" || loaded.more._tag === "Failed") &&
+			reading?._tag !== "Going"
 		// a quiet button, beside New row under the grid; a board has no New row, so it waits below it
 		const paste = Button(h, { size: "sm", emphasis: "ghost" })
 			.attrs({ title: "Paste rows copied from a spreadsheet" })
@@ -1829,12 +1898,8 @@ export const TablePage = Html.component({
 								},
 							}),
 						findBar(h, model.filter),
-						narrowed &&
-							h.span
-								.attrs({ role: "status", ...sx(styles.filterCount) })
-								.children(
-									`${liveLeft.length + archivedLeft.length} of ${rows.length + archivedRows.length} rows`,
-								),
+						said !== null &&
+							h.span.attrs({ role: "status", ...sx(styles.filterCount) }).children(said),
 						!asBoard &&
 							propertiesMenu(h, {
 								columns: visibleFields(
@@ -1866,7 +1931,7 @@ export const TablePage = Html.component({
 							},
 							onEmit: only({
 								Moved: ({ item, to }) => TablePageMessage.MovedCard({ item, field: status.id, to }),
-								RequestedMore: () => TablePageMessage.AskedMore(),
+								RequestedMore: () => TablePageMessage.AskedMore({ of: "rows" }),
 							}),
 						})
 					: h.div.attrs(sx(styles.grid)).children(
@@ -1922,13 +1987,15 @@ export const TablePage = Html.component({
 											? { title: "This table has no rows." }
 											: narrowed && rows.length + archivedRows.length > 0
 												? // a filter that keeps nothing of rows that are there: say so, not that there are none
-													{
-														title: "No rows match",
-														hint:
-															loaded?.more._tag === "Available"
-																? "Only the rows read so far were looked through: Show more rows reads on."
-																: "Change the filters or the words, or clear them.",
-													}
+													reading?._tag === "Going"
+													? { title: "No match so far", hint: "Still looking through the rows." }
+													: {
+															title: "No rows match",
+															hint:
+																reading?._tag === "Short"
+																	? "Not every row was looked through: Show more rows reads on."
+																	: "Change the filters or the words, or clear them.",
+														}
 												: { title: "No rows yet", hint: "Add one with New row." },
 									),
 									outcomes: model.outcomes,
@@ -1969,12 +2036,12 @@ export const TablePage = Html.component({
 										.children("Undo paste"),
 								}),
 					}),
-				(asBoard || loaded?.more._tag === "Available" || retired.length > 0) &&
+				(asBoard || offersMore || retired.length > 0) &&
 					h.div.attrs(sx(styles.foot)).children(
 						asBoard && paste,
-						loaded?.more._tag === "Available" &&
+						offersMore &&
 							Button(h, { size: "sm" })
-								.on("click", TablePageMessage.AskedMore())
+								.on("click", TablePageMessage.AskedMore({ of: "rows" }))
 								.children("Show more rows"),
 						retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
 						retired.map((field) =>
