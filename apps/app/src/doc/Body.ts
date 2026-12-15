@@ -1321,7 +1321,8 @@ export const DocBody = Html.component({
 					...sx(record.field, record.title),
 				})
 				.onMount(NameFirst({ unnamed: unnamed(props) }))
-				.value(model.title?.words ?? props.title)
+				// what is typed; else the title this page sent, which its props say only once the doc is read again
+				.value(model.title?.words ?? model.titleSent ?? props.title)
 				.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
 				.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
 			h.p

@@ -974,6 +974,27 @@ describe("a new doc typed in before its first read is back", () => {
 	})
 })
 
+describe("a title left before the doc is read again", () => {
+	// SEEN: on a slow line the title typed and left went back to "Untitled" in the field, and
+	// stayed so until the doc's next read came back: the board had the new one all along
+	it("shows the title sent, not the one the page was opened with", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
+			page.root.send(DocBodyMessage.TypedTitle({ title: "Roadmap" }))
+			page.root.send(DocBodyMessage.ChangedTitle({ title: "Roadmap" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Roadmap")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.title, "Roadmap")
+	})
+})
+
 describe("typing that never pauses", () => {
 	// SEEN: a sentence typed without a 1.5 second pause sent nothing until it stopped: a crash or a
 	// closed lid in the middle of a long run of typing lost all of it
