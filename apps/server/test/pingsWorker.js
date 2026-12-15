@@ -3,7 +3,7 @@ import { answerPings, lastPing } from "../src/MachinePing.ts"
 // An object with sockets that sleep, as a machine's is, which tells how often it was woken and why.
 // MachinePing.test.ts runs it in the Workers runtime.
 
-/* global WebSocketPair */
+const { WebSocketPair } = globalThis
 
 let handled = 0
 /** How often the object was made: again each time it was asleep and is needed. */

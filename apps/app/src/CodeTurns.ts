@@ -90,7 +90,7 @@ export class TurnBackLook extends Query.Service<TurnBackLook>()("kira/TurnBackLo
 const Told = Schema.Struct({ told: Schema.Boolean })
 
 /** Puts the files back, if they are still the ones its owner was shown. */
-export class PutFilesBack extends Command.Service<PutFilesBack>()("kira/PutFilesBack", {
+export class PutTurnBack extends Command.Service<PutTurnBack>()("kira/PutTurnBack", {
 	args: { id: Schema.String, turn: TurnNumber, now: FilesName },
 	success: Told,
 	error: Schema.String,
@@ -114,7 +114,7 @@ export const TurnLayers = Layer.mergeAll(
 	SessionTurns.layer,
 	TurnWork.layer,
 	TurnBackLook.layer,
-	PutFilesBack.layer,
+	PutTurnBack.layer,
 )
 
 const momentWords = (at: number) =>
@@ -222,7 +222,7 @@ export const CodeTurns = Html.component({
 				$.props.picked === null || isBusy($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
-							PutFilesBack.make({ id: $.props.session, turn: $.props.picked, now }).pipe(
+							PutTurnBack.make({ id: $.props.session, turn: $.props.picked, now }).pipe(
 								Command.match({
 									onSuccess: ({ told }) => TurnsMessage.WentBack({ told }),
 									onFailure: (reason) => TurnsMessage.Failed({ reason }),
