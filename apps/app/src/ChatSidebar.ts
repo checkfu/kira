@@ -215,7 +215,9 @@ const foundView = <M>(
 						.attrs({ href, ...sx(styles.hit) })
 						.children(
 							h.span.attrs(sx(styles.hitWords)).children(excerpt(message.body, query, people)),
-							h.span.attrs(sx(styles.hitWhere)).children(where),
+							h.span
+								.attrs(sx(styles.hitWhere))
+								.children(message.homeArchived ? `${where} · Archived` : where),
 						),
 				),
 			)

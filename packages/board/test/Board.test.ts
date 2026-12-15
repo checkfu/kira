@@ -657,10 +657,18 @@ describe("searching everything", () => {
 		messages.edit("m", "body", "Saw it on Safari too", "Seen in Firefox", ada(), "k6")
 		assert.deepStrictEqual(ids("safari").messages, ["n"])
 		assert.deepStrictEqual(ids("firefox").messages, ["m"])
-		// retracted, or on an archived issue: not found
+		// retracted: not found. On an archived issue: found, and said to be on an archived one, as the
+		// archived issue itself is
 		messages.edit("n", "archived", false, true, ada(), "k7")
+		assert.deepStrictEqual(
+			search("firefox", 10, ADA).messages.map((message) => [message.id, message.homeArchived]),
+			[["m", false]],
+		)
 		issues.edit("t", "archived", false, true, ada(), "k8")
-		assert.deepStrictEqual(ids("firefox").messages, [])
+		assert.deepStrictEqual(
+			search("firefox", 10, ADA).messages.map((message) => [message.id, message.homeArchived]),
+			[["m", true]],
+		)
 		assert.deepStrictEqual(ids("safari").messages, [])
 	})
 

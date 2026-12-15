@@ -15,7 +15,7 @@ import { CodeSessionListed, startFailedWords } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
 import { Issue, IssueListed } from "../src/Issues.ts"
 import { View, ViewChosen } from "../src/Views.ts"
-import { Message } from "../src/Messages.ts"
+import { Message, MessageFound } from "../src/Messages.ts"
 import { CanvasEdited, CanvasVersion, LayerTold } from "../src/Designs.ts"
 import {
 	Automation,
@@ -357,6 +357,13 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ source, placeholder }))({}), {
 			source: null,
 			placeholder: false,
+		})
+	})
+
+	it("reads a message a search found from before it said its home is archived as on a home that stands", () => {
+		const { homeArchived } = MessageFound.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ homeArchived }))({}), {
+			homeArchived: false,
 		})
 	})
 
