@@ -101,6 +101,10 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { drafting: Schema.optional(Schema.String) },
 		}),
+		/** One of its runs, by its number: what started it, its steps, and running it again. */
+		AutomationRun: Route.make("/automation/:id/run/:number", {
+			params: { id: Schema.String, number: Schema.String },
+		}),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 		Whiteboards: Route.make("/whiteboards"),
@@ -303,6 +307,9 @@ export const automationCopyHref = (id: string) =>
 	AppRoute.print(AppRoute.AutomationCopy({ params: { id } }))
 export const automationHref = (id: string) =>
 	AppRoute.print(AppRoute.Automation({ params: { id } }))
+/** One of its runs, by its number. */
+export const automationRunHref = (id: string, number: number | string) =>
+	AppRoute.print(AppRoute.AutomationRun({ params: { id, number: String(number) } }))
 /** One just made by asking a bot to draft it, in chat `chat`: its page says the bot is at work. */
 export const automationDraftingHref = (id: string, chat: string) =>
 	AppRoute.print(AppRoute.Automation({ params: { id }, search: { drafting: chat } }))

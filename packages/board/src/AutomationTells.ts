@@ -66,11 +66,12 @@ export const endWords = (run: {
 const linkWords = (title: string): string => title.replace(/[[\]\\]/gu, "")
 
 /**
- * The same, as a message in a channel: the automation named, and linked. What a step said may hold
+ * The same, as a message in a channel: the automation named, and its run linked. What a step said may hold
  * words from outside: they name nobody there, and draw no link, picture or code.
  */
 export const endMessage = (
 	automation: { readonly id: string; readonly title: string },
+	run: number,
 	words: string,
 ) =>
-	`[${linkWords(automation.title)}](/automation/${automation.id}): ${words.replace(/@/gu, "＠").replace(/[[\]\\`]/gu, "")}`
+	`[${linkWords(automation.title)}](/automation/${automation.id}/run/${run}): ${words.replace(/@/gu, "＠").replace(/[[\]\\`]/gu, "")}`

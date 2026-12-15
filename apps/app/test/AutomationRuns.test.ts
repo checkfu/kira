@@ -37,7 +37,7 @@ const TheRuns = Html.component({
 })
 
 describe("the runs page", () => {
-	it("lists every automation's runs, saying where each is, each opening its automation", async () => {
+	it("lists every automation's runs, saying where each is, each opening its own page", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
@@ -78,7 +78,7 @@ describe("the runs page", () => {
 				.toHaveCount(0)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u }))
-				.toHaveAttribute("href", "/automation/a1")
+				.toHaveAttribute("href", "/automation/a1/run/2")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
