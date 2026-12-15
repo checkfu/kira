@@ -344,6 +344,14 @@ export const makeBoard = (
 		code,
 		projects,
 		(machine, actor) => machines.open(machine, actor).steer,
+		{
+			nameOf: (owner, machine) =>
+				machines.of(owner, { revoked: true }).find((each) => each.id === machine)?.name ??
+				"its machine",
+			told: (who, session, said, key, at) =>
+				notices.fromCode({ person: who, session, said, key: `code:${session}:setup:${key}` }, at),
+			settled: notices.codeLookedOver,
+		},
 	)
 	const codeComments = makeCodeComments(sql, records, code.get)
 	// a bot's chat is a session too: what is written to it while its bot works waits the same way

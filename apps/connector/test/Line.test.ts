@@ -151,6 +151,26 @@ describe("the machine's client for Kira", () => {
 		}),
 	)
 
+	it.effect("says its setup waits for its owner, who is told", () =>
+		Effect.gen(function* () {
+			const { board, http } = yield* setUp
+			const kira = kiraOf(KEPT, http)
+			yield* kira.sessions
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				person(ADA, 4),
+				"k1",
+			)
+			yield* kira.setup("s1", { _tag: "Asks" })
+			yield* kira.setup("s1", { _tag: "Asks" })
+			assert.strictEqual(board.code.get("s1")?.setupWaits, "asks")
+			assert.deepStrictEqual(
+				board.notices.inbox(ADA).entries.map(({ subject, path, state }) => [subject, path, state]),
+				[["s1", "/code/s1", "unread"]],
+			)
+		}),
+	)
+
 	it.effect("says why a session could not start", () =>
 		Effect.gen(function* () {
 			const { board, http } = yield* setUp

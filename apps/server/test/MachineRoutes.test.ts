@@ -1291,7 +1291,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				answer: null,
 				state: null,
 			})
-			board.codeSetup.told("s1", { _tag: "Asks" })
+			board.codeSetup.told("s1", { _tag: "Asks" }, 6)
 			const no = { _tag: "No", plan: { script: "bun install", copy: null } }
 			assert.strictEqual((yield* route("setup", BEN, "s1", no)).status, 403)
 			// a page from before this still offers it

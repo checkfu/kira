@@ -447,13 +447,15 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					),
 				),
 			setup: ({ payload: { session, state } }) =>
-				Effect.flatMap(CallingMachine, ({ machine }) =>
-					asked(() => {
+				Effect.gen(function* () {
+					const { machine } = yield* CallingMachine
+					const at = yield* Clock.currentTimeMillis
+					return yield* asked(() => {
 						own(session, machine)
-						board.codeSetup.told(session, state)
+						board.codeSetup.told(session, state, at)
 						return { session }
-					}),
-				),
+					})
+				}),
 			projects: ({ query }) => {
 				const name = (query.name ?? "").trim().toLowerCase()
 				return Effect.succeed({
