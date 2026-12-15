@@ -6,7 +6,7 @@ import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
 import { nearAt } from "@kira/board/BotBudgets"
 import type { CodeEffort } from "@kira/board/SpendLimits"
 import { CAP_ERRORS, CARRY_ON, CARRY_ON_NOTE, isCarryOn } from "@kira/board/CarryOn"
-import { readSentWith, sentWithBlock } from "@kira/board/SentWith"
+import { readPaths, readSentWith, sentWithBlock, UPLOADS, withPaths } from "@kira/board/SentWith"
 import type { SentWith } from "@kira/board/SentWith"
 import { digestOf } from "@kira/board/HookSecret"
 import {
@@ -577,6 +577,13 @@ export const askInput = (input: unknown): string => {
 	return text.length > ASK_INPUT_SHOWN ? `${text.slice(0, ASK_INPUT_SHOWN - 1)}…` : text
 }
 
+/** One thing mounted in a session: what Kira reads of it. */
+const HostResource = Schema.Struct({
+	type: Schema.String,
+	file_id: Schema.optional(Schema.String),
+	mount_path: Schema.optional(Schema.String),
+})
+
 /** One event of a session as the host stores it: what Kira reads of it. */
 export const StoredEvent = Schema.Struct({
 	id: Schema.String,
@@ -757,26 +764,39 @@ export const changeOf = (input: unknown): CodeChange | null =>
  */
 const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 	if (content === undefined || typeof content === "string") {
-		return { text: content ?? "", kira: null }
+		return { text: content ?? "", kira: null, files: [] }
 	}
 	const { sent, words } = readSentWith(
 		content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : [])),
 	)
+	const own = words.filter((each) => !each.startsWith(LOST)).join("")
+	// files sent before a message carried them are named under its words
+	const said = sent === null ? readPaths(own) : { text: own, files: sent.files ?? [] }
 	return {
-		text: withPictures(
-			words.filter((each) => !each.startsWith(LOST)).join(""),
-			content.filter((block) => block.type === "image").length,
-		),
+		text: withPictures(said.text, content.filter((block) => block.type === "image").length),
 		kira: sent?.kira ?? null,
+		files: said.files,
 	}
 }
 const textOf = (content: (typeof StoredEvent.Type)["content"]) => saidIn(content).text
+
+/** A message for the agent to be told of again: with where its files are, which it is to find. */
+const toldAgain = (content: (typeof StoredEvent.Type)["content"]) => {
+	const { text, kira, files } = saidIn(content)
+	return {
+		text: withPaths(
+			text,
+			files.map((file) => file.path),
+		),
+		kira,
+	}
+}
 
 /** An event as an account of lost turns reads it; `failed` is what a call that failed answered. */
 const lostEventOf = (event: typeof StoredEvent.Type, failed?: string): LostEvent => ({
 	seq: event.seq,
 	type: event.type,
-	...(event.name === undefined ? saidIn(event.content) : { text: inputLine(event.input) }),
+	...(event.name === undefined ? toldAgain(event.content) : { text: inputLine(event.input) }),
 	tool: event.name ?? null,
 	failed,
 	stopped: event.stop_reason?.type ?? null,
@@ -814,7 +834,8 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		event.type === "agent.mcp_tool_use" ||
 		event.type === "agent.custom_tool_use"
 	const gate = gateOf(event, isCall)
-	const { kira } = event.type === "user.message" ? saidIn(event.content) : { kira: null }
+	const { kira, files } =
+		event.type === "user.message" ? saidIn(event.content) : { kira: null, files: [] }
 	return CodeEvent.make({
 		seq: event.seq,
 		id: event.id,
@@ -836,6 +857,7 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 		...(isCall ? { change: changeOf(event.input) } : {}),
 		...(gate === null ? {} : { gate }),
 		...(kira === null ? {} : { kira }),
+		...(files.length === 0 ? {} : { files }),
 		// an error's is the host's name for it: by that a turn at the host's limit is told from a failure
 		kind: event.type === "session.error" ? (event.error?.type ?? null) : (event.tool_kind ?? null),
 		isError: event.is_error === true,
@@ -1338,9 +1360,6 @@ const OutputCapture = Schema.Struct({
 
 /** The most runs the host answers of a session's outputs in one page. */
 const OUTPUTS_A_PAGE = "10"
-
-/** Where a session's agent finds the files its person attached, read only. */
-export const UPLOADS = "/mnt/session/uploads"
 
 /** How long the host keeps a file attached to a chat: ninety days. */
 const ATTACHED_KEPT_SECONDS = 90 * 24 * 60 * 60
@@ -2054,7 +2073,7 @@ export const makeCheckfu = (
 			/** what its person asks */
 			readonly text: string
 			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
-			readonly sent?: SentWith
+			readonly sent?: SentWith | undefined
 			/** what Kira tells its agent before that: its project, its issue, how it is to work */
 			readonly about?: string | undefined
 			/** what it is given to work on, after that: the changes it is to review */
@@ -4055,6 +4074,21 @@ export const makeCheckfu = (
 						})),
 						next_page,
 					})),
+				),
+			/**
+			 * The host's id of a file a person gave this session, by where its agent finds it; none where the
+			 * session was given no such file. So a path opens what its own session holds and nothing else.
+			 */
+			attachedFile: (session: string, path: string) =>
+				Effect.map(all(`/v1/sessions/${session}/resources`, HostResource), (held) =>
+					Option.fromNullishOr(
+						held.find(
+							(each) =>
+								each.type === "file" &&
+								each.mount_path !== undefined &&
+								`${UPLOADS}/${each.mount_path.replace(`${UPLOADS}/`, "")}` === path,
+						)?.file_id,
+					),
 				),
 			/** A file's bytes, as the host streams them. */
 			fileBytes: (file: string) =>

@@ -1,10 +1,12 @@
+import { SentFiles } from "@kira/board/SentWith"
 import { SecureRandom } from "effect/crypto"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { AppCommand } from "./AppCommand.ts"
-import { withAttached } from "./bots/Chat.ts"
 import { call } from "./CodeRun.ts"
+import { sentAs, wordsFor } from "./SentFiles.ts"
+import type { GivenFile } from "./SentFiles.ts"
 
 // Files given to a session with its first words: each sent ahead of it, for the id the page chose, so
 // the first message can say where they are. A file that cannot go is named with why, and the first
@@ -47,13 +49,20 @@ const give = (
 								file.type === "" ? "application/octet-stream" : file.type,
 							),
 						),
-						Schema.Struct({ path: Schema.optional(Schema.String) }),
-					).pipe(Effect.map(({ path }) => path ?? null)),
+						Schema.Struct({
+							path: Schema.optional(Schema.String),
+							size: Schema.optional(Schema.Int),
+						}),
+					).pipe(
+						Effect.map(({ path, size }): GivenFile | null =>
+							path === undefined ? null : { name: file.name, path, size },
+						),
+					),
 			)
 
 /**
  * Gives files to a session about to begin: its id made here, each file sent ahead of it. Answers
- * with the id to start it with, its first words (with where each file that went is) and each file
+ * with the id to start it with, its first words, each file that went and each
  * that did not. Pictures go as files too: a first message to the host is words alone.
  */
 export class HoldForNewSession extends AppCommand.Service<HoldForNewSession>()(
@@ -69,6 +78,7 @@ export class HoldForNewSession extends AppCommand.Service<HoldForNewSession>()(
 			id: Schema.String,
 			machine: Schema.NullOr(Schema.String),
 			text: Schema.String,
+			attached: SentFiles,
 			failed: Schema.Array(NotGiven),
 		}),
 		error: Schema.String,
@@ -84,13 +94,13 @@ export class HoldForNewSession extends AppCommand.Service<HoldForNewSession>()(
 				({ text, files, machine }) =>
 					Effect.gen(function* () {
 						const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
-						const paths: Array<string> = []
+						const placed: Array<GivenFile> = []
 						const failed: Array<NotGiven> = []
 						for (const file of files) {
 							const given = yield* Effect.result(give(http, id, machine, file))
 							if (given._tag === "Success") {
 								if (given.success !== null) {
-									paths.push(given.success)
+									placed.push(given.success)
 								}
 							} else if (machine !== null) {
 								// on a machine it starts with all of them or not at all: its person still has
@@ -100,7 +110,7 @@ export class HoldForNewSession extends AppCommand.Service<HoldForNewSession>()(
 								failed.push({ name: file.name, why: given.failure })
 							}
 						}
-						return { id, machine, text: withAttached(text.trim(), paths), failed }
+						return { id, machine, ...sentAs(wordsFor(text.trim(), placed.length), placed), failed }
 					}),
 		),
 	)

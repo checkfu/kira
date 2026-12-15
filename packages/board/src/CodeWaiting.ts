@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
+import { keptJson, KeptWith, KeptWithColumn, SentFiles } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
@@ -50,6 +51,8 @@ export const WaitingMessage = Schema.Struct({
 	/** when it was claimed to be sent: null before, and after it was put back */
 	sendingAt: Schema.NullOr(Schema.Int),
 	state: WaitingState,
+	/** what goes with its words: the files its person sent with it */
+	sentWith: Schema.NullOr(KeptWith),
 })
 export type WaitingMessage = typeof WaitingMessage.Type
 
@@ -58,6 +61,7 @@ export const NewWaiting = Schema.Struct({
 	session: Id,
 	text: Schema.String,
 	held: Schema.optional(WaitingHeld),
+	attached: Schema.optional(SentFiles),
 })
 export type NewWaiting = typeof NewWaiting.Type
 
@@ -69,8 +73,9 @@ const Row = Schema.Struct({
 	at: Schema.Int,
 	held: Schema.NullOr(WaitingHeld),
 	sendingAt: Schema.NullOr(Schema.Int),
+	sentWith: KeptWithColumn,
 })
-const COLUMNS = "id, session, text, by, at, held, sending_at AS sendingAt"
+const COLUMNS = "id, session, text, by, at, held, sending_at AS sendingAt, sent_with AS sentWith"
 
 const shaped = (row: typeof Row.Type): WaitingMessage => ({
 	...row,
@@ -148,13 +153,16 @@ export const makeCodeWaiting = (
 					)
 				}
 				sql.run(
-					"INSERT INTO code_waiting (id, session, text, by, at, held) VALUES (?, ?, ?, ?, ?, ?)",
+					"INSERT INTO code_waiting (id, session, text, by, at, held, sent_with) VALUES (?, ?, ?, ?, ?, ?, ?)",
 					message.id,
 					message.session,
 					message.text,
 					actor.for ?? actor.by,
 					actor.at,
 					message.held ?? null,
+					message.attached === undefined || message.attached.length === 0
+						? null
+						: keptJson({ files: message.attached }),
 				)
 				const kept = one(message.id)
 				if (kept === undefined) {

@@ -1,3 +1,4 @@
+import { SentFiles } from "@kira/board/SentWith"
 import { SecureRandom } from "effect/crypto"
 import { Query } from "effect/ui"
 import { Effect, Schema } from "effect"
@@ -6,6 +7,8 @@ import { HtmlFiles } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { call, FeedHeard, feedHeard } from "../CodeRun.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
+import { sentAs, wordsFor } from "../SentFiles.ts"
+import type { GivenFile } from "../SentFiles.ts"
 import { picturesOf } from "./Pictures.ts"
 
 // A chat with a bot that lives in Kira, as its page follows it: what the bot says and does,
@@ -75,12 +78,6 @@ export const sizeWord = (bytes: number) =>
 /** The biggest file a chat takes: the server checks it again. */
 const FILE_BYTES_MOST = 20 * 1024 * 1024
 
-/** A message's words, then where the bot finds each file sent with it. */
-export const withAttached = (text: string, paths: ReadonlyArray<string>) =>
-	paths.length === 0
-		? text
-		: `${text}${text.trim() === "" ? "" : "\n\n"}Attached:\n${paths.map((path) => `- ${path}`).join("\n")}`
-
 /** Gives one file to a chat, begun or not: where its bot finds it. */
 const give = (http: HttpClient.HttpClient, chat: string, file: globalThis.File) =>
 	Effect.flatMap(
@@ -97,8 +94,8 @@ const give = (http: HttpClient.HttpClient, chat: string, file: globalThis.File) 
 						file.type === "" ? "application/octet-stream" : file.type,
 					),
 				),
-				Schema.Struct({ path: Schema.String }),
-			).pipe(Effect.map(({ path }) => path)),
+				Schema.Struct({ path: Schema.String, size: Schema.optional(Schema.Int) }),
+			).pipe(Effect.map(({ path, size }): GivenFile => ({ name: file.name, path, size }))),
 	)
 
 /** The first of these too big for a chat, said as the server would. */
@@ -109,12 +106,12 @@ const tooBig = (files: ReadonlyArray<globalThis.File>) => {
 
 /**
  * Gives files to a chat that is about to begin: its id made here, each file sent ahead of it, so
- * the chat's first message can say where they are. Answers with the id to start the chat with
- * and the message to start it with. Pictures go as files too: a first message is words alone.
+ * the chat's first message can go with them. Answers with the id to start the chat with
+ * and the message and files to start it with. Pictures go as files too: a first message is words alone.
  */
 export class HoldForNewChat extends AppCommand.Service<HoldForNewChat>()("kira/HoldForNewChat", {
 	args: { text: Schema.String, files: Schema.Array(Schema.instanceOf(globalThis.File)) },
-	success: Schema.Struct({ id: Schema.String, text: Schema.String }),
+	success: Schema.Struct({ id: Schema.String, text: Schema.String, attached: SentFiles }),
 	/** the server's words for why not */
 	error: Schema.String,
 }) {
@@ -132,15 +129,9 @@ export class HoldForNewChat extends AppCommand.Service<HoldForNewChat>()("kira/H
 							return yield* Effect.fail(big)
 						}
 						const id = `chat_${(yield* random.uuidV4()).replaceAll("-", "")}`
-						const paths: Array<string> = []
-						for (const file of files) {
-							paths.push(yield* give(http, id, file))
-						}
+						const given = yield* Effect.forEach(files, (file) => give(http, id, file))
 						// a chat is named for its first line: files alone still say what is asked
-						return {
-							id,
-							text: withAttached(text.trim() === "" ? "Take a look at these." : text, paths),
-						}
+						return { id, ...sentAs(wordsFor(text, files.length), given) }
 					}),
 		),
 	)
@@ -148,8 +139,8 @@ export class HoldForNewChat extends AppCommand.Service<HoldForNewChat>()("kira/H
 
 /**
  * Sends a message to a chat's bot, or (with no text) stops its turn. Pictures picked go in the
- * message, for the bot to see; any other file is given to the bot to read first, and the message
- * says where it is.
+ * message, for the bot to see; any other file is given to the bot to read first, and goes beside
+ * the message's words.
  */
 export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot", {
 	args: {
@@ -193,16 +184,15 @@ export class SendToBot extends AppCommand.Service<SendToBot>()("kira/SendToBot",
 								const pictures = yield* picturesOf(
 									files.filter((file) => file.type.startsWith("image/")),
 								)
-								const paths: Array<string> = []
-								for (const file of others) {
-									paths.push(yield* give(http, id, file))
-								}
+								const given = yield* Effect.forEach(others, (file) => give(http, id, file))
+								const { text: words, attached } = sentAs(wordsFor(text, others.length), given)
 								yield* call(
 									http,
 									HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
 										HttpClientRequest.bodyJsonUnsafe({
-											text: withAttached(text, paths),
+											text: words,
 											pictures,
+											...(attached.length === 0 ? {} : { attached }),
 											...(how === undefined ? {} : { mode: how }),
 										}),
 									),

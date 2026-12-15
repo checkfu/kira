@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
+import { SentFiles, withPaths } from "@kira/board/SentWith"
 import { Effect, Layer, Schema } from "effect"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -39,6 +40,8 @@ export const WaitingOne = Schema.Struct({
 	note: Schema.optionalKey(Schema.String),
 	/** why this one is its person's to send, where that is not its machine */
 	why: Schema.optionalKey(Schema.String),
+	/** the files its person sent with it */
+	files: Schema.optionalKey(SentFiles),
 })
 export type WaitingOne = typeof WaitingOne.Type
 
@@ -292,6 +295,10 @@ export const WaitingMessages = Html.component({
 							.attrs(sx(styles.body))
 							.children(
 								h.p.attrs(sx(styles.words)).children(one.text),
+								one.files !== undefined &&
+									h.p
+										.attrs(sx(styles.said))
+										.children(`With ${one.files.map((file) => file.name).join(", ")}`),
 								unsure &&
 									h.p
 										.attrs(sx(styles.said))
@@ -344,7 +351,14 @@ export const WaitingMessages = Html.component({
 												unsure
 													? WaitingMessage.ClickedDelete({ waiting: one.id })
 													: WaitingMessage.ClickedTakeBack({
-															given: { id: one.id, text: one.text },
+															// the box holds words alone: its files go back as where the agent has them
+															given: {
+																id: one.id,
+																text: withPaths(
+																	one.text,
+																	(one.files ?? []).map((file) => file.path),
+																),
+															},
 														}),
 											)
 											.children(unsure ? "Delete" : "Take back"),

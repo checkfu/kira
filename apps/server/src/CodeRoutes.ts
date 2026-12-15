@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
+import { sentFile } from "./SentFiles.ts"
 import { givenFile, typeOfBytes } from "./UploadedFiles.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid, passedOn } from "./Checkfu.ts"
@@ -90,6 +91,7 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/files-back  { turn, asked, key }: its owner puts them back → FilesBackDone
  *   POST /api/code/sessions/:id/files-back/undo  { key }: its owner undoes the last time, until a turn has begun since → FilesBackDone
  *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
+ *   GET  /api/code/sessions/:id/attached?path=…   a file its owner sent with a message, to open
  *   GET  /api/code/sessions/:id/review     whether its changes can be reviewed now → ReviewOffer
  *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
  *
@@ -117,6 +119,8 @@ type Checkfu = Pick<
 	| "cloudEnvironment"
 	| "workspaceSearch"
 	| "attach"
+	| "attachedFile"
+	| "fileBytes"
 	| "dropFile"
 	| "answerQuestion"
 	| "approvePlan"
@@ -1099,7 +1103,7 @@ export const makeCodeRoutes = (
 					actor,
 				),
 			).pipe(Effect.tapError(() => checkfu.dropFile(placed.file).pipe(Effect.ignoreCause)))
-			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
+			return HttpServerResponse.jsonUnsafe({ name, path: placed.path, size: bytes.length })
 		})
 
 	/** Whether a session may be forked here: its owner's, on a host whose forks remember their turns. */
@@ -1161,6 +1165,13 @@ export const makeCodeRoutes = (
 			"GET",
 			`${SESSION}/files`,
 			ofSession((id) => savedOf(id, saved.folder)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/attached`,
+			ofSession((id) =>
+				Effect.flatMap(Effect.flatMap(sessionOf(id), runOf), (run) => sentFile(checkfu, run)),
+			),
 		),
 		HttpRouter.add(
 			"GET",

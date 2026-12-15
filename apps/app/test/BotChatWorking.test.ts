@@ -332,3 +332,44 @@ describe("a message sent while the bot works", () => {
 		}
 	})
 })
+
+describe("a file its person sent in a chat", () => {
+	it("is a card under their words, which opens the file, and its path is not shown", () => {
+		const board = chatOf()
+		const path = "/mnt/session/uploads/a/check-note.txt"
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("costs", [])
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.loaded(
+							"feed",
+							hears(
+								got(
+									event(1, "user.message", 1, {
+										text: "Read this",
+										files: [{ name: "check-note.txt", size: 2048, path }],
+									}),
+								),
+							),
+						)
+						.expect(Locator.text("Read this"))
+						.toExist()
+						.expect(HtmlLocator.role("link", { name: "Open check-note.txt" }))
+						.toHaveAttribute(
+							"href",
+							`/api/bots/chats/${CHAT}/attached?path=${encodeURIComponent(path)}`,
+						)
+						.expect(Locator.text(path, { exact: false }))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+})

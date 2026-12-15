@@ -1,6 +1,8 @@
 import { ago } from "./Dates.ts"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { SentFiles } from "@kira/board/SentWith"
+import type { SentFile } from "@kira/board/SentWith"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -427,6 +429,7 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 		/** the machine it begins on; null for the agent service */
 		machine: Schema.NullOr(Schema.String),
 		text: Schema.String,
+		attached: SentFiles,
 		failed: Schema.Array(NotGiven),
 	},
 	/** the files could not be sent at all: why */
@@ -580,13 +583,19 @@ export const StartSession = Html.component({
 		}),
 		update: ($, message) => {
 			// the session on the host: its model, what it is asked, and (when files went ahead) its id
-			const hostedStart = (id: string | undefined, text: string, model: string) => {
+			const hostedStart = (
+				id: string | undefined,
+				text: string,
+				model: string,
+				attached: ReadonlyArray<SentFile> = [],
+			) => {
 				const issue = $.props.issue ?? null
 				const after = $.props.after ?? null
 				const spend =
 					$.model.spend === null ? ({ _tag: "AsItsProject" } as const) : limitFrom($.model.spend)
 				return HostCode.make({
 					...(id === undefined ? {} : { id }),
+					...(attached.length === 0 ? {} : { attached }),
 					...startOf($.props.project, $.queries.projects, $.model.startFrom),
 					// what it is told of the earlier session comes after what is asked
 					prompt: after === null ? text : `${text.trim()}${after.preface}`,
@@ -716,7 +725,7 @@ export const StartSession = Html.component({
 				},
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-				Held: ({ id, machine, text, failed }) => {
+				Held: ({ id, machine, text, attached, failed }) => {
 					const request = $.model.outcome?.request ?? ""
 					if (machine !== null) {
 						return $.set($.model).run(machineStart(id, text, machine).pipe(answered))
@@ -726,7 +735,9 @@ export const StartSession = Html.component({
 						? $.evolve({
 								outcome: refused(request, "The agent service lists no model to run on."),
 							})
-						: $.evolve({ notGiven: failed }).run(hostedStart(id, text, model).pipe(answered))
+						: $.evolve({ notGiven: failed }).run(
+								hostedStart(id, text, model, attached).pipe(answered),
+							)
 				},
 				NotHeld: ({ error }) =>
 					$.evolve({ outcome: refused($.model.outcome?.request ?? "", error) }),

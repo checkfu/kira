@@ -16,7 +16,8 @@ import {
 	aboutSession,
 	withOneOpening,
 } from "@kira/board/CodeFeed"
-import type { KiraNote } from "@kira/board/SentWith"
+import { SentFiles } from "@kira/board/SentWith"
+import type { KiraNote, SentFile } from "@kira/board/SentWith"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
@@ -128,6 +129,8 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 		spendLimit: Schema.optionalKey(Schema.NullOr(SpendLimit)),
 		/** how hard its agent thinks, or null for the model's own; its project's when left out */
 		effort: Schema.optionalKey(Schema.NullOr(CodeEffort)),
+		/** the files given to it first */
+		attached: Schema.optionalKey(SentFiles),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -161,6 +164,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 				askOnly,
 				spendLimit,
 				effort,
+				attached = [],
 			}) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
@@ -180,6 +184,7 @@ export class HostCode extends AppCommand.Service<HostCode>()("kira/HostCode", {
 							...(askOnly === true ? { askOnly: true } : {}),
 							...(spendLimit === undefined ? {} : { spendLimit }),
 							...(effort === undefined ? {} : { effort }),
+							...(attached.length === 0 ? {} : { attached }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
@@ -1229,6 +1234,8 @@ export interface Turn {
 	readonly prompt: string
 	/** set when Kira wrote the message by itself, not the person: `prompt` is then its words */
 	readonly kira?: KiraNote
+	/** the files its person sent with it */
+	readonly files?: ReadonlyArray<SentFile>
 	/** on the first turn: what Kira told the agent of its session as it began */
 	readonly about?: string
 	readonly startedAt: string
@@ -1554,6 +1561,7 @@ export const turnsOf = (
 		id: string
 		prompt: string
 		kira?: KiraNote
+		files?: ReadonlyArray<SentFile>
 		about?: string
 		startedAt: string
 		endedAt: string | null
@@ -1590,6 +1598,7 @@ export const turnsOf = (
 				// a later message is the person's own words whole: a rule they wrote is theirs
 				prompt: turns.length === 0 && kira === null ? promptOf(event.text) : event.text,
 				...(kira === null ? {} : { kira }),
+				...(event.files === undefined ? {} : { files: event.files }),
 				...(turns.length === 0 && about !== null ? { about } : {}),
 				startedAt: event.at,
 				endedAt: null,

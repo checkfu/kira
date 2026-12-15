@@ -728,12 +728,14 @@ describe("a chat started with files", () => {
 				)
 				.resolve(HoldForNewChat, {
 					id: CHAT,
-					text: "Sum this up\n\nAttached:\n- /mnt/session/uploads/a/report.pdf",
+					text: "Sum this up",
+					attached: [{ name: "report.pdf", size: 4, path: "/mnt/session/uploads/a/report.pdf" }],
 				})
 				.expectExact(
 					StartBotChat.make({
 						bot: MAX,
-						text: "Sum this up\n\nAttached:\n- /mnt/session/uploads/a/report.pdf",
+						text: "Sum this up",
+						attached: [{ name: "report.pdf", size: 4, path: "/mnt/session/uploads/a/report.pdf" }],
 						id: CHAT,
 						main: true,
 					}).pipe(asked),

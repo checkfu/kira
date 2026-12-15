@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema"
-import { KiraNote } from "./SentWith.ts"
+import { KiraNote, SentFile } from "./SentWith.ts"
 
 /**
  * What a Code session's live feed carries, from Kira's server to the screen: each thing that happened
@@ -61,6 +61,8 @@ export const CodeEvent = Schema.Struct({
 	gate: Schema.optional(Schema.NullOr(CodeGate)),
 	/** for a message Kira wrote by itself: what it is, read from what was sent with it and never from its words */
 	kira: Schema.optional(Schema.NullOr(KiraNote)),
+	/** the files a person sent with a message: they are no part of its words */
+	files: Schema.optional(Schema.Array(SentFile)),
 })
 export type CodeEvent = typeof CodeEvent.Type
 

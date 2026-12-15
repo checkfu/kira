@@ -1,4 +1,5 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
+import { SentFilesView, sentFileHref } from "./SentFiles.ts"
 import { ABOUT_LINE, KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
@@ -144,7 +145,7 @@ import { FilesBackDialog, FilesBackEvents, FilesBackSaid, filesBackUnder } from 
 import { filesBackIn } from "@kira/board/FilesBack"
 import type { FilesBackLine } from "@kira/board/FilesBack"
 import { FORK_FROM_HERE, ForkDialog, ForkEvents } from "./CodeFork.ts"
-import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
+import { firstAsked, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { turnNote } from "./TurnNotes.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { PullComments } from "./PullComments.ts"
@@ -1371,7 +1372,7 @@ export const CodeSessionPage = Html.component({
 				// rule of the person's own. Without what Kira told it of an
 				// earlier session. A fork's first turn is the session's it was made from: as it was said
 				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
-					? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
+					? { ...turn, ...firstAsked(card?.prompt ?? turn.prompt, turn.files) }
 					: turn,
 			),
 		)
@@ -1417,7 +1418,10 @@ export const CodeSessionPage = Html.component({
 			: isWorking(turns) || starting
 		// what its person asked: the lines Kira adds for one that carries a session on are in
 		// its header, as the link to that session
-		const prompt = askedFirst(card?.prompt ?? "")
+		const { prompt, files: sentFirst } = firstAsked(
+			card?.prompt ?? "",
+			card?.sentWith?.files ?? undefined,
+		)
 		// until its first turn is heard: its person's words, or Kira's when it was Kira that asked
 		const opening = openedBy({ prompt, kira: card?.sentWith?.kira })
 		const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
@@ -1919,6 +1923,8 @@ export const CodeSessionPage = Html.component({
 													opening._tag === "Kira"
 														? KiraLine(h, opening)
 														: h.div.attrs(sx(styles.prompt)).children(opening.words),
+													// nothing of its run's is there to open yet
+													sentFirst !== undefined && SentFilesView(h, sentFirst, null),
 												),
 										turns.length === 0 &&
 											stalled &&
@@ -2596,6 +2602,8 @@ const turnView = <M, R = never>(
 			opening._tag === "Kira"
 				? KiraLine(h, opening)
 				: h.div.attrs(sx(styles.prompt)).children(opening.words),
+			turn.files !== undefined &&
+				SentFilesView(h, turn.files, (path) => sentFileHref("code", session, path)),
 			turn.about !== undefined && KiraLine(h, { line: ABOUT_LINE, words: turn.about }),
 			turn.items.map((item) =>
 				item._tag === "Text"

@@ -5,7 +5,9 @@ import { KIRA_NOTES, noteOf } from "@kira/board/SentWith"
 import { assert, describe, it } from "vitest"
 import { saidBy, turnsOf } from "../src/CodeRun.ts"
 import { conversationText } from "../src/bots/Export.ts"
+import { firstAsked } from "../src/CodeCarryOn.ts"
 import { openedLabel, openedBy } from "../src/KiraSaid.ts"
+import { sentAs } from "../src/SentFiles.ts"
 
 // A message Kira wrote by itself opens its turn as Kira's, by the note it carried.
 
@@ -119,5 +121,35 @@ describe("a message Kira wrote by itself", () => {
 		const file = conversationText("Max", "Max", turns)
 		assert.include(file, "## Kira (2026-01-01 09:31 UTC)\n\nOwl finished\n\nOwl has stopped.")
 		assert.notInclude(file, "## You")
+	})
+})
+
+describe("the files a person sent with a message", () => {
+	const path = "/mnt/session/uploads/a/note.txt"
+
+	it("are the turn's, beside its words, and not in the file made of the conversation", () => {
+		const files = [{ name: "note.txt", size: 12, path }]
+		const turns = turnsOf([event(1, "user.message", "Read it", { files })], null)
+		assert.deepStrictEqual([turns[0]?.prompt, turns[0]?.files], ["Read it", files])
+		assert.notInclude(conversationText("Max", "Max", turns), path)
+	})
+
+	it("are read from the first words of a session from before, under what it was told of an earlier one", () => {
+		assert.deepStrictEqual(firstAsked(`Read it\n\nAttached:\n- ${path}`, undefined), {
+			prompt: "Read it",
+			files: [{ name: "note.txt", path }],
+		})
+		assert.deepStrictEqual(firstAsked("Read it", undefined), { prompt: "Read it" })
+	})
+
+	it("go under the words to a server from before, which would drop them beside", () => {
+		assert.deepStrictEqual(sentAs("Read it", [{ name: "note.txt", path }]), {
+			text: `Read it\n\nAttached:\n- ${path}`,
+			attached: [],
+		})
+		assert.deepStrictEqual(sentAs("Read it", [{ name: "note.txt", path, size: 12 }]), {
+			text: "Read it",
+			attached: [{ name: "note.txt", path, size: 12 }],
+		})
 	})
 })
