@@ -258,6 +258,14 @@ const setUp = (
 						1,
 					)
 				}),
+			approvePlan: (run, ask, goAhead) =>
+				Effect.sync(() => {
+					sent.push(`${run}: plan ${ask} approved, then said (${goAhead})`)
+					waiting.splice(
+						waiting.findIndex((each) => each.id === ask),
+						1,
+					)
+				}),
 			confirm: (run, ask, allow, why) =>
 				Effect.sync(() => {
 					sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
@@ -856,7 +864,7 @@ describe("Code's routes", () => {
 					assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
 					assert.deepStrictEqual(sent, [
 						"cf_1: tools back",
-						"cf_1: answer sevt_p (Approved. Go ahead: you may change files and run commands now.)",
+						"cf_1: plan sevt_p approved, then said (Go ahead with the plan.)",
 					])
 					assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 				}),
@@ -873,7 +881,7 @@ describe("Code's routes", () => {
 					204,
 				)
 				assert.strictEqual(sent[0], "cf_1: tools back")
-				assert.include(sent[1] ?? "", "Approved with these changes: Skip the tests.")
+				assert.include(sent[1] ?? "", "Go ahead with the plan, with these changes: Skip the tests")
 				assert.notStrictEqual(board.code.get(SESSION)?.mode, "plans_first")
 			}),
 		)
@@ -925,7 +933,7 @@ describe("Code's routes", () => {
 				board.code.planApproved(SESSION, 10)
 				assert.strictEqual(yield* ask(ADA, "POST", path, { decision: "approve" }), 204)
 				assert.deepStrictEqual(sent, [
-					"cf_1: answer sevt_p (Approved. Go ahead: you may change files and run commands now.)",
+					"cf_1: plan sevt_p approved, then said (Go ahead with the plan.)",
 				])
 			}),
 		)

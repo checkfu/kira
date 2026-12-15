@@ -92,6 +92,7 @@ type Checkfu = Pick<
 	| "attach"
 	| "dropFile"
 	| "answerQuestion"
+	| "approvePlan"
 	| "restoreTools"
 	| "limitTools"
 	| "turnCosts"
@@ -814,12 +815,12 @@ export const makeCodeRoutes = (
 						const at = yield* Clock.currentTimeMillis
 						yield* askBoard(() => board.code.planApproved(id, at))
 					}
-					yield* checkfu.answerQuestion(
+					yield* checkfu.approvePlan(
 						run,
 						ask,
 						body.decision === "approve"
-							? "Approved. Go ahead: you may change files and run commands now."
-							: `Approved with these changes: ${note}. Go ahead with the plan as changed: you may change files and run commands now.`,
+							? "Go ahead with the plan."
+							: `Go ahead with the plan, with these changes: ${note}`,
 					)
 				}
 			} else if (asked.tool === ASK_TOOL) {
