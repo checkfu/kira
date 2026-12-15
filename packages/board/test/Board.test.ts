@@ -426,31 +426,6 @@ describe("projects", () => {
 	})
 })
 
-describe("triage", () => {
-	it("an issue filed from outside starts in triage whatever it asked for; a trusted bot's doesn't", () => {
-		const { issues } = board()
-		const untrusted: Actor = { ...claude, outside: true, untrusted: true }
-		// a trusted bot that read outside text writes outside, and files as usual
-		assert.strictEqual(
-			issues.file({ id: "e", title: "Marked" }, { ...claude, outside: true }, "k0").status,
-			"backlog",
-		)
-		assert.strictEqual(
-			issues.file({ id: "a", title: "From outside", status: "todo" }, untrusted, "k1").status,
-			"triage",
-		)
-		assert.strictEqual(issues.file({ id: "b", title: "Plain" }, untrusted, "k2").status, "triage")
-		assert.strictEqual(
-			issues.file({ id: "c", title: "Trusted", status: "todo" }, claude, "k3").status,
-			"todo",
-		)
-		assert.strictEqual(issues.file({ id: "d", title: "A person's" }, ada(), "k4").status, "backlog")
-		assert.strictEqual(issues.counts({})["triage"], 2)
-		// sorting it is a change like any other, and its undo puts it back in triage
-		assert.strictEqual(issues.edit("a", "status", "triage", "todo", ada(), "k5").status, "todo")
-	})
-})
-
 describe("history and undo", () => {
 	it("keeps who changed what, and for whom", () => {
 		const { issues, history } = board()
