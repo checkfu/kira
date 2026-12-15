@@ -155,6 +155,9 @@ const BotMessage = UiSchema.TaggedEnum({
 	Left: {},
 })
 
+/** Where what the fold holds begins. */
+const MoreAt = Html.ref("BotPage.more", "div")
+
 const styles = stylex.create({
 	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
 	avatar: { flexShrink: 0 },
@@ -534,7 +537,15 @@ const BotHomeShown = Html.component({
 					),
 				),
 			// while a chat is being started the question waits: it is asked of a page at rest
-			ToggledMore: () => $.evolve({ more: !$.model.more }),
+			// opened at the foot of the page, what it holds is under the fold: its first is brought into view
+			ToggledMore: () =>
+				$.model.more
+					? $.evolve({ more: false })
+					: $.evolve({ more: true }).run(
+							HtmlCommand.ScrollIntoView.make({ ref: MoreAt, options: { block: "start" } }).pipe(
+								Command.asNoop,
+							),
+						),
 			ClickedRetire: () =>
 				mode._tag === "Idle" || mode._tag === "Editing"
 					? $.evolve({ mode: { _tag: "ConfirmingRetire", draft: draftOf(mode) } })
@@ -988,6 +999,7 @@ const BotHomeShown = Html.component({
 						),
 					// each only once asked for: the page is short until then
 					model.more && [
+						h.div.ref(MoreAt),
 						beginning && !stopped && spending,
 						beginning && mayDo,
 						beginning && onItsOwn,

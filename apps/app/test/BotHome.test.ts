@@ -458,6 +458,7 @@ describe("what is looked at now and then", () => {
 				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
 				.toHaveAttribute("aria-expanded", "false")
 				.click(more)
+				.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(HtmlLocator.role("button", { name: /^More about Max/u }))
 				.toHaveAttribute("aria-expanded", "true")
 				.expect(Locator.text("What it remembers"))
@@ -472,6 +473,7 @@ describe("a bot offered as a template", () => {
 	it("is offered when its person says so, and says what a copy gets and what it doesn't", () => {
 		scene((s) => {
 			s.click(more)
+			.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(Locator.text("Offer Max to teammates as a template"))
 				.toExist()
 				.click(HtmlLocator.role("switch", { name: "Offer as a template" }))
@@ -561,6 +563,7 @@ describe("a bot shared with teammates", () => {
 	it("is shared by its person, saying what a teammate's conversation does whatever its owner set, and that they read what it was told", () => {
 		scene((s) => {
 			s.click(more)
+			.resolve(HtmlCommand.ScrollIntoView, { found: true })
 				.expect(
 					Locator.text(
 						"In a teammate's conversation the bot acts for that teammate, what it writes is marked as from outside, and its new issues go to triage, whatever its owner set. They can read what it was told.",
