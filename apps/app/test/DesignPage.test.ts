@@ -785,6 +785,36 @@ describe("a design file's page", () => {
 		assert.strictEqual(asked.length + saved.length, 2)
 	})
 
+	it("saves a layer as a page at the size it was laid out, with the type its words are drawn in", async () => {
+		const { layer } = seeded()
+		const saved: Array<string> = []
+		const saving = ExportLayers.toLayer(
+			Effect.succeed(({ files }) =>
+				Effect.sync(() => {
+					saved.push(...files.flatMap((file) => file.pages.map((page) => page.html)))
+					return true
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 20, y: 20, width: 90, height: 21 },
+				lie: { width: 90, height: 21, turn: 0 },
+			})
+			yield* page.mounted(Track, {
+				_tag: "Computed",
+				values: { width: "90.27px", height: "21px" },
+			})
+			yield* page.change(HtmlLocator.role("combobox", { name: "Format" }), "html")
+			yield* page.click(HtmlLocator.role("button", { name: "Export" }))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+		assert.match(saved[0] ?? "", /width: 90\.27px; min-height: 21px/u)
+		assert.match(saved[0] ?? "", /font-family: Inter, system-ui, sans-serif/u)
+	})
+
 	it("offers the selected layer as code, and as an SVG only when it is a drawing", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

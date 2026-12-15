@@ -81,7 +81,7 @@ describe("a layer in Tailwind's classes", () => {
 				"*/",
 				"export function PricingCard() {",
 				"  return (",
-				'    <div className="flex flex-col gap-2 w-[390px] p-4 bg-brand rounded-xl border border-(--edge) shadow-[0_1px_2px_rgb(0_0_0_/_0.1)] [--edge:var(--ink)] [--ink:#000000]">',
+				'    <div className="flex flex-col gap-2 w-[390px] p-4 bg-brand rounded-xl border border-(--edge) shadow-[0_1px_2px_rgb(0_0_0_/_0.1)] font-[family-name:Inter,system-ui,sans-serif] [--edge:var(--ink)] [--ink:#000000]">',
 				'      <div className="text-xl leading-[1.2] text-white">Hello</div>',
 				'      <img alt="Photo" src="https://kira.example/api/files/file_a1" className="size-10 max-w-none" />',
 				"    </div>",
