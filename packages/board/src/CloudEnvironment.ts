@@ -124,8 +124,22 @@ export const cloudOf = (text: string | null | undefined): CloudRead => {
 	return read._tag === "Some" ? { _tag: "Set", stored: read.value } : { _tag: "Unreadable" }
 }
 
-/** What the service is sent for the environment, as `config`: only what is set. */
-export const configOf = (cloud: CloudEnvironment) => ({
+/** Whether its machines are as they are when nobody chose: their size, and when they sleep. */
+export const hasUsualMachine = (cloud: CloudEnvironment): boolean =>
+	cloud.size === NO_CLOUD.size && cloud.idleMinutes === NO_CLOUD.idleMinutes
+
+/** The environment with the machine it has where the service takes no choice of one. */
+export const withUsualMachine = (cloud: CloudEnvironment): CloudEnvironment => ({
+	...cloud,
+	size: NO_CLOUD.size,
+	idleMinutes: NO_CLOUD.idleMinutes,
+})
+
+/**
+ * What the service is sent for the environment, as `config`: only what is set. `machine`: whether its
+ * release takes a machine's size and sleep; one that doesn't refuses the whole environment for them.
+ */
+export const configOf = (cloud: CloudEnvironment, machine = true) => ({
 	type: "cloud" as const,
 	...(cloud.network._tag === "Listed"
 		? {
@@ -148,5 +162,7 @@ export const configOf = (cloud: CloudEnvironment) => ({
 			}),
 	...(cloud.setup.trim() === "" ? {} : { setup: { script: cloud.setup } }),
 	...(cloud.browser ? { browser: { type: "cloud" as const } } : {}),
-	machine: { instance_type: cloud.size, idle_timeout_seconds: cloud.idleMinutes * 60 },
+	...(machine
+		? { machine: { instance_type: cloud.size, idle_timeout_seconds: cloud.idleMinutes * 60 } }
+		: {}),
 })

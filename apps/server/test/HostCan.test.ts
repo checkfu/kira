@@ -19,8 +19,13 @@ describe("what the agent service's release can do", () => {
 
 	it("is read from the release before as all but what came since, said in sentences", () => {
 		const release = read(live)
-		assert.deepStrictEqual(release.can, { ...CURRENT_HOST, whileRunning: false })
+		assert.deepStrictEqual(release.can, {
+			...CURRENT_HOST,
+			machines: false,
+			whileRunning: false,
+		})
 		assert.deepStrictEqual(lacksOf(release), [
+			"A project can't set its machines' size, or when they sleep.",
 			"A message sent while an agent works is read when its turn is over, not at once.",
 			"A hosted session's changes can't be reviewed.",
 			"A hosted session's files can't be opened.",
