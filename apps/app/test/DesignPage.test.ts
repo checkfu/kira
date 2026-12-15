@@ -2943,6 +2943,43 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("opens a menu on a right click: for the layer there, for a row's, and for the empty canvas", async () => {
+		const { board, layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const item = (name: RegExp) => HtmlLocator.role("menuitem", { name })
+		const at = { clientX: 40, clientY: 40, button: 2 }
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, { _tag: "AskedMenu", layer: "title" })
+			yield* page.fire(canvas, "contextmenu", at)
+			yield* TestHost.settle
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
+			// a text cannot be ungrouped, and nothing was copied to paste a look from
+			yield* page.expect(item(/^Ungroup/u)).toHaveAttribute("aria-disabled", "true")
+			yield* page.expect(item(/^Paste styles/u)).toHaveAttribute("aria-disabled", "true")
+			yield* page.click(item(/^Hide/u))
+			yield* TestHost.settle
+			assert.isTrue(title()?.hidden)
+			// its row in the list has the same menu, of that layer
+			yield* page.click(layerRow("Card"))
+			yield* page.fire(layerRow("Hello there"), "contextmenu", at)
+			yield* TestHost.settle
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
+			yield* page.click(item(/^Delete/u))
+			yield* TestHost.settle
+			assert.isTrue(title() === undefined || title()?.deleted === true)
+			// nothing there: what is done to the canvas
+			yield* page.mounted(Track, { _tag: "AskedMenu", layer: null })
+			yield* page.fire(canvas, "contextmenu", at)
+			yield* TestHost.settle
+			yield* page.expect(item(/^Delete/u)).toBeAbsent()
+			yield* page.click(item(/^Select all/u))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks the deepest layer always, once the File menu's choice says so", async () => {
 		const { layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })

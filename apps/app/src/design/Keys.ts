@@ -537,6 +537,30 @@ export const heardOnRow = (pressed: Pressed): boolean => {
 export const keysOf = (action: DesignAction): string | undefined =>
 	BINDINGS.find((binding) => binding.action === action)?.keys
 
+/** The names a key has when pressed, where they are not the letter itself. */
+const NAMED: Readonly<Record<string, { readonly key: string; readonly code: string }>> = {
+	"]": { key: "]", code: "BracketRight" },
+	"[": { key: "[", code: "BracketLeft" },
+	"=": { key: "=", code: "Equal" },
+	"-": { key: "-", code: "Minus" },
+	backspace: { key: "Backspace", code: "Backspace" },
+}
+
+/** The key an action is bound to, as pressed: what a menu offering it sends, to do what the key does. */
+export const pressOf = (action: DesignAction): Pressed => {
+	const parts = (keysOf(action) ?? "").split("+")
+	const last = parts.at(-1) ?? ""
+	return {
+		...(NAMED[last] ?? {
+			key: last,
+			code: /^\d$/u.test(last) ? `Digit${last}` : `Key${last.toUpperCase()}`,
+		}),
+		mod: parts.includes("mod"),
+		shift: parts.includes("shift"),
+		alt: parts.includes("alt"),
+	}
+}
+
 /** What a key pressed on the canvas asks for, if anything. */
 export const actionOf = (pressed: Pressed): DesignAction | undefined =>
 	BINDINGS.find((binding) => binding.matches?.(pressed) === true)?.action

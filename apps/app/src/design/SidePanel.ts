@@ -10,6 +10,7 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
+import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { labelOf } from "./Layers.ts"
@@ -175,6 +176,13 @@ export const panel = stylex.create({
 	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
+const MENU_ROW = "menu-row:"
+
+/** The id a row's menu opens from, and the layer it is the row of; none for an id of another. */
+const menuRowId = (layer: string) => `${MENU_ROW}${layer}`
+export const layerOfMenuRow = (id: string | null): string | null =>
+	id?.startsWith(MENU_ROW) === true ? id.slice(MENU_ROW.length) : null
+
 /** What the side says was asked of it. */
 interface SidePanelTo<M> {
 	readonly pageAdded: () => M
@@ -229,6 +237,8 @@ export const SidePanel = <M, R = never>(
 		readonly linkedTo: (layer: Layer) => Layer | undefined
 		/** how many open comments are on a layer */
 		readonly talkedOf: (layer: Layer) => number
+		/** makes a layer's row open the right-click menu, the canvas's own, for that layer */
+		readonly menuArea: ContextMenuArea
 		/** what goes under the versions */
 		readonly after: View.Content<M, R>
 		readonly to: SidePanelTo<M>
@@ -271,7 +281,8 @@ export const SidePanel = <M, R = never>(
 			.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
 	const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<M>> => [
 		h.li.key(layer.id).children(
-			h.div
+			options
+				.menuArea(h.div.attrs({ tabindex: "-1" }), menuRowId(layer.id))
 				.attrs(
 					sx(
 						panel.rowLine,

@@ -20,6 +20,7 @@ import {
 } from "../src/design/Pictures.ts"
 import { Track } from "../src/design/Stage.ts"
 import { BringPictures, Brought } from "../src/kira/DesignPictures.ts"
+import { AttachFiles } from "../src/kira/Messages.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -92,6 +93,13 @@ const keeps = BringPictures.toLayer(
 	),
 )
 
+/** Keeps a picture picked as a fill, the same way. */
+const attaches = AttachFiles.toLayer(
+	Effect.succeed(({ files }) =>
+		Effect.succeed(files.map(({ name, type }, nth) => ({ id: `pic-${nth}`, name, type }))),
+	),
+)
+
 const held = (count: number) =>
 	Array.from({ length: count }, (_, nth) => ({
 		name: `shot-${nth}.png`,
@@ -118,7 +126,7 @@ const onPage = (
 		yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
 		yield* work(page)
 		yield* TestHost.settle
-	}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, keeps)), Effect.runPromise)
+	}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, keeps, attaches)), Effect.runPromise)
 const start = () => HtmlPlay.make(File, {})
 
 describe("pictures put on a design", () => {
@@ -235,6 +243,21 @@ describe("pictures put on a design", () => {
 					),
 				)
 				assert.strictEqual(lines(seed.board), before + 1)
+			}),
+		)
+	})
+
+	it("fills a layer with a picture, over what it has", async () => {
+		const seed = seeded()
+		await onPage(seed, (page) =>
+			Effect.gen(function* () {
+				yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+				yield* page.change(HtmlLocator.label("Add image fill"), {
+					files: [new globalThis.File(["png"], "sky.png", { type: "image/png" })],
+				})
+				yield* TestHost.settle
+				const card = layersOf(seed.board).find((each) => each.id === "card")
+				assert.include(card?.styles["background-image"], "/api/files/pic-0")
 			}),
 		)
 	})
