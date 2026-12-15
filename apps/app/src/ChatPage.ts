@@ -268,7 +268,10 @@ const moreMenu = <M>(
 			// a direct conversation is its people's: nothing else is started by what is said there
 			given.rename === undefined || given.channel.archived
 				? []
-				: [{ automates: postedIn(given.channel.id) }],
+				: [
+						{ runsOn: { on: "channel", record: given.channel.id } },
+						{ automates: postedIn(given.channel.id) },
+					],
 			[{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
 			[
 				{

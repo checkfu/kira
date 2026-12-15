@@ -807,6 +807,7 @@ const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: Detail
 						}),
 					},
 				],
+				issue.archived ? [] : [{ runsOn: { on: "issue", record: issue.id } }],
 				[
 					{
 						value: "archive",

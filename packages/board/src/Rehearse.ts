@@ -412,6 +412,11 @@ const readsOf = (
 			},
 		],
 		AutomationGlances: [one("", api.AutomationGlances({}, who))],
+		AutomationsHere: each(
+			held.projects,
+			(id) => `projects ${id}`,
+			(id) => api.AutomationsHere({ on: "project", record: id }, who),
+		),
 		AutomationGet: each(
 			held.automations,
 			(id) => `automations ${id}`,

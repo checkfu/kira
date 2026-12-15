@@ -331,6 +331,9 @@ const ROWS = {
 	DashboardEdit: { none: "dashboards" },
 	AutomationList: { none: "automations" },
 	AutomationGlances: { none: "automations" },
+	AutomationsHere: {
+		ask: (api, as) => api.AutomationsHere({ on: "channel", record: "dm1" }, as),
+	},
 	AutomationGet: { none: "automations" },
 	AutomationsPaused: { none: "automations" },
 	AutomationCreate: { none: "automations" },

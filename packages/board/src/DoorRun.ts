@@ -1714,8 +1714,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				// an act step starts it one deeper in its own chain, never as a fresh manual run
 				const ran =
 					call.inRun === undefined
-						? board.automations.runNow(given.automation, call.actor, key)
-						: board.automations.chainedByAct(call.inRun, given.automation, key, call.actor.at)
+						? board.automations.runNow(
+								given.automation,
+								call.actor,
+								key,
+								given.record === undefined ? {} : { record: given.record },
+							)
+						: board.automations.chainedByAct(
+								call.inRun,
+								given.automation,
+								key,
+								call.actor.at,
+								given.record,
+							)
 				switch (ran.outcome) {
 					case "admitted":
 						return { done: `Queued the run ${ran.run}` }

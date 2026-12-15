@@ -831,12 +831,15 @@ export const handlers = (
 				board.automations.stop(run, actor, key)
 				return {}
 			}),
-		AutomationRunNow: ({ id, key, dry, version, step }, { headers }) =>
+		AutomationsHere: ({ on, record }, { headers }) =>
+			read("AutomationsHere", headers, (actor) => board.automations.onRecord(on, record, actor.at)),
+		AutomationRunNow: ({ id, key, dry, version, step, record }, { headers }) =>
 			change("AutomationRunNow", headers, (actor) =>
 				board.automations.runNow(id, actor, key, {
 					...(dry === undefined ? {} : { dry }),
 					...(version === undefined ? {} : { version }),
 					...(step === undefined ? {} : { step }),
+					...(record === undefined ? {} : { record }),
 				}),
 			),
 		QuestionAsk: ({ question }, { headers }) =>

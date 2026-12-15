@@ -1,3 +1,6 @@
+import { an } from "@kira/board/Automations"
+import { EVENT_RECORDS } from "@kira/board/AutomationEvents"
+import { RunOn } from "@kira/board/AutomationHere"
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import type { View } from "effect/ui"
@@ -292,6 +295,22 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					options_.edit({ _tag: "SetTrigger", field: "kind", value, zone: zoneHere() }),
 				)
 				.children(options(h, TRIGGER_WORDS, trigger.kind)),
+			trigger.kind === "manual" &&
+				Select(h, { style: styles.fit })
+					.attrs({ "aria-label": "What it is run on" })
+					.on("change", ({ value }) => set("runOn", value))
+					.children(
+						options(
+							h,
+							[
+								["", "on nothing in particular"] as const,
+								...RunOn.literals.map(
+									(on) => [on, `on ${an(EVENT_RECORDS[on].noun)}, from its menu`] as const,
+								),
+							],
+							trigger.runOn ?? "",
+						),
+					),
 			trigger.kind === "event" && [
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Which app" })

@@ -293,6 +293,7 @@ export const RowPage = Html.component({
 						// a comment written on it follows it, so More is where to stop
 						follow: { type: "row", id: row.id },
 						groups: [
+							row.archived ? [] : [{ runsOn: { on: "row", record: row.id } }],
 							[
 								row.archived
 									? {

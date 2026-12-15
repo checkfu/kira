@@ -1525,7 +1525,9 @@ export const TablePage = Html.component({
 											does: TablePageMessage.ToggledArchivedRows(),
 										},
 									],
-							table.archived ? [] : [{ automates: rowIn(table.id) }],
+							table.archived
+								? []
+								: [{ runsOn: { on: "table", record: table.id } }, { automates: rowIn(table.id) }],
 							[
 								table.archived
 									? {
