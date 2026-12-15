@@ -1,10 +1,12 @@
 import { Html } from "effect/ui/html"
-import { Menu as KitMenu, type MenuItem as KitMenuItem } from "effect/ui/kit"
+import { Menu as KitMenu } from "effect/ui/kit"
+import type { MenuItem as KitMenuItem } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { buttonStyle } from "./Button.ts"
 import { mirrorInRtl } from "./Direction.ts"
 import { formatKeys } from "./Kbd.ts"
-import { type Glyph, GlyphView } from "./Glyph.ts"
+import { GlyphView } from "./Glyph.ts"
+import type { Glyph } from "./Glyph.ts"
 import { Grip } from "./Grip.ts"
 import { sx } from "./Sx.ts"
 import { iconPaths, slidersMark } from "./icons/paths.ts"
@@ -23,16 +25,8 @@ import {
 	weight,
 	state,
 } from "./tokens.stylex.ts"
-import {
-	type FlatEntry,
-	type MenuEntry,
-	MenuLogic,
-	MenuMessage,
-	type MenuSubmenu,
-	radioValue,
-	searchEntries,
-	searchFound,
-} from "./Menu.core.ts"
+import { MenuLogic, MenuMessage, radioValue, searchEntries, searchFound } from "./Menu.core.ts"
+import type { FlatEntry, MenuEntry, MenuSubmenu } from "./Menu.core.ts"
 
 export {
 	eventOf,
@@ -320,24 +314,34 @@ const ignoreRestingPointer = (view: Window) => {
 	view.addEventListener(
 		"pointermove",
 		(event) => {
-			if (event.clientX !== x || event.clientY !== y) keyed = false
+			if (event.clientX !== x || event.clientY !== y) {
+				keyed = false
+			}
 			x = event.clientX
 			y = event.clientY
 		},
 		{ capture: true, passive: true },
 	)
 	const drop = (event: MouseEvent) => {
-		if (!keyed || !(event.target instanceof Element) || event.target.closest(ROWS) === null) return
+		if (!keyed || !(event.target instanceof Element) || event.target.closest(ROWS) === null) {
+			return
+		}
 		// a real move reports where the pointer went; a pointer this page hasn't seen move is at rest
 		const moved = !Number.isNaN(x) && (event.clientX !== x || event.clientY !== y)
-		if (moved) keyed = false
-		else event.stopPropagation()
+		if (moved) {
+			keyed = false
+		} else {
+			event.stopPropagation()
+		}
 	}
 	// the window hears the capture phase before the document, where the host hands items their handlers
-	for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"] as const)
+	for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"] as const) {
 		view.addEventListener(type, drop, { capture: true })
+	}
 }
-if (typeof window !== "undefined") ignoreRestingPointer(window)
+if (typeof window !== "undefined") {
+	ignoreRestingPointer(window)
+}
 
 /** Whether any row needs the indicator column, so every label lines up with it. */
 const checkable = (entries: ReadonlyArray<MenuEntry>) =>

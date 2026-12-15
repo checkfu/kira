@@ -10,15 +10,14 @@ import { labels } from "./Locale.ts"
 import { recordLinksLabels } from "./locale/en/recordLinks.ts"
 import {
 	inFlight,
-	type RecordLinksModel,
 	RecordLinksLogic,
 	RecordLinksMessage,
-	type RecordLinksProps,
 	refusal,
 	shownLinks,
 	siteOf,
 	titleOf,
 } from "./RecordLinks.core.ts"
+import type { RecordLinksModel, RecordLinksProps } from "./RecordLinks.core.ts"
 import { sx } from "./Sx.ts"
 import { color, corner, density, font, motion, space, weight, stroke } from "./tokens.stylex.ts"
 

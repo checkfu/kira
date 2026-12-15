@@ -1,11 +1,13 @@
-import { Component, Mount, UiSchema, type View } from "effect/ui"
+import { Component, Mount, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { SortableList } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Button } from "./Button.ts"
-import { Menu, type MenuEntry } from "./Menu.ts"
+import { Menu } from "./Menu.ts"
+import type { MenuEntry } from "./Menu.ts"
 import { sx, visuallyHidden } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import {
@@ -238,10 +240,14 @@ const placeOf = (
 	id: string,
 ): { readonly path: string; readonly index: number } | undefined => {
 	const root = p.steps.findIndex((s) => s.id === id)
-	if (root !== -1) return { path: ROOT, index: root }
+	if (root !== -1) {
+		return { path: ROOT, index: root }
+	}
 	for (const path of allPaths(p.steps)) {
 		const index = path.steps.findIndex((s) => s.id === id)
-		if (index !== -1) return { path: path.id, index }
+		if (index !== -1) {
+			return { path: path.id, index }
+		}
 	}
 	return undefined
 }
@@ -310,7 +316,9 @@ const rootOffset = (steps: ReadonlyArray<FlowStep>) => (steps[0]?.kind === "trig
 /** Why a move can't happen, or undefined. The trigger stays first. */
 const moveProblem = (p: FlowDiagramProps, path: string, from: number, to: number) => {
 	const steps = sequence(p, path)
-	if (steps === undefined) return `${path} isn't a sequence here.`
+	if (steps === undefined) {
+		return `${path} isn't a sequence here.`
+	}
 	const first = path === ROOT ? rootOffset(steps) : 0
 	if (
 		!Number.isInteger(from) ||
@@ -322,13 +330,16 @@ const moveProblem = (p: FlowDiagramProps, path: string, from: number, to: number
 	) {
 		return `Positions run from ${first} to ${steps.length - 1}${first === 1 ? "; the trigger stays first" : ""}.`
 	}
-	if (steps[from] !== undefined && !stepAllows(steps[from], "move"))
+	if (steps[from] !== undefined && !stepAllows(steps[from], "move")) {
 		return "This step can't be moved."
+	}
 	return from === to ? "The step is already there." : undefined
 }
 const addProblem = (p: FlowDiagramProps, path: string, index: number) => {
 	const steps = sequence(p, path)
-	if (steps === undefined) return `${path} isn't a sequence here.`
+	if (steps === undefined) {
+		return `${path} isn't a sequence here.`
+	}
 	const first = path === ROOT ? rootOffset(steps) : 0
 	return index < first || index > steps.length
 		? `Add at a position from ${first} to ${steps.length}.`
@@ -523,7 +534,9 @@ const FlowDiagramAgent = Agent.contract({
 const CenterBoard = /* @__PURE__ */ Mount.make("FlowDiagram.CenterBoard", {}, (node: HTMLElement) =>
 	Effect.sync(() => {
 		const overflow = node.scrollWidth - node.clientWidth
-		if (overflow > 0) node.scrollLeft = overflow / 2
+		if (overflow > 0) {
+			node.scrollLeft = overflow / 2
+		}
 	}).pipe(Effect.as(Component.noop)),
 )
 
@@ -993,7 +1006,9 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 				: m
 		const nudge = (step: string, by: number) => {
 			const place = placeOf(p, step)
-			if (place === undefined) return m
+			if (place === undefined) {
+				return m
+			}
 			const to = place.index + by
 			return canMove(p) && moveProblem(p, place.path, place.index, to) === undefined
 				? $.emit(FlowDiagramEvents.RequestedMove({ path: place.path, from: place.index, to }))
@@ -1007,7 +1022,9 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 			case "PressedStepKey": {
 				const order = visibleSteps(p.steps, m.collapsed)
 				const at = order.findIndex((s) => s.id === message.step)
-				if (at === -1) return m
+				if (at === -1) {
+					return m
+				}
 				const next =
 					message.key === "ArrowDown"
 						? order[at + 1]
@@ -1083,7 +1100,9 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 				return p.readOnly === undefined ? m : $.emit(FlowDiagramEvents.RequestedEdit())
 			case "ClickedNextProblem": {
 				const all = problems(p.steps)
-				if (all.length === 0) return m
+				if (all.length === 0) {
+					return m
+				}
 				// the one after the open step, so pressing again walks through them all
 				const at = p.selected == null ? -1 : all.indexOf(p.selected)
 				const next = all[(at + 1) % all.length]!
@@ -1119,11 +1138,12 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 	},
 	view: (h, model) => {
 		const p = h.props
-		if (p.status === "loading")
+		if (p.status === "loading") {
 			return SkeletonList(h, {
 				label: t(h, "flowDiagram.loadingLabel", { label: p.label.toLowerCase() }),
 				shape: "block",
 			})
+		}
 		const adding = canAdd(p)
 		const fullText =
 			p.maxSteps === undefined ? undefined : `A workflow can have at most ${p.maxSteps} steps.`
@@ -1208,7 +1228,9 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 				})
 			}
 			if (allowsRemoval(s) && p.can.includes("remove")) {
-				if (entries.length > 0) entries.push({ _tag: "Separator" })
+				if (entries.length > 0) {
+					entries.push({ _tag: "Separator" })
+				}
 				entries.push({
 					_tag: "Item",
 					value: "remove",
@@ -1325,7 +1347,9 @@ export const FlowDiagram = /* @__PURE__ */ Html.component({
 			const sortableSteps = steps.slice(offset)
 			const branches = (s: FlowStep): Content | false => {
 				const paths = s.paths ?? []
-				if (paths.length === 0) return false
+				if (paths.length === 0) {
+					return false
+				}
 				const count = allSteps(paths.flatMap((x) => x.steps)).length
 				if (model.collapsed.includes(s.id)) {
 					return h.div.attrs(sx(styles.item)).children(

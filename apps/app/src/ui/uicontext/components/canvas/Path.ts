@@ -1,4 +1,5 @@
-import { nearSegment, type Point } from "./Geometry.ts"
+import { nearSegment } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import type { FillRule, PathNode, VectorPath } from "./Scene.ts"
 
 // Vector paths, as the pen tool draws them: nodes joined by straight runs or cubic curves, open or
@@ -32,7 +33,9 @@ const segments = (path: VectorPath) => {
 /** SVG path data, in the shape's own units, from its corner. */
 export const pathData = (path: VectorPath): string => {
 	const first = path.nodes[0]
-	if (first === undefined) return ""
+	if (first === undefined) {
+		return ""
+	}
 	const all = segments(path)
 	// Z draws a closed path's last straight run back to the start
 	const shown =
@@ -48,7 +51,9 @@ export const pathData = (path: VectorPath): string => {
 /** The path as points close enough to the curve for hit-testing and bounds. */
 export const flattenPath = (path: VectorPath, steps = 16): ReadonlyArray<Point> => {
 	const first = path.nodes[0]
-	if (first === undefined) return []
+	if (first === undefined) {
+		return []
+	}
 	const out: Array<Point> = [{ x: first.x, y: first.y }]
 	for (const { a, b, c1, c2, curved } of segments(path)) {
 		if (!curved) {
@@ -70,7 +75,9 @@ export const flattenPath = (path: VectorPath, steps = 16): ReadonlyArray<Point> 
 /** The box the drawn curve fills, not its handles. */
 export const pathBounds = (path: VectorPath) => {
 	const pts = flattenPath(path, 32)
-	if (pts.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
+	if (pts.length === 0) {
+		return { x: 0, y: 0, w: 0, h: 0 }
+	}
 	const xs = pts.map((p) => p.x),
 		ys = pts.map((p) => p.y)
 	const x = Math.min(...xs),
@@ -129,8 +136,11 @@ const winding = (pts: ReadonlyArray<Point>, p: Point) => {
 		const a = pts[j]!,
 			b = pts[i]!
 		const cross = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
-		if (a.y <= p.y && b.y > p.y && cross > 0) turns++
-		else if (a.y > p.y && b.y <= p.y && cross < 0) turns--
+		if (a.y <= p.y && b.y > p.y && cross > 0) {
+			turns++
+		} else if (a.y > p.y && b.y <= p.y && cross < 0) {
+			turns--
+		}
 	}
 	return turns
 }
@@ -148,10 +158,16 @@ export const hitsOutlines = (
 	rule: FillRule = "nonzero",
 ): boolean => {
 	const flat = paths.map((path) => ({ path, pts: flattenPath(path) }))
-	for (const { pts } of flat)
-		for (let i = 1; i < pts.length; i++)
-			if (nearSegment(p, pts[i - 1]!, pts[i]!, reach)) return true
-	if (!filled) return false
+	for (const { pts } of flat) {
+		for (let i = 1; i < pts.length; i++) {
+			if (nearSegment(p, pts[i - 1]!, pts[i]!, reach)) {
+				return true
+			}
+		}
+	}
+	if (!filled) {
+		return false
+	}
 	const turns = flat
 		.filter(({ path, pts }) => path.closed && pts.length > 2)
 		.map(({ pts }) => winding(pts, p))
@@ -176,7 +192,9 @@ export const nodeAt = (nodes: ReadonlyArray<PathNode>, p: Point, reach: number) 
 export const smoothNode = (node: PathNode, to: Point): PathNode => {
 	const dx = to.x - node.x,
 		dy = to.y - node.y
-	if (Math.hypot(dx, dy) < 0.5) return { x: node.x, y: node.y }
+	if (Math.hypot(dx, dy) < 0.5) {
+		return { x: node.x, y: node.y }
+	}
 	return { x: node.x, y: node.y, out: { x: dx, y: dy }, in: { x: -dx, y: -dy } }
 }
 
@@ -193,8 +211,9 @@ export const partAt = (
 		const n = nodes[i]!
 		for (const part of ["out", "in"] as const) {
 			const h = n[part]
-			if (h !== undefined && Math.hypot(n.x + h.x - p.x, n.y + h.y - p.y) <= reach)
+			if (h !== undefined && Math.hypot(n.x + h.x - p.x, n.y + h.y - p.y) <= reach) {
 				return { node: i, part }
+			}
 		}
 	}
 	const node = nodeAt(nodes, p, reach)
@@ -206,7 +225,9 @@ export const partAt = (
  * and its partner mirrors it unless `mirror` is off.
  */
 export const dragPart = (node: PathNode, part: PathPart, to: Point, mirror: boolean): PathNode => {
-	if (part === "node") return { ...node, x: to.x, y: to.y }
+	if (part === "node") {
+		return { ...node, x: to.x, y: to.y }
+	}
 	const h = { x: to.x - node.x, y: to.y - node.y }
 	const other = part === "out" ? "in" : "out"
 	return {
@@ -219,7 +240,9 @@ export const dragPart = (node: PathNode, part: PathPart, to: Point, mirror: bool
 /** A corner node made smooth, its handles along its neighbours' line, or a smooth node made a corner. */
 export const toggleSmooth = (path: VectorPath, i: number): PathNode => {
 	const n = path.nodes[i]!
-	if (n.in !== undefined || n.out !== undefined) return { x: n.x, y: n.y }
+	if (n.in !== undefined || n.out !== undefined) {
+		return { x: n.x, y: n.y }
+	}
 	const count = path.nodes.length
 	const prev = path.nodes[path.closed ? (i - 1 + count) % count : Math.max(0, i - 1)]!
 	const next = path.nodes[path.closed ? (i + 1) % count : Math.min(count - 1, i + 1)]!

@@ -84,7 +84,9 @@ export const WORKSPACE = "ws:"
 
 /** The current workspace first, then the others; none when there's nothing to switch to. */
 export const workspacesOf = (props: AccountMenuProps): ReadonlyArray<AccountWorkspace> => {
-	if ((props.workspaces ?? []).length === 0) return []
+	if ((props.workspaces ?? []).length === 0) {
+		return []
+	}
 	const others = (props.workspaces ?? []).filter((w) => w.id !== props.workspace?.id)
 	return props.workspace === undefined ? others : [props.workspace, ...others]
 }
@@ -133,10 +135,11 @@ export const AccountMenuLogic = AccountMenuDefinition.logic({
 			RequestedOpenMenu: () => ($.model.open ? $.model : $.evolve({ open: true })),
 			RequestedCloseMenu: () => ($.model.open ? $.evolve({ open: false }) : $.model),
 			PickedMenuEntry: ({ value }) => {
-				if (value === SIGN_OUT)
+				if (value === SIGN_OUT) {
 					return $.props.signOut === false
 						? $.model
 						: $.evolve({ open: false }).emit(AccountMenuEvents.RequestedSignOut())
+				}
 				if (value.startsWith(WORKSPACE)) {
 					const id = value.slice(WORKSPACE.length)
 					return hasWorkspace($.props, id)

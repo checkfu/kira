@@ -1,4 +1,5 @@
-import { type Html, HtmlSubscription } from "effect/ui/html"
+import { HtmlSubscription } from "effect/ui/html"
+import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Layer, Schema } from "effect"
 import { Socket } from "effect/socket"
@@ -27,7 +28,9 @@ export const sameOrigin = (
 	origin: string = globalThis.location.origin,
 ) => {
 	const url = new URL(path, origin)
-	if (protocol === "ws") url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+	if (protocol === "ws") {
+		url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+	}
 	return url.href
 }
 
@@ -73,7 +76,7 @@ const styles = stylex.create({
 	notice: {
 		position: "fixed",
 		insetBlockEnd: space.xl,
-		// eslint-disable-next-line no-restricted-syntax -- centered, the same in either direction
+		// centered, the same in either direction
 		left: "50%",
 		transform: "translateX(-50%)",
 		zIndex: 10,

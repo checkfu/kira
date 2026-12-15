@@ -109,7 +109,9 @@ export const inkOn = (background: string): string =>
  * dark). Nothing when the theme has no accent. Roles the theme's `color` names win over these.
  */
 export const accentRoles = (theme: ThemeOptions): Readonly<Record<string, ColorValue>> => {
-	if (theme.accent === undefined) return {}
+	if (theme.accent === undefined) {
+		return {}
+	}
 	const accent = pairOf(theme.accent)
 	const measurable = HEX.test(accent.light) && HEX.test(accent.dark)
 	const fg =

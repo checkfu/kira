@@ -134,7 +134,9 @@ export const withLocale = <
 	props: P,
 ): P => {
 	const shared = localeRead(from)
-	if (shared === undefined) return props
+	if (shared === undefined) {
+		return props
+	}
 	const fill = {
 		...(props.locale === undefined ? { locale: shared.locale } : {}),
 		...(props.timeZone === undefined && shared.timeZone !== undefined
@@ -145,9 +147,13 @@ export const withLocale = <
 			: {}),
 	}
 	const key = JSON.stringify(fill)
-	if (key === "{}") return props
+	if (key === "{}") {
+		return props
+	}
 	const cached = filled.get(props)
-	if (cached?.key === key) return cached.props as P
+	if (cached?.key === key) {
+		return cached.props as P
+	}
 	const out = { ...props, ...fill }
 	filled.set(props, { key, props: out })
 	return out

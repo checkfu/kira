@@ -87,12 +87,16 @@ export const labels = <D extends English>(english: D) => ({
 		const out: Array<V | string> = []
 		let last = 0
 		for (const match of text.matchAll(/\{(\w+)\}/gu)) {
-			if (match.index > last) out.push(text.slice(last, match.index))
+			if (match.index > last) {
+				out.push(text.slice(last, match.index))
+			}
 			const part = parts[match[1]!]
 			out.push(part === undefined ? match[0] : typeof part === "number" ? String(part) : part)
 			last = match.index + match[0].length
 		}
-		if (last < text.length) out.push(text.slice(last))
+		if (last < text.length) {
+			out.push(text.slice(last))
+		}
 		return out
 	},
 })
@@ -126,6 +130,6 @@ export const countLabel = (from: object, n: number, noun: CountNoun, own?: strin
 	const text =
 		labels[`count.${noun}.${pluralOf(locale, n)}`] ??
 		labels[`count.${noun}.other`] ??
-		countLabels[`count.${noun}.${n === 1 ? "one" : "other"}` as keyof typeof countLabels]
+		countLabels[`count.${noun}.${n === 1 ? "one" : "other"}`]
 	return text.replaceAll("{n}", formatNumber(n, locale))
 }

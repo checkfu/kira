@@ -11,7 +11,8 @@ import {
 	PersonaState,
 	personaWords,
 } from "./domain/Persona.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, motion } from "./tokens.stylex.ts"
 import { personaColor } from "./persona.stylex.ts"
 
@@ -91,7 +92,7 @@ const styles = stylex.create({
 	waiting: {
 		// a signal, not text: bright orange reads at a glance on any face
 		fill: personaColor.orange,
-		// eslint-disable-next-line no-restricted-syntax -- the one motion reduced motion keeps: a slow fade, so a waiting persona still reads as waiting
+		// the one motion reduced motion keeps: a slow fade, so a waiting persona still reads as waiting
 		animationName: breathe,
 		animationDuration: `calc(${motion.pulse} * 1.25)`,
 		animationIterationCount: "infinite",

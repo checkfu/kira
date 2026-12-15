@@ -1,5 +1,6 @@
 import { pdfDocument } from "./Pdf.ts"
-import { colorOf, parsePathData, parseTree, type SvgNode, transformOf } from "./Svg.ts"
+import { colorOf, parsePathData, parseTree, transformOf } from "./Svg.ts"
+import type { SvgNode } from "./Svg.ts"
 // the export compresses glyph pictures with this; reached through this chunk, only zlibSync ships, not all of fflate
 export { zlibSync } from "fflate"
 
@@ -65,7 +66,9 @@ const blurredGroups = (
 ): ReadonlyArray<SvgNode> => {
 	const out: Array<SvgNode> = []
 	const walk = (n: SvgNode) => {
-		if (blurs(ids, n)) out.push(n)
+		if (blurs(ids, n)) {
+			out.push(n)
+		}
 		n.children.forEach(walk)
 	}
 	walk(root)
@@ -76,11 +79,15 @@ const blurredGroups = (
 export const svgImages = (svg: string): ReadonlyArray<string> => {
 	const out = new Set<string>()
 	const walk = (n: SvgNode) => {
-		if (n.tag === "image" && (n.attrs["href"] ?? "") !== "") out.add(n.attrs["href"]!)
+		if (n.tag === "image" && (n.attrs["href"] ?? "") !== "") {
+			out.add(n.attrs["href"]!)
+		}
 		n.children.forEach(walk)
 	}
 	const root = parseTree(svg)
-	if (root !== null) walk(root)
+	if (root !== null) {
+		walk(root)
+	}
 	return [...out]
 }
 
@@ -96,37 +103,37 @@ const sansWidths = [
 ]
 // the code points WinAnsi puts in 0x80–0x9F
 const winAnsi: Readonly<Record<number, number>> = {
-	0x20ac: 0x80,
-	0x201a: 0x82,
-	0x0192: 0x83,
-	0x201e: 0x84,
-	0x2026: 0x85,
-	0x2020: 0x86,
-	0x2021: 0x87,
-	0x02c6: 0x88,
-	0x2030: 0x89,
-	0x0160: 0x8a,
-	0x2039: 0x8b,
-	0x0152: 0x8c,
-	0x017d: 0x8e,
-	0x2018: 0x91,
-	0x2019: 0x92,
-	0x201c: 0x93,
-	0x201d: 0x94,
-	0x2022: 0x95,
-	0x2013: 0x96,
-	0x2014: 0x97,
-	0x02dc: 0x98,
-	0x2122: 0x99,
-	0x0161: 0x9a,
-	0x203a: 0x9b,
-	0x0153: 0x9c,
-	0x017e: 0x9e,
-	0x0178: 0x9f,
-	0x2212: 0x2d,
-	0x2009: 0x20,
-	0x202f: 0x20,
-	0x2007: 0x20,
+	0x20_ac: 0x80,
+	0x20_1a: 0x82,
+	0x01_92: 0x83,
+	0x20_1e: 0x84,
+	0x20_26: 0x85,
+	0x20_20: 0x86,
+	0x20_21: 0x87,
+	0x02_c6: 0x88,
+	0x20_30: 0x89,
+	0x01_60: 0x8a,
+	0x20_39: 0x8b,
+	0x01_52: 0x8c,
+	0x01_7d: 0x8e,
+	0x20_18: 0x91,
+	0x20_19: 0x92,
+	0x20_1c: 0x93,
+	0x20_1d: 0x94,
+	0x20_22: 0x95,
+	0x20_13: 0x96,
+	0x20_14: 0x97,
+	0x02_dc: 0x98,
+	0x21_22: 0x99,
+	0x01_61: 0x9a,
+	0x20_3a: 0x9b,
+	0x01_53: 0x9c,
+	0x01_7e: 0x9e,
+	0x01_78: 0x9f,
+	0x22_12: 0x2d,
+	0x20_09: 0x20,
+	0x20_2f: 0x20,
+	0x20_07: 0x20,
 }
 const wideCodes = new Set([0x85, 0x89, 0x97, 0x99, 0x8c, 0x9c])
 
@@ -137,14 +144,19 @@ const winAnsiBytes = (text: string) => {
 	for (const ch of text) {
 		const cp = ch.codePointAt(0)!
 		const code = cp >= 0x20 && cp < 0x7f ? cp : cp >= 0xa0 && cp <= 0xff ? cp : winAnsi[cp]
-		if (code === undefined) missing += 1
-		else out += String.fromCharCode(code)
+		if (code === undefined) {
+			missing += 1
+		} else {
+			out += String.fromCharCode(code)
+		}
 	}
 	return { bytes: out, missing }
 }
 
 const widthOf = (bytes: string, mono: boolean, bold: boolean) => {
-	if (mono) return bytes.length * 600
+	if (mono) {
+		return bytes.length * 600
+	}
 	let w = 0
 	for (let i = 0; i < bytes.length; i++) {
 		const c = bytes.charCodeAt(i)
@@ -155,9 +167,9 @@ const widthOf = (bytes: string, mono: boolean, bold: boolean) => {
 
 const pdfString = (bytes: string) =>
 	`(${bytes
-		.replace(/[\\()]/gu, (c) => `\\${c}`)
-		.replace(/\r/gu, "\\r")
-		.replace(/\n/gu, "\\n")})`
+		.replaceAll(/[\\()]/gu, (c) => `\\${c}`)
+		.replaceAll("\r", String.raw`\r`)
+		.replaceAll("\n", String.raw`\n`)})`
 
 const faces = [
 	"Helvetica",
@@ -193,9 +205,13 @@ type Rgb = { readonly r: number; readonly g: number; readonly b: number; readonl
 type ColorFilter = (c: Rgb) => Rgb
 
 const rgbOf = (value: string | undefined, filter: ColorFilter | null): Rgb | null => {
-	if (value === undefined || value === "none" || value === "transparent") return null
+	if (value === undefined || value === "none" || value === "transparent") {
+		return null
+	}
 	const c = colorOf(value)
-	if (c === null) return null
+	if (c === null) {
+		return null
+	}
 	const n = Number.parseInt(c.color.slice(1), 16)
 	const rgb = {
 		r: ((n >> 16) & 255) / 255,
@@ -210,7 +226,9 @@ const rgbOf = (value: string | undefined, filter: ColorFilter | null): Rgb | nul
 const cssFilter = (style: string): ColorFilter | null => {
 	const inv = /invert\(\s*([\d.]+)(%?)\s*\)/u.exec(style)
 	const hue = /hue-rotate\(\s*(-?[\d.]+)deg\s*\)/u.exec(style)
-	if (inv === null && hue === null) return null
+	if (inv === null && hue === null) {
+		return null
+	}
 	const p = inv === null ? 0 : Number(inv[1]) / (inv[2] === "%" ? 100 : 1)
 	const rad = ((hue === null ? 0 : Number(hue[1])) * Math.PI) / 180
 	const cos = Math.cos(rad),
@@ -244,9 +262,13 @@ const cssFilter = (style: string): ColorFilter | null => {
 
 const K = 0.5523
 const rectPath = (x: number, y: number, w: number, h: number, r: number) => {
-	if (w <= 0 || h <= 0) return ""
+	if (w <= 0 || h <= 0) {
+		return ""
+	}
 	const q = Math.min(Math.max(0, r), w / 2, h / 2)
-	if (q === 0) return `${fmt(x)} ${fmt(y)} ${fmt(w)} ${fmt(h)} re`
+	if (q === 0) {
+		return `${fmt(x)} ${fmt(y)} ${fmt(w)} ${fmt(h)} re`
+	}
 	const k = q * K
 	return [
 		`${fmt(x + q)} ${fmt(y)} m`,
@@ -262,7 +284,9 @@ const rectPath = (x: number, y: number, w: number, h: number, r: number) => {
 	].join("\n")
 }
 const ellipsePath = (cx: number, cy: number, rx: number, ry: number) => {
-	if (rx <= 0 || ry <= 0) return ""
+	if (rx <= 0 || ry <= 0) {
+		return ""
+	}
 	const kx = rx * K,
 		ky = ry * K
 	return [
@@ -284,7 +308,9 @@ const dataPath = (d: string) =>
 					? `${fmt(b.x)} ${fmt(b.y)} l`
 					: `${fmt(a.x + (a.out?.x ?? 0))} ${fmt(a.y + (a.out?.y ?? 0))} ${fmt(b.x + (b.in?.x ?? 0))} ${fmt(b.y + (b.in?.y ?? 0))} ${fmt(b.x)} ${fmt(b.y)} c`
 			const runs = nodes.slice(1).map((b, i) => seg(nodes[i]!, b))
-			if (sub.closed && nodes.length > 1) runs.push(seg(nodes[nodes.length - 1]!, nodes[0]!), "h")
+			if (sub.closed && nodes.length > 1) {
+				runs.push(seg(nodes[nodes.length - 1]!, nodes[0]!), "h")
+			}
 			return [`${fmt(nodes[0]!.x)} ${fmt(nodes[0]!.y)} m`, ...runs].join("\n")
 		})
 		.join("\n")
@@ -333,7 +359,9 @@ interface Writer {
 }
 
 const alphaOp = (w: Writer, fill: number, stroke: number) => {
-	if (fill >= 0.999 && stroke >= 0.999) return
+	if (fill >= 0.999 && stroke >= 0.999) {
+		return
+	}
 	const key = `${fmt(fill)}/${fmt(stroke)}`
 	let name = w.alphas.get(key)
 	if (name === undefined) {
@@ -366,9 +394,15 @@ const shadingOf = (
 			return c === null ? [] : [{ at: Math.max(0, Math.min(1, num(s.attrs["offset"]))), c }]
 		})
 		.sort((x, y) => x.at - y.at)
-	if (stops.length === 0) return null
-	if (stops[0]!.at > 0) stops.unshift({ ...stops[0]!, at: 0 })
-	if (stops.at(-1)!.at < 1) stops.push({ ...stops.at(-1)!, at: 1 })
+	if (stops.length === 0) {
+		return null
+	}
+	if (stops[0]!.at > 0) {
+		stops.unshift({ ...stops[0]!, at: 0 })
+	}
+	if (stops.at(-1)!.at < 1) {
+		stops.push({ ...stops.at(-1)!, at: 1 })
+	}
 	const fnOf = (channels: (c: Rgb) => ReadonlyArray<number>) => {
 		const runs = stops
 			.slice(1)
@@ -403,8 +437,9 @@ const shadingOf = (
 		`${name} << /ShadingType ${type} /ColorSpace /DeviceRGB ${coords} /Function ${fnOf((c) => [c.r, c.g, c.b])} /Extend [true true] >>`,
 	)
 	const top = Math.max(...stops.map((s) => s.c.a))
-	if (stops.every((s) => Math.abs(s.c.a - top) < 0.001))
+	if (stops.every((s) => Math.abs(s.c.a - top) < 0.001)) {
 		return { name, alpha: top, ...(matrix !== undefined && { matrix }) }
+	}
 	// stops that fade: their opacities, as a gray shading along the same line, mask the colors
 	// the mask covers what the line could reach, and no more: a renderer may clip a vast box
 	const [x1, y1, x2, y2] = (
@@ -456,7 +491,9 @@ const strokeSetup = (w: Writer, n: SvgNode) => {
 		.filter(Number.isFinite)
 	if (dash.some((v) => v > 0)) {
 		// a dot is a zero-length dash with round ends
-		if (dash[0] === 0) w.ops.push("1 J")
+		if (dash[0] === 0) {
+			w.ops.push("1 J")
+		}
 		w.ops.push(`[${dash.map(fmt).join(" ")}] 0 d`)
 	}
 }
@@ -470,7 +507,9 @@ const drawShape = (
 	filter: ColorFilter | null,
 ) => {
 	const path = outline(n)
-	if (path === "") return
+	if (path === "") {
+		return
+	}
 	const evenOdd = n.attrs["fill-rule"] === "evenodd"
 	const fill = n.attrs["fill"] ?? paint.fill ?? "#000000"
 	const stroke = n.attrs["stroke"] ?? paint.stroke
@@ -479,14 +518,20 @@ const drawShape = (
 	if (def?.tag === "pattern") {
 		// a pattern's shapes (an angular gradient's wedges), cut to the outline
 		w.ops.push("q", path, evenOdd ? "W* n" : "W n")
-		for (const k of def.children) walk(w, k, { fill: undefined, stroke: undefined }, alpha, filter)
+		for (const k of def.children) {
+			walk(w, k, { fill: undefined, stroke: undefined }, alpha, filter)
+		}
 		w.ops.push("Q")
 	} else if (grad !== undefined) {
 		const sh = def === undefined ? null : shadingOf(w, def, filter)
 		if (sh !== null) {
 			w.ops.push("q", path, evenOdd ? "W* n" : "W n")
-			if (sh.matrix !== undefined) w.ops.push(sh.matrix)
-			if (sh.mask !== undefined) w.ops.push(`${sh.mask} gs`)
+			if (sh.matrix !== undefined) {
+				w.ops.push(sh.matrix)
+			}
+			if (sh.mask !== undefined) {
+				w.ops.push(`${sh.mask} gs`)
+			}
 			alphaOp(w, sh.alpha * alpha, 1)
 			w.ops.push(`${sh.name} sh`, "Q")
 		}
@@ -517,13 +562,17 @@ const drawShadow = (
 ) => {
 	const a = fx.attrs
 	const c = rgbOf(a["flood-color"] ?? "#000000", filter)
-	if (c === null || c.a * alpha <= 0) return
+	if (c === null || c.a * alpha <= 0) {
+		return
+	}
 	const blur = num(a["stdDeviation"]) * 2
 	const rings = blur <= 0 ? 1 : 6
 	const paths = kids
 		.flatMap((k) => (k.attrs["transform"] === undefined ? [outline(k)] : []))
 		.filter((p) => p !== "")
-	if (paths.length === 0) return
+	if (paths.length === 0) {
+		return
+	}
 	w.ops.push("q", `1 0 0 1 ${fmt(num(a["dx"]))} ${fmt(num(a["dy"]))} cm`, "1 j")
 	for (let i = rings; i >= 1; i--) {
 		w.ops.push("q")
@@ -549,7 +598,7 @@ const runsOf = (text: string): ReadonlyArray<string> => {
 		// a joiner or a variation selector goes with the character before it
 		const cp = ch.codePointAt(0)!
 		const joins =
-			cp === 0x200d || cp === 0xfe0e || cp === 0xfe0f || (cp >= 0x1f3fb && cp <= 0x1f3ff)
+			cp === 0x20_0d || cp === 0xfe_0e || cp === 0xfe_0f || (cp >= 0x1_f3_fb && cp <= 0x1_f3_ff)
 		const sets: boolean | null = joins ? setting : winAnsiBytes(ch).missing === 0
 		if (setting !== null && sets !== setting) {
 			out.push(run)
@@ -558,7 +607,9 @@ const runsOf = (text: string): ReadonlyArray<string> => {
 		run += ch
 		setting = sets
 	}
-	if (run !== "") out.push(run)
+	if (run !== "") {
+		out.push(run)
+	}
 	return out
 }
 
@@ -571,7 +622,9 @@ const drawText = (
 ) => {
 	const a = n.attrs
 	const c = rgbOf(a["fill"] ?? paint.fill ?? "#000000", filter)
-	if (c === null || c.a * alpha <= 0) return
+	if (c === null || c.a * alpha <= 0) {
+		return
+	}
 	const size = num(a["font-size"], 16)
 	const face = faceOf(
 		a["font-family"] ?? "",
@@ -607,13 +660,14 @@ const drawText = (
 				| { readonly drawn: DrawnRun; readonly width: number }
 			> => {
 				const { bytes, missing } = winAnsiBytes(run)
-				if (missing === 0)
+				if (missing === 0) {
 					return [
 						{
 							bytes,
 							width: (widthOf(bytes, face.mono, face.bold) * size) / 1000 + spacing * bytes.length,
 						},
 					]
+				}
 				const drawn = w.glyphs?.({ text: run, family, weight, italic, size, color }) ?? null
 				if (drawn === null) {
 					w.missing += missing
@@ -622,14 +676,16 @@ const drawText = (
 				return [{ drawn, width: drawn.width + spacing * [...run].length }]
 			},
 		)
-		if (parts.every((p) => "bytes" in p && p.bytes.trim() === "")) continue
+		if (parts.every((p) => "bytes" in p && p.bytes.trim() === "")) {
+			continue
+		}
 		const width = parts.reduce((sum, p) => sum + p.width, 0)
 		const x0 = num(line.x ?? a["x"])
 		const x = anchor === "middle" ? x0 - width / 2 : anchor === "end" ? x0 - width : x0
 		const base = y + drop
 		let at = x
 		for (const part of parts) {
-			if ("bytes" in part)
+			if ("bytes" in part) {
 				w.ops.push(
 					"BT",
 					`${face.name} ${fmt(size)} Tf`,
@@ -638,7 +694,7 @@ const drawText = (
 					`${pdfString(part.bytes)} Tj`,
 					"ET",
 				)
-			else {
+			} else {
 				w.drawn.push(part.drawn.image)
 				const top = base - part.drawn.top
 				w.ops.push(
@@ -665,7 +721,9 @@ const drawImage = (w: Writer, n: SvgNode, alpha: number) => {
 	const img = w.images.get(a["href"] ?? "")
 	const bw = num(a["width"]),
 		bh = num(a["height"])
-	if (img === undefined || bw <= 0 || bh <= 0 || img.width <= 0 || img.height <= 0) return
+	if (img === undefined || bw <= 0 || bh <= 0 || img.width <= 0 || img.height <= 0) {
+		return
+	}
 	const x = num(a["x"]),
 		y = num(a["y"])
 	const slice = (a["preserveAspectRatio"] ?? "").includes("slice")
@@ -709,10 +767,14 @@ const walk = (
 	alpha: number,
 	filter: ColorFilter | null,
 ): void => {
-	if (skip.has(n.tag) || n.attrs["display"] === "none" || n.attrs["visibility"] === "hidden") return
+	if (skip.has(n.tag) || n.attrs["display"] === "none" || n.attrs["visibility"] === "hidden") {
+		return
+	}
 	const a = n.attrs
 	const own = alpha * Math.max(0, Math.min(1, num(a["opacity"], 1)))
-	if (own <= 0) return
+	if (own <= 0) {
+		return
+	}
 	const paint: Paint = {
 		fill: a["fill"] ?? inherited.fill,
 		stroke: a["stroke"] ?? inherited.stroke,
@@ -720,8 +782,9 @@ const walk = (
 	const tint = (a["style"] ?? "").includes("filter") ? (cssFilter(a["style"]!) ?? filter) : filter
 	const clip = w.ids.get(refOf(a["clip-path"]) ?? "")
 	w.ops.push("q")
-	if (a["transform"] !== undefined)
+	if (a["transform"] !== undefined) {
 		w.ops.push(`${transformOf(a["transform"]).map(fmt).join(" ")} cm`)
+	}
 	if (clip !== undefined) {
 		const paths = clip.children.map(outline).filter((p) => p !== "")
 		w.ops.push(...(paths.length === 0 ? ["0 0 0 0 re"] : paths), "W n")
@@ -746,7 +809,9 @@ const walk = (
 		let masked = ""
 		if (mask?.tag === "mask") {
 			const at = w.ops.length
-			for (const k of mask.children) walk(w, k, { fill: undefined, stroke: undefined }, 1, null)
+			for (const k of mask.children) {
+				walk(w, k, { fill: undefined, stroke: undefined }, 1, null)
+			}
 			const m = mask.attrs
 			const x = num(m["x"]),
 				y = num(m["y"])
@@ -759,17 +824,27 @@ const walk = (
 		const together = masked !== "" || (num(a["opacity"], 1) < 1 && n.children.length > 1)
 		const from = w.ops.length
 		const inner = together ? 1 : own
-		if (shadow !== undefined) drawShadow(w, n.children, shadow, inner, tint)
-		for (const k of n.children) walk(w, k, paint, inner, tint)
+		if (shadow !== undefined) {
+			drawShadow(w, n.children, shadow, inner, tint)
+		}
+		for (const k of n.children) {
+			walk(w, k, paint, inner, tint)
+		}
 		if (together) {
 			w.groups.push(w.ops.splice(from).join("\n"))
-			if (masked !== "") w.ops.push(masked)
+			if (masked !== "") {
+				w.ops.push(masked)
+			}
 			alphaOp(w, own, own)
 			w.ops.push(`/Fm${w.groups.length - 1} Do`)
 		}
-	} else if (n.tag === "text") drawText(w, n, paint, own, tint)
-	else if (n.tag === "image") drawImage(w, n, own)
-	else drawShape(w, n, paint, own, tint)
+	} else if (n.tag === "text") {
+		drawText(w, n, paint, own, tint)
+	} else if (n.tag === "image") {
+		drawImage(w, n, own)
+	} else {
+		drawShape(w, n, paint, own, tint)
+	}
 	w.ops.push("Q")
 }
 
@@ -785,17 +860,23 @@ export const svgToPdf = (
 	blurred: ReadonlyArray<BlurredPicture | null> = [],
 ): { readonly bytes: Uint8Array; readonly missing: number } | null => {
 	const root = parseTree(svg)
-	if (root === null) return null
+	if (root === null) {
+		return null
+	}
 	const ids = new Map<string, SvgNode>()
 	const index = (n: SvgNode) => {
-		if (n.attrs["id"] !== undefined) ids.set(n.attrs["id"], n)
+		if (n.attrs["id"] !== undefined) {
+			ids.set(n.attrs["id"], n)
+		}
 		n.children.forEach(index)
 	}
 	index(root)
 	const view = (root.attrs["viewBox"] ?? "").split(/[\s,]+/u).map(Number)
 	const w = num(root.attrs["width"], view[2] ?? 0),
 		h = num(root.attrs["height"], view[3] ?? 0)
-	if (!(w > 0 && h > 0)) return null
+	if (!(w > 0 && h > 0)) {
+		return null
+	}
 	const pictured = new Map(
 		blurredGroups(root, ids).flatMap((g, i) => {
 			const pic = blurred[i]
@@ -818,12 +899,14 @@ export const svgToPdf = (
 	}
 	// the page is y-down in CSS pixels, as the SVG is
 	writer.ops.push(`1 0 0 -1 0 ${fmt(h)} cm`)
-	if (view.length === 4 && view.every(Number.isFinite) && view[2]! > 0 && view[3]! > 0)
+	if (view.length === 4 && view.every(Number.isFinite) && view[2]! > 0 && view[3]! > 0) {
 		writer.ops.push(
 			`${fmt(w / view[2]!)} 0 0 ${fmt(h / view[3]!)} ${fmt((-view[0]! * w) / view[2]!)} ${fmt((-view[1]! * h) / view[3]!)} cm`,
 		)
-	for (const k of root.children)
+	}
+	for (const k of root.children) {
 		walk(writer, k, { fill: root.attrs["fill"], stroke: root.attrs["stroke"] }, 1, null)
+	}
 
 	const latin1 = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 255)
 	const content = writer.ops.join("\n")
@@ -846,7 +929,7 @@ export const svgToPdf = (
 			img.rgb,
 			latin1("\nendstream"),
 		])
-		if (img.alpha !== undefined)
+		if (img.alpha !== undefined) {
 			pictureObjects.push([
 				latin1(
 					`<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${img.alpha.length} >>\nstream\n`,
@@ -854,6 +937,7 @@ export const svgToPdf = (
 				img.alpha,
 				latin1("\nendstream"),
 			])
+		}
 	})
 	const groupAt = pictureAt + pictureObjects.length
 	const groupRefs = writer.groups.map((_, i) => `/Fm${i} ${groupAt + i} 0 R`)

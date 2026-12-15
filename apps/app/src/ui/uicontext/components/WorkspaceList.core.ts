@@ -209,7 +209,9 @@ export const dueToArchive = (
 	hours: number | null,
 	now: string,
 ): ReadonlyArray<string> => {
-	if (hours === null) return []
+	if (hours === null) {
+		return []
+	}
 	const cutoff = Date.parse(now) - hours * 3_600_000
 	return rows.filter((r) => finished(r) && Date.parse(r.activeAt) <= cutoff).map((r) => r.id)
 }
@@ -248,8 +250,9 @@ export const arrangeWorkspaces = (
 ): ReadonlyArray<WorkspaceGroup> => {
 	const sorted = [...rows].sort(compare(display.ordering))
 	const folded = (id: string) => (o.collapsed?.has(id) === true ? { collapsed: true } : {})
-	if (display.grouping === "none")
+	if (display.grouping === "none") {
 		return [{ id: "all", name: o.allName, workspaces: sorted.map(plain), ...folded("all") }]
+	}
 	if (display.grouping === "status") {
 		return STATUS_ORDER.flatMap((status) => {
 			const these = sorted.filter((r) => r.status === status)
@@ -444,12 +447,15 @@ export const displayPicked = (
 		| { readonly _tag: "RequestedToggle"; readonly value: string; readonly checked: boolean },
 ): WorkspaceDisplay | undefined => {
 	if (pick._tag === "RequestedToggle") {
-		if (pick.value === "foldWorking")
+		if (pick.value === "foldWorking") {
 			return pick.checked === display.foldWorking
 				? undefined
 				: { ...display, foldWorking: pick.checked }
+		}
 		const fact = WORKSPACE_FACTS.find((f) => `fact:${f}` === pick.value)
-		if (fact === undefined || display.facts.includes(fact) === pick.checked) return undefined
+		if (fact === undefined || display.facts.includes(fact) === pick.checked) {
+			return undefined
+		}
 		return {
 			...display,
 			facts: WORKSPACE_FACTS.filter((f) => (f === fact ? pick.checked : display.facts.includes(f))),

@@ -86,12 +86,16 @@ export const mentionSegments = (
 		const before = i === 0 ? "" : text[i - 1]!
 		if (text[i] === "@" && (before === "" || /[\s([{"'“‘]/u.test(before))) {
 			const actor = byLength.find((a) => {
-				if (!text.startsWith(a.name, i + 1)) return false
+				if (!text.startsWith(a.name, i + 1)) {
+					return false
+				}
 				const next = text[i + 1 + a.name.length]
 				return next === undefined || !NAME_CHAR.test(next)
 			})
 			if (actor !== undefined) {
-				if (plain !== "") out.push({ _tag: "Text", text: plain })
+				if (plain !== "") {
+					out.push({ _tag: "Text", text: plain })
+				}
 				plain = ""
 				const end = i + 1 + actor.name.length
 				out.push({ _tag: "Mention", text: text.slice(i, end), actor, start: i, end })
@@ -102,7 +106,9 @@ export const mentionSegments = (
 		plain += text[i]
 		i += 1
 	}
-	if (plain !== "") out.push({ _tag: "Text", text: plain })
+	if (plain !== "") {
+		out.push({ _tag: "Text", text: plain })
+	}
 	return out
 }
 

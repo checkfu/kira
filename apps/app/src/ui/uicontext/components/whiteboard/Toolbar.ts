@@ -4,10 +4,12 @@ import * as stylex from "@stylexjs/stylex"
 import type { CanvasTool } from "../canvas/Viewport.ts"
 import { formatKeys, spokenKeys } from "../Kbd.ts"
 import { Menu } from "../Menu.ts"
-import { type Style, sx } from "../Sx.ts"
+import { sx } from "../Sx.ts"
+import type { Style } from "../Sx.ts"
 import { color, font, space, weight } from "../tokens.stylex.ts"
 import { chrome } from "./chrome.ts"
-import { Icon, type IconName } from "./icons.ts"
+import { Icon } from "./icons.ts"
+import type { IconName } from "./icons.ts"
 
 // The board's Toolbar: every tool in one row, each with the digit that picks it, a lock that keeps
 // the tool picked after drawing, and the Assistant at the end. On a phone the everyday tools stay and

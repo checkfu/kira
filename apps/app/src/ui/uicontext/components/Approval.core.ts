@@ -124,7 +124,9 @@ export const orderedChoices = (choices: ReadonlyArray<ApprovalChoice>) => [
 /** How the answer reads once given: the choice's `answered`, else its label. */
 export const answeredLabel = (props: ApprovalProps) => {
 	const state = props.state
-	if (state._tag !== "Answered") return null
+	if (state._tag !== "Answered") {
+		return null
+	}
 	const choice = props.choices.find((c) => c.id === state.choice)
 	return choice?.answered ?? choice?.label ?? state.choice
 }
@@ -152,7 +154,9 @@ export const ApprovalLogic = ApprovalDefinition.logic({
 					? $.evolve({ chosen: choice }).emit(ApprovalEvents.RequestedPick({ choice }))
 					: $.model,
 			PressedApprove: () => {
-				if (!answerable($.props)) return $.model
+				if (!answerable($.props)) {
+					return $.model
+				}
 				const choice = primaryChoice($.props.choices)
 				return choice === undefined
 					? $.model

@@ -1,22 +1,14 @@
-import { BOARD_FONTS, type BoardExtra } from "./BoardPaste.ts"
+import { BOARD_FONTS } from "./BoardPaste.ts"
+import type { BoardExtra } from "./BoardPaste.ts"
 import { parseHex, toHex } from "./Color.ts"
 import { sceneToSvg, svgDataUrl } from "./Export.ts"
-import { box, center, rotatePoint, type Point } from "./Geometry.ts"
+import { box, center, rotatePoint } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import { connectorLine } from "./Hit.ts"
 import { labelLines, labelOf } from "./Labels.ts"
 import { isLoop } from "./Line.ts"
-import {
-	ancestorsOf,
-	type ArrowHead,
-	indexScene,
-	isConnector,
-	isHidden,
-	isLocked,
-	type Paint,
-	type SceneIndex,
-	type Shape,
-	type TextStyle,
-} from "./Scene.ts"
+import { ancestorsOf, indexScene, isConnector, isHidden, isLocked } from "./Scene.ts"
+import type { ArrowHead, Paint, SceneIndex, Shape, TextStyle } from "./Scene.ts"
 import { SKETCH_LEADING, sketchFonts } from "./Sketch.ts"
 import { textBoxOf, textLines } from "./TextBox.ts"
 
@@ -80,7 +72,7 @@ const homeOf = (index: SceneIndex, s: Shape) => {
 const shareOf = (s: Shape, p: Point): readonly [number, number] => {
 	const q = rotatePoint(p, center(box(s.x, s.y, s.w, s.h)), -(s.rotation ?? 0))
 	const of = (v: number, size: number) =>
-		Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10000) / 10000
+		Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10_000) / 10_000
 	return [of(q.x - s.x, s.w), of(q.y - s.y, s.h)]
 }
 
@@ -105,17 +97,25 @@ export const boardFile = (
 	// what is tied to each shape: its words, and the lines on it
 	const tied = new Map<string, Array<{ readonly id: string; readonly type: "text" | "arrow" }>>()
 	const tie = (shape: string | undefined, id: string, type: "text" | "arrow") => {
-		if (shape !== undefined && index.byId.has(shape))
+		if (shape !== undefined && index.byId.has(shape)) {
 			tied.set(shape, [...(tied.get(shape) ?? []), { id, type }])
+		}
 	}
 	const wordsId = (s: Shape) => `${s.id}-words`
 	const ownWords = (s: Shape) => (s.kind === "sticky" || isConnector(s)) && (s.text ?? "") !== ""
 	for (const s of shapes) {
 		const label = labelOf(index, s)
-		if (label !== undefined) tie(s.id, label.id, "text")
-		if (ownWords(s)) tie(s.id, wordsId(s), "text")
-		if (isConnector(s))
-			for (const on of new Set([s.from?.shape, s.to?.shape])) tie(on, s.id, "arrow")
+		if (label !== undefined) {
+			tie(s.id, label.id, "text")
+		}
+		if (ownWords(s)) {
+			tie(s.id, wordsId(s), "text")
+		}
+		if (isConnector(s)) {
+			for (const on of new Set([s.from?.shape, s.to?.shape])) {
+				tie(on, s.id, "arrow")
+			}
+		}
 	}
 
 	/** An element with what each has, and its own after. */
@@ -150,7 +150,8 @@ export const boardFile = (
 			opacity: hidden ? 0 : Math.round(opacity * 100),
 			...homeOf(index, s),
 			roundness: null,
-			seed: [...id].reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)!) >>> 0, 7) % 2147483647,
+			seed:
+				[...id].reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)!) >>> 0, 7) % 2_147_483_647,
 			version: 1,
 			versionNonce: 0,
 			isDeleted: false,
@@ -324,7 +325,9 @@ export const boardFile = (
 			case "line":
 			case "arrow": {
 				const of = line(s)
-				if (!ownWords(s)) return [of]
+				if (!ownWords(s)) {
+					return [of]
+				}
 				const font: TextStyle = {
 					...(s.font ?? {
 						family: sketchFonts.hand,

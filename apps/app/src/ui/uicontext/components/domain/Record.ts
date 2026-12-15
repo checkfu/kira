@@ -400,20 +400,48 @@ export const defaultView = (layout: ViewLayout = "table", parts: ViewInput = {})
 		groupBy: parts.groupBy ?? null,
 		hidden: parts.hidden ?? [],
 	}
-	if (parts.subGroupBy !== undefined) view.subGroupBy = parts.subGroupBy
-	if (parts.order !== undefined) view.order = parts.order
-	if (parts.widths !== undefined) view.widths = parts.widths
-	if (parts.frozen !== undefined) view.frozen = parts.frozen
-	if (parts.start !== undefined) view.start = parts.start
-	if (parts.end !== undefined) view.end = parts.end
-	if (parts.cover !== undefined) view.cover = parts.cover
-	if (parts.form !== undefined) view.form = parts.form
-	if (parts.calculations !== undefined) view.calculations = parts.calculations
-	if (parts.chart !== undefined) view.chart = parts.chart
-	if (parts.subItems !== undefined) view.subItems = parts.subItems
-	if (parts.completed !== undefined) view.completed = parts.completed
-	if (parts.completedByRecency !== undefined) view.completedByRecency = parts.completedByRecency
-	if (parts.emptyGroups !== undefined) view.emptyGroups = parts.emptyGroups
+	if (parts.subGroupBy !== undefined) {
+		view.subGroupBy = parts.subGroupBy
+	}
+	if (parts.order !== undefined) {
+		view.order = parts.order
+	}
+	if (parts.widths !== undefined) {
+		view.widths = parts.widths
+	}
+	if (parts.frozen !== undefined) {
+		view.frozen = parts.frozen
+	}
+	if (parts.start !== undefined) {
+		view.start = parts.start
+	}
+	if (parts.end !== undefined) {
+		view.end = parts.end
+	}
+	if (parts.cover !== undefined) {
+		view.cover = parts.cover
+	}
+	if (parts.form !== undefined) {
+		view.form = parts.form
+	}
+	if (parts.calculations !== undefined) {
+		view.calculations = parts.calculations
+	}
+	if (parts.chart !== undefined) {
+		view.chart = parts.chart
+	}
+	if (parts.subItems !== undefined) {
+		view.subItems = parts.subItems
+	}
+	if (parts.completed !== undefined) {
+		view.completed = parts.completed
+	}
+	if (parts.completedByRecency !== undefined) {
+		view.completedByRecency = parts.completedByRecency
+	}
+	if (parts.emptyGroups !== undefined) {
+		view.emptyGroups = parts.emptyGroups
+	}
 	return view
 }
 
@@ -453,7 +481,9 @@ export const encodeView = (view: View): string => {
 	const canonical: Record<string, unknown> = {}
 	for (const key of Object.keys(whole).sort()) {
 		const value = (whole as Record<string, unknown>)[key]
-		if (value !== undefined) canonical[key] = value
+		if (value !== undefined) {
+			canonical[key] = value
+		}
 	}
 	return Schema.encodeSync(ViewJson)(canonical as View)
 }

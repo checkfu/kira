@@ -153,7 +153,9 @@ export const runsByDay = (
 	for (const run of runs) {
 		const i =
 			run.test === true ? undefined : at.get(new Date(run.startedAt).toISOString().slice(0, 10))
-		if (i === undefined) continue
+		if (i === undefined) {
+			continue
+		}
 		const d = series[i]!
 		series[i] = {
 			...d,

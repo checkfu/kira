@@ -1,17 +1,16 @@
 import { Schema } from "effect"
 import type { Glyph } from "./Glyph.ts"
 import type { Outcome } from "./Outcome.ts"
-import {
-	type Condition,
-	type Filter,
-	type FilterOperator,
-	isComputedKind,
-	type Item,
-	type Property,
-	type PropertyKind,
-	type PropertyOption,
-	type Sort,
-	Value,
+import { isComputedKind, Value } from "./Record.ts"
+import type {
+	Condition,
+	Filter,
+	FilterOperator,
+	Item,
+	Property,
+	PropertyKind,
+	PropertyOption,
+	Sort,
 } from "./Record.ts"
 
 // Records as data, with no host: reading, formatting, checking, sorting, grouping and filtering the
@@ -64,7 +63,9 @@ export type ItemAction = typeof ItemAction.Type
 export const sameValue = (a: Value | undefined, b: Value | undefined): boolean => {
 	const x = a ?? null
 	const y = b ?? null
-	if (isList(x) && isList(y)) return x.length === y.length && x.every((v, i) => v === y[i])
+	if (isList(x) && isList(y)) {
+		return x.length === y.length && x.every((v, i) => v === y[i])
+	}
 	return x === y
 }
 
@@ -104,7 +105,9 @@ const formatterFor = (
 	const key = `${locale ?? ""}|${utc ? "UTC" : ""}|${options === undefined ? "" : JSON.stringify(options)}`
 	let format = formatters.get(key)
 	if (format === undefined) {
-		if (formatters.size >= 200) formatters.clear()
+		if (formatters.size >= 200) {
+			formatters.clear()
+		}
 		format = new Intl.DateTimeFormat(locale, {
 			month: "short",
 			day: "numeric",
@@ -124,7 +127,9 @@ export const formatDate = (
 ) => {
 	const utc = dateOnly.test(value)
 	const date = new Date(utc ? `${value}T00:00:00Z` : value)
-	if (Number.isNaN(date.getTime())) return value
+	if (Number.isNaN(date.getTime())) {
+		return value
+	}
 	// the year, when the date is not of this one and the words were not asked for: "Mar 4, 2020"
 	const other = (utc ? date.getUTCFullYear() : date.getFullYear()) !== new Date().getFullYear()
 	return formatterFor(locale, utc, options ?? (other ? { year: "numeric" } : undefined)).format(
@@ -251,7 +256,7 @@ export const formatNumber = (property: Property, value: number, locale?: string)
 }
 
 /** A phone number as dialled: digits and a leading plus, for a tel: link. */
-export const dialable = (phone: string) => phone.replace(/[^\d+]/gu, "")
+export const dialable = (phone: string) => phone.replaceAll(/[^\d+]/gu, "")
 
 /** A value as plain text, for screen readers, titles and agents. */
 export const formatValue = (
@@ -259,9 +264,12 @@ export const formatValue = (
 	value: Value | undefined,
 	locale?: string,
 ): string => {
-	if (isComputedKind(property.kind) && property.error !== undefined)
+	if (isComputedKind(property.kind) && property.error !== undefined) {
 		return `Error: ${property.error}`
-	if (isEmpty(value)) return property.empty ?? ""
+	}
+	if (isEmpty(value)) {
+		return property.empty ?? ""
+	}
 	switch (valueKind(property)) {
 		case "select":
 		case "person":
@@ -291,8 +299,12 @@ const PHONE = /^\+?[\d\s().-]{5,}$/u
 
 /** Checks a value an agent or a person sent against the property's kind and choices. */
 export const invalidValue = (property: Property, value: Value): string | undefined => {
-	if (isComputedKind(property.kind)) return `${property.label} is computed; it can't be set.`
-	if (value === null) return undefined
+	if (isComputedKind(property.kind)) {
+		return `${property.label} is computed; it can't be set.`
+	}
+	if (value === null) {
+		return undefined
+	}
 	const known = (v: string) =>
 		property.options === undefined || property.options.some((o) => o.value === v)
 	switch (property.kind) {
@@ -306,8 +318,9 @@ export const invalidValue = (property: Property, value: Value): string | undefin
 				? undefined
 				: `${property.label} takes a list of its choices.`
 		case "relation":
-			if (!isList(value) || (property.searched !== true && !value.every(known)))
+			if (!isList(value) || (property.searched !== true && !value.every(known))) {
 				return `${property.label} takes a list of record ids it can link.`
+			}
 			return property.relation?.multiple === false && value.length > 1
 				? `${property.label} links one record.`
 				: undefined
@@ -348,16 +361,20 @@ export const invalidValue = (property: Property, value: Value): string | undefin
 /** Reads what a native control holds back into a value of the property's kind. */
 export const parseInput = (property: Property, text: string): Value => {
 	const trimmed = text.trim()
-	if (trimmed === "") return property.kind === "attachment" ? [] : null
+	if (trimmed === "") {
+		return property.kind === "attachment" ? [] : null
+	}
 	switch (property.kind) {
 		case "number":
 		case "rating": {
 			const n = Number(
 				property.format?.style === "percent"
 					? trimmed.replace(/%$/u, "")
-					: trimmed.replace(/[,\s]/gu, ""),
+					: trimmed.replaceAll(/[,\s]/gu, ""),
 			)
-			if (!Number.isFinite(n)) return trimmed
+			if (!Number.isFinite(n)) {
+				return trimmed
+			}
 			return property.format?.style === "percent" && trimmed.endsWith("%") ? n / 100 : n
 		}
 		case "attachment":
@@ -419,14 +436,17 @@ export const pickForAll = (
 		return Array.isArray(current) ? current : []
 	}
 	if (picksMany(property)) {
-		if (value === null)
+		if (value === null) {
 			return items.flatMap((item) =>
 				listOf(item).length === 0 ? [] : [{ item: item.id, value: [] }],
 			)
+		}
 		const adding = !items.every((item) => listOf(item).includes(value))
 		return items.flatMap((item) => {
 			const list = listOf(item)
-			if (adding === list.includes(value)) return []
+			if (adding === list.includes(value)) {
+				return []
+			}
 			return [{ item: item.id, value: adding ? [...list, value] : list.filter((v) => v !== value) }]
 		})
 	}
@@ -488,17 +508,23 @@ export const fieldLocked = (property: Property): string | undefined =>
 const ranks = new WeakMap<ReadonlyArray<{ readonly value: string }>, ReadonlyMap<unknown, number>>()
 const rankOf = (options: ReadonlyArray<{ readonly value: string }>) => {
 	const known = ranks.get(options)
-	if (known !== undefined) return known
+	if (known !== undefined) {
+		return known
+	}
 	const made = new Map<unknown, number>()
 	options.forEach((o, i) => {
-		if (!made.has(o.value)) made.set(o.value, i)
+		if (!made.has(o.value)) {
+			made.set(o.value, i)
+		}
 	})
 	ranks.set(options, made)
 	return made
 }
 
 const rank = (property: Property, value: Value | undefined): number => {
-	if (property.options === undefined || isEmpty(value)) return Number.MAX_SAFE_INTEGER
+	if (property.options === undefined || isEmpty(value)) {
+		return Number.MAX_SAFE_INTEGER
+	}
 	const first = isList(value) ? value[0] : value
 	return rankOf(property.options).get(first) ?? Number.MAX_SAFE_INTEGER - 1
 }
@@ -512,7 +538,9 @@ export const compareValues = (
 ) => {
 	const ea = isEmpty(a)
 	const eb = isEmpty(b)
-	if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1
+	if (ea || eb) {
+		return ea === eb ? 0 : ea ? 1 : -1
+	}
 	switch (valueKind(property)) {
 		case "select":
 		case "multiSelect":
@@ -576,7 +604,9 @@ const sortByNumbers = (
 ): ReadonlyArray<Item> | undefined => {
 	const n = items.length
 	const keys = sorts.map((s) => numberKey(s.property))
-	if (n < 2 || keys.some((k) => k === undefined)) return undefined
+	if (n < 2 || keys.some((k) => k === undefined)) {
+		return undefined
+	}
 	// a record's number: its place under each sort, then its index
 	const at = Float64Array.from(items, (_, i) => i)
 	let radix = n
@@ -594,19 +624,26 @@ const sortByNumbers = (
 				continue
 			}
 			const x = toNumber(value)
-			if (Number.isNaN(x)) return undefined
+			if (Number.isNaN(x)) {
+				return undefined
+			}
 			numbers[i] = x
 			places.set(x, 0)
 		}
 		const distinct = Float64Array.from(places.keys()).sort()
 		const d = distinct.length
-		for (let j = 0; j < d; j++) places.set(distinct[j]!, sign > 0 ? j : d - 1 - j)
+		for (let j = 0; j < d; j++) {
+			places.set(distinct[j]!, sign > 0 ? j : d - 1 - j)
+		}
 		// this sort's place sits above the later sorts' and the index
 		const base = radix
 		radix *= d + 1
-		if (radix > Number.MAX_SAFE_INTEGER) return undefined
-		for (let i = 0; i < n; i++)
+		if (radix > Number.MAX_SAFE_INTEGER) {
+			return undefined
+		}
+		for (let i = 0; i < n; i++) {
 			at[i] = at[i]! + (empty[i] === 1 ? d : places.get(numbers[i]!)!) * base
+		}
 	}
 	return Array.from(at.sort(), (x) => items[x % n]!)
 }
@@ -626,9 +663,13 @@ export const sortItems = (
 				: [{ property, key: s.key, sign: s.direction === "asc" ? 1 : -1 }]
 		},
 	)
-	if (sorts.length === 0) return items
+	if (sorts.length === 0) {
+		return items
+	}
 	const fast = sortByNumbers(items, sorts)
-	if (fast !== undefined) return fast
+	if (fast !== undefined) {
+		return fast
+	}
 	const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" })
 	// each record's values are read once, not again for every comparison
 	const order = (x: ReadonlyArray<Value>, y: ReadonlyArray<Value>) => {
@@ -636,7 +677,9 @@ export const sortItems = (
 			const s = sorts[i]!
 			const d = compareValues(s.property, x[i], y[i], collator)
 			// empty values stay last in either direction
-			if (d !== 0) return isEmpty(x[i]) || isEmpty(y[i]) ? d : s.sign * d
+			if (d !== 0) {
+				return isEmpty(x[i]) || isEmpty(y[i]) ? d : s.sign * d
+			}
 		}
 		return 0
 	}
@@ -667,10 +710,13 @@ export const sortedDropValues = (
 		property === undefined ||
 		property.readOnly !== undefined ||
 		valueKind(property) !== "select"
-	)
+	) {
 		return {}
+	}
 	const at = before === null ? others.length : others.findIndex((i) => i.id === before)
-	if (at < 0) return {}
+	if (at < 0) {
+		return {}
+	}
 	const above = others[at - 1]
 	const below = others[at]
 	const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" })
@@ -680,10 +726,12 @@ export const sortedDropValues = (
 		const d = compareValues(property, a, b, collator)
 		return isEmpty(a) || isEmpty(b) ? d : sign * d
 	}
-	if (above !== undefined && order(own, readValue(above, lead.key)) < 0)
+	if (above !== undefined && order(own, readValue(above, lead.key)) < 0) {
 		return { [lead.key]: readValue(above, lead.key) }
-	if (below !== undefined && order(own, readValue(below, lead.key)) > 0)
+	}
+	if (below !== undefined && order(own, readValue(below, lead.key)) > 0) {
 		return { [lead.key]: readValue(below, lead.key) }
+	}
 	return {}
 }
 
@@ -712,8 +760,11 @@ export const groupItems = (
 	for (const item of items) {
 		const key = groupValue(item.values[property.key])
 		const bucket = buckets.get(key)
-		if (bucket === undefined) buckets.set(key, [item])
-		else bucket.push(item)
+		if (bucket === undefined) {
+			buckets.set(key, [item])
+		} else {
+			bucket.push(item)
+		}
 	}
 	const empty = property.empty ?? `No ${property.label.toLowerCase()}`
 	const groups: Array<Group> = []
@@ -727,7 +778,9 @@ export const groupItems = (
 	for (const option of ordered) {
 		seen.add(option.value)
 		const bucket = buckets.get(option.value)
-		if (bucket === undefined && options.all !== true) continue
+		if (bucket === undefined && options.all !== true) {
+			continue
+		}
 		const group = { value: option.value, label: option.label, items: bucket ?? [] }
 		groups.push(option.glyph === undefined ? group : { ...group, glyph: option.glyph })
 	}
@@ -768,13 +821,19 @@ export const shownEdit = (
 ): Shown => {
 	for (let i = pending.length - 1; i >= 0; i--) {
 		const edit = pending[i]!
-		if (edit.item !== item?.id || edit.key !== key) continue
+		if (edit.item !== item?.id || edit.key !== key) {
+			continue
+		}
 		const outcome = outcomes?.find((o) => o.request === edit.request)
-		if (outcome?._tag === "Accepted") return { _tag: "Settled" }
-		if (outcome?._tag === "Refused")
-			return { _tag: "Refused", message: outcome.reason, request: edit.request }
-		if (item !== undefined && sameValue(readValue(item, key), edit.value))
+		if (outcome?._tag === "Accepted") {
 			return { _tag: "Settled" }
+		}
+		if (outcome?._tag === "Refused") {
+			return { _tag: "Refused", message: outcome.reason, request: edit.request }
+		}
+		if (item !== undefined && sameValue(readValue(item, key), edit.value)) {
+			return { _tag: "Settled" }
+		}
 		return { _tag: "Pending", value: edit.value, request: edit.request }
 	}
 	return { _tag: "Settled" }
@@ -792,12 +851,17 @@ export const prunePending = (
 ): ReadonlyArray<Edit> => {
 	const byId = new Map(items.map((i) => [i.id, i]))
 	const kept = pending.filter((edit, index) => {
-		if (dismissed.includes(edit.request)) return false
-		const item = byId.get(edit.item)
-		if (item === undefined) return false
-		// a later edit of the same cell replaces this one
-		if (pending.slice(index + 1).some((e) => e.item === edit.item && e.key === edit.key))
+		if (dismissed.includes(edit.request)) {
 			return false
+		}
+		const item = byId.get(edit.item)
+		if (item === undefined) {
+			return false
+		}
+		// a later edit of the same cell replaces this one
+		if (pending.slice(index + 1).some((e) => e.item === edit.item && e.key === edit.key)) {
+			return false
+		}
 		return shownEdit([edit], outcomes, item, edit.key)._tag !== "Settled"
 	})
 	return kept.slice(-50)
@@ -836,8 +900,12 @@ const day = (value: Value) => (typeof value === "string" ? value.slice(0, 10) : 
 const holds = (property: Property, condition: Condition, value: Value): boolean => {
 	const { op } = condition
 	const wanted = condition.value
-	if (op === "isEmpty") return isEmpty(value)
-	if (op === "isNotEmpty") return !isEmpty(value)
+	if (op === "isEmpty") {
+		return isEmpty(value)
+	}
+	if (op === "isNotEmpty") {
+		return !isEmpty(value)
+	}
 	switch (valueKind(property)) {
 		case "attachment": {
 			const names = (Array.isArray(value) ? value : []).map((url) => fileName(url).toLowerCase())
@@ -863,7 +931,9 @@ const holds = (property: Property, condition: Condition, value: Value): boolean 
 		}
 		case "number":
 		case "rating": {
-			if (typeof value !== "number" || typeof wanted !== "number") return op === "isNot"
+			if (typeof value !== "number" || typeof wanted !== "number") {
+				return op === "isNot"
+			}
 			return op === "is"
 				? value === wanted
 				: op === "isNot"
@@ -879,7 +949,9 @@ const holds = (property: Property, condition: Condition, value: Value): boolean 
 		case "date": {
 			const a = day(value)
 			const b = day(wanted)
-			if (a === "") return false
+			if (a === "") {
+				return false
+			}
 			return op === "is" ? a === b : op === "before" ? a < b : a > b
 		}
 		case "select":
@@ -930,7 +1002,9 @@ export const matches = (
 			return inner.length === 0 ? [] : [fold(inner, group.match)]
 		}),
 	]
-	if (results.length === 0) return true
+	if (results.length === 0) {
+		return true
+	}
 	return fold(results, filter.match)
 }
 

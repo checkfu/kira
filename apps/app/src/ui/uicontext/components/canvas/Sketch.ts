@@ -1,4 +1,5 @@
-import { elbowPoints, type Point } from "./Geometry.ts"
+import { elbowPoints } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import { halfway, lineThrough, smoothPieces } from "./Line.ts"
 import type { ArrowHead, FillStyle, Shape } from "./Scene.ts"
 
@@ -13,18 +14,20 @@ import type { ArrowHead, FillStyle, Shape } from "./Scene.ts"
 const sequence = (seed: number) => {
 	let a = seed >>> 0
 	return () => {
-		a = (a + 0x6d2b79f5) >>> 0
+		a = (a + 0x6d_2b_79_f5) >>> 0
 		let t = a
 		t = Math.imul(t ^ (t >>> 15), t | 1)
 		t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+		return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
 	}
 }
 
 /** A stable number for a string: the seed of a shape's wobble. */
 export const seedOf = (id: string) => {
-	let h = 2166136261
-	for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+	let h = 2_166_136_261
+	for (let i = 0; i < id.length; i++) {
+		h = Math.imul(h ^ id.charCodeAt(i), 16_777_619)
+	}
 	return h >>> 0
 }
 
@@ -42,7 +45,9 @@ const spread = (rand: Rand) => rand() * 2 - 1
  */
 const wobblyLine = (a: Point, b: Point, rand: Rand, roughness: number, move = true) => {
 	const len = Math.hypot(b.x - a.x, b.y - a.y)
-	if (len === 0) return move ? `M${pt(a)}` : ""
+	if (len === 0) {
+		return move ? `M${pt(a)}` : ""
+	}
 	const off = Math.min(len * 0.04, 2.4) * roughness
 	const nx = -(b.y - a.y) / len,
 		ny = (b.x - a.x) / len
@@ -67,7 +72,9 @@ export const sketchLine = (a: Point, b: Point, rand: Rand, roughness = 1) =>
 /** A smooth closed curve through points (Catmull-Rom as cubic Béziers). */
 const closedCurve = (points: ReadonlyArray<Point>, close = true) => {
 	const n = points.length
-	if (n < 3) return ""
+	if (n < 3) {
+		return ""
+	}
 	const at = (i: number) => points[((i % n) + n) % n]!
 	let d = `M${pt(at(0))}`
 	const end = close ? n : n - 1
@@ -112,7 +119,9 @@ const polygonPath = (points: ReadonlyArray<Point>) => `M${points.map(pt).join(" 
 
 const roundedRect = (x: number, y: number, w: number, h: number, radius: number) => {
 	const r = Math.max(0, Math.min(radius, w / 2, h / 2))
-	if (r === 0) return `M${r2(x)} ${r2(y)} H${r2(x + w)} V${r2(y + h)} H${r2(x)} Z`
+	if (r === 0) {
+		return `M${r2(x)} ${r2(y)} H${r2(x + w)} V${r2(y + h)} H${r2(x)} Z`
+	}
 	return `M${r2(x + r)} ${r2(y)} H${r2(x + w - r)} A${r2(r)} ${r2(r)} 0 0 1 ${r2(x + w)} ${r2(y + r)} V${r2(y + h - r)} A${r2(r)} ${r2(r)} 0 0 1 ${r2(x + w - r)} ${r2(y + h)} H${r2(x + r)} A${r2(r)} ${r2(r)} 0 0 1 ${r2(x)} ${r2(y + h - r)} V${r2(y + r)} A${r2(r)} ${r2(r)} 0 0 1 ${r2(x + r)} ${r2(y)} Z`
 }
 
@@ -266,7 +275,9 @@ export const shapePaths = (
 						)
 					: []
 			stroke = [...sides, ...corners].join(" ")
-		} else stroke = area
+		} else {
+			stroke = area
+		}
 	}
 	return { area, stroke, hatch: hatching(shape, w, h, rand, rough) }
 }
@@ -336,9 +347,13 @@ export const squarePoints = (
 	b: Point,
 	via?: ReadonlyArray<Point>,
 ): ReadonlyArray<Point> => {
-	if (via !== undefined && via.length > 0) return elbowPoints(a, via, b)
+	if (via !== undefined && via.length > 0) {
+		return elbowPoints(a, via, b)
+	}
 	// straight across or straight down there is nothing to turn at
-	if (Math.abs(b.x - a.x) < 0.5 || Math.abs(b.y - a.y) < 0.5) return [a, b]
+	if (Math.abs(b.x - a.x) < 0.5 || Math.abs(b.y - a.y) < 0.5) {
+		return [a, b]
+	}
 	const across = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
 	const m = across ? (a.x + b.x) / 2 : (a.y + b.y) / 2
 	return across
@@ -382,13 +397,14 @@ export const routePath = (
 ): { readonly d: string; readonly before: Point; readonly after: Point; readonly mid: Point } => {
 	if (route !== "elbow" && via !== undefined && via.length > 0) {
 		const mid = halfway(lineThrough(a, via, b, route))
-		if (route !== "curved")
+		if (route !== "curved") {
 			return {
 				d: [a, ...via, b].map((p, i) => `${i === 0 ? "M" : "L"}${pt(p)}`).join(" "),
 				before: via[via.length - 1]!,
 				after: via[0]!,
 				mid,
 			}
+		}
 		const pieces = smoothPieces([a, ...via, b])
 		return {
 			d: smoothPath(pieces),
@@ -400,7 +416,7 @@ export const routePath = (
 	if (route === "elbow") {
 		const pts = squarePoints(a, b, via)
 		const { runs, turns } = rounded(pts)
-		const d = `M${pt(a)}${runs.map(([, end], i) => ` L${pt(end)}${turns[i] === undefined ? "" : turnPath(turns[i]!)}`).join("")}`
+		const d = `M${pt(a)}${runs.map(([, end], i) => ` L${pt(end)}${turns[i] === undefined ? "" : turnPath(turns[i])}`).join("")}`
 		return { d, before: pts[pts.length - 2]!, after: pts[1]!, mid: longestMid(pts) }
 	}
 	return {
@@ -423,11 +439,12 @@ export const sketchRoute = (
 	const rand = sequence(seedOf(id))
 	if (route !== "elbow" && via !== undefined && via.length > 0) {
 		const pts = [a, ...via, b]
-		if (route !== "curved")
+		if (route !== "curved") {
 			return pts
 				.slice(1)
 				.map((p, i) => sketchLine(pts[i]!, p, rand, roughness))
 				.join(" ")
+		}
 		// the second pass wanders off the first between the points, and each piece starts where the last one ended
 		const pieces = smoothPieces(pts)
 		const j = (p: Point, by: number) => ({
@@ -464,7 +481,9 @@ export const inkOutline = (
 	size: number,
 	pressures?: ReadonlyArray<number>,
 ): string => {
-	if (points.length === 0) return ""
+	if (points.length === 0) {
+		return ""
+	}
 	// one for each point, or none at all: a stroke changed elsewhere may have lost some
 	const pressed = pressures?.length === points.length ? pressures : undefined
 	// an ordinary press, half of the hardest, is as wide as an unhurried line without one
@@ -514,8 +533,9 @@ export const inkOutline = (
 	}
 	const through = (pts: ReadonlyArray<Point>) => {
 		let d = ""
-		for (let i = 1; i < pts.length - 1; i++)
+		for (let i = 1; i < pts.length - 1; i++) {
 			d += ` Q${pt(pts[i]!)} ${r2((pts[i]!.x + pts[i + 1]!.x) / 2)} ${r2((pts[i]!.y + pts[i + 1]!.y) / 2)}`
+		}
 		return `${d} L${pt(pts[pts.length - 1]!)}`
 	}
 	const endR = widths[n - 1]!,

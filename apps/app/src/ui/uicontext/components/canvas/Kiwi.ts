@@ -34,25 +34,35 @@ const kinds = ["enum", "struct", "message"] as const
 const reader = (data: Uint8Array) => {
 	let at = 0
 	const byte = () => {
-		if (at >= data.length) throw new Error("it ends early")
+		if (at >= data.length) {
+			throw new Error("it ends early")
+		}
 		return data[at++]!
 	}
 	const uint = () => {
 		let n = 0
 		for (let shift = 0; ; shift += 7) {
-			if (shift > 49) throw new Error("a number is too long")
+			if (shift > 49) {
+				throw new Error("a number is too long")
+			}
 			const b = byte()
 			n += (b & 127) * 2 ** shift
-			if ((b & 128) === 0) return n
+			if ((b & 128) === 0) {
+				return n
+			}
 		}
 	}
 	const uint64 = () => {
 		let n = 0n
 		for (let shift = 0n; ; shift += 7n) {
-			if (shift > 70n) throw new Error("a number is too long")
+			if (shift > 70n) {
+				throw new Error("a number is too long")
+			}
 			const b = byte()
 			n |= BigInt(b & 127) << shift
-			if ((b & 128) === 0) return n
+			if ((b & 128) === 0) {
+				return n
+			}
 		}
 	}
 	const int = () => {
@@ -62,8 +72,12 @@ const reader = (data: Uint8Array) => {
 	}
 	const float = () => {
 		const first = byte()
-		if (first === 0) return 0
-		if (at + 3 > data.length) throw new Error("it ends early")
+		if (first === 0) {
+			return 0
+		}
+		if (at + 3 > data.length) {
+			throw new Error("it ends early")
+		}
 		let bits = first | (data[at]! << 8) | (data[at + 1]! << 16) | (data[at + 2]! << 24)
 		at += 3
 		// the exponent is stored first, so small numbers take one byte
@@ -74,11 +88,15 @@ const reader = (data: Uint8Array) => {
 	}
 	const string = () => {
 		const start = at
-		while (byte() !== 0) continue
+		while (byte() !== 0) {
+			continue
+		}
 		return new TextDecoder().decode(data.subarray(start, at - 1))
 	}
 	const bytes = (n: number) => {
-		if (at + n > data.length) throw new Error("it ends early")
+		if (at + n > data.length) {
+			throw new Error("it ends early")
+		}
 		at += n
 		return data.slice(at - n, at)
 	}
@@ -112,13 +130,17 @@ export const readSchema = (data: Uint8Array): Schema => {
 	}))
 	return raw.map((d) => {
 		const kind = kinds[d.kind]
-		if (kind === undefined) throw new Error("it has a kind of type this reader doesn't know")
+		if (kind === undefined) {
+			throw new Error("it has a kind of type this reader doesn't know")
+		}
 		return {
 			name: d.name,
 			kind,
 			fields: d.fields.map((f) => {
 				const type = f.type < 0 ? builtin[~f.type] : raw[f.type]?.name
-				if (type === undefined) throw new Error("it names a type it doesn't define")
+				if (type === undefined) {
+					throw new Error("it names a type it doesn't define")
+				}
 				return { name: f.name, type, array: f.array, value: f.value }
 			}),
 		}
@@ -130,7 +152,9 @@ export const readMessage = (schema: Schema, root: string, data: Uint8Array): Val
 	const defs = new Map(schema.map((d) => [d.name, d]))
 	const r = reader(data)
 	const one = (type: string, depth: number): Value => {
-		if (depth > 64) throw new Error("it nests too deeply")
+		if (depth > 64) {
+			throw new Error("it nests too deeply")
+		}
 		switch (type) {
 			case "bool":
 				return r.byte() !== 0
@@ -150,30 +174,43 @@ export const readMessage = (schema: Schema, root: string, data: Uint8Array): Val
 				return r.uint64()
 		}
 		const def = defs.get(type)
-		if (def === undefined) throw new Error(`it names a type it doesn't define: ${type}`)
+		if (def === undefined) {
+			throw new Error(`it names a type it doesn't define: ${type}`)
+		}
 		if (def.kind === "enum") {
 			const n = r.uint()
 			return def.fields.find((f) => f.value === n)?.name ?? n
 		}
 		const out: Record<string, Value> = {}
 		if (def.kind === "struct") {
-			for (const f of def.fields) out[f.name] = field(f, depth)
+			for (const f of def.fields) {
+				out[f.name] = field(f, depth)
+			}
 			return out
 		}
 		for (;;) {
 			const id = r.uint()
-			if (id === 0) return out
+			if (id === 0) {
+				return out
+			}
 			const f = def.fields.find((x) => x.value === id)
-			if (f === undefined)
+			if (f === undefined) {
 				throw new Error(`it has a field its schema doesn't name: ${def.name} ${id}`)
+			}
 			out[f.name] = field(f, depth)
 		}
 	}
 	const field = (f: Field, depth: number): Value => {
-		if (!f.array) return one(f.type, depth + 1)
+		if (!f.array) {
+			return one(f.type, depth + 1)
+		}
 		const n = r.uint()
-		if (f.type === "byte") return r.bytes(n)
-		if (n > data.length) throw new Error("a list is longer than the paste")
+		if (f.type === "byte") {
+			return r.bytes(n)
+		}
+		if (n > data.length) {
+			throw new Error("a list is longer than the paste")
+		}
 		return Array.from({ length: n }, () => one(f.type, depth + 1))
 	}
 	return one(root, 0)
@@ -195,7 +232,9 @@ const writer = () => {
 		const view = new DataView(new ArrayBuffer(4))
 		view.setFloat32(0, x)
 		let bits = view.getInt32(0)
-		if ((bits & 0x7f800000) === 0 && x !== x) bits = 0
+		if ((bits & 0x7f_80_00_00) === 0 && x !== x) {
+			bits = 0
+		}
 		bits = (bits >>> 23) | (bits << 9)
 		if ((bits & 255) === 0) {
 			out.push(0)
@@ -261,22 +300,33 @@ export const writeMessage = (schema: Schema, root: string, value: Value): Uint8A
 		}
 		const rec = v as { readonly [key: string]: Value }
 		if (def.kind === "struct") {
-			for (const f of def.fields) field(f, rec[f.name] ?? null)
+			for (const f of def.fields) {
+				field(f, rec[f.name] ?? null)
+			}
 			return
 		}
 		for (const f of def.fields) {
-			if (rec[f.name] === undefined) continue
+			if (rec[f.name] === undefined) {
+				continue
+			}
 			w.uint(f.value)
 			field(f, rec[f.name]!)
 		}
 		w.uint(0)
 	}
 	const field = (f: Field, v: Value) => {
-		if (!f.array) return one(f.type, v)
+		if (!f.array) {
+			return one(f.type, v)
+		}
 		const items = v as ReadonlyArray<Value> | Uint8Array
 		w.uint(items.length)
-		if (items instanceof Uint8Array) w.out.push(...items)
-		else for (const item of items) one(f.type, item)
+		if (items instanceof Uint8Array) {
+			w.out.push(...items)
+		} else {
+			for (const item of items) {
+				one(f.type, item)
+			}
+		}
 	}
 	one(root, value)
 	return new Uint8Array(w.out)

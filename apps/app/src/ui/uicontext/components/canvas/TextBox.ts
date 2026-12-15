@@ -1,4 +1,5 @@
-import { type Box, box, center, rotatePoint } from "./Geometry.ts"
+import { box, center, rotatePoint } from "./Geometry.ts"
+import type { Box } from "./Geometry.ts"
 import { heldBy } from "./Labels.ts"
 import { textWidth, wrapLines } from "./Measure.ts"
 import type { CanvasChange, HandleName, SceneIndex, Shape, TextBox, TextStyle } from "./Scene.ts"
@@ -43,11 +44,15 @@ const resized = (s: Shape, w: number, h: number, ax: number): Box => {
 
 /** A text with its box fitted to its words. It grows away from the side its words line up on. */
 export const fitText = (s: Shape): Shape => {
-	if (s.kind !== "text" || s.textBox === undefined) return s
+	if (s.kind !== "text" || s.textBox === undefined) {
+		return s
+	}
 	const font = s.font ?? plain
 	const w = s.textBox === "hug" ? Math.max(1, natural(s)) : s.w
 	const h = Math.ceil(textLines(s).length * font.size * font.lineHeight)
-	if (w === s.w && h === s.h) return s
+	if (w === s.w && h === s.h) {
+		return s
+	}
 	return {
 		...s,
 		...resized(s, w, h, font.align === "center" ? 0.5 : font.align === "right" ? 1 : 0),
@@ -64,12 +69,15 @@ export const fitTexts = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => 
 export const sizedTexts = (index: SceneIndex, ids: ReadonlyArray<string>): ReadonlyArray<Shape> =>
 	ids.flatMap((id) => {
 		const s = index.byId.get(id)
-		if (s === undefined) return []
-		if (s.kind === "group")
+		if (s === undefined) {
+			return []
+		}
+		if (s.kind === "group") {
 			return sizedTexts(
 				index,
 				(index.children.get(id) ?? []).map((kid) => kid.id),
 			)
+		}
 		return s.kind === "text" && heldBy(index, s) === undefined ? [s] : []
 	})
 
@@ -92,7 +100,9 @@ export const resizeWords = (
 	to: Box,
 	alone: boolean,
 ): CanvasChange => {
-	if (change._tag !== "Patch" || texts.length === 0) return change
+	if (change._tag !== "Patch" || texts.length === 0) {
+		return change
+	}
 	const byId = new Map(texts.map((s) => [s.id, s]))
 	// the longer side says the scale best: both are whole pixels
 	const scale = from.w >= from.h ? to.w / Math.max(1, from.w) : to.h / Math.max(1, from.h)
@@ -100,7 +110,9 @@ export const resizeWords = (
 		...change,
 		patches: change.patches.map((each) => {
 			const s = byId.get(each.id)
-			if (s === undefined) return each
+			if (s === undefined) {
+				return each
+			}
 			const font = s.font ?? plain
 			const next: Shape = {
 				...s,

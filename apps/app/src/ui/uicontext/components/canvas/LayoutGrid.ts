@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { type Camera, toScreen } from "./Camera.ts"
+import { toScreen } from "./Camera.ts"
+import type { Camera } from "./Camera.ts"
 import type { Box, Point } from "./Geometry.ts"
 import type { SnapLine } from "./Snap.ts"
 
@@ -58,12 +59,16 @@ export const setGridField = (
 
 /** The columns or rows of a grid in world units, unturned; none when they don't fit. */
 export const gridBands = (frame: Box, grid: LayoutGrid): ReadonlyArray<Box> => {
-	if (grid.pattern === "grid") return []
+	if (grid.pattern === "grid") {
+		return []
+	}
 	const across = grid.pattern === "columns"
 	const length = across ? frame.w : frame.h
 	const count = Math.max(1, Math.round(grid.count))
 	const band = (length - grid.margin * 2 - grid.gutter * (count - 1)) / count
-	if (!(band > 0)) return []
+	if (!(band > 0)) {
+		return []
+	}
 	return Array.from({ length: count }, (_, i) => {
 		const at = (across ? frame.x : frame.y) + grid.margin + i * (band + grid.gutter)
 		return across
@@ -79,7 +84,9 @@ const MAX_LINES = 400
 const squareLines = (frame: Box, size: number, axis: "x" | "y"): ReadonlyArray<number> => {
 	const start = axis === "x" ? frame.x : frame.y
 	const length = axis === "x" ? frame.w : frame.h
-	if (!(size > 0) || length / size > MAX_LINES) return []
+	if (!(size > 0) || length / size > MAX_LINES) {
+		return []
+	}
 	return Array.from(
 		{ length: Math.floor(length / size) - (length % size === 0 ? 1 : 0) },
 		(_, i) => start + (i + 1) * size,
@@ -94,10 +101,11 @@ export const gridSnapLines = (
 	grids
 		.filter((g) => g.visible !== false)
 		.flatMap((g): ReadonlyArray<SnapLine> => {
-			if (g.pattern === "grid")
+			if (g.pattern === "grid") {
 				return (["x", "y"] as const).flatMap((axis) =>
 					squareLines(frame, g.size, axis).map((at) => ({ axis, at })),
 				)
+			}
 			const axis = g.pattern === "columns" ? "x" : "y"
 			return gridBands(frame, g).flatMap((b) =>
 				(axis === "x" ? [b.x, b.x + b.w] : [b.y, b.y + b.h]).map((at) => ({ axis, at })),
@@ -105,7 +113,9 @@ export const gridSnapLines = (
 		})
 
 const turn = (p: Point, c: Point, degrees: number): Point => {
-	if (degrees === 0) return p
+	if (degrees === 0) {
+		return p
+	}
 	const r = (degrees * Math.PI) / 180,
 		cos = Math.cos(r),
 		sin = Math.sin(r)
@@ -133,17 +143,24 @@ export const gridPaths = (
 	let bands = "",
 		lines = ""
 	for (const g of grids) {
-		if (g.visible === false) continue
-		if (g.pattern !== "grid") {
-			for (const b of gridBands(frame, g))
-				bands += `M${at({ x: b.x, y: b.y })}L${at({ x: b.x + b.w, y: b.y })}L${at({ x: b.x + b.w, y: b.y + b.h })}L${at({ x: b.x, y: b.y + b.h })}Z`
+		if (g.visible === false) {
 			continue
 		}
-		if (g.size * camera.zoom < 4) continue
-		for (const x of squareLines(frame, g.size, "x"))
+		if (g.pattern !== "grid") {
+			for (const b of gridBands(frame, g)) {
+				bands += `M${at({ x: b.x, y: b.y })}L${at({ x: b.x + b.w, y: b.y })}L${at({ x: b.x + b.w, y: b.y + b.h })}L${at({ x: b.x, y: b.y + b.h })}Z`
+			}
+			continue
+		}
+		if (g.size * camera.zoom < 4) {
+			continue
+		}
+		for (const x of squareLines(frame, g.size, "x")) {
 			lines += `M${at({ x, y: frame.y })}L${at({ x, y: frame.y + frame.h })}`
-		for (const y of squareLines(frame, g.size, "y"))
+		}
+		for (const y of squareLines(frame, g.size, "y")) {
 			lines += `M${at({ x: frame.x, y })}L${at({ x: frame.x + frame.w, y })}`
+		}
 	}
 	return { bands, lines }
 }

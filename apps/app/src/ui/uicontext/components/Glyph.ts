@@ -280,7 +280,9 @@ export const Avatar = <M>(
 	size = 18,
 ) => {
 	let hash = 0
-	for (let i = 0; i < who.id.length; i++) hash = (hash * 31 + who.id.charCodeAt(i)) >>> 0
+	for (let i = 0; i < who.id.length; i++) {
+		hash = (hash * 31 + who.id.charCodeAt(i)) >>> 0
+	}
 	const agent = who.agent === true
 	const hue = HUES[hash % HUES.length]
 	const letters = initials(who.name)

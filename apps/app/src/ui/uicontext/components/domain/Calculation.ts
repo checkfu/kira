@@ -70,7 +70,9 @@ const byKind = {
 /** The calculations that fit a field, in menu order: every count, then its kind's own. A rating adds up as a number. */
 export const calculationsFor = (property: Property): ReadonlyArray<Calculation> => {
 	const kind = valueKind(property)
-	if (kind === "checkbox") return ["count_all", ...byKind.checkbox]
+	if (kind === "checkbox") {
+		return ["count_all", ...byKind.checkbox]
+	}
 	const own =
 		kind === "number" || kind === "rating" ? byKind.number : kind === "date" ? byKind.date : []
 	return [...counts, ...own]
@@ -136,7 +138,9 @@ export const calculate = (
 		case "latest":
 		case "date_range": {
 			const sorted = days(values)
-			if (sorted.length === 0) return null
+			if (sorted.length === 0) {
+				return null
+			}
 			const first = formatDate(sorted[0]!, locale)
 			const last = formatDate(sorted.at(-1)!, locale)
 			return calculation === "earliest"
@@ -149,7 +153,9 @@ export const calculate = (
 		}
 		default: {
 			const found = numbers(values)
-			if (found.length === 0) return null
+			if (found.length === 0) {
+				return null
+			}
 			const sorted = [...found].sort((a, b) => a - b)
 			const sum = found.reduce((a, b) => a + b, 0)
 			switch (calculation) {

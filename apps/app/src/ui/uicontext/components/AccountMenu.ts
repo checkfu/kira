@@ -12,14 +12,13 @@ import { labels } from "./Locale.ts"
 import {
 	AccountMenuLogic,
 	AccountMenuMessage,
-	type AccountMenuModel,
-	type AccountMenuProps,
 	entriesOf,
 	markOf,
 	SIGN_OUT,
 	WORKSPACE,
 	workspacesOf,
 } from "./AccountMenu.core.ts"
+import type { AccountMenuModel, AccountMenuProps } from "./AccountMenu.core.ts"
 import { accountMenuLabels } from "./locale/en/accountMenu.ts"
 
 const { t } = labels(accountMenuLabels)

@@ -1,13 +1,12 @@
 import {
 	backspaceAtStart,
-	type Block,
 	contentLength,
 	deleteRange,
-	type Edit,
 	insertText,
 	isTextBlock,
 	pressEnter,
 } from "./Blocks.ts"
+import type { Block, Edit } from "./Blocks.ts"
 
 /** A place in a block's text, counted as the editor counts it. */
 export interface EarlyPoint {
@@ -49,7 +48,9 @@ export const replayEarly = (
 	}
 	const first = input.edits[0]?.at ?? input.at
 	let caret = place(first)
-	if (caret === null) return null
+	if (caret === null) {
+		return null
+	}
 	let edit: Edit = { blocks, caret }
 	let last = first
 	for (const step of input.edits) {
@@ -58,7 +59,7 @@ export const replayEarly = (
 			(last === null || step.at.block !== last.block || step.at.offset !== last.offset)
 		) {
 			const moved = edit.blocks.find((b) => b.id === step.at!.block)
-			if (moved !== undefined)
+			if (moved !== undefined) {
 				edit = {
 					...edit,
 					caret: {
@@ -66,13 +67,16 @@ export const replayEarly = (
 						offset: isTextBlock(moved) ? Math.min(step.at.offset, contentLength(moved.content)) : 0,
 					},
 				}
+			}
 			last = step.at
 		}
 		caret = edit.caret
 		const here = { anchor: caret, focus: caret }
-		if (step.kind === "text") edit = insertText(edit.blocks, here, step.text)
-		else if (step.kind === "enter") edit = pressEnter(edit.blocks, here)
-		else
+		if (step.kind === "text") {
+			edit = insertText(edit.blocks, here, step.text)
+		} else if (step.kind === "enter") {
+			edit = pressEnter(edit.blocks, here)
+		} else {
 			edit =
 				caret.offset > 0
 					? deleteRange(edit.blocks, {
@@ -80,6 +84,7 @@ export const replayEarly = (
 							focus: caret,
 						})
 					: backspaceAtStart(edit.blocks, caret.block)
+		}
 	}
 	return edit
 }

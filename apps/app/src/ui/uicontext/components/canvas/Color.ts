@@ -30,10 +30,14 @@ const hex2 = (n: number) =>
 /** Reads #RGB, #RGBA, #RRGGBB or #RRGGBBAA, with or without the #; null when it isn't one. */
 export const parseHex = (input: string): Rgba | null => {
 	const s = input.trim().replace(/^#/u, "")
-	if (!/^[0-9a-f]+$/iu.test(s)) return null
+	if (!/^[0-9a-f]+$/iu.test(s)) {
+		return null
+	}
 	const full = s.length === 3 || s.length === 4 ? [...s].map((c) => c + c).join("") : s
-	if (full.length !== 6 && full.length !== 8) return null
-	const n = (i: number) => parseInt(full.slice(i, i + 2), 16)
+	if (full.length !== 6 && full.length !== 8) {
+		return null
+	}
+	const n = (i: number) => Number.parseInt(full.slice(i, i + 2), 16)
 	return { r: n(0), g: n(2), b: n(4), a: full.length === 8 ? n(6) / 255 : 1 }
 }
 
@@ -52,11 +56,17 @@ export const rgbToHsv = ({ r, g, b, a }: Rgba): Hsva => {
 		d = max - min
 	let h = 0
 	if (d !== 0) {
-		if (max === rn) h = ((gn - bn) / d) % 6
-		else if (max === gn) h = (bn - rn) / d + 2
-		else h = (rn - gn) / d + 4
+		if (max === rn) {
+			h = ((gn - bn) / d) % 6
+		} else if (max === gn) {
+			h = (bn - rn) / d + 2
+		} else {
+			h = (rn - gn) / d + 4
+		}
 		h *= 60
-		if (h < 0) h += 360
+		if (h < 0) {
+			h += 360
+		}
 	}
 	return { h, s: max === 0 ? 0 : d / max, v: max, a }
 }
@@ -101,7 +111,9 @@ export const hslToRgb = ({ h, s, l, a }: Hsla): Rgba => {
 /** The color as CSS: rgb(… / alpha). */
 export const toCss = (hex: string, opacity = 1) => {
 	const c = parseHex(hex)
-	if (c === null) return hex
+	if (c === null) {
+		return hex
+	}
 	return `rgb(${Math.round(c.r)} ${Math.round(c.g)} ${Math.round(c.b)} / ${Math.round(c.a * opacity * 1000) / 1000})`
 }
 
@@ -112,7 +124,9 @@ export const toCss = (hex: string, opacity = 1) => {
  */
 export const inDark = (hex: string): string => {
 	const c = parseHex(hex)
-	if (c === null) return hex
+	if (c === null) {
+		return hex
+	}
 	// 93% inverted, so white is not quite black
 	const over = (v: number) => 0.93 * 255 - 0.86 * v
 	const r = over(c.r),
@@ -139,7 +153,9 @@ export const boardCss = (hex: string, opacity = 1) =>
 /** Relative luminance: whether light or dark text reads on this color. */
 export const isLight = (hex: string) => {
 	const c = parseHex(hex)
-	if (c === null) return true
+	if (c === null) {
+		return true
+	}
 	return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255 > 0.6
 }
 

@@ -1,28 +1,19 @@
 import { Schema } from "effect"
-import { type Camera, toScreen, toWorld } from "./Camera.ts"
+import { toScreen, toWorld } from "./Camera.ts"
+import type { Camera } from "./Camera.ts"
 import {
-	type Box,
 	center,
 	containsBox,
 	containsPoint,
 	intersects,
 	nearSegment,
-	type Point,
 	rotatePoint,
 } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
 import { insideRing, isLoop, lineThrough } from "./Line.ts"
-import {
-	ancestorsOf,
-	connectorRoute,
-	type HandleName,
-	isConnector,
-	isHidden,
-	isLocked,
-	type SceneIndex,
-	type Shape,
-	boundsOf,
-} from "./Scene.ts"
+import { ancestorsOf, connectorRoute, isConnector, isHidden, isLocked, boundsOf } from "./Scene.ts"
+import type { HandleName, SceneIndex, Shape } from "./Scene.ts"
 
 // What a point on the canvas lands on, from the scene alone: the shape under a pointer or a finger,
 // the selection handle under it, and what a marquee takes. No host is involved, so the browser, a
@@ -43,16 +34,23 @@ const local = (index: SceneIndex, shape: Shape, point: Point): Point =>
 		}, point)
 
 const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
-	if (points.length === 1) return Math.hypot(p.x - points[0]!.x, p.y - points[0]!.y) <= r
-	for (let i = 1; i < points.length; i++)
-		if (nearSegment(p, points[i - 1]!, points[i]!, r)) return true
+	if (points.length === 1) {
+		return Math.hypot(p.x - points[0]!.x, p.y - points[0]!.y) <= r
+	}
+	for (let i = 1; i < points.length; i++) {
+		if (nearSegment(p, points[i - 1]!, points[i]!, r)) {
+			return true
+		}
+	}
 	return false
 }
 
 /** The points a connector's line runs through, in world units. */
 export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
 	const { a, b, via } = connectorRoute(index, shape)
-	if (via !== undefined) return lineThrough(a, via, b, shape.route)
+	if (via !== undefined) {
+		return lineThrough(a, via, b, shape.route)
+	}
 	if (shape.route === "elbow") {
 		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
 			const mx = (a.x + b.x) / 2
@@ -76,7 +74,9 @@ export const hitsShape = (
 ): boolean => {
 	if (isConnector(shape)) {
 		const line = connectorLine(index, shape)
-		if (nearPolyline(point, line, Math.max(reach, (shape.strokeWidth ?? 2) / 2))) return true
+		if (nearPolyline(point, line, Math.max(reach, (shape.strokeWidth ?? 2) / 2))) {
+			return true
+		}
 		return (
 			isLoop(shape) &&
 			(shape.fills ?? []).some((f) => f.visible !== false) &&
@@ -106,14 +106,16 @@ export const hitsShape = (
 		ry = shape.h / 2
 	const dx = p.x - (shape.x + rx),
 		dy = p.y - (shape.y + ry)
-	if (shape.kind === "ellipse")
+	if (shape.kind === "ellipse") {
 		return (
 			rx > 0 &&
 			ry > 0 &&
 			(dx * dx) / ((rx + reach) * (rx + reach)) + (dy * dy) / ((ry + reach) * (ry + reach)) <= 1
 		)
-	if (shape.kind === "diamond")
+	}
+	if (shape.kind === "diamond") {
 		return Math.abs(dx) / (rx + reach) + Math.abs(dy) / (ry + reach) <= 1
+	}
 	return containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, p)
 }
 
@@ -189,15 +191,21 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
 		const kids = index.children.get(parent) ?? []
 		for (let i = kids.length - 1; i >= 0; i--) {
 			const shape = kids[i]!
-			if (shape.hidden === true) continue
+			if (shape.hidden === true) {
+				continue
+			}
 			const inner = visit(shape.id)
-			if (inner !== null) return inner
+			if (inner !== null) {
+				return inner
+			}
 			const hit =
 				options.outline === true && isBare(index, shape)
 					? onOutline(index, shape, point, reach)
 					: hitsShape(index, shape, point, reach) ||
 						(options.outline === true && isBoard(shape) && onOutline(index, shape, point, reach))
-			if (hit && !clippedAt(index, shape, point)) return shape.id
+			if (hit && !clippedAt(index, shape, point)) {
+				return shape.id
+			}
 		}
 		return null
 	}
@@ -220,10 +228,13 @@ export const aimedAt = (
 	if (
 		shape !== undefined &&
 		(!isBare(index, shape) || onOutline(index, shape, point, (options.slop ?? 4) / options.zoom))
-	)
+	) {
 		return seen
+	}
 	const under = shapeAt(index, point, { ...options, outline: true })
-	if (shape !== undefined) return under ?? (options.picked.includes(shape.id) ? shape.id : null)
+	if (shape !== undefined) {
+		return under ?? (options.picked.includes(shape.id) ? shape.id : null)
+	}
 	const found = under === null ? undefined : index.byId.get(under)
 	return found !== undefined && (isBare(index, found) || isBoard(found)) ? found.id : seen
 }
@@ -268,8 +279,9 @@ export const attachNear = (index: SceneIndex, point: Point, reach: number): stri
 			shape.kind === "draw" ||
 			isBoard(shape) ||
 			isLocked(index, shape)
-		)
+		) {
 			continue
+		}
 		if (
 			hitsShape(
 				index,
@@ -283,8 +295,9 @@ export const attachNear = (index: SceneIndex, point: Point, reach: number): stri
 				point,
 				0,
 			)
-		)
+		) {
 			return shape.id
+		}
 	}
 	return null
 }
@@ -299,22 +312,34 @@ export const pickTarget = (
 	scope: string | null,
 	deep: boolean,
 ): string | null => {
-	if (leafId === null) return null
+	if (leafId === null) {
+		return null
+	}
 	const leaf = index.byId.get(leafId)
-	if (leaf === undefined || isLocked(index, leaf)) return null
+	if (leaf === undefined || isLocked(index, leaf)) {
+		return null
+	}
 	const chain = [leaf, ...ancestorsOf(index, leaf.id)]
-	if (deep) return leaf.id
+	if (deep) {
+		return leaf.id
+	}
 	if (scope !== null) {
 		const at = chain.findIndex((s) => s.id === scope)
-		if (at > 0) return chain[at - 1]!.id
-		if (at === 0) return null
+		if (at > 0) {
+			return chain[at - 1]!.id
+		}
+		if (at === 0) {
+			return null
+		}
 	}
 	const root = chain[chain.length - 1]!
 	if (isBoard(root)) {
 		if (chain.length > 1) {
 			const child = chain[chain.length - 2]!
 			// a component set is a board whose components are boards of their own
-			if (root.componentSet === true && chain.length > 2) return chain[chain.length - 3]!.id
+			if (root.componentSet === true && chain.length > 2) {
+				return chain[chain.length - 3]!.id
+			}
 			return child.id
 		}
 		return (index.children.get(root.id) ?? []).length === 0 ? root.id : null
@@ -411,7 +436,9 @@ export const handleAt = (
 	const corners = ["nw", "ne", "se", "sw"] as const
 	if (options.resizable) {
 		const hit = corners.find((name) => near(at[name], reach))
-		if (hit !== undefined) return hit
+		if (hit !== undefined) {
+			return hit
+		}
 		const edges: ReadonlyArray<readonly [HandleName, Point, Point]> = [
 			["n", at.nw, at.ne],
 			["e", at.ne, at.se],
@@ -430,9 +457,13 @@ export const handleAt = (
 				nearSegment(screen, a, z, reach / 2 + 2)
 			)
 		})
-		if (edge !== undefined) return edge[0]
+		if (edge !== undefined) {
+			return edge[0]
+		}
 	}
-	if (options.rotatable && near(turnPoint(camera, b, rotation), reach)) return "rotate"
+	if (options.rotatable && near(turnPoint(camera, b, rotation), reach)) {
+		return "rotate"
+	}
 	// the rotate zones lie outside the box: a press inside it moves
 	if (
 		options.rotatable &&
@@ -447,7 +478,9 @@ export const handleAt = (
 				reach + 4,
 			)
 		})
-		if (turn !== undefined) return "rotate"
+		if (turn !== undefined) {
+			return "rotate"
+		}
 	}
 	return null
 }

@@ -1,6 +1,7 @@
 import { inflateSync, unzlibSync } from "fflate"
 import { decompress } from "fzstd"
-import { readMessage, readSchema, type Value } from "./Kiwi.ts"
+import { readMessage, readSchema } from "./Kiwi.ts"
+import type { Value } from "./Kiwi.ts"
 import { placeOutlines } from "./Path.ts"
 import type { Layout, Paint, Shape, ShapeEffect, Sizing, TextStyle } from "./Scene.ts"
 import { parsePathData } from "./Svg.ts"
@@ -42,8 +43,9 @@ const limit = 2000
 
 const unpack = (bytes: Uint8Array): Uint8Array => {
 	// zstd frames start 28 b5 2f fd; older copies are deflate, raw or with a zlib header
-	if (bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd)
+	if (bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd) {
 		return decompress(bytes)
+	}
 	try {
 		return inflateSync(bytes)
 	} catch {
@@ -60,11 +62,15 @@ export const readArchive = (
 	for (let at = 12; at + 4 <= bytes.length;) {
 		const size = view.getUint32(at, true)
 		at += 4
-		if (at + size > bytes.length) throw new Error("That paste is cut short.")
+		if (at + size > bytes.length) {
+			throw new Error("That paste is cut short.")
+		}
 		chunks.push(bytes.subarray(at, at + size))
 		at += size
 	}
-	if (chunks.length < 2) throw new Error("That paste has no layers in it.")
+	if (chunks.length < 2) {
+		throw new Error("That paste has no layers in it.")
+	}
 	try {
 		const message = rec(readMessage(readSchema(unpack(chunks[0]!)), "Message", unpack(chunks[1]!)))
 		return {
@@ -135,7 +141,9 @@ const paintsOf = (
 				color: hex8(rec(s["color"])),
 				at: r2(num(s["position"])),
 			}))
-			if (stops.length === 0) return []
+			if (stops.length === 0) {
+				return []
+			}
 			// a radial gradient fills the ellipse inside the layer, an angular one turns from where it starts;
 			// a diamond comes in radial
 			const angle =
@@ -173,7 +181,9 @@ const effectsOf = (n: Node, id: string): Array<ShapeEffect> =>
 					: type === "FOREGROUND_BLUR" || type === "LAYER_BLUR"
 						? "blur"
 						: null
-		if (kind === null) return []
+		if (kind === null) {
+			return []
+		}
 		return [
 			{
 				id: `${id}-e${i}`,
@@ -240,7 +250,9 @@ const alignOf = (v: string): Layout["alignX"] =>
 
 const layoutOf = (n: Node): Layout | undefined => {
 	const mode = str(n["stackMode"])
-	if (mode !== "HORIZONTAL" && mode !== "VERTICAL") return undefined
+	if (mode !== "HORIZONTAL" && mode !== "VERTICAL") {
+		return undefined
+	}
 	const row = mode === "HORIZONTAL"
 	const px = num(n["stackHorizontalPadding"]),
 		py = num(n["stackVerticalPadding"])
@@ -268,17 +280,28 @@ const sizingOf = (n: Node, parent: Node | null): { sizingW?: Sizing; sizingH?: S
 	const own = layoutOf(n)
 	if (own !== undefined) {
 		const row = own.direction === "row"
-		if (hugs(n["stackPrimarySizing"])) out[row ? "sizingW" : "sizingH"] = "hug"
-		if (hugs(n["stackCounterSizing"])) out[row ? "sizingH" : "sizingW"] = "hug"
+		if (hugs(n["stackPrimarySizing"])) {
+			out[row ? "sizingW" : "sizingH"] = "hug"
+		}
+		if (hugs(n["stackCounterSizing"])) {
+			out[row ? "sizingH" : "sizingW"] = "hug"
+		}
 	}
 	const auto = str(n["textAutoResize"])
-	if (auto === "WIDTH_AND_HEIGHT") Object.assign(out, { sizingW: "hug", sizingH: "hug" })
-	else if (auto === "HEIGHT") out.sizingH = "hug"
+	if (auto === "WIDTH_AND_HEIGHT") {
+		Object.assign(out, { sizingW: "hug", sizingH: "hug" })
+	} else if (auto === "HEIGHT") {
+		out.sizingH = "hug"
+	}
 	const in_ = parent === null ? undefined : layoutOf(parent)
 	if (in_ !== undefined && str(n["stackPositioning"]) !== "ABSOLUTE") {
 		const row = in_.direction === "row"
-		if (num(n["stackChildPrimaryGrow"]) > 0) out[row ? "sizingW" : "sizingH"] = "fill"
-		if (str(n["stackChildAlignSelf"]) === "STRETCH") out[row ? "sizingH" : "sizingW"] = "fill"
+		if (num(n["stackChildPrimaryGrow"]) > 0) {
+			out[row ? "sizingW" : "sizingH"] = "fill"
+		}
+		if (str(n["stackChildAlignSelf"]) === "STRETCH") {
+			out[row ? "sizingH" : "sizingW"] = "fill"
+		}
 	}
 	return out
 }
@@ -320,12 +343,20 @@ const pathData = (blob: Uint8Array, m: Matrix): string => {
 	for (let at = 0; at < blob.length;) {
 		const cmd = blob[at++]
 		const size = cmd === 0 ? 0 : cmd === 1 || cmd === 2 ? 8 : cmd === 3 ? 16 : cmd === 4 ? 24 : -1
-		if (size < 0 || at + size > blob.length) break
-		if (cmd === 0) parts.push("Z")
-		else if (cmd === 1) parts.push(`M${point(at)}`)
-		else if (cmd === 2) parts.push(`L${point(at)}`)
-		else if (cmd === 3) parts.push(`Q${point(at)} ${point(at + 8)}`)
-		else parts.push(`C${point(at)} ${point(at + 8)} ${point(at + 16)}`)
+		if (size < 0 || at + size > blob.length) {
+			break
+		}
+		if (cmd === 0) {
+			parts.push("Z")
+		} else if (cmd === 1) {
+			parts.push(`M${point(at)}`)
+		} else if (cmd === 2) {
+			parts.push(`L${point(at)}`)
+		} else if (cmd === 3) {
+			parts.push(`Q${point(at)} ${point(at + 8)}`)
+		} else {
+			parts.push(`C${point(at)} ${point(at + 8)} ${point(at + 16)}`)
+		}
 		at += size
 	}
 	return parts.join("")
@@ -363,7 +394,9 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 		const parent = guidOf(rec(n["parentIndex"])?.["guid"])
 		kids.set(parent, [...(kids.get(parent) ?? []), n])
 	}
-	for (const group of kids.values()) group.sort(byPosition)
+	for (const group of kids.values()) {
+		group.sort(byPosition)
+	}
 	const page = (n: Node | undefined) =>
 		n === undefined || ["CANVAS", "DOCUMENT"].includes(str(n["type"]))
 	// the copied layers sit on a page; a page only the app sees holds the components they show
@@ -391,7 +424,9 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 		parent: string | null,
 		seen: ReadonlySet<string>,
 	) => {
-		if (out.length >= limit) return
+		if (out.length >= limit) {
+			return
+		}
 		const type = str(n["type"])
 		const local = matrixOf(n)
 		const abs = times(parentAbs, local)
@@ -437,7 +472,9 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 			...(Math.abs(turn) >= 0.05 && { rotation: turn }),
 		}
 		const children = (from: Node, into: string, seenNow: ReadonlySet<string>) => {
-			for (const k of kids.get(guidOf(from["guid"])) ?? []) walk(k, abs, from, into, seenNow)
+			for (const k of kids.get(guidOf(from["guid"])) ?? []) {
+				walk(k, abs, from, into, seenNow)
+			}
 		}
 
 		if (["FRAME", "SECTION", "SYMBOL", "INSTANCE", "COMPONENT_SET"].includes(type)) {
@@ -462,8 +499,9 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 				symbol !== undefined &&
 				(kids.get(guidOf(n["guid"])) ?? []).length === 0 &&
 				!seen.has(key)
-			)
+			) {
 				children(symbol, id, new Set([...seen, key]))
+			}
 			return
 		}
 		if (type === "RECTANGLE" || type === "ROUNDED_RECTANGLE" || (type === "ELLIPSE" && whole(n))) {
@@ -515,7 +553,9 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 						`M${r2(abs[4])} ${r2(abs[5])}L${r2(apply(abs, w, 0).x)} ${r2(apply(abs, w, 0).y)}`,
 					)
 				: (outline ?? filled).subs
-			if (subs.length === 0) return
+			if (subs.length === 0) {
+				return
+			}
 			const { path, more, ...box } = placeOutlines(
 				subs.map((s) => ({ closed: s.closed, nodes: s.nodes })),
 			)
@@ -537,8 +577,12 @@ export const designShapes = (bytes: Uint8Array, prefix = "paste"): ReadonlyArray
 		children(n, parent ?? "", seen)
 	}
 
-	for (const top of tops) walk(top, matrixOf({}), null, null, new Set())
-	if (out.length === 0) throw new Error("Nothing in that paste can be drawn here.")
+	for (const top of tops) {
+		walk(top, matrixOf({}), null, null, new Set())
+	}
+	if (out.length === 0) {
+		throw new Error("Nothing in that paste can be drawn here.")
+	}
 	// the top layers keep their places among themselves; the canvas moves them where the person looks
 	return out.map((s) => (s.parent === "" ? { ...s, parent: null } : s))
 }

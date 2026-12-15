@@ -1,4 +1,5 @@
-import { Mount, type View } from "effect/ui"
+import { Mount } from "effect/ui"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Stream } from "effect"
@@ -322,7 +323,9 @@ const fitLines = () => {
 			squeeze(item, false)
 		}
 		more.hidden = false
-		if (label !== null) label.textContent = `+${items.length}`
+		if (label !== null) {
+			label.textContent = `+${items.length}`
+		}
 	}
 	// read, once for every line; widths in layout pixels, whatever transform scales the page
 	const measured = jobs.map((job) => {
@@ -336,9 +339,9 @@ const fitLines = () => {
 			fits: node.scrollWidth <= node.clientWidth + 1,
 			room:
 				node.clientWidth -
-				(parseFloat(style.paddingInlineStart) || 0) -
-				(parseFloat(style.paddingInlineEnd) || 0),
-			gap: parseFloat(style.columnGap) || 0,
+				(Number.parseFloat(style.paddingInlineStart) || 0) -
+				(Number.parseFloat(style.paddingInlineEnd) || 0),
+			gap: Number.parseFloat(style.columnGap) || 0,
 			widths: items.map(width),
 			moreWidth: width(more),
 		}
@@ -361,7 +364,9 @@ const fitLines = () => {
 			more.removeAttribute("aria-label")
 			continue
 		}
-		if (label !== null) label.textContent = `+${items.length - shown}`
+		if (label !== null) {
+			label.textContent = `+${items.length - shown}`
+		}
 		const rest = items.slice(shown).map((item) => item.dataset["chip"] ?? "")
 		more.title = rest.join(", ")
 		more.setAttribute("aria-label", `and ${rest.length} more: ${rest.join(", ")}`)
@@ -372,17 +377,23 @@ const fitLines = () => {
 const squeeze = (item: HTMLElement, on: boolean) => {
 	const chip = item.firstElementChild instanceof HTMLElement ? item.firstElementChild : null
 	for (const element of [item, chip]) {
-		if (element === null) continue
+		if (element === null) {
+			continue
+		}
 		element.style.flexShrink = on ? "1" : ""
 		element.style.minWidth = on ? "0" : ""
 	}
 	item.style.display = on ? "inline-flex" : ""
-	if (chip !== null) chip.style.maxWidth = on ? "100%" : ""
+	if (chip !== null) {
+		chip.style.maxWidth = on ? "100%" : ""
+	}
 }
 
 const fitSoon = (node: HTMLElement) => {
 	waitingLines.add(node)
-	if (fitFrame === 0) fitFrame = requestAnimationFrame(fitLines)
+	if (fitFrame === 0) {
+		fitFrame = requestAnimationFrame(fitLines)
+	}
 }
 
 /**
@@ -405,11 +416,15 @@ export const FitChips = /* @__PURE__ */ Mount.makeStream(
 					const schedule = () => fitSoon(node)
 					schedule()
 					const resize = new ResizeObserver(schedule)
-					if (node.parentElement !== null) resize.observe(node.parentElement)
+					if (node.parentElement !== null) {
+						resize.observe(node.parentElement)
+					}
 					// a folded line is as small as what it shows, so its cell never tells when there is room
 					// again: the row it stands in does
 					const row = node.closest("[role='row']")
-					if (row !== null) resize.observe(row)
+					if (row !== null) {
+						resize.observe(row)
+					}
 					// the chips themselves changing; the "+N" text is a grandchild, so writing it doesn't come back here
 					const mutation = new MutationObserver(schedule)
 					mutation.observe(node, { childList: true })
@@ -528,7 +543,9 @@ export const ValueView = <M>(
 					}),
 				)
 			}
-			if (option?.tone !== undefined || option?.chip !== undefined) return Pill(h, option)
+			if (option?.tone !== undefined || option?.chip !== undefined) {
+				return Pill(h, option)
+			}
 			if (option?.glyph !== undefined && compact === true) {
 				return h.span
 					.attrs({ title: label, ...sx(styles.value) })

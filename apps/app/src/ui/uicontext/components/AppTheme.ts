@@ -4,7 +4,8 @@ import { shellVars } from "./appShell.stylex.ts"
 import { chart, series } from "./charts/chart.stylex.ts"
 import { contrastRatio } from "./contrast.ts"
 import { reach } from "./customTheme.stylex.ts"
-import { accentRoles, accentSignals, type ColorValue, pairOf } from "./theme/custom.ts"
+import { accentRoles, accentSignals, pairOf } from "./theme/custom.ts"
+import type { ColorValue } from "./theme/custom.ts"
 import { colorValues, tintValues } from "./tokenValues.ts"
 import { tint } from "./tints.stylex.ts"
 import {
@@ -127,10 +128,18 @@ const touchRoles: ReadonlyArray<string> = ["control", "field", "menuRow", "navRo
 
 /** A value that keeps a media query's rule once it's written inline: the touch target, less motion. */
 const ruled = (group: string, key: string, value: string) => {
-	if (group === "density" && touchRoles.includes(key)) return `max(${value}, ${reach.touch})`
-	if (group !== "motion") return value
-	if (key === "move" || key === "shift") return `calc(${value} * ${reach.motion})`
-	if (key === "press" || key === "pop") return `calc(1 - (1 - ${value}) * ${reach.motion})`
+	if (group === "density" && touchRoles.includes(key)) {
+		return `max(${value}, ${reach.touch})`
+	}
+	if (group !== "motion") {
+		return value
+	}
+	if (key === "move" || key === "shift") {
+		return `calc(${value} * ${reach.motion})`
+	}
+	if (key === "press" || key === "pop") {
+		return `calc(1 - (1 - ${value}) * ${reach.motion})`
+	}
 	return value
 }
 
@@ -147,7 +156,9 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	) => {
 		for (const [key, value] of Object.entries(values ?? {})) {
 			const variable: unknown = (group as Readonly<Record<string, unknown>>)[key]
-			if (value === undefined || typeof variable !== "string") continue
+			if (value === undefined || typeof variable !== "string") {
+				continue
+			}
 			vars[propertyOf(variable)] = ruled(name, key, cssOf(value))
 		}
 	}
@@ -183,8 +194,9 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 		vars[propertyOf(chart.s1)] = color.accent
 		vars[propertyOf(series.color)] = color.accent
 	}
-	if (options.density?.sidebar !== undefined)
+	if (options.density?.sidebar !== undefined) {
 		vars[propertyOf(shellVars.sidebar)] = `calc(${density.sidebar} + 4px)`
+	}
 
 	const accent = options.accent === undefined ? colorValues.accent : pairOf(options.accent)
 	const accentFg: ColorValue = roles["accentFg"] ?? colorValues.accentFg
@@ -199,10 +211,13 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 		}
 		for (const surface of surfaces) {
 			const background = pairOf(options.color?.[surface] ?? colorValues[surface])[mode]
-			if (!HEX.test(background) || !HEX.test(accent[mode])) continue
+			if (!HEX.test(background) || !HEX.test(accent[mode])) {
+				continue
+			}
 			const ratio = contrastRatio(accent[mode], background)
-			if (ratio < 4.5)
+			if (ratio < 4.5) {
 				issues.push(`accent on ${surface} in ${mode}: ${ratio.toFixed(2)}:1, needs 4.5:1`)
+			}
 		}
 	}
 
@@ -267,11 +282,17 @@ export const ChangeScheme = /* @__PURE__ */ Command.make(
 		Effect.sync(() => {
 			const html = document.documentElement
 			html.setAttribute("data-scheme-changing", "")
-			if (scheme === "system") delete html.dataset["scheme"]
-			else html.dataset["scheme"] = scheme
+			if (scheme === "system") {
+				delete html.dataset["scheme"]
+			} else {
+				html.dataset["scheme"] = scheme
+			}
 			try {
-				if (scheme === "system") localStorage.removeItem(SCHEME_KEY)
-				else localStorage.setItem(SCHEME_KEY, scheme)
+				if (scheme === "system") {
+					localStorage.removeItem(SCHEME_KEY)
+				} else {
+					localStorage.setItem(SCHEME_KEY, scheme)
+				}
 			} catch {
 				// private browsing: the pick still applies to this page
 			}

@@ -1,10 +1,13 @@
-import { Command, Component, Mount, Subscription, UiSchema, type View } from "effect/ui"
+import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ToastProvider, type ToastItem } from "effect/ui/kit"
+import { ToastProvider } from "effect/ui/kit"
+import type { ToastItem } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Context, Effect, Queue, Schema, Stream } from "effect"
 import { buttonStyle } from "./Button.ts"
-import { type Style, sx, varName } from "./Sx.ts"
+import { sx, varName } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { toastVars } from "./toast.stylex.ts"
 import {
 	color,
@@ -21,14 +24,8 @@ import {
 import { safeArea } from "./safeArea.stylex.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { toastLabels } from "./locale/en/toast.ts"
-import {
-	closeToast,
-	offerOf,
-	ToastActionOffer,
-	type ToastInput,
-	type ToastVariant,
-	variantOf,
-} from "./Toast.core.ts"
+import { closeToast, offerOf, ToastActionOffer, variantOf } from "./Toast.core.ts"
+import type { ToastInput, ToastVariant } from "./Toast.core.ts"
 
 const { t } = labels(toastLabels)
 
@@ -91,7 +88,9 @@ const makeToastActions = (): ToastActionsShape => {
 	const listeners = new Set<(press: ToastActionPress) => void>()
 	return {
 		press: (press) => {
-			for (const listener of listeners) listener(press)
+			for (const listener of listeners) {
+				listener(press)
+			}
 		},
 		listen: (listener) => {
 			listeners.add(listener)
@@ -131,9 +130,13 @@ export const onToastAction = <Msg>(
 				Effect.acquireRelease(
 					Effect.sync(() =>
 						actions.listen((press) => {
-							if (press.event !== name) return
+							if (press.event !== name) {
+								return
+							}
 							const message = f(press.detail)
-							if (message !== undefined) Queue.offerUnsafe(queue, message)
+							if (message !== undefined) {
+								Queue.offerUnsafe(queue, message)
+							}
 						}),
 					),
 					(stop) => Effect.sync(stop),
@@ -326,7 +329,9 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream(
 					const measure = () => {
 						frame = 0
 						const viewport = node.querySelector<HTMLElement>(":scope > [data-toast-viewport]")
-						if (viewport === null) return
+						if (viewport === null) {
+							return
+						}
 						const count = viewport.childElementCount
 						if (
 							count > shown &&
@@ -344,33 +349,49 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream(
 								? []
 								: [...node.ownerDocument.querySelectorAll<HTMLElement>("[data-toast-avoid]")]
 						for (const element of observed) {
-							if (avoid.includes(element as HTMLElement)) continue
+							if (avoid.includes(element as HTMLElement)) {
+								continue
+							}
 							sizes.unobserve(element)
 							observed.delete(element)
 						}
 						for (const element of avoid) {
-							if (observed.has(element)) continue
+							if (observed.has(element)) {
+								continue
+							}
 							sizes.observe(element)
 							observed.add(element)
 						}
 						const height = window.innerHeight
 						let next = 0
 						const stack = avoid.length === 0 ? null : viewport.getBoundingClientRect()
-						if (stack !== null)
+						if (stack !== null) {
 							for (const element of avoid) {
 								const box = element.getBoundingClientRect()
-								if (box.width === 0 || box.height === 0) continue
+								if (box.width === 0 || box.height === 0) {
+									continue
+								}
 								const below = box.bottom >= height - 96 && box.top > height * 0.35
 								const across = box.left < stack.right && box.right > stack.left
-								if (below && across) next = Math.max(next, height - box.top)
+								if (below && across) {
+									next = Math.max(next, height - box.top)
+								}
 							}
-						if (next === lift) return
+						}
+						if (next === lift) {
+							return
+						}
 						lift = next
-						if (next === 0) viewport.style.removeProperty(varName(toastVars.lift))
-						else viewport.style.setProperty(varName(toastVars.lift), `${Math.round(next)}px`)
+						if (next === 0) {
+							viewport.style.removeProperty(varName(toastVars.lift))
+						} else {
+							viewport.style.setProperty(varName(toastVars.lift), `${Math.round(next)}px`)
+						}
 					}
 					const schedule = () => {
-						if (frame === 0) frame = requestAnimationFrame(measure)
+						if (frame === 0) {
+							frame = requestAnimationFrame(measure)
+						}
 					}
 					const changes = new MutationObserver(schedule)
 					changes.observe(node.ownerDocument.body, {

@@ -16,11 +16,11 @@ import {
 	RecordViewEvents,
 	Sort,
 	Value,
-	type View,
 	ViewInput,
 	viewOf,
 	visibleFields,
 } from "./domain/Record.ts"
+import type { View } from "./domain/Record.ts"
 import { GlyphView } from "./Glyph.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { Popover, PopoverTrigger } from "./Popover.ts"
@@ -70,7 +70,6 @@ import {
 	editorOf,
 	fieldLocked,
 	formatValue,
-	type Group,
 	groupItems,
 	inputText,
 	inputType,
@@ -93,6 +92,7 @@ import {
 	valueKind,
 	ValueView,
 } from "./Property.ts"
+import type { Group } from "./Property.ts"
 import {
 	collectionIntent,
 	recordName,
@@ -534,8 +534,9 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 	const view = viewOf(props.view, "table")
 	const cacheKey = JSON.stringify([view, props.title, props.locale, props.fields.length, collapsed])
 	const cached = layouts.get(props.records)
-	if (cached !== undefined && cached.key === cacheKey && cached.fields === props.fields)
+	if (cached !== undefined && cached.key === cacheKey && cached.fields === props.fields) {
 		return cached.layout
+	}
 	const widths = view.widths ?? {}
 	const title: Column = {
 		key: TITLE,
@@ -552,7 +553,9 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 			const width = widths[property.key] ?? kindWidth[property.kind]
 			const left =
 				n < frozen ? `calc(${leadOf(props)} + ${edge}px + ${titleWidth(title.width)})` : undefined
-			if (n < frozen) edge += width
+			if (n < frozen) {
+				edge += width
+			}
 			return { key: property.key, property, width, left }
 		}),
 	]
@@ -586,12 +589,14 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 				children: row.children,
 				folded: folded.includes(row.item.id),
 			})
-			if (!closed && (open === undefined || open.has(row.item.id)))
+			if (!closed && (open === undefined || open.has(row.item.id))) {
 				entries.push({ _tag: "Row", item: row.item })
+			}
 		})
 	}
-	if (grouped === undefined) rowsOf(sorted, false)
-	else {
+	if (grouped === undefined) {
+		rowsOf(sorted, false)
+	} else {
 		for (const group of groupItems(sorted, grouped, { locale: props.locale })) {
 			const closed = collapsed.includes(group.value)
 			entries.push({ _tag: "Group", group, collapsed: closed })
@@ -652,13 +657,18 @@ const propertyOf = (props: DataGridProps, key: string): Property | undefined =>
 
 /** Why a cell can't be edited, or undefined when it can. */
 const lockedReason = (props: DataGridProps, item: Item, key: string): string | undefined => {
-	if (props.readOnly !== undefined) return props.readOnly
-	if (key === TITLE)
+	if (props.readOnly !== undefined) {
+		return props.readOnly
+	}
+	if (key === TITLE) {
 		return props.title?.editable === true
 			? item.locked
 			: "The title is edited on the record's page."
+	}
 	const property = propertyOf(props, key)
-	if (property === undefined) return `There's no field ${key}.`
+	if (property === undefined) {
+		return `There's no field ${key}.`
+	}
 	return item.locked ?? fieldLocked(property) ?? item.cells?.[key]?.locked
 }
 
@@ -691,10 +701,14 @@ const nextSort = (sort: ReadonlyArray<Sort>, key: string, add: boolean): Readonl
 	const at = sort.findIndex((s) => s.key === key)
 	const current = sort[at]
 	if (!add) {
-		if (at !== 0 || current === undefined) return [{ key, direction: "asc" }]
+		if (at !== 0 || current === undefined) {
+			return [{ key, direction: "asc" }]
+		}
 		return current.direction === "asc" ? [{ key, direction: "desc" }] : []
 	}
-	if (current === undefined) return [...sort, { key, direction: "asc" }]
+	if (current === undefined) {
+		return [...sort, { key, direction: "asc" }]
+	}
 	return current.direction === "asc"
 		? sort.map((s) => (s.key === key ? { key, direction: "desc" as const } : s))
 		: sort.filter((s) => s.key !== key)
@@ -710,15 +724,20 @@ interface Range {
 
 const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 	const focus = model.focus
-	if (focus === null) return null
+	if (focus === null) {
+		return null
+	}
 	const at = layout.row.get(focus.item)
 	const col = layout.cells.indexOf(focus.key)
-	if (at === undefined || col < 0) return null
+	if (at === undefined || col < 0) {
+		return null
+	}
 	const anchor = model.range
 	const from = anchor === null ? undefined : layout.row.get(anchor.item)
 	const fromCol = anchor === null ? -1 : layout.cells.indexOf(anchor.key)
-	if (from === undefined || fromCol < 0)
+	if (from === undefined || fromCol < 0) {
 		return { rows: [layout.visible[at]!], keys: [focus.key], single: true }
+	}
 	const rows = layout.visible.slice(Math.min(at, from), Math.max(at, from) + 1)
 	const keys = layout.cells.slice(Math.min(col, fromCol), Math.max(col, fromCol) + 1)
 	return { rows, keys, single: rows.length === 1 && keys.length === 1 }
@@ -726,7 +745,9 @@ const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 
 /** A value as copied text that pastes back as the same value: labels for choices, ISO dates, raw numbers. */
 const copiedText = (property: Property, value: Value, locale: string | undefined): string => {
-	if (value === null) return ""
+	if (value === null) {
+		return ""
+	}
 	const label = (v: string) => property.options?.find((o) => o.value === v)?.label ?? v
 	const flat = (text: string) => text.replaceAll(/[\t\r\n]+/gu, " ")
 	switch (property.kind) {
@@ -751,7 +772,9 @@ const copiedText = (property: Property, value: Value, locale: string | undefined
 /** Reads pasted text as a value of the property's kind: choices by label or value, lists by comma. */
 const pastedValue = (property: Property, text: string): Value => {
 	const trimmed = text.trim()
-	if (trimmed === "") return property.kind === "attachment" ? [] : null
+	if (trimmed === "") {
+		return property.kind === "attachment" ? [] : null
+	}
 	const choice = (t: string) =>
 		property.options?.find((o) => o.value === t || o.label.toLowerCase() === t.toLowerCase())
 			?.value ?? t
@@ -762,7 +785,9 @@ const pastedValue = (property: Property, text: string): Value => {
 		case "multiSelect":
 		case "relation":
 			// one record alone: a comma is part of its title
-			if (property.relation?.multiple === false) return [choice(trimmed)]
+			if (property.relation?.multiple === false) {
+				return [choice(trimmed)]
+			}
 			return trimmed
 				.split(",")
 				.map((t) => t.trim())
@@ -804,7 +829,9 @@ const FocusAdded = /* @__PURE__ */ Mount.make(
 	{ args: { want: Schema.Boolean } },
 	(node: HTMLElement, { want }) =>
 		Effect.sync(() => {
-			if (want) node.focus()
+			if (want) {
+				node.focus()
+			}
 			return Component.noop
 		}),
 )
@@ -829,7 +856,9 @@ const rangeSummary = (range: Range, props: DataGridProps, model: DataGridModel):
 		}),
 	)
 	const size = `${format.format(range.rows.length * range.keys.length)} cells`
-	if (numbers.length === 0) return `· ${size}`
+	if (numbers.length === 0) {
+		return `· ${size}`
+	}
 	const sum = numbers.reduce((a, b) => a + b, 0)
 	return `· ${size} · Sum ${format.format(sum)} · Average ${format.format(sum / numbers.length)}`
 }
@@ -903,8 +932,12 @@ const KeepScrollOnMove = /* @__PURE__ */ Mount.makeStream(
 						"animationstart",
 						(event) => {
 							// the edge fade's scroll-driven animation starts too; only the insertion one counts
-							if (event.target !== viewport || event.animationName !== inserted) return
-							if (viewport.scrollTop === top && viewport.scrollLeft === left) return
+							if (event.target !== viewport || event.animationName !== inserted) {
+								return
+							}
+							if (viewport.scrollTop === top && viewport.scrollLeft === left) {
+								return
+							}
 							viewport.scrollTo({ top, left, behavior: "instant" })
 						},
 						{ signal: listeners.signal },
@@ -930,7 +963,9 @@ const RevealAddColumn = /* @__PURE__ */ Mount.make(
 	(button: HTMLElement, _args, changes) => {
 		const view = button.ownerDocument.defaultView
 		const viewport = button.closest("table")?.parentElement ?? null
-		if (view === null || viewport === null) return Effect.succeed(Component.noop)
+		if (view === null || viewport === null) {
+			return Effect.succeed(Component.noop)
+		}
 		// The dialog can restore focus in a different commit from the column update.
 		return Stream.merge(changes, Stream.fromEventListener(button, "focus")).pipe(
 			Stream.runForEach(() =>
@@ -942,7 +977,9 @@ const RevealAddColumn = /* @__PURE__ */ Mount.make(
 							const right = left + viewport.clientWidth
 							const offset =
 								bounds.right > right ? bounds.right - right : Math.min(0, bounds.left - left)
-							if (offset !== 0) viewport.scrollBy({ left: offset, behavior: "instant" })
+							if (offset !== 0) {
+								viewport.scrollBy({ left: offset, behavior: "instant" })
+							}
 						}
 						resume(Effect.void)
 					})
@@ -1064,9 +1101,13 @@ const DataGridAgent = Agent.contract({
 				message: { readonly item: string; readonly key: string; readonly value: Value },
 			) => {
 				const item = props.records.find((i) => i.id === message.item)
-				if (item === undefined) return `There's no row ${message.item}.`
+				if (item === undefined) {
+					return `There's no row ${message.item}.`
+				}
 				const locked = lockedReason(props, item, message.key)
-				if (locked !== undefined) return locked
+				if (locked !== undefined) {
+					return locked
+				}
 				return invalidValue(propertyOf(props, message.key)!, message.value)
 			},
 			settled: (model, props, message: { readonly item: string; readonly key: string }) =>
@@ -2133,10 +2174,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						for (const e of edits) {
 							const item = layout.byId.get(e.item)
 							const property = propertyOf(props, e.key)
-							if (item === undefined || property === undefined || !editable(e.item, e.key)) continue
-							if (invalidValue(property, e.value) !== undefined) continue
+							if (item === undefined || property === undefined || !editable(e.item, e.key)) {
+								continue
+							}
+							if (invalidValue(property, e.value) !== undefined) {
+								continue
+							}
 							const before = shownValue(model, props, item, e.key)
-							if (sameValue(before, e.value)) continue
+							if (sameValue(before, e.value)) {
+								continue
+							}
 							// from what the person saw as the editor opened, when this is that cell; else from now. A menu
 							// of several choices stays open and shows the cell as it is, so each pick is from that: from
 							// the opening, the second pick would name a value the first already changed
@@ -2176,7 +2223,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							pending: [...pending, ...next],
 							said: next.length > 0 ? "" : model.said,
 						})
-						for (const e of next) step = step.emit(DataGridEvents.RequestedEdit(e))
+						for (const e of next) {
+							step = step.emit(DataGridEvents.RequestedEdit(e))
+						}
 						return step
 					}
 
@@ -2202,7 +2251,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						})
 						const step = commitMany(edits, false)
 						const first = bad[0]
-						if (first === undefined) return step
+						if (first === undefined) {
+							return step
+						}
 						const fields = [...new Set(bad.map((b) => b.property.label))]
 						const why = fields
 							.map((label) => takesText(bad.find((b) => b.property.label === label)!.property))
@@ -2226,7 +2277,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					/** puts the newest batch back (undo), or applies the newest undone one again (redo) */
 					const replay = (mode: "undo" | "redo") => {
 						const batch = (mode === "undo" ? model.history : model.future).at(-1)
-						if (batch === undefined || props.readOnly !== undefined) return $.model
+						if (batch === undefined || props.readOnly !== undefined) {
+							return $.model
+						}
 						// a batch on either stack is what it changed, so both put `before` back; a cell someone
 						// changed since is left alone
 						const edits = batch.flatMap((c) => {
@@ -2259,7 +2312,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 
 					/** the other rows an edit of this cell also writes: the range's in its column, or the selected rows */
 					const bulkTargets = (itemId: string, key: string): ReadonlyArray<string> => {
-						if (key === TITLE) return []
+						if (key === TITLE) {
+							return []
+						}
 						const range = rangeOf(model, layout)
 						const rows =
 							range !== null &&
@@ -2289,17 +2344,26 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					 */
 					const keptBack = (requests: ReadonlyArray<string>) => {
 						const refused = new Set(requests)
-						if (model.editing !== null) return undefined
+						if (model.editing !== null) {
+							return undefined
+						}
 						for (let i = model.pending.length - 1; i >= 0; i--) {
 							const edit = model.pending[i]!
-							if (!refused.has(edit.request)) continue
+							if (!refused.has(edit.request)) {
+								continue
+							}
 							const item = layout.byId.get(edit.item)
 							const property = propertyOf(props, edit.key)
-							if (item === undefined || property === undefined || !editable(edit.item, edit.key))
+							if (item === undefined || property === undefined || !editable(edit.item, edit.key)) {
 								continue
-							if (edit.key !== TITLE && editorOf(property) !== "input") continue
+							}
+							if (edit.key !== TITLE && editorOf(property) !== "input") {
+								continue
+							}
 							const held = readValue(item, edit.key)
-							if (edit.before !== undefined && !sameValue(held, edit.before)) continue
+							if (edit.before !== undefined && !sameValue(held, edit.before)) {
+								continue
+							}
 							return {
 								request: edit.request,
 								item: edit.item,
@@ -2347,7 +2411,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								? opened.emit(DataGridEvents.RequestedOptions({ key, query: typed ?? "" }))
 								: opened
 						}
-						if (editor === "none") return $.evolve({ focus: { item: itemId, key } })
+						if (editor === "none") {
+							return $.evolve({ focus: { item: itemId, key } })
+						}
 						return $.evolve({
 							focus: { item: itemId, key },
 							editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
@@ -2365,11 +2431,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					) => {
 						const property = props.fields.find((f) => f.key === field)
 						const item = layout.byId.get(itemId)
-						if (property === undefined || item === undefined) return $.model
+						if (property === undefined || item === undefined) {
+							return $.model
+						}
 						const targets = shortcutTargets(itemId, visibleSelection(model, layout)).filter((id) =>
 							editable(id, field),
 						)
-						if (targets.length === 0) return $.model
+						if (targets.length === 0) {
+							return $.model
+						}
 						const editor = editorOf(property)
 						if (editor === "toggle") {
 							const next = shownValue(model, props, item, field) !== true
@@ -2401,7 +2471,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 
 					const toggleOne = (itemId: string, shift: boolean) => {
-						if (props.selectable === false || !layout.index.has(itemId)) return $.model
+						if (props.selectable === false || !layout.index.has(itemId)) {
+							return $.model
+						}
 						if (shift && model.anchor !== null) {
 							const a = layout.index.get(model.anchor) ?? 0
 							const b = layout.index.get(itemId) ?? 0
@@ -2420,12 +2492,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 
 					/** moves focus to an entry (a row or a group's header; the column header at -1) and a cell */
 					const moveTo = (row: number, key: string) => {
-						if (row < 0)
+						if (row < 0) {
 							return $.evolve({ focus: { item: HEADER, key }, range: null }).run(
 								focusCell(HEADER, key),
 							)
+						}
 						const entry = layout.entries[Math.min(layout.entries.length - 1, row)]
-						if (entry === undefined) return $.evolve({})
+						if (entry === undefined) {
+							return $.evolve({})
+						}
 						const id = entry._tag === "Group" ? groupKey(entry.group.value) : entry.item.id
 						return $.evolve({
 							focus: { item: id, key },
@@ -2448,7 +2523,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						anchor: NonNullable<DataGridModel["focus"]>,
 					) => {
 						const target = layout.visible[Math.max(0, Math.min(layout.visible.length - 1, row))]
-						if (target === undefined) return $.model
+						if (target === undefined) {
+							return $.model
+						}
 						return $.evolve({
 							focus: { item: target.id, key },
 							range: model.range ?? anchor,
@@ -2500,19 +2577,25 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						on: string,
 						after: boolean,
 					): ReadonlyArray<string> | null => {
-						if (props.movable !== true || key === on || key === TITLE || on === TITLE) return null
+						if (props.movable !== true || key === on || key === TITLE || on === TITLE) {
+							return null
+						}
 						const order = visibleFields(props.fields, { ...layout.view, hidden: [] })
 							.map((f) => f.key)
 							.filter((k) => k !== key)
 						const at = order.indexOf(on)
-						if (at < 0 || !props.fields.some((f) => f.key === key)) return null
+						if (at < 0 || !props.fields.some((f) => f.key === key)) {
+							return null
+						}
 						order.splice(after ? at + 1 : at, 0, key)
 						return order
 					}
 
 					const toggleGroup = (group: string, open?: boolean) => {
 						const closed = model.collapsed.includes(group)
-						if (open !== undefined && open === !closed) return $.model
+						if (open !== undefined && open === !closed) {
+							return $.model
+						}
 						return $.evolve({
 							collapsed: closed
 								? model.collapsed.filter((g) => g !== group)
@@ -2522,7 +2605,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 
 					const resizeBy = (key: string, delta: number) => {
 						const column = layout.columns.find((c) => c.key === key)
-						if (column === undefined || props.resizable !== true) return $.model
+						if (column === undefined || props.resizable !== true) {
+							return $.model
+						}
 						const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, widthOf(model, column) + delta))
 						return requestView({ widths: { ...layout.view.widths, [key]: width } })
 					}
@@ -2534,7 +2619,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 
 					/** closes whatever menu editor is open and puts focus back where it was */
 					const closeMenu = () => {
-						if (model.editing === null) return $.model
+						if (model.editing === null) {
+							return $.model
+						}
 						const back = model.focus ?? model.editing
 						return $.evolve({ editing: null, shortcut: null, query: "", targets: [] }).run(
 							focusCell(back.item, back.key),
@@ -2542,10 +2629,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 
 					const submitDraft = () => {
-						if (model.editing === null) return $.model
+						if (model.editing === null) {
+							return $.model
+						}
 						const { item, key } = model.editing
 						const property = propertyOf(props, key)
-						if (property === undefined) return $.evolve({ editing: null })
+						if (property === undefined) {
+							return $.evolve({ editing: null })
+						}
 						// a value the field can't take keeps the editor open and says what it takes
 						if (
 							key !== TITLE &&
@@ -2624,7 +2715,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								? edit(model.dropped.item, model.dropped.key, model.dropped.text)
 								: $.model,
 						PressedEditorUndo: () => {
-							if (model.editing === null) return $.model
+							if (model.editing === null) {
+								return $.model
+							}
 							const { item, key } = model.editing
 							const closed = $.evolve({ editing: null, draft: "", query: "", targets: [] })
 							return model.history.length === 0 ? closed.run(focusCell(item, key)) : replay("undo")
@@ -2636,7 +2729,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								? $.model
 								: $.evolve({ focus: { item, key }, armed: false }),
 						ReleasedPointer: () => {
-							if (!model.selecting) return $.model
+							if (!model.selecting) {
+								return $.model
+							}
 							const step = $.evolve({ selecting: false })
 							const focus = model.focus
 							// the pointer stretched a range: focus follows its far corner, so keys go on from there
@@ -2667,7 +2762,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							}
 							if (mod && (key === "c" || key === "x")) {
 								const range = rangeOf(model, layout)
-								if (range === null) return $.model
+								if (range === null) {
+									return $.model
+								}
 								const copy = CopyText.make({ text: rangeText(range) })
 								return key === "x" && props.readOnly === undefined
 									? clearRange(range).run(copy)
@@ -2683,14 +2780,19 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							) {
 								return edit(model.dropped.item, model.dropped.key, model.dropped.text)
 							}
-							if (mod && (key === "z" || key === "y"))
+							if (mod && (key === "z" || key === "y")) {
 								return replay(key === "y" || shift ? "redo" : "undo")
+							}
 							if (mod && key === "d") {
 								// fill down: the range's top row into the rows below it, or the row above into this cell
 								const range = rangeOf(model, layout)
-								if (range === null || props.readOnly !== undefined) return $.model
+								if (range === null || props.readOnly !== undefined) {
+									return $.model
+								}
 								const [top, ...below] = range.rows
-								if (top === undefined) return $.model
+								if (top === undefined) {
+									return $.model
+								}
 								if (below.length === 0) {
 									const above = layout.visible[(layout.row.get(top.id) ?? 0) - 1]
 									return above === undefined
@@ -2757,10 +2859,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									case "Select":
 										return item === undefined ? $.model : toggleOne(item.id, false)
 									case "Peek": {
-										if (item === undefined) return $.model
+										if (item === undefined) {
+											return $.model
+										}
 										// Space on a checkbox still toggles it
-										if (propertyOf(props, focus.key)?.kind === "checkbox")
+										if (propertyOf(props, focus.key)?.kind === "checkbox") {
 											return edit(item.id, focus.key)
+										}
 										// Space again closes the card
 										return card && model.peek === item.id
 											? $.evolve({ peek: null })
@@ -2801,13 +2906,18 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 											neighbour === undefined ? null : columnOrder(focus.key, neighbour, delta > 0)
 										return order === null ? $.model : requestView({ order })
 									}
-									if (onHeader && alt) return resizeBy(focus.key, delta * 16)
+									if (onHeader && alt) {
+										return resizeBy(focus.key, delta * 16)
+									}
 									// on a group's header, Left folds it and Right opens it, as a tree does
-									if (onGroup !== undefined) return toggleGroup(onGroup, delta > 0)
+									if (onGroup !== undefined) {
+										return toggleGroup(onGroup, delta > 0)
+									}
 									// so do they on the title of a row with sub-items
 									const nest = focus.key === TITLE ? layout.nested?.get(focus.item) : undefined
-									if (nest !== undefined && nest.children > 0 && delta > 0 === nest.folded)
+									if (nest !== undefined && nest.children > 0 && delta > 0 === nest.folded) {
 										return toggleGroup(`r:${focus.item}`, delta > 0)
+									}
 									const next = layout.cells[col + delta]
 									return next === undefined ? $.model : moveTo(row, next)
 								}
@@ -2832,18 +2942,30 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 											? requestView({ sort: nextSort(layout.view.sort, focus.key, shift) })
 											: $.model
 									}
-									if (onGroup !== undefined) return key === "Enter" ? toggleGroup(onGroup) : $.model
-									if (item === undefined) return $.model
-									if (editable(item.id, focus.key)) return edit(item.id, focus.key)
+									if (onGroup !== undefined) {
+										return key === "Enter" ? toggleGroup(onGroup) : $.model
+									}
+									if (item === undefined) {
+										return $.model
+									}
+									if (editable(item.id, focus.key)) {
+										return edit(item.id, focus.key)
+									}
 									const action = item.cells?.[focus.key]?.action
-									if (action !== undefined) return runCellAction(item.id, focus.key, action.id)
+									if (action !== undefined) {
+										return runCellAction(item.id, focus.key, action.id)
+									}
 									return focus.key === TITLE && props.openable === true && key === "Enter"
 										? $.emit(DataGridEvents.RequestedOpen({ item: item.id }))
 										: $.model
 								}
 								case " ": {
-									if (item === undefined) return $.model
-									if (shift) return toggleOne(item.id, false)
+									if (item === undefined) {
+										return $.model
+									}
+									if (shift) {
+										return toggleOne(item.id, false)
+									}
 									const property = propertyOf(props, focus.key)
 									return property?.kind === "checkbox" ? edit(item.id, focus.key) : $.model
 								}
@@ -2862,7 +2984,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 										)
 									}
 									const range = rangeOf(model, layout)
-									if (range !== null && !range.single) return clearRange(range)
+									if (range !== null && !range.single) {
+										return clearRange(range)
+									}
 									const property = propertyOf(props, focus.key)
 									return item === undefined ||
 										property === undefined ||
@@ -2881,9 +3005,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								}
 								case "Escape": {
 									// the peek card goes first, then the range, then the selection
-									if (card && model.peek !== null) return $.evolve({ peek: null })
+									if (card && model.peek !== null) {
+										return $.evolve({ peek: null })
+									}
 									const range = rangeOf(model, layout)
-									if (range !== null && !range.single) return $.evolve({ range: null })
+									if (range !== null && !range.single) {
+										return $.evolve({ range: null })
+									}
 									return model.selected.length > 0 ? changeSelection([], null) : $.model
 								}
 								default:
@@ -2943,7 +3071,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						SubmittedChecked: () => submitDraft(),
 						SaidHalfTyped: () => $.evolve({ said: HALF_TYPED }),
 						PressedEditorKey: ({ key, shift }) => {
-							if (model.editing === null) return $.model
+							if (model.editing === null) {
+								return $.model
+							}
 							const { item, key: cell } = model.editing
 							if (key === "Escape") {
 								const shut = $.evolve({
@@ -2973,7 +3103,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												}),
 											)
 							}
-							if (key !== "Tab") return $.model
+							if (key !== "Tab") {
+								return $.model
+							}
 							// Tab saves and moves to the next cell, as a spreadsheet does
 							const property = propertyOf(props, cell)
 							const col = layout.cells.indexOf(cell)
@@ -2991,13 +3123,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							return step.evolve({ focus: { item, key: next } }).run(focusCell(item, next))
 						},
 						BlurredEditor: () => {
-							if (model.editing === null || model.shortcut !== null) return $.model
+							if (model.editing === null || model.shortcut !== null) {
+								return $.model
+							}
 							const property = propertyOf(props, model.editing.key)
 							if (
 								property === undefined ||
 								(model.editing.key !== TITLE && editorOf(property) === "menu")
-							)
+							) {
 								return $.model
+							}
 							const { item, key } = model.editing
 							const value = parseInput(property, model.draft)
 							// left with words its field can't take: the cell keeps what it had, and says so
@@ -3011,16 +3146,22 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						},
 						RequestedCloseEditor: () => closeMenu(),
 						PickedEditorOption: ({ value, checked }) => {
-							if (model.editing === null) return $.model
+							if (model.editing === null) {
+								return $.model
+							}
 							const field = model.shortcut?.field ?? model.editing.key
 							const targets = model.shortcut?.targets ?? [model.editing.item, ...model.targets]
 							const property = propertyOf(props, field)
-							if (property === undefined) return $.evolve({ editing: null, shortcut: null })
+							if (property === undefined) {
+								return $.evolve({ editing: null, shortcut: null })
+							}
 							if (picksMany(property)) {
 								// each row keeps its own other choices: the pick adds or removes this one
 								const edits = targets.flatMap((id) => {
 									const item = layout.byId.get(id)
-									if (item === undefined) return []
+									if (item === undefined) {
+										return []
+									}
 									const current = shownValue(model, props, item, field)
 									const list = Array.isArray(current) ? current : []
 									const next =
@@ -3061,11 +3202,17 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								: $.emit(DataGridEvents.RequestedCreate(group === undefined ? {} : { group })),
 						ToggledGroup: ({ group }) => toggleGroup(group),
 						PastedText: ({ text }) => {
-							if (model.editing !== null || props.readOnly !== undefined) return $.model
+							if (model.editing !== null || props.readOnly !== undefined) {
+								return $.model
+							}
 							const range = rangeOf(model, layout)
-							if (range === null) return $.model
+							if (range === null) {
+								return $.model
+							}
 							const lines = text.replaceAll("\r", "").split("\n")
-							if (lines.at(-1) === "") lines.pop()
+							if (lines.at(-1) === "") {
+								lines.pop()
+							}
 							// one value pasted on a range fills all of it
 							if (!range.single && lines.length === 1 && !lines[0]!.includes("\t")) {
 								return commitReporting(
@@ -3096,12 +3243,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						},
 						PressedResize: ({ key, x }) => {
 							const column = layout.columns.find((c) => c.key === key)
-							if (column === undefined || props.resizable !== true) return $.model
+							if (column === undefined || props.resizable !== true) {
+								return $.model
+							}
 							const base = widthOf(model, column)
 							return $.evolve({ resizing: { key, x, base, width: base } })
 						},
 						MovedResize: ({ x }) => {
-							if (model.resizing === null) return $.model
+							if (model.resizing === null) {
+								return $.model
+							}
 							const width = Math.round(
 								Math.max(
 									MIN_WIDTH,
@@ -3111,7 +3262,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							return $.evolve({ resizing: { ...model.resizing, width } })
 						},
 						ReleasedResize: () => {
-							if (model.resizing === null) return $.model
+							if (model.resizing === null) {
+								return $.model
+							}
 							const { key, width, base } = model.resizing
 							const step = $.evolve({ resizing: null })
 							return width === base
@@ -3134,11 +3287,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									: $.model,
 						PickedCalculation: ({ key, calculation }) => {
 							const property = propertyOf(props, key)
-							if (props.calculate !== true || property === undefined) return $.model
+							if (props.calculate !== true || property === undefined) {
+								return $.model
+							}
 							const { [key]: _, ...rest } = layout.view.calculations ?? {}
 							const fits =
 								calculation !== null && calculationsFor(property).some((c) => c === calculation)
-							if (calculation !== null && !fits) return $.model
+							if (calculation !== null && !fits) {
+								return $.model
+							}
 							return requestView({
 								calculations: calculation === null ? rest : { ...rest, [key]: calculation },
 							}).evolve({ calcMenu: null })
@@ -3165,9 +3322,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 										columnMenu: null,
 									}),
 						ClickedFreezeColumn: ({ key }) => {
-							if (props.freezable !== true) return $.model
+							if (props.freezable !== true) {
+								return $.model
+							}
 							const at = layout.columns.findIndex((c) => c.key === key)
-							if (at < 1) return $.model
+							if (at < 1) {
+								return $.model
+							}
 							return requestView({ frozen: layout.frozen === at ? 0 : at }).evolve({
 								columnMenu: null,
 							})
@@ -3179,8 +3340,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							if (
 								model.dragging === null ||
 								(model.landing?.on === on && model.landing.after === after)
-							)
+							) {
 								return $.model
+							}
 							return $.evolve({
 								landing: columnOrder(model.dragging, on, after) === null ? null : { on, after },
 							})
@@ -3208,7 +3370,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								? $.evolve({ peek: item })
 								: $.model,
 						ClosedPeek: () => {
-							if (model.peek === null) return $.model
+							if (model.peek === null) {
+								return $.model
+							}
 							const back =
 								model.focus?.item === model.peek ? model.focus : { item: model.peek, key: TITLE }
 							const row = layout.at.get(back.item)
@@ -3219,9 +3383,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									})
 						},
 						SteppedPeek: ({ by }) => {
-							if (model.peek === null) return $.model
+							if (model.peek === null) {
+								return $.model
+							}
 							const next = layout.order[(layout.index.get(model.peek) ?? 0) + by]
-							if (next === undefined) return $.model
+							if (next === undefined) {
+								return $.model
+							}
 							const key = model.focus?.key ?? TITLE
 							const scroll = layout.at.has(next.id)
 								? {
@@ -3267,10 +3435,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							})
 							const focusBack = HtmlCommand.focus(Editor, silent)
 							const [first, ...rest] = toasts
-							if (first === undefined)
+							if (first === undefined) {
 								return back === undefined ? remembered : remembered.run(focusBack)
+							}
 							let step = remembered.send(ToastProvider, first)
-							for (const toast of rest) step = step.send(ToastProvider, toast)
+							for (const toast of rest) {
+								step = step.send(ToastProvider, toast)
+							}
 							return back === undefined ? step : step.run(focusBack)
 						},
 						AskedFocus: ({ item }) => {
@@ -4242,7 +4413,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							const cells = layout.columns.map((column, i) => {
 								const editingMenu =
 									menuOpen && model.editing?.item === item.id && model.editing.key === column.key
-								if (!editingMenu) return cellView(item, column, i)
+								if (!editingMenu) {
+									return cellView(item, column, i)
+								}
 								const value = shownValue(model, props, item, column.key)
 								const anchorsField = column.key === editingProperty.key
 								return h.td

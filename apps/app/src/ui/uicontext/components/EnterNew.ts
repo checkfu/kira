@@ -3,10 +3,14 @@ import { Effect, Schema, Stream } from "effect"
 
 /** Ends the entrances playing in `node` and below, so what's already there shows at rest. */
 const settle = (node: Element) => {
-	if (typeof node.getAnimations !== "function") return
+	if (typeof node.getAnimations !== "function") {
+		return
+	}
 	for (const animation of node.getAnimations({ subtree: true })) {
 		const iterations = animation.effect?.getTiming().iterations ?? 1
-		if (animation instanceof CSSAnimation && Number.isFinite(iterations)) animation.finish()
+		if (animation instanceof CSSAnimation && Number.isFinite(iterations)) {
+			animation.finish()
+		}
 	}
 }
 

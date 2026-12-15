@@ -2,7 +2,8 @@ import type { Html } from "effect/ui/html"
 import { Switch as KitSwitch } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import type { FieldControlAttrs } from "./FormControls.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { touchArea } from "./touch.stylex.ts"
 import {
 	color,

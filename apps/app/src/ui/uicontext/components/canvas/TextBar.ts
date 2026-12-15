@@ -1,18 +1,14 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { type Style, sx } from "../Sx.ts"
+import { sx } from "../Sx.ts"
+import type { Style } from "../Sx.ts"
 import { color, corner, elevation, font, motion, space, weight, stroke } from "../tokens.stylex.ts"
 import { labels } from "../locale/labels.ts"
 import { viewportLabels } from "../locale/en/viewport.ts"
 import type { Shape } from "./Scene.ts"
-import {
-	alignIconPaths,
-	type TextFormatAction,
-	textFamilies,
-	textFormatOf,
-	textSwatches,
-} from "./TextFormat.ts"
+import { alignIconPaths, textFamilies, textFormatOf, textSwatches } from "./TextFormat.ts"
+import type { TextFormatAction } from "./TextFormat.ts"
 
 const { t } = labels(viewportLabels)
 

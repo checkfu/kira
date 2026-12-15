@@ -4,13 +4,8 @@ import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { labels } from "./Locale.ts"
 import { agentPickerLabels } from "./locale/en/agentPicker.ts"
-import {
-	type AgentPickerAgent,
-	agentPicked,
-	agentPickerEntries,
-	agentPickerLabel,
-	type AgentPickerModel,
-} from "./AgentPicker.core.ts"
+import { agentPicked, agentPickerEntries, agentPickerLabel } from "./AgentPicker.core.ts"
+import type { AgentPickerAgent, AgentPickerModel } from "./AgentPicker.core.ts"
 
 export type { AgentPickerAgent, AgentPickerModel } from "./AgentPicker.core.ts"
 

@@ -92,13 +92,14 @@ export const startingChoice = (
 	const picked =
 		defaults.find((d) => d.scope === "person" && offered(d)) ??
 		defaults.find((d) => d.scope === "repo" && d.repo === repo && offered(d))
-	if (picked !== undefined)
+	if (picked !== undefined) {
 		return {
 			harness: picked.harness,
 			model: picked.model,
 			...tuned(list, picked.model, picked.effort, picked.fast),
 			from: picked.scope,
 		}
+	}
 	return {
 		harness: harnesses[0] ?? "",
 		model: list[0]?.id ?? "",

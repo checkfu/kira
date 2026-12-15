@@ -22,7 +22,8 @@ import {
 	personOffered,
 } from "./MentionMenu.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
-import { type Received, ReceiveFiles } from "./upload/Receive.ts"
+import { ReceiveFiles } from "./upload/Receive.ts"
+import type { Received } from "./upload/Receive.ts"
 
 // K-COMPOSER: where a person writes to an agent or a channel. Enter sends, Shift+Enter starts a new
 // line. Typing "@" offers the people and agents in `mentionables`; the picked name shows as a chip in
@@ -693,13 +694,19 @@ export const FocusDraft = Mount.make(
 			node.focus({ preventScroll: true })
 			node.scrollIntoView({ block: "nearest" })
 		}
-		if (revealed !== undefined) reveal()
-		else if (asked) node.focus({ preventScroll: true })
+		if (revealed !== undefined) {
+			reveal()
+		} else if (asked) {
+			node.focus({ preventScroll: true })
+		}
 		return Stream.runForEach(changes, ({ focus: asks, fine, reveal: next }) =>
 			Effect.sync(() => {
 				const focus = wanted(asks, fine)
-				if (next !== undefined && next !== revealed) reveal()
-				else if (focus && !asked) node.focus({ preventScroll: true })
+				if (next !== undefined && next !== revealed) {
+					reveal()
+				} else if (focus && !asked) {
+					node.focus({ preventScroll: true })
+				}
 				asked = focus
 				revealed = next
 			}),
@@ -716,7 +723,9 @@ const AnchorTo = Mount.makeStream(
 			Effect.acquireRelease(
 				Effect.sync(() => {
 					const anchor = document.getElementById(args.anchor)
-					if (anchor === null) return () => {}
+					if (anchor === null) {
+						return () => {}
+					}
 					if (CSS.supports("anchor-name: --a")) {
 						const name = `--${args.anchor.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")}`
 						anchor.style.setProperty("anchor-name", name)
@@ -766,7 +775,9 @@ const ReleasePreview = Mount.makeStream(
 		Stream.callback<never>(() =>
 			Effect.acquireRelease(Effect.void, () =>
 				Effect.sync(() => {
-					if (args.url.startsWith("blob:")) URL.revokeObjectURL(args.url)
+					if (args.url.startsWith("blob:")) {
+						URL.revokeObjectURL(args.url)
+					}
 				}),
 			),
 		),
@@ -893,7 +904,9 @@ const namingIn = (model: ComposerModel, props: ComposerProps) => {
 /** The typeahead's choices at the caret, or none when it's closed or dismissed: people first after an "@". */
 const mentionChoices = (model: ComposerModel, props: ComposerProps): ReadonlyArray<NameOffered> => {
 	const naming = model.mention === null ? null : namingIn(model, props)
-	if (naming === null) return []
+	if (naming === null) {
+		return []
+	}
 	const people = mentionMatches(props.mentionables ?? [], naming.query).map(personOffered)
 	// those found for other letters are not what is being typed
 	const things = props.names?.query === naming.query ? props.names.items : []
@@ -922,9 +935,13 @@ const channelChoices = (
 	props: ComposerProps,
 ): ReadonlyArray<ComposerChannel> => {
 	const channels = props.channels ?? []
-	if (model.mention === null || channels.length === 0) return []
+	if (model.mention === null || channels.length === 0) {
+		return []
+	}
 	const query = channelQuery(model.draft, model.caret)
-	if (query === null) return []
+	if (query === null) {
+		return []
+	}
 	const q = query.toLowerCase()
 	return [
 		...channels.filter((c) => c.name.toLowerCase().startsWith(q)),
@@ -936,7 +953,9 @@ const channelChoices = (
 
 /** The emoji ":" offers at the caret. */
 const emojiChoices = (model: ComposerModel, props: ComposerProps) => {
-	if (model.mention === null || props.emoji !== true) return []
+	if (model.mention === null || props.emoji !== true) {
+		return []
+	}
 	const query = emojiQuery(model.draft, model.caret)
 	return query === null ? [] : emojiMatches(query, 6)
 }
@@ -961,13 +980,21 @@ type Typeahead =
 /** What the typeahead offers at the caret: commands, people, channels or emoji, whichever is being typed. */
 const typeahead = (model: ComposerModel, props: ComposerProps): Typeahead | null => {
 	const commands = commandChoices(model, props)
-	if (commands.length > 0) return { kind: "command", items: commands }
+	if (commands.length > 0) {
+		return { kind: "command", items: commands }
+	}
 	const mentions = mentionChoices(model, props)
-	if (mentions.length > 0) return { kind: "mention", items: mentions }
+	if (mentions.length > 0) {
+		return { kind: "mention", items: mentions }
+	}
 	const channels = channelChoices(model, props)
-	if (channels.length > 0) return { kind: "channel", items: channels }
+	if (channels.length > 0) {
+		return { kind: "channel", items: channels }
+	}
 	const emoji = emojiChoices(model, props)
-	if (emoji.length > 0) return { kind: "emoji", items: emoji }
+	if (emoji.length > 0) {
+		return { kind: "emoji", items: emoji }
+	}
 	return null
 }
 
@@ -991,10 +1018,14 @@ const commandChoices = (
 	props: ComposerProps,
 ): ReadonlyArray<ComposerCommand> => {
 	const commands = props.commands ?? []
-	if (model.mention === null || commands.length === 0) return []
+	if (model.mention === null || commands.length === 0) {
+		return []
+	}
 	const caret = model.caret ?? model.draft.length
 	const typed = /^\/([^\s/]*)$/u.exec(model.draft.slice(0, caret))
-	if (typed === null) return []
+	if (typed === null) {
+		return []
+	}
 	const query = typed[1]!.toLowerCase()
 	return commands.filter((c) => c.name.toLowerCase().startsWith(query)).slice(0, 8)
 }
@@ -1271,8 +1302,12 @@ const ComposerShown = Html.component({
 			return query === undefined ? typed : typed.emit(ComposerEvents.Named({ query }))
 		},
 		ClickedDictate: ($) => {
-			if ($.props.dictation !== true) return $.model
-			if ($.model.hearing?._tag === "On") return $.evolve({ hearing: undefined })
+			if ($.props.dictation !== true) {
+				return $.model
+			}
+			if ($.model.hearing?._tag === "On") {
+				return $.evolve({ hearing: undefined })
+			}
 			const at = $.model.caret ?? $.model.draft.length
 			return $.evolve({
 				hearing: { _tag: "On", before: $.model.draft.slice(0, at), after: $.model.draft.slice(at) },
@@ -1280,7 +1315,9 @@ const ComposerShown = Html.component({
 		},
 		HeardWords: ($, { text, final }) => {
 			const hearing = $.model.hearing
-			if (hearing?._tag !== "On") return $.model
+			if (hearing?._tag !== "On") {
+				return $.model
+			}
 			// settled words join what is before; words still being heard stand until the next ones replace them
 			const before = final ? saidAfter(hearing.before, text) : hearing.before
 			const draft = withSaid(hearing.before, text, hearing.after)
@@ -1312,7 +1349,9 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		MovedCaret: ($, { caret }) => {
-			if ($.model.caret === caret) return $.model
+			if ($.model.caret === caret) {
+				return $.model
+			}
 			const moved = $.evolve({ caret })
 			const query = newlyNamed($.model, $.props, { ...$.model, caret })
 			return query === undefined ? moved : moved.emit(ComposerEvents.Named({ query }))
@@ -1321,17 +1360,23 @@ const ComposerShown = Html.component({
 		// a file picked or pasted leaves the caret in the field, as a dropped one does: the field grows
 		// with its card, and the next keys are still the message's
 		PickedFiles: ($, { files }) => {
-			if ($.props.attachments !== true || files.length === 0) return $.model
+			if ($.props.attachments !== true || files.length === 0) {
+				return $.model
+			}
 			const { fields, event } = addFiles($, files)
 			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
 		PastedFiles: ($, { files }) => {
-			if ($.props.attachments !== true || files.length === 0) return $.model
+			if ($.props.attachments !== true || files.length === 0) {
+				return $.model
+			}
 			const { fields, event } = addFiles($, files)
 			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
 		DroppedFiles: ($, { files }) => {
-			if ($.props.attachments !== true || files.length === 0) return $.evolve({ dropping: false })
+			if ($.props.attachments !== true || files.length === 0) {
+				return $.evolve({ dropping: false })
+			}
 			const { fields, event } = addFiles($, files)
 			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
@@ -1342,7 +1387,9 @@ const ComposerShown = Html.component({
 				files: (files) => files.map((f) => (f.id === file ? { ...f, preview: null } : f)),
 			}),
 		ClickedRemoveFile: ($, { index }) => {
-			if (index < 0 || index >= $.model.files.length) return $.model
+			if (index < 0 || index >= $.model.files.length) {
+				return $.model
+			}
 			const files = $.model.files.filter((_, i) => i !== index)
 			return $.evolve({ files })
 				.emit(ComposerEvents.Attached({ names: files.map((f) => f.name), files, added: [] }))
@@ -1350,13 +1397,17 @@ const ComposerShown = Html.component({
 		},
 		PressedMentionKey: ($, { key }) => {
 			const choices = typeahead($.model, $.props)
-			if (choices === null) return $.model
+			if (choices === null) {
+				return $.model
+			}
 			const count = choices.items.length
 			const index = Math.min($.model.mention ?? 0, count - 1)
 			if (key === "ArrowDown" || key === "ArrowUp") {
 				return $.evolve({ mention: (index + (key === "ArrowDown" ? 1 : -1) + count) % count })
 			}
-			if (key === "Escape") return $.evolve({ mention: null })
+			if (key === "Escape") {
+				return $.evolve({ mention: null })
+			}
 			const next = pickChoice($.model, choices, index)
 			const picked = $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
@@ -1372,7 +1423,9 @@ const ComposerShown = Html.component({
 		},
 		PickedCommand: ($, { name }) => {
 			const command = ($.props.commands ?? []).find((c) => c.name === name)
-			if (command === undefined) return $.model
+			if (command === undefined) {
+				return $.model
+			}
 			const next = insertCommand($.model.draft, $.model.caret, command)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
@@ -1384,7 +1437,9 @@ const ComposerShown = Html.component({
 			showsStop($.model, $.props) ? $.emit(ComposerEvents.RequestedStop()) : $.model,
 		PickedMention: ($, { index }) => {
 			const offered = mentionChoices($.model, $.props)[index]
-			if (offered === undefined) return $.model
+			if (offered === undefined) {
+				return $.model
+			}
 			const next = insertNamed($.model.draft, $.model.caret, offered.text)
 			const picked = $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
@@ -1402,7 +1457,9 @@ const ComposerShown = Html.component({
 		ClickedStop: ($) =>
 			$.props.running === true ? $.emit(ComposerEvents.RequestedStop()) : $.model,
 		SubmittedDraft: ($, { interrupts, how }) => {
-			if (!canSubmit($.model, $.props)) return $.model
+			if (!canSubmit($.model, $.props)) {
+				return $.model
+			}
 			const { submission } = $.model
 			const message = queuedOf(
 				$.model,
@@ -1443,7 +1500,9 @@ const ComposerShown = Html.component({
 		},
 		ClickedPutBack: ($) => {
 			const { submission } = $.model
-			if (submission?.send._tag !== "Offered") return $.model
+			if (submission?.send._tag !== "Offered") {
+				return $.model
+			}
 			const offered = submission.send
 			// before what was written since, on a line of its own: neither is lost
 			const draft = $.model.draft === "" ? offered.words : `${offered.words}\n${$.model.draft}`

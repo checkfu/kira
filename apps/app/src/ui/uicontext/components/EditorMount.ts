@@ -21,7 +21,6 @@ import {
 	duplicateBlocks,
 	deleteRange,
 	endingInWords,
-	type Edit,
 	ensureLine,
 	fromHtml,
 	fromText,
@@ -45,7 +44,6 @@ import {
 	lineAfter,
 	lineAtEnd,
 	pageOnLine,
-	type Mark,
 	marksAt,
 	markTags,
 	MENTION_CHAR,
@@ -55,7 +53,6 @@ import {
 	moveBlocks,
 	moveBlocksTo,
 	dropBeside,
-	type MentionRef,
 	newBlockId,
 	numbering,
 	plainText,
@@ -85,15 +82,14 @@ import {
 	chosenBlocks,
 	topmostOf,
 	BlockType,
-	type Heading,
 	headingsOf,
 	columnRuns,
 	settleColumns,
-	type Inline,
 	blockElementId,
 	sameWords,
 	wordsOf,
 } from "./Blocks.ts"
+import type { Edit, Mark, MentionRef, Heading, Inline } from "./Blocks.ts"
 import { inlineKey } from "./Direction.ts"
 import { EditorChangeToken, EditorSync, Trigger } from "./Editor.core.ts"
 import {
@@ -108,7 +104,6 @@ import {
 	isPerson,
 	isTime,
 	layTex,
-	type TexKit,
 	markerStyle,
 	markStyle,
 	mentionStyle,
@@ -119,7 +114,9 @@ import {
 	textStyle,
 	tocLevels,
 } from "./EditorBlocks.ts"
-import { EARLY_INPUT, type EarlyInput } from "./EditorEarly.ts"
+import type { TexKit } from "./EditorBlocks.ts"
+import { EARLY_INPUT } from "./EditorEarly.ts"
+import type { EarlyInput } from "./EditorEarly.ts"
 import { replayEarly } from "./EditorEarly.core.ts"
 import { parseTex } from "./Tex.ts"
 import { iconPaths } from "./icons/paths.ts"
@@ -138,15 +135,30 @@ export { EditorChangeToken, EditorSync, Trigger }
 
 /** Two JSON values alike, walked in place: no strings built, so nothing for the collector to sweep. A missing key equals undefined. */
 const sameJson = (a: unknown, b: unknown): boolean => {
-	if (a === b) return true
-	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
-	if (Array.isArray(a))
+	if (a === b) {
+		return true
+	}
+	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+		return false
+	}
+	if (Array.isArray(a)) {
 		return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]))
-	if (Array.isArray(b)) return false
+	}
+	if (Array.isArray(b)) {
+		return false
+	}
 	const x = a as Record<string, unknown>
 	const y = b as Record<string, unknown>
-	for (const key in x) if (!sameJson(x[key], y[key])) return false
-	for (const key in y) if (!(key in x) && y[key] !== undefined) return false
+	for (const key in x) {
+		if (!sameJson(x[key], y[key])) {
+			return false
+		}
+	}
+	for (const key in y) {
+		if (!(key in x) && y[key] !== undefined) {
+			return false
+		}
+	}
 	return true
 }
 
@@ -377,11 +389,17 @@ export const toolbarSide = (place: {
 }): "above" | "below" => {
 	const first = place.lines[0]
 	const last = place.lines.at(-1)
-	if (first === undefined || last === undefined) return "below"
+	if (first === undefined || last === undefined) {
+		return "below"
+	}
 	const onFirstLine = first.top - place.textTop < (first.bottom - first.top) / 2
 	const above = first.top - TOOLBAR_GAP - place.height
-	if (onFirstLine && above >= Math.max(place.editorTop, place.screenTop ?? 0)) return "above"
-	if (last.bottom + TOOLBAR_GAP + place.height <= place.screenBottom) return "below"
+	if (onFirstLine && above >= Math.max(place.editorTop, place.screenTop ?? 0)) {
+		return "above"
+	}
+	if (last.bottom + TOOLBAR_GAP + place.height <= place.screenBottom) {
+		return "below"
+	}
 	return above >= (place.screenTop ?? 0) ? "above" : "below"
 }
 
@@ -464,7 +482,7 @@ const styles = stylex.create({
 		color: color.panel,
 		fontSize: font.xs,
 		fontWeight: weight.semibold,
-		// eslint-disable-next-line no-restricted-syntax -- the line is the badge's height, so the text sits centered
+		// the line is the badge's height, so the text sits centered
 		lineHeight: "18px",
 		textAlign: "center",
 	},
@@ -496,7 +514,9 @@ const storedPictures = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block
 	const stored = new Map<string, Stored>()
 	let now: Map<string, Block> | undefined
 	for (const b of before) {
-		if (b.image?.uploading !== true && b.embed?.uploading !== true) continue
+		if (b.image?.uploading !== true && b.embed?.uploading !== true) {
+			continue
+		}
 		now ??= new Map(after.map((a) => [a.id, a]))
 		const { image, embed } = now.get(b.id) ?? {}
 		if (
@@ -504,8 +524,9 @@ const storedPictures = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block
 			image !== undefined &&
 			image.uploading !== true &&
 			image.src !== b.image.src
-		)
+		) {
 			stored.set(b.image.src, { image })
+		}
 		const preview = b.embed?.href
 		if (
 			b.embed?.uploading === true &&
@@ -513,8 +534,9 @@ const storedPictures = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block
 			embed !== undefined &&
 			embed.uploading !== true &&
 			embed.href !== preview
-		)
+		) {
 			stored.set(preview, { embed })
+		}
 	}
 	return stored
 }
@@ -523,7 +545,9 @@ const storedPictures = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block
 const swapPictures = (blocks: ReadonlyArray<Block>, stored: ReadonlyMap<string, Stored>) =>
 	blocks.map((b) => {
 		const image = b.image === undefined ? undefined : stored.get(b.image.src)?.image
-		if (image !== undefined) return { ...b, image }
+		if (image !== undefined) {
+			return { ...b, image }
+		}
 		const embed =
 			b.embed?.uploading !== true || b.embed.href === undefined
 				? undefined
@@ -564,7 +588,9 @@ const domKit: TexKit<Node> = {
 	node: (tag, styles, children, grid) => {
 		const node = document.createElement(tag)
 		node.className = classOf(...styles)
-		if (grid !== undefined) node.style.gridTemplateColumns = grid
+		if (grid !== undefined) {
+			node.style.gridTemplateColumns = grid
+		}
 		node.append(...children)
 		return node
 	},
@@ -573,7 +599,9 @@ const domKit: TexKit<Node> = {
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string) => {
 	const node = document.createElement(tag)
-	if (className !== undefined && className !== "") node.className = className
+	if (className !== undefined && className !== "") {
+		node.className = className
+	}
 	return node
 }
 
@@ -592,8 +620,11 @@ const fillInline = (container: HTMLElement, content: ReadonlyArray<Inline>) => {
 			chip.dataset.label = m.label
 			chip.setAttribute("role", "math")
 			chip.setAttribute("aria-label", m.label)
-			if (tex === undefined) chip.textContent = m.label
-			else chip.append(layTex(domKit, tex))
+			if (tex === undefined) {
+				chip.textContent = m.label
+			} else {
+				chip.append(layTex(domKit, tex))
+			}
 			container.append(chip)
 			continue
 		}
@@ -602,12 +633,16 @@ const fillInline = (container: HTMLElement, content: ReadonlyArray<Inline>) => {
 			const href = m.href === undefined ? undefined : safeHref(m.href)
 			const look = classOf(...mentionStyle(m))
 			const chip = href === undefined ? el("span", look) : el("a", look)
-			if (href !== undefined) chip.setAttribute("href", href)
+			if (href !== undefined) {
+				chip.setAttribute("href", href)
+			}
 			chip.contentEditable = "false"
 			chip.dataset.mention = m.kind
 			chip.dataset.id = m.id
 			chip.dataset.label = m.label
-			if (m.icon !== undefined) chip.dataset.icon = m.icon
+			if (m.icon !== undefined) {
+				chip.dataset.icon = m.icon
+			}
 			if (isPerson(m) || isTime(m)) {
 				const at = el("span", classOf(blockStyles.mentionAt))
 				at.textContent = "@"
@@ -624,7 +659,9 @@ const fillInline = (container: HTMLElement, content: ReadonlyArray<Inline>) => {
 					icon.setAttribute("aria-hidden", "true")
 					icon.textContent = m.icon
 					chip.append(icon)
-				} else chip.append(pageGlyph())
+				} else {
+					chip.append(pageGlyph())
+				}
 				const name = el("span", classOf(blockStyles.mentionObject))
 				name.textContent = m.label
 				chip.append(name)
@@ -649,8 +686,12 @@ const fillInline = (container: HTMLElement, content: ReadonlyArray<Inline>) => {
 		}
 		if (inline.color !== undefined || inline.highlight !== undefined) {
 			const tone = el("span", classOf(...textColorStyle(inline)))
-			if (inline.color !== undefined) tone.dataset.color = inline.color
-			if (inline.highlight !== undefined) tone.dataset.highlight = inline.highlight
+			if (inline.color !== undefined) {
+				tone.dataset.color = inline.color
+			}
+			if (inline.highlight !== undefined) {
+				tone.dataset.highlight = inline.highlight
+			}
 			tone.append(node)
 			node = tone
 		}
@@ -709,7 +750,9 @@ const pageGlyph = () => {
 const textContainer = (block: Block) => {
 	const container = el(block.type === "code" ? "code" : "span", classOf(...textStyle(block)))
 	container.dataset.text = ""
-	if (block.type === "code") container.spellcheck = false
+	if (block.type === "code") {
+		container.spellcheck = false
+	}
 	fillInline(container, block.content)
 	return container
 }
@@ -722,8 +765,11 @@ const readsIn = (node: HTMLElement, block: Block) => {
 			: isTextBlock(block)
 				? textDirection(plainText(block.content))
 				: undefined
-	if (dir === undefined) node.removeAttribute("dir")
-	else node.dir = dir
+	if (dir === undefined) {
+		node.removeAttribute("dir")
+	} else {
+		node.dir = dir
+	}
 }
 
 const marker = (block: Block) => {
@@ -799,15 +845,22 @@ const paintUpload = (
 	const failed = upload?.failed === true
 	row.toggleAttribute("data-failed", failed)
 	const fill = row.querySelector<HTMLElement>("[data-fill]")
-	if (fill !== null)
+	if (fill !== null) {
 		fill.style.transform = `scaleX(${failed ? 0 : Math.min(1, Math.max(0, upload?.fraction ?? 0))})`
+	}
 	const status = row.querySelector<HTMLElement>("[data-status]")
 	const text = upload?.status ?? words.uploading
-	if (status !== null && status.textContent !== text) status.textContent = text
+	if (status !== null && status.textContent !== text) {
+		status.textContent = text
+	}
 	const retry = row.querySelector<HTMLButtonElement>('[data-action="retry-upload"]')
-	if (retry !== null) retry.hidden = !failed
+	if (retry !== null) {
+		retry.hidden = !failed
+	}
 	const cancel = row.querySelector<HTMLButtonElement>('[data-action="cancel-upload"]')
-	if (cancel !== null) cancel.textContent = failed ? words.remove : words.cancel
+	if (cancel !== null) {
+		cancel.textContent = failed ? words.remove : words.cancel
+	}
 }
 
 const drawBlock = (
@@ -825,7 +878,9 @@ const drawBlock = (
 	node.dataset.block = block.id
 	node.dataset.type = block.type
 	readsIn(node, block)
-	if (number !== undefined) node.dataset.number = String(number)
+	if (number !== undefined) {
+		node.dataset.number = String(number)
+	}
 	switch (block.type) {
 		case "divider": {
 			node.contentEditable = "false"
@@ -882,7 +937,9 @@ const drawBlock = (
 				cells.forEach((content, column) => {
 					const head = row === 0 && block.table?.header === true
 					const td = el(head ? "th" : "td", classOf(blockStyles.cell, head && blockStyles.headCell))
-					if (head) td.setAttribute("scope", "col")
+					if (head) {
+						td.setAttribute("scope", "col")
+					}
 					const text = el("div", classOf(blockStyles.cellText))
 					text.contentEditable = "true"
 					text.dataset.cell = ""
@@ -926,7 +983,9 @@ const drawBlock = (
 		case "embed": {
 			node.contentEditable = "false"
 			const e = block.embed
-			if (e === undefined) return node
+			if (e === undefined) {
+				return node
+			}
 			if (e.media === "math") {
 				// an equation: typeset from the TeX in `detail`; what the subset can't read shows as written
 				const source = e.detail ?? ""
@@ -937,8 +996,9 @@ const drawBlock = (
 					tex === undefined ? "code" : "div",
 					classOf(blockStyles.math, ...(tex === undefined ? [blockStyles.mathSource] : [])),
 				)
-				if (tex === undefined) box.textContent = source
-				else {
+				if (tex === undefined) {
+					box.textContent = source
+				} else {
 					box.setAttribute("aria-hidden", "true")
 					box.append(layTex(domKit, tex, true))
 				}
@@ -981,10 +1041,14 @@ const drawBlock = (
 			}
 			const href = e.href === undefined || e.uploading === true ? undefined : safeHref(e.href)
 			const card = el(href === undefined ? "span" : "a", classOf(...embedStyle(e)))
-			if (href !== undefined) card.setAttribute("href", href)
+			if (href !== undefined) {
+				card.setAttribute("href", href)
+			}
 			card.dataset.embed = ""
 			const kind = e.line === true ? pageGlyph() : el("span", classOf(blockStyles.embedKind))
-			if (e.line !== true) kind.textContent = e.kind
+			if (e.line !== true) {
+				kind.textContent = e.kind
+			}
 			const title = el(
 				"span",
 				classOf(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle),
@@ -997,7 +1061,9 @@ const drawBlock = (
 				card.append(detail)
 			}
 			node.append(card)
-			if (e.uploading === true) node.append(uploadRow(words))
+			if (e.uploading === true) {
+				node.append(uploadRow(words))
+			}
 			if (e.actions !== undefined && e.actions.length > 0) {
 				const row = el("div", classOf(blockStyles.embedActions))
 				row.setAttribute("role", "group")
@@ -1032,7 +1098,9 @@ const drawBlock = (
 		case "heading3":
 		case "toggle": {
 			// a heading that folds gets a toggle's button; other headings have no marker
-			if (!folds(block)) break
+			if (!folds(block)) {
+				break
+			}
 			const box = marker(block)
 			const button = el(
 				"button",
@@ -1152,7 +1220,9 @@ const readInline = (container: HTMLElement): ReadonlyArray<Inline> => {
 		for (const child of Array.from(node.childNodes)) {
 			if (isText(child)) {
 				const text = child.data.replaceAll("\u200B", "")
-				if (text !== "") out.push({ ...run(text, marks, href), ...tone })
+				if (text !== "") {
+					out.push({ ...run(text, marks, href), ...tone })
+				}
 			} else if (isElement(child)) {
 				if (child.dataset.mention !== undefined) {
 					const label = child.dataset.label ?? child.textContent ?? ""
@@ -1190,7 +1260,9 @@ const readInline = (container: HTMLElement): ReadonlyArray<Inline> => {
 	}
 	walk(container, [], undefined, {})
 	// the last break only holds the line open
-	if (out.at(-1)?.br === true) out.pop()
+	if (out.at(-1)?.br === true) {
+		out.pop()
+	}
 	return out.map(({ br: _, ...inline }) => inline)
 }
 
@@ -1201,20 +1273,25 @@ const unitsOf = (container: HTMLElement): ReadonlyArray<Unit> => {
 	const out: Array<Unit> = []
 	const walk = (node: Node) => {
 		for (const child of Array.from(node.childNodes)) {
-			if (isText(child)) out.push({ node: child, length: child.data.length })
-			else if (isElement(child)) {
-				if (child.dataset.mention !== undefined) out.push({ node: child, length: 1 })
-				else if (child.tagName === "BR")
+			if (isText(child)) {
+				out.push({ node: child, length: child.data.length })
+			} else if (isElement(child)) {
+				if (child.dataset.mention !== undefined) {
+					out.push({ node: child, length: 1 })
+				} else if (child.tagName === "BR") {
 					out.push({ node: child, length: child.dataset.trailing === undefined ? 1 : 0 })
-				else if (child.contentEditable !== "false") walk(child)
+				} else if (child.contentEditable !== "false") {
+					walk(child)
+				}
 			}
 		}
 	}
 	walk(container)
 	// a trailing break the browser left counts for nothing
 	const last = out.at(-1)
-	if (last !== undefined && isElement(last.node) && last.node.tagName === "BR")
+	if (last !== undefined && isElement(last.node) && last.node.tagName === "BR") {
 		out[out.length - 1] = { node: last.node, length: 0 }
+	}
 	return out
 }
 
@@ -1229,11 +1306,16 @@ const offsetBefore = (units: ReadonlyArray<Unit>, target: Node) =>
 
 const offsetInContainer = (container: HTMLElement, node: Node, offset: number) => {
 	const units = unitsOf(container)
-	if (isText(node)) return offsetBefore(units, node) + Math.min(offset, node.data.length)
-	if (node === container && offset >= node.childNodes.length)
+	if (isText(node)) {
+		return offsetBefore(units, node) + Math.min(offset, node.data.length)
+	}
+	if (node === container && offset >= node.childNodes.length) {
 		return units.reduce((s, u) => s + u.length, 0)
+	}
 	const child = node.childNodes[offset]
-	if (child !== undefined) return offsetBefore(units, child)
+	if (child !== undefined) {
+		return offsetBefore(units, child)
+	}
 	const inside = units.filter((u) => node.contains(u.node)).reduce((s, u) => s + u.length, 0)
 	return offsetBefore(units, node) + inside
 }
@@ -1242,7 +1324,9 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 	let at = 0
 	for (const unit of unitsOf(container)) {
 		if (isText(unit.node)) {
-			if (offset <= at + unit.length) return [unit.node, offset - at]
+			if (offset <= at + unit.length) {
+				return [unit.node, offset - at]
+			}
 		} else if (offset === at) {
 			const parent = unit.node.parentNode!
 			return [parent, Array.prototype.indexOf.call(parent.childNodes, unit.node)]
@@ -1250,8 +1334,9 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 		at += unit.length
 	}
 	const last = container.lastChild
-	if (last !== null && isElement(last) && last.tagName === "BR")
+	if (last !== null && isElement(last) && last.tagName === "BR") {
 		return [container, container.childNodes.length - 1]
+	}
 	return [container, container.childNodes.length]
 }
 
@@ -1288,7 +1373,9 @@ export const LINK_KEY = "k"
 /** The mark a key asks for: Mod is Cmd on a Mac and Ctrl elsewhere; with Alt held it is no mark key. */
 export const markKey = (event: HeldKey, mac: boolean): Mark | undefined => {
 	const mod = mac ? event.metaKey : event.ctrlKey
-	if (!mod || event.altKey) return undefined
+	if (!mod || event.altKey) {
+		return undefined
+	}
 	const lower = event.key.toLowerCase()
 	return MARK_KEYS.find(([key, shift]) => key === lower && shift === event.shiftKey)?.[2]
 }
@@ -1308,13 +1395,17 @@ export const caretAtChange = (
 	was: Range | null,
 ): Range | null => {
 	const ids = new Set(after.map((block) => block.id))
-	if (was !== null && ids.has(was.anchor.block) && ids.has(was.focus.block)) return was
+	if (was !== null && ids.has(was.anchor.block) && ids.has(was.focus.block)) {
+		return was
+	}
 	const differs = (block: Block, at: number) =>
 		before[at]?.id !== block.id || JSON.stringify(before[at]) !== JSON.stringify(block)
 	const at = after.findIndex(differs)
 	const index = at >= 0 ? at : before.length > after.length ? after.length - 1 : -1
 	const block = after[index]
-	if (block === undefined) return was
+	if (block === undefined) {
+		return was
+	}
 	const point = { block: block.id, offset: contentLength(block.content) }
 	return { anchor: point, focus: point }
 }
@@ -1358,7 +1449,9 @@ export const placedOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Bl
 
 /** Where a line that is one link and nothing else goes, whether it is drawn as the link or as its card. */
 const soleHref = (block: Block | undefined): string | undefined => {
-	if (block === undefined) return undefined
+	if (block === undefined) {
+		return undefined
+	}
 	const line = asWritten(block)
 	return line.type === "paragraph" && line.content.length === 1 ? line.content[0]?.href : undefined
 }
@@ -1369,7 +1462,9 @@ const soleHref = (block: Block | undefined): string | undefined => {
  * while that is the whole of the arrival.
  */
 export const reshownOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): boolean => {
-	if (after.length !== before.length) return false
+	if (after.length !== before.length) {
+		return false
+	}
 	const at = after.findIndex((block, index) => !sameWords([before[index]!], [block]))
 	const was = before[at]
 	const now = after[at]
@@ -1489,7 +1584,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** Shift+Tab, as held in `picking.typed` (a tab stands for Tab). */
 	const BACK_TAB = "\uE000"
 	const flushPicked = () => {
-		if (picking === null) return
+		if (picking === null) {
+			return
+		}
 		const { typed: held, timer } = picking
 		picking = null
 		clearTimeout(timer)
@@ -1498,7 +1595,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const typed = tab === null ? held : held.slice(0, tab.index)
 		const rest = tab === null ? "" : held.slice(tab.index + 1)
 		const replay = () => {
-			if (tab === null) return
+			if (tab === null) {
+				return
+			}
 			const at =
 				document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
 					? document.activeElement
@@ -1518,7 +1617,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		// what was typed after picking a table goes in its first cell
 		if (cellOf(document.getSelection()?.focusNode ?? null) !== null) {
-			if (typed !== "") document.execCommand("insertText", false, typed)
+			if (typed !== "") {
+				document.execCommand("insertText", false, typed)
+			}
 			return replay()
 		}
 		const at = read()
@@ -1527,7 +1628,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			at !== null && isCollapsed(at) && typed.startsWith(" ") && afterMentionSpace(doc, at.anchor)
 				? typed.slice(1)
 				: typed
-		if (text !== "" && at !== null) apply(insertText(doc, at, text), "typing")
+		if (text !== "" && at !== null) {
+			apply(insertText(doc, at, text), "typing")
+		}
 		replay()
 	}
 	let focused = false
@@ -1586,7 +1689,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		then?.()
 	}
 	const drawRest = () => {
-		if (undrawn === null) return
+		if (undrawn === null) {
+			return
+		}
 		clearTimeout(restTimer)
 		undrawn = null
 		draw()
@@ -1595,12 +1700,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** Draws the blocks to come a chunk at a time, each after the last has been painted. */
 	const drawLater = () => {
 		restTimer = setTimeout(() => {
-			if (undrawn === null) return
+			if (undrawn === null) {
+				return
+			}
 			undrawn.from += MORE_BLOCKS
-			if (undrawn.from >= undrawn.to) undrawn = null
+			if (undrawn.from >= undrawn.to) {
+				undrawn = null
+			}
 			draw()
-			if (undrawn === null) drewAll()
-			else drawLater()
+			if (undrawn === null) {
+				drewAll()
+			} else {
+				drawLater()
+			}
 		}, 0)
 	}
 	const on = <E extends Event>(
@@ -1645,8 +1757,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const draw = () => {
 		const inCell = cellCaret()
 		drawBlocks()
-		if (inCell !== null && !inCell.cell.isConnected)
+		if (inCell !== null && !inCell.cell.isConnected) {
 			focusCell(inCell.block, inCell.row, inCell.column, inCell.offset)
+		}
 	}
 	const drawBlocks = () => {
 		const numbers = numbering(doc)
@@ -1673,10 +1786,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					key,
 				}
 				nodes.set(block.id, entry)
-				if (shown) entry.el.id = blockElementId(block.id)
+				if (shown) {
+					entry.el.id = blockElementId(block.id)
+				}
 				// a block drawn again takes its old element's place, so the blocks after it stay where they are
 				// rather than each being moved up past the old one
-				if (old !== undefined && old.parentNode === root) old.replaceWith(entry.el)
+				if (old !== undefined && old.parentNode === root) {
+					old.replaceWith(entry.el)
+				}
 			}
 			seen.add(block.id)
 			return entry.el
@@ -1694,8 +1811,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (run === undefined) {
 				const node = element(doc[index]!, index)
 				// the element expected here was just drawn again in its place
-				if (before !== null && before.parentNode === null) before = node
-				if (node !== before) root.insertBefore(node, before)
+				if (before !== null && before.parentNode === null) {
+					before = node
+				}
+				if (node !== before) {
+					root.insertBefore(node, before)
+				}
 				before = node.nextSibling
 				continue
 			}
@@ -1707,9 +1828,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				row.dataset.columns = ""
 				rows.set(key, row)
 			}
-			if (row !== before) root.insertBefore(row, before)
+			if (row !== before) {
+				root.insertBefore(row, before)
+			}
 			before = row.nextSibling
-			while (row.children.length > run.columns.length) row.lastElementChild!.remove()
+			while (row.children.length > run.columns.length) {
+				row.lastElementChild!.remove()
+			}
 			run.columns.forEach((indexes, c) => {
 				let column = row.children[c] as HTMLElement | undefined
 				if (column === undefined) {
@@ -1721,7 +1846,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				let at: ChildNode | null = column.firstChild
 				for (const i of indexes) {
 					const node = element(doc[i]!, i, false)
-					if (node !== at) column.insertBefore(node, at)
+					if (node !== at) {
+						column.insertBefore(node, at)
+					}
 					at = node.nextSibling
 				}
 				while (at !== null) {
@@ -1733,10 +1860,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			index = run.end - 1
 		}
 		// forget removed blocks first, so their elements go too
-		for (const id of Array.from(nodes.keys())) if (!seen.has(id)) nodes.delete(id)
-		for (const key of Array.from(rows.keys())) if (!usedRows.has(key)) rows.delete(key)
+		for (const id of Array.from(nodes.keys())) {
+			if (!seen.has(id)) {
+				nodes.delete(id)
+			}
+		}
+		for (const key of Array.from(rows.keys())) {
+			if (!usedRows.has(key)) {
+				rows.delete(key)
+			}
+		}
 		const current = new Set<Node>([...Array.from(nodes.values(), (e) => e.el), ...rows.values()])
-		for (const child of Array.from(root.childNodes)) if (!current.has(child)) child.remove()
+		for (const child of Array.from(root.childNodes)) {
+			if (!current.has(child)) {
+				child.remove()
+			}
+		}
 		placeholders()
 		markSelected()
 		placeDatabases()
@@ -1749,7 +1888,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			args.uploads.length === 0 ? undefined : new Map(args.uploads.map((u) => [u.block, u]))
 		for (const id of uploadingBlocks) {
 			const row = nodes.get(id)?.el.querySelector<HTMLElement>("[data-upload]")
-			if (row !== null && row !== undefined) paintUpload(row, byBlock?.get(id), args.words)
+			if (row !== null && row !== undefined) {
+				paintUpload(row, byBlock?.get(id), args.words)
+			}
 		}
 	}
 
@@ -1766,20 +1907,31 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const markSelected = () => {
 		const chosen = new Set(blockSel)
 		for (const [id, entry] of nodes) {
-			if (chosen.has(id)) entry.el.dataset.selected = ""
-			else delete entry.el.dataset.selected
+			if (chosen.has(id)) {
+				entry.el.dataset.selected = ""
+			} else {
+				delete entry.el.dataset.selected
+			}
 		}
 		// whole blocks chosen: no caret blinks in the text
-		if (blockSel.length > 0) root.style.setProperty("caret-color", "transparent")
-		else root.style.removeProperty("caret-color")
+		if (blockSel.length > 0) {
+			root.style.setProperty("caret-color", "transparent")
+		} else {
+			root.style.removeProperty("caret-color")
+		}
 	}
 
 	const gutter = () => (args.handles ? document.getElementById(args.gutterId) : null)
 	const showGutter = (show: boolean) => {
 		const g = gutter()
-		if (g === null) return
-		if (show) g.dataset.visible = ""
-		else delete g.dataset.visible
+		if (g === null) {
+			return
+		}
+		if (show) {
+			g.dataset.visible = ""
+		} else {
+			delete g.dataset.visible
+		}
 	}
 	const gutterBusy = () => {
 		const g = gutter()
@@ -1799,10 +1951,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const label = block.querySelector<HTMLElement>('[data-action="language"]')
 		if (label !== null) {
 			const r = label.getBoundingClientRect()
-			if (r.height > 0) return r.top + r.height / 2
+			if (r.height > 0) {
+				return r.top + r.height / 2
+			}
 		}
 		const text = block.querySelector<HTMLElement>("[data-text]")
-		if (text === null) return box.top + Math.min(box.height, 28) / 2
+		if (text === null) {
+			return box.top + Math.min(box.height, 28) / 2
+		}
 		const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, {
 			acceptNode: (n) =>
 				(n.nodeValue ?? "").trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT,
@@ -1814,16 +1970,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			range.setStart(first, at)
 			range.setEnd(first, at + 1)
 			const rect = [...range.getClientRects()].find((r) => r.height > 0)
-			if (rect !== undefined) return rect.top + rect.height / 2
+			if (rect !== undefined) {
+				return rect.top + rect.height / 2
+			}
 		}
 		const style = getComputedStyle(text)
-		const size = parseFloat(style.fontSize)
-		const resolved = parseFloat(style.lineHeight)
+		const size = Number.parseFloat(style.fontSize)
+		const resolved = Number.parseFloat(style.lineHeight)
 		const line = Number.isFinite(resolved) ? resolved : size * 1.2
 		return (
 			text.getBoundingClientRect().top +
-			parseFloat(style.paddingTop || "0") +
-			parseFloat(style.borderTopWidth || "0") +
+			Number.parseFloat(style.paddingTop || "0") +
+			Number.parseFloat(style.borderTopWidth || "0") +
 			line / 2
 		)
 	}
@@ -1832,25 +1990,31 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** The left edge `el` can show at: the page's, or that of the nearest box around it that clips. */
 	const clipLeft = (el: HTMLElement) => {
 		for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-			if (getComputedStyle(at).overflowX !== "visible")
+			if (getComputedStyle(at).overflowX !== "visible") {
 				return Math.max(0, at.getBoundingClientRect().left)
+			}
 		}
 		return 0
 	}
 	const clipRight = (el: HTMLElement) => {
 		for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-			if (getComputedStyle(at).overflowX !== "visible")
+			if (getComputedStyle(at).overflowX !== "visible") {
 				return Math.min(window.innerWidth, at.getBoundingClientRect().right)
+			}
 		}
 		return window.innerWidth
 	}
 	let roomBeside = true
 	const placeGutter = () => {
 		const g = gutter()
-		if (g === null) return
+		if (g === null) {
+			return
+		}
 		const entry = hovered === null ? undefined : nodes.get(hovered)
 		if (entry === undefined || !entry.el.isConnected || entry.el.offsetParent === null) {
-			if (!gutterBusy()) showGutter(false)
+			if (!gutterBusy()) {
+				showGutter(false)
+			}
 			return
 		}
 		const origin = wrap.getBoundingClientRect()
@@ -1890,14 +2054,20 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		for (const { block, el: node } of visibleBlocks()) {
 			const r = node.getBoundingClientRect()
 			const distance = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0
-			if (distance > nearest) continue
-			if (distance < nearest) level.length = 0
+			if (distance > nearest) {
+				continue
+			}
+			if (distance < nearest) {
+				level.length = 0
+			}
 			nearest = distance
 			const box =
 				block.column === undefined ? r : (node.parentElement?.getBoundingClientRect() ?? r)
 			level.push({ id: block.id, left: box.left, right: box.right })
 		}
-		if (x === undefined || level.length < 2) return level[0]?.id ?? null
+		if (x === undefined || level.length < 2) {
+			return level[0]?.id ?? null
+		}
 		const within = level.find((c) => x >= c.left && x <= c.right)
 		const ahead = level
 			.filter((c) => c.left > x && c.left - x <= 64)
@@ -1923,7 +2093,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	}
 	const clearBlocks = () => {
-		if (blockSel.length === 0) return
+		if (blockSel.length === 0) {
+			return
+		}
 		blockSel = []
 		blockAnchor = null
 		blockFocus = null
@@ -1935,12 +2107,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const ids = visibleBlocks().map((v) => v.block.id)
 		const i = ids.indexOf(a)
 		const j = ids.indexOf(b)
-		if (i < 0 || j < 0) return [b]
+		if (i < 0 || j < 0) {
+			return [b]
+		}
 		return ids.slice(Math.min(i, j), Math.max(i, j) + 1)
 	}
 	const caretAtEnd = (id: string) => {
 		const block = byId.get(id)
-		if (block === undefined) return
+		if (block === undefined) {
+			return
+		}
 		root.focus({ preventScroll: true })
 		const offset = isTextBlock(block) ? contentLength(block.content) : 0
 		write({ anchor: { block: id, offset }, focus: { block: id, offset } })
@@ -1953,29 +2129,40 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 */
 	const caretBeside = (keep: Range): Range => {
 		const block = byId.get(keep.anchor.block)
-		if (!isCollapsed(keep) || block === undefined || isTextBlock(block)) return keep
+		if (!isCollapsed(keep) || block === undefined || isTextBlock(block)) {
+			return keep
+		}
 		const at = doc.findIndex((b) => b.id === block.id)
 		const after = doc.slice(at + 1).find(isTextBlock)
-		if (after !== undefined)
+		if (after !== undefined) {
 			return { anchor: { block: after.id, offset: 0 }, focus: { block: after.id, offset: 0 } }
+		}
 		const before = doc.slice(0, at).findLast(isTextBlock)
-		if (before === undefined) return keep
+		if (before === undefined) {
+			return keep
+		}
 		const offset = contentLength(before.content)
 		return { anchor: { block: before.id, offset }, focus: { block: before.id, offset } }
 	}
 
 	/** Moves blocks to a new document, keeping the caret or the chosen blocks. */
 	const rearrange = (next: ReadonlyArray<Block>, kind: string) => {
-		if (next === doc) return
+		if (next === doc) {
+			return
+		}
 		const sel = blockSel.length === 0 ? (selection ?? read()) : null
 		record(kind)
 		doc = ensureLine(next)
 		draw()
-		if (sel !== null) write(sel)
+		if (sel !== null) {
+			write(sel)
+		}
 		emit()
 		follow()
 		const first = blockSel[0] ?? sel?.focus.block
-		if (first !== undefined) nodes.get(first)?.el.scrollIntoView({ block: "nearest" })
+		if (first !== undefined) {
+			nodes.get(first)?.el.scrollIntoView({ block: "nearest" })
+		}
 	}
 
 	const blockMenuTrigger = () =>
@@ -1986,7 +2173,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		showGutter(true)
 		// at once, so a key pressed right after reaches the menu rather than the text
 		const trigger = blockMenuTrigger()
-		if (trigger === null) return
+		if (trigger === null) {
+			return
+		}
 		trigger.focus({ preventScroll: true })
 		trigger.click()
 		// then into the menu, on its first item, as opening it from the keyboard would
@@ -1997,10 +2186,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					'[data-menu-popup] input, [role="menu"] [role^="menuitem"]',
 				) ?? null
 			if (item === null) {
-				if (frames++ < 30) requestAnimationFrame(land)
+				if (frames++ < 30) {
+					requestAnimationFrame(land)
+				}
 				return
 			}
-			if (document.activeElement === trigger) item.focus()
+			if (document.activeElement === trigger) {
+				item.focus()
+			}
 		}
 		requestAnimationFrame(land)
 	}
@@ -2009,10 +2202,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const placeDatabases = () => {
 		const layer = document.getElementById(args.databasesId)
-		if (layer === null) return
+		if (layer === null) {
+			return
+		}
 		const overlays = Array.from(layer.querySelectorAll<HTMLElement>("[data-database-for]"))
 		// no views to place: don't make the browser lay out the page now
-		if (overlays.length === 0) return
+		if (overlays.length === 0) {
+			return
+		}
 		const origin = wrap.getBoundingClientRect()
 		for (const overlay of overlays) {
 			const id = overlay.dataset.databaseFor ?? ""
@@ -2027,9 +2224,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				resize.observe(overlay)
 			}
 			const height = overlay.offsetHeight
-			if (height > 0) dbHeights.set(id, height)
+			if (height > 0) {
+				dbHeights.set(id, height)
+			}
 			const want = `${dbHeights.get(id) ?? 120}px`
-			if (holder.style.height !== want) holder.style.setProperty("height", want)
+			if (holder.style.height !== want) {
+				holder.style.setProperty("height", want)
+			}
 			const box = holder.getBoundingClientRect()
 			overlay.style.setProperty("position", "absolute")
 			overlay.style.setProperty("top", `${Math.round(box.top - origin.top)}px`)
@@ -2045,7 +2246,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const placeBubbles = () => {
 		const box = document.getElementById(args.bubblesId)
-		if (box === null || getComputedStyle(box).display === "none") return
+		if (box === null || getComputedStyle(box).display === "none") {
+			return
+		}
 		// the bubbles keep clear of whatever ends the page beside them (a panel, the window): close to
 		// the text when the margin is narrow, never against its far edge
 		const host = (box.offsetParent as HTMLElement | null)?.getBoundingClientRect()
@@ -2088,7 +2291,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	const relayout = () => {
-		if (layoutFrame !== 0) return
+		if (layoutFrame !== 0) {
+			return
+		}
 		layoutFrame = requestAnimationFrame(() => {
 			layoutFrame = 0
 			placeDatabases()
@@ -2104,14 +2309,20 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// a database view that arrives takes its place in the same frame: a frame late, the page would jump
 	const added = new MutationObserver((records) => {
 		const layer = document.getElementById(args.databasesId)
-		if (layer !== null && records.some((r) => layer.contains(r.target))) placeDatabases()
+		if (layer !== null && records.some((r) => layer.contains(r.target))) {
+			placeDatabases()
+		}
 		relayout()
 	})
 	const watchLayer = () => {
 		const layer = document.getElementById(args.databasesId)
-		if (layer !== null) added.observe(layer, { childList: true, subtree: true })
+		if (layer !== null) {
+			added.observe(layer, { childList: true, subtree: true })
+		}
 		const bubbles = document.getElementById(args.bubblesId)
-		if (bubbles !== null) added.observe(bubbles, { childList: true, subtree: true })
+		if (bubbles !== null) {
+			added.observe(bubbles, { childList: true, subtree: true })
+		}
 	}
 	cleanup.push(() => added.disconnect())
 
@@ -2128,7 +2339,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const blockElementOf = (node: Node): HTMLElement | null => {
 		let at: Node | null = node
-		while (at !== null && at !== root && !holdsBlocks(at.parentNode)) at = at.parentNode
+		while (at !== null && at !== root && !holdsBlocks(at.parentNode)) {
+			at = at.parentNode
+		}
 		return at !== null && at !== root && isElement(at) && at.dataset.block !== undefined ? at : null
 	}
 
@@ -2143,14 +2356,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				continue
 			}
 			for (let column = child.firstChild; column !== null; column = column.nextSibling) {
-				for (let node = column.firstChild; node !== null; node = node.nextSibling) out.push(node)
+				for (let node = column.firstChild; node !== null; node = node.nextSibling) {
+					out.push(node)
+				}
 			}
 		}
 		return out
 	}
 
 	const toPoint = (node: Node | null, offset: number) => {
-		if (node === null || !root.contains(node)) return null
+		if (node === null || !root.contains(node)) {
+			return null
+		}
 		if (
 			node === root ||
 			(isElement(node) &&
@@ -2169,19 +2386,28 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				child = (end ? child.lastChild : child.firstChild) ?? undefined
 			}
 			const id = child !== undefined && isElement(child) ? child.dataset.block : undefined
-			if (id === undefined) return null
+			if (id === undefined) {
+				return null
+			}
 			const block = byId.get(id)
 			return { block: id, offset: end && block !== undefined ? contentLength(block.content) : 0 }
 		}
 		const blockEl = blockElementOf(node)
 		const id = blockEl?.dataset.block
 		const block = id === undefined ? undefined : byId.get(id)
-		if (blockEl === null || id === undefined || block === undefined) return null
-		if (!isTextBlock(block)) return { block: id, offset: 0 }
+		if (blockEl === null || id === undefined || block === undefined) {
+			return null
+		}
+		if (!isTextBlock(block)) {
+			return { block: id, offset: 0 }
+		}
 		const container = blockEl.querySelector<HTMLElement>("[data-text]")
-		if (container === null) return { block: id, offset: 0 }
-		if (container.contains(node))
+		if (container === null) {
+			return { block: id, offset: 0 }
+		}
+		if (container.contains(node)) {
 			return { block: id, offset: offsetInContainer(container, node, offset) }
+		}
 		// in a marker, or beside the text: before it or after it
 		const after =
 			node === blockEl
@@ -2192,9 +2418,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const read = (): Range | null => {
 		const sel = document.getSelection()
-		if (sel === null || sel.rangeCount === 0) return null
+		if (sel === null || sel.rangeCount === 0) {
+			return null
+		}
 		// a table's cells keep their own caret (see "tables" below)
-		if (cellOf(sel.anchorNode) !== null || cellOf(sel.focusNode) !== null) return null
+		if (cellOf(sel.anchorNode) !== null || cellOf(sel.focusNode) !== null) {
+			return null
+		}
 		const anchor = toPoint(sel.anchorNode, sel.anchorOffset)
 		const focus = toPoint(sel.focusNode, sel.focusOffset)
 		return anchor === null || focus === null ? null : { anchor, focus }
@@ -2203,13 +2433,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const domPoint = (point: Range["anchor"]): readonly [Node, number] | null => {
 		const entry = nodes.get(point.block)
 		const block = byId.get(point.block)
-		if (entry === undefined || block === undefined) return null
+		if (entry === undefined || block === undefined) {
+			return null
+		}
 		if (!isTextBlock(block)) {
 			const parent = entry.el.parentNode ?? root
 			return [parent, Array.prototype.indexOf.call(parent.childNodes, entry.el)]
 		}
 		const container = containerOf(point.block)
-		if (container === null) return null
+		if (container === null) {
+			return null
+		}
 		return domPointIn(container, Math.max(0, Math.min(point.offset, contentLength(block.content))))
 	}
 
@@ -2217,7 +2451,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const { from, to } = ordered(doc, range)
 		const a = domPoint(from)
 		const b = domPoint(to)
-		if (a === null || b === null) return null
+		if (a === null || b === null) {
+			return null
+		}
 		const r = document.createRange()
 		r.setStart(a[0], a[1])
 		r.setEnd(b[0], b[1])
@@ -2236,7 +2472,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const sel = document.getSelection()
 		const a = domPoint(range.anchor)
 		const f = domPoint(range.focus)
-		if (sel === null || a === null || f === null) return
+		if (sel === null || a === null || f === null) {
+			return
+		}
 		sel.setBaseAndExtent(a[0], a[1], f[0], f[1])
 		selection = range
 	}
@@ -2254,7 +2492,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const wanted = new Map<string, string>()
 		for (const [id] of nodes) {
 			const block = byId.get(id)
-			if (block === undefined || contentLength(block.content) !== 0) continue
+			if (block === undefined || contentLength(block.content) !== 0) {
+				continue
+			}
 			// a page's empty body is quiet until the caret is in it; a field's (a comment box) always says what goes there
 			const text = empty
 				? !args.handles || id === caret
@@ -2269,17 +2509,24 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 							? "Add a caption"
 							: undefined
 						: typePlaceholder[block.type]
-			if (text !== undefined && text !== "") wanted.set(id, text)
+			if (text !== undefined && text !== "") {
+				wanted.set(id, text)
+			}
 		}
 		for (const id of withPlaceholder) {
-			if (wanted.has(id)) continue
+			if (wanted.has(id)) {
+				continue
+			}
 			const container = containerOf(id)
-			if (container !== null) delete container.dataset.placeholder
+			if (container !== null) {
+				delete container.dataset.placeholder
+			}
 		}
 		for (const [id, text] of wanted) {
 			const container = containerOf(id)
-			if (container !== null && container.dataset.placeholder !== text)
+			if (container !== null && container.dataset.placeholder !== text) {
 				container.dataset.placeholder = text
+			}
 		}
 		withPlaceholder = new Set(wanted.keys())
 	}
@@ -2296,7 +2543,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return
 		}
 		undo.push({ blocks: doc, selection })
-		if (undo.length > 300) undo.shift()
+		if (undo.length > 300) {
+			undo.shift()
+		}
 		redo.length = 0
 		lastKind = kind
 		lastTime = now
@@ -2306,7 +2555,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const change = revision === undefined ? undefined : { session, revision, sequence: ++sequence }
 		if (revision === undefined) {
 			echoes.push(JSON.stringify(doc))
-			if (echoes.length > 100) echoes.shift()
+			if (echoes.length > 100) {
+				echoes.shift()
+			}
 		}
 		report({ _tag: "Edited", blocks: doc, selection, change })
 	}
@@ -2318,24 +2569,36 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// are drawn: placing it at once would lay out every one in a single long task
 		const fresh = kind === "paste" && undrawn === null ? newRun() : null
 		const chunked = fresh !== null && fresh.to - fresh.from > MORE_BLOCKS
-		if (chunked) undrawn = { from: fresh.from + MORE_BLOCKS, to: fresh.to }
+		if (chunked) {
+			undrawn = { from: fresh.from + MORE_BLOCKS, to: fresh.to }
+		}
 		draw()
 		const caret = { anchor: edit.caret, focus: edit.caret }
-		if (moveCaret && !chunked) write(caret)
+		if (moveCaret && !chunked) {
+			write(caret)
+		}
 		// the page hears where the caret is going with the edit
-		if (moveCaret && chunked) selection = caret
+		if (moveCaret && chunked) {
+			selection = caret
+		}
 		pendingMarks = null
 		emit()
 		if (!chunked) {
 			follow()
-			if (moveCaret) reveal()
+			if (moveCaret) {
+				reveal()
+			}
 			return
 		}
 		// what sits beside the blocks follows them, once they're all there
 		afterDrawn = () => {
-			if (moveCaret) write(caret)
+			if (moveCaret) {
+				write(caret)
+			}
 			follow()
-			if (moveCaret) reveal()
+			if (moveCaret) {
+				reveal()
+			}
 		}
 		drawLater()
 	}
@@ -2345,8 +2608,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		let from = -1
 		let to = -1
 		for (let i = 0; i < doc.length; i++) {
-			if (nodes.has(doc[i]!.id)) continue
-			if (from === -1) from = i
+			if (nodes.has(doc[i]!.id)) {
+				continue
+			}
+			if (from === -1) {
+				from = i
+			}
 			to = i + 1
 		}
 		return from === -1 ? null : { from, to }
@@ -2357,9 +2624,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 * does this for what it types, not for a caret placed by script (Enter, paste, undo).
 	 */
 	const reveal = () => {
-		if (document.activeElement !== root) return
+		if (document.activeElement !== root) {
+			return
+		}
 		const rect = caretRect(selection)
-		if (rect === null) return
+		if (rect === null) {
+			return
+		}
 		const box = scroller()
 		const area = box?.getBoundingClientRect()
 		const top = Math.max(area?.top ?? 0, 0)
@@ -2371,9 +2642,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				: rect.top < top + room
 					? rect.top - (top + room)
 					: 0
-		if (by === 0) return
-		if (box === null) scrollBy(0, by)
-		else box.scrollTop += by
+		if (by === 0) {
+			return
+		}
+		if (box === null) {
+			scrollBy(0, by)
+		} else {
+			box.scrollTop += by
+		}
 	}
 
 	/**
@@ -2384,7 +2660,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 */
 	const addFiles = (files: ReadonlyArray<File>, at: string, images = false) => {
 		const taken = images ? files.filter((file) => file.type.startsWith("image/")) : files
-		if (taken.length === 0) return false
+		if (taken.length === 0) {
+			return false
+		}
 		let blocks = doc
 		let after = at
 		const added: Array<{ readonly block: string; readonly file: File; readonly preview: string }> =
@@ -2435,7 +2713,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			"change",
 			() => {
 				const line = byId.has(at) ? at : doc.at(-1)?.id
-				if (line !== undefined) addFiles(Array.from(input.files ?? []), line)
+				if (line !== undefined) {
+					addFiles(Array.from(input.files ?? []), line)
+				}
 				done()
 			},
 			{ once: true },
@@ -2446,7 +2726,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const restore = (from: Array<Snapshot>, to: Array<Snapshot>) => {
 		const snapshot = from.pop()
-		if (snapshot === undefined) return
+		if (snapshot === undefined) {
+			return
+		}
 		to.push({ blocks: doc, selection })
 		const was = doc
 		doc = snapshot.blocks
@@ -2454,7 +2736,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		draw()
 		// the caret goes to the change, never to the top of the page
 		const caret = caretAtChange(was, doc, snapshot.selection)
-		if (caret !== null) write(caret)
+		if (caret !== null) {
+			write(caret)
+		}
 		// undone in a table whose cell went: the caret stays in the table, in the nearest cell
 		const table = inCell === null ? undefined : byId.get(inCell.block)
 		if (inCell !== null && table?.type === "table" && cellOf(document.activeElement) === null) {
@@ -2478,13 +2762,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// ---- triggers (slash menu, mentions) ----
 
 	const setTrigger = (next: Trigger | null) => {
-		if (JSON.stringify(next) === JSON.stringify(trigger)) return
+		if (JSON.stringify(next) === JSON.stringify(trigger)) {
+			return
+		}
 		trigger = next
 		report({ _tag: "Triggered", trigger })
 	}
 
 	const followTrigger = () => {
-		if (trigger === null) return
+		if (trigger === null) {
+			return
+		}
 		const block = byId.get(trigger.block)
 		const sel = selection
 		if (
@@ -2492,16 +2780,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			sel === null ||
 			!isCollapsed(sel) ||
 			sel.anchor.block !== trigger.block
-		)
+		) {
 			return setTrigger(null)
+		}
 		const text = offsetText(block.content)
 		const caret = sel.anchor.offset
 		// how a pasted address shows is asked while the caret is at its end; typing on keeps the link
-		if (trigger.kind === "link")
+		if (trigger.kind === "link") {
 			return pageOnLine(block) === undefined || caret !== text.length ? setTrigger(null) : undefined
+		}
 		const mark = trigger.kind === "slash" ? "/" : trigger.kind === "mention" ? "@" : "["
-		if (text[trigger.from] !== mark || caret <= trigger.from) return setTrigger(null)
-		if (trigger.kind === "page" && text[trigger.from - 1] !== "[") return setTrigger(null)
+		if (text[trigger.from] !== mark || caret <= trigger.from) {
+			return setTrigger(null)
+		}
+		if (trigger.kind === "page" && text[trigger.from - 1] !== "[") {
+			return setTrigger(null)
+		}
 		const query = text.slice(trigger.from + 1, caret)
 		if (
 			query.includes("\n") ||
@@ -2516,32 +2810,45 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const maybeOpen = (data: string) => {
 		const sel = selection
-		if (sel === null || !isCollapsed(sel)) return
+		if (sel === null || !isCollapsed(sel)) {
+			return
+		}
 		const block = byId.get(sel.anchor.block)
-		if (block === undefined || block.type === "code" || !isTextBlock(block)) return
+		if (block === undefined || block.type === "code" || !isTextBlock(block)) {
+			return
+		}
 		const text = offsetText(block.content)
 		const from = sel.anchor.offset - 1
 		// `[[` opens the page menu: the first `[` follows a space or starts the line
 		if (data === "[" && args.mentions && text[from - 1] === "[") {
 			const before = text[from - 2]
-			if (before === undefined || /\s/u.test(before))
+			if (before === undefined || /\s/u.test(before)) {
 				setTrigger({ kind: "page", block: block.id, from, query: "" })
+			}
 			return
 		}
 		const kind =
 			data === "/" && args.slash ? "slash" : data === "@" && args.mentions ? "mention" : null
-		if (kind === null) return
+		if (kind === null) {
+			return
+		}
 		const before = text[from - 1]
-		if (before !== undefined && !/\s/u.test(before)) return
+		if (before !== undefined && !/\s/u.test(before)) {
+			return
+		}
 		setTrigger({ kind, block: block.id, from, query: "" })
 	}
 
 	// ---- floating parts ----
 
 	const caretRect = (range: Range | null) => {
-		if (range === null) return null
+		if (range === null) {
+			return null
+		}
 		const r = domRange(range)
-		if (r === null) return null
+		if (r === null) {
+			return null
+		}
 		const rects = r.getClientRects()
 		const box = Array.from(rects).at(-1) ?? r.getBoundingClientRect()
 		if (box.width === 0 && box.height === 0) {
@@ -2586,7 +2893,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		node.style.setProperty("margin", "0")
 		node.style.setProperty("top", `${Math.round(at.y)}px`)
 		node.style.setProperty("left", `${Math.round(at.x)}px`)
-		if (stretch) node.style.setProperty("width", `${Math.round(box.width)}px`)
+		if (stretch) {
+			node.style.setProperty("width", `${Math.round(box.width)}px`)
+		}
 	}
 
 	const openPart = (id: string) => {
@@ -2616,7 +2925,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 			if (isCollapsed(words)) {
 				const rect = caretRect(words)
-				if (rect !== null) position(toolbar, rect, "below", false)
+				if (rect !== null) {
+					position(toolbar, rect, "below", false)
+				}
 			} else {
 				const range = domRange(words)
 				const rect = range?.getBoundingClientRect()
@@ -2647,13 +2958,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const rects = r?.getClientRects()
 			const last =
 				(rects === undefined ? undefined : Array.from(rects).at(-1)) ?? r?.getBoundingClientRect()
-			if (last !== undefined) position(aside, last, "below", true)
+			if (last !== undefined) {
+				position(aside, last, "below", true)
+			}
 		}
 	}
 
 	const highlight = () => {
 		const layer = document.getElementById(args.layerId)
-		if (layer === null) return
+		if (layer === null) {
+			return
+		}
 		const range = args.held === null ? null : domRange(args.held)
 		const held = range === null ? [] : Array.from(range.getClientRects()).filter((r) => r.width > 1)
 		const marks = [
@@ -2695,18 +3010,28 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			readonly name?: string
 		}>
 		const origin = layer.getBoundingClientRect()
-		while (layer.childElementCount > marks.length) layer.lastElementChild?.remove()
+		while (layer.childElementCount > marks.length) {
+			layer.lastElementChild?.remove()
+		}
 		marks.forEach(({ rect, look, paint, name }, i) => {
 			let mark = layer.children[i] as HTMLElement | undefined
 			if (mark === undefined) {
 				mark = el("div")
 				layer.append(mark)
 			}
-			if (mark.className !== look) mark.className = look
-			if (paint === undefined) mark.style.removeProperty("background-color")
-			else mark.style.setProperty("background-color", paint)
-			if (name === undefined) delete mark.dataset.name
-			else mark.dataset.name = name
+			if (mark.className !== look) {
+				mark.className = look
+			}
+			if (paint === undefined) {
+				mark.style.removeProperty("background-color")
+			} else {
+				mark.style.setProperty("background-color", paint)
+			}
+			if (name === undefined) {
+				delete mark.dataset.name
+			} else {
+				mark.dataset.name = name
+			}
 			mark.style.setProperty("top", `${rect.top - origin.top}px`)
 			mark.style.setProperty("left", `${rect.left - origin.left}px`)
 			mark.style.setProperty("width", `${rect.width}px`)
@@ -2727,16 +3052,23 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** Moves anything the browser typed beside a block's text into it. */
 	const adopt = (blockEl: HTMLElement) => {
 		const container = blockEl.querySelector<HTMLElement>("[data-text]")
-		if (container === null) return
+		if (container === null) {
+			return
+		}
 		let after = false
 		for (const child of Array.from(blockEl.childNodes)) {
 			if (child === container) {
 				after = true
 				continue
 			}
-			if (isElement(child) && child.contentEditable === "false") continue
-			if (after) container.append(child)
-			else container.insertBefore(child, container.firstChild)
+			if (isElement(child) && child.contentEditable === "false") {
+				continue
+			}
+			if (after) {
+				container.append(child)
+			} else {
+				container.insertBefore(child, container.firstChild)
+			}
 		}
 	}
 
@@ -2770,13 +3102,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					: [[child, undefined] as const],
 		)
 		for (const [child, column] of children) {
-			if (column !== looseColumn) flushLoose()
+			if (column !== looseColumn) {
+				flushLoose()
+			}
 			looseColumn = column
 			if (isText(child)) {
-				if (child.data !== "") loose.push({ text: child.data })
+				if (child.data !== "") {
+					loose.push({ text: child.data })
+				}
 				continue
 			}
-			if (!isElement(child)) continue
+			if (!isElement(child)) {
+				continue
+			}
 			const id = child.dataset.block
 			const known = id === undefined ? undefined : byId.get(id)
 			if (known === undefined) {
@@ -2804,7 +3142,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const before = doc
 		const placed = blockChildren()
 		const drawn = new Set<Node>()
-		for (const entry of nodes.values()) drawn.add(entry.el)
+		for (const entry of nodes.values()) {
+			drawn.add(entry.el)
+		}
 		const structural =
 			placed.length !== nodes.size ||
 			placed.some((child) => !drawn.has(child)) ||
@@ -2821,17 +3161,26 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const touched = new Set<string>()
 			for (const node of [sel?.anchorNode, sel?.focusNode]) {
 				const blockEl = node === null || node === undefined ? null : blockElementOf(node)
-				if (blockEl?.dataset.block !== undefined) touched.add(blockEl.dataset.block)
+				if (blockEl?.dataset.block !== undefined) {
+					touched.add(blockEl.dataset.block)
+				}
 			}
-			if (touched.size === 0) doc = ensureLine(readAll())
-			else {
+			if (touched.size === 0) {
+				doc = ensureLine(readAll())
+			} else {
 				doc = doc.map((block) => {
-					if (!touched.has(block.id) || !isTextBlock(block)) return block
+					if (!touched.has(block.id) || !isTextBlock(block)) {
+						return block
+					}
 					const blockEl = nodes.get(block.id)?.el
-					if (blockEl === undefined) return block
+					if (blockEl === undefined) {
+						return block
+					}
 					adopt(blockEl)
 					const container = containerOf(block.id)
-					if (container === null) return block
+					if (container === null) {
+						return block
+					}
 					const next = { ...block, content: readInline(container) }
 					readsIn(blockEl, next)
 					return next
@@ -2842,7 +3191,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// redraw what the browser wrote in its own way (stray elements, a lost break)
 		const stale = doc.some((block, i) => {
 			const entry = nodes.get(block.id)
-			if (entry === undefined || block === before[i]) return entry === undefined
+			if (entry === undefined || block === before[i]) {
+				return entry === undefined
+			}
 			const fresh = drawBlock(block, i === 0, numbering(doc).get(block.id), false, [], args.words)
 			const now = entry.el.querySelector("[data-text]")
 			return now === null || fresh.querySelector("[data-text]")?.innerHTML !== now.innerHTML
@@ -2850,7 +3201,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (structural || stale) {
 			const keep = selection
 			draw()
-			if (keep !== null) write(keep)
+			if (keep !== null) {
+				write(keep)
+			}
 		} else {
 			byId = new Map(doc.map((b) => [b.id, b]))
 			// the browser drew these edits itself: note what each element now shows, so an undo back to
@@ -2870,7 +3223,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					block.type === "toc" &&
 					nodes.get(block.id)?.key !== drawnKey(block, index, numbers, hidden, headings),
 			)
-			if (tocStale) draw()
+			if (tocStale) {
+				draw()
+			}
 		}
 		// Markdown shortcuts
 		const caret = selection !== null && isCollapsed(selection) ? selection.anchor : null
@@ -2916,7 +3271,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// that reads the new selection, and would mark the old one (as Cmd+K already knows)
 		syncSelection()
 		const sel = selection ?? read()
-		if (sel === null) return
+		if (sel === null) {
+			return
+		}
 		if (isCollapsed(sel)) {
 			const block = byId.get(sel.anchor.block)
 			const current =
@@ -2934,7 +3291,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const turnInto = (type: BlockType) => {
 		const sel = selection ?? read()
-		if (sel === null) return
+		if (sel === null) {
+			return
+		}
 		record("format")
 		doc = setTypes(doc, idsIn(doc, sel), type)
 		draw()
@@ -2968,13 +3327,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const sel = document.getSelection()
 		const cell = cellOf(sel?.focusNode ?? null)
 		const place = cell === null ? null : placeOf(cell)
-		if (sel === null || cell === null || place === null || sel.focusNode === null) return null
+		if (sel === null || cell === null || place === null || sel.focusNode === null) {
+			return null
+		}
 		return { ...place, cell, offset: offsetInContainer(cell, sel.focusNode, sel.focusOffset) }
 	}
 	/** Puts the caret in a cell: at `offset`, or at its start (`"end"`: its end). */
 	const focusCell = (block: string, row: number, column: number, offset: number | "end" = 0) => {
 		const cell = cellEl(block, row, column)
-		if (cell === null) return
+		if (cell === null) {
+			return
+		}
 		cell.focus({ preventScroll: true })
 		const length = unitsOf(cell).reduce((sum, unit) => sum + unit.length, 0)
 		const [node, at] = domPointIn(cell, offset === "end" ? length : Math.min(offset, length))
@@ -2987,19 +3350,23 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		byId = new Map(doc.map((b) => [b.id, b]))
 		const index = doc.findIndex((b) => b.id === id)
 		const entry = nodes.get(id)
-		if (entry !== undefined && index >= 0)
+		if (entry !== undefined && index >= 0) {
 			nodes.set(id, {
 				el: entry.el,
 				key: drawnKey(doc[index]!, index, numbering(doc), hiddenBlocks(doc), headingsOf(doc)),
 			})
+		}
 	}
 	const editCell = (cell: HTMLElement) => {
 		const at = placeOf(cell)
 		const block = at === null ? undefined : byId.get(at.block)
-		if (at === null || block?.type !== "table") return
-		const content = readInline(cell)
-		if (JSON.stringify(tableRows(block)[at.row]?.[at.column] ?? []) === JSON.stringify(content))
+		if (at === null || block?.type !== "table") {
 			return
+		}
+		const content = readInline(cell)
+		if (JSON.stringify(tableRows(block)[at.row]?.[at.column] ?? []) === JSON.stringify(content)) {
+			return
+		}
 		record("typing")
 		doc = setCell(doc, at.block, at.row, at.column, content)
 		keepTable(at.block)
@@ -3013,7 +3380,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		column: number,
 		offset: number | "end" = 0,
 	) => {
-		if (blocks === doc) return
+		if (blocks === doc) {
+			return
+		}
 		record("format")
 		doc = blocks
 		draw()
@@ -3028,7 +3397,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		root.focus({ preventScroll: true })
 		lastCell = null
 		if (next === undefined) {
-			if (up) return
+			if (up) {
+				return
+			}
 			return writeAtEnd()
 		}
 		const offset = up && isTextBlock(next) ? contentLength(next.content) : 0
@@ -3038,9 +3409,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** Whether the caret is on the cell's first (or last) line. */
 	const onEdgeLine = (cell: HTMLElement, up: boolean) => {
 		const sel = document.getSelection()
-		if (sel === null || sel.rangeCount === 0) return true
+		if (sel === null || sel.rangeCount === 0) {
+			return true
+		}
 		const caret = sel.getRangeAt(0).getClientRects()[0]
-		if (caret === undefined || caret.height === 0) return true
+		if (caret === undefined || caret.height === 0) {
+			return true
+		}
 		const box = cell.getBoundingClientRect()
 		return up
 			? caret.top - box.top < caret.height * 0.75
@@ -3048,7 +3423,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	const cellKey = (event: KeyboardEvent, cell: HTMLElement, block: Block) => {
 		const at = placeOf(cell)
-		if (at === null || event.isComposing) return
+		if (at === null || event.isComposing) {
+			return
+		}
 		const mod = isMac() ? event.metaKey : event.ctrlKey
 		const rows = tableRows(block)
 		const width = rows[0]!.length
@@ -3066,29 +3443,40 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// Tab goes cell by cell, and past the last cell makes a row; Shift+Tab goes back
 			event.preventDefault()
 			const index = at.row * width + at.column + (event.shiftKey ? -1 : 1)
-			if (index < 0) return
-			if (index >= rows.length * width)
+			if (index < 0) {
+				return
+			}
+			if (index >= rows.length * width) {
 				return reshape(addTableRow(doc, block.id), block.id, rows.length, 0)
+			}
 			return focusCell(block.id, Math.floor(index / width), index % width, "end")
 		}
 		if (key === "Enter" && !event.shiftKey && !mod && !event.altKey) {
 			// Enter goes to the cell below, and from the last row makes one; Shift+Enter breaks the line
 			event.preventDefault()
-			if (at.row + 1 < rows.length) return focusCell(block.id, at.row + 1, at.column, "end")
+			if (at.row + 1 < rows.length) {
+				return focusCell(block.id, at.row + 1, at.column, "end")
+			}
 			return reshape(addTableRow(doc, block.id), block.id, rows.length, at.column)
 		}
 		if ((key === "ArrowUp" || key === "ArrowDown") && !event.shiftKey && !mod && !event.altKey) {
 			const up = key === "ArrowUp"
-			if (!onEdgeLine(cell, up)) return
+			if (!onEdgeLine(cell, up)) {
+				return
+			}
 			event.preventDefault()
 			const row = at.row + (up ? -1 : 1)
-			if (row >= 0 && row < rows.length) return focusCell(block.id, row, at.column, up ? "end" : 0)
+			if (row >= 0 && row < rows.length) {
+				return focusCell(block.id, row, at.column, up ? "end" : 0)
+			}
 			return leaveTable(block.id, up)
 		}
 		if ((key === "ArrowLeft" || key === "ArrowRight") && !event.shiftKey && !mod && !event.altKey) {
 			// from a cell's edge to the next cell's
 			const sel = document.getSelection()
-			if (sel === null || !sel.isCollapsed || sel.focusNode === null) return
+			if (sel === null || !sel.isCollapsed || sel.focusNode === null) {
+				return
+			}
 			const offset = offsetInContainer(cell, sel.focusNode, sel.focusOffset)
 			const length = unitsOf(cell).reduce((sum, unit) => sum + unit.length, 0)
 			// the cell's own direction: a right-to-left cell reads Left as onward
@@ -3096,9 +3484,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				inlineKey(key, {
 					direction: getComputedStyle(cell).direction === "rtl" ? "rtl" : "ltr",
 				}) === "ArrowLeft"
-			if (back ? offset > 0 : offset < length) return
+			if (back ? offset > 0 : offset < length) {
+				return
+			}
 			const index = at.row * width + at.column + (back ? -1 : 1)
-			if (index < 0 || index >= rows.length * width) return
+			if (index < 0 || index >= rows.length * width) {
+				return
+			}
 			event.preventDefault()
 			return focusCell(block.id, Math.floor(index / width), index % width, back ? "end" : 0)
 		}
@@ -3129,7 +3521,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			editCell(cell)
 			root.focus({ preventScroll: true })
 			document.getSelection()?.removeAllRanges()
-			if (args.handles) selectBlocks([block.id], block.id)
+			if (args.handles) {
+				selectBlocks([block.id], block.id)
+			}
 		}
 	}
 	const cellMenuLayer = () =>
@@ -3138,8 +3532,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const placeCellMenu = (cell: HTMLElement | null) => {
 		const layer = cellMenuLayer()
 		const td = cell?.parentElement ?? null
-		if (layer === null) return
-		if (td === null) return layer.removeAttribute("data-visible")
+		if (layer === null) {
+			return
+		}
+		if (td === null) {
+			return layer.removeAttribute("data-visible")
+		}
 		const box = td.getBoundingClientRect()
 		const origin = wrap.getBoundingClientRect()
 		layer.style.setProperty("top", `${Math.round(box.top - origin.top + 4)}px`)
@@ -3162,19 +3560,25 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const layer = cellMenuLayer()
 			const trigger = layer?.querySelector<HTMLElement>("button") ?? null
 			const item = layer?.querySelector<HTMLElement>('[role="menu"] [role^="menuitem"]') ?? null
-			if (item !== null) return item.focus()
+			if (item !== null) {
+				return item.focus()
+			}
 			if (trigger !== null && !trigger.hasAttribute("data-popup-open")) {
 				trigger.focus({ preventScroll: true })
 				trigger.click()
 			}
-			if (frames++ < 30) requestAnimationFrame(land)
+			if (frames++ < 30) {
+				requestAnimationFrame(land)
+			}
 		}
 		land()
 	}
 	/** Focus that leaves the cell's menu without a pick goes back to the cell. */
 	const cellMenuEvent = (event: Event) => {
 		const layer = cellMenuLayer()
-		if (layer === null || !(event.target instanceof Node) || !layer.contains(event.target)) return
+		if (layer === null || !(event.target instanceof Node) || !layer.contains(event.target)) {
+			return
+		}
 		if (event.type === "mousedown") {
 			// the cell keeps its caret until the menu opens
 			menuFrom = cellCaret()
@@ -3183,14 +3587,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (event.type === "keydown" && (event as KeyboardEvent).key === "Escape") {
 			const from = menuFrom
 			requestAnimationFrame(() => {
-				if (from !== null && layer.contains(document.activeElement))
+				if (from !== null && layer.contains(document.activeElement)) {
 					focusCell(from.block, from.row, from.column, from.offset)
+				}
 			})
 			return
 		}
 		if (event.type === "focusout") {
 			const next = (event as FocusEvent).relatedTarget as Node | null
-			if (next === null || (!layer.contains(next) && cellOf(next) === null)) placeCellMenu(null)
+			if (next === null || (!layer.contains(next) && cellOf(next) === null)) {
+				placeCellMenu(null)
+			}
 		}
 	}
 	const tableEvent = (event: Event) => {
@@ -3198,26 +3605,35 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const blockEl = target === null ? null : blockElementOf(target)
 		const id = blockEl?.dataset.block
 		const block = id === undefined ? undefined : byId.get(id)
-		if (id === undefined || block?.type !== "table") return
+		if (id === undefined || block?.type !== "table") {
+			return
+		}
 		const cell = cellOf(target)
 		if (event.type === "mousedown" || event.type === "click") {
 			const action = (target as Element).closest?.<HTMLElement>("[data-action]")
 			if (action === null || action === undefined) {
-				if (event.type === "mousedown") clearBlocks()
+				if (event.type === "mousedown") {
+					clearBlocks()
+				}
 				return
 			}
 			// a press on + leaves the caret where it is
 			event.preventDefault()
-			if (event.type !== "click") return
+			if (event.type !== "click") {
+				return
+			}
 			const rows = tableRows(block)
 			const from = lastCell?.block === id ? lastCell : { row: 0, column: 0 }
-			if (action.dataset.action === "add-row")
+			if (action.dataset.action === "add-row") {
 				reshape(addTableRow(doc, id), id, rows.length, from.column)
-			else if (action.dataset.action === "add-column")
+			} else if (action.dataset.action === "add-column") {
 				reshape(addTableColumn(doc, id), id, from.row, rows[0]!.length)
+			}
 			return
 		}
-		if (cell === null) return
+		if (cell === null) {
+			return
+		}
 		switch (event.type) {
 			case "focusin": {
 				const at = placeOf(cell)
@@ -3236,7 +3652,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 			case "focusout": {
 				const next = (event as FocusEvent).relatedTarget as Node | null
-				if (cellOf(next) === null && cellMenuLayer()?.contains(next) !== true) placeCellMenu(null)
+				if (cellOf(next) === null && cellMenuLayer()?.contains(next) !== true) {
+					placeCellMenu(null)
+				}
 				return
 			}
 			case "input":
@@ -3246,7 +3664,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			case "paste": {
 				const text = (event as ClipboardEvent).clipboardData?.getData("text/plain")
 				event.preventDefault()
-				if (!text) return
+				if (!text) {
+					return
+				}
 				// a spreadsheet's cells spread from this one, and the table grows to hold them
 				const cells = tsvRows(text)
 				const at = placeOf(cell)
@@ -3295,18 +3715,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			root,
 			type,
 			(event) => {
-				if (!inTable(event)) return
+				if (!inTable(event)) {
+					return
+				}
 				const key = event instanceof KeyboardEvent ? event : null
-				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey)))
+				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey))) {
 					event.stopPropagation()
+				}
 				tableEvent(event)
 			},
 			{ capture: true },
 		)
 	}
 
-	for (const type of ["mousedown", "keydown", "focusout"])
+	for (const type of ["mousedown", "keydown", "focusout"]) {
 		on(document, type, cellMenuEvent, { capture: true })
+	}
 
 	// ---- events ----
 
@@ -3325,15 +3749,21 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			return
 		}
-		if (event.isComposing || composing) return
+		if (event.isComposing || composing) {
+			return
+		}
 		if (picking !== null) {
 			// held until the menu's edit lands (see `picking`)
 			event.preventDefault()
-			if (event.inputType === "insertText" && event.data !== null) picking.typed += event.data
+			if (event.inputType === "insertText" && event.data !== null) {
+				picking.typed += event.data
+			}
 			return
 		}
 		const sel = read()
-		if (sel === null) return
+		if (sel === null) {
+			return
+		}
 		selection = sel
 		const collapsed = isCollapsed(sel)
 		const multi = sel.anchor.block !== sel.focus.block
@@ -3407,7 +3837,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					if (card !== undefined && args.handles) {
 						// a database or an embed above is chosen first (a second Backspace takes it away);
 						// an empty line before it goes
-						if (contentLength(block.content) === 0)
+						if (contentLength(block.content) === 0) {
 							apply(
 								{
 									blocks: doc.filter((b) => b.id !== block.id),
@@ -3416,10 +3846,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 								"join",
 								false,
 							)
+						}
 						document.getSelection()?.removeAllRanges()
 						return selectBlocks([card.id], card.id)
 					}
-					if (backIntoTitle(block)) return
+					if (backIntoTitle(block)) {
+						return
+					}
 					return apply(backspaceAtStart(doc, block.id), "join")
 				}
 				if (block !== undefined && !backward && sel.anchor.offset >= contentLength(block.content)) {
@@ -3469,7 +3902,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	on<InputEvent>(root, "input", (event) => {
-		if (composing || event.isComposing) return
+		if (composing || event.isComposing) {
+			return
+		}
 		sync(event.inputType, event.data)
 	})
 
@@ -3483,9 +3918,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const replacement = pendingReplacement
 		pendingArgs = null
 		pendingReplacement = null
-		if (replacement === null) sync("insertCompositionText", null)
-		else update(replacement, true)
-		if (latest !== null && latest !== replacement) update(latest)
+		if (replacement === null) {
+			sync("insertCompositionText", null)
+		} else {
+			update(replacement, true)
+		}
+		if (latest !== null && latest !== replacement) {
+			update(latest)
+		}
 	})
 
 	/** Keys after a second Escape, with nothing chosen and no caret. True when the key was handled. */
@@ -3500,17 +3940,20 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			key === "Meta" ||
 			key === "Control" ||
 			(mod && (key === "z" || key === "Z" || key === "y"))
-		)
+		) {
 			return false
+		}
 		// handled by leaving it alone: the page's and the browser's keys work here too
-		if (goesToPage(event, mod, RESTING_KEYS)) return true
+		if (goesToPage(event, mod, RESTING_KEYS)) {
+			return true
+		}
 		event.preventDefault()
 		if (was.length === 0) {
 			resting = []
 			return true
 		}
 		if ((key === "ArrowUp" || key === "ArrowDown") && !mod) {
-			selectBlocks(was, was[0]!, was.at(-1)!)
+			selectBlocks(was, was[0]!, was.at(-1))
 		} else if (mod && key.toLowerCase() === "a" && !event.altKey && !event.shiftKey) {
 			// with no text to take first, Mod+A takes every block
 			const visible = visibleBlocks().map((v) => v.block.id)
@@ -3558,16 +4001,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const at = from === null ? -1 : visible.indexOf(from)
 			const next =
 				visible[Math.max(0, Math.min(visible.length - 1, at + (key === "ArrowUp" ? -1 : 1)))]
-			if (next === undefined) return stop()
-			if (event.shiftKey && blockAnchor !== null)
+			if (next === undefined) {
+				return stop()
+			}
+			if (event.shiftKey && blockAnchor !== null) {
 				selectBlocks(blocksBetween(blockAnchor, next), blockAnchor, next)
-			else selectBlocks([next], next)
+			} else {
+				selectBlocks([next], next)
+			}
 			return stop()
 		}
 		if (key === "Enter" && !mod) {
 			const last = chosen.at(-1)
 			clearBlocks()
-			if (last !== undefined) caretAtEnd(last)
+			if (last !== undefined) {
+				caretAtEnd(last)
+			}
 			return stop()
 		}
 		if (key === "Backspace" || key === "Delete") {
@@ -3577,7 +4026,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const land = next[Math.max(0, index - 1)]
 			clearBlocks()
 			rearrange(next, "delete")
-			if (land !== undefined) caretAtEnd(land.id)
+			if (land !== undefined) {
+				caretAtEnd(land.id)
+			}
 			return stop()
 		}
 		if (mod && key.toLowerCase() === "d") {
@@ -3593,7 +4044,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		if (mod && key === "/") {
 			const first = blockFocus ?? chosen[0]
-			if (first !== undefined) openBlockMenu(first)
+			if (first !== undefined) {
+				openBlockMenu(first)
+			}
 			return stop()
 		}
 		if (mod && key.toLowerCase() === "a") {
@@ -3614,10 +4067,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// typing goes back to the text, at the end of the last chosen block
 			const last = chosen.at(-1)
 			clearBlocks()
-			if (last !== undefined) caretAtEnd(last)
+			if (last !== undefined) {
+				caretAtEnd(last)
+			}
 			return false
 		}
-		if (key.startsWith("Arrow") || key === "Shift" || key === "Home" || key === "End") return stop()
+		if (key.startsWith("Arrow") || key === "Shift" || key === "Home" || key === "End") {
+			return stop()
+		}
 		return false
 	}
 
@@ -3632,7 +4089,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** Puts the caret at the end of the page's title; false when there is none. */
 	const toTitle = () => {
 		const title = titleField()
-		if (title === null) return false
+		if (title === null) {
+			return false
+		}
 		title.focus()
 		title.setSelectionRange(title.value.length, title.value.length)
 		return true
@@ -3649,18 +4108,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			indentOf(block) > 0 ||
 			block.column !== undefined ||
 			titleField() === null
-		)
+		) {
 			return false
+		}
 		const next = doc[1]
-		if (contentLength(block.content) === 0 && next !== undefined)
+		if (contentLength(block.content) === 0 && next !== undefined) {
 			apply({ blocks: doc.slice(1), caret: { block: next.id, offset: 0 } }, "join", false)
+		}
 		return toTitle()
 	}
 
 	/** Puts the caret at the start of the text, coming from the title. */
 	const intoText = () => {
 		const first = doc[0]
-		if (first === undefined) return
+		if (first === undefined) {
+			return
+		}
 		root.focus({ preventScroll: true })
 		const start = { block: first.id, offset: 0 }
 		write({ anchor: start, focus: start })
@@ -3674,24 +4137,35 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	 */
 	on<KeyboardEvent>(document, "keydown", (event) => {
 		const title = titleField()
-		if (title === null || event.target !== title || event.defaultPrevented || event.isComposing)
+		if (title === null || event.target !== title || event.defaultPrevented || event.isComposing) {
 			return
-		if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return
+		}
+		if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) {
+			return
+		}
 		const { selectionStart: from, selectionEnd: to, value } = title
 		const atEnd = from === to && to === value.length
 		if (event.key === "ArrowDown" || event.key === "ArrowRight") {
 			const oneLine =
 				title.clientHeight < Number.parseFloat(getComputedStyle(title).lineHeight) * 1.9
-			if (!atEnd && !(event.key === "ArrowDown" && oneLine)) return
+			if (!atEnd && !(event.key === "ArrowDown" && oneLine)) {
+				return
+			}
 			event.preventDefault()
 			return intoText()
 		}
-		if (event.key !== "Enter") return
+		if (event.key !== "Enter") {
+			return
+		}
 		// a title has one line, whatever comes of the press
 		event.preventDefault()
-		if (!root.isContentEditable) return
+		if (!root.isContentEditable) {
+			return
+		}
 		const first = doc[0]
-		if (first?.type === "paragraph" && contentLength(first.content) === 0) return intoText()
+		if (first?.type === "paragraph" && contentLength(first.content) === 0) {
+			return intoText()
+		}
 		const line: Block = { id: newBlockId(), type: "paragraph", content: [] }
 		root.focus({ preventScroll: true })
 		apply({ blocks: [line, ...doc], caret: { block: line.id, offset: 0 } }, "structure")
@@ -3706,8 +4180,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.altKey ||
 			event.metaKey ||
 			event.ctrlKey
-		)
+		) {
 			return false
+		}
 		const sel = read()
 		const first = doc[0]
 		if (
@@ -3716,19 +4191,25 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			first === undefined ||
 			sel.focus.block !== first.id ||
 			blockSel.length > 0
-		)
+		) {
 			return false
+		}
 		if (event.key === "ArrowLeft") {
-			if (sel.focus.offset > 0 || !toTitle()) return false
+			if (sel.focus.offset > 0 || !toTitle()) {
+				return false
+			}
 			event.preventDefault()
 			return true
 		}
 		const caret = caretRect(sel)
 		const box = (containerOf(first.id) ?? nodes.get(first.id)?.el)?.getBoundingClientRect()
 		// the caret is on the block's first line when it sits within one line of the block's top
-		if (caret === null || box === undefined || caret.top - box.top > caret.height * 0.75)
+		if (caret === null || box === undefined || caret.top - box.top > caret.height * 0.75) {
 			return false
-		if (!toTitle()) return false
+		}
+		if (!toTitle()) {
+			return false
+		}
 		event.preventDefault()
 		return true
 	}
@@ -3740,7 +4221,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			write({ anchor: edit.caret, focus: edit.caret })
 			follow()
 			reveal()
-		} else apply(edit, "structure")
+		} else {
+			apply(edit, "structure")
+		}
 	}
 
 	/** Puts the caret on an empty line after everything, adding one when the page ends in something else. */
@@ -3754,13 +4237,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const placeAtX = (id: string, x: number, line: "first" | "last"): Range["anchor"] | null => {
 		const container = containerOf(id)
 		const block = byId.get(id)
-		if (container === null || block === undefined) return null
+		if (container === null || block === undefined) {
+			return null
+		}
 		const box = container.getBoundingClientRect()
 		const fallback = { block: id, offset: line === "first" ? 0 : contentLength(block.content) }
-		if (box.height === 0) return fallback
+		if (box.height === 0) {
+			return fallback
+		}
 		const y = line === "first" ? box.top + 4 : box.bottom - 4
 		const at = document.caretRangeFromPoint?.(Math.min(Math.max(x, box.left + 1), box.right - 1), y)
-		if (at === null || at === undefined || !container.contains(at.startContainer)) return fallback
+		if (at === null || at === undefined || !container.contains(at.startContainer)) {
+			return fallback
+		}
 		const point = toPoint(at.startContainer, at.startOffset)
 		return point?.block === id ? point : fallback
 	}
@@ -3777,10 +4266,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.metaKey ||
 			event.ctrlKey ||
 			blockSel.length > 0
-		)
+		) {
 			return false
+		}
 		const sel = read()
-		if (sel === null || !isCollapsed(sel)) return false
+		if (sel === null || !isCollapsed(sel)) {
+			return false
+		}
 		const up = event.key === "ArrowUp"
 		const index = doc.findIndex((b) => b.id === sel.focus.block)
 		const runs = columnRuns(doc)
@@ -3789,29 +4281,41 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const box = (
 			containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el
 		)?.getBoundingClientRect()
-		if (caret === null || box === undefined) return false
+		if (caret === null || box === undefined) {
+			return false
+		}
 		const go = (id: string, line: "first" | "last") => {
 			const target = byId.get(id)
-			if (target === undefined) return false
+			if (target === undefined) {
+				return false
+			}
 			event.preventDefault()
 			if (target.type === "table") {
 				focusCell(id, line === "first" ? 0 : tableRows(target).length - 1, 0)
 				return true
 			}
 			const point = isTextBlock(target) ? placeAtX(id, caret.left, line) : { block: id, offset: 0 }
-			if (point === null) return false
+			if (point === null) {
+				return false
+			}
 			write({ anchor: point, focus: point })
 			reveal()
 			return true
 		}
 		if (!up) {
 			const run = runs.find((r) => index >= r.start && index < r.end)
-			if (run === undefined || box.bottom - caret.bottom > caret.height * 0.75) return false
+			if (run === undefined || box.bottom - caret.bottom > caret.height * 0.75) {
+				return false
+			}
 			// the last block shown in its column
 			const column = run.columns.find((c) => c.includes(index))!
-			if (column.filter(shown).at(-1) !== index) return false
+			if (column.filter(shown).at(-1) !== index) {
+				return false
+			}
 			const below = doc[run.end]
-			if (below !== undefined) return go(below.id, "first")
+			if (below !== undefined) {
+				return go(below.id, "first")
+			}
 			event.preventDefault()
 			writeAtEnd()
 			return true
@@ -3821,13 +4325,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			run === undefined ||
 			doc[index]!.column !== undefined ||
 			caret.top - box.top > caret.height * 0.75
-		)
+		) {
 			return false
+		}
 		// the column whose span is nearest the caret
 		const spans = run.columns.flatMap((column) => {
 			const last = column.filter(shown).at(-1)
 			const el = last === undefined ? undefined : nodes.get(doc[last]!.id)?.el.parentElement
-			if (last === undefined || el == null) return []
+			if (last === undefined || el == null) {
+				return []
+			}
 			const r = el.getBoundingClientRect()
 			return [
 				{
@@ -3854,25 +4361,33 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.metaKey ||
 			event.ctrlKey ||
 			blockSel.length > 0
-		)
+		) {
 			return false
+		}
 		const sel = read()
-		if (sel === null || !isCollapsed(sel)) return false
+		if (sel === null || !isCollapsed(sel)) {
+			return false
+		}
 		const up = event.key === "ArrowUp"
 		const index = doc.findIndex((b) => b.id === sel.focus.block)
 		const table = doc[index + (up ? -1 : 1)]
-		if (table?.type !== "table" || table.column !== doc[index]!.column) return false
+		if (table?.type !== "table" || table.column !== doc[index]!.column) {
+			return false
+		}
 		const caret = caretRect(sel)
 		const box = (
 			containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el
 		)?.getBoundingClientRect()
-		if (caret === null || box === undefined) return false
+		if (caret === null || box === undefined) {
+			return false
+		}
 		if (
 			up
 				? caret.top - box.top > caret.height * 0.75
 				: box.bottom - caret.bottom > caret.height * 0.75
-		)
+		) {
 			return false
+		}
 		event.preventDefault()
 		const rows = tableRows(table)
 		focusCell(table.id, up ? rows.length - 1 : 0, 0)
@@ -3887,19 +4402,23 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.metaKey ||
 			event.ctrlKey ||
 			blockSel.length > 0
-		)
+		) {
 			return false
+		}
 		const sel = read()
 		const last = doc.at(-1)
-		if (sel === null || !isCollapsed(sel) || last === undefined || sel.focus.block !== last.id)
+		if (sel === null || !isCollapsed(sel) || last === undefined || sel.focus.block !== last.id) {
 			return false
-		if (last.type === "paragraph" && (last.indent ?? 0) === 0 && last.column === undefined)
+		}
+		if (last.type === "paragraph" && (last.indent ?? 0) === 0 && last.column === undefined) {
 			return false
+		}
 		const caret = caretRect(sel)
 		const box = (containerOf(last.id) ?? nodes.get(last.id)?.el)?.getBoundingClientRect()
 		// the caret is on the block's last line when it sits within one line of the text's bottom
-		if (caret === null || box === undefined || box.bottom - caret.bottom > caret.height * 0.75)
+		if (caret === null || box === undefined || box.bottom - caret.bottom > caret.height * 0.75) {
 			return false
+		}
 		event.preventDefault()
 		writeAtEnd()
 		return true
@@ -3911,24 +4430,41 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	})
 	on<KeyboardEvent>(root, "keydown", (event) => {
 		// a table's keys were its own, in the capture phase
-		if (inTable(event)) return
+		if (inTable(event)) {
+			return
+		}
 		pressedAt = event.timeStamp
-		if (event.isComposing || composing) return
+		if (event.isComposing || composing) {
+			return
+		}
 		// a button inside the page (a button block's) takes its own Enter and Space
 		if (
 			event.target instanceof HTMLButtonElement &&
 			event.target !== root &&
 			(event.key === "Enter" || event.key === " ")
-		)
+		) {
 			return
-		if (upIntoTitle(event)) return
-		if (intoTable(event)) return
-		if (acrossColumns(event)) return
-		if (downPastEnd(event)) return
+		}
+		if (upIntoTitle(event)) {
+			return
+		}
+		if (intoTable(event)) {
+			return
+		}
+		if (acrossColumns(event)) {
+			return
+		}
+		if (downPastEnd(event)) {
+			return
+		}
 		const mod = isMac() ? event.metaKey : event.ctrlKey
 		const key = event.key
-		if (blockSel.length > 0 && blockKey(event, mod)) return
-		if (resting.length > 0 && restingKey(event, mod)) return
+		if (blockSel.length > 0 && blockKey(event, mod)) {
+			return
+		}
+		if (resting.length > 0 && restingKey(event, mod)) {
+			return
+		}
 		// The menu's keys go to the menu whenever there is a trigger the component hasn't caught up with
 		// yet: on a slow machine Enter can arrive before the menu is drawn, and the component, which
 		// has every earlier report in order, picks what the person typed for (or makes the new line).
@@ -3951,16 +4487,21 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				key === "Escape")
 		) {
 			event.preventDefault()
-			if (key === "Escape") setTrigger(null)
+			if (key === "Escape") {
+				setTrigger(null)
+			}
 			// if the component never answers (nothing to pick), what was typed still lands
-			if ((key === "Enter" || key === "Tab") && picking === null)
+			if ((key === "Enter" || key === "Tab") && picking === null) {
 				picking = { typed: "", timer: setTimeout(flushPicked, 600) }
+			}
 			report({ _tag: "PressedMenuKey", key, blocks: doc })
 			return
 		}
 		if (args.handles && !mod && event.key.length === 1 && blockSel.length === 0) {
 			// the gutter steps aside while the person types
-			if (!gutterBusy()) showGutter(false)
+			if (!gutterBusy()) {
+				showGutter(false)
+			}
 		}
 		if (key === "Escape") {
 			report({ _tag: "PressedShortcut", shortcut: "escape" })
@@ -3985,7 +4526,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		) {
 			event.preventDefault()
 			const sel = selection ?? read()
-			if (sel === null) return
+			if (sel === null) {
+				return
+			}
 			const was = placesBefore()
 			rearrange(moveBlocks(doc, idsIn(doc, sel), key === "ArrowUp" ? -1 : 1), "move")
 			slideFrom(was)
@@ -4013,10 +4556,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 			event.preventDefault()
 			const sel = selection ?? read()
-			if (sel === null) return
+			if (sel === null) {
+				return
+			}
 			const block = byId.get(sel.anchor.block)
-			if (block?.type === "code" && !event.shiftKey)
+			if (block?.type === "code" && !event.shiftKey) {
 				return apply(insertText(doc, sel, "  "), "typing")
+			}
 			record("indent")
 			doc = indentBlocks(doc, withChildren(doc, idsIn(doc, sel)), event.shiftKey ? -1 : 1)
 			draw()
@@ -4031,13 +4577,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			report({ _tag: "PressedShortcut", shortcut: "toolbar" })
 			return
 		}
-		if (!mod) return
+		if (!mod) {
+			return
+		}
 		const lower = key.toLowerCase()
 		if (args.handles && lower === "a" && !event.shiftKey && !event.altKey) {
 			// Mod+A takes the block's text first, then every block
 			const sel = read()
 			const block = sel === null ? undefined : byId.get(sel.focus.block)
-			if (sel === null || block === undefined) return
+			if (sel === null || block === undefined) {
+				return
+			}
 			event.preventDefault()
 			const length = isTextBlock(block) ? contentLength(block.content) : 0
 			const whole =
@@ -4061,7 +4611,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// Mod+D puts a copy of the blocks the caret is in under them; the caret stays
 			event.preventDefault()
 			const sel = read() ?? selection
-			if (sel !== null) rearrange(duplicateBlocks(doc, idsIn(doc, sel)).blocks, "duplicate")
+			if (sel !== null) {
+				rearrange(duplicateBlocks(doc, idsIn(doc, sel)).blocks, "duplicate")
+			}
 			return
 		}
 		const keyed = event.altKey ? typeByDigit.get(event.code) : undefined
@@ -4074,14 +4626,20 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			return turnInto(digit)
 		}
-		if (event.altKey) return
+		if (event.altKey) {
+			return
+		}
 		// Mod+Shift+E turns the selected text into an equation
 		if (event.shiftKey && lower === "e") {
 			const sel = selection ?? read()
-			if (sel === null || isCollapsed(sel)) return
+			if (sel === null || isCollapsed(sel)) {
+				return
+			}
 			event.preventDefault()
 			const edit = toInlineMath(doc, sel, newBlockId())
-			if (edit !== null) apply(edit, "format")
+			if (edit !== null) {
+				apply(edit, "format")
+			}
 			return
 		}
 		const mark = markKey(event, isMac())
@@ -4124,7 +4682,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				record("format")
 				doc = updateBlock(doc, block.id, change)
 				draw()
-				if (sel !== null) write(sel)
+				if (sel !== null) {
+					write(sel)
+				}
 				emit()
 				follow()
 			}
@@ -4138,14 +4698,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		"pointerdown",
 		() => {
 			const toolbar = openPart(args.toolbarId)
-			if (toolbar !== null) toolbar.style.setProperty("visibility", "hidden")
+			if (toolbar !== null) {
+				toolbar.style.setProperty("visibility", "hidden")
+			}
 		},
 		{ capture: true },
 	)
 
 	on<MouseEvent>(root, "mousedown", (event) => {
 		resting = []
-		if (!args.handles || event.button !== 0) return
+		if (!args.handles || event.button !== 0) {
+			return
+		}
 		if (blockSel.length > 0 && event.shiftKey) {
 			// Shift+click adds the blocks up to the one clicked; with Mod (Alt off a Mac), it adds or drops just that one
 			const target = event.target as Node | null
@@ -4157,8 +4721,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				const next = blockSel.includes(id)
 					? blockSel.filter((b) => b !== id)
 					: ids.filter((b) => b === id || blockSel.includes(b))
-				if (next.length === 0) clearBlocks()
-				else selectBlocks(next, blockAnchor ?? next[0] ?? null, id)
+				if (next.length === 0) {
+					clearBlocks()
+				} else {
+					selectBlocks(next, blockAnchor ?? next[0] ?? null, id)
+				}
 			} else if (id !== undefined && blockAnchor !== null) {
 				event.preventDefault()
 				selectBlocks(blocksBetween(blockAnchor, id), blockAnchor, id)
@@ -4172,14 +4739,20 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const input = event.target as HTMLInputElement | null
 		if (input?.dataset.action === "image-file") {
 			const id = blockElementOf(input)?.dataset.block
-			if (id !== undefined) addFiles(Array.from(input.files ?? []), id, true)
+			if (id !== undefined) {
+				addFiles(Array.from(input.files ?? []), id, true)
+			}
 			input.value = ""
 			return
 		}
 		const select = event.target as HTMLSelectElement | null
-		if (select?.dataset.action !== "language") return
+		if (select?.dataset.action !== "language") {
+			return
+		}
 		const id = blockElementOf(select)?.dataset.block
-		if (id === undefined || !byId.has(id)) return
+		if (id === undefined || !byId.has(id)) {
+			return
+		}
 		const language = select.value === "" ? undefined : select.value
 		apply(
 			{ blocks: updateBlock(doc, id, { language }), caret: { block: id, offset: 0 } },
@@ -4191,11 +4764,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// a line picked with a triple-click ends in its own words: what is typed over it, and a Backspace,
 	// leave the next line alone. A double-click past a line's end picks no more than that end: a caret
 	on<MouseEvent>(root, "mouseup", (event) => {
-		if (event.detail < 2 || inTable(event)) return
+		if (event.detail < 2 || inTable(event)) {
+			return
+		}
 		const picked = read()
-		if (picked === null) return
+		if (picked === null) {
+			return
+		}
 		const line = endingInWords(doc, picked)
-		if (line === picked) return
+		if (line === picked) {
+			return
+		}
 		// said here: what is written is the selection already, so reading it again finds nothing new to say
 		write(line)
 		pendingMarks = null
@@ -4206,7 +4785,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	on<MouseEvent>(root, "click", (event) => {
 		pressedCard = false
 		const target = event.target as Element | null
-		if (target === null) return
+		if (target === null) {
+			return
+		}
 		const comment = args.comments.find((c) =>
 			commentRects(c.range).some(
 				(r) =>
@@ -4224,18 +4805,21 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		const action = target.closest<HTMLElement>("[data-action]")
 		// the language list answers in `change`
-		if (action?.dataset.action === "language") return
+		if (action?.dataset.action === "language") {
+			return
+		}
 		if (
 			(action?.dataset.action === "press-button" || action?.dataset.action === "edit-button") &&
 			root.contains(action)
 		) {
 			event.preventDefault()
 			const id = blockElementOf(action)?.dataset.block
-			if (id !== undefined)
+			if (id !== undefined) {
 				report({
 					_tag: action.dataset.action === "press-button" ? "PressedButton" : "OpenedButton",
 					block: id,
 				})
+			}
 			return
 		}
 		if (action?.dataset.action === "embed-action" && root.contains(action)) {
@@ -4243,8 +4827,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			// a finger's press asks for no keyboard
 			pressedCard = (event as Partial<PointerEvent>).pointerType !== "touch"
 			const id = blockElementOf(action)?.dataset.block
-			if (id !== undefined && action.dataset.id !== undefined)
+			if (id !== undefined && action.dataset.id !== undefined) {
 				report({ _tag: "PressedEmbedAction", block: id, action: action.dataset.id })
+			}
 			return
 		}
 		if (
@@ -4253,9 +4838,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		) {
 			event.preventDefault()
 			const id = blockElementOf(action)?.dataset.block
-			if (id === undefined || !byId.has(id)) return
-			if (action.dataset.action === "retry-upload")
+			if (id === undefined || !byId.has(id)) {
+				return
+			}
+			if (action.dataset.action === "retry-upload") {
 				return report({ _tag: "RetriedUpload", block: id })
+			}
 			// the file goes from the page; the caret goes where it was
 			const index = doc.findIndex((b) => b.id === id)
 			const blocks = deleteBlocks(doc, [id])
@@ -4272,7 +4860,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			const heading =
 				action.dataset.target === undefined ? undefined : nodes.get(action.dataset.target)
-			if (heading === undefined) return
+			if (heading === undefined) {
+				return
+			}
 			heading.el.scrollIntoView({
 				block: "start",
 				behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
@@ -4287,8 +4877,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		if (action !== null && root.contains(action)) {
 			const id = blockElementOf(action)?.dataset.block
 			const block = id === undefined ? undefined : byId.get(id)
-			if (block === undefined) return
-			if (action.dataset.action === "toggle") event.preventDefault()
+			if (block === undefined) {
+				return
+			}
+			if (action.dataset.action === "toggle") {
+				event.preventDefault()
+			}
 			const change =
 				action.dataset.action === "check"
 					? { checked: (action as HTMLInputElement).checked }
@@ -4321,21 +4915,28 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			const mod = isMac() ? event.metaKey : event.ctrlKey
 			// a card opens on click; a link in text opens with Mod+click (a click puts the caret there)
-			if (mod || link.dataset.embed !== undefined)
+			if (mod || link.dataset.embed !== undefined) {
 				report({ _tag: "OpenedLink", href: link.getAttribute("href") ?? "" })
+			}
 		}
 	})
 
 	on<ClipboardEvent>(root, "paste", (event) => {
 		const data = event.clipboardData
 		const sel = read()
-		if (data === null || sel === null) return
+		if (data === null || sel === null) {
+			return
+		}
 		event.preventDefault()
 		// a picture (a screenshot, a copied image file) becomes an image block, and any other file a file's card
-		if (addFiles(Array.from(data.files), sel.focus.block)) return
+		if (addFiles(Array.from(data.files), sel.focus.block)) {
+			return
+		}
 		const block = byId.get(sel.anchor.block)
 		const text = data.getData("text/plain")
-		if (block?.type === "code") return apply(insertText(doc, sel, text), "paste")
+		if (block?.type === "code") {
+			return apply(insertText(doc, sel, text), "paste")
+		}
 		let fragment: ReadonlyArray<Block> | null = null
 		const own = data.getData(BLOCKS_MIME)
 		if (own !== "") {
@@ -4351,8 +4952,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const parsed = new DOMParser().parseFromString(html, "text/html")
 			fragment = fromHtml(parsed.body)
 		}
-		if (fragment === null || fragment.length === 0) fragment = text === "" ? [] : fromText(text)
-		if (fragment.length === 0) return
+		if (fragment === null || fragment.length === 0) {
+			fragment = text === "" ? [] : fromText(text)
+		}
+		if (fragment.length === 0) {
+			return
+		}
 		// a web address pasted over selected text links it
 		const url = text.trim()
 		if (
@@ -4375,17 +4980,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			fragment = [{ ...only, content: around.filter((part) => part.text !== "") }]
 		}
 		apply(replaceRange(doc, sel, fragment), "paste")
-		if (args.linkChoices !== true || selection === null) return
+		if (args.linkChoices !== true || selection === null) {
+			return
+		}
 		const line = byId.get(selection.focus.block)
 		const page = pageOnLine(line)
 		// the app's own pages are never shown in a frame of it
-		if (line !== undefined && page === url && new URL(page).origin !== location.origin)
+		if (line !== undefined && page === url && new URL(page).origin !== location.origin) {
 			setTrigger({ kind: "link", block: line.id, from: 0, query: page })
+		}
 	})
 
 	const copy = (event: ClipboardEvent, cut: boolean) => {
 		const sel = read()
-		if (sel === null || isCollapsed(sel) || event.clipboardData === null) return
+		if (sel === null || isCollapsed(sel) || event.clipboardData === null) {
+			return
+		}
 		event.preventDefault()
 		const part = blocksIn(doc, sel)
 		event.clipboardData.setData(
@@ -4395,14 +5005,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// other apps (mail, other documents) take the formatting from HTML
 		event.clipboardData.setData("text/html", toHtml(part))
 		event.clipboardData.setData(BLOCKS_MIME, JSON.stringify(part))
-		if (cut) apply(deleteRange(doc, sel), "cut")
+		if (cut) {
+			apply(deleteRange(doc, sel), "cut")
+		}
 	}
 	on<ClipboardEvent>(root, "copy", (event) => copy(event, false))
 	on<ClipboardEvent>(root, "cut", (event) => copy(event, true))
 	on<DragEvent>(root, "dragstart", (event) => event.preventDefault())
 	// files dragged in from outside may land here
 	on<DragEvent>(root, "dragover", (event) => {
-		if (event.dataTransfer?.types.includes("Files") === true) event.preventDefault()
+		if (event.dataTransfer?.types.includes("Files") === true) {
+			event.preventDefault()
+		}
 	})
 	on<DragEvent>(root, "drop", (event) => {
 		event.preventDefault()
@@ -4413,12 +5027,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				(over === null ? null : blockElementOf(over))?.dataset.block ??
 				read()?.focus.block ??
 				doc.at(-1)?.id
-			if (target !== undefined) addFiles(files, target)
+			if (target !== undefined) {
+				addFiles(files, target)
+			}
 			return
 		}
 		const text = event.dataTransfer?.getData("text/plain") ?? ""
 		const sel = read()
-		if (text === "" || sel === null) return
+		if (text === "" || sel === null) {
+			return
+		}
 		apply(replaceRange(doc, sel, fromText(text)), "paste")
 	})
 
@@ -4430,21 +5048,29 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// a moment later, so a quick pass out and back doesn't flicker.
 	let hideTimer: ReturnType<typeof setTimeout> | undefined
 	const cancelHide = () => {
-		if (hideTimer !== undefined) clearTimeout(hideTimer)
+		if (hideTimer !== undefined) {
+			clearTimeout(hideTimer)
+		}
 		hideTimer = undefined
 	}
 	const hideSoon = () => {
-		if (hideTimer !== undefined) return
+		if (hideTimer !== undefined) {
+			return
+		}
 		hideTimer = setTimeout(() => {
 			hideTimer = undefined
-			if (drag === null && blockSel.length === 0 && !gutterBusy()) showGutter(false)
+			if (drag === null && blockSel.length === 0 && !gutterBusy()) {
+				showGutter(false)
+			}
 		}, 150)
 	}
 	cleanup.push(cancelHide)
 	/** Whether (`x`, `y`) is in the band the gutter answers to: the editor's rows, from its left gutter to past its right edge. */
 	const inBand = (x: number, y: number) => {
 		const page = root.getBoundingClientRect()
-		if (page.width === 0 && page.height === 0) return false
+		if (page.width === 0 && page.height === 0) {
+			return false
+		}
 		const g = gutter()?.getBoundingClientRect()
 		const left = Math.min(page.left - 72, g === undefined || g.width === 0 ? Infinity : g.left - 16)
 		return x >= left && x <= page.right + 48 && y >= page.top - 4 && y <= page.bottom + 4
@@ -4453,32 +5079,49 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let pointerAt: { readonly x: number; readonly y: number } | null = null
 	/** Puts the gutter beside the block now under the pointer: after a drop, an undo or a redo moves the blocks under it. */
 	const followPointer = () => {
-		if (!args.handles || drag !== null || pointerAt === null || !inBand(pointerAt.x, pointerAt.y))
+		if (!args.handles || drag !== null || pointerAt === null || !inBand(pointerAt.x, pointerAt.y)) {
 			return placeGutter()
+		}
 		const id = blockAt(pointerAt.y, pointerAt.x)
-		if (id === null) placeGutter()
-		else setHovered(id)
+		if (id === null) {
+			placeGutter()
+		} else {
+			setHovered(id)
+		}
 	}
 	on<PointerEvent>(document, "pointermove", (event) => {
-		if (event.pointerType !== "touch") pointerAt = { x: event.clientX, y: event.clientY }
-		if (!args.handles || drag !== null || marquee !== null || event.pointerType === "touch") return
+		if (event.pointerType !== "touch") {
+			pointerAt = { x: event.clientX, y: event.clientY }
+		}
+		if (!args.handles || drag !== null || marquee !== null || event.pointerType === "touch") {
+			return
+		}
 		// while its menu is open the gutter stays put; focus left on the handle doesn't pin it
-		if (gutter()?.querySelector("[data-popup-open]") != null) return
-		if (!inBand(event.clientX, event.clientY)) return hideSoon()
+		if (gutter()?.querySelector("[data-popup-open]") != null) {
+			return
+		}
+		if (!inBand(event.clientX, event.clientY)) {
+			return hideSoon()
+		}
 		cancelHide()
 		// on the gutter itself, it stays with its block
 		const target = event.target as Node | null
 		const g = gutter()
-		if (g !== null && target !== null && g.contains(target) && g.hasAttribute("data-visible"))
+		if (g !== null && target !== null && g.contains(target) && g.hasAttribute("data-visible")) {
 			return
+		}
 		const id = blockAt(event.clientY, event.clientX)
-		if (id === null) return
+		if (id === null) {
+			return
+		}
 		setHovered(id)
 		showGutter(true)
 	})
 	// typing puts the gutter away; the next move of the pointer brings it back
 	on<KeyboardEvent>(root, "keydown", (event) => {
-		if (inTable(event)) return
+		if (inTable(event)) {
+			return
+		}
 		if (
 			!args.handles ||
 			event.metaKey ||
@@ -4486,31 +5129,40 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.key === "Shift" ||
 			event.key === "Alt" ||
 			event.key === "Escape"
-		)
+		) {
 			return
-		if (drag !== null || blockSel.length > 0 || gutterBusy()) return
+		}
+		if (drag !== null || blockSel.length > 0 || gutterBusy()) {
+			return
+		}
 		cancelHide()
 		showGutter(false)
 	})
 	// on a touch screen there's no hover: a tap in a block puts the gutter beside it
 	on<PointerEvent>(root, "pointerup", (event) => {
-		if (!args.handles || drag !== null || event.pointerType !== "touch") return
+		if (!args.handles || drag !== null || event.pointerType !== "touch") {
+			return
+		}
 		const id = blockAt(event.clientY, event.clientX)
-		if (id === null) return
+		if (id === null) {
+			return
+		}
 		setHovered(id)
 		showGutter(true)
 	})
 	on<PointerEvent>(document.documentElement, "pointerleave", (event) => {
-		if (event.pointerType !== "touch") hideSoon()
+		if (event.pointerType !== "touch") {
+			hideSoon()
+		}
 	})
 
 	const dropLine = () => document.getElementById(args.dropId)
 	/** How far one level of nesting moves a block, in pixels. */
-	const indentStep = () => 1.625 * (parseFloat(getComputedStyle(root).fontSize) || 16)
+	const indentStep = () => 1.625 * (Number.parseFloat(getComputedStyle(root).fontSize) || 16)
 	/** Where a block's text would start at no nesting. */
 	const baseLeft = (node: HTMLElement) =>
 		node.getBoundingClientRect().left -
-		(parseFloat(getComputedStyle(node).getPropertyValue("margin-inline-start")) || 0)
+		(Number.parseFloat(getComputedStyle(node).getPropertyValue("margin-inline-start")) || 0)
 	/**
 	 * Where a drag at (`x`, `y`) lands: before a block (or at the end, `null`), in the column under
 	 * the pointer (`null` outside columns), at a depth, with where to draw the line. Dragging right
@@ -4546,7 +5198,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			)
 			const left = base + level * step
 			const next = moveBlocksTo(doc, ids, before, column, level)
-			if (next === doc) return undefined
+			if (next === doc) {
+				return undefined
+			}
 			return {
 				before,
 				column,
@@ -4557,8 +5211,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const visible = visibleBlocks()
 		/** A drop on a top-level block's left or right edge: a column beside it. */
 		const edge = (block: Block, r: DOMRect): Drop | undefined => {
-			if (y < r.top || y > r.bottom || indentOf(block) > 0 || ids.includes(block.id))
+			if (y < r.top || y > r.bottom || indentOf(block) > 0 || ids.includes(block.id)) {
 				return undefined
+			}
 			// the right edge is the block's last stretch and just past it; the left, the margin past its +
 			// (nearer, a move across nests). Between two columns, the left one's right edge serves.
 			const side =
@@ -4567,7 +5222,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					: (block.column ?? 0) === 0 && x <= r.left - 48 && x >= r.left - 160
 						? "left"
 						: null
-			if (side === null || dropBeside(doc, ids, block.id, side) === doc) return undefined
+			if (side === null || dropBeside(doc, ids, block.id, side) === doc) {
+				return undefined
+			}
 			return {
 				before: null,
 				column: null,
@@ -4585,17 +5242,25 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const { block, el: node } = visible[k]!
 			const r = node.getBoundingClientRect()
 			const beside = edge(block, r)
-			if (beside !== undefined) return beside
+			if (beside !== undefined) {
+				return beside
+			}
 			// over the blocks being moved, the drop is where they are: only a change of depth moves them
 			if (block.column === undefined) {
-				if (y < r.top + r.height / 2) return slot(block.id, null, node, r.top - 1, r.right)
+				if (y < r.top + r.height / 2) {
+					return slot(block.id, null, node, r.top - 1, r.right)
+				}
 				continue
 			}
 			// a block in a column takes drops only under its own column
 			const column = node.parentElement
 			const box = column?.getBoundingClientRect()
-			if (column === null || box === undefined || x < box.left || x > box.right) continue
-			if (y < r.top + r.height / 2) return slot(block.id, block.column, node, r.top - 1, r.right)
+			if (column === null || box === undefined || x < box.left || x > box.right) {
+				continue
+			}
+			if (y < r.top + r.height / 2) {
+				return slot(block.id, block.column, node, r.top - 1, r.right)
+			}
 			// below the column's last block, still beside the others: the end of this column
 			const last = visible[k + 1]?.el.parentElement !== column
 			const row = column.parentElement?.getBoundingClientRect()
@@ -4605,7 +5270,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 		}
 		const tail = visible.at(-1)
-		if (tail === undefined) return undefined
+		if (tail === undefined) {
+			return undefined
+		}
 		const end = tail.el.getBoundingClientRect()
 		return slot(null, null, tail.el, end.bottom + 1, end.right)
 	}
@@ -4613,8 +5280,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		let at: HTMLElement | null = root.parentElement
 		while (at !== null) {
 			const overflow = getComputedStyle(at).overflowY
-			if ((overflow === "auto" || overflow === "scroll") && at.scrollHeight > at.clientHeight)
+			if ((overflow === "auto" || overflow === "scroll") && at.scrollHeight > at.clientHeight) {
 				return at
+			}
 			at = at.parentElement
 		}
 		return null
@@ -4626,8 +5294,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const bottom =
 			box === null ? innerHeight : Math.min(innerHeight, box.getBoundingClientRect().bottom)
 		const edge = Math.min(64, (bottom - top) / 4)
-		if (y < top + edge) return -Math.ceil(18 * Math.min(1, (top + edge - y) / edge))
-		if (y > bottom - edge) return Math.ceil(18 * Math.min(1, (y - (bottom - edge)) / edge))
+		if (y < top + edge) {
+			return -Math.ceil(18 * Math.min(1, (top + edge - y) / edge))
+		}
+		if (y > bottom - edge) {
+			return Math.ceil(18 * Math.min(1, (y - (bottom - edge)) / edge))
+		}
 		return 0
 	}
 	/** While the pointer rests near an edge during a drag, the page keeps scrolling. */
@@ -4636,23 +5308,33 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		pointer: () => { readonly x: number; readonly y: number } | null,
 		moved: () => void,
 	) => {
-		if (scrollFrame !== 0) return
+		if (scrollFrame !== 0) {
+			return
+		}
 		const tick = () => {
 			scrollFrame = 0
 			const at = pointer()
-			if (at === null) return
+			if (at === null) {
+				return
+			}
 			const speed = edgeSpeed(at.y)
-			if (speed === 0) return
+			if (speed === 0) {
+				return
+			}
 			const box = scroller() ?? document.scrollingElement
 			const before = box?.scrollTop ?? 0
 			box?.scrollBy({ top: speed })
-			if ((box?.scrollTop ?? 0) !== before) moved()
+			if ((box?.scrollTop ?? 0) !== before) {
+				moved()
+			}
 			scrollFrame = requestAnimationFrame(tick)
 		}
 		scrollFrame = requestAnimationFrame(tick)
 	}
 	const stopScrolling = () => {
-		if (scrollFrame !== 0) cancelAnimationFrame(scrollFrame)
+		if (scrollFrame !== 0) {
+			cancelAnimationFrame(scrollFrame)
+		}
 		scrollFrame = 0
 	}
 
@@ -4660,7 +5342,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let ghost: HTMLElement | null = null
 	const liftGhost = (ids: ReadonlyArray<string>) => {
 		const first = nodes.get(ids[0] ?? "")?.el
-		if (first === undefined) return
+		if (first === undefined) {
+			return
+		}
 		const box = el("div", classOf(styles.ghost))
 		box.setAttribute("aria-hidden", "true")
 		// placed by its transform, from the wrap's left edge in either reading direction
@@ -4670,14 +5354,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		let shown = 0
 		for (const id of ids) {
 			const node = nodes.get(id)?.el
-			if (node === undefined || node.offsetParent === null || shown >= 4) continue
+			if (node === undefined || node.offsetParent === null || shown >= 4) {
+				continue
+			}
 			const copy = node.cloneNode(true) as HTMLElement
 			delete copy.dataset.dragging
 			delete copy.dataset.selected
 			copy.removeAttribute("id")
-			for (const part of Array.from(copy.querySelectorAll("[id]"))) part.removeAttribute("id")
-			for (const part of Array.from(copy.querySelectorAll("[contenteditable]")))
+			for (const part of Array.from(copy.querySelectorAll("[id]"))) {
+				part.removeAttribute("id")
+			}
+			for (const part of Array.from(copy.querySelectorAll("[contenteditable]"))) {
 				part.removeAttribute("contenteditable")
+			}
 			box.append(copy)
 			shown++
 		}
@@ -4690,7 +5379,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		ghost = box
 	}
 	const moveGhost = (x: number, y: number, grab: { readonly x: number; readonly y: number }) => {
-		if (ghost === null) return
+		if (ghost === null) {
+			return
+		}
 		const origin = wrap.getBoundingClientRect()
 		ghost.style.setProperty(
 			"transform",
@@ -4718,16 +5409,22 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// shown after it (another editor can hold the same ids)
 	const slides = new Set<Animation>()
 	cleanup.push(() => {
-		for (const slide of slides) slide.cancel()
+		for (const slide of slides) {
+			slide.cancel()
+		}
 	})
 	const slideFrom = (was: ReadonlyMap<string, DOMRect>) => {
-		if (reduced()) return followPointer()
+		if (reduced()) {
+			return followPointer()
+		}
 		let slide: Animation | undefined
 		// every place is read before any slide starts: a slide started between two reads makes the
 		// next read lay out the whole page again, once per block
 		const moves = visibleBlocks().flatMap(({ block, el: node }) => {
 			const old = was.get(block.id)
-			if (old === undefined) return []
+			if (old === undefined) {
+				return []
+			}
 			const now = node.getBoundingClientRect()
 			const dx = old.left - now.left
 			const dy = old.top - now.top
@@ -4746,15 +5443,20 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			slide = moving
 		}
 		// the gutter was measured mid-slide: once the blocks come to rest it goes beside the one under the pointer
-		if (slide === undefined) followPointer()
-		else void slide.finished.then(followPointer, () => undefined)
+		if (slide === undefined) {
+			followPointer()
+		} else {
+			void slide.finished.then(followPointer, () => undefined)
+		}
 	}
 
 	const endDrag = () => {
 		if (drag !== null) {
 			for (const id of drag.ids) {
 				const node = nodes.get(id)?.el
-				if (node !== undefined) delete node.dataset.dragging
+				if (node !== undefined) {
+					delete node.dataset.dragging
+				}
 			}
 		}
 		drag = null
@@ -4770,11 +5472,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	/** Shows the drop line where the drag lands now. */
 	const placeDrop = () => {
-		if (drag === null || drag.at === null) return
+		if (drag === null || drag.at === null) {
+			return
+		}
 		const drop = dropAt(drag.at.x, drag.at.y, drag.ids, { x: drag.x, base: drag.base })
 		drag.before = drop
 		const line = dropLine()
-		if (line === null) return
+		if (line === null) {
+			return
+		}
 		if (drop === undefined || drop.line === null) {
 			line.style.setProperty("display", "none")
 			delete line.dataset.shown
@@ -4785,8 +5491,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const vertical = drop.line.height !== undefined
 		const first =
 			line.dataset.shown === undefined || (line.dataset.vertical !== undefined) !== vertical
-		if (vertical) line.dataset.vertical = ""
-		else delete line.dataset.vertical
+		if (vertical) {
+			line.dataset.vertical = ""
+		} else {
+			delete line.dataset.vertical
+		}
 		line.style.setProperty("display", "block")
 		line.style.setProperty("top", "0px")
 		line.style.setProperty("left", "0px")
@@ -4848,8 +5557,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				event.button !== 0 ||
 				hovered === null ||
 				!event.isPrimary
-			)
+			) {
 				return
+			}
 			// the handle drags on a press; its menu opens on a click without a drag
 			const ids = blockSel.includes(hovered) ? blockSel : [hovered]
 			const node = nodes.get(hovered)?.el
@@ -4873,13 +5583,19 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		{ capture: true },
 	)
 	on<PointerEvent>(document, "pointermove", (event) => {
-		if (drag === null || event.pointerId !== drag.pointer) return
+		if (drag === null || event.pointerId !== drag.pointer) {
+			return
+		}
 		if (!drag.active) {
-			if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return
+			if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) {
+				return
+			}
 			drag.active = true
 			for (const id of drag.ids) {
 				const node = nodes.get(id)?.el
-				if (node !== undefined) node.dataset.dragging = ""
+				if (node !== undefined) {
+					node.dataset.dragging = ""
+				}
 			}
 			document.documentElement.style.setProperty("cursor", "grabbing")
 			document.getSelection()?.removeAllRanges()
@@ -4894,22 +5610,30 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		keepScrolling(() => drag?.at ?? null, placeDrop)
 	})
 	const finishDrag = (event: PointerEvent) => {
-		if (drag === null || event.pointerId !== drag.pointer) return
+		if (drag === null || event.pointerId !== drag.pointer) {
+			return
+		}
 		const { active, before, ids, shift } = drag
 		endDrag()
 		const id = hovered
 		if (!active) {
-			if (id === null || event.type === "pointercancel") return
+			if (id === null || event.type === "pointercancel") {
+				return
+			}
 			if (shift && blockSel.length > 0 && blockAnchor !== null) {
 				selectBlocks(blocksBetween(blockAnchor, id), blockAnchor, id)
 				return
 			}
-			if (!blockSel.includes(id)) selectBlocks([id], id)
+			if (!blockSel.includes(id)) {
+				selectBlocks([id], id)
+			}
 			openBlockMenu(id)
 			return
 		}
 		event.preventDefault()
-		if (before === undefined || event.type === "pointercancel") return
+		if (before === undefined || event.type === "pointercancel") {
+			return
+		}
 		const was = placesBefore()
 		rearrange(
 			before.beside === undefined
@@ -4949,7 +5673,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		{ capture: true },
 	)
 	on<KeyboardEvent>(document, "keydown", (event) => {
-		if (drag !== null && event.key === "Escape" && !event.defaultPrevented) endDrag()
+		if (drag !== null && event.key === "Escape" && !event.defaultPrevented) {
+			endDrag()
+		}
 	})
 	// Escape out of the block menu leaves its blocks chosen, with the keys back in the editor
 	on<KeyboardEvent>(
@@ -4962,10 +5688,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				blockSel.length === 0 ||
 				target?.closest?.("[data-menu-popup]") == null ||
 				!(gutter()?.contains(target) ?? false)
-			)
+			) {
 				return
+			}
 			requestAnimationFrame(() => {
-				if (document.activeElement !== blockMenuTrigger() || blockSel.length === 0) return
+				if (document.activeElement !== blockMenuTrigger() || blockSel.length === 0) {
+					return
+				}
 				root.focus({ preventScroll: true })
 				document.getSelection()?.removeAllRanges()
 			})
@@ -4987,7 +5716,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const interactive =
 		"button, a, input, textarea, select, label, [role=button], [role=link], [role=menu], [role=menuitem], [role=dialog], [role=tab], [role=option], [role=textbox], [role=slider], [contenteditable='true'], [data-database-for], [data-comment-bubble]"
 	const drawMarquee = () => {
-		if (marquee === null || marquee.at === null) return
+		if (marquee === null || marquee.at === null) {
+			return
+		}
 		const origin = wrap.getBoundingClientRect()
 		// where it started, carried along as the page scrolls
 		const startY = marquee.y - (scrollTopOf() - marquee.scrollY)
@@ -5015,8 +5746,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			})
 			.map((v) => v.block.id)
 		if (chosen.join() !== blockSel.join()) {
-			if (chosen.length === 0) clearBlocks()
-			else {
+			if (chosen.length === 0) {
+				clearBlocks()
+			} else {
 				blockSel = chosen
 				blockAnchor = chosen[0] ?? null
 				blockFocus = chosen.at(-1) ?? null
@@ -5032,15 +5764,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.pointerType === "touch" ||
 			!event.isPrimary ||
 			drag !== null
-		)
+		) {
 			return
+		}
 		const target = event.target as Element | null
 		if (
 			target === null ||
 			target.closest?.(interactive) !== null ||
 			gutter()?.contains(target) === true
-		)
+		) {
 			return
+		}
 		const page = root.getBoundingClientRect()
 		const area = scroller()?.getBoundingClientRect() ?? { left: 0, right: innerWidth }
 		// beside the text, in the page's margin (not as far as a panel beside it), within the rows the document spans
@@ -5053,8 +5787,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.clientX > area.right ||
 			event.clientY < page.top - 24 ||
 			event.clientY > page.bottom + 48
-		)
+		) {
 			return
+		}
 		marquee = {
 			x: event.clientX,
 			y: event.clientY,
@@ -5065,9 +5800,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	})
 	on<PointerEvent>(document, "pointermove", (event) => {
-		if (marquee === null || event.pointerId !== marquee.pointer) return
-		if (marquee.at === null && Math.hypot(event.clientX - marquee.x, event.clientY - marquee.y) < 4)
+		if (marquee === null || event.pointerId !== marquee.pointer) {
 			return
+		}
+		if (
+			marquee.at === null &&
+			Math.hypot(event.clientX - marquee.x, event.clientY - marquee.y) < 4
+		) {
+			return
+		}
 		event.preventDefault()
 		if (marquee.at === null) {
 			document.getSelection()?.removeAllRanges()
@@ -5079,12 +5820,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		keepScrolling(() => marquee?.at ?? null, drawMarquee)
 	})
 	const endMarquee = (event: PointerEvent) => {
-		if (marquee === null || event.pointerId !== marquee.pointer) return
+		if (marquee === null || event.pointerId !== marquee.pointer) {
+			return
+		}
 		const dragged = marquee.at !== null
 		marquee.box?.remove()
 		marquee = null
 		stopScrolling()
-		if (!dragged) return
+		if (!dragged) {
+			return
+		}
 		document.getSelection()?.removeAllRanges()
 		const focus = blockFocus
 		if (focus !== null) {
@@ -5096,7 +5841,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	on<PointerEvent>(document, "pointercancel", endMarquee)
 	// the text doesn't get chosen as well while the rectangle is drawn
 	on<Event>(document, "selectstart", (event) => {
-		if (marquee !== null || (drag !== null && drag.active)) event.preventDefault()
+		if (marquee !== null || (drag !== null && drag.active)) {
+			event.preventDefault()
+		}
 	})
 	on<MouseEvent>(document, "mousedown", (event) => {
 		// a press on the page below the last block writes after it, on a new line when it needs one
@@ -5122,7 +5869,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	on<MouseEvent>(document, "mousedown", (event) => {
 		// a press outside the editor and its parts lets go of the chosen blocks
 		const target = event.target as Node | null
-		if (blockSel.length > 0 && target !== null && !wrap.contains(target)) clearBlocks()
+		if (blockSel.length > 0 && target !== null && !wrap.contains(target)) {
+			clearBlocks()
+		}
 	})
 
 	on(root, "focus", () => {
@@ -5139,14 +5888,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// The selection is read once a frame after it changes. A shortcut that acts on it (Mod+K) can come
 	// sooner than that frame, so it flushes the pending read first.
 	const syncSelection = () => {
-		if (frame === 0) return
+		if (frame === 0) {
+			return
+		}
 		cancelAnimationFrame(frame)
 		frame = 0
 		readSelection()
 	}
 	const readSelection = () => {
 		const sel = read()
-		if (sel === null) return
+		if (sel === null) {
+			return
+		}
 		// keep the caret inside a block's text, not beside it
 		const anchor = document.getSelection()?.anchorNode ?? null
 		if (isCollapsed(sel) && anchor !== null && root.contains(anchor)) {
@@ -5157,11 +5910,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				block !== undefined &&
 				isTextBlock(block) &&
 				!container.contains(anchor)
-			)
+			) {
 				write(sel)
+			}
 		}
-		if (JSON.stringify(sel) === JSON.stringify(selection) && focused) return
-		if (JSON.stringify(sel) !== JSON.stringify(selection)) pendingMarks = null
+		if (JSON.stringify(sel) === JSON.stringify(selection) && focused) {
+			return
+		}
+		if (JSON.stringify(sel) !== JSON.stringify(selection)) {
+			pendingMarks = null
+		}
 		selection = sel
 		report({ _tag: "Selected", selection: sel })
 		follow()
@@ -5172,8 +5930,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			resting.length > 0 && (document.getSelection()?.rangeCount ?? 0) > 0
 				? document.getSelection()!.getRangeAt(0)
 				: null
-		if (range !== null && root.contains(range.startContainer)) resting = []
-		if (frame !== 0) return
+		if (range !== null && root.contains(range.startContainer)) {
+			resting = []
+		}
+		if (frame !== 0) {
+			return
+		}
 		frame = requestAnimationFrame(() => {
 			frame = 0
 			readSelection()
@@ -5188,8 +5950,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (
 				event.newState === "open" &&
 				(id === args.menuId || id === args.toolbarId || id === args.asideId)
-			)
+			) {
 				place()
+			}
 		},
 		{ capture: true },
 	)
@@ -5211,12 +5974,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// ---- the component's args ----
 
 	const documentChange = (next: EditorArgs, json: string): Arrival | undefined => {
-		if (revision === undefined)
+		if (revision === undefined) {
 			return json === lastArgsJson ? undefined : echoes.includes(json) ? "echo" : "replace"
+		}
 		const state = next.sync
-		if (state === undefined) return undefined
+		if (state === undefined) {
+			return undefined
+		}
 		const token = state.acknowledged
-		if (state.revision > revision) return token === undefined ? "replace" : undefined
+		if (state.revision > revision) {
+			return token === undefined ? "replace" : undefined
+		}
 		return token?.session === session &&
 			token.revision === revision &&
 			token.sequence === sequence &&
@@ -5227,16 +5995,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 
 	const update = (next: EditorArgs, discardComposition = false) => {
 		const incomingRevision = next.sync?.revision
-		if (revision !== undefined && incomingRevision !== undefined && incomingRevision < revision)
+		if (revision !== undefined && incomingRevision !== undefined && incomingRevision < revision) {
 			return
+		}
 		args = next
 		const json = JSON.stringify(next.blocks)
 		const change = documentChange(next, json)
 		if (
 			(change !== undefined && change !== "echo") ||
 			(next.select !== null && next.select.nonce !== lastNonce)
-		)
+		) {
 			drawRest()
+		}
 		if (composing) {
 			pendingArgs = next
 			if (revision === undefined && json === JSON.stringify(doc)) {
@@ -5256,19 +6026,24 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		} else if (change !== undefined) {
 			const arrival =
 				change === "replace" ? arrivalOf(doc, next, { own: lastOwn, placed: lastPlaced }) : change
-			if (arrival === "picked") lastOwn = next.own?.number ?? lastOwn
-			if (next.placed !== undefined) lastPlaced = Math.max(lastPlaced, next.placed)
+			if (arrival === "picked") {
+				lastOwn = next.own?.number ?? lastOwn
+			}
+			if (next.placed !== undefined) {
+				lastPlaced = Math.max(lastPlaced, next.placed)
+			}
 			lastArgsJson = json
 			echoes.length = 0
-			if (revision !== undefined && incomingRevision !== undefined && change === "replace")
+			if (revision !== undefined && incomingRevision !== undefined && change === "replace") {
 				revision = incomingRevision
+			}
 			const changed = json !== JSON.stringify(doc)
 			if (changed || discardComposition) {
 				// a stored picture takes its preview's place everywhere, undo and redo too, so going back
 				// never shows the preview again; that swap alone isn't a step to undo
 				const stored = storedPictures(doc, next.blocks)
 				if (stored.size > 0) {
-					for (const stack of [undo, redo])
+					for (const stack of [undo, redo]) {
 						stack.splice(
 							0,
 							stack.length,
@@ -5277,6 +6052,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 								blocks: swapPictures(snapshot.blocks, stored),
 							})),
 						)
+					}
 				}
 				// a save's echo, saying what the editor says, is no step to undo: one history across saves.
 				// Someone else's words arriving clear undo and redo: see historyOnArrival
@@ -5287,7 +6063,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				// a menu can change what words do not say (a color): a step of the reader's all the same
 				if (stepOnArrival(arrival, arrival === "picked" ? changed : wordsChanged) === "Push") {
 					undo.push({ blocks: doc, selection })
-					if (undo.length > 300) undo.shift()
+					if (undo.length > 300) {
+						undo.shift()
+					}
 					redo.length = 0
 					lastKind = "place"
 				}
@@ -5298,8 +6076,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				}
 				const keep = focused ? read() : null
 				const was = doc
-				if (changed) doc = ensureLine(next.blocks)
-				if (discardComposition) nodes.clear()
+				if (changed) {
+					doc = ensureLine(next.blocks)
+				}
+				if (discardComposition) {
+					nodes.clear()
+				}
 				draw()
 				if (
 					keep !== null &&
@@ -5311,7 +6093,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				} else if (keep !== null) {
 					// the caret's block went: it goes to the change, not to the top of the page
 					const caret = caretAtChange(was, doc, null)
-					if (caret !== null) write(caret)
+					if (caret !== null) {
+						write(caret)
+					}
 				}
 				if (pressedCard && arrival === "own") {
 					pressedCard = false
@@ -5319,7 +6103,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					if (document.activeElement === null || document.activeElement === document.body) {
 						const caret = caretAtChange(was, doc, null)
 						root.focus({ preventScroll: true })
-						if (caret !== null) write(caret)
+						if (caret !== null) {
+							write(caret)
+						}
 					}
 				}
 			}
@@ -5328,11 +6114,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			lastNonce = next.select.nonce
 			clearBlocks()
 			root.focus({ preventScroll: true })
-			if (next.select.cell !== undefined)
+			if (next.select.cell !== undefined) {
 				lastCell = { block: next.select.range.focus.block, ...next.select.cell }
+			}
 			write(next.select.range)
 			// the link was kept as it is: nothing in its line changed to close the menu by
-			if (trigger?.kind === "link" && next.trigger === null) setTrigger(null)
+			if (trigger?.kind === "link" && next.trigger === null) {
+				setTrigger(null)
+			}
 			// a line added by + at the foot of the view comes into it
 			nodes.get(next.select.range.focus.block)?.el.scrollIntoView({ block: "nearest" })
 			report({ _tag: "Selected", selection: next.select.range })
@@ -5350,8 +6139,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// chosen blocks that are gone are no longer chosen
 		if (blockSel.some((id) => !byId.has(id))) {
 			const kept = blockSel.filter((id) => byId.has(id))
-			if (kept.length === 0) clearBlocks()
-			else selectBlocks(kept, kept[0] ?? null, kept.at(-1) ?? null)
+			if (kept.length === 0) {
+				clearBlocks()
+			} else {
+				selectBlocks(kept, kept[0] ?? null, kept.at(-1) ?? null)
+			}
 		}
 		watchLayer()
 		follow()
@@ -5370,16 +6162,24 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// was and the held typing is written
 	const shows = new MutationObserver(() => takeEarly())
 	const takeEarly = () => {
-		if (root.offsetParent === null) return
+		if (root.offsetParent === null) {
+			return
+		}
 		shows.disconnect()
 		shown = true
-		for (const [id, { el: node }] of nodes) node.id = blockElementId(id)
+		for (const [id, { el: node }] of nodes) {
+			node.id = blockElementId(id)
+		}
 		const early = (globalThis as Record<string, unknown>)[EARLY_INPUT] as EarlyInput | undefined
-		if (early === undefined || early.taken || early.editor !== root.dataset.editor) return
+		if (early === undefined || early.taken || early.editor !== root.dataset.editor) {
+			return
+		}
 		early.taken = true
 		drawRest()
 		const edit = replayEarly(doc, early)
-		if (edit === null) return
+		if (edit === null) {
+			return
+		}
 		root.focus({ preventScroll: true })
 		if (early.edits.length > 0) {
 			record("typing")
@@ -5407,9 +6207,15 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			undrawn = null
 			afterDrawn = null
 			clearTimeout(restTimer)
-			for (const undoListener of cleanup) undoListener()
-			if (frame !== 0) cancelAnimationFrame(frame)
-			if (layoutFrame !== 0) cancelAnimationFrame(layoutFrame)
+			for (const undoListener of cleanup) {
+				undoListener()
+			}
+			if (frame !== 0) {
+				cancelAnimationFrame(frame)
+			}
+			if (layoutFrame !== 0) {
+				cancelAnimationFrame(layoutFrame)
+			}
 			shows.disconnect()
 			endDrag()
 			args = { ...args, held: null }

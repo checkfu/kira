@@ -6,30 +6,29 @@ import { Effect, Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { FollowLink } from "./app/FollowLink.ts"
 import { buttonStyle } from "./Button.ts"
-import { Item, Property, type PropertyKind, Value, viewOf, visibleFields } from "./domain/Record.ts"
+import { Value, viewOf, visibleFields } from "./domain/Record.ts"
+import type { Item, Property, PropertyKind } from "./domain/Record.ts"
 import { GlyphView } from "./Glyph.ts"
 import { groupValue, sortedDropValues } from "./domain/RecordQuery.ts"
 import {
 	createIn,
-	type Entry,
 	foldKey,
 	groupKey,
 	iconOnly,
-	type Layout,
 	layoutOf,
-	type Moves,
 	placingKeys,
-	type RecordListColumn,
 	RecordListEvents,
 	RecordListProps,
 	unfiltered,
 } from "./RecordList.core.ts"
+import type { Entry, Layout, Moves, RecordListColumn } from "./RecordList.core.ts"
 import { slot } from "./Slot.ts"
 import { iconPaths } from "./icons/paths.ts"
 import type { IconName } from "./icons/paths.ts"
 import { MarkedValue, RecordKey, recordKeyWidth } from "./RecordMarks.ts"
 import { EmptyState } from "./EmptyState.ts"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import "./Truncated.ts"
 import { motionStyles } from "./Motion.ts"
 import { ToastProvider } from "./Toast.ts"
@@ -54,20 +53,17 @@ import { Peek } from "./Peek.ts"
 import { SelectionBar } from "./SelectionBar.ts"
 import {
 	ChoicePicker,
-	type ChoicePickerItem,
 	choicePickerStyle,
 	digitPick,
 	NEW_CHOICE,
 	newChoiceItem,
 } from "./ChoicePicker.ts"
-import {
-	ContextMenu,
-	type ContextMenuArea,
-	contextMenuClosed,
-	ContextMenuState,
-} from "./ContextMenu.ts"
+import type { ChoicePickerItem } from "./ChoicePicker.ts"
+import { ContextMenu, contextMenuClosed, ContextMenuState } from "./ContextMenu.ts"
+import type { ContextMenuArea } from "./ContextMenu.ts"
 import { MenuEvents } from "./Menu.core.ts"
 import { choiceEdits, recordMenuEntries, recordMenuPick } from "./RecordMenu.core.ts"
+import type { ItemAction } from "./Property.ts"
 import {
 	BusyMark,
 	CellMarks,
@@ -81,7 +77,6 @@ import {
 	inputType,
 	invalidValue,
 	isEmpty,
-	ItemAction,
 	listOf,
 	optionOf,
 	parseInput,
@@ -297,7 +292,9 @@ const effectiveFocus = (
  */
 const rowFrom = (layout: Layout, index: number, by: 1 | -1): number | undefined => {
 	for (let at = index; at >= 0 && at < layout.entries.length; at += by) {
-		if (layout.entries[at]?._tag === "Row") return at
+		if (layout.entries[at]?._tag === "Row") {
+			return at
+		}
 	}
 	return undefined
 }
@@ -306,9 +303,13 @@ const propertyOf = (props: RecordListProps, key: string) => props.fields.find((p
 
 /** Why a cell can't be edited, or undefined when it can. */
 const lockedReason = (props: RecordListProps, item: Item, key: string): string | undefined => {
-	if (key === TITLE) return "The title is edited on the item's page."
+	if (key === TITLE) {
+		return "The title is edited on the item's page."
+	}
 	const property = propertyOf(props, key)
-	if (property === undefined) return `There's no property ${key}.`
+	if (property === undefined) {
+		return `There's no property ${key}.`
+	}
 	return item.locked ?? fieldLocked(property) ?? item.cells?.[key]?.locked
 }
 
@@ -342,7 +343,9 @@ const movesOf = (model: RecordListModel, props: RecordListProps): Moves => {
 							e.key,
 						)._tag === "Pending",
 				)
-	if (values.length === 0 && model.placed.length === 0) return { values: [], placed: [] }
+	if (values.length === 0 && model.placed.length === 0) {
+		return { values: [], placed: [] }
+	}
 	const groupBy = viewOf(props.view, "list").groupBy
 	const groupOf = (item: Item) =>
 		groupBy == null
@@ -355,7 +358,9 @@ const movesOf = (model: RecordListModel, props: RecordListProps): Moves => {
 	// it just above the row it was dropped above
 	const placed = model.placed.filter(({ item, before, group }) => {
 		const record = props.records.find((i) => i.id === item)
-		if (record === undefined || groupOf(record) !== group) return false
+		if (record === undefined || groupOf(record) !== group) {
+			return false
+		}
 		const same = props.records.filter((i) => groupOf(i) === group)
 		return (same[same.findIndex((i) => i.id === item) + 1]?.id ?? null) !== before
 	})
@@ -410,14 +415,19 @@ const cellRef = (item: string, key: string) => Cell.at(`${item}\u0001${key}`)
 
 /** A row dragged by pointer, within its group: picked up, dropped before another (or last), or put back. */
 const RowDrag = dragSort("RecordList.Drag", (event) => {
-	if (event.phase === "start") return RecordListMessage.StartedDrag({ item: event.item })
-	if (event.phase === "cancel") return RecordListMessage.EndedDrag()
-	if (event.phase === "drop")
+	if (event.phase === "start") {
+		return RecordListMessage.StartedDrag({ item: event.item })
+	}
+	if (event.phase === "cancel") {
+		return RecordListMessage.EndedDrag()
+	}
+	if (event.phase === "drop") {
 		return RecordListMessage.DroppedRow({
 			item: event.item,
 			on: event.before ?? "",
 			below: event.before === null,
 		})
+	}
 	return undefined
 })
 
@@ -432,7 +442,9 @@ const silent = () => Component.noop
 const range = (layout: Layout, from: string | null, to: string): ReadonlyArray<string> => {
 	const a = from === null ? -1 : layout.rows.indexOf(from)
 	const b = layout.rows.indexOf(to)
-	if (a < 0 || b < 0) return [to]
+	if (a < 0 || b < 0) {
+		return [to]
+	}
 	return layout.rows.slice(Math.min(a, b), Math.max(a, b) + 1)
 }
 
@@ -506,9 +518,13 @@ const ListAgent = Agent.contract({
 				message: { readonly item: string; readonly key: string; readonly value: Value },
 			) => {
 				const item = props.records.find((i) => i.id === message.item)
-				if (item === undefined) return `There's no row ${message.item}.`
+				if (item === undefined) {
+					return `There's no row ${message.item}.`
+				}
 				const locked = lockedReason(props, item, message.key)
-				if (locked !== undefined) return locked
+				if (locked !== undefined) {
+					return locked
+				}
 				return invalidValue(propertyOf(props, message.key)!, message.value)
 			},
 			// done once the app accepted, refused, or its value came back
@@ -1283,13 +1299,16 @@ const widestValue = (
 	}
 	const key = `${property.key}\u0000${locale ?? ""}\u0000${JSON.stringify(property.format ?? null)}`
 	const known = byField.get(key)
-	if (known !== undefined) return known
+	if (known !== undefined) {
+		return known
+	}
 	let widest = 0
-	for (const item of records)
+	for (const item of records) {
 		widest = Math.max(
 			widest,
 			formatValue(property, item.values[property.key] ?? null, locale).length,
 		)
+	}
 	byField.set(key, widest)
 	return widest
 }
@@ -1304,8 +1323,12 @@ const numericWidth = (
 	records: ReadonlyArray<Item>,
 	locale: string | undefined,
 ) => {
-	if (column.width !== undefined) return styles.sized(`${Math.max(28, column.width)}px`)
-	if (iconOnly(column) || !MEASURED.has(property.kind)) return null
+	if (column.width !== undefined) {
+		return styles.sized(`${Math.max(28, column.width)}px`)
+	}
+	if (iconOnly(column) || !MEASURED.has(property.kind)) {
+		return null
+	}
 	const chars = widestValue(records, property, locale)
 	const least = property.kind === "number" ? 48 : 96
 	// a percent with its ring needs the ring's room (the ring and its gap) beside the number
@@ -1334,9 +1357,12 @@ const chipChars = (
 	value: Item["values"][string] | undefined,
 	locale: string | undefined,
 ) => {
-	if (isEmpty(value)) return 0
-	if (property.kind !== "multiSelect" && property.kind !== "relation")
+	if (isEmpty(value)) {
+		return 0
+	}
+	if (property.kind !== "multiSelect" && property.kind !== "relation") {
 		return formatValue(property, value, locale).length
+	}
 	const values = listOf(value)
 	const first = values[0] === undefined ? "" : (optionOf(property, values[0])?.label ?? values[0])
 	return first.length + (values.length > 1 ? 4 : 0)
@@ -1355,10 +1381,13 @@ const widestChip = (
 	}
 	const key = `chip\u0000${property.key}\u0000${locale ?? ""}`
 	const known = byField.get(key)
-	if (known !== undefined) return known
+	if (known !== undefined) {
+		return known
+	}
 	let widest = 0
-	for (const item of records)
+	for (const item of records) {
 		widest = Math.max(widest, chipChars(property, item.values[property.key], locale))
+	}
 	byField.set(key, widest)
 	return widest
 }
@@ -1375,16 +1404,21 @@ const contentWidth = (
 	locale: string | undefined,
 	headed = false,
 ) => {
-	if (iconOnly(column) || property.kind === "checkbox") return null
+	if (iconOnly(column) || property.kind === "checkbox") {
+		return null
+	}
 	const chars = LABELLED.has(property.kind)
 		? widestChip(records, property, locale)
 		: records.some((item) => !isEmpty(item.values[property.key]))
 			? -1
 			: 0
 	// under a row of column names, an empty column is still as wide as its name
-	if (chars === 0)
+	if (chars === 0) {
 		return styles.sized(headed ? `calc(${property.label.length} * .8ch + 12px)` : "28px")
-	if (chars < 0) return null
+	}
+	if (chars < 0) {
+		return null
+	}
 	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's
 	// dot, or an option's glyph and its gap where the field's options carry one
 	const mark = property.options?.some((option) => option.glyph !== undefined) === true ? 40 : 28
@@ -1394,7 +1428,9 @@ const contentWidth = (
 /** A chip's width by its field's kind, so a list's columns line up from row to row. */
 
 const chipWidth = (kind: PropertyKind, glyph: boolean) => {
-	if (glyph) return styles.w28
+	if (glyph) {
+		return styles.w28
+	}
 	switch (kind) {
 		case "number":
 		case "checkbox":
@@ -1569,13 +1605,16 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			if (property !== undefined) {
 				for (const id of rows) {
 					const item = layout.byId.get(id)
-					if (item === undefined || lockedReason(props, item, key) !== undefined) continue
+					if (item === undefined || lockedReason(props, item, key) !== undefined) {
+						continue
+					}
 					const value = valueFor(item)
 					if (
 						invalidValue(property, value) !== undefined ||
 						sameValue(shownValue(model, props, item, key), value)
-					)
+					) {
 						continue
+					}
 					asks.push({ request: `${model.nonce}.${seq}`, item: id, key, value })
 					seq += 1
 				}
@@ -1594,7 +1633,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							},
 						}
 			let step = $.evolve({ ...closed, seq, pending: [...pending, ...asks], ...follow })
-			for (const ask of asks) step = step.emit(RecordListEvents.RequestedEdit(ask))
+			for (const ask of asks) {
+				step = step.emit(RecordListEvents.RequestedEdit(ask))
+			}
 			return refocus ? step.run(focusBack()) : step
 		}
 
@@ -1673,7 +1714,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				: changeSelection([...model.selected, itemId], itemId)
 
 		const toggleOne = (itemId: string, shift: boolean) => {
-			if (props.selectable === false || !layout.byId.has(itemId)) return $.model
+			if (props.selectable === false || !layout.byId.has(itemId)) {
+				return $.model
+			}
 			if (shift && model.anchor !== null) {
 				const span = range(layout, model.anchor, itemId)
 				return changeSelection([...model.selected, ...span], model.anchor)
@@ -1692,7 +1735,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const moveTo = (index: number, key: string, extend: boolean) => {
 			const at = Math.max(0, Math.min(layout.entries.length - 1, index))
 			const target = layout.entries[at]
-			if (target === undefined) return $.model
+			if (target === undefined) {
+				return $.model
+			}
 			const itemId = target._tag === "Row" ? target.item.id : groupKey(target.group.value)
 			const cellKey = target._tag === "Row" ? key : TITLE
 			// the peek card follows focus while it's open
@@ -1721,8 +1766,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		 */
 		const reorder = (itemId: string, before: string | null, group: string | null = null) => {
 			const item = layout.byId.get(itemId)
-			if (props.reorderable !== true || itemId === before || item === undefined)
+			if (props.reorderable !== true || itemId === before || item === undefined) {
 				return $.evolve({ dragging: null })
+			}
 			const view = viewOf(props.view, "list")
 			const groupBy = layout.grouped?.key
 			const into =
@@ -1733,8 +1779,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				props.fields
 					.find((f) => f.key === groupBy)
 					?.options?.some((o) => o.value === into && o.offered === false) === true
-			if (closed && into !== groupValue(shownValue(model, props, item, groupBy ?? "")))
+			if (closed && into !== groupValue(shownValue(model, props, item, groupBy ?? ""))) {
 				return $.evolve({ dragging: null })
+			}
 			const shown: Item = {
 				...item,
 				values: {
@@ -1760,7 +1807,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			let seq = model.seq
 			const asks: Array<Edit> = []
 			for (const [key, value] of Object.entries(values)) {
-				if (lockedReason(props, item, key) !== undefined) continue
+				if (lockedReason(props, item, key) !== undefined) {
+					continue
+				}
 				asks.push({ request: `${model.nonce}.${seq}`, item: itemId, key, value })
 				seq += 1
 			}
@@ -1791,9 +1840,13 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		/** closes Peek and gives focus back to the row it showed */
 		const closePeek = () => {
-			if (model.peek === null) return $.model
+			if (model.peek === null) {
+				return $.model
+			}
 			const index = layout.at.get(model.peek)
-			if (index === undefined) return $.evolve({ peek: null })
+			if (index === undefined) {
+				return $.evolve({ peek: null })
+			}
 			const key = model.focus?.item === model.peek ? model.focus.key : TITLE
 			return $.evolve({
 				peek: null,
@@ -1805,16 +1858,22 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		/** a choice picked in the open picker, for every row it edits */
 		const pickOption = (value: string, checked: boolean | undefined) => {
-			if (model.editing === null) return $.model
+			if (model.editing === null) {
+				return $.model
+			}
 			const { item: itemId, key } = model.editing
 			const property = propertyOf(props, key)
 			const focused = layout.byId.get(itemId)
-			if (focused === undefined || property === undefined) return $.evolve(closed)
+			if (focused === undefined || property === undefined) {
+				return $.evolve(closed)
+			}
 			const rows = editTargets()
 			if (value === NEW_CHOICE) {
 				// the typed name, as a new choice for the rows: the app adds it and gives it to them
 				const label = model.query.trim()
-				if (label === "") return $.model
+				if (label === "") {
+					return $.model
+				}
 				const ask = RecordListEvents.RequestedNewChoice({ key, label, items: rows })
 				return (
 					picksMany(property) ? $.evolve({ query: "" }) : $.evolve(closed).run(focusBack())
@@ -1842,7 +1901,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		return RecordListMessage.match(message, {
 			FocusedCell: ({ item, key }) => {
-				if (model.focus?.item === item && model.focus.key === key) return $.model
+				if (model.focus?.item === item && model.focus.key === key) {
+					return $.model
+				}
 				// the focused row left (an edit moved it out of the view) and focus fell to the next row's
 				// first cell: keep the column it was in, so Enter still opens and the shortcuts still apply
 				const left =
@@ -1851,8 +1912,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					model.focus.key !== key &&
 					(model.focus.key === TITLE || layout.cells.includes(model.focus.key))
 				return left
-					? $.evolve({ focus: { item, key: model.focus!.key } }).run(
-							focusCell(item, model.focus!.key),
+					? $.evolve({ focus: { item, key: model.focus.key } }).run(
+							focusCell(item, model.focus.key),
 						)
 					: $.evolve({ focus: { item, key } })
 			},
@@ -1861,7 +1922,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			PressedPageKey: ({ key }) => {
 				// the peek card goes first, then the selection, as inside the list
 				if (key === "Escape") {
-					if (card && model.peek !== null) return $.evolve({ peek: null })
+					if (card && model.peek !== null) {
+						return $.evolve({ peek: null })
+					}
 					return model.selected.length > 0 ? changeSelection([], null) : $.model
 				}
 				// the row under the mouse is what x, Enter and the field keys act on, until j or k moves focus
@@ -1874,8 +1937,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					key !== "ArrowDown" &&
 					key !== "ArrowUp"
 				) {
-					if (key === "x") return props.selectable === false ? $.model : flipped(pointed)
-					if (key === "Enter") return opened(pointed)
+					if (key === "x") {
+						return props.selectable === false ? $.model : flipped(pointed)
+					}
+					if (key === "Enter") {
+						return opened(pointed)
+					}
 					const field = shortcuts.find((sc) => sc.key === key)?.field
 					return field === undefined
 						? $.model
@@ -1885,7 +1952,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				// (a heading alone when no group is open); x also selects it, as there
 				const focus = effectiveFocus(layout, model.focus)
 				const current = focus === null ? undefined : layout.at.get(focus.item)
-				if (focus === null || current === undefined) return $.model
+				if (focus === null || current === undefined) {
+					return $.model
+				}
 				const index = rowFrom(layout, current, 1) ?? rowFrom(layout, current, -1) ?? current
 				const entry = layout.entries[index]
 				const at =
@@ -1897,7 +1966,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			},
 			PressedKey: ({ key, shift, alt, mod }) => {
 				const focus = effectiveFocus(layout, model.focus)
-				if (focus === null) return $.model
+				if (focus === null) {
+					return $.model
+				}
 				const index = layout.at.get(focus.item)!
 				const entry = layout.entries[index]!
 				const col = Math.max(0, layout.cells.indexOf(focus.key))
@@ -1918,7 +1989,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						case "Select":
 							return onGroup ? $.model : toggleOne(entry.item.id, false)
 						case "Peek": {
-							if (onGroup) return $.model
+							if (onGroup) {
+								return $.model
+							}
 							const property = propertyOf(props, focus.key)
 							return property !== undefined && editorOf(property) === "toggle"
 								? edit(entry.item.id, focus.key)
@@ -1962,8 +2035,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						return moveTo(index + (key === "PageDown" ? 10 : -10), focus.key, shift)
 					case "Home":
 					case "End":
-						if (mod || onGroup)
+						if (mod || onGroup) {
 							return moveTo(key === "Home" ? 0 : layout.entries.length - 1, focus.key, shift)
+						}
 						return moveTo(index, key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!, false)
 					case "ArrowLeft":
 					case "ArrowRight": {
@@ -2018,7 +2092,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							: $.model
 					case "Escape":
 						// the peek card goes first, then the selection
-						if (card && model.peek !== null) return $.evolve({ peek: null })
+						if (card && model.peek !== null) {
+							return $.evolve({ peek: null })
+						}
 						return model.selected.length > 0 ? changeSelection([], null) : $.model
 					default:
 						return $.model
@@ -2066,9 +2142,13 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			CommittedEdit: ({ item, key, value }) => commitMany(key, [item], () => value, false),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
 			SubmittedDraft: () => {
-				if (model.editing === null) return $.model
+				if (model.editing === null) {
+					return $.model
+				}
 				const property = propertyOf(props, model.editing.key)
-				if (property === undefined) return $.evolve(closed)
+				if (property === undefined) {
+					return $.evolve(closed)
+				}
 				const value = parseInput(property, model.draft)
 				return commitMany(model.editing.key, editTargets(), () => value, true)
 			},
@@ -2077,14 +2157,20 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					? $.model
 					: $.evolve(closed).run(focusCell(model.editing.item, model.editing.key)),
 			BlurredEditor: () => {
-				if (model.editing === null) return $.model
+				if (model.editing === null) {
+					return $.model
+				}
 				const property = propertyOf(props, model.editing.key)
-				if (property === undefined || editorOf(property) !== "input") return $.model
+				if (property === undefined || editorOf(property) !== "input") {
+					return $.model
+				}
 				const value = parseInput(property, model.draft)
 				return commitMany(model.editing.key, editTargets(), () => value, false)
 			},
 			RequestedCloseEditor: () => {
-				if (model.editing === null) return $.model
+				if (model.editing === null) {
+					return $.model
+				}
 				return $.evolve(closed).run(focusBack())
 			},
 			PickedEditorOption: ({ value, checked }) => pickOption(value, checked),
@@ -2092,8 +2178,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				// a digit typed into the empty search picks that choice: 1 is the first, 0 the empty one
 				const property = model.editing === null ? undefined : propertyOf(props, model.editing.key)
 				const item = model.editing === null ? undefined : layout.byId.get(model.editing.item)
-				if (property === undefined || item === undefined || editorOf(property) !== "menu")
+				if (property === undefined || item === undefined || editorOf(property) !== "menu") {
 					return $.evolve({ query })
+				}
 				const value = digitPick(
 					pickerItems(
 						property,
@@ -2126,9 +2213,13 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			MovedFocus: ({ to }) => (model.focusOn === to ? $.model : $.evolve({ focusOn: to })),
 			ClosedPeek: closePeek,
 			SteppedPeek: ({ by }) => {
-				if (model.peek === null) return $.model
+				if (model.peek === null) {
+					return $.model
+				}
 				const next = layout.rows[layout.rows.indexOf(model.peek) + by]
-				if (next === undefined) return $.model
+				if (next === undefined) {
+					return $.model
+				}
 				const key =
 					model.focus !== null && layout.cells.includes(model.focus.key) ? model.focus.key : TITLE
 				return $.evolve({
@@ -2190,7 +2281,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							)
 				}
 				const property = propertyOf(props, pick.key)
-				if (property === undefined) return $.evolve(done)
+				if (property === undefined) {
+					return $.evolve(done)
+				}
 				const shown = (row: Item, key: string) => shownValue(model, props, row, key)
 				const values = new Map(
 					choiceEdits(property, rows, shown, pick).map((e) => [e.item, e.value]),
@@ -2206,10 +2299,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			StartedDrag: ({ item }) => $.evolve({ dragging: item }),
 			EndedDrag: () => $.evolve({ dragging: null }),
 			DroppedRow: ({ item, on, below }) => {
-				if (item === on) return $.evolve({ dragging: null })
+				if (item === on) {
+					return $.evolve({ dragging: null })
+				}
 				if (!crossGroups(props, layout)) {
 					// no row to land before: the end
-					if (on === "") return reorder(item, null)
+					if (on === "") {
+						return reorder(item, null)
+					}
 					const ids = layout.order.map((i) => i.id).filter((id) => id !== item)
 					const at = ids.indexOf(on)
 					return reorder(item, below ? (ids[at + 1] ?? null) : on)
@@ -2220,7 +2317,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				const found = on === "" ? entries.length : entries.findIndex((e) => keyOf(e) === on)
 				const at = found < 0 ? entries.length : found + (below ? 1 : 0)
 				const header = entries.slice(0, at).findLast((e) => e._tag === "Group")
-				if (header === undefined || header._tag !== "Group") return $.evolve({ dragging: null })
+				if (header === undefined || header._tag !== "Group") {
+					return $.evolve({ dragging: null })
+				}
 				const next = entries[at]
 				return reorder(item, next?._tag === "Row" ? next.item.id : null, header.group.value)
 			},
@@ -3241,7 +3340,9 @@ const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "x"] as const
  */
 /** What a group heading says of the numbers its rows hold in `props.sums`: "13 pts"; none when they add up to none. */
 const sumShown = (props: RecordListProps, items: ReadonlyArray<Item>): string | null => {
-	if (props.sums === undefined) return null
+	if (props.sums === undefined) {
+		return null
+	}
 	const { key, unit } = props.sums
 	const total = items.reduce((sum, item) => {
 		const value = Number(item.values[key])

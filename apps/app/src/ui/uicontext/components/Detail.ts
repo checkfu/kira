@@ -5,7 +5,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { buttonStyle } from "./Button.ts"
-import { type Property, Value } from "./domain/Record.ts"
+import { Value } from "./domain/Record.ts"
+import type { Property } from "./domain/Record.ts"
 import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import { motionStyles } from "./Motion.ts"
 import { showToast, ToastProvider } from "./Toast.ts"
@@ -55,12 +56,12 @@ import { only } from "./Emit.ts"
 import { labels, localeOf, localeSource } from "./Locale.ts"
 import {
 	ChoicePicker,
-	type ChoicePickerItem,
 	choicePickerStyle,
 	digitPick,
 	NEW_CHOICE,
 	newChoiceItem,
 } from "./ChoicePicker.ts"
+import type { ChoicePickerItem } from "./ChoicePicker.ts"
 import {
 	choiceItems,
 	DetailEvents,
@@ -205,7 +206,9 @@ const DetailAgent = Agent.contract({
 				"Set one field (or title). value: an option value, a list of them (multi-select, relation), text, a number (number, rating), an ISO date, true/false, a list of file URLs, or null to clear. Rollups and formulas are computed and can't be set",
 			check: (_model, props, message: { readonly key: string; readonly value: Value }) => {
 				const locked = lockedReason(props, message.key)
-				if (locked !== undefined) return locked
+				if (locked !== undefined) {
+					return locked
+				}
 				return invalidValue(propertyOf(props, message.key)!, message.value)
 			},
 			settled: (model, props, message: { readonly key: string }) =>
@@ -621,7 +624,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 			history?: { readonly undo: ReadonlyArray<Change>; readonly redo: ReadonlyArray<Change> },
 		) => {
 			const property = propertyOf(props, key)
-			if (property === undefined || lockedReason(props, key) !== undefined) return $.evolve(closed)
+			if (property === undefined || lockedReason(props, key) !== undefined) {
+				return $.evolve(closed)
+			}
 			const before = shownValue(model, props, key)
 			if (invalidValue(property, value) !== undefined || sameValue(before, value)) {
 				return $.evolve(keepOpen ? {} : closed)
@@ -642,7 +647,9 @@ export const Detail = /* @__PURE__ */ Html.component({
 				redo,
 				undone: history === undefined ? "" : (model.undone ?? ""),
 			}).emit(DetailEvents.RequestedEdit({ request, item: props.record.id, key, value }))
-			if (props.undoToast !== true || history !== undefined) return step
+			if (props.undoToast !== true || history !== undefined) {
+				return step
+			}
 			const shown = (v: Value | undefined) =>
 				formatValue(property, v, localeOf($, props.locale)) || "empty"
 			return step.send(
@@ -657,14 +664,20 @@ export const Detail = /* @__PURE__ */ Html.component({
 
 		/** a choice picked in the open picker */
 		const pickOption = (value: string, checked: boolean | undefined) => {
-			if (model.editing === null) return $.model
+			if (model.editing === null) {
+				return $.model
+			}
 			const key = model.editing
 			const property = propertyOf(props, key)
-			if (property === undefined) return $.evolve(closed)
+			if (property === undefined) {
+				return $.evolve(closed)
+			}
 			if (value === NEW_CHOICE) {
 				// the typed name, as a new choice for this record: the app adds it and gives it to the record
 				const label = model.query.trim()
-				if (label === "") return $.model
+				if (label === "") {
+					return $.model
+				}
 				const ask = DetailEvents.RequestedNewChoice({ key, label, items: [props.record.id] })
 				return picksMany(property)
 					? $.evolve({ query: "" }).emit(ask)
@@ -685,11 +698,18 @@ export const Detail = /* @__PURE__ */ Html.component({
 		return DetailMessage.match(message, {
 			ClickedProperty: ({ key }) => {
 				const property = propertyOf(props, key)
-				if (property === undefined || lockedReason(props, key) !== undefined) return $.model
-				if (editorOf(property) === "none") return $.model
-				if (editorOf(property) === "toggle")
+				if (property === undefined || lockedReason(props, key) !== undefined) {
+					return $.model
+				}
+				if (editorOf(property) === "none") {
+					return $.model
+				}
+				if (editorOf(property) === "toggle") {
 					return commit(key, shownValue(model, props, key) !== true)
-				if (menuKind(property)) return $.evolve({ editing: key, query: "" })
+				}
+				if (menuKind(property)) {
+					return $.evolve({ editing: key, query: "" })
+				}
 				return $.evolve({ editing: key, draft: inputText(shownValue(model, props, key)) }).run(
 					HtmlCommand.focus(Editor, silent),
 				)
@@ -703,9 +723,13 @@ export const Detail = /* @__PURE__ */ Html.component({
 			CommittedEdit: ({ key, value }) => commit(key, value),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
 			SubmittedDraft: () => {
-				if (model.editing === null) return $.model
+				if (model.editing === null) {
+					return $.model
+				}
 				const property = propertyOf(props, model.editing)
-				if (property === undefined) return $.evolve(closed)
+				if (property === undefined) {
+					return $.evolve(closed)
+				}
 				const value =
 					model.editing === TITLE ? model.draft.trim() : parseInput(property, model.draft)
 				return model.editing === TITLE && value === ""
@@ -725,9 +749,13 @@ export const Detail = /* @__PURE__ */ Html.component({
 								: back(model.editing),
 						),
 			BlurredEditor: () => {
-				if (model.editing === null) return $.model
+				if (model.editing === null) {
+					return $.model
+				}
 				const property = propertyOf(props, model.editing)
-				if (property === undefined || menuKind(property)) return $.model
+				if (property === undefined || menuKind(property)) {
+					return $.model
+				}
 				const value =
 					model.editing === TITLE ? model.draft.trim() : parseInput(property, model.draft)
 				return model.editing === TITLE && value === ""
@@ -740,11 +768,14 @@ export const Detail = /* @__PURE__ */ Html.component({
 			RequestedEditorQuery: ({ query }) => {
 				// a digit typed into the empty search picks that choice: 1 is the first, 0 the empty one
 				const property = model.editing === null ? undefined : propertyOf(props, model.editing)
-				if (model.editing === null || property === undefined || !menuKind(property))
+				if (model.editing === null || property === undefined || !menuKind(property)) {
 					return $.evolve({ query })
+				}
 				const current = shownValue(model, props, model.editing)
 				const value = digitPick(choiceItems(property, current, NONE), NONE, model.query, query)
-				if (value === undefined) return $.evolve({ query })
+				if (value === undefined) {
+					return $.evolve({ query })
+				}
 				// a digit on a field that holds several ticks or unticks its choice
 				return pickOption(
 					value,
@@ -768,10 +799,14 @@ export const Detail = /* @__PURE__ */ Html.component({
 			},
 			ToggledPanel: () => $.evolve({ panelClosed: model.panelClosed !== true }),
 			PressedUndo: ({ redo }) => {
-				if (model.editing !== null) return $.model
+				if (model.editing !== null) {
+					return $.model
+				}
 				const from = (redo ? model.redo : model.undo) ?? []
 				const change = from.at(-1)
-				if (change === undefined) return $.model
+				if (change === undefined) {
+					return $.model
+				}
 				const rest = from.slice(0, -1)
 				const to = [...((redo ? model.undo : model.redo) ?? []), change].slice(-50)
 				const history = redo ? { undo: to, redo: rest } : { undo: rest, redo: to }
@@ -812,9 +847,13 @@ export const Detail = /* @__PURE__ */ Html.component({
 					props.outcomes,
 					NONE_IN_EDITOR,
 				)
-				if (first === undefined) return base
+				if (first === undefined) {
+					return base
+				}
 				let step = base.send(ToastProvider, first)
-				for (const toast of rest) step = step.send(ToastProvider, toast)
+				for (const toast of rest) {
+					step = step.send(ToastProvider, toast)
+				}
 				return step
 			},
 		})

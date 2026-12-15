@@ -40,14 +40,17 @@ export const diff = <T>(
 	limit = 4000,
 ): ReadonlyArray<Change<T>> => {
 	let head = 0
-	while (head < a.length && head < b.length && a[head] === b[head]) head += 1
+	while (head < a.length && head < b.length && a[head] === b[head]) {
+		head += 1
+	}
 	let tail = 0
 	while (
 		tail < a.length - head &&
 		tail < b.length - head &&
 		a[a.length - 1 - tail] === b[b.length - 1 - tail]
-	)
+	) {
 		tail += 1
+	}
 	const prefix = a.slice(0, head).map((value) => ({ op: "equal" as const, value }))
 	const suffix = a.slice(a.length - tail).map((value) => ({ op: "equal" as const, value }))
 	const middle = myers(a.slice(head, a.length - tail), b.slice(head, b.length - tail), limit)
@@ -66,10 +69,14 @@ const myers = <T>(
 ): ReadonlyArray<Change<T>> => {
 	const n = a.length
 	const m = b.length
-	if (n === 0 || m === 0) return replaced(a, b)
+	if (n === 0 || m === 0) {
+		return replaced(a, b)
+	}
 	// nothing in common: every token changed, and the search would only prove it slowly
 	const seen = new Set(a)
-	if (!b.some((token) => seen.has(token))) return replaced(a, b)
+	if (!b.some((token) => seen.has(token))) {
+		return replaced(a, b)
+	}
 	const max = Math.min(n + m, limit)
 	const offset = max + 1
 	const v = new Int32Array(2 * max + 3)
@@ -95,7 +102,9 @@ const myers = <T>(
 			}
 		}
 	}
-	if (last < 0) return replaced(a, b)
+	if (last < 0) {
+		return replaced(a, b)
+	}
 	// walk back through the saved frontiers
 	const out: Array<Change<T>> = []
 	let x = n
@@ -112,7 +121,9 @@ const myers = <T>(
 			y -= 1
 			out.push({ op: "equal", value: a[x]! })
 		}
-		if (d === 0) break
+		if (d === 0) {
+			break
+		}
 		if (x === prevX) {
 			y -= 1
 			out.push({ op: "insert", value: b[y]! })
@@ -138,9 +149,11 @@ export const diffWords = (before: string, after: string): ReadonlyArray<Change<s
 	const out: Array<Change<string>> = []
 	for (const change of diff(words(before), words(after))) {
 		const last = out.at(-1)
-		if (last !== undefined && last.op === change.op)
+		if (last !== undefined && last.op === change.op) {
 			out[out.length - 1] = { op: last.op, value: last.value + change.value }
-		else out.push(change)
+		} else {
+			out.push(change)
+		}
 	}
 	return out
 }
@@ -178,9 +191,13 @@ const pairWords = (lines: Array<DiffLine>) => {
 			continue
 		}
 		let d = i
-		while (d < lines.length && lines[d]!.op === "delete") d += 1
+		while (d < lines.length && lines[d]!.op === "delete") {
+			d += 1
+		}
 		let e = d
-		while (e < lines.length && lines[e]!.op === "insert") e += 1
+		while (e < lines.length && lines[e]!.op === "insert") {
+			e += 1
+		}
 		const removed = d - i
 		const added = e - d
 		for (let j = 0; j < Math.min(removed, added); j += 1) {
@@ -240,11 +257,16 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 		// extend while another change is within reach
 		while (end < lines.length) {
 			let next = end
-			while (next < lines.length && lines[next]!.op !== "equal") next += 1
+			while (next < lines.length && lines[next]!.op !== "equal") {
+				next += 1
+			}
 			let gap = next
-			while (gap < lines.length && lines[gap]!.op === "equal") gap += 1
-			if (gap < lines.length && gap - next <= context * 2) end = gap
-			else {
+			while (gap < lines.length && lines[gap]!.op === "equal") {
+				gap += 1
+			}
+			if (gap < lines.length && gap - next <= context * 2) {
+				end = gap
+			} else {
 				end = Math.min(lines.length, next + context)
 				break
 			}
@@ -285,7 +307,11 @@ export const applyDecisions = (
 ) => {
 	const lines = diffLines(before, after)
 	const owner = new Map<DiffLine, string>()
-	for (const hunk of hunks(lines, context)) for (const line of hunk.lines) owner.set(line, hunk.key)
+	for (const hunk of hunks(lines, context)) {
+		for (const line of hunk.lines) {
+			owner.set(line, hunk.key)
+		}
+	}
 	const out: Array<string> = []
 	for (const line of lines) {
 		const text = line.text + (line.terminator ?? "")
@@ -295,7 +321,9 @@ export const applyDecisions = (
 		}
 		const key = owner.get(line)
 		const take = (key === undefined ? undefined : decisions[key]) ?? undecided
-		if ((line.op === "insert") === (take === "accepted")) out.push(text)
+		if ((line.op === "insert") === (take === "accepted")) {
+			out.push(text)
+		}
 	}
 	return out.join("")
 }
@@ -635,10 +663,12 @@ const lineText = <M>(h: Html.H<M>, line: DiffLine, noteEnd: boolean) => {
 		line.words === undefined ? [line.text === "" ? " " : line.text] : wordsView(h, line.words)
 	const annotation =
 		noteEnd && line.terminator === "" && h.small.children(" No newline at end of file")
-	if (line.op === "insert")
+	if (line.op === "insert") {
 		return h.span.children(h.ins.attrs(sx(styles.plain)).children(...content), annotation)
-	if (line.op === "delete")
+	}
+	if (line.op === "delete") {
 		return h.span.children(h.del.attrs(sx(styles.plain)).children(...content), annotation)
+	}
 	return h.span.children(...content)
 }
 
@@ -873,17 +903,24 @@ const memo: Array<{
 }> = []
 export const computeDiff = (before: string, after: string, context = 3): Computed => {
 	const hit = memo.find((m) => m.context === context && m.before === before && m.after === after)
-	if (hit !== undefined) return hit.value
+	if (hit !== undefined) {
+		return hit.value
+	}
 	const lines = diffLines(before, after)
 	let added = 0
 	let removed = 0
 	for (const l of lines) {
-		if (l.op === "insert") added += 1
-		else if (l.op === "delete") removed += 1
+		if (l.op === "insert") {
+			added += 1
+		} else if (l.op === "delete") {
+			removed += 1
+		}
 	}
 	const value = { lines, hunks: hunks(lines, context), added, removed }
 	memo.unshift({ before, after, context, value })
-	if (memo.length > 16) memo.pop()
+	if (memo.length > 16) {
+		memo.pop()
+	}
 	return value
 }
 
@@ -939,8 +976,12 @@ const pairUp = (
 		}
 		const dels: Array<DiffLine> = []
 		const ins: Array<DiffLine> = []
-		while (i < body.length && body[i]!.op === "delete") dels.push(body[i++]!)
-		while (i < body.length && body[i]!.op === "insert") ins.push(body[i++]!)
+		while (i < body.length && body[i]!.op === "delete") {
+			dels.push(body[i++]!)
+		}
+		while (i < body.length && body[i]!.op === "insert") {
+			ins.push(body[i++]!)
+		}
 		for (let n = 0; n < Math.max(dels.length, ins.length); n += 1) {
 			rows.push({
 				_tag: "Pair",
@@ -973,7 +1014,9 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 	const rows: Array<Row> = []
 	const lineIndex = new Map(lines.map((l, i) => [l, i]))
 	const fold = (gap: number, hidden: ReadonlyArray<DiffLine>, first: boolean, last: boolean) => {
-		if (hidden.length === 0) return
+		if (hidden.length === 0) {
+			return
+		}
 		const reveal = model.revealed[String(gap)] ?? { start: 0, end: 0 }
 		const start = first ? 0 : Math.min(reveal.start, hidden.length)
 		const end = last ? 0 : Math.min(reveal.end, hidden.length - start)
@@ -1006,12 +1049,15 @@ const allRows = (props: DiffProps, model: DiffModel, split: boolean): ReadonlyAr
 	all.forEach((hunk, n) => {
 		const start = lineIndex.get(hunk.lines[0]!) ?? 0
 		fold(n, lines.slice(cursor, start), n === 0, false)
-		if (props.perHunk === true || all.length > 1)
+		if (props.perHunk === true || all.length > 1) {
 			rows.push({ _tag: "Head", key: `head:${hunk.key}`, hunk })
+		}
 		rows.push(...lineRows(hunk.lines, decisions[hunk.key] === "rejected", hunk.key, split))
 		cursor = start + hunk.lines.length
 	})
-	if (all.length > 0) fold(all.length, lines.slice(cursor), false, true)
+	if (all.length > 0) {
+		fold(all.length, lines.slice(cursor), false, true)
+	}
 	return rows
 }
 
@@ -1023,7 +1069,9 @@ export const visibleRows = (props: DiffProps, model: DiffModel, split: boolean) 
 	let count = 0
 	let cut = rows.length
 	for (let i = 0; i < rows.length; i += 1) {
-		if (!isLineRow(rows[i]!)) continue
+		if (!isLineRow(rows[i]!)) {
+			continue
+		}
 		count += 1
 		if (count > model.limit) {
 			cut = i
@@ -1053,10 +1101,16 @@ const commentTargets = (props: DiffProps, model: DiffModel): ReadonlyArray<DiffL
 	for (const row of visibleRows(props, model, props.layout === "split" && !model.narrow).rows) {
 		if (row._tag === "Line") {
 			const ref = unifiedRef(row.line)
-			if (ref !== null) out.push(ref)
+			if (ref !== null) {
+				out.push(ref)
+			}
 		} else if (row._tag === "Pair") {
-			if (row.left?.before !== undefined) out.push({ side: "before", line: row.left.before })
-			if (row.right?.after !== undefined) out.push({ side: "after", line: row.right.after })
+			if (row.left?.before !== undefined) {
+				out.push({ side: "before", line: row.left.before })
+			}
+			if (row.right?.after !== undefined) {
+				out.push({ side: "after", line: row.right.after })
+			}
 		}
 	}
 	return out
@@ -1338,7 +1392,9 @@ export const Diff = Html.component({
 		// let go on the line it began at is a click, which the button hears itself
 		EndedDrag: ($, { kept }) => {
 			const { picking } = $.model
-			if (picking._tag !== "Dragging") return $.model
+			if (picking._tag !== "Dragging") {
+				return $.model
+			}
 			const ended = $.evolve({ picking: { _tag: "None" } })
 			return kept && picking.line !== picking.anchor
 				? ended.emit(DiffEvents.RequestedComment({ id: $.props.id, ...pickedLines(picking) }))
@@ -1363,9 +1419,12 @@ export const Diff = Html.component({
 								? targets.length - 1
 								: -1
 			const target = targets[to]
-			if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End")
+			if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") {
 				return $.model
-			if (target === undefined) return $.model
+			}
+			if (target === undefined) {
+				return $.model
+			}
 			const { picking } = $.model
 			return $.evolve({
 				cursor: lineKey(target),
@@ -1393,8 +1452,9 @@ export const Diff = Html.component({
 		const small = { size: "sm" as const }
 		const commenting = canComment(p) && p.stale !== true
 		const comments = new Map<string, Array<DiffComment>>()
-		for (const c of p.comments ?? [])
+		for (const c of p.comments ?? []) {
 			comments.set(lineKey(c), [...(comments.get(lineKey(c)) ?? []), c])
+		}
 		const opened =
 			p.openComment === undefined || p.openComment === null ? null : lineKey(p.openComment)
 		const targets = commenting && diffed !== null ? commentTargets(p, model) : []
@@ -1424,7 +1484,9 @@ export const Diff = Html.component({
 		}
 
 		const addButton = (ref: DiffLineRef) => {
-			if (!commenting) return false
+			if (!commenting) {
+				return false
+			}
 			const current = lineKey(ref) === cursor
 			const button = h.button
 				.attrs({
@@ -1451,9 +1513,13 @@ export const Diff = Html.component({
 		}
 
 		const markers = (ref: DiffLineRef | null) => {
-			if (ref === null) return false
+			if (ref === null) {
+				return false
+			}
 			const here = comments.get(lineKey(ref)) ?? []
-			if (here.length === 0) return false
+			if (here.length === 0) {
+				return false
+			}
 			return h.span.attrs(sx(styles.markers)).children(
 				...here.map((c) => {
 					const count = c.count ?? 1
@@ -1663,8 +1729,9 @@ export const Diff = Html.component({
 					case "Line": {
 						const ref = unifiedRef(row.line)
 						const keys = ref === null ? [] : [lineKey(ref)]
-						if (row.line.op === "equal" && row.line.before !== undefined)
+						if (row.line.op === "equal" && row.line.before !== undefined) {
 							keys.push(lineKey({ side: "before", line: row.line.before }))
+						}
 						return [unifiedRow(row.line, row.dim, row.key), threadRow(keys, row.key, cols)]
 					}
 					case "Pair": {

@@ -72,10 +72,14 @@ const bestOffset = (
 		...lines.filter((l) => l.axis === axis).map((l) => l.at),
 	]
 	for (const [edge, value] of edges(moving, axis)) {
-		if (only !== undefined && !only.includes(edge)) continue
+		if (only !== undefined && !only.includes(edge)) {
+			continue
+		}
 		for (const target of at) {
 			const d = target - value
-			if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) best = d
+			if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) {
+				best = d
+			}
 		}
 	}
 	return best
@@ -93,7 +97,9 @@ export const guidesFor = (
 			const hits = targets.filter((t) =>
 				edges(t, axis).some(([, v]) => Math.abs(v - value) < epsilon),
 			)
-			if (hits.length === 0) continue
+			if (hits.length === 0) {
+				continue
+			}
 			const all = [b, ...hits].map((x) => span(x, axis))
 			out.push({
 				axis,
@@ -218,13 +224,17 @@ export const snapEdges = (
 	// how far the moved edge goes: to a neighbour's edge, else to give the nearest neighbour's size
 	const offset = (axis: "x" | "y", side: "start" | "end") => {
 		const d = bestOffset(b, targets, axis, threshold, [side], lines)
-		if (d !== null) return d
+		if (d !== null) {
+			return d
+		}
 		const size = axis === "x" ? b.w : b.h
 		const of = (t: Box) => (axis === "x" ? t.w : t.h)
 		const match = targets
 			.filter((t) => Math.abs(of(t) - size) <= threshold)
 			.toSorted((p, q) => Math.abs(of(p) - size) - Math.abs(of(q) - size))[0]
-		if (match === undefined) return null
+		if (match === undefined) {
+			return null
+		}
 		matched.push({ axis, target: match })
 		return side === "end" ? of(match) - size : size - of(match)
 	}
@@ -234,7 +244,9 @@ export const snapEdges = (
 			if (moved.x === "start") {
 				x += d
 				w -= d
-			} else w += d
+			} else {
+				w += d
+			}
 		}
 	}
 	if (moved.y !== null) {
@@ -243,13 +255,17 @@ export const snapEdges = (
 			if (moved.y === "start") {
 				y += d
 				h -= d
-			} else h += d
+			} else {
+				h += d
+			}
 		}
 	}
 	const next = { x, y, w, h }
 	const guides = guidesFor(next, targets).filter((g) => {
 		const side = g.axis === "x" ? moved.x : moved.y
-		if (side === null) return false
+		if (side === null) {
+			return false
+		}
 		const value =
 			g.axis === "x"
 				? side === "start"
@@ -300,14 +316,16 @@ export const measureBetween = (a: Box, b: Box): ReadonlyArray<Measure> => {
 		out.push({ axis: "y", from: a.y + a.h, to: b.y + b.h, at: cx, size: b.y + b.h - (a.y + a.h) })
 		return out.filter((m) => m.size > 0)
 	}
-	if (b.x >= a.x + a.w)
+	if (b.x >= a.x + a.w) {
 		out.push({ axis: "x", from: a.x + a.w, to: b.x, at: cy, size: b.x - (a.x + a.w) })
-	else if (a.x >= b.x + b.w)
+	} else if (a.x >= b.x + b.w) {
 		out.push({ axis: "x", from: b.x + b.w, to: a.x, at: cy, size: a.x - (b.x + b.w) })
-	if (b.y >= a.y + a.h)
+	}
+	if (b.y >= a.y + a.h) {
 		out.push({ axis: "y", from: a.y + a.h, to: b.y, at: cx, size: b.y - (a.y + a.h) })
-	else if (a.y >= b.y + b.h)
+	} else if (a.y >= b.y + b.h) {
 		out.push({ axis: "y", from: b.y + b.h, to: a.y, at: cx, size: a.y - (b.y + b.h) })
+	}
 	return out
 }
 
@@ -325,14 +343,18 @@ export const measureLabelAt = (
 	label: { readonly w: number; readonly h: number },
 	pill: Box | null,
 ) => {
-	if (pill === null) return mid
+	if (pill === null) {
+		return mid
+	}
 	const gap = 4
 	const apart =
 		mid.x + label.w / 2 + gap <= pill.x ||
 		mid.x - label.w / 2 - gap >= pill.x + pill.w ||
 		mid.y + label.h / 2 + gap <= pill.y ||
 		mid.y - label.h / 2 - gap >= pill.y + pill.h
-	if (apart) return mid
+	if (apart) {
+		return mid
+	}
 	return m.axis === "y"
 		? { x: pill.x + pill.w + gap + label.w / 2, y: mid.y }
 		: { x: mid.x, y: pill.y + pill.h + gap + label.h / 2 }
@@ -359,18 +381,24 @@ export const nearestGaps = (
 		let best: { readonly at: number; readonly mid: number } | null = null
 		for (const t of targets) {
 			const tc = span(t, axis)
-			if (!overlaps(tc, cross)) continue
+			if (!overlaps(tc, cross)) {
+				continue
+			}
 			const [start, end] = axis === "x" ? [t.x, t.x + t.w] : [t.y, t.y + t.h]
 			// a neighbour's near edge beyond the side, or a frame's inner edge around it
 			const candidates = forward
 				? [start, end].filter((v) => v >= edge)
 				: [start, end].filter((v) => v <= edge)
 			for (const at of candidates) {
-				if (best !== null && Math.abs(at - edge) >= Math.abs(best.at - edge)) continue
+				if (best !== null && Math.abs(at - edge) >= Math.abs(best.at - edge)) {
+					continue
+				}
 				best = { at, mid: (Math.max(tc[0], cross[0]) + Math.min(tc[1], cross[1])) / 2 }
 			}
 		}
-		if (best === null || Math.abs(best.at - edge) < 0.5) continue
+		if (best === null || Math.abs(best.at - edge) < 0.5) {
+			continue
+		}
 		const [from, to] = forward ? [edge, best.at] : [best.at, edge]
 		out.push({ axis, from, to, at: best.mid, size: to - from })
 	}

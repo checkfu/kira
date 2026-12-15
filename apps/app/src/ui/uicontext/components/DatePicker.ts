@@ -205,7 +205,9 @@ const DatePickerAgent = Agent.contract({
 				'Set the date: an ISO day (2026-12-04), words such as "next fri", or "" to clear',
 			enabled: (_model, props) => props.disabled !== true && props.readOnly !== true,
 			check: (_model, props, message: { readonly text: string }) => {
-				if (message.text.trim() === "") return undefined
+				if (message.text.trim() === "") {
+					return undefined
+				}
 				const day = parseDate(message.text, { locale: props.locale, today: props.today })
 				return day === null
 					? `${message.text} isn't a date.`
@@ -244,7 +246,9 @@ export const DatePicker = Html.component({
 		const shown = $.model.month ?? openingMonth(p)
 		switch (message._tag) {
 			case "ToggledCalendar":
-				if (message.open === $.model.open) return $.model
+				if (message.open === $.model.open) {
+					return $.model
+				}
 				return message.open ? opened() : $.evolve({ open: false })
 			case "RequestedOpenField":
 				return p.disabled === true || $.model.open ? $.model : opened()
@@ -278,15 +282,21 @@ export const DatePicker = Html.component({
 			}
 			case "SubmittedText":
 			case "TypedDate": {
-				if (p.disabled === true || p.readOnly === true) return $.model
+				if (p.disabled === true || p.readOnly === true) {
+					return $.model
+				}
 				const text = message._tag === "TypedDate" ? message.text : $.model.text
-				if (text.trim() === "") return message._tag === "TypedDate" ? pick(null) : $.model
+				if (text.trim() === "") {
+					return message._tag === "TypedDate" ? pick(null) : $.model
+				}
 				const day = parseDate(text, {
 					locale: p.locale,
 					today: p.today,
 					firstDay: p.firstDayOfWeek,
 				})
-				if (day === null || dateProblem(day, rulesOf(p), p.locale) !== null) return $.model
+				if (day === null || dateProblem(day, rulesOf(p), p.locale) !== null) {
+					return $.model
+				}
 				return pick(day)
 			}
 			case "ClickedToday":

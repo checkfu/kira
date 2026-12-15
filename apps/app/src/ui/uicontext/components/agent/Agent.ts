@@ -132,9 +132,13 @@ export const makeRegistry = (
 	const warn = options.warn ?? ((message: string) => console.warn(message))
 	const settle = options.settle ?? ((check: () => void) => void setTimeout(check, 100))
 	const free = (id: string) => {
-		if (!slots.has(id)) return id
+		if (!slots.has(id)) {
+			return id
+		}
 		let n = 2
-		while (slots.has(`${id}#${n}`) || aliases.has(`${id}#${n}`)) n += 1
+		while (slots.has(`${id}#${n}`) || aliases.has(`${id}#${n}`)) {
+			n += 1
+		}
 		return `${id}#${n}`
 	}
 	const heirOf = (base: string) =>
@@ -155,8 +159,9 @@ export const makeRegistry = (
 						slots.get(slot.id) !== slot ||
 						slot.id === base ||
 						warned.has(base)
-					)
+					) {
 						return
+					}
 					warned.add(base)
 					warn(
 						`Two components declare the agent id "${base}" (${first.entry.component} and ${entry.component}). ` +
@@ -165,14 +170,24 @@ export const makeRegistry = (
 				})
 			}
 			return () => {
-				if (slots.get(slot.id) !== slot) return
+				if (slots.get(slot.id) !== slot) {
+					return
+				}
 				slots.delete(slot.id)
-				for (const [alias, to] of aliases) if (to === slot.id) aliases.delete(alias)
-				if (slot.id !== base) return
+				for (const [alias, to] of aliases) {
+					if (to === slot.id) {
+						aliases.delete(alias)
+					}
+				}
+				if (slot.id !== base) {
+					return
+				}
 				// the next in line takes the plain id back; its old id still reaches it
 				const next = heirOf(base)
 				const heir = next === undefined ? undefined : slots.get(next)
-				if (next === undefined || heir === undefined) return
+				if (next === undefined || heir === undefined) {
+					return
+				}
 				slots.delete(next)
 				heir.id = base
 				heir.entry = { ...heir.entry, id: base }
@@ -185,7 +200,6 @@ export const makeRegistry = (
 	}
 }
 
-// oxlint-disable-next-line typescript/no-explicit-any -- any tagged-enum message schema
 type MessageSchema<Msg> = Schema.Codec<Msg, any> & {
 	readonly cases: Record<string, { readonly fields: Schema.Struct.Fields }>
 }
@@ -193,24 +207,20 @@ type MessageSchema<Msg> = Schema.Codec<Msg, any> & {
 export interface ActionSpec<Model, Props> {
 	readonly description: string
 	/** Use the app's action label when the generic description covers several input choices. */
-	// oxlint-disable-next-line typescript/no-explicit-any -- the action's decoded Message
 	readonly confirmationTitle?: (model: Model, props: Props, message: any) => string | undefined
 	/** hidden from agents while false */
 	readonly enabled?: (model: Model, props: Props) => boolean
 	/** checks the decoded input against the current state; return why it's wrong, or undefined */
-	// oxlint-disable-next-line typescript/no-explicit-any -- the action's decoded Message
 	readonly check?: (model: Model, props: Props, message: any) => string | undefined
 	/**
 	 * For async work, or a value the parent owns (a controlled component): `act` waits until this
 	 * holds, up to `timeout`, so it returns only once the Model shows the change.
 	 */
-	// oxlint-disable-next-line typescript/no-explicit-any -- the action's decoded Message
 	readonly settled?: (model: Model, props: Props, message: any) => boolean
 	/**
 	 * Destructive or irreversible: the agent names its target, and a person confirms. A function of the
 	 * decoded input when only some inputs are (a bulk action whose "Delete" is and "Label" isn't).
 	 */
-	// oxlint-disable-next-line typescript/no-explicit-any -- the action's decoded Message
 	readonly consequential?: boolean | ((model: Model, props: Props, message: any) => boolean)
 	/** for consequential actions: the exact state the action applies to. The agent must name it back. */
 	readonly target?: (model: Model, props: Props) => Json
@@ -218,7 +228,6 @@ export interface ActionSpec<Model, Props> {
 	 * In place of `target`, for an action on one of many things (a row, by id): the state of the thing
 	 * this input names, as the snapshot or `choices` show it. Agents see `target: "per input"`.
 	 */
-	// oxlint-disable-next-line typescript/no-explicit-any -- the action's decoded Message
 	readonly targetOf?: (model: Model, props: Props, message: any) => Json
 	/**
 	 * A consequential action that can be undone (archive, which restores; a change of owner): a
@@ -274,8 +283,12 @@ const inputSchemaOf = (message: MessageSchema<unknown>, tag: string): Json => {
 }
 
 const same = (a: Json | undefined, b: Json | undefined): boolean => {
-	if (a === b) return true
-	if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false
+	if (a === b) {
+		return true
+	}
+	if (a == null || b == null || typeof a !== "object" || typeof b !== "object") {
+		return false
+	}
 	if (Array.isArray(a) || Array.isArray(b)) {
 		return (
 			Array.isArray(a) &&
@@ -328,7 +341,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 					const state = latest()
 					return state === undefined
 						? null
-						: (encodeSnapshot(spec.snapshot.from(state.model, state.props)) as Json)
+						: encodeSnapshot(spec.snapshot.from(state.model, state.props))
 				}
 				const specOf = (action: string) =>
 					(spec.actions as Record<string, ActionSpec<Model, Props> | undefined>)[action]
@@ -369,8 +382,9 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 							}
 							if (actionSpec.check !== undefined) {
 								const problem = actionSpec.check(state.model, state.props, message)
-								if (problem !== undefined)
+								if (problem !== undefined) {
 									return yield* new AgentError({ reason: "invalid-input", message: problem })
+								}
 							}
 							const consequential =
 								typeof actionSpec.consequential === "function"
@@ -406,7 +420,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 								}
 								const before = snapshot()
 								let accepted = false
-								controls.emit(message as Msg, () => {
+								controls.emit(message, () => {
 									accepted = true
 								})
 								if (!accepted) {
@@ -473,7 +487,9 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 					},
 					actions: () => {
 						const state = latest()
-						if (state === undefined) return []
+						if (state === undefined) {
+							return []
+						}
 						return Object.entries(
 							spec.actions as Record<string, ActionSpec<Model, Props> | undefined>,
 						).flatMap(([name, action]) =>

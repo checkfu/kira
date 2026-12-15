@@ -1,11 +1,11 @@
 // Trimmed from the kit's AgentEditor.ts: only AgentAvatar and AgentPicture, which FlowDiagram and StepPanel use.
-import { Html } from "effect/ui/html"
+import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { sx } from "./Sx.ts"
 import { initials } from "./domain/Format.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, font, leading, tracking, weight } from "./tokens.stylex.ts"
-import { AgentPicture } from "./domain/AgentOption.ts"
+import type { AgentPicture } from "./domain/AgentOption.ts"
 
 export { AgentOption, AgentPicture } from "./domain/AgentOption.ts"
 
@@ -86,7 +86,9 @@ export const AgentAvatar = <M>(
 	size: "sm" | "md" | "lg" = "md",
 ) => {
 	let hash = 0
-	for (let i = 0; i < agent.id.length; i++) hash = (hash * 31 + agent.id.charCodeAt(i)) >>> 0
+	for (let i = 0; i < agent.id.length; i++) {
+		hash = (hash * 31 + agent.id.charCodeAt(i)) >>> 0
+	}
 	const picture = agent.picture
 	if (picture?.src !== undefined) {
 		return h.img.attrs({ src: picture.src, alt: "", ...sx(avatarStyles.base, avatarStyles[size]) })

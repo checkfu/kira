@@ -20,7 +20,8 @@ import {
 	writeColor,
 } from "./CssColor.ts"
 import type { ColorGamut, ColorNotation, CssColor, Vector } from "./CssColor.ts"
-import { dragMount, type DragPoint } from "./Drag.ts"
+import { dragMount } from "./Drag.ts"
+import type { DragPoint } from "./Drag.ts"
 import { colorFromScreen, hasEyedropper } from "./Eyedropper.ts"
 import { labels, localeSource } from "../Locale.ts"
 import { colorPickerLabels } from "../locale/en/colorPicker.ts"
@@ -210,10 +211,11 @@ const FIELDS = ["x", "y", "z"] as const
 const fieldsOf = (
 	css: CssColor,
 ): ReadonlyArray<{ readonly field: string; readonly label: LabelKey; readonly text: string }> => {
-	if (css.notation === "hex")
+	if (css.notation === "hex") {
 		return [
 			{ field: "hex", label: "colorPicker.hex", text: writeColor({ ...css, alpha: 1 }).slice(1) },
 		]
+	}
 	const texts = channelTexts(css, css.notation)
 	const { fields } = NOTATIONS[css.notation]
 	return FIELDS.map((field, index) => ({
@@ -232,16 +234,23 @@ const fromField = (css: CssColor, field: string, text: string): CssColor | null 
 	const whole = parseColor(
 		field === "hex" && parseHex(typed) !== null && !typed.startsWith("#") ? `#${typed}` : typed,
 	)
-	if (whole !== null)
+	if (whole !== null) {
 		return whole.notation === "hex" && whole.alpha === 1 && !HEX_WITH_ALPHA.test(typed)
 			? { ...whole, alpha: css.alpha }
 			: whole
+	}
 	const n = Number(typed.replace(/[%°]$/u, ""))
-	if (typed === "" || !Number.isFinite(n)) return null
+	if (typed === "" || !Number.isFinite(n)) {
+		return null
+	}
 	const within = (least: number, most: number) => Math.min(most, Math.max(least, n))
-	if (field === "a") return { ...css, alpha: within(0, 100) / 100 }
+	if (field === "a") {
+		return { ...css, alpha: within(0, 100) / 100 }
+	}
 	const at = FIELDS.findIndex((each) => each === field)
-	if (at === -1 || css.notation === "hex") return null
+	if (at === -1 || css.notation === "hex") {
+		return null
+	}
 	const { least, most } = NOTATIONS[css.notation]
 	const [x, y, z] = channelsIn(css, css.notation)
 	return colorOf(
@@ -283,12 +292,12 @@ const styles = stylex.create({
 	},
 	thumb: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- a point on the color square, which doesn't mirror
+		// a point on the color square, which doesn't mirror
 		left: 0,
 		top: 0,
 		width: 14,
 		height: 14,
-		// eslint-disable-next-line no-restricted-syntax -- a point on the color square, which doesn't mirror
+		// a point on the color square, which doesn't mirror
 		marginLeft: -7,
 		marginTop: -7,
 		borderRadius: corner.pill,
@@ -461,7 +470,7 @@ const styles = stylex.create({
 
 const dyn = stylex.create({
 	hue: (backgroundColor: string) => ({ backgroundColor }),
-	// eslint-disable-next-line no-restricted-syntax -- a point on the color square, which doesn't mirror
+	// a point on the color square, which doesn't mirror
 	at: (left: string, top: string) => ({ left, top }),
 	fill: (backgroundColor: string) => ({ backgroundColor }),
 	alpha: (backgroundImage: string) => ({ backgroundImage }),
@@ -503,7 +512,9 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 		switch (message._tag) {
 			case "DraggedPart": {
 				const live = message.phase !== "end"
-				if (message.part === "square") return emit({ ...hsv, s: message.x, v: 1 - message.y }, live)
+				if (message.part === "square") {
+					return emit({ ...hsv, s: message.x, v: 1 - message.y }, live)
+				}
 				if (message.part === "hue") {
 					const h = Math.min(359.9, message.x * 360)
 					return emit({ ...hsv, h }, live, h)
@@ -519,7 +530,9 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 						: message.key === "ArrowLeft" || message.key === "ArrowDown"
 							? -1
 							: 0
-				if (dir === 0) return m
+				if (dir === 0) {
+					return m
+				}
 				const clamp = (n: number) => Math.min(1, Math.max(0, n))
 				if (message.part === "square") {
 					const horizontal = message.key === "ArrowRight" || message.key === "ArrowLeft"
@@ -545,7 +558,9 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 			case "UpdatedField":
 				return $.evolve({ draft: { field: message.field, text: message.text } })
 			case "CommittedField": {
-				if (m.draft === null) return m
+				if (m.draft === null) {
+					return m
+				}
 				const next = fromField(css, m.draft.field, m.draft.text)
 				const step = $.evolve({ draft: null })
 				return next === null || asked(next, false).color === p.value
@@ -556,7 +571,9 @@ export const ColorPicker = /* @__PURE__ */ Html.component({
 				return m.picking ? m : $.evolve({ picking: true }).run(PickColor.make({}))
 			case "SucceededPickColor": {
 				const picked = parseColor(message.color)
-				if (picked === null) return $.evolve({ picking: false })
+				if (picked === null) {
+					return $.evolve({ picking: false })
+				}
 				const next = { ...inNotation(picked, css.notation), alpha: css.alpha }
 				return $.evolve({ picking: false, hue: hsvOf(picked, "srgb", m.hue).h }).emit(
 					asked(next, false),

@@ -38,12 +38,11 @@ import {
 	conditionsOf,
 	decodeConditions,
 	encodeConditions,
-	MapperDataType,
 	ruleGroups,
 	ruleHolds,
-	type RuleGroups,
 	written,
 } from "./domain/Conditions.ts"
+import type { MapperDataType, RuleGroups } from "./domain/Conditions.ts"
 import { Callout } from "./Callout.ts"
 import { anchorName } from "./Anchor.ts"
 import { labels, localeSource } from "./Locale.ts"
@@ -53,14 +52,11 @@ import {
 	flatRules,
 	joinSegments,
 	mapRules,
-	type MapperChoice,
-	MapperField,
 	renamedTo,
 	ruleEdits,
 	segmentsOf,
 	fieldErrors,
 	setupDone,
-	type Stage,
 	stagesOf,
 	StepPanelCapability,
 	StepPanelEvents,
@@ -68,6 +64,7 @@ import {
 	TOKEN,
 	tokenOf,
 } from "./StepPanel.core.ts"
+import type { MapperField, MapperChoice, Stage } from "./StepPanel.core.ts"
 
 const english = stepPanelLabels
 const { t } = labels(english)
@@ -204,9 +201,13 @@ const locate = (value: string, caret: number) => {
 	let start = 0
 	for (let i = 0; i < texts.length; i++) {
 		const end = start + texts[i]!.length
-		if (caret <= end) return { segment: i, offset: Math.max(0, caret - start) }
+		if (caret <= end) {
+			return { segment: i, offset: Math.max(0, caret - start) }
+		}
 		const after = end + (pills[i]?.length ?? 0)
-		if (caret < after) return { segment: i + 1, offset: 0 }
+		if (caret < after) {
+			return { segment: i + 1, offset: 0 }
+		}
 		start = after
 	}
 	return { segment: texts.length - 1, offset: texts.at(-1)?.length ?? 0 }
@@ -230,8 +231,12 @@ const fieldOf = (p: StepPanelProps, id: string) => p.fields?.find((f) => f.id ==
 const storedOf = (p: StepPanelProps, editor: string) => {
 	const { field, rule, side } = editorParts(editor)
 	const f = fieldOf(p, field)
-	if (f === undefined) return undefined
-	if (rule === null) return f.value
+	if (f === undefined) {
+		return undefined
+	}
+	if (rule === null) {
+		return f.value
+	}
 	return flatRules(conditionsOf(f.value))[rule]?.[side ?? "left"]
 }
 const live = (m: StepPanelModel, p: StepPanelProps, editor: string) => {
@@ -250,8 +255,12 @@ const shownOf = (m: StepPanelModel, p: StepPanelProps, editor: string) =>
 const fieldValueWith = (m: StepPanelModel, p: StepPanelProps, editor: string, text: string) => {
 	const { field, rule, side } = editorParts(editor)
 	const f = fieldOf(p, field)
-	if (f === undefined) return undefined
-	if (rule === null) return { field, value: text }
+	if (f === undefined) {
+		return undefined
+	}
+	if (rule === null) {
+		return { field, value: text }
+	}
 	const groups = mapRules(ruleGroups(conditionsOf(f.value)), (r, i) => ({
 		...r,
 		left: i === rule && side === "left" ? text : shownOf(m, p, ruleEditor(field, i, "left")),
@@ -274,7 +283,9 @@ const isCustom = (m: StepPanelModel, f: MapperField) =>
 	f.kind !== "long" &&
 	(m.custom.includes(f.id) || f.value.includes("{{"))
 const filled = (m: StepPanelModel, p: StepPanelProps, f: MapperField) => {
-	if (f.kind !== "conditions") return shownOf(m, p, f.id).trim() !== ""
+	if (f.kind !== "conditions") {
+		return shownOf(m, p, f.id).trim() !== ""
+	}
 	return flatRules(conditionsOf(f.value)).some(
 		(r, i) => shownOf(m, p, ruleEditor(f.id, i, "left")).trim() !== "" && r.op !== "",
 	)
@@ -319,14 +330,22 @@ const stageOpen = (m: StepPanelModel, p: StepPanelProps, stage: Stage) => {
  */
 const stageOf = (m: StepPanelModel, p: StepPanelProps): Stage => {
 	const stages = stagesOf(p)
-	if (m.stage !== null && stages.includes(m.stage) && stageOpen(m, p, m.stage)) return m.stage
+	if (m.stage !== null && stages.includes(m.stage) && stageOpen(m, p, m.stage)) {
+		return m.stage
+	}
 	return stageDone(m, p, "setup") ? "configure" : "setup"
 }
 type StageMark = "done" | "attention" | "todo"
 const stageMark = (m: StepPanelModel, p: StepPanelProps, stage: Stage): StageMark => {
-	if (stageDone(m, p, stage)) return "done"
-	if (stage === "setup") return p.app.value !== null ? "attention" : "todo"
-	if (stage === "configure") return stageOpen(m, p, stage) ? "attention" : "todo"
+	if (stageDone(m, p, stage)) {
+		return "done"
+	}
+	if (stage === "setup") {
+		return p.app.value !== null ? "attention" : "todo"
+	}
+	if (stage === "configure") {
+		return stageOpen(m, p, stage) ? "attention" : "todo"
+	}
 	return p.test?.status === "failed" || p.test?.status === "refused" || p.test?.stale === true
 		? "attention"
 		: "todo"
@@ -389,8 +408,9 @@ const shownConditions = (m: StepPanelModel, p: StepPanelProps, f: MapperField) =
 /** One side of a rule in words: a lone pill reads as its data's name; typed text goes in quotes, numbers don't. */
 const sideWords = (p: StepPanelProps, value: string, quote: boolean) => {
 	const { texts, pills } = segmentsOf(value)
-	if (pills.length === 1 && texts.every((t) => t.trim() === ""))
+	if (pills.length === 1 && texts.every((t) => t.trim() === "")) {
 		return tokenInfo(p, pills[0]!)?.field.label ?? "missing data"
+	}
 	const text = value
 		.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.label ?? "missing data")
 		.trim()
@@ -402,7 +422,9 @@ const describeRules = (h: object, m: StepPanelModel, p: StepPanelProps, f: Mappe
 	const groups = ruleGroups(conditions)
 		.map((g) => g.filter(written))
 		.filter((g) => g.length > 0)
-	if (groups.length === 0) return undefined
+	if (groups.length === 0) {
+		return undefined
+	}
 	const ops = f.operators ?? []
 	const words = groups.map((g) =>
 		g
@@ -422,7 +444,9 @@ const describeRules = (h: object, m: StepPanelModel, p: StepPanelProps, f: Mappe
 /** One written rule checked against the sample data: what the data was, and whether the rule holds. */
 const sampleVerdict = (m: StepPanelModel, p: StepPanelProps, f: MapperField, index: number) => {
 	const rule = flatRules(shownConditions(m, p, f))[index]
-	if (rule === undefined || !written(rule) || !rule.left.includes("{{")) return undefined
+	if (rule === undefined || !written(rule) || !rule.left.includes("{{")) {
+		return undefined
+	}
 	const left = sampleOf(p, rule.left)
 	const right = sampleOf(p, rule.right)
 	const holds =
@@ -578,23 +602,30 @@ const StepPanelAgent = Agent.contract({
 			enabled: (_m, p) => editable(p) && (p.fields ?? []).length > 0,
 			check: (_m, p, message: { readonly field: string; readonly value: string }) => {
 				const f = fieldOf(p, message.field)
-				if (f === undefined) return `${message.field} isn't a field here.`
-				if (f.kind === "select" && !message.value.includes("{{"))
+				if (f === undefined) {
+					return `${message.field} isn't a field here.`
+				}
+				if (f.kind === "select" && !message.value.includes("{{")) {
 					return chosen({ value: null, options: f.options ?? [] }, message.value)
+				}
 				if (
 					f.kind === "boolean" &&
 					message.value !== "true" &&
 					message.value !== "false" &&
 					!message.value.includes("{{")
-				)
+				) {
 					return "Use true or false, or map data."
-				if (f.kind === "conditions" && Option.isNone(decodeConditions(message.value)))
+				}
+				if (f.kind === "conditions" && Option.isNone(decodeConditions(message.value))) {
 					return "Use {match: all|any, rules: [{left, op, right}]}."
+				}
 				if (f.kind === "choices") {
 					const unknown = choicesOf(message.value).find(
 						(v) => !(f.options ?? []).some((o) => o.value === v && o.disabled === undefined),
 					)
-					if (unknown !== undefined) return `${unknown} isn't a choice here.`
+					if (unknown !== undefined) {
+						return `${unknown} isn't a choice here.`
+					}
 				}
 				return undefined
 			},
@@ -1294,21 +1325,27 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 		/** Set an editor's text and ask for it at once. */
 		const commitText = (editor: string, text: string, caret: number | null) => {
 			const next = fieldValueWith(m, p, editor, text)
-			if (next === undefined || !editable(p)) return m
+			if (next === undefined || !editable(p)) {
+				return m
+			}
 			const step = $.evolve({
 				picking: null,
 				drafts: { ...m.drafts, [editor]: text },
 				sent: [...m.sent.filter((x) => x !== editor), editor],
 				carets: caret === null ? m.carets : { ...m.carets, [editor]: caret },
 			}).emit(StepPanelEvents.RequestedField({ id: p.id, field: next.field, value: next.value }))
-			if (caret === null) return step
+			if (caret === null) {
+				return step
+			}
 			const [focus, select] = focusSegment(editor, text, caret)
 			return step.run(focus).run(select)
 		}
 		/** Change a conditions field's rule groups and ask for them at once. */
 		const setRules = (field: string, change: (groups: RuleGroups) => RuleGroups) => {
 			const f = fieldOf(p, field)
-			if (f === undefined || f.kind !== "conditions" || !editable(p)) return m
+			if (f === undefined || f.kind !== "conditions" || !editable(p)) {
+				return m
+			}
 			const withDrafts = mapRules(ruleGroups(conditionsOf(f.value)), (r, i) => ({
 				...r,
 				left: shownOf(m, p, ruleEditor(field, i, "left")),
@@ -1327,7 +1364,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			)
 		}
 		const insert = (editor: string, token: string) => {
-			if (storedOf(p, editor) === undefined || token === "" || !editable(p)) return m
+			if (storedOf(p, editor) === undefined || token === "" || !editable(p)) {
+				return m
+			}
 			const text = shownOf(m, p, editor)
 			const at = Math.min(m.carets[editor] ?? text.length, text.length)
 			const placed = locate(text, at)
@@ -1354,8 +1393,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					event === undefined ||
 					app?.disabled !== undefined ||
 					event.disabled !== undefined
-				)
+				) {
 					return m
+				}
 				return $.evolve({ changing: false, stage: null }).emit(
 					StepPanelEvents.RequestedAppEvent({ id: p.id, app: message.app, event: message.event }),
 				)
@@ -1382,7 +1422,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					: $.emit(StepPanelEvents.RequestedOptions({ id: p.id, field: message.field }))
 			case "TypedField": {
 				const editor = message.field
-				if (!editable(p) || storedOf(p, editor) === undefined) return m
+				if (!editable(p) || storedOf(p, editor) === undefined) {
+					return m
+				}
 				// a segment's text replaces that run in the whole value; without one, the text is the whole value
 				let value = message.text
 				let caret = message.caret ?? message.text.length
@@ -1402,7 +1444,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				})
 			}
 			case "MovedCaret": {
-				if (message.caret === null) return m
+				if (message.caret === null) {
+					return m
+				}
 				const { texts, pills } = segmentsOf(shownOf(m, p, message.field))
 				const caret =
 					message.segment === undefined
@@ -1416,7 +1460,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				const { texts, pills } = segmentsOf(text)
 				const i = message.segment
 				const collapsed = message.start === message.end
-				if (!collapsed) return m
+				if (!collapsed) {
+					return m
+				}
 				// Backspace at a run's start, or Delete at its end, takes the pill beside it
 				if (message.key === "Backspace" && message.start === 0 && i > 0) {
 					const at = offsetOf(texts, pills, i) - pills[i - 1]!.length
@@ -1463,7 +1509,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				const editor = message.field
 				const { texts, pills } = segmentsOf(shownOf(m, p, editor))
 				const i = message.index
-				if (i < 0 || i >= pills.length) return m
+				if (i < 0 || i >= pills.length) {
+					return m
+				}
 				const at = offsetOf(texts, pills, i) + texts[i]!.length
 				return commitText(
 					editor,
@@ -1476,16 +1524,22 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			}
 			case "CommittedField": {
 				const editor = message.field
-				if (!editable(p) || !live(m, p, editor) || m.sent.includes(editor)) return m
+				if (!editable(p) || !live(m, p, editor) || m.sent.includes(editor)) {
+					return m
+				}
 				const next = fieldValueWith(m, p, editor, m.drafts[editor] ?? "")
-				if (next === undefined) return m
+				if (next === undefined) {
+					return m
+				}
 				return $.evolve({ sent: [...m.sent, editor] }).emit(
 					StepPanelEvents.RequestedField({ id: p.id, field: next.field, value: next.value }),
 				)
 			}
 			case "UpdatedField": {
 				const f = fieldOf(p, message.field)
-				if (f === undefined || !editable(p)) return m
+				if (f === undefined || !editable(p)) {
+					return m
+				}
 				return $.evolve({
 					drafts:
 						f.kind === "text" || f.kind === "long"
@@ -1514,9 +1568,12 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "PressedDataKey": {
 				const all = dataOptions(m, p)
 				const active = dataActive(m, p)
-				if (message.key === "Enter")
+				if (message.key === "Enter") {
 					return m.picking === null || active === undefined ? m : insert(m.picking, active)
-				if (all.length === 0) return m
+				}
+				if (all.length === 0) {
+					return m
+				}
 				const at = Math.max(
 					0,
 					all.findIndex((t) => t === active),
@@ -1528,7 +1585,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			}
 			case "ClickedCustom": {
 				const f = fieldOf(p, message.field)
-				if (f === undefined || !editable(p)) return m
+				if (f === undefined || !editable(p)) {
+					return m
+				}
 				const custom = message.custom
 					? [...m.custom.filter((x) => x !== f.id), f.id]
 					: m.custom.filter((x) => x !== f.id)
@@ -1569,7 +1628,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "UpdatedName":
 				return m.renaming === null ? m : $.evolve({ renaming: message.name })
 			case "PressedNameKey":
-				if (message.key === "Escape") return $.evolve({ renaming: null })
+				if (message.key === "Escape") {
+					return $.evolve({ renaming: null })
+				}
 				return message.key === "Enter" ? commitName() : m
 			case "CommittedName":
 				return commitName()
@@ -1582,7 +1643,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "ClickedContinue": {
 				const stages = stagesOf(p)
 				const current = stageOf(m, p)
-				if (!stageDone(m, p, current)) return m
+				if (!stageDone(m, p, current)) {
+					return m
+				}
 				const next = stages[stages.indexOf(current) + 1]
 				return next === undefined
 					? $.emit(StepPanelEvents.RequestedContinue({ id: p.id }))
@@ -1590,7 +1653,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			}
 		}
 		function commitName() {
-			if (m.renaming === null) return m
+			if (m.renaming === null) {
+				return m
+			}
 			const name = renamedTo(p.title, m.renaming)
 			return name === null
 				? $.evolve({ renaming: null })
@@ -1933,7 +1998,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 		}
 
 		const typeProblem = (f: MapperField, value: string) => {
-			if (f.type === undefined) return undefined
+			if (f.type === undefined) {
+				return undefined
+			}
 			for (const match of value.matchAll(TOKEN)) {
 				const info = tokenInfo(p, match[0])
 				if (info !== undefined && !fits(f.type, info.field.type)) {
@@ -2351,7 +2418,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					errorView,
 				)
 			const email = f.email
-			if (email === undefined) return fieldBox
+			if (email === undefined) {
+				return fieldBox
+			}
 			return h.div
 				.key(f.id)
 				.attrs(sx(styles.withSample))

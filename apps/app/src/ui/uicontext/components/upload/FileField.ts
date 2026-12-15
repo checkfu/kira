@@ -20,7 +20,8 @@ import { touch } from "../Touch.ts"
 import { touchArea } from "../touch.stylex.ts"
 import { color, corner, font, leading, motion, space, stroke, weight } from "../tokens.stylex.ts"
 import { CloseGlyph, FileThumb, ProgressTrack, uploadWords } from "./parts.ts"
-import { type Received, ReceiveFiles } from "./Receive.ts"
+import { ReceiveFiles } from "./Receive.ts"
+import type { Received } from "./Receive.ts"
 import { iconStroke } from "../IconStroke.ts"
 import { countLabel, labels, localeOf, localeSource } from "../Locale.ts"
 import { fileFieldLabels } from "../locale/en/fileField.ts"
@@ -254,16 +255,21 @@ const fromReceived = (received: Received): FileFieldMessage =>
 
 const metaOf = (h: Html.H<FileFieldMessage>, item: UploadItem, locale?: string) => {
 	const status = uploadStatus(item)
-	if (status === "failed")
+	if (status === "failed") {
 		return item.outcome?._tag === "Refused"
 			? item.outcome.reason
 			: uploadWords(h, locale).say("upload.couldntUpload")
+	}
 	const progress = {
 		percent: Math.round(uploadFraction(item) * 100),
 		size: formatBytes(item.size, locale),
 	}
-	if (status === "uploading") return t(h, "fileField.percentOf", progress)
-	if (status === "paused") return t(h, "fileField.percentOfPaused", progress)
+	if (status === "uploading") {
+		return t(h, "fileField.percentOf", progress)
+	}
+	if (status === "paused") {
+		return t(h, "fileField.percentOfPaused", progress)
+	}
 	return formatBytes(item.size, locale)
 }
 
@@ -310,7 +316,9 @@ export const FileField = /* @__PURE__ */ Html.component({
 	init: () => ({ over: false, refused: [] }),
 	update: {
 		ReceivedFiles: ($, { files }) => {
-			if ($.props.disabled === true || files.length === 0) return $.evolve({ over: false })
+			if ($.props.disabled === true || files.length === 0) {
+				return $.evolve({ over: false })
+			}
 			const multiple = $.props.multiple === true
 			const locale = localeOf($, $.props.locale)
 			const { accepted, refused } = checkFiles(

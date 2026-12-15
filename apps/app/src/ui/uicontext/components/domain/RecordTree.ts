@@ -42,28 +42,42 @@ export const nestRecords = <I extends Pick<Item, "id" | "values">>(
 	const top: Array<I> = []
 	for (const item of items) {
 		const parent = parentOf(item, key)
-		if (parent === null || parent === item.id || !ids.has(parent)) top.push(item)
-		else under.set(parent, [...(under.get(parent) ?? []), item])
+		if (parent === null || parent === item.id || !ids.has(parent)) {
+			top.push(item)
+		} else {
+			under.set(parent, [...(under.get(parent) ?? []), item])
+		}
 	}
 	const out: Array<NestedRow<I>> = []
 	const placed = new Set<string>()
 	const place = (item: I, depth: number, shown: boolean) => {
-		if (placed.has(item.id)) return
+		if (placed.has(item.id)) {
+			return
+		}
 		placed.add(item.id)
 		const children = (under.get(item.id) ?? []).filter((c) => !placed.has(c.id))
 		const closed = folded.includes(item.id)
-		if (shown)
+		if (shown) {
 			out.push({
 				item,
 				depth: Math.min(depth, MAX_DEPTH),
 				children: children.length,
 				folded: closed,
 			})
-		for (const child of children) place(child, depth + 1, shown && !closed)
+		}
+		for (const child of children) {
+			place(child, depth + 1, shown && !closed)
+		}
 	}
-	for (const item of top) place(item, 0, true)
+	for (const item of top) {
+		place(item, 0, true)
+	}
 	// rows in a loop of parents have no way down from the top: they start one
-	for (const item of items) if (!placed.has(item.id)) place(item, 0, true)
+	for (const item of items) {
+		if (!placed.has(item.id)) {
+			place(item, 0, true)
+		}
+	}
 	return out
 }
 
@@ -84,7 +98,9 @@ export const descendantsOf = (
 	const out: Array<string> = []
 	for (let at = 0, queue = [id]; at < queue.length; at++) {
 		for (const child of childrenOf(items, key, queue[at]!)) {
-			if (seen.has(child.id)) continue
+			if (seen.has(child.id)) {
+				continue
+			}
 			seen.add(child.id)
 			out.push(child.id)
 			queue.push(child.id)
@@ -103,7 +119,9 @@ export const ancestorsOf = (
 	const out: Array<string> = []
 	for (let at = byId.get(id); at !== undefined;) {
 		const parent = parentOf(at, key)
-		if (parent === null || parent === id || out.includes(parent) || !byId.has(parent)) break
+		if (parent === null || parent === id || out.includes(parent) || !byId.has(parent)) {
+			break
+		}
 		out.push(parent)
 		at = byId.get(parent)
 	}
@@ -120,10 +138,16 @@ export const nestRefusal = (
 	child: string,
 	parent: string | null,
 ): string | null => {
-	if (parent === null) return null
-	if (parent === child) return "A record can’t sit under itself."
+	if (parent === null) {
+		return null
+	}
+	if (parent === child) {
+		return "A record can’t sit under itself."
+	}
 	const below = descendantsOf(items, key, child)
-	if (below.includes(parent)) return "That record already sits under this one."
+	if (below.includes(parent)) {
+		return "That record already sits under this one."
+	}
 	const height = (id: string): number =>
 		Math.max(
 			0,

@@ -2,7 +2,8 @@ import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { sx, type Style } from "../Sx.ts"
+import { sx } from "../Sx.ts"
+import type { Style } from "../Sx.ts"
 import { color, font, motion, corner, space } from "../tokens.stylex.ts"
 import {
 	dateProblem,
@@ -24,7 +25,6 @@ import {
 	Draft,
 	draftOf,
 	editable,
-	type FieldKind,
 	filled,
 	placeholder,
 	SegmentKind,
@@ -35,6 +35,7 @@ import {
 	type,
 	valueOf,
 } from "./Segments.ts"
+import type { FieldKind } from "./Segments.ts"
 
 // A segmented date or time field: each part (month, day, year; hour, minute, AM/PM) is its own small
 // spin button, in the locale's order. Type digits and the field moves on by itself; the arrow keys
@@ -311,7 +312,9 @@ const problemOf = (kind: FieldKind, draft: Draft, props: AnyProps): string | nul
 	const hour12 = hour12Of(kind, props)
 	const kinds = editable(segmentsOf(kind, props.locale, hour12))
 	const count = filled(kinds, draft)
-	if (count === 0) return props.required === true ? `Enter a ${kind}.` : null
+	if (count === 0) {
+		return props.required === true ? `Enter a ${kind}.` : null
+	}
 	const value = valueOf(kind, draft, hour12)
 	if (value === null) {
 		if (
@@ -340,10 +343,15 @@ const problemOf = (kind: FieldKind, draft: Draft, props: AnyProps): string | nul
 	const min = isIsoTime(props.min) ? props.min : null
 	const max = isIsoTime(props.max) ? props.max : null
 	const say = (t: string) => formatTimeOfDay(t, props.locale, hour12)
-	if (min !== null && max !== null && min <= max && (value < min || value > max))
+	if (min !== null && max !== null && min <= max && (value < min || value > max)) {
 		return `Pick a time from ${say(min)} to ${say(max)}.`
-	if (min !== null && value < min) return `Pick a time at or after ${say(min)}.`
-	if (max !== null && value > max) return `Pick a time at or before ${say(max)}.`
+	}
+	if (min !== null && value < min) {
+		return `Pick a time at or after ${say(min)}.`
+	}
+	if (max !== null && value > max) {
+		return `Pick a time at or before ${say(max)}.`
+	}
 	return null
 }
 
@@ -369,7 +377,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			edited: false,
 		}),
 		update: ($, message: SegmentFieldMessage) => {
-			const p = $.props as AnyProps
+			const p = $.props
 			const m = $.model
 			const hour12 = hour12Of(kind, p)
 			const kinds = editable(segmentsOf(kind, p.locale, hour12))
@@ -425,7 +433,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 
 			switch (message._tag) {
 				case "FocusedSegment": {
-					if (m.focused === message.segment) return m
+					if (m.focused === message.segment) {
+						return m
+					}
 					// leaving a part half-typed: a 2-digit year is this century
 					if (m.focused !== null && m.buffer !== "" && !locked) {
 						return edited(settle(draft, m.focused, m.buffer), "").evolve({
@@ -439,7 +449,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const settled =
 						m.focused !== null && m.buffer !== "" ? settle(draft, m.focused, m.buffer) : draft
 					const left = $.evolve({ focused: null, buffer: "" })
-					if (locked) return left
+					if (locked) {
+						return left
+					}
 					const value = valueOf(kind, settled, hour12)
 					const count = filled(kinds, settled)
 					if (value !== null && problemOf(kind, settled, p) === null) {
@@ -452,7 +464,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						})
 						return value === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value }))
 					}
-					if (count === 0)
+					if (count === 0) {
 						return $.evolve({
 							focused: null,
 							buffer: "",
@@ -460,6 +472,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 							base: p.value,
 							problem: p.required === true && m.edited ? `Enter a ${kind}.` : null,
 						})
+					}
 					return $.evolve({
 						focused: null,
 						buffer: "",
@@ -476,13 +489,17 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						const next = neighbour(segment, key === "ArrowRight" ? 1 : -1)
 						return next === null ? m : $.run(focus(next))
 					}
-					if (key === "AltArrowDown")
+					if (key === "AltArrowDown") {
 						return p.disabled === true ? m : $.emit(SegmentFieldEvents.RequestedOpen())
-					if (locked) return m
-					if (key === "Escape")
+					}
+					if (locked) {
+						return m
+					}
+					if (key === "Escape") {
 						return m.draft === null
 							? m
 							: $.evolve({ draft: null, base: null, buffer: "", problem: null })
+					}
 					if (key === "ArrowUp" || key === "ArrowDown") {
 						const delta = key === "ArrowUp" ? 1 : -1
 						const stepped = step(draft, segment, delta, {
@@ -504,15 +521,18 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 											? 7
 											: 3
 						let stepped = draft
-						for (let i = 0; i < size; i++)
+						for (let i = 0; i < size; i++) {
 							stepped = step(stepped, segment, key === "PageUp" ? 1 : -1, {
 								hour12,
 								today: p.today,
 							})
+						}
 						return edited(stepped, "", { announce: true })
 					}
 					if (key === "Home" || key === "End") {
-						if (segment === "year") return m
+						if (segment === "year") {
+							return m
+						}
 						const { min, max } = bounds(segment, draft, hour12)
 						return edited({ ...draft, [segment]: key === "Home" ? min : max }, "", {
 							announce: true,
@@ -534,7 +554,9 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						return edited({ ...draft, period: lower === "a" ? 0 : 1 }, "")
 					}
 					if (/^\d$/u.test(key)) {
-						if (segment === "period") return m
+						if (segment === "period") {
+							return m
+						}
 						const typed = type(draft, segment, m.buffer, key, { hour12 })
 						const next = typed.advance ? neighbour(segment, 1) : null
 						return edited(typed.draft, typed.buffer, { moveTo: next })
@@ -542,14 +564,18 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					// the separators and a space move on, as they would in a typed date or time
 					if ([" ", "/", ".", "-", ":", ",", "h"].includes(key)) {
 						const next = neighbour(segment, 1)
-						if (next === null || (m.buffer === "" && draft[segment] === null)) return m
+						if (next === null || (m.buffer === "" && draft[segment] === null)) {
+							return m
+						}
 						const settled = settle(draft, segment, m.buffer)
 						return edited(settled, "", { moveTo: next })
 					}
 					return m
 				}
 				case "TypedOnScreenKeyboard": {
-					if (locked) return m
+					if (locked) {
+						return m
+					}
 					if (message.deleted) {
 						return edited({ ...draft, [message.segment]: null }, "")
 					}
@@ -557,19 +583,25 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const at = message.caret ?? message.text.length
 					const char = message.text.slice(Math.max(0, at - 1), at)
 					const lower = char.toLowerCase()
-					if (kind === "time" && hour12 && (lower === "a" || lower === "p"))
+					if (kind === "time" && hour12 && (lower === "a" || lower === "p")) {
 						return edited({ ...draft, period: lower === "a" ? 0 : 1 }, "")
-					if (!/^\d$/u.test(char) || message.segment === "period")
+					}
+					if (!/^\d$/u.test(char) || message.segment === "period") {
 						return $.evolve({ buffer: m.buffer })
+					}
 					const typed = type(draft, message.segment, m.buffer, char, { hour12 })
 					return edited(typed.draft, typed.buffer, {
 						moveTo: typed.advance ? neighbour(message.segment, 1) : null,
 					})
 				}
 				case "PastedText": {
-					if (locked) return m
+					if (locked) {
+						return m
+					}
 					const text = message.text.trim()
-					if (text === "") return m
+					if (text === "") {
+						return m
+					}
 					const parsed =
 						kind === "date"
 							? parseDate(text, { locale: p.locale, today: p.today })
@@ -592,12 +624,16 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					return edited(draftOf(kind, parsed, hour12), "", { announce: true })
 				}
 				case "ClickedSpace": {
-					if (p.disabled === true) return m
+					if (p.disabled === true) {
+						return m
+					}
 					const target = kinds.find((k) => draft[k] === null) ?? kinds.at(-1)!
 					return $.run(focus(target))
 				}
 				case "ClickedClear": {
-					if (locked) return m
+					if (locked) {
+						return m
+					}
 					const first = kinds[0]!
 					const step = $.evolve({
 						draft: null,
@@ -611,7 +647,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			}
 		},
 		view: (h, model) => {
-			const p = h.props as AnyProps
+			const p = h.props
 			const hour12 = hour12Of(kind, p)
 			const segments = segmentsOf(kind, p.locale, hour12)
 			const kinds = editable(segments)
@@ -632,9 +668,15 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const empty = filled(kinds, draft) === 0 && model.buffer === ""
 			const valueText = (k: SegmentKind) => {
 				const v = draft[k]
-				if (v === null) return "Empty"
-				if (k === "month") return `${v} – ${monthNames(p.locale)[v - 1]}`
-				if (k === "period") return periods[v] ?? ""
+				if (v === null) {
+					return "Empty"
+				}
+				if (k === "month") {
+					return `${v} – ${monthNames(p.locale)[v - 1]}`
+				}
+				if (k === "period") {
+					return periods[v] ?? ""
+				}
 				return String(v)
 			}
 			const widthOf = (k: SegmentKind): Style =>
@@ -676,14 +718,20 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					.on(
 						"keydown",
 						({ key, shift, ctrl, meta, alt, composing }) => {
-							if (composing || ctrl || meta) return undefined
-							if (alt)
+							if (composing || ctrl || meta) {
+								return undefined
+							}
+							if (alt) {
 								return key === "ArrowDown"
 									? SegmentFieldMessage.PressedKey({ segment: k, key: "AltArrowDown", shift })
 									: undefined
-							if (key === "Tab" || key === "Enter" || key === "Unidentified" || key === "Process")
+							}
+							if (key === "Tab" || key === "Enter" || key === "Unidentified" || key === "Process") {
 								return undefined
-							if (key === "Escape" && model.draft === null) return undefined
+							}
+							if (key === "Escape" && model.draft === null) {
+								return undefined
+							}
 							return key.length === 1 ||
 								key.startsWith("Arrow") ||
 								["Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Escape"].includes(key)

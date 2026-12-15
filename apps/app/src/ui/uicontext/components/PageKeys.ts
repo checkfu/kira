@@ -1,4 +1,5 @@
-import { Component, type Renderer, type Subscription } from "effect/ui"
+import { Component } from "effect/ui"
+import type { Renderer, Subscription } from "effect/ui"
 import { HtmlCommand, HtmlSubscription } from "effect/ui/html"
 
 // Page keys: the single-key shortcuts an app answers from anywhere (c for compose, j and k to move,
@@ -51,10 +52,18 @@ const textInputs = new Set([
  * listener that answers plain keys, such as a canvas's tool keys.
  */
 export const isTypingTarget = (target: EventTarget | null): boolean => {
-	if (!(target instanceof Element)) return false
-	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true
-	if (target instanceof HTMLInputElement) return textInputs.has(target.type)
-	if (target instanceof HTMLElement && target.isContentEditable) return true
+	if (!(target instanceof Element)) {
+		return false
+	}
+	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+		return true
+	}
+	if (target instanceof HTMLInputElement) {
+		return textInputs.has(target.type)
+	}
+	if (target instanceof HTMLElement && target.isContentEditable) {
+		return true
+	}
 	return target.closest("[role=textbox], [role=searchbox], [role=spinbutton]") !== null
 }
 
@@ -112,19 +121,30 @@ const modal = "dialog:modal, [aria-modal=true]"
  * and no dialog or popover stands between it and the page. For a raw document listener.
  */
 export const takesPageKey = (event: KeyboardEvent): boolean => {
-	if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
+	if (
+		event.defaultPrevented ||
+		event.isComposing ||
+		event.ctrlKey ||
+		event.metaKey ||
+		event.altKey
+	) {
 		return false
+	}
 	const target = event.target instanceof Element ? event.target : null
-	if (isTypingTarget(target)) return false
+	if (isTypingTarget(target)) {
+		return false
+	}
 	if (
 		isQuietRegion(target) &&
 		typesCharacter(event.key, event.ctrlKey, event.metaKey, event.altKey)
-	)
+	) {
 		return false
+	}
 	const surface = target?.closest(layer)
 	// a toast is a dialog in the top layer, but it never takes typing
-	if (surface != null && !leaving(surface) && surface.closest("[data-toast-viewport]") === null)
+	if (surface != null && !leaving(surface) && surface.closest("[data-toast-viewport]") === null) {
 		return false
+	}
 	const document = target?.ownerDocument ?? globalThis.document
 	return ![...document.querySelectorAll(modal)].some(
 		(open) => !leaving(open) && open.checkVisibility(),

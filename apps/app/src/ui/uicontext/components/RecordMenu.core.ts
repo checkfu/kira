@@ -9,7 +9,8 @@ import {
 	sameValue,
 } from "./domain/RecordQuery.ts"
 import { Glyph } from "./domain/Glyph.ts"
-import { type FlatEntry, MenuEntry, type MenuEvents } from "./Menu.core.ts"
+import { MenuEntry } from "./Menu.core.ts"
+import type { FlatEntry, MenuEvents } from "./Menu.core.ts"
 
 // The menu a record opens with a right click (a long press on a phone), and the selection bar's "…":
 // a submenu per field, the current choice marked, then the app's own entries
@@ -171,7 +172,9 @@ export const recordMenuPick = (event: typeof MenuEvents.Type): RecordMenuPick =>
 					}
 				: { _tag: "Action", action: `${event.group}:${event.value}` }
 		case "RequestedToggle": {
-			if (!event.value.startsWith(FIELD)) return { _tag: "Action", action: event.value }
+			if (!event.value.startsWith(FIELD)) {
+				return { _tag: "Action", action: event.value }
+			}
 			const [key = "", choice = ""] = event.value.slice(FIELD.length).split("\u0001")
 			return { _tag: "Choice", key, choice, checked: event.checked }
 		}
@@ -191,15 +194,21 @@ export const choiceEdits = (
 	pick: Extract<RecordMenuPick, { _tag: "Choice" }>,
 ): ReadonlyArray<{ readonly item: string; readonly value: Value }> =>
 	targets.flatMap((item) => {
-		if (item.locked !== undefined || item.cells?.[property.key]?.locked !== undefined) return []
+		if (item.locked !== undefined || item.cells?.[property.key]?.locked !== undefined) {
+			return []
+		}
 		const current = shown(item, property.key)
 		if (picksMany(property)) {
 			const list = Array.isArray(current)
 				? current.filter((v): v is string => typeof v === "string")
 				: []
-			if (pick.choice === null) return list.length === 0 ? [] : [{ item: item.id, value: [] }]
+			if (pick.choice === null) {
+				return list.length === 0 ? [] : [{ item: item.id, value: [] }]
+			}
 			const adding = pick.checked ?? !list.includes(pick.choice)
-			if (adding === list.includes(pick.choice)) return []
+			if (adding === list.includes(pick.choice)) {
+				return []
+			}
 			return [
 				{
 					item: item.id,

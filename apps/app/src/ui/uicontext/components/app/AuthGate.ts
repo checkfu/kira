@@ -3,14 +3,8 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import {
-	type Arrival,
-	type AuthCopy,
-	type AuthPathOverrides,
-	AuthScreen,
-	type MeResult,
-	type SignedInMember,
-} from "../Session.ts"
+import { AuthScreen } from "../Session.ts"
+import type { Arrival, AuthCopy, AuthPathOverrides, MeResult, SignedInMember } from "../Session.ts"
 import { sx } from "../Sx.ts"
 import { color } from "../tokens.stylex.ts"
 

@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { buttonStyle } from "./Button.ts"
-import { type Item, type Property, type Value } from "./domain/Record.ts"
+import type { Item, Property, Value } from "./domain/Record.ts"
 import { Kbd, KeyHint } from "./Kbd.ts"
 import { Sheet } from "./Sheet.ts"
 import { sx, liveRegion } from "./Sx.ts"
@@ -205,8 +205,12 @@ export const peekKey = <M>(
 	modified: boolean,
 	options: Pick<PeekOptions<M>, "onOpen" | "onStep">,
 ): M | undefined => {
-	if (key === "Enter") return modified && !shift ? options.onOpen : undefined
-	if (modified || shift) return undefined
+	if (key === "Enter") {
+		return modified && !shift ? options.onOpen : undefined
+	}
+	if (modified || shift) {
+		return undefined
+	}
 	const by = STEP_KEYS[key]
 	return by === undefined || options.onStep === undefined ? undefined : options.onStep(by)
 }
@@ -330,8 +334,9 @@ const PeekCard = <M>(h: Html.H<M>, options: PeekOptions<M>, record: Item, title:
 export const Peek = <M>(h: Html.H<M>, options: PeekOptions<M>) => {
 	const record = options.record
 	const title = record === undefined ? "Preview" : record.title === "" ? "Untitled" : record.title
-	if (options.variant === "card")
+	if (options.variant === "card") {
 		return record === undefined ? null : PeekCard(h, options, record, title)
+	}
 	return Sheet(h, {
 		key: "peek",
 		open: record !== undefined,

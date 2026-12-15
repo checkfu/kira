@@ -26,7 +26,9 @@ export const boxFromPoints = (a: Point, b: Point): Box => ({
 
 /** The smallest box around every box; null for none. */
 export const union = (boxes: ReadonlyArray<Box>): Box | null => {
-	if (boxes.length === 0) return null
+	if (boxes.length === 0) {
+		return null
+	}
 	let x0 = Infinity,
 		y0 = Infinity,
 		x1 = -Infinity,
@@ -47,16 +49,22 @@ export const union = (boxes: ReadonlyArray<Box>): Box | null => {
  */
 export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyArray<number> => {
 	const all = boxes.map((_, i) => i)
-	if (boxes.length < 2) return all
+	if (boxes.length < 2) {
+		return all
+	}
 	const parent = [...all]
 	const find = (i: number): number => {
-		while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!
+		while (parent[i] !== i) {
+			i = parent[i] = parent[parent[i]!]!
+		}
 		return i
 	}
 	const join = (a: number, b: number) => {
 		const ra = find(a),
 			rb = find(b)
-		if (ra !== rb) parent[rb] = ra
+		if (ra !== rb) {
+			parent[rb] = ra
+		}
 	}
 	// boxes join through the grid cells, `reach` wide, that they cover or touch
 	const cells = new Map<string, number>()
@@ -71,29 +79,44 @@ export const mainCluster = (boxes: ReadonlyArray<Box>, reach = 2000): ReadonlyAr
 			big.push(i)
 			continue
 		}
-		for (let x = x0; x <= x1; x++)
+		for (let x = x0; x <= x1; x++) {
 			for (let y = y0; y <= y1; y++) {
 				const key = `${x},${y}`
 				const there = cells.get(key)
-				if (there === undefined) cells.set(key, i)
-				else join(there, i)
+				if (there === undefined) {
+					cells.set(key, i)
+				} else {
+					join(there, i)
+				}
 			}
+		}
 	}
 	for (const [key, i] of cells) {
 		const [x, y] = key.split(",").map(Number) as [number, number]
-		for (let dx = -1; dx <= 1; dx++)
+		for (let dx = -1; dx <= 1; dx++) {
 			for (let dy = -1; dy <= 1; dy++) {
 				const there = cells.get(`${x + dx},${y + dy}`)
-				if (there !== undefined) join(i, there)
+				if (there !== undefined) {
+					join(i, there)
+				}
 			}
+		}
 	}
 	for (const i of big) {
 		const near = expand(boxes[i]!, reach)
-		for (const j of all) if (j !== i && intersects(near, boxes[j]!)) join(i, j)
+		for (const j of all) {
+			if (j !== i && intersects(near, boxes[j]!)) {
+				join(i, j)
+			}
+		}
 	}
 	const counts = new Map<number, number>()
-	for (const i of all) counts.set(find(i), (counts.get(find(i)) ?? 0) + 1)
-	if (counts.size === 1) return all
+	for (const i of all) {
+		counts.set(find(i), (counts.get(find(i)) ?? 0) + 1)
+	}
+	if (counts.size === 1) {
+		return all
+	}
 	const most = Math.max(...counts.values())
 	return all.filter((i) => counts.get(find(i))! * 10 > most)
 }
@@ -122,7 +145,9 @@ export const expand = (b: Box, by: number): Box => ({
 
 /** `p` turned by `degrees` around `origin`. */
 export const rotatePoint = (p: Point, origin: Point, degrees: number): Point => {
-	if (degrees === 0) return p
+	if (degrees === 0) {
+		return p
+	}
 	const r = (degrees * Math.PI) / 180
 	const cos = Math.cos(r),
 		sin = Math.sin(r)
@@ -133,7 +158,9 @@ export const rotatePoint = (p: Point, origin: Point, degrees: number): Point => 
 
 /** The axis-aligned box around `b` turned by `degrees` around its centre. */
 export const rotatedBounds = (b: Box, degrees: number): Box => {
-	if (degrees % 360 === 0) return b
+	if (degrees % 360 === 0) {
+		return b
+	}
 	const c = center(b)
 	const corners = [
 		{ x: b.x, y: b.y },
@@ -151,7 +178,9 @@ export const edgePoint = (b: Box, toward: Point, gap = 6): Point => {
 	const c = center(b)
 	const dx = toward.x - c.x,
 		dy = toward.y - c.y
-	if (dx === 0 && dy === 0) return c
+	if (dx === 0 && dy === 0) {
+		return c
+	}
 	const sx = dx === 0 ? Infinity : (b.w / 2 + gap) / Math.abs(dx)
 	const sy = dy === 0 ? Infinity : (b.h / 2 + gap) / Math.abs(dy)
 	const s = Math.min(sx, sy)
@@ -169,9 +198,11 @@ export const round = (n: number, places = 2) => {
  * without the cost of fitting splines on every move.
  */
 export const inkPath = (points: ReadonlyArray<readonly [number, number]>) => {
-	if (points.length === 0) return ""
+	if (points.length === 0) {
+		return ""
+	}
 	const [first] = points
-	if (points.length < 3)
+	if (points.length < 3) {
 		return (
 			`M${first![0]} ${first![1]}` +
 			points
@@ -179,6 +210,7 @@ export const inkPath = (points: ReadonlyArray<readonly [number, number]>) => {
 				.map(([x, y]) => ` L${x} ${y}`)
 				.join("")
 		)
+	}
 	let d = `M${first![0]} ${first![1]}`
 	for (let i = 1; i < points.length - 1; i++) {
 		const [x0, y0] = points[i]!
@@ -194,10 +226,14 @@ export const thinPoints = (points: ReadonlyArray<readonly [number, number]>, min
 	const kept: Array<readonly [number, number]> = []
 	for (const p of points) {
 		const last = kept[kept.length - 1]
-		if (last === undefined || Math.hypot(p[0] - last[0], p[1] - last[1]) >= min) kept.push(p)
+		if (last === undefined || Math.hypot(p[0] - last[0], p[1] - last[1]) >= min) {
+			kept.push(p)
+		}
 	}
 	const end = points[points.length - 1]
-	if (end !== undefined && kept[kept.length - 1] !== end) kept.push(end)
+	if (end !== undefined && kept[kept.length - 1] !== end) {
+		kept.push(end)
+	}
 	return kept
 }
 
@@ -222,11 +258,14 @@ export const elbowPoints = (
 	const out: Array<Point> = [a]
 	const step = (p: Point) => {
 		const q = out[out.length - 1]!
-		if (Math.abs(q.x - p.x) > 0.5 && Math.abs(q.y - p.y) > 0.5)
+		if (Math.abs(q.x - p.x) > 0.5 && Math.abs(q.y - p.y) > 0.5) {
 			out.push(Math.abs(p.x - q.x) >= Math.abs(p.y - q.y) ? { x: p.x, y: q.y } : { x: q.x, y: p.y })
+		}
 		out.push(p)
 	}
-	for (const p of via) step(p)
+	for (const p of via) {
+		step(p)
+	}
 	step(b)
 	return out
 }

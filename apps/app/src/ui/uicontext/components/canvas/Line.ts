@@ -1,4 +1,5 @@
-import { type Box, boxFromPoints, elbowPoints, type Point, union } from "./Geometry.ts"
+import { boxFromPoints, elbowPoints, union } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
 import type { Shape } from "./Scene.ts"
 
 // A line or an arrow that turns on its way: its two ends are `from` and `to`, and `points` are the

@@ -8,14 +8,13 @@ import {
 	NewChoice,
 	Property,
 	RecordViewEvents,
-	type Value,
 	ViewInput,
 	viewOf,
 	visibleFields,
 } from "./domain/Record.ts"
+import type { Value } from "./domain/Record.ts"
 import {
 	filterItems,
-	type Group,
 	groupItems,
 	groupValue,
 	isEmptyFilter,
@@ -24,6 +23,7 @@ import {
 	sortItems,
 	TITLE,
 } from "./domain/RecordQuery.ts"
+import type { Group } from "./domain/RecordQuery.ts"
 import { nestRecords } from "./domain/RecordTree.ts"
 import { Completion, completedByRecency, withinCompleted } from "./domain/Completion.ts"
 import { EmptyArtName } from "./EmptyArt.core.ts"
@@ -261,7 +261,9 @@ const placeIn = (
 	before: string | null,
 ): ReadonlyArray<Item> => {
 	const from = items.findIndex((i) => i.id === item)
-	if (from < 0 || (before !== null && !items.some((i) => i.id === before))) return items
+	if (from < 0 || (before !== null && !items.some((i) => i.id === before))) {
+		return items
+	}
 	const rest = items.filter((i) => i.id !== item)
 	const to = before === null ? -1 : rest.findIndex((i) => i.id === before)
 	return to < 0 ? [...rest, items[from]!] : [...rest.slice(0, to), items[from]!, ...rest.slice(to)]
@@ -361,7 +363,9 @@ export const layoutOf = (
 		if (parent === undefined) {
 			for (const item of items) {
 				order.push(item)
-				if (shown) entries.push({ _tag: "Row", item, group })
+				if (shown) {
+					entries.push({ _tag: "Row", item, group })
+				}
 			}
 			return
 		}
@@ -370,7 +374,7 @@ export const layoutOf = (
 			const item =
 				row.depth === (row.item.depth ?? 0) ? row.item : { ...row.item, depth: row.depth }
 			order.push(item)
-			if (shown && open.has(item.id))
+			if (shown && open.has(item.id)) {
 				entries.push({
 					_tag: "Row",
 					item,
@@ -378,10 +382,12 @@ export const layoutOf = (
 					children: row.children,
 					folded: folded.includes(item.id),
 				})
+			}
 		}
 	}
-	if (grouped === undefined) rowsOf(sorted, null, true)
-	else {
+	if (grouped === undefined) {
+		rowsOf(sorted, null, true)
+	} else {
 		// with `emptyGroups`, every choice is a section, even with no rows; "No value" only when it has some
 		const groups = groupItems(sorted, grouped, {
 			locale: props.locale,
@@ -405,7 +411,7 @@ export const layoutOf = (
 			for (const sub of groupItems(group.items, subGrouped, { locale: props.locale })) {
 				const value = `${group.value}${SUB}${sub.value}`
 				const subClosed = collapsed.includes(value)
-				if (!closed)
+				if (!closed) {
 					entries.push({
 						_tag: "Group",
 						group: { ...sub, value },
@@ -413,6 +419,7 @@ export const layoutOf = (
 						depth: 2,
 						...totalOf(value, sub.items.length),
 					})
+				}
 				rowsOf(sub.items, value, !closed && !subClosed)
 			}
 		}
@@ -453,7 +460,9 @@ export const createIn = (
 	layout: Layout,
 	group: string | undefined,
 ): typeof RecordListEvents.Type => {
-	if (group === undefined) return RecordListEvents.RequestedCreate({})
+	if (group === undefined) {
+		return RecordListEvents.RequestedCreate({})
+	}
 	const [top = "", sub] = group.split(SUB)
 	return sub === undefined || layout.subGrouped === undefined
 		? RecordListEvents.RequestedCreate({ group })
