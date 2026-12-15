@@ -31,16 +31,16 @@ import {
 import type { MergeMethod } from "@kira/board/PullMerge"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
-import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import {
 	ASK_TOOL,
 	browserUsed,
-	CodeEvent,
 	handoffOf,
 	planOf,
 	planProgress,
@@ -49,8 +49,9 @@ import {
 import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
-	CodeFeed,
+	CodeFeedOf,
 	footerState,
+	heardIn,
 	isWorking,
 	RetryCode,
 	EndCode,
@@ -324,27 +325,6 @@ export const retryOf = (
 			? "under way"
 			: "failed again"
 
-/** The feed the page follows: live, or broken, with what the page says of it meanwhile. */
-const Feed = Schema.Union([
-	Schema.TaggedStruct("Live", {}),
-	Schema.TaggedStruct("Lost", { reason: Schema.String }),
-])
-type Feed = typeof Feed.Type
-
-const LIVE: Feed = { _tag: "Live" }
-
-/** Why the feed was lost, in its words; null while it is live. */
-const lostWords = (feed: Feed): string | null => {
-	switch (feed._tag) {
-		case "Live": {
-			return null
-		}
-		case "Lost": {
-			return feed.reason
-		}
-	}
-}
-
 /**
  * How the session stands, in the byline's words: the list's own (CodeRows.ts), with what this
  * page knows and the list does not. `theirs`: it is someone else's. `busy` is the feed's word
@@ -436,10 +416,6 @@ export const feedPlan = (
 		}
 	}
 }
-
-/** The session whose feed to read this way, by where it is now: null when it is not read so. */
-const feedOf = (id: string, session: SessionRecord | undefined, read: FeedRead) =>
-	feedPlan(session) === read ? id : null
 
 /** What the page says, once, while its session's feed is broken and asked for less often. */
 export const FEED_BROKEN =
@@ -697,11 +673,6 @@ const styles = stylex.create({
 })
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
-	GotEvent: { event: CodeEvent },
-	GotPreview: { id: Schema.String, text: Schema.String },
-	LostFeed: { reason: Schema.String },
-	/** its feed, which had broken, is back */
-	MendedFeed: {},
 	/** a message to an agent on a machine was taken */
 	SaidOnMachine: {},
 	/** a waiting message was taken back: its words go back in the box */
@@ -902,9 +873,6 @@ export const CodeSessionPage = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		events: Schema.Array(CodeEvent),
-		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
-		feed: Feed,
 		/** the words a session started from an Ask answer begins with, while its box is open; null otherwise */
 		fromAnswer: Schema.NullOr(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
@@ -956,14 +924,10 @@ export const CodeSessionPage = Html.component({
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
-	// The feed is read from its start each time the page is drawn, so none of it is written to the
-	// browser's history. Nothing is on its way after Back or a reload, and no question about ending
+	// Nothing is on its way after Back or a reload, and no question about ending
 	// or merging comes back: how the pull request stood may have changed since.
 	restore: (model) => ({
 		...model,
-		events: [],
-		preview: null,
-		feed: LIVE,
 		sending: null,
 		action: IDLE,
 		held: [],
@@ -971,6 +935,19 @@ export const CodeSessionPage = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		// what was said in it. A session on a machine has no feed: its terminal is its own line. Until
+		// the session is read nobody knows which it is, so the feed waits for it
+		feed: {
+			query: CodeFeedOf,
+			args: ({ props, queries }) => {
+				const card = sessionOf(queries.detail)
+				const plan = feedPlan(card)
+				return card === undefined || card.machine !== null
+					? undefined
+					: { id: props.id, read: plan === "gone" ? "none" : plan }
+			},
+			restore: false,
+		},
 		// whose bots said something to it: theirs, and everyone's connected ones
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
@@ -980,14 +957,14 @@ export const CodeSessionPage = Html.component({
 		// time its feed sees it rest, as the host saves its workspace when a turn ends
 		work: {
 			query: HostWork,
-			args: ({ props, model, queries }) =>
+			args: ({ props, queries }) =>
 				Option.isSome(
 					Option.filter(
 						AsyncResult.value(queries.detail),
 						({ session }) => session.machine === null,
 					),
 				)
-					? { id: props.id, rests: restsIn(model.events) }
+					? { id: props.id, rests: restsIn(heardIn(queries.feed).events) }
 					: undefined,
 		},
 		// what a hosted session's turn waits on, only while its row says it waits: whether it is a
@@ -1059,1515 +1036,1449 @@ export const CodeSessionPage = Html.component({
 					: undefined,
 		},
 	},
-})
-	.make({
-		init: ($) =>
-			$.set({
-				events: [],
-				preview: null,
-				feed: LIVE,
-				error: null,
-				sending: null,
-				latest: "",
-				action: IDLE,
-				panel: "none",
-				holding: null,
-				narrow: false,
-				enter: "steer",
-				note: null,
-				naming: null,
-				given: null,
-				limiting: false,
-				fromAnswer: null,
-				forking: null,
-				puttingBack: null,
-				held: [],
-			}).run(
-				ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
-			),
-		subscriptions: ($) => [
-			onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow })),
-			// a session on a machine has no feed: its terminal is its own line. Until the session
-			// is read nobody knows which it is, so the feed waits for it.
-			...(["live", "whole"] as const).map((read) =>
-				Subscription.make(
-					// one that is going is followed as it goes; one that is over is read once
-					read === "live" ? "code-feed" : "code-feed-whole",
-					feedOf($.props.id, sessionOf($.queries.detail), read),
-					(follow) =>
-						follow === null
-							? Stream.empty
-							: Stream.unwrap(
-									Effect.map(Effect.service(CodeFeed), (feed) =>
-										feed
-											.follow(follow, read)
-											.pipe(
-												Stream.map((item) =>
-													item._tag === "Event"
-														? CodeSessionMessage.GotEvent({ event: item.event })
-														: item._tag === "Preview"
-															? CodeSessionMessage.GotPreview({ id: item.id, text: item.text })
-															: item._tag === "Broken"
-																? CodeSessionMessage.LostFeed({ reason: FEED_BROKEN })
-																: CodeSessionMessage.MendedFeed(),
-												),
-											),
-									),
-								),
-				),
-			),
-		],
-		update: ($, message) =>
-			CodeSessionMessage.match(message, {
-				GotEvent: ({ event }) =>
-					$.model.events.some((e) => e.seq === event.seq)
-						? $.model
-						: $.evolve({
-								events: (events) => [...events, event],
-								preview: (preview) => (preview?.id === event.id ? null : preview),
-								feed: LIVE,
-							}),
-				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
-				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
-				MendedFeed: () => $.evolve({ feed: LIVE }),
-				NamedFile: ({ query }) => $.evolve({ naming: query }),
-				ReadEnter: ({ enter }) => $.evolve({ enter }),
-				SwappedEnter: () => {
-					const enter = $.model.enter === "steer" ? "queue" : "steer"
-					return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
-				},
-				// what waits is read again: it may wait now
-				TookBack: ({ given }) => $.evolve({ given }),
-				ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
-				SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
-				SentMessage: ({ text, files, request, how }) =>
-					// a new value for each send: the transcript scrolls to the newest when it changes
-					$.evolve({
-						error: null,
-						note: null,
-						sending: pending(request),
-						latest: (sends) => String(Number(sends || "0") + 1),
-						// the next thing its person does: a refused answer's words have been read
-						action: (action) => (action._tag === "AnswerRefused" ? IDLE : action),
-					}).run(
-						SendCode.make({
-							id: $.props.id,
-							text,
-							files: files.flatMap((id) => $.model.held.find((held) => held.id === id)?.file ?? []),
-							...(how === undefined ? {} : { how }),
-						}).pipe(
-							Command.match({
-								onSuccess: (note) => CodeSessionMessage.MessageSent({ request, error: null, note }),
-								onFailure: (error: string) => CodeSessionMessage.MessageSent({ request, error }),
-							}),
-						),
-					),
-				// taken: the composer lets its words and pictures go. Not taken: it puts them back, with why
-				MessageSent: ({ request, error, note }) =>
-					$.evolve({
-						note: error === null ? (note ?? null) : null,
-						sending: error === null ? accepted(request) : refused(request, error),
-						held: error === null ? [] : $.model.held,
-						// stopped at its limit, it waits: it is in the list at once, not when that is next read
-						...(error === null && (sessionOf($.queries.detail)?.limitStop ?? null) !== null
-							? { latest: String(Number($.model.latest || "0") + 1) }
-							: {}),
-					}),
-				Attached: ({ ids, added }) =>
-					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-				// an answer holds the card on the page from when it leaves until it is back
-				AnswerMoved: ({ to }) => {
-					switch (to) {
-						case "answering":
-							return $.evolve({ action: { _tag: "Answering" } })
-						case "refused":
-							return $.evolve({ action: { _tag: "AnswerRefused" } })
-						case "answered":
-							return $.model.action._tag === "Answering" ? $.evolve({ action: IDLE }) : $.model
-					}
-				},
-				AskedAgent: ({ text }) =>
-					$.evolve({
-						error: null,
-						latest: (sends) => String(Number(sends || "0") + 1),
-						action: { _tag: "Asking", heard: $.model.events.length },
-					}).run(SendCode.make({ id: $.props.id, text }).pipe(sent)),
-				RequestedStop: () =>
-					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
-				// an ask about landing that was not sent can be pressed again
-				CodeSent: ({ error }) =>
-					// a machine's session has no feed to say its agent heard: that it was sent says so
-					$.model.action._tag === "Asking" && (error !== null || isOnMachine($.queries.detail))
-						? $.evolve({ error, action: IDLE })
-						: $.evolve({ error }),
-				ClickedRetry: () =>
-					$.evolve({
-						error: null,
-						action: {
-							_tag: "Retrying",
-							from:
-								Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.updatedAt ?? 0,
-						},
-					}).run(
-						RetryCode.make({ id: $.props.id }).pipe(
-							Command.match({
-								onSuccess: () => CodeSessionMessage.CodeRetried({ error: null }),
-								onFailure: (failure: typeof Failure.Type) =>
-									CodeSessionMessage.CodeRetried({ error: failureText(failure) }),
-							}),
-						),
-					),
-				// taken: it shows as a start until a run attaches. Refused: the failure is back, with why
-				CodeRetried: ({ error }) =>
-					error === null || $.model.action._tag !== "Retrying"
-						? $.evolve({ error })
-						: $.evolve({ error, action: IDLE }),
-				ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
-				CanceledEnd: () =>
-					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
-				ClickedPush: () =>
-					$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
-						PushWork.make({ id: $.props.id }).pipe(
-							Command.match({
-								onSuccess: ({ url, left }) =>
-									CodeSessionMessage.LandedOnMachine({
-										does: "push",
-										words: openedOnMachine(left),
-										url,
-									}),
-								onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
-							}),
-						),
-					),
-				ClickedPushToPull: () =>
-					$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
-						PushToPull.make({ id: $.props.id }).pipe(
-							Command.match({
-								onSuccess: ({ left }) =>
-									CodeSessionMessage.LandedOnMachine({
-										does: "push",
-										words: pushedToPull(left),
-										url: null,
-									}),
-								onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
-							}),
-						),
-					),
-				LandedOnMachine: ({ does, words, url }) =>
-					$.evolve({ action: { _tag: "Landed", does, words, url } }),
-				NotLandedOnMachine: ({ reason }) => $.evolve({ error: reason, action: IDLE }),
-				ClickedMerge: ({ pull }) =>
-					$.evolve({ error: null, action: { _tag: "LookingToMerge" } }).run(
-						LookAtPull.make({ id: $.props.id, pull }).pipe(
-							Command.match({
-								onSuccess: (now) => CodeSessionMessage.LookedToMerge({ now, reason: "" }),
-								onFailure: (reason: string) =>
-									CodeSessionMessage.LookedToMerge({ now: null, reason }),
-							}),
-						),
-					),
-				LookedToMerge: ({ now, reason }) => {
-					// closed before it was read: nothing is asked
-					if ($.model.action._tag !== "LookingToMerge") {
-						return $.model
-					}
-					const not = now === null ? reason : unmergeable(now)
-					return $.evolve({
-						action:
-							now === null || not !== null
-								? { _tag: "CannotMerge", reason: not ?? reason }
-								: { _tag: "ConfirmingMerge", now, again: false },
-					})
-				},
-				CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
-				ConfirmedMerge: ({ pull }) => {
-					const { action } = $.model
-					if (action._tag !== "ConfirmingMerge") {
-						return $.model
-					}
-					const doubt = doubtOf(action.now)
-					if (doubt !== null && !action.again) {
-						return $.evolve({ action: { ...action, again: true } })
-					}
-					const merging = MergePull.make({
+}).make({
+	init: ($) =>
+		$.set({
+			error: null,
+			sending: null,
+			latest: "",
+			action: IDLE,
+			panel: "none",
+			holding: null,
+			narrow: false,
+			enter: "steer",
+			note: null,
+			naming: null,
+			given: null,
+			limiting: false,
+			fromAnswer: null,
+			forking: null,
+			puttingBack: null,
+			held: [],
+		}).run(
+			ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
+		),
+	subscriptions: () => [onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow }))],
+	update: ($, message) =>
+		CodeSessionMessage.match(message, {
+			NamedFile: ({ query }) => $.evolve({ naming: query }),
+			ReadEnter: ({ enter }) => $.evolve({ enter }),
+			SwappedEnter: () => {
+				const enter = $.model.enter === "steer" ? "queue" : "steer"
+				return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
+			},
+			// what waits is read again: it may wait now
+			TookBack: ({ given }) => $.evolve({ given }),
+			ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
+			SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
+			SentMessage: ({ text, files, request, how }) =>
+				// a new value for each send: the transcript scrolls to the newest when it changes
+				$.evolve({
+					error: null,
+					note: null,
+					sending: pending(request),
+					latest: (sends) => String(Number(sends || "0") + 1),
+					// the next thing its person does: a refused answer's words have been read
+					action: (action) => (action._tag === "AnswerRefused" ? IDLE : action),
+				}).run(
+					SendCode.make({
 						id: $.props.id,
-						pull,
-						head: action.now.head,
-						anyway: doubt,
-					})
-					return isOnMachine($.queries.detail)
-						? $.evolve({ error: null, action: { _tag: "Landing", does: "merge" } }).run(
-								merging.pipe(
-									Command.match({
-										onSuccess: () =>
-											CodeSessionMessage.LandedOnMachine({
-												does: "merge",
-												words: TAKEN_BY_HOST,
-												url: null,
-											}),
-										onFailure: (reason: string) =>
-											CodeSessionMessage.NotLandedOnMachine({ reason }),
-									}),
-								),
-							)
-						: $.evolve({
-								error: null,
-								latest: (sends) => String(Number(sends || "0") + 1),
-								action: { _tag: "Asking", heard: $.model.events.length },
-							}).run(merging.pipe(sent))
-				},
-				ClickedArchive: () =>
-					$.evolve({ error: null }).run(
-						EditCode.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
-							Command.match({
-								onSuccess: () => CodeSessionMessage.CodeReviewed({ error: null }),
-								onFailure: (failure) =>
-									CodeSessionMessage.CodeReviewed({ error: failureText(failure) }),
-							}),
-						),
+						text,
+						files: files.flatMap((id) => $.model.held.find((held) => held.id === id)?.file ?? []),
+						...(how === undefined ? {} : { how }),
+					}).pipe(
+						Command.match({
+							onSuccess: (note) => CodeSessionMessage.MessageSent({ request, error: null, note }),
+							onFailure: (error: string) => CodeSessionMessage.MessageSent({ request, error }),
+						}),
 					),
-				// the panels share the room beside the conversation: one opens as another closes
-				ToggledChanges: () =>
-					$.evolve({ panel: (now) => (now === "changes" ? "none" : "changes") }),
-				ToggledFiles: () => $.evolve({ panel: (now) => (now === "files" ? "none" : "files") }),
-				ToggledShell: () => $.evolve({ panel: (now) => (now === "shell" ? "none" : "shell") }),
-				ToggledProgress: () =>
-					$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
-				ToggledBrowser: () =>
-					$.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
-				OpenedFromAnswer: ({ text }) => $.evolve({ fromAnswer: text }),
-				ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
-				StartedFromAnswer: ({ id }) =>
-					$.run(
-						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
-					),
-				OpenedFork: ({ at }) => $.evolve({ forking: at }),
-				ClosedFork: () => $.evolve({ forking: null }),
-				OpenedFilesBack: ({ turn, asked }) => $.evolve({ puttingBack: { turn, asked } }),
-				ClosedFilesBack: () => $.evolve({ puttingBack: null }),
-				Forked: ({ id }) =>
-					$.evolve({ forking: null }).run(
-						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
-					),
-				// taking it over opens the browser large, beside the conversation
-				TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
-				GaveBrowserBack: () => $.evolve({ holding: null }),
-				ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
-				// over the conversation on a phone, the panel goes so the turn can be read
-				ShowedTurn: ({ turn }) =>
-					($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
-						HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
-					),
-				ConfirmedEnd: () =>
-					$.evolve({ action: IDLE, error: null }).run(
-						EndCode.make({ id: $.props.id }).pipe(
-							Command.match({
-								onSuccess: () => CodeSessionMessage.CodeEnded({ error: null }),
-								onFailure: (error: string) => CodeSessionMessage.CodeEnded({ error }),
-							}),
-						),
-					),
-				CodeEnded: ({ error }) => $.evolve({ error }),
-				ClickedReviewed: ({ to }) =>
-					$.evolve({ error: null }).run(
-						EditCode.make({ id: $.props.id, field: "reviewed", was: !to, to }).pipe(
-							Command.match({
-								onSuccess: () => CodeSessionMessage.CodeReviewed({ error: null }),
-								onFailure: (failure) =>
-									CodeSessionMessage.CodeReviewed({ error: failureText(failure) }),
-							}),
-						),
-					),
-				CodeReviewed: ({ error }) => $.evolve({ error }),
-			}),
-		head: ($) => {
-			const card = sessionOf($.queries.detail)
-			const title = card === undefined ? "Code" : card.title
-			return [Head.title(title === "" ? "Code" : title)]
-		},
-		view: (h, model) => {
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-			const card = sessionOf(h.queries.detail)
-			// the issue it works on, as it stands
-			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
-			const worksOn = detail?.issue ?? null
-			// whether its owner can carry it on, and the session it carries on itself
-			const carryOn =
-				card === undefined
-					? ({ _tag: "None" } as const)
-					: carryOnOf({ session: card, me: me?.email })
-			const earlier = carriedFrom(card?.prompt ?? null)
-			const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
-			// the newest pull request from its branch, as the code host told of it
-			const pull = detail?.pullRequests[0]
-			const prefix = prefixShown(h.queries.me)
-			// it could not be read: say why in its place, never a page that waits on nothing
-			if (card === undefined && readFailed(h.queries.detail)) {
-				const gone = refusedAs(h.queries.detail, "NotFound")
-				return h.div.attrs(sx(styles.session)).children(
-					h.header
-						.attrs(sx(styles.header))
-						.children(ShowSidebarButton(h), h.h1.attrs(sx(styles.title)).children("Session")),
-					h.div.attrs(sx(styles.unread)).children(
-						gone
-							? EmptyState(h, {
-									title: "There's no such session",
-									hint: "Its address may be wrong, or it was removed for good.",
-									actions: ButtonLink(h, codeHref(), { size: "sm" }).children(
-										"Start a new session",
-									),
-								})
-							: NotLoaded(h, { key: "not-loaded", props: { what: "this session", page: true } }),
-					),
-				)
-			}
-			// on a person's machine: the same page, with its terminal where the conversation is
-			const onMachine = card !== undefined && card.machine !== null
-			const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
-				(each) => each.id === card?.machine,
-			)
-			const machineUp = itsMachine?.online === true
-			const machineName = itsMachine?.name ?? "its machine"
-			// its owner stops and ends one on their machine once it has its terminal
-			const steers =
-				card !== undefined &&
-				card.owner === me?.email &&
-				!card.archived &&
-				card.life._tag === "Terminal" &&
-				card.endAskedAt === null
-			const project =
-				card?.project === null || card === undefined
-					? undefined
-					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
-			const root =
-				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
-			// on its page a turn's yes is its person's to give: the card under the conversation
-			const turns = turnsOf(model.events, model.preview, root, "its person").map((turn, index) =>
-				// the first turn is what it was asked, as the session keeps it: never found by cutting
-				// the message the host was sent, which begins with the project's brief and may hold a
-				// rule of the person's own. Without what Kira told it of an
-				// earlier session. A fork's first turn is the session's it was made from: as it was said
-				index === 0 && (card?.forked ?? null) === null
-					? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
-					: turn,
-			)
-			const history = Option.getOrElse(
-				Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
-				() => [],
-			)
-			const said = saidBy(turns, history)
-			const unsent = history.filter((line) => line.field === "unsent")
-			const putBack = filesBackIn(history)
-			const putBackUnder = filesBackUnder(turns, putBack)
-			const lastPutBack = putBack.at(-1)
-			const botNames = new Map(
-				[
-					...Option.getOrElse(AsyncResult.value(h.queries.named), () => []),
-					...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
-				].map((bot) => [bot.id, bot.client]),
-			)
-			const forkable = Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
-			const retry = card === undefined ? "none" : retryOf(model.action, card)
-			const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
-			const plan = feedPlan(card)
-			const lost = lostWords(model.feed)
-			const now = nowOf(h)
-			const starting = run === "starting" || run === "retrying"
-			// its agent has started, by what the server heard: an empty transcript is still being read
-			const heard =
-				card !== undefined && (card.life._tag === "Ended" || standingIn(card.life) !== null)
-			// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
-			// its person has all their runs going: it starts once one of them ends, not stuck
-			const queued = detail?.waitsForSlot === true
-			const stalled =
-				!queued &&
-				// one on a machine starts when its machine is back, and its terminal says so
-				!onMachine &&
-				run === "starting" &&
-				card !== undefined &&
-				now !== null &&
-				now - card.updatedAt > STALLED_AFTER
-			const working = onMachine
-				? starting || (card !== undefined && standingIn(card.life) === "working")
-				: isWorking(turns) || starting
-			// what its person asked: the lines Kira adds for one that carries a session on are in
-			// its header, as the link to that session
-			const prompt = askedFirst(card?.prompt ?? "")
-			const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
-			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
-			// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
-			const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
-			const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
-			// why it ended: as the server kept it, and for one kept as finished before it kept a
-			// yes that never came, as its turns tell it
-			const endedWhy = card === undefined ? null : endedAs(card.endedWhy, turns.at(-1))
-			// its turn rests on a yes, on the host: as its feed says, and before a turn of it is read,
-			// as the server last heard. A machine's agent asks in its terminal, and is answered there.
-			const asking =
-				card !== undefined &&
-				!onMachine &&
-				!ended &&
-				run === "running" &&
-				(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
-			// only questions wait: a message sent instead skips them, so the composer stays its person's
-			const waiting = Option.getOrElse(
-				Option.map(AsyncResult.value(h.queries.asks), (read) => read.asks),
-				() => [],
-			)
-			const questionsOnly =
-				waiting.length > 0 &&
-				waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
-			const state =
-				card === undefined
-					? ""
-					: asking
-						? // the one thing to do is the card's: the header says whose it is to do
-							wordsOf(card.owner === me?.email ? "needs_you" : "waits_on_them")
-						: card.limitStop !== null && !working
-							? wordsOf(standingOf(card, card.owner !== me?.email))
-							: stateWord(
-									{ life: card.life, endedWhy, waitsForSlot: queued },
-									card.owner !== me?.email,
-									working,
-									turns.length === 0,
-									card.life._tag === "Idle" &&
-										isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
-								)
-			// where its work goes: the repository and its own branch, on the host
-			const where = card === undefined ? null : worksIn(card, project?.repo)
-			// what its agent changed, folded from the feed: only once there is something
-			const changes = changesOf(model.events, root)
-			// on a machine there is no feed: its machine reads its worktree and says what changed
-			// on the host, what the host saved of its workspace once a turn of it ended; until then, or
-			// where the host can't say, what its feed shows its edit tool changed
-			const hostWork = onMachine
-				? undefined
-				: Option.getOrUndefined(AsyncResult.value(h.queries.work))
-			const work: WorkShown = onMachine
-				? workShown(card.place, detail?.work ?? null)
-				: hostWork !== undefined && workCount(hostWork) > 0
-					? { _tag: "files", work: hostWork }
-					: { _tag: "none" }
-			const total =
-				work._tag === "files"
-					? workTotal(work.work)
-					: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
-			const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
-			// what the host can't say is said, with why: never shown as nothing changed
-			const hostUnread =
-				onMachine || hostWork !== undefined
-					? null
-					: Option.getOrNull(AsyncResult.error(h.queries.work))
-			const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
-			const changesOpen = model.panel === "changes" && changesOffered
-			// a session on the agents' host: the files its host saved of it, read beside the conversation
-			const filesOpen = model.panel === "files" && card !== undefined && !onMachine
-			const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
-			// what its agent set as its plan, read from the feed: shown for a session on the host
-			const agentPlan = onMachine ? null : planOf(model.events)
-			const progressOpen = model.panel === "progress" && agentPlan !== null
-			// its browser: used by the agent; its person's to watch and take over, and others see it is in use
-			const mineToAnswer = card !== undefined && card.owner === me?.email
-			const browserInUse = !onMachine && browserUsed(model.events)
-			const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
-			const hand = handOf(
-				mineToAnswer && !onMachine ? handoffOf(model.events) : null,
-				model.holding,
-			)
-			// how its work lands, and its owner's one next step on the way to merged
-			// a session that only answers has no branch to land: it never shows a landing line
-			const landing =
-				card === undefined || card.mode === "only_asks"
-					? ({ _tag: "NothingYet" } as const)
-					: landingOf({
-							session: card,
-							// a project not read (yet) is said as one with no repository
-							project: card.project === null ? null : (project ?? { id: card.project, repo: null }),
-							changed,
-							pulls: detail?.pullRequests ?? [],
-						})
-			// what was written on its pull request, beside its checks
-			const written = () =>
-				PullComments(h, {
-					key: `pull-comments:${h.props.id}`,
-					props: {
-						session: h.props.id,
-						sends: mineToAnswer && !onMachine && !ended && run === "running",
-						onMachine,
-						tells: project?.review_tells ?? null,
-						listening:
-							project === undefined
-								? null
-								: { project: project.id, bots: project.review_bots ?? null },
+				),
+			// taken: the composer lets its words and pictures go. Not taken: it puts them back, with why
+			MessageSent: ({ request, error, note }) =>
+				$.evolve({
+					note: error === null ? (note ?? null) : null,
+					sending: error === null ? accepted(request) : refused(request, error),
+					held: error === null ? [] : $.model.held,
+					// stopped at its limit, it waits: it is in the list at once, not when that is next read
+					...(error === null && (sessionOf($.queries.detail)?.limitStop ?? null) !== null
+						? { latest: String(Number($.model.latest || "0") + 1) }
+						: {}),
+				}),
+			Attached: ({ ids, added }) =>
+				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
+			// an answer holds the card on the page from when it leaves until it is back
+			AnswerMoved: ({ to }) => {
+				switch (to) {
+					case "answering":
+						return $.evolve({ action: { _tag: "Answering" } })
+					case "refused":
+						return $.evolve({ action: { _tag: "AnswerRefused" } })
+					case "answered":
+						return $.model.action._tag === "Answering" ? $.evolve({ action: IDLE }) : $.model
+				}
+			},
+			AskedAgent: ({ text }) =>
+				$.evolve({
+					error: null,
+					latest: (sends) => String(Number(sends || "0") + 1),
+					action: { _tag: "Asking", heard: heardIn($.queries.feed).events.length },
+				}).run(SendCode.make({ id: $.props.id, text }).pipe(sent)),
+			RequestedStop: () =>
+				$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
+			// an ask about landing that was not sent can be pressed again
+			CodeSent: ({ error }) =>
+				// a machine's session has no feed to say its agent heard: that it was sent says so
+				$.model.action._tag === "Asking" && (error !== null || isOnMachine($.queries.detail))
+					? $.evolve({ error, action: IDLE })
+					: $.evolve({ error }),
+			ClickedRetry: () =>
+				$.evolve({
+					error: null,
+					action: {
+						_tag: "Retrying",
+						from:
+							Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.updatedAt ?? 0,
 					},
+				}).run(
+					RetryCode.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.CodeRetried({ error: null }),
+							onFailure: (failure: typeof Failure.Type) =>
+								CodeSessionMessage.CodeRetried({ error: failureText(failure) }),
+						}),
+					),
+				),
+			// taken: it shows as a start until a run attaches. Refused: the failure is back, with why
+			CodeRetried: ({ error }) =>
+				error === null || $.model.action._tag !== "Retrying"
+					? $.evolve({ error })
+					: $.evolve({ error, action: IDLE }),
+			ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
+			CanceledEnd: () =>
+				$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
+			ClickedPush: () =>
+				$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
+					PushWork.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: ({ url, left }) =>
+								CodeSessionMessage.LandedOnMachine({
+									does: "push",
+									words: openedOnMachine(left),
+									url,
+								}),
+							onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
+						}),
+					),
+				),
+			ClickedPushToPull: () =>
+				$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
+					PushToPull.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: ({ left }) =>
+								CodeSessionMessage.LandedOnMachine({
+									does: "push",
+									words: pushedToPull(left),
+									url: null,
+								}),
+							onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
+						}),
+					),
+				),
+			LandedOnMachine: ({ does, words, url }) =>
+				$.evolve({ action: { _tag: "Landed", does, words, url } }),
+			NotLandedOnMachine: ({ reason }) => $.evolve({ error: reason, action: IDLE }),
+			ClickedMerge: ({ pull }) =>
+				$.evolve({ error: null, action: { _tag: "LookingToMerge" } }).run(
+					LookAtPull.make({ id: $.props.id, pull }).pipe(
+						Command.match({
+							onSuccess: (now) => CodeSessionMessage.LookedToMerge({ now, reason: "" }),
+							onFailure: (reason: string) =>
+								CodeSessionMessage.LookedToMerge({ now: null, reason }),
+						}),
+					),
+				),
+			LookedToMerge: ({ now, reason }) => {
+				// closed before it was read: nothing is asked
+				if ($.model.action._tag !== "LookingToMerge") {
+					return $.model
+				}
+				const not = now === null ? reason : unmergeable(now)
+				return $.evolve({
+					action:
+						now === null || not !== null
+							? { _tag: "CannotMerge", reason: not ?? reason }
+							: { _tag: "ConfirmingMerge", now, again: false },
 				})
-			/** what its machine is at for its owner, or did and this page doesn't show yet */
-			const onItsMachine = landingBy(model.action)
-			const toPull = pushableToPull(card)
-			// on a machine nothing prices it; one at work for the first time has nothing to say yet
-			const cost =
-				card === undefined ||
-				onMachine ||
-				detail === undefined ||
-				runIn(card.life) === null ||
-				(detail.cost?._tag === "NotKnown" &&
-					(card.life._tag === "Started" || card.life._tag === "Working"))
-					? null
-					: detail.cost
-			// its person sets what it may spend, while it can spend anything; everyone sees what it is
-			const limitable =
-				card !== undefined && !onMachine && !ended && !card.archived && runIn(card.life) !== null
-			const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
-			const spend =
-				cost === null
-					? limit === null
-						? ""
-						: `Limit ${limit}`
-					: `Cost ${costWords(cost)}${
-							limit === null ? "" : cost._tag === "NotKnown" ? `, limit ${limit}` : ` of ${limit}`
-						}`
-			const step = nextStep(
-				landing,
-				{
-					id: h.props.id,
-					owner: mineToAnswer,
-					// an agent that is there, at rest: one at work is left to it
-					listening:
-						card !== undefined &&
-						!ended &&
-						!card.archived &&
-						run === "running" &&
-						!working &&
-						// one that waits on a yes takes that first: the card is the thing to do
-						!asking &&
-						// on a machine, an agent that says it rests
-						(!onMachine || (steers && standingIn(card.life) === "idle")) &&
-						// one it was just asked, and has not answered: nothing to press twice
-						!(model.action._tag === "Asking" && model.action.heard === model.events.length),
-					onMachine,
-					over: ended,
-					reviewed: card?.reviewed === true,
-					archived: card?.archived === true,
-				},
-				worksOn === null ? null : issueKey(prefix, worksOn),
-			)
-			// that there is no branch for its work is so for the whole session: said once, under the
-			// turn that first changed a file, not again under each answer after it
-			const noBranchAfter =
-				landing._tag === "NoRepository" && !changesOpen && !onMachine
-					? (firstChangedIn(model.events) ?? turns[0]?.id)
-					: undefined
-			return h.div
-				.attrs(
-					sx(
-						styles.session,
-						(changesOpen || filesOpen || shellOpen || progressOpen || browserOpen) &&
-							styles.withChanges,
-					),
-				)
-				.children(
-					// in front of its person, what it tells them is read as it comes
-					CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
-					// the hidden sidebar comes back from the row's start, as a page's bar has it
-					h.header.attrs(sx(styles.header)).children(
-						h.div.attrs(sx(styles.titleLine)).children(
-							ShowSidebarButton(h),
-							h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-							// the one next step on its way to merged
-							step._tag === "Pull" &&
-								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
-									.children("Open a pull request"),
-							// its machine runs git and gh itself: said while it does, then gone
-							// a session that started from a pull request of its own repository pushes onto
-							// that one's branch: no second pull request is opened for what is open
-							step._tag === "Push" &&
-								toPull !== null &&
-								!(model.action._tag === "Landed" && onItsMachine === "push") &&
-								Button(h, {
-									size: "sm",
-									emphasis: "solid",
-									style: styles.end,
-								})
-									.disabled(onItsMachine !== null)
-									.on("click", CodeSessionMessage.ClickedPushToPull())
-									.children(
-										onItsMachine === null
-											? `Push to pull request #${toPull.number}`
-											: "Pushing it…",
-									),
-							step._tag === "Push" &&
-								toPull === null &&
-								!(model.action._tag === "Landed" && onItsMachine === "push") &&
-								Button(h, {
-									size: "sm",
-									emphasis: "solid",
-									style: styles.end,
-								})
-									.disabled(onItsMachine !== null)
-									.on("click", CodeSessionMessage.ClickedPush())
-									.children(onItsMachine === null ? "Open a pull request" : "Opening it…"),
-							step._tag === "Checks" &&
-								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
-									.children("Fix the checks"),
-							step._tag === "Merge" &&
-								!(model.action._tag === "Landed" && onItsMachine === "merge") &&
-								Button(h, {
-									size: "sm",
-									emphasis: "solid",
-									style: styles.end,
-								})
-									.disabled(model.action._tag === "Landing")
-									.on("click", CodeSessionMessage.ClickedMerge({ pull: step.pull.id }))
-									.children(model.action._tag === "Landing" ? "Merging…" : "Merge"),
-							step._tag === "LookedOver" &&
-								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
-									.on("click", CodeSessionMessage.ClickedReviewed({ to: true }))
-									.children("Mark reviewed"),
-							step._tag === "Archive" &&
-								Button(h, { size: "sm", style: styles.end })
-									.on("click", CodeSessionMessage.ClickedArchive())
-									.children("Archive session"),
-							// its owner ends it for good: its run on the host, or its terminal on their machine
-							card !== undefined &&
-								((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
-								// once its work is merged, ending it is the next step
-								Button(h, {
-									size: "sm",
-									emphasis: step._tag === "End" ? "solid" : "ghost",
-									style: styles.end,
-								})
-									.on("click", CodeSessionMessage.ClickedEnd())
-									.children("End session"),
-						),
-						h.div.attrs(sx(styles.factsLine)).children(
-							project !== undefined &&
-								h.a
-									.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
-									.children(FrameIcon(h, "cube", 12), project.title),
-							where !== null &&
-								h.a
-									.attrs({
-										href: where.href,
-										target: "_blank",
-										rel: "noopener noreferrer",
-										"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
-										title: `${where.repo}, branch ${where.branch}`,
-										...sx(...factLook(styles.where)),
-									})
-									.children(
-										FrameIcon(h, "branch", 12),
-										h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
-									),
-							// where it started from, when that is not its project's own base: a fork's pull
-							// request is someone else's code, and ran with none of the project's secrets
-							card !== undefined &&
-								card.base !== null &&
-								h.span
-									.attrs({
-										role: "note",
-										"aria-label": `Started from ${baseWords(card.base)}`,
-										title:
-											trustOf(card.base) === "foreign"
-												? "Someone else's code: it ran with none of the project's secrets and none of its repository access."
-												: `Started from ${baseWords(card.base)}`,
-										...sx(...factLook()),
-									})
-									.children(FrameIcon(h, "branch", 12), `From ${baseWords(card.base)}`),
-							worksOn !== null &&
-								h.a
-									.attrs({
-										href: issueHref(prefix, worksOn),
-										"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
-										...sx(...factLook()),
-									})
-									.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
-							// the session it was made from, and stays apart from
-							card !== undefined &&
-								card.forked !== null &&
-								h.a
-									.attrs({
-										href: codeSessionHref(card.forked.session),
-										title: forkedFrom,
-										...sx(...factLook(styles.otherSession)),
-									})
-									.children(
-										FrameIcon(h, "branch", 12),
-										h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
-									),
-							// the session it carries on, by the lines Kira wrote in what it was asked
-							earlier !== null &&
-								h.a
-									.attrs({
-										href: codeSessionHref(earlier.id),
-										title: `Carries on from ${earlier.title}`,
-										...sx(...factLook(styles.otherSession)),
-									})
-									.children(
-										FrameIcon(h, "thread", 12),
-										h.span
-											.attrs(sx(styles.whereWords))
-											.children(`Carries on from ${earlier.title}`),
-									),
-							pull !== undefined &&
-								h.a
-									.attrs({
-										href: pull.url,
-										target: "_blank",
-										rel: "noopener noreferrer",
-										"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
-										title: pull.title,
-										"data-outside": "",
-										...sx(...factLook()),
-									})
-									.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
-							// it was told words from outside: what it did is read with that in mind
-							detail !== undefined &&
-								detail.outside.length > 0 &&
-								OutsideMark(h, SESSION_OUTSIDE_TITLE),
-							h.span.attrs(sx(styles.push)),
-							card !== undefined &&
-								// whose it is and how it stands: on Kira's host, the model beside it says what runs
-								h.span
-									.attrs(sx(...factLook()))
-									.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
-							label !== "" &&
-								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
-							// a question about the code: it reads and answers, and starts no work
-							card !== undefined &&
-								card.mode === "only_asks" &&
-								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "search", 12), "Ask"),
-							// until its person approves the plan it proposes, it changes nothing
-							card !== undefined &&
-								card.mode === "plans_first" &&
-								!ended &&
-								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "target", 12), "Planning"),
-							// what it cost so far, once a turn of it has ended: its first one has no price yet
-							limitable && card.owner === me?.email
-								? h.button
-										.attrs({
-											type: "button",
-											title: `${cost === null ? "" : `${costWhy(cost) ?? "What its model requests cost so far"}. `}Set what it may spend`,
-											"aria-expanded": model.limiting || card.limitStop !== null ? "true" : "false",
-											...sx(...factLook(styles.spend)),
-										})
-										.on("click", CodeSessionMessage.ToggledLimit({ open: !model.limiting }))
-										.children(
-											spend === ""
-												? "Set a spending limit"
-												: limit === null
-													? `${spend} · Set a limit`
-													: spend,
-										)
-								: spend !== "" &&
-										h.span
-											.attrs({
-												title:
-													cost === null
-														? "The most it may spend"
-														: (costWhy(cost) ?? "What its model requests cost so far"),
-												...sx(...factLook()),
-											})
-											.children(spend),
-							// said only when it asks: a session that doesn't looks as every one did before
-							card !== undefined &&
-								card.asks !== "never" &&
-								h.span
-									.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
-									.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
-							// on a machine: the tool its person runs there, where the host's model is said
-							card !== undefined &&
-								onMachine &&
-								h.span
-									.attrs(sx(...factLook()))
-									.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
-							// and where it runs: the machine's name, and whether its line is up
-							card !== undefined &&
-								card.machine !== null &&
-								RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
-							browserInUse &&
-								(mineToAnswer
-									? Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
-											.on("click", CodeSessionMessage.ToggledBrowser())
-											.children("Browser")
-									: h.span
-											.attrs({
-												title: "Only its person can watch or take over the browser",
-												...sx(...factLook()),
-											})
-											.children("Its browser is in use")),
-							agentPlan !== null &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
-									.on("click", CodeSessionMessage.ToggledProgress())
-									.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
-							card !== undefined &&
-								!onMachine &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
-									.on("click", CodeSessionMessage.ToggledShell())
-									.children("Shell"),
-							card !== undefined &&
-								!onMachine &&
-								FilesButton(h, {
-									key: "files-button",
-									props: { open: filesOpen },
-									onEmit: () => CodeSessionMessage.ToggledFiles(),
+			},
+			CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
+			ConfirmedMerge: ({ pull }) => {
+				const { action } = $.model
+				if (action._tag !== "ConfirmingMerge") {
+					return $.model
+				}
+				const doubt = doubtOf(action.now)
+				if (doubt !== null && !action.again) {
+					return $.evolve({ action: { ...action, again: true } })
+				}
+				const merging = MergePull.make({
+					id: $.props.id,
+					pull,
+					head: action.now.head,
+					anyway: doubt,
+				})
+				return isOnMachine($.queries.detail)
+					? $.evolve({ error: null, action: { _tag: "Landing", does: "merge" } }).run(
+							merging.pipe(
+								Command.match({
+									onSuccess: () =>
+										CodeSessionMessage.LandedOnMachine({
+											does: "merge",
+											words: TAKEN_BY_HOST,
+											url: null,
+										}),
+									onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
 								}),
-							changesOffered &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
-									.on("click", CodeSessionMessage.ToggledChanges())
-									.children(
-										changed === 0
-											? "Changes"
-											: [
-													`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
-													WorkLines(h, total),
-												],
-									),
-						),
-					),
-					ConfirmDialog(h, {
-						key: "end-session",
-						open: model.action._tag === "ConfirmingEnd",
-						title: "End this session?",
-						description: onMachine
-							? endOnMachineWords(machineName, machineUp, detail?.terminals?.length ?? 0)
-							: END_WORDS,
-						confirmLabel: "End for good",
-						onCancel: CodeSessionMessage.CanceledEnd(),
-						onConfirm: CodeSessionMessage.ConfirmedEnd(),
-					}),
-					model.puttingBack !== null &&
-						FilesBackDialog(h, {
-							key: `files-back:${model.puttingBack.turn}`,
-							props: { session: h.props.id, ...model.puttingBack },
-							onEmit: (event) =>
-								FilesBackEvents.match(event, {
-									Closed: () => CodeSessionMessage.ClosedFilesBack(),
-								}),
-						}),
-					model.forking !== null &&
-						ForkDialog(h, {
-							key: `fork:${model.forking}`,
-							props: { session: h.props.id, at: model.forking },
-							onEmit: (event) =>
-								ForkEvents.match(event, {
-									Closed: () => CodeSessionMessage.ClosedFork(),
-									Forked: ({ id }) => CodeSessionMessage.Forked({ id }),
-								}),
-						}),
-					landing._tag === "Open" &&
-						mergeDialog(
-							h,
-							model.action,
-							landing.pull,
-							project?.merge_method ?? STANDARD_MERGE,
-							onMachine ? "machine" : "agent",
-							{
-								canceled: CodeSessionMessage.CanceledMerge(),
-								confirmed: CodeSessionMessage.ConfirmedMerge({ pull: landing.pull.id }),
-							},
-						),
-					h.div.attrs(sx(styles.viewport)).children(
-						onMachine &&
-							SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
-						onMachine
-							? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
-							: ConversationViewport(h, {
-									key: h.props.id,
-									props: {
-										label: "Conversation with the agent",
-										...(model.latest === "" ? {} : { latest: model.latest }),
-									},
-									slots: {
-										content: h.div.attrs(sx(styles.transcript)).children(
-											// said as every archived record's page says it; a session is not restored
-											card?.archived === true && ArchivedBanner(h, { what: "session" }),
-											turns.length === 0 &&
-												prompt !== "" &&
-												h.article
-													.attrs({ "aria-label": "Your prompt", ...sx(styles.turn) })
-													.children(h.div.attrs(sx(styles.prompt)).children(prompt)),
-											turns.length === 0 &&
-												stalled &&
-												InlineNotice(h, {
-													tone: "warning",
-													text: "This is taking longer than it should.",
-													action: Button(h, { size: "sm" })
-														.on("click", CodeSessionMessage.ClickedRetry())
-														.children("Try again"),
-												}),
-											turns.length === 0 &&
-												// a run that went away on the host is not being read: nothing is coming
-												plan !== "gone" &&
-												(starting || (run === "running" && prompt !== "" && lost === null)) &&
-												!stalled &&
-												h.p
-													.attrs({
-														role: "status",
-														"aria-label": queued
-															? "Waiting for a slot"
-															: run === "retrying"
-																? "Trying again"
-																: heard
-																	? "Reading the session"
-																	: "Starting the agent",
-														...sx(styles.starting),
-													})
-													.children(
-														h.span.attrs(sx(styles.spinner)),
-														queued
-															? `Waiting for one of your ${HOSTED_SLOTS} running sessions to end…`
-															: run === "retrying"
-																? "Trying again…"
-																: heard
-																	? "Reading the session…"
-																	: "Starting the agent…",
-													),
-											turns.length === 0 &&
-												run === "failed" &&
-												card !== undefined &&
-												card.life._tag === "NotStarted" &&
-												(card.life.why === "refused" ||
-													card.life.why === "unreachable" ||
-													card.life.why === "settings" ||
-													card.life.why === "asks" ||
-													card.life.why === "unknown") &&
-												InlineNotice(h, {
-													tone: "danger",
-													// a try that failed again says it was tried: the same words alone
-													// would read as nothing having happened
-													text:
-														retry === "failed again"
-															? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST)}`
-															: startFailedWords(card.life.why, ON_THE_HOST),
-													// trying again on a host that can't ask fails the same way
-													...(card.prompt === null ||
-													card.owner !== me?.email ||
-													card.life.why === "asks"
-														? {}
-														: {
-																action: Button(h, { size: "sm" })
-																	.on("click", CodeSessionMessage.ClickedRetry())
-																	.children("Try again"),
-															}),
-												}),
-											turns.length === 0 &&
-												plan === "gone" &&
-												h.p.attrs({ role: "status", ...sx(styles.note) }).children(FEED_GONE),
-											turns.length === 0 &&
-												plan !== "gone" &&
-												run === "running" &&
-												(prompt === "" || lost !== null) &&
-												h.p.attrs(sx(styles.note)).children(lost ?? "Loading the session…"),
-											turns.map((turn, index) => {
-												const bot = said.get(turn.id)
-												return turnView(
-													h,
-													h.props.id,
-													turn,
-													label,
-													index === turns.length - 1,
-													prefix,
-													bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
-													// asking, it waits on its person: not stopped, nor over
-													asking && index === turns.length - 1
-														? card.owner === me?.email
-															? "Waiting for your approval"
-															: `Waiting for ${person}'s approval`
-														: undefined,
-													turn.id === noBranchAfter && turn.state !== "running"
-														? landing
-														: undefined,
-													forkable && turn.endSeq !== null
-														? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
-														: undefined,
-													// the release whose forks remember is the one that puts files back
-													forkable && card?.life._tag !== "Ended" && turn.endSeq !== null
-														? CodeSessionMessage.OpenedFilesBack({
-																turn: turn.endSeq,
-																asked: turn.prompt,
-															})
-														: undefined,
-													(putBackUnder.get(turn.id) ?? []).map((line) =>
-														FilesBackSaid(h, {
-															key: `files-back:${line.seq}`,
-															props: {
-																session: h.props.id,
-																words: putBackWords(line, turns, now),
-																undo:
-																	card?.owner === me?.email &&
-																	card?.life._tag !== "Ended" &&
-																	line.seq === lastPutBack?.seq &&
-																	line.did === "back" &&
-																	line.was !== null &&
-																	index === turns.length - 1,
-															},
-														}),
-													),
-												)
-											}),
-											// what a bot said that never reached the host: when, never what
-											unsent.map((line) =>
-												h.p
-													.key(`unsent:${line.seq}`)
-													.attrs({ role: "status", ...sx(styles.note) })
-													.children(
-														`Something a bot said to this session ${ago(line.at, now)} was not sent: the agent service did not take it within an hour, or the session could no longer hear it.`,
-													),
-											),
-											lost !== null &&
-												turns.length > 0 &&
-												h.p.attrs(sx(styles.error)).children(lost),
-										),
-									},
-								}),
-					),
-					browserOpen &&
-						h.aside.attrs({ "aria-label": "Browser", ...sx(styles.changes) }).children(
-							changesHead(h, CodeSessionMessage.ToggledBrowser(), "Browser", "Close browser"),
-							LiveFrame(h, {
-								key: `browser:${h.props.id}`,
-								props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
-							}),
-						),
-					progressOpen &&
-						h.aside
-							.attrs({ "aria-label": "Progress", ...sx(styles.changes) })
-							.children(
-								changesHead(h, CodeSessionMessage.ToggledProgress(), "Progress", "Close progress"),
-								PlanList(h, agentPlan),
 							),
-					shellOpen &&
-						h.aside.attrs({ "aria-label": "Shell", ...sx(styles.changes) }).children(
-							changesHead(h, CodeSessionMessage.ToggledShell(), "Shell", "Close shell"),
-							ShellPanel(h, {
-								key: `shell:${h.props.id}`,
-								props: { entries: shellOf(turns), unread: model.feed._tag === "Lost" },
-								onEmit: ({ turn }) => CodeSessionMessage.ShowedTurn({ turn }),
-							}),
-						),
-					filesOpen &&
-						h.aside.attrs({ "aria-label": "Files", ...sx(styles.changes) }).children(
-							changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
-							FilesPanel(h, {
-								key: `files:${h.props.id}`,
-								props: { kind: "code", session: h.props.id },
-							}),
-						),
-					changesOpen &&
-						work._tag !== "none" &&
-						h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
-							changesHead(h, CodeSessionMessage.ToggledChanges()),
-							LandingLine(h, landing, "panel"),
-							h.p
-								.attrs(sx(styles.note))
-								.children(
-									onMachine
-										? workNote(work, card !== undefined && card.owner === me?.email)
-										: work._tag === "files" && hostedWorkNote(work.work),
-								),
-							// its pull request's checks, as on the host's panel from its feed
-							!onMachine && pull !== undefined && PullRequestChecks(h, pull),
-							pull !== undefined && written(),
-							// with room to read: its files at the side, old beside new
-							work._tag === "files" &&
-								h.div.children(
-									ButtonLink(h, codeChangesHref(h.props.id), {
-										size: "sm",
-										emphasis: "outline",
-									}).children("Review on a full page"),
-								),
-							work._tag === "files" &&
-								WorkChanges(h, {
-									key: `work:${h.props.id}`,
-									props: {
-										session: h.props.id,
-										work: work.work,
-										mine: card !== undefined && card.owner === me?.email,
-										hosted: !onMachine,
-									},
-								}),
-						),
-					changesOpen &&
-						work._tag === "none" &&
-						h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
-							changesHead(h, CodeSessionMessage.ToggledChanges()),
-							LandingLine(h, landing, "panel"),
-							hostUnread !== null &&
-								h.p
-									.attrs({ role: "alert", ...sx(styles.note) })
-									.children(`Couldn't read all it changed. ${hostUnread}`),
-							changes.files.length > 0 &&
-								h.p
-									.attrs(sx(styles.note))
-									.children(
-										"What its agent changed with its edit tool in this session. Changes made by its commands are not shown here.",
-										changes.cut ? " Some long text is cut short." : "",
-										changes.more ? " There are more changes than shown." : "",
-									),
-							pull !== undefined && PullRequestChecks(h, pull),
-							pull !== undefined && written(),
-							changes.files.length > 0 &&
-								ChangedFiles(h, {
-									key: `changes:${h.props.id}`,
-									props: {
-										id: h.props.id,
-										agentId: `code-changes:${h.props.id}`,
-										label: "Changes in this session",
-										files: changes.files,
-										layout: "unified",
-									},
-								}),
-						),
-					h.div.attrs(sx(styles.dock)).children(
-						model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-						// what the press does, exactly, said before it is pressed
+						)
+					: $.evolve({
+							error: null,
+							latest: (sends) => String(Number(sends || "0") + 1),
+							action: { _tag: "Asking", heard: heardIn($.queries.feed).events.length },
+						}).run(merging.pipe(sent))
+			},
+			ClickedArchive: () =>
+				$.evolve({ error: null }).run(
+					EditCode.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.CodeReviewed({ error: null }),
+							onFailure: (failure) =>
+								CodeSessionMessage.CodeReviewed({ error: failureText(failure) }),
+						}),
+					),
+				),
+			// the panels share the room beside the conversation: one opens as another closes
+			ToggledChanges: () => $.evolve({ panel: (now) => (now === "changes" ? "none" : "changes") }),
+			ToggledFiles: () => $.evolve({ panel: (now) => (now === "files" ? "none" : "files") }),
+			ToggledShell: () => $.evolve({ panel: (now) => (now === "shell" ? "none" : "shell") }),
+			ToggledProgress: () =>
+				$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
+			ToggledBrowser: () => $.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
+			OpenedFromAnswer: ({ text }) => $.evolve({ fromAnswer: text }),
+			ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
+			StartedFromAnswer: ({ id }) =>
+				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
+			OpenedFork: ({ at }) => $.evolve({ forking: at }),
+			ClosedFork: () => $.evolve({ forking: null }),
+			OpenedFilesBack: ({ turn, asked }) => $.evolve({ puttingBack: { turn, asked } }),
+			ClosedFilesBack: () => $.evolve({ puttingBack: null }),
+			Forked: ({ id }) =>
+				$.evolve({ forking: null }).run(
+					Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop),
+				),
+			// taking it over opens the browser large, beside the conversation
+			TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
+			GaveBrowserBack: () => $.evolve({ holding: null }),
+			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
+			// over the conversation on a phone, the panel goes so the turn can be read
+			ShowedTurn: ({ turn }) =>
+				($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
+					HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
+				),
+			ConfirmedEnd: () =>
+				$.evolve({ action: IDLE, error: null }).run(
+					EndCode.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.CodeEnded({ error: null }),
+							onFailure: (error: string) => CodeSessionMessage.CodeEnded({ error }),
+						}),
+					),
+				),
+			CodeEnded: ({ error }) => $.evolve({ error }),
+			ClickedReviewed: ({ to }) =>
+				$.evolve({ error: null }).run(
+					EditCode.make({ id: $.props.id, field: "reviewed", was: !to, to }).pipe(
+						Command.match({
+							onSuccess: () => CodeSessionMessage.CodeReviewed({ error: null }),
+							onFailure: (failure) =>
+								CodeSessionMessage.CodeReviewed({ error: failureText(failure) }),
+						}),
+					),
+				),
+			CodeReviewed: ({ error }) => $.evolve({ error }),
+		}),
+	head: ($) => {
+		const card = sessionOf($.queries.detail)
+		const title = card === undefined ? "Code" : card.title
+		return [Head.title(title === "" ? "Code" : title)]
+	},
+	view: (h, model) => {
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const card = sessionOf(h.queries.detail)
+		// the issue it works on, as it stands
+		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const worksOn = detail?.issue ?? null
+		// whether its owner can carry it on, and the session it carries on itself
+		const carryOn =
+			card === undefined ? ({ _tag: "None" } as const) : carryOnOf({ session: card, me: me?.email })
+		const earlier = carriedFrom(card?.prompt ?? null)
+		const forkedFrom = `Forked from ${sessionOf(h.queries.first)?.title ?? "another session"}`
+		// the newest pull request from its branch, as the code host told of it
+		const pull = detail?.pullRequests[0]
+		const prefix = prefixShown(h.queries.me)
+		// it could not be read: say why in its place, never a page that waits on nothing
+		if (card === undefined && readFailed(h.queries.detail)) {
+			const gone = refusedAs(h.queries.detail, "NotFound")
+			return h.div.attrs(sx(styles.session)).children(
+				h.header
+					.attrs(sx(styles.header))
+					.children(ShowSidebarButton(h), h.h1.attrs(sx(styles.title)).children("Session")),
+				h.div.attrs(sx(styles.unread)).children(
+					gone
+						? EmptyState(h, {
+								title: "There's no such session",
+								hint: "Its address may be wrong, or it was removed for good.",
+								actions: ButtonLink(h, codeHref(), { size: "sm" }).children("Start a new session"),
+							})
+						: NotLoaded(h, { key: "not-loaded", props: { what: "this session", page: true } }),
+				),
+			)
+		}
+		// on a person's machine: the same page, with its terminal where the conversation is
+		const onMachine = card !== undefined && card.machine !== null
+		const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+			(each) => each.id === card?.machine,
+		)
+		const machineUp = itsMachine?.online === true
+		const machineName = itsMachine?.name ?? "its machine"
+		// its owner stops and ends one on their machine once it has its terminal
+		const steers =
+			card !== undefined &&
+			card.owner === me?.email &&
+			!card.archived &&
+			card.life._tag === "Terminal" &&
+			card.endAskedAt === null
+		const project =
+			card?.project === null || card === undefined
+				? undefined
+				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
+		const root =
+			project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
+		// on its page a turn's yes is its person's to give: the card under the conversation
+		const told = heardIn(h.queries.feed)
+		const { events } = told
+		const turns = turnsOf(events, told.preview, root, "its person").map((turn, index) =>
+			// the first turn is what it was asked, as the session keeps it: never found by cutting
+			// the message the host was sent, which begins with the project's brief and may hold a
+			// rule of the person's own. Without what Kira told it of an
+			// earlier session. A fork's first turn is the session's it was made from: as it was said
+			index === 0 && (card?.forked ?? null) === null
+				? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
+				: turn,
+		)
+		const history = Option.getOrElse(
+			Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
+			() => [],
+		)
+		const said = saidBy(turns, history)
+		const unsent = history.filter((line) => line.field === "unsent")
+		const putBack = filesBackIn(history)
+		const putBackUnder = filesBackUnder(turns, putBack)
+		const lastPutBack = putBack.at(-1)
+		const botNames = new Map(
+			[
+				...Option.getOrElse(AsyncResult.value(h.queries.named), () => []),
+				...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
+			].map((bot) => [bot.id, bot.client]),
+		)
+		const forkable = Option.getOrElse(AsyncResult.value(h.queries.forkable), () => false)
+		const retry = card === undefined ? "none" : retryOf(model.action, card)
+		const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
+		const plan = feedPlan(card)
+		// said only of a feed that is asked for again: one with nothing more to hear is not lost
+		const lost = told.lost && (plan === "live" || plan === "whole") ? FEED_BROKEN : null
+		const now = nowOf(h)
+		const starting = run === "starting" || run === "retrying"
+		// its agent has started, by what the server heard: an empty transcript is still being read
+		const heard =
+			card !== undefined && (card.life._tag === "Ended" || standingIn(card.life) !== null)
+		// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
+		// its person has all their runs going: it starts once one of them ends, not stuck
+		const queued = detail?.waitsForSlot === true
+		const stalled =
+			!queued &&
+			// one on a machine starts when its machine is back, and its terminal says so
+			!onMachine &&
+			run === "starting" &&
+			card !== undefined &&
+			now !== null &&
+			now - card.updatedAt > STALLED_AFTER
+		const working = onMachine
+			? starting || (card !== undefined && standingIn(card.life) === "working")
+			: isWorking(turns) || starting
+		// what its person asked: the lines Kira adds for one that carries a session on are in
+		// its header, as the link to that session
+		const prompt = askedFirst(card?.prompt ?? "")
+		const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
+		// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
+		// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
+		const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
+		const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
+		// why it ended: as the server kept it, and for one kept as finished before it kept a
+		// yes that never came, as its turns tell it
+		const endedWhy = card === undefined ? null : endedAs(card.endedWhy, turns.at(-1))
+		// its turn rests on a yes, on the host: as its feed says, and before a turn of it is read,
+		// as the server last heard. A machine's agent asks in its terminal, and is answered there.
+		const asking =
+			card !== undefined &&
+			!onMachine &&
+			!ended &&
+			run === "running" &&
+			(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
+		// only questions wait: a message sent instead skips them, so the composer stays its person's
+		const waiting = Option.getOrElse(
+			Option.map(AsyncResult.value(h.queries.asks), (read) => read.asks),
+			() => [],
+		)
+		const questionsOnly =
+			waiting.length > 0 &&
+			waiting.every((each) => each.tool === ASK_TOOL || each.tool === PROPOSE_PLAN_TOOL)
+		const state =
+			card === undefined
+				? ""
+				: asking
+					? // the one thing to do is the card's: the header says whose it is to do
+						wordsOf(card.owner === me?.email ? "needs_you" : "waits_on_them")
+					: card.limitStop !== null && !working
+						? wordsOf(standingOf(card, card.owner !== me?.email))
+						: stateWord(
+								{ life: card.life, endedWhy, waitsForSlot: queued },
+								card.owner !== me?.email,
+								working,
+								turns.length === 0,
+								card.life._tag === "Idle" &&
+									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
+							)
+		// where its work goes: the repository and its own branch, on the host
+		const where = card === undefined ? null : worksIn(card, project?.repo)
+		// what its agent changed, folded from the feed: only once there is something
+		const changes = changesOf(events, root)
+		// on a machine there is no feed: its machine reads its worktree and says what changed
+		// on the host, what the host saved of its workspace once a turn of it ended; until then, or
+		// where the host can't say, what its feed shows its edit tool changed
+		const hostWork = onMachine
+			? undefined
+			: Option.getOrUndefined(AsyncResult.value(h.queries.work))
+		const work: WorkShown = onMachine
+			? workShown(card.place, detail?.work ?? null)
+			: hostWork !== undefined && workCount(hostWork) > 0
+				? { _tag: "files", work: hostWork }
+				: { _tag: "none" }
+		const total =
+			work._tag === "files"
+				? workTotal(work.work)
+				: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
+		const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
+		// what the host can't say is said, with why: never shown as nothing changed
+		const hostUnread =
+			onMachine || hostWork !== undefined
+				? null
+				: Option.getOrNull(AsyncResult.error(h.queries.work))
+		const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
+		const changesOpen = model.panel === "changes" && changesOffered
+		// a session on the agents' host: the files its host saved of it, read beside the conversation
+		const filesOpen = model.panel === "files" && card !== undefined && !onMachine
+		const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
+		// what its agent set as its plan, read from the feed: shown for a session on the host
+		const agentPlan = onMachine ? null : planOf(events)
+		const progressOpen = model.panel === "progress" && agentPlan !== null
+		// its browser: used by the agent; its person's to watch and take over, and others see it is in use
+		const mineToAnswer = card !== undefined && card.owner === me?.email
+		const browserInUse = !onMachine && browserUsed(events)
+		const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
+		const hand = handOf(mineToAnswer && !onMachine ? handoffOf(events) : null, model.holding)
+		// how its work lands, and its owner's one next step on the way to merged
+		// a session that only answers has no branch to land: it never shows a landing line
+		const landing =
+			card === undefined || card.mode === "only_asks"
+				? ({ _tag: "NothingYet" } as const)
+				: landingOf({
+						session: card,
+						// a project not read (yet) is said as one with no repository
+						project: card.project === null ? null : (project ?? { id: card.project, repo: null }),
+						changed,
+						pulls: detail?.pullRequests ?? [],
+					})
+		// what was written on its pull request, beside its checks
+		const written = () =>
+			PullComments(h, {
+				key: `pull-comments:${h.props.id}`,
+				props: {
+					session: h.props.id,
+					sends: mineToAnswer && !onMachine && !ended && run === "running",
+					onMachine,
+					tells: project?.review_tells ?? null,
+					listening:
+						project === undefined
+							? null
+							: { project: project.id, bots: project.review_bots ?? null },
+				},
+			})
+		/** what its machine is at for its owner, or did and this page doesn't show yet */
+		const onItsMachine = landingBy(model.action)
+		const toPull = pushableToPull(card)
+		// on a machine nothing prices it; one at work for the first time has nothing to say yet
+		const cost =
+			card === undefined ||
+			onMachine ||
+			detail === undefined ||
+			runIn(card.life) === null ||
+			(detail.cost?._tag === "NotKnown" &&
+				(card.life._tag === "Started" || card.life._tag === "Working"))
+				? null
+				: detail.cost
+		// its person sets what it may spend, while it can spend anything; everyone sees what it is
+		const limitable =
+			card !== undefined && !onMachine && !ended && !card.archived && runIn(card.life) !== null
+		const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
+		const spend =
+			cost === null
+				? limit === null
+					? ""
+					: `Limit ${limit}`
+				: `Cost ${costWords(cost)}${
+						limit === null ? "" : cost._tag === "NotKnown" ? `, limit ${limit}` : ` of ${limit}`
+					}`
+		const step = nextStep(
+			landing,
+			{
+				id: h.props.id,
+				owner: mineToAnswer,
+				// an agent that is there, at rest: one at work is left to it
+				listening:
+					card !== undefined &&
+					!ended &&
+					!card.archived &&
+					run === "running" &&
+					!working &&
+					// one that waits on a yes takes that first: the card is the thing to do
+					!asking &&
+					// on a machine, an agent that says it rests
+					(!onMachine || (steers && standingIn(card.life) === "idle")) &&
+					// one it was just asked, and has not answered: nothing to press twice
+					!(model.action._tag === "Asking" && model.action.heard === events.length),
+				onMachine,
+				over: ended,
+				reviewed: card?.reviewed === true,
+				archived: card?.archived === true,
+			},
+			worksOn === null ? null : issueKey(prefix, worksOn),
+		)
+		// that there is no branch for its work is so for the whole session: said once, under the
+		// turn that first changed a file, not again under each answer after it
+		const noBranchAfter =
+			landing._tag === "NoRepository" && !changesOpen && !onMachine
+				? (firstChangedIn(events) ?? turns[0]?.id)
+				: undefined
+		return h.div
+			.attrs(
+				sx(
+					styles.session,
+					(changesOpen || filesOpen || shellOpen || progressOpen || browserOpen) &&
+						styles.withChanges,
+				),
+			)
+			.children(
+				// in front of its person, what it tells them is read as it comes
+				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
+				// the hidden sidebar comes back from the row's start, as a page's bar has it
+				h.header.attrs(sx(styles.header)).children(
+					h.div.attrs(sx(styles.titleLine)).children(
+						ShowSidebarButton(h),
+						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+						// the one next step on its way to merged
+						step._tag === "Pull" &&
+							Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+								.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
+								.children("Open a pull request"),
+						// its machine runs git and gh itself: said while it does, then gone
+						// a session that started from a pull request of its own repository pushes onto
+						// that one's branch: no second pull request is opened for what is open
 						step._tag === "Push" &&
 							toPull !== null &&
 							!(model.action._tag === "Landed" && onItsMachine === "push") &&
-							h.p
+							Button(h, {
+								size: "sm",
+								emphasis: "solid",
+								style: styles.end,
+							})
+								.disabled(onItsMachine !== null)
+								.on("click", CodeSessionMessage.ClickedPushToPull())
+								.children(
+									onItsMachine === null ? `Push to pull request #${toPull.number}` : "Pushing it…",
+								),
+						step._tag === "Push" &&
+							toPull === null &&
+							!(model.action._tag === "Landed" && onItsMachine === "push") &&
+							Button(h, {
+								size: "sm",
+								emphasis: "solid",
+								style: styles.end,
+							})
+								.disabled(onItsMachine !== null)
+								.on("click", CodeSessionMessage.ClickedPush())
+								.children(onItsMachine === null ? "Open a pull request" : "Opening it…"),
+						step._tag === "Checks" &&
+							Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+								.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
+								.children("Fix the checks"),
+						step._tag === "Merge" &&
+							!(model.action._tag === "Landed" && onItsMachine === "merge") &&
+							Button(h, {
+								size: "sm",
+								emphasis: "solid",
+								style: styles.end,
+							})
+								.disabled(model.action._tag === "Landing")
+								.on("click", CodeSessionMessage.ClickedMerge({ pull: step.pull.id }))
+								.children(model.action._tag === "Landing" ? "Merging…" : "Merge"),
+						step._tag === "LookedOver" &&
+							Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+								.on("click", CodeSessionMessage.ClickedReviewed({ to: true }))
+								.children("Mark reviewed"),
+						step._tag === "Archive" &&
+							Button(h, { size: "sm", style: styles.end })
+								.on("click", CodeSessionMessage.ClickedArchive())
+								.children("Archive session"),
+						// its owner ends it for good: its run on the host, or its terminal on their machine
+						card !== undefined &&
+							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
+							// once its work is merged, ending it is the next step
+							Button(h, {
+								size: "sm",
+								emphasis: step._tag === "End" ? "solid" : "ghost",
+								style: styles.end,
+							})
+								.on("click", CodeSessionMessage.ClickedEnd())
+								.children("End session"),
+					),
+					h.div.attrs(sx(styles.factsLine)).children(
+						project !== undefined &&
+							h.a
+								.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
+								.children(FrameIcon(h, "cube", 12), project.title),
+						where !== null &&
+							h.a
 								.attrs({
-									role: "note",
-									"aria-label": "What pushing to the pull request does",
-									...sx(styles.note),
+									href: where.href,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
+									title: `${where.repo}, branch ${where.branch}`,
+									...sx(...factLook(styles.where)),
 								})
 								.children(
-									`Its machine pushes what it committed onto pull request #${toPull.number}'s branch, and never forces it: `,
-									h.code.children(`git push origin ${toPull.from}:${toPull.branch}`),
+									FrameIcon(h, "branch", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
 								),
-						// until the code host's own word of it is on the page
-						model.action._tag === "Landed" &&
-							landing._tag === (model.action.does === "push" ? "BranchOnly" : "Open") &&
-							h.p.attrs({ role: "status", ...sx(styles.note) }).children(
-								model.action.words,
-								model.action.url !== null && " ",
-								model.action.url !== null &&
-									h.a
-										.attrs({
-											href: model.action.url,
-											target: "_blank",
-											rel: "noopener noreferrer",
-											"data-outside": "",
-										})
-										.children("Open it on GitHub"),
-							),
-						// how its work lands: said once it rests or is over, never over an agent at work
-						// once, too: the open Changes panel says it over the files. And on a machine only
-						// there: its two commands would take the terminal's room, most of a phone's screen.
-						// No branch for its work is said in the conversation, once
+						// where it started from, when that is not its project's own base: a fork's pull
+						// request is someone else's code, and ran with none of the project's secrets
 						card !== undefined &&
-							!working &&
-							!changesOpen &&
-							!onMachine &&
-							landing._tag !== "NoRepository" &&
-							LandingLine(h, landing, "dock"),
-						// over for good: nothing more is said to it, and a new session is where to go on
-						ended &&
-							h.div
-								.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) })
+							card.base !== null &&
+							h.span
+								.attrs({
+									role: "note",
+									"aria-label": `Started from ${baseWords(card.base)}`,
+									title:
+										trustOf(card.base) === "foreign"
+											? "Someone else's code: it ran with none of the project's secrets and none of its repository access."
+											: `Started from ${baseWords(card.base)}`,
+									...sx(...factLook()),
+								})
+								.children(FrameIcon(h, "branch", 12), `From ${baseWords(card.base)}`),
+						worksOn !== null &&
+							h.a
+								.attrs({
+									href: issueHref(prefix, worksOn),
+									"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
+									...sx(...factLook()),
+								})
+								.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
+						// the session it was made from, and stays apart from
+						card !== undefined &&
+							card.forked !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(card.forked.session),
+									title: forkedFrom,
+									...sx(...factLook(styles.otherSession)),
+								})
 								.children(
-									h.p.attrs(sx(styles.endedWords)).children(
-										// a terminal's screen is its machine's: what it changed is in its folder there
-										onMachine
-											? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
-											: `${endedSentence(endedWhy)} What it said and changed stays here. `,
-										// its owner can go on from it: the same ask, told of this session
-										carryOn._tag === "Offered" && [
-											h.a
-												.key("carry")
-												.attrs({ href: carryOn.href, ...sx(styles.endedLink) })
-												.children("Carry on in a new session"),
-											" · ",
-										],
-										h.a
-											.attrs({
-												href:
-													worksOn === null
-														? codeHref()
-														: codeFromIssueHref(issueKey(prefix, worksOn)),
-												...sx(styles.endedLink),
-											})
-											.children(
-												worksOn === null
-													? "Start a new session"
-													: `Start another on ${issueKey(prefix, worksOn)}`,
-											),
-									),
-									// its person says they looked it over: the sidebar stops marking it. One merged is
-									// looked over from the header, as its next step
-									card !== undefined &&
-										card.owner === me?.email &&
-										step._tag !== "LookedOver" &&
-										h.div.attrs(sx(styles.review)).children(
-											card.reviewed && h.span.attrs(sx(styles.reviewed)).children("Reviewed"),
-											Button(h, { size: "sm", emphasis: card.reviewed ? "ghost" : "outline" })
-												.on("click", CodeSessionMessage.ClickedReviewed({ to: !card.reviewed }))
-												.children(card.reviewed ? "Undo" : "Mark reviewed"),
-										),
+									FrameIcon(h, "branch", 12),
+									h.span.attrs(sx(styles.whereWords)).children(forkedFrom),
 								),
-						// only once the session is read: before, whether it ended or whose it is is unknown
-						// on a machine the line below says whose terminal it is, and who types in it
-						!ended &&
-							card !== undefined &&
-							card.endAskedAt !== null &&
-							h.p.attrs({ role: "status", ...sx(styles.note) }).children(
-								endingWords({
-									machine: machineName,
-									up: machineUp,
-									askedAt: card.endAskedAt,
-									now,
-								}),
-							),
-						!ended &&
-							card !== undefined &&
-							onMachine &&
-							card.endAskedAt === null &&
-							machineUp &&
-							run === "running" &&
-							h.p.attrs({ role: "note", ...sx(styles.note) }).children(
-								card.owner !== me?.email
-									? `Only ${person} types in this terminal. You are watching.`
-									: // its row says it needs you: its tool asks in its terminal (a first run's folder trust)
-										standingIn(card.life) === "waiting"
-										? "Its tool is asking you something in the terminal: answer it there."
-										: "Type in the terminal, or send a message from here.",
-							),
-						// what is typed into its terminal may also be said from here, by its owner alone
+						// the session it carries on, by the lines Kira wrote in what it was asked
+						earlier !== null &&
+							h.a
+								.attrs({
+									href: codeSessionHref(earlier.id),
+									title: `Carries on from ${earlier.title}`,
+									...sx(...factLook(styles.otherSession)),
+								})
+								.children(
+									FrameIcon(h, "thread", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`Carries on from ${earlier.title}`),
+								),
+						pull !== undefined &&
+							h.a
+								.attrs({
+									href: pull.url,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
+									title: pull.title,
+									"data-outside": "",
+									...sx(...factLook()),
+								})
+								.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
+						// it was told words from outside: what it did is read with that in mind
+						detail !== undefined &&
+							detail.outside.length > 0 &&
+							OutsideMark(h, SESSION_OUTSIDE_TITLE),
+						h.span.attrs(sx(styles.push)),
 						card !== undefined &&
-							onMachine &&
-							card.owner === me?.email &&
-							!card.archived &&
-							(ended || card.life._tag === "Terminal") &&
-							WaitingMessages(h, {
-								key: `waiting:${h.props.id}`,
-								props: { id: h.props.id, tick: model.latest, ended, machine: machineName },
-								onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
-							}),
-						steers &&
-							MachineComposer(h, {
-								key: `say:${h.props.id}`,
-								props: {
-									session: h.props.id,
-									machine: machineName,
-									up: machineUp,
-									stands: standingIn(card.life),
-									changed: work._tag === "files" ? work.work.files : [],
-									project: card.project,
-									given: model.given,
-								},
-								onEmit: (event) =>
-									event._tag === "Taken"
-										? CodeSessionMessage.SaidOnMachine()
-										: CodeSessionMessage.RequestedStop(),
-							}),
-						// the agent's request for its person to take its browser over, and what they do with it
-						hand._tag !== "Agent" &&
-							HandoffCard(h, {
-								key: `handoff:${h.props.id}`,
-								props: { kind: "code", id: h.props.id, who: "The agent", hand },
-								onEmit: (event) =>
-									event._tag === "Took"
-										? CodeSessionMessage.TookBrowser({ ask: event.ask })
-										: CodeSessionMessage.GaveBrowserBack(),
-							}),
-						// what its turn waits on a yes for, where its person acts: allowed or denied here.
-						// It draws nothing once nothing waits.
-						(asking ||
-							model.action._tag === "Answering" ||
-							model.action._tag === "AnswerRefused") &&
-							HostAsks(h, {
-								key: `asks:${h.props.id}`,
-								props: { session: h.props.id },
-								onEmit: (event) =>
-									CodeSessionMessage.AnswerMoved({
-										to:
-											event._tag === "Answering"
-												? "answering"
-												: event._tag === "Refused"
-													? "refused"
-													: "answered",
-									}),
-							}),
-						// an Ask session's answer is a way into work: the box opens with the answer, quoted as words
-						// from the repository that may be among them, and sends nothing by itself
+							// whose it is and how it stands: on Kira's host, the model beside it says what runs
+							h.span
+								.attrs(sx(...factLook()))
+								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
+						label !== "" &&
+							h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
+						// a question about the code: it reads and answers, and starts no work
 						card !== undefined &&
 							card.mode === "only_asks" &&
-							card.owner === me?.email &&
+							h.span.attrs(sx(...factLook())).children(FrameIcon(h, "search", 12), "Ask"),
+						// until its person approves the plan it proposes, it changes nothing
+						card !== undefined &&
+							card.mode === "plans_first" &&
 							!ended &&
-							answerQuoted(turns.at(-1)) !== null &&
-							(model.fromAnswer === null
-								? Button(h, { size: "sm", emphasis: "outline" })
-										.on(
-											"click",
-											CodeSessionMessage.OpenedFromAnswer({
-												text: answerQuoted(turns.at(-1)) ?? "",
-											}),
-										)
-										.children("Start a session from this answer")
-								: h.div.key(`from-answer:${h.props.id}`).children(
-										StartSession(h, {
-											key: `from-answer:${h.props.id}`,
-											props: {
-												project: card.project,
-												from: null,
-												draft: model.fromAnswer,
-											},
-											onEmit: only({
-												Started: ({ id }) => CodeSessionMessage.StartedFromAnswer({ id }),
-											}),
-										}),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", CodeSessionMessage.ClosedFromAnswer())
-											.children("Close"),
-									)),
-						// what it may spend: its person's to set, and the way on once it stopped for it
-						limitable &&
-							SessionLimit(h, {
-								key: `limit:${h.props.id}`,
-								props: {
-									id: h.props.id,
-									limit: card.spend_limit,
-									sent: card.limitSent,
-									stop: working ? null : card.limitStop,
-									mine: card.owner === me?.email,
-									person,
-									open: model.limiting,
-									tick: model.latest,
-								},
-								onEmit: (event) =>
-									event._tag === "Closed"
-										? CodeSessionMessage.ToggledLimit({ open: false })
-										: CodeSessionMessage.SaidOnMachine(),
-							}),
-						// what was written while it worked and has not been read yet: above the box, in order
+							h.span.attrs(sx(...factLook())).children(FrameIcon(h, "target", 12), "Planning"),
+						// what it cost so far, once a turn of it has ended: its first one has no price yet
+						limitable && card.owner === me?.email
+							? h.button
+									.attrs({
+										type: "button",
+										title: `${cost === null ? "" : `${costWhy(cost) ?? "What its model requests cost so far"}. `}Set what it may spend`,
+										"aria-expanded": model.limiting || card.limitStop !== null ? "true" : "false",
+										...sx(...factLook(styles.spend)),
+									})
+									.on("click", CodeSessionMessage.ToggledLimit({ open: !model.limiting }))
+									.children(
+										spend === ""
+											? "Set a spending limit"
+											: limit === null
+												? `${spend} · Set a limit`
+												: spend,
+									)
+							: spend !== "" &&
+									h.span
+										.attrs({
+											title:
+												cost === null
+													? "The most it may spend"
+													: (costWhy(cost) ?? "What its model requests cost so far"),
+											...sx(...factLook()),
+										})
+										.children(spend),
+						// said only when it asks: a session that doesn't looks as every one did before
+						card !== undefined &&
+							card.asks !== "never" &&
+							h.span
+								.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
+								.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
+						// on a machine: the tool its person runs there, where the host's model is said
+						card !== undefined &&
+							onMachine &&
+							h.span
+								.attrs(sx(...factLook()))
+								.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
+						// and where it runs: the machine's name, and whether its line is up
+						card !== undefined &&
+							card.machine !== null &&
+							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						browserInUse &&
+							(mineToAnswer
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
+										.on("click", CodeSessionMessage.ToggledBrowser())
+										.children("Browser")
+								: h.span
+										.attrs({
+											title: "Only its person can watch or take over the browser",
+											...sx(...factLook()),
+										})
+										.children("Its browser is in use")),
+						agentPlan !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledProgress())
+								.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
 						card !== undefined &&
 							!onMachine &&
-							card.owner === me?.email &&
-							WaitingMessages(h, {
-								key: `waiting:${h.props.id}`,
-								props: { id: h.props.id, tick: model.latest, ended },
-								onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
-							}),
-						!ended &&
-							card !== undefined &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": shellOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledShell())
+								.children("Shell"),
+						card !== undefined &&
 							!onMachine &&
-							Composer(h, {
-								key: h.props.id,
-								props: {
-									label: "Message the agent",
-									agentId: `code-composer:${h.props.id}`,
-									given: model.given,
-									...keptAs(h.queries.me, `code:${h.props.id}`),
-									placeholder: starting
-										? "The agent is starting…"
-										: card.owner !== me?.email
-											? // not theirs to message, whatever it waits on: the line under it says whose it is
-												""
-											: asking
-												? "Answer what it asks first…"
-												: working
-													? model.enter === "steer"
-														? "Tell it something now… (Cmd or Ctrl+Enter to queue)"
-														: "Queue another message… (Cmd or Ctrl+Enter to steer)"
-													: "Tell the agent what to do next…",
-									busy: working,
-									running: working,
-									// Enter steers the turn it is in or waits for it to end, as this person chose
-									whileRunning: model.enter,
-									// its person's to write in, and nothing else is asked of them first: the caret is
-									// in it where the pointer is fine, as the page it was started from has it. It is
-									// asked again each time the field becomes theirs (the agent started, a yes given).
-									autoFocus:
-										card.owner === me?.email &&
-										card.archived !== true &&
-										(!asking || questionsOnly) &&
-										run === "running"
-											? "fine"
-											: false,
-									disabledReason:
-										card?.archived === true
-											? archivedWords("session")
-											: card !== undefined && card.owner !== me?.email
-												? `Only ${person} can message this session.`
-												: asking && !questionsOnly
-													? // one thing at a time: a Deny says why, which is how it is told another way
-														"Allow or deny what it asks, above. A Deny can say why."
-													: run === "failed"
-														? // no agent is coming: the way on is above, or a new session
-															"This session didn't start. Try again above, or start a new session."
-														: run !== "running"
-															? "Wait for the agent to start."
-															: null,
-									hints: false,
-									// pictures go with a message to its running agent: its first words went as text
-									attachments: true,
-									commands: promptsNamed(h.queries.prompts),
-									names: {
-										query: model.naming,
-										items: filesNamed(
-											{
-												changed: work._tag === "files" ? work.work.files : [],
-												folder: h.queries.folder,
-												found: h.queries.found,
-											},
-											rootIn(h.queries.detail, h.queries.projects) ?? "/workspace",
-											model.naming,
-										),
-									},
-									outcome: model.sending,
-								},
-								onEmit: (event) =>
-									event._tag === "Sent"
-										? CodeSessionMessage.SentMessage({
-												text: event.text,
-												files: (event.files ?? []).map((file) => file.id),
-												request: event.request ?? "send",
-												...(event.how === undefined ? {} : { how: event.how }),
-											})
-										: event._tag === "Attached"
-											? CodeSessionMessage.Attached({
-													ids: (event.files ?? []).map((file) => file.id),
-													added: event.added ?? [],
-												})
-											: event._tag === "RequestedStop"
-												? CodeSessionMessage.RequestedStop()
-												: event._tag === "Named"
-													? CodeSessionMessage.NamedFile({ query: event.query })
-													: undefined,
+							FilesButton(h, {
+								key: "files-button",
+								props: { open: filesOpen },
+								onEmit: () => CodeSessionMessage.ToggledFiles(),
 							}),
-						// what became of the last message, and what Enter does while it works: this person's to swap
-						!ended &&
-							card !== undefined &&
-							!onMachine &&
-							card.owner === me?.email &&
-							(model.note !== null || working) &&
-							h.div
-								.key("enter-line")
-								.attrs(sx(styles.enterLine))
+						changesOffered &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledChanges())
 								.children(
-									model.note !== null &&
-										h.p
-											.key("note")
-											.attrs({ role: "status", ...sx(styles.enterNote) })
-											.children(model.note),
-									working &&
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.key("swap-enter")
-											.on("click", CodeSessionMessage.SwappedEnter())
-											.children(
-												model.enter === "steer" ? "Enter queues instead" : "Enter steers instead",
-											),
+									changed === 0
+										? "Changes"
+										: [
+												`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
+												WorkLines(h, total),
+											],
 								),
 					),
-				)
-		},
-	})
-	.pipe(Component.provide(CodeFeed.layer))
+				),
+				ConfirmDialog(h, {
+					key: "end-session",
+					open: model.action._tag === "ConfirmingEnd",
+					title: "End this session?",
+					description: onMachine
+						? endOnMachineWords(machineName, machineUp, detail?.terminals?.length ?? 0)
+						: END_WORDS,
+					confirmLabel: "End for good",
+					onCancel: CodeSessionMessage.CanceledEnd(),
+					onConfirm: CodeSessionMessage.ConfirmedEnd(),
+				}),
+				model.puttingBack !== null &&
+					FilesBackDialog(h, {
+						key: `files-back:${model.puttingBack.turn}`,
+						props: { session: h.props.id, ...model.puttingBack },
+						onEmit: (event) =>
+							FilesBackEvents.match(event, {
+								Closed: () => CodeSessionMessage.ClosedFilesBack(),
+							}),
+					}),
+				model.forking !== null &&
+					ForkDialog(h, {
+						key: `fork:${model.forking}`,
+						props: { session: h.props.id, at: model.forking },
+						onEmit: (event) =>
+							ForkEvents.match(event, {
+								Closed: () => CodeSessionMessage.ClosedFork(),
+								Forked: ({ id }) => CodeSessionMessage.Forked({ id }),
+							}),
+					}),
+				landing._tag === "Open" &&
+					mergeDialog(
+						h,
+						model.action,
+						landing.pull,
+						project?.merge_method ?? STANDARD_MERGE,
+						onMachine ? "machine" : "agent",
+						{
+							canceled: CodeSessionMessage.CanceledMerge(),
+							confirmed: CodeSessionMessage.ConfirmedMerge({ pull: landing.pull.id }),
+						},
+					),
+				h.div.attrs(sx(styles.viewport)).children(
+					onMachine &&
+						SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
+					onMachine
+						? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
+						: ConversationViewport(h, {
+								key: h.props.id,
+								props: {
+									label: "Conversation with the agent",
+									...(model.latest === "" ? {} : { latest: model.latest }),
+								},
+								slots: {
+									content: h.div.attrs(sx(styles.transcript)).children(
+										// said as every archived record's page says it; a session is not restored
+										card?.archived === true && ArchivedBanner(h, { what: "session" }),
+										turns.length === 0 &&
+											prompt !== "" &&
+											h.article
+												.attrs({ "aria-label": "Your prompt", ...sx(styles.turn) })
+												.children(h.div.attrs(sx(styles.prompt)).children(prompt)),
+										turns.length === 0 &&
+											stalled &&
+											InlineNotice(h, {
+												tone: "warning",
+												text: "This is taking longer than it should.",
+												action: Button(h, { size: "sm" })
+													.on("click", CodeSessionMessage.ClickedRetry())
+													.children("Try again"),
+											}),
+										turns.length === 0 &&
+											// a run that went away on the host is not being read: nothing is coming
+											plan !== "gone" &&
+											(starting || (run === "running" && prompt !== "" && lost === null)) &&
+											!stalled &&
+											h.p
+												.attrs({
+													role: "status",
+													"aria-label": queued
+														? "Waiting for a slot"
+														: run === "retrying"
+															? "Trying again"
+															: heard
+																? "Reading the session"
+																: "Starting the agent",
+													...sx(styles.starting),
+												})
+												.children(
+													h.span.attrs(sx(styles.spinner)),
+													queued
+														? `Waiting for one of your ${HOSTED_SLOTS} running sessions to end…`
+														: run === "retrying"
+															? "Trying again…"
+															: heard
+																? "Reading the session…"
+																: "Starting the agent…",
+												),
+										turns.length === 0 &&
+											run === "failed" &&
+											card !== undefined &&
+											card.life._tag === "NotStarted" &&
+											(card.life.why === "refused" ||
+												card.life.why === "unreachable" ||
+												card.life.why === "settings" ||
+												card.life.why === "asks" ||
+												card.life.why === "unknown") &&
+											InlineNotice(h, {
+												tone: "danger",
+												// a try that failed again says it was tried: the same words alone
+												// would read as nothing having happened
+												text:
+													retry === "failed again"
+														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST)}`
+														: startFailedWords(card.life.why, ON_THE_HOST),
+												// trying again on a host that can't ask fails the same way
+												...(card.prompt === null ||
+												card.owner !== me?.email ||
+												card.life.why === "asks"
+													? {}
+													: {
+															action: Button(h, { size: "sm" })
+																.on("click", CodeSessionMessage.ClickedRetry())
+																.children("Try again"),
+														}),
+											}),
+										turns.length === 0 &&
+											plan === "gone" &&
+											h.p.attrs({ role: "status", ...sx(styles.note) }).children(FEED_GONE),
+										turns.length === 0 &&
+											plan !== "gone" &&
+											run === "running" &&
+											(prompt === "" || lost !== null) &&
+											h.p.attrs(sx(styles.note)).children(lost ?? "Loading the session…"),
+										turns.map((turn, index) => {
+											const bot = said.get(turn.id)
+											return turnView(
+												h,
+												h.props.id,
+												turn,
+												label,
+												index === turns.length - 1,
+												prefix,
+												bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
+												// asking, it waits on its person: not stopped, nor over
+												asking && index === turns.length - 1
+													? card.owner === me?.email
+														? "Waiting for your approval"
+														: `Waiting for ${person}'s approval`
+													: undefined,
+												turn.id === noBranchAfter && turn.state !== "running" ? landing : undefined,
+												forkable && turn.endSeq !== null
+													? CodeSessionMessage.OpenedFork({ at: turn.endSeq })
+													: undefined,
+												// the release whose forks remember is the one that puts files back
+												forkable && card?.life._tag !== "Ended" && turn.endSeq !== null
+													? CodeSessionMessage.OpenedFilesBack({
+															turn: turn.endSeq,
+															asked: turn.prompt,
+														})
+													: undefined,
+												(putBackUnder.get(turn.id) ?? []).map((line) =>
+													FilesBackSaid(h, {
+														key: `files-back:${line.seq}`,
+														props: {
+															session: h.props.id,
+															words: putBackWords(line, turns, now),
+															undo:
+																card?.owner === me?.email &&
+																card?.life._tag !== "Ended" &&
+																line.seq === lastPutBack?.seq &&
+																line.did === "back" &&
+																line.was !== null &&
+																index === turns.length - 1,
+														},
+													}),
+												),
+											)
+										}),
+										// what a bot said that never reached the host: when, never what
+										unsent.map((line) =>
+											h.p
+												.key(`unsent:${line.seq}`)
+												.attrs({ role: "status", ...sx(styles.note) })
+												.children(
+													`Something a bot said to this session ${ago(line.at, now)} was not sent: the agent service did not take it within an hour, or the session could no longer hear it.`,
+												),
+										),
+										lost !== null && turns.length > 0 && h.p.attrs(sx(styles.error)).children(lost),
+									),
+								},
+							}),
+				),
+				browserOpen &&
+					h.aside.attrs({ "aria-label": "Browser", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledBrowser(), "Browser", "Close browser"),
+						LiveFrame(h, {
+							key: `browser:${h.props.id}`,
+							props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
+						}),
+					),
+				progressOpen &&
+					h.aside
+						.attrs({ "aria-label": "Progress", ...sx(styles.changes) })
+						.children(
+							changesHead(h, CodeSessionMessage.ToggledProgress(), "Progress", "Close progress"),
+							PlanList(h, agentPlan),
+						),
+				shellOpen &&
+					h.aside.attrs({ "aria-label": "Shell", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledShell(), "Shell", "Close shell"),
+						ShellPanel(h, {
+							key: `shell:${h.props.id}`,
+							props: { entries: shellOf(turns), unread: lost !== null },
+							onEmit: ({ turn }) => CodeSessionMessage.ShowedTurn({ turn }),
+						}),
+					),
+				filesOpen &&
+					h.aside.attrs({ "aria-label": "Files", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
+						FilesPanel(h, {
+							key: `files:${h.props.id}`,
+							props: { kind: "code", session: h.props.id },
+						}),
+					),
+				changesOpen &&
+					work._tag !== "none" &&
+					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledChanges()),
+						LandingLine(h, landing, "panel"),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								onMachine
+									? workNote(work, card !== undefined && card.owner === me?.email)
+									: work._tag === "files" && hostedWorkNote(work.work),
+							),
+						// its pull request's checks, as on the host's panel from its feed
+						!onMachine && pull !== undefined && PullRequestChecks(h, pull),
+						pull !== undefined && written(),
+						// with room to read: its files at the side, old beside new
+						work._tag === "files" &&
+							h.div.children(
+								ButtonLink(h, codeChangesHref(h.props.id), {
+									size: "sm",
+									emphasis: "outline",
+								}).children("Review on a full page"),
+							),
+						work._tag === "files" &&
+							WorkChanges(h, {
+								key: `work:${h.props.id}`,
+								props: {
+									session: h.props.id,
+									work: work.work,
+									mine: card !== undefined && card.owner === me?.email,
+									hosted: !onMachine,
+								},
+							}),
+					),
+				changesOpen &&
+					work._tag === "none" &&
+					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledChanges()),
+						LandingLine(h, landing, "panel"),
+						hostUnread !== null &&
+							h.p
+								.attrs({ role: "alert", ...sx(styles.note) })
+								.children(`Couldn't read all it changed. ${hostUnread}`),
+						changes.files.length > 0 &&
+							h.p
+								.attrs(sx(styles.note))
+								.children(
+									"What its agent changed with its edit tool in this session. Changes made by its commands are not shown here.",
+									changes.cut ? " Some long text is cut short." : "",
+									changes.more ? " There are more changes than shown." : "",
+								),
+						pull !== undefined && PullRequestChecks(h, pull),
+						pull !== undefined && written(),
+						changes.files.length > 0 &&
+							ChangedFiles(h, {
+								key: `changes:${h.props.id}`,
+								props: {
+									id: h.props.id,
+									agentId: `code-changes:${h.props.id}`,
+									label: "Changes in this session",
+									files: changes.files,
+									layout: "unified",
+								},
+							}),
+					),
+				h.div.attrs(sx(styles.dock)).children(
+					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+					// what the press does, exactly, said before it is pressed
+					step._tag === "Push" &&
+						toPull !== null &&
+						!(model.action._tag === "Landed" && onItsMachine === "push") &&
+						h.p
+							.attrs({
+								role: "note",
+								"aria-label": "What pushing to the pull request does",
+								...sx(styles.note),
+							})
+							.children(
+								`Its machine pushes what it committed onto pull request #${toPull.number}'s branch, and never forces it: `,
+								h.code.children(`git push origin ${toPull.from}:${toPull.branch}`),
+							),
+					// until the code host's own word of it is on the page
+					model.action._tag === "Landed" &&
+						landing._tag === (model.action.does === "push" ? "BranchOnly" : "Open") &&
+						h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+							model.action.words,
+							model.action.url !== null && " ",
+							model.action.url !== null &&
+								h.a
+									.attrs({
+										href: model.action.url,
+										target: "_blank",
+										rel: "noopener noreferrer",
+										"data-outside": "",
+									})
+									.children("Open it on GitHub"),
+						),
+					// how its work lands: said once it rests or is over, never over an agent at work
+					// once, too: the open Changes panel says it over the files. And on a machine only
+					// there: its two commands would take the terminal's room, most of a phone's screen.
+					// No branch for its work is said in the conversation, once
+					card !== undefined &&
+						!working &&
+						!changesOpen &&
+						!onMachine &&
+						landing._tag !== "NoRepository" &&
+						LandingLine(h, landing, "dock"),
+					// over for good: nothing more is said to it, and a new session is where to go on
+					ended &&
+						h.div
+							.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) })
+							.children(
+								h.p.attrs(sx(styles.endedWords)).children(
+									// a terminal's screen is its machine's: what it changed is in its folder there
+									onMachine
+										? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
+										: `${endedSentence(endedWhy)} What it said and changed stays here. `,
+									// its owner can go on from it: the same ask, told of this session
+									carryOn._tag === "Offered" && [
+										h.a
+											.key("carry")
+											.attrs({ href: carryOn.href, ...sx(styles.endedLink) })
+											.children("Carry on in a new session"),
+										" · ",
+									],
+									h.a
+										.attrs({
+											href:
+												worksOn === null
+													? codeHref()
+													: codeFromIssueHref(issueKey(prefix, worksOn)),
+											...sx(styles.endedLink),
+										})
+										.children(
+											worksOn === null
+												? "Start a new session"
+												: `Start another on ${issueKey(prefix, worksOn)}`,
+										),
+								),
+								// its person says they looked it over: the sidebar stops marking it. One merged is
+								// looked over from the header, as its next step
+								card !== undefined &&
+									card.owner === me?.email &&
+									step._tag !== "LookedOver" &&
+									h.div.attrs(sx(styles.review)).children(
+										card.reviewed && h.span.attrs(sx(styles.reviewed)).children("Reviewed"),
+										Button(h, { size: "sm", emphasis: card.reviewed ? "ghost" : "outline" })
+											.on("click", CodeSessionMessage.ClickedReviewed({ to: !card.reviewed }))
+											.children(card.reviewed ? "Undo" : "Mark reviewed"),
+									),
+							),
+					// only once the session is read: before, whether it ended or whose it is is unknown
+					// on a machine the line below says whose terminal it is, and who types in it
+					!ended &&
+						card !== undefined &&
+						card.endAskedAt !== null &&
+						h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+							endingWords({
+								machine: machineName,
+								up: machineUp,
+								askedAt: card.endAskedAt,
+								now,
+							}),
+						),
+					!ended &&
+						card !== undefined &&
+						onMachine &&
+						card.endAskedAt === null &&
+						machineUp &&
+						run === "running" &&
+						h.p.attrs({ role: "note", ...sx(styles.note) }).children(
+							card.owner !== me?.email
+								? `Only ${person} types in this terminal. You are watching.`
+								: // its row says it needs you: its tool asks in its terminal (a first run's folder trust)
+									standingIn(card.life) === "waiting"
+									? "Its tool is asking you something in the terminal: answer it there."
+									: "Type in the terminal, or send a message from here.",
+						),
+					// what is typed into its terminal may also be said from here, by its owner alone
+					card !== undefined &&
+						onMachine &&
+						card.owner === me?.email &&
+						!card.archived &&
+						(ended || card.life._tag === "Terminal") &&
+						WaitingMessages(h, {
+							key: `waiting:${h.props.id}`,
+							props: { id: h.props.id, tick: model.latest, ended, machine: machineName },
+							onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
+						}),
+					steers &&
+						MachineComposer(h, {
+							key: `say:${h.props.id}`,
+							props: {
+								session: h.props.id,
+								machine: machineName,
+								up: machineUp,
+								stands: standingIn(card.life),
+								changed: work._tag === "files" ? work.work.files : [],
+								project: card.project,
+								given: model.given,
+							},
+							onEmit: (event) =>
+								event._tag === "Taken"
+									? CodeSessionMessage.SaidOnMachine()
+									: CodeSessionMessage.RequestedStop(),
+						}),
+					// the agent's request for its person to take its browser over, and what they do with it
+					hand._tag !== "Agent" &&
+						HandoffCard(h, {
+							key: `handoff:${h.props.id}`,
+							props: { kind: "code", id: h.props.id, who: "The agent", hand },
+							onEmit: (event) =>
+								event._tag === "Took"
+									? CodeSessionMessage.TookBrowser({ ask: event.ask })
+									: CodeSessionMessage.GaveBrowserBack(),
+						}),
+					// what its turn waits on a yes for, where its person acts: allowed or denied here.
+					// It draws nothing once nothing waits.
+					(asking || model.action._tag === "Answering" || model.action._tag === "AnswerRefused") &&
+						HostAsks(h, {
+							key: `asks:${h.props.id}`,
+							props: { session: h.props.id },
+							onEmit: (event) =>
+								CodeSessionMessage.AnswerMoved({
+									to:
+										event._tag === "Answering"
+											? "answering"
+											: event._tag === "Refused"
+												? "refused"
+												: "answered",
+								}),
+						}),
+					// an Ask session's answer is a way into work: the box opens with the answer, quoted as words
+					// from the repository that may be among them, and sends nothing by itself
+					card !== undefined &&
+						card.mode === "only_asks" &&
+						card.owner === me?.email &&
+						!ended &&
+						answerQuoted(turns.at(-1)) !== null &&
+						(model.fromAnswer === null
+							? Button(h, { size: "sm", emphasis: "outline" })
+									.on(
+										"click",
+										CodeSessionMessage.OpenedFromAnswer({
+											text: answerQuoted(turns.at(-1)) ?? "",
+										}),
+									)
+									.children("Start a session from this answer")
+							: h.div.key(`from-answer:${h.props.id}`).children(
+									StartSession(h, {
+										key: `from-answer:${h.props.id}`,
+										props: {
+											project: card.project,
+											from: null,
+											draft: model.fromAnswer,
+										},
+										onEmit: only({
+											Started: ({ id }) => CodeSessionMessage.StartedFromAnswer({ id }),
+										}),
+									}),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", CodeSessionMessage.ClosedFromAnswer())
+										.children("Close"),
+								)),
+					// what it may spend: its person's to set, and the way on once it stopped for it
+					limitable &&
+						SessionLimit(h, {
+							key: `limit:${h.props.id}`,
+							props: {
+								id: h.props.id,
+								limit: card.spend_limit,
+								sent: card.limitSent,
+								stop: working ? null : card.limitStop,
+								mine: card.owner === me?.email,
+								person,
+								open: model.limiting,
+								tick: model.latest,
+							},
+							onEmit: (event) =>
+								event._tag === "Closed"
+									? CodeSessionMessage.ToggledLimit({ open: false })
+									: CodeSessionMessage.SaidOnMachine(),
+						}),
+					// what was written while it worked and has not been read yet: above the box, in order
+					card !== undefined &&
+						!onMachine &&
+						card.owner === me?.email &&
+						WaitingMessages(h, {
+							key: `waiting:${h.props.id}`,
+							props: { id: h.props.id, tick: model.latest, ended },
+							onEmit: ({ given }) => CodeSessionMessage.TookBack({ given }),
+						}),
+					!ended &&
+						card !== undefined &&
+						!onMachine &&
+						Composer(h, {
+							key: h.props.id,
+							props: {
+								label: "Message the agent",
+								agentId: `code-composer:${h.props.id}`,
+								given: model.given,
+								...keptAs(h.queries.me, `code:${h.props.id}`),
+								placeholder: starting
+									? "The agent is starting…"
+									: card.owner !== me?.email
+										? // not theirs to message, whatever it waits on: the line under it says whose it is
+											""
+										: asking
+											? "Answer what it asks first…"
+											: working
+												? model.enter === "steer"
+													? "Tell it something now… (Cmd or Ctrl+Enter to queue)"
+													: "Queue another message… (Cmd or Ctrl+Enter to steer)"
+												: "Tell the agent what to do next…",
+								busy: working,
+								running: working,
+								// Enter steers the turn it is in or waits for it to end, as this person chose
+								whileRunning: model.enter,
+								// its person's to write in, and nothing else is asked of them first: the caret is
+								// in it where the pointer is fine, as the page it was started from has it. It is
+								// asked again each time the field becomes theirs (the agent started, a yes given).
+								autoFocus:
+									card.owner === me?.email &&
+									card.archived !== true &&
+									(!asking || questionsOnly) &&
+									run === "running"
+										? "fine"
+										: false,
+								disabledReason:
+									card?.archived === true
+										? archivedWords("session")
+										: card !== undefined && card.owner !== me?.email
+											? `Only ${person} can message this session.`
+											: asking && !questionsOnly
+												? // one thing at a time: a Deny says why, which is how it is told another way
+													"Allow or deny what it asks, above. A Deny can say why."
+												: run === "failed"
+													? // no agent is coming: the way on is above, or a new session
+														"This session didn't start. Try again above, or start a new session."
+													: run !== "running"
+														? "Wait for the agent to start."
+														: null,
+								hints: false,
+								// pictures go with a message to its running agent: its first words went as text
+								attachments: true,
+								commands: promptsNamed(h.queries.prompts),
+								names: {
+									query: model.naming,
+									items: filesNamed(
+										{
+											changed: work._tag === "files" ? work.work.files : [],
+											folder: h.queries.folder,
+											found: h.queries.found,
+										},
+										rootIn(h.queries.detail, h.queries.projects) ?? "/workspace",
+										model.naming,
+									),
+								},
+								outcome: model.sending,
+							},
+							onEmit: (event) =>
+								event._tag === "Sent"
+									? CodeSessionMessage.SentMessage({
+											text: event.text,
+											files: (event.files ?? []).map((file) => file.id),
+											request: event.request ?? "send",
+											...(event.how === undefined ? {} : { how: event.how }),
+										})
+									: event._tag === "Attached"
+										? CodeSessionMessage.Attached({
+												ids: (event.files ?? []).map((file) => file.id),
+												added: event.added ?? [],
+											})
+										: event._tag === "RequestedStop"
+											? CodeSessionMessage.RequestedStop()
+											: event._tag === "Named"
+												? CodeSessionMessage.NamedFile({ query: event.query })
+												: undefined,
+						}),
+					// what became of the last message, and what Enter does while it works: this person's to swap
+					!ended &&
+						card !== undefined &&
+						!onMachine &&
+						card.owner === me?.email &&
+						(model.note !== null || working) &&
+						h.div
+							.key("enter-line")
+							.attrs(sx(styles.enterLine))
+							.children(
+								model.note !== null &&
+									h.p
+										.key("note")
+										.attrs({ role: "status", ...sx(styles.enterNote) })
+										.children(model.note),
+								working &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.key("swap-enter")
+										.on("click", CodeSessionMessage.SwappedEnter())
+										.children(
+											model.enter === "steer" ? "Enter queues instead" : "Enter steers instead",
+										),
+							),
+				),
+			)
+	},
+})
 
 /** How long ago, in words: "just now", "5 minutes ago". */
 const ago = (at: number, now: number | null) => {
