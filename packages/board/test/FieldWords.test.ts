@@ -76,6 +76,8 @@ describe("a field in words", () => {
 			["issue", { field: "by_kind", is: "agent" }, "the one who changed it is a bot"],
 			["project", { field: "status", is: "started" }, "its status is In Progress"],
 			["message", { field: "home", is: "chn_1" }, "its channel is launch"],
+			// what "A comment is posted on a table's row" asks, shown under "Only if"
+			["message", { field: "home_type", is: "row" }, "its place is a table's row"],
 			["message", { field: "by", is: "agent_1" }, "the one who changed it is Claude"],
 			["row", { field: "table_id", is: "tbl_1" }, "its table is Leads"],
 			// one that is gone, or not read yet, is said for what it is: never by its id
