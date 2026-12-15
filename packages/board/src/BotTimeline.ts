@@ -1,0 +1,317 @@
+import { Schema } from "effect"
+import { approvalLifeOf, ApprovalState } from "./Approvals.ts"
+import { BotId } from "./Bots.ts"
+import { TaskRunState, wokenState } from "./BotTasks.ts"
+import { RunState } from "./ConversationRuns.ts"
+import { emailOf } from "./People.ts"
+import type { Records } from "./Records.ts"
+import { refusal, RefusalTag } from "./Refused.ts"
+import { linesWithHomes, SessionLine } from "./Sessions.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import type { Actor } from "./Values.ts"
+
+// Everything one bot did, on one line of time, for its person: what started it and how that went,
+// each change it made, what Kira refused it, and what it asked a yes for. Nothing is stored for it:
+// each kind is read from the rows that already keep it, the newest of each, and put in order.
+//
+// How far back each kind goes is how long its own rows are kept: runs in a conversation 30 days
+// (ConversationRuns.ts), refusals the workspace's newest 10,000 (Refusals.ts), the rest for good.
+
+/** The kinds of thing a bot's timeline holds, each read and filtered on its own. */
+export const DidKind = Schema.Literals(["runs", "changes", "refused", "asked"])
+export type DidKind = typeof DidKind.Type
+
+/** What started a run: a task's time, a watch's match, a message that named it, an issue given to it. */
+export const RunCause = Schema.Literals(["task", "watch", "mention", "issue"])
+export type RunCause = typeof RunCause.Type
+
+/** Where a run can be read: the bot's chat, or the coding session an issue started. */
+export const RunPlace = Schema.Union([
+	Schema.TaggedStruct("Chat", { id: Schema.String }),
+	Schema.TaggedStruct("Session", { id: Schema.String }),
+])
+export type RunPlace = typeof RunPlace.Type
+
+/** One thing a bot did. `id` names it among all of them. */
+export const BotDid = Schema.Union([
+	Schema.TaggedStruct("Ran", {
+		id: Schema.String,
+		at: Schema.Int,
+		cause: RunCause,
+		title: Schema.String,
+		/** `started`: a coding session, which says on its own page how it goes */
+		state: Schema.Literals([...TaskRunState.literals, "started"]),
+		/** why it did not run, when it did not: "still busy" */
+		why: Schema.NullOr(Schema.String),
+		/** none for a run that never was */
+		place: Schema.NullOr(RunPlace),
+	}),
+	Schema.TaggedStruct("Changed", { id: Schema.String, at: Schema.Int, line: SessionLine }),
+	/** what it sent is never kept, so never here */
+	Schema.TaggedStruct("Refused", {
+		id: Schema.String,
+		at: Schema.Int,
+		command: Schema.String,
+		refused: RefusalTag,
+	}),
+	Schema.TaggedStruct("Asked", {
+		id: Schema.String,
+		at: Schema.Int,
+		command: Schema.String,
+		why: Schema.String,
+		state: ApprovalState,
+	}),
+])
+export type BotDid = typeof BotDid.Type
+
+/** TIMELINE_MOST: the most one read of a timeline answers with. */
+export const TIMELINE_MOST = 500
+
+export const TimelineAsked = Schema.Struct({
+	bot: BotId,
+	/** one kind only; all of them when absent */
+	kind: Schema.optional(DidKind),
+	/** from this moment until before that one, such as the reader's own day; all of it when absent */
+	span: Schema.optional(Schema.Struct({ from: Schema.Int, until: Schema.Int })),
+	take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: TIMELINE_MOST })),
+})
+export type TimelineAsked = typeof TimelineAsked.Type
+
+export const Timeline = Schema.Struct({
+	/** the newest first */
+	did: Schema.Array(BotDid),
+	/** there is more before these */
+	more: Schema.Boolean,
+})
+export type Timeline = typeof Timeline.Type
+
+/** A bot's runs, as each is kept. */
+const Woken = Schema.Struct({
+	id: Schema.String,
+	at: Schema.Int,
+	title: Schema.String,
+	failure: Schema.NullOr(Schema.String),
+	wokenAt: Schema.NullOr(Schema.Int),
+	told: Schema.Int,
+	task: Schema.NullOr(Schema.String),
+	named: Schema.NullOr(Schema.Int),
+})
+const InConversation = Schema.Struct({
+	id: Schema.String,
+	at: Schema.Int,
+	source: Schema.Literals(["task", "watch"]),
+	title: Schema.String,
+	state: RunState,
+	why: Schema.NullOr(Schema.String),
+	chat: Schema.NullOr(Schema.String),
+})
+const Coding = Schema.Struct({
+	id: Schema.String,
+	at: Schema.Int,
+	title: Schema.String,
+	failure: Schema.NullOr(Schema.String),
+})
+const Refusal = Schema.Struct({
+	seq: Schema.Int,
+	at: Schema.Int,
+	command: Schema.String,
+	refused: RefusalTag,
+})
+const Ask = Schema.Struct({
+	id: Schema.String,
+	askedAt: Schema.Int,
+	command: Schema.String,
+	why: Schema.String,
+	state: ApprovalState,
+	answeredBy: Schema.NullOr(Schema.String),
+	answeredAt: Schema.NullOr(Schema.Int),
+	result: Schema.NullOr(Schema.String),
+})
+
+/** What each kind's read is given: whose bot, the time it is of, and how many. */
+interface Span {
+	readonly bot: string
+	readonly owner: string
+	readonly from: number
+	readonly until: number
+	readonly take: number
+	readonly now: number
+}
+
+/** The newest first; at one moment, by id, so a list reads the same each time. */
+const newestFirst = (a: BotDid, b: BotDid) => b.at - a.at || (a.id < b.id ? 1 : -1)
+
+export const makeBotTimeline = (
+	sql: Sql,
+	records: Pick<Records, "latestBy" | "present">,
+	ownerOf: (bot: string) => string | undefined,
+) => {
+	/** The chats it was woken in: a task's or a watch's own, one a message named it in, an issue's. */
+	const woken = ({ bot, owner, from, until, take }: Span) =>
+		rows(
+			sql,
+			Woken,
+			`SELECT id, created_at AS at, title, failure, woken_at AS wokenAt, told, task, named_at AS named
+			FROM code_sessions WHERE bot = ? AND owner = ? AND created_at >= ? AND created_at < ?
+				AND (task IS NOT NULL OR named_at IS NOT NULL OR issue IS NOT NULL)
+			ORDER BY created_at DESC, id DESC LIMIT ?`,
+			bot,
+			owner,
+			from,
+			until,
+			take,
+		).map((chat): BotDid => ({
+			_tag: "Ran",
+			id: chat.id,
+			at: chat.at,
+			cause:
+				chat.task !== null
+					? chat.task.startsWith("watch_")
+						? "watch"
+						: "task"
+					: chat.named !== null
+						? "mention"
+						: "issue",
+			title: chat.title,
+			state: wokenState(chat),
+			why: null,
+			place: { _tag: "Chat", id: chat.id },
+		}))
+
+	/** Its tasks' and watches' runs in its person's conversation, and the times that were missed. */
+	const inConversation = ({ bot, owner, from, until, take }: Span) =>
+		rows(
+			sql,
+			InConversation,
+			`SELECT id, slot AS at, source, title, state, why, chat FROM bot_conversation_runs
+			WHERE bot = ? AND person = ? AND slot >= ? AND slot < ? ORDER BY slot DESC, id DESC LIMIT ?`,
+			bot,
+			owner,
+			from,
+			until,
+			take,
+		).map((run): BotDid => ({
+			_tag: "Ran",
+			id: run.id,
+			at: run.at,
+			cause: run.source,
+			title: run.title,
+			state: run.state === "due" || run.state === "sent" ? "waiting" : run.state,
+			why: run.why,
+			place: run.chat === null ? null : { _tag: "Chat", id: run.chat },
+		}))
+
+	/**
+	 * The coding sessions a delegation to it started. Such a session names no bot: it was made in
+	 * the same write as the change of delegate, at the same moment, under an id that says so
+	 * (Board.ts, `delegated`). Whoever gave the issue owns the session, and every member may read it.
+	 */
+	const coding = ({ bot, from, until, take }: Span) =>
+		rows(
+			sql,
+			Coding,
+			`SELECT s.id AS id, s.created_at AS at, s.title AS title, s.failure AS failure
+			FROM code_sessions AS s WHERE s.id >= 'code_d' AND s.id < 'code_e'
+				AND s.created_at >= ? AND s.created_at < ? AND s.id LIKE 'code!_d' || s.created_at || '!_%' ESCAPE '!'
+				AND EXISTS (SELECT 1 FROM changes AS c WHERE c.type = 'issue' AND c.record = s.issue
+					AND c.field = 'delegate' AND c.at = s.created_at AND c.now = json_quote(?))
+			ORDER BY s.created_at DESC, s.id DESC LIMIT ?`,
+			from,
+			until,
+			bot,
+			take,
+		).map((session): BotDid => ({
+			_tag: "Ran",
+			id: session.id,
+			at: session.at,
+			cause: "issue",
+			title: session.title,
+			state: session.failure === null ? "started" : "failed",
+			why: null,
+			place: { _tag: "Session", id: session.id },
+		}))
+
+	const runs = (span: Span) => [...woken(span), ...inConversation(span), ...coding(span)]
+
+	const changes = ({ bot, owner, from, until, take }: Span) => {
+		const lines = records.latestBy(bot, from, until, owner, take)
+		const standing = new Set(lines.flatMap((line) => (line.standing ? [line.seq] : [])))
+		return linesWithHomes(sql, records, lines, (seq) => standing.has(seq)).map((line): BotDid => ({
+			_tag: "Changed",
+			id: `change_${line.seq}`,
+			at: line.at,
+			line,
+		}))
+	}
+
+	const refused = ({ bot, from, until, take }: Span) =>
+		rows(
+			sql,
+			Refusal,
+			`SELECT seq, at, command, refused FROM refusals WHERE by = ? AND at >= ? AND at < ?
+			ORDER BY at DESC, seq DESC LIMIT ?`,
+			bot,
+			from,
+			until,
+			take,
+		).map((each): BotDid => ({
+			_tag: "Refused",
+			id: `refusal_${each.seq}`,
+			at: each.at,
+			command: each.command,
+			refused: each.refused,
+		}))
+
+	/** What it asked its person: what it asked a teammate it was shared with is theirs. */
+	const asked = ({ bot, owner, from, until, take, now }: Span) =>
+		rows(
+			sql,
+			Ask,
+			`SELECT id, asked_at AS askedAt, command, why, state, answered_by AS answeredBy,
+				answered_at AS answeredAt, result
+			FROM approvals WHERE bot = ? AND "for" = ? AND asked_at >= ? AND asked_at < ?
+			ORDER BY asked_at DESC, id DESC LIMIT ?`,
+			bot,
+			owner,
+			from,
+			until,
+			take,
+		).map((each): BotDid => {
+			const life = approvalLifeOf(each, now)
+			return {
+				_tag: "Asked",
+				id: each.id,
+				at: each.askedAt,
+				command: each.command,
+				why: each.why,
+				state: life._tag === "Asked" ? "asked" : life.how,
+			}
+		})
+
+	const READS = { runs, changes, refused, asked } satisfies Readonly<
+		Record<DidKind, (span: Span) => ReadonlyArray<BotDid>>
+	>
+
+	return {
+		/** What one bot did, the newest first. Only its person may read it: not the bot itself, nor a teammate it is shared with. */
+		of: ({ bot, kind, span, take }: TimelineAsked, actor: Actor): Timeline => {
+			const owner = ownerOf(bot)
+			if (owner === undefined || actor.kind !== "person" || emailOf(actor.by) !== emailOf(owner)) {
+				throw refusal("NotFound", "There's no such bot, or it's someone else's.")
+			}
+			const asking: Span = {
+				bot,
+				owner: emailOf(owner),
+				from: span?.from ?? 0,
+				until: span?.until ?? Number.MAX_SAFE_INTEGER,
+				// one more than is answered: whether there is more
+				take: take + 1,
+				now: actor.at,
+			}
+			const kinds = kind === undefined ? DidKind.literals : [kind]
+			const found = kinds.flatMap((each) => READS[each](asking)).toSorted(newestFirst)
+			return { did: found.slice(0, take), more: found.length > take }
+		},
+	}
+}

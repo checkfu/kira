@@ -1,3 +1,4 @@
+import { readable } from "./Channels.ts"
 import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
 import { COPIED_OUTSIDE, COPIED_STILL, putBackOutside, withCopied } from "./CopiedWords.ts"
@@ -114,6 +115,8 @@ const ChangeRow = Schema.Struct({
 	outside: Schema.fromJsonString(Schema.Boolean),
 	run: Schema.NullOr(Schema.fromJsonString(ViaRun)),
 })
+/** A line, and whether it still stands. */
+const StandingRow = Schema.Struct({ ...ChangeRow.fields, standing: Schema.Int })
 const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE WHEN outside = 1 OR (field = 'created' AND json_array_length(now, '$.${COPIED_OUTSIDE}') > 0) THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along, (SELECT json_object('id', made.id, 'number', made.number, 'automation', made.automation, 'title', automations.title) FROM automation_runs AS made JOIN automations ON automations.id = made.automation WHERE made.id = via_run) AS run FROM changes`
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
 /** A field's latest line, as `amend` weighs it. */
@@ -788,6 +791,34 @@ export const makeRecords = (
 				from,
 				until,
 			),
+
+		/**
+		 * The latest changes one caller made from a moment until another, newest first, each with
+		 * whether it still stands (as `standingBy` has it). Only those `reader` may read.
+		 */
+		latestBy: (
+			by: string,
+			from: number,
+			until: number,
+			reader: string,
+			take: number,
+		): ReadonlyArray<Change & { readonly standing: boolean }> =>
+			// an undo is a line of the record it put back, so it is looked for there, by the index
+			rows(
+				sql,
+				StandingRow,
+				`SELECT undoes IS NULL AND field != 'purged' AND NOT EXISTS (
+						SELECT 1 FROM changes AS u
+						WHERE u.type = changes.type AND u.record = changes.record AND u.undoes = changes.seq
+					) AS standing, ${CHANGE}
+				 WHERE by = ? AND at >= ? AND at < ? AND ${readable.change()}
+				 ORDER BY at DESC, seq DESC LIMIT ?`,
+				by,
+				from,
+				until,
+				reader,
+				take,
+			).map((line) => ({ ...line, standing: line.standing === 1 })),
 
 		/**
 		 * The changes one caller made in that time that still stand: nothing

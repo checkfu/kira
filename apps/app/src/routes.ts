@@ -192,6 +192,8 @@ export const AppRoute = Route.union(
 		// the bots that live in Kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
+		/** Everything one of them did, newest first. */
+		HostedBotActivity: Route.make("/bots/yours/:id/activity", { params: { id: Schema.String } }),
 		// an address no chat could have matches nothing, and reads as a page not found
 		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
 		// a person's groups of their own bots, and one of them
@@ -533,6 +535,10 @@ export const botsGroupsHref = () => AppRoute.print(AppRoute.BotsGroups())
 
 /** One group of bots. */
 export const botGroupHref = (id: string) => AppRoute.print(AppRoute.BotGroup({ params: { id } }))
+
+/** Everything one of the caller's bots did, newest first. */
+export const botActivityHref = (id: string) =>
+	AppRoute.print(AppRoute.HostedBotActivity({ params: { id } }))
 
 /** A chat with a bot. */
 export const botChatHref = (id: string) => AppRoute.print(AppRoute.BotChat({ params: { id } }))

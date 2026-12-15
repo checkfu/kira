@@ -53,6 +53,7 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 		CodeNotesOf,
 		SessionsOf,
 		SessionChangesOf,
+		BotTimelineOf,
 		Docs,
 		DocGet,
 		DocEditsOf,
@@ -100,6 +101,14 @@ export class SessionChangesOf extends UiRpc.QueryService<SessionChangesOf>()(
 		staleTime: "10 seconds",
 	},
 ) {}
+
+/** Everything one of the caller's bots did, newest first: its runs, changes, refusals and asks. */
+export class BotTimelineOf extends UiRpc.QueryService<BotTimelineOf>()("kira/BotTimeline", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTimeline",
+	staleTime: "10 seconds",
+}) {}
 
 /** Puts back everything one bot's session changed that still stands. */
 /** What Undo all would do to a session, line by line, without doing it. */
@@ -252,6 +261,7 @@ export const UndoData = together(
 	refreshed(GoBackPlanOf),
 	refreshed(SessionsOf),
 	refreshed(SessionChangesOf),
+	refreshed(BotTimelineOf),
 	refreshed(GroupChangesOf),
 	// the rest: commands
 	held(GoBackTo),

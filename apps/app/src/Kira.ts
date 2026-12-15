@@ -199,6 +199,7 @@ export {
 	SessionsOf,
 	ReviewSession,
 	SessionChangesOf,
+	BotTimelineOf,
 	PlanSessionUndo,
 	UndoSession,
 	GroupChangesOf,

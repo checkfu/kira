@@ -278,9 +278,9 @@ const idsOf = (type: string, of: ReadonlyArray<{ readonly type: string; readonly
  * time: one read for the messages, updates and links the lines name, and one
  * for their issues and projects, however many lines there are.
  */
-const linesWithHomes = (
+export const linesWithHomes = (
 	sql: Sql,
-	records: Records,
+	records: Pick<Records, "present">,
 	lines: ReadonlyArray<Change>,
 	stands: (seq: number) => boolean,
 ): ReadonlyArray<SessionLine> => {
