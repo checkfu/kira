@@ -22,6 +22,7 @@ import {
 	homeFor,
 	TOOL_KEYS,
 	widthFitted,
+	zoomPivot,
 	FIT_FOOT,
 	FIT_HEAD,
 	frameName,
@@ -264,6 +265,16 @@ const layerRow = (name: string) =>
 	HtmlLocator.role("button", { name: new RegExp(`^${name}`) }).pipe(
 		Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
 	)
+
+/** Where the canvas looks, read back from how its plane is drawn; it fails when it is not drawn so. */
+const cameraOf = (style: string) => {
+	const drawn = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\) scale\(([\d.e-]+)\)/u.exec(style)
+	if (drawn === null) {
+		throw new Error(`the plane is not drawn by a camera: ${style}`)
+	}
+	const [x = 0, y = 0, zoom = 1] = drawn.slice(1).map(Number)
+	return { x: -x / zoom, y: -y / zoom, zoom }
+}
 
 /** A length in pixels, as a number: "80px" is 80. */
 const px = (value: string | undefined) => Number((value ?? "").replace("px", ""))
@@ -2476,7 +2487,7 @@ describe("a design file's page", () => {
 		assert.strictEqual(card?.styles["min-height"], "1024px")
 	})
 
-	it("zooms by the shortcuts, and back to the first view", async () => {
+	it("zooms by the shortcuts, and back to 100%", async () => {
 		const { layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
 		await Effect.gen(function* () {
@@ -2490,6 +2501,84 @@ describe("a design file's page", () => {
 			yield* page.keydown(canvas, "0", { meta: true })
 			yield* page.expect(Locator.text("100%")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: the zoom's keys and buttons zoomed about the stage's corner, and Mod+0 went back to the
+	// page's start, so what you were looking at went off the screen
+	it("zooms about the middle of the stage, or of what is picked, and keeps your place", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const level = (label: string) =>
+			Locator.inside(
+				HtmlLocator.role("group", { name: "Zoom" }),
+				HtmlLocator.role("button", { name: label }),
+			)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			const camera = () =>
+				cameraOf(String(page.root.get(Locator.attr("data-plane", "")).attrs?.["style"]))
+			/** The point of the page under a point of the stage. */
+			const under = (at: { x: number; y: number }) => {
+				const { x, y, zoom } = camera()
+				return { x: x + at.x / zoom, y: y + at.y / zoom }
+			}
+			const stays = (was: { x: number; y: number }, at: { x: number; y: number }, said: string) => {
+				const now = under(at)
+				assert.closeTo(now.x, was.x, 0.01, said)
+				assert.closeTo(now.y, was.y, 0.01, said)
+			}
+			const key = (pressed: string) => page.keydown(canvas, pressed, { meta: true })
+			// moved away from the start, so going back there would show
+			yield* page.mounted(Track, {
+				_tag: "ScrolledWheel",
+				x: 0,
+				y: 0,
+				dx: 300,
+				dy: 200,
+				zoom: false,
+			})
+			const middle = { x: 500, y: 400 }
+			const was = under(middle)
+			const start = camera()
+			for (const pressed of ["=", "=", "=", "=", "=", "-", "-", "-", "-", "-"]) {
+				yield* key(pressed)
+				stays(was, middle, pressed)
+			}
+			assert.closeTo(camera().x, start.x, 0.01)
+			assert.closeTo(camera().y, start.y, 0.01)
+			assert.strictEqual(camera().zoom, start.zoom)
+			yield* key("=")
+			yield* key("0")
+			assert.strictEqual(camera().zoom, 1)
+			stays(was, middle, "100%")
+			yield* page.click(level("100%"))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "200%" }))
+			yield* page.expect(level("200%")).toExist()
+			assert.strictEqual(camera().zoom, 2)
+			stays(was, middle, "200%")
+			// a layer picked: its own middle stays
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 100, y: 60, width: 200, height: 40 },
+				lie: { width: 200, height: 40, turn: 0 },
+			})
+			const picked = under({ x: 200, y: 80 })
+			yield* key("-")
+			stays(picked, { x: 200, y: 80 }, "picked")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("zooms about the picked layers' shared middle, and not one that is out of sight", () => {
+		const view = { width: 1000, height: 800 }
+		const box = (x: number, y: number) => ({ x, y, width: 100, height: 40 })
+		assert.deepStrictEqual(zoomPivot(view, []), { x: 500, y: 400 })
+		assert.deepStrictEqual(zoomPivot(view, [box(100, 60)]), { x: 150, y: 80 })
+		assert.deepStrictEqual(zoomPivot(view, [box(100, 60), box(300, 260)]), { x: 250, y: 180 })
+		assert.deepStrictEqual(zoomPivot(view, [box(-900, 60)]), { x: 500, y: 400 })
+		assert.deepStrictEqual(zoomPivot(null, [box(100, 60)]), { x: 0, y: 0 })
 	})
 
 	// one zoom on every canvas: the kit's, whose level opens a menu; fitting is in it, not a button of its own

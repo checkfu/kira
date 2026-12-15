@@ -234,6 +234,40 @@ export const textsPicked = <
 		layers.filter((each) => each.id === id && each.kind === "text" && !each.deleted),
 	)
 
+/** A box on the stage, in the stage's own pixels. */
+interface Drawn {
+	readonly x: number
+	readonly y: number
+	readonly width: number
+	readonly height: number
+}
+
+/**
+ * The point on the stage a step of the zoom keeps still: the middle of what is picked, or the
+ * middle of the stage when nothing is, or when that middle is out of sight (zooming about it would
+ * carry what is in sight away). Before the stage is measured, its corner.
+ */
+export const zoomPivot = (
+	view: { readonly width: number; readonly height: number } | null,
+	picked: ReadonlyArray<Drawn>,
+): { readonly x: number; readonly y: number } => {
+	if (view === null) {
+		return { x: 0, y: 0 }
+	}
+	const left = Math.min(...picked.map((each) => each.x))
+	const top = Math.min(...picked.map((each) => each.y))
+	const right = Math.max(...picked.map((each) => each.x + each.width))
+	const bottom = Math.max(...picked.map((each) => each.y + each.height))
+	const middle = { x: (left + right) / 2, y: (top + bottom) / 2 }
+	return picked.length > 0 &&
+		middle.x >= 0 &&
+		middle.y >= 0 &&
+		middle.x <= view.width &&
+		middle.y <= view.height
+		? middle
+		: { x: view.width / 2, y: view.height / 2 }
+}
+
 /** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
 export const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
 
