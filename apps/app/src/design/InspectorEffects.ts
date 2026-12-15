@@ -351,13 +351,13 @@ export const Blend = <M>(h: Html.H<M>, options: EffectOptions<M>) => {
 			.key(value)
 			.attrs({ value, selected: now === value ? "" : undefined })
 			.children(words)
-	return h.label.attrs({ title: "Blend", ...sx(styles.field, styles.wide) }).children(
+	return h.label.attrs({ title: "Blending", ...sx(styles.field, styles.wide) }).children(
 		InputGroup(
 			h,
-			{ quiet: true, start: "Blend", style: styles.frame },
+			{ quiet: true, start: "Blending", style: styles.frame },
 			Select(h, { size: "sm", style: [styles.control, now === "" && styles.drawn] })
 				.key(`${layer.id}:mix-blend-mode:${now}`)
-				.attrs({ "aria-label": "Blend", disabled: locked ? "" : undefined })
+				.attrs({ "aria-label": "Blending", disabled: locked ? "" : undefined })
 				.on("change", ({ value }) => to.styled(["mix-blend-mode"], value))
 				.children(
 					option("", "Normal"),

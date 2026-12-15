@@ -946,7 +946,7 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 		const clips = FRAMES.has(type) && !group && borrowed["frameMaskDisabled"] !== true
 		const fills = fillsOf(borrowed["fillPaints"], width, height)
 		return framed(
-			name === "" ? (group ? "Group" : "Frame") : name,
+			name === "" ? "Frame" : name,
 			[
 				// what it holds by left and top is placed from its corner
 				["position", put._tag === "At" ? "" : "relative"],
