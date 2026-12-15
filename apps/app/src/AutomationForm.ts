@@ -1156,6 +1156,12 @@ export const FormEdit = Schema.Union([
 		within: Schema.optional(Within),
 		edit: HeadersEdit,
 	}),
+	/** a GET request's tries after the first, when it fails: none, one more or two more */
+	Schema.TaggedStruct("SetRetries", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		times: Schema.Literals([0, 1, 2]),
+	}),
 	Schema.TaggedStruct("MoveStep", {
 		index: Schema.Int,
 		within: Schema.optional(Within),
@@ -1240,7 +1246,12 @@ const setStep = (step: FormStep, field: (typeof STEP_FIELDS)[number], value: str
 		}
 		case "method": {
 			const method = oneOf(METHODS, value)
-			return method === undefined ? step : { ...step, method }
+			if (method === undefined || method === "GET") {
+				return method === undefined ? step : { ...step, method }
+			}
+			// only a GET is tried again: another method lets its retries go with it
+			const { retries: _retries, ...once } = step
+			return { ...once, method }
 		}
 		default:
 			return { ...step, [field]: value }
@@ -1641,6 +1652,19 @@ const applied = (form: Form, edit: FormEdit): Form => {
 					...step,
 					headers: editedHeaders(step.headers, edit.edit),
 				})),
+			)
+		case "SetRetries":
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, ({ retries, ...step }) =>
+					edit.times === 0
+						? step
+						: {
+								...step,
+								retries: { times: edit.times, backoffSeconds: retries?.backoffSeconds ?? 5 },
+							},
+				),
 			)
 		case "MoveStep": {
 			const list = stepsIn(form, edit.within)
