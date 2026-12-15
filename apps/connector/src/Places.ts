@@ -36,6 +36,7 @@ import {
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
 import { portOf } from "./Setup.ts"
+import { makeCheckpoints } from "./Checkpoints.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -401,6 +402,7 @@ const having = (is: (record: Kept) => boolean) =>
 	})
 
 export const makePlaces = (run: Git = git) => {
+	const checkpoints = makeCheckpoints(run)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
 	 * branch began, committed or not, then the new ones git does not ignore. Names and line
@@ -639,6 +641,7 @@ export const makePlaces = (run: Git = git) => {
 			if (!(yield* remove(run, record))) {
 				return stays("folder_left")
 			}
+			yield* checkpoints.drop(record, session)
 			const gone: Kept = { ...record, gone: true, stays: undefined }
 			yield* write(session, gone)
 			if (!deleteBranch || !(yield* dropBranch(record))) {
@@ -943,6 +946,7 @@ export const makePlaces = (run: Git = git) => {
 					Effect.as(write(session, { ...record, state }), placeOf({ ...record, state }))
 				if (!(yield* isThere(record.path))) {
 					// its person removed it themselves: the branch is theirs to keep or drop
+					yield* checkpoints.drop(record, session)
 					return yield* settled("cleared")
 				}
 				const status = yield* run(record.path, ["status", "--porcelain"])
@@ -968,11 +972,29 @@ export const makePlaces = (run: Git = git) => {
 				}
 				// the branch still points where it began: dropping it drops no commit
 				yield* run(record.top, ["branch", "-D", record.branch])
+				yield* checkpoints.drop(record, session)
 				return yield* settled("cleared")
 			}),
 
 		work,
 		patch,
+
+		/** A turn of a session's agent begins: its files are kept as they were before it. */
+		turnBegins: (session: string, seen: "at_once" | "late") =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (record?.state === "open") {
+					yield* checkpoints.begins(record, session, seen)
+				}
+			}),
+		/** A session's agent came to rest. */
+		turnEnds: (session: string) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (record?.state === "open") {
+					yield* checkpoints.rests(record, session)
+				}
+			}),
 
 		/**
 		 * The sessions whose work Kira has not taken as it now is, each with its work. One that

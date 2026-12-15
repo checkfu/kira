@@ -57,7 +57,7 @@ export const savedRef = (session: string, commit: string) =>
 	`refs/kira/saved/${session}/${commit.slice(0, 16)}`
 
 /** Who the saved commit is by: this machine may have no name set for git, and it is nobody's commit. */
-const BY_KIRA = {
+export const BY_KIRA = {
 	GIT_AUTHOR_NAME: "Kira",
 	GIT_AUTHOR_EMAIL: "kira@localhost",
 	GIT_COMMITTER_NAME: "Kira",
@@ -94,7 +94,7 @@ const listed = (out: string) => out.split("\0").filter((path) => path !== "")
 const isRebuilt = (path: string) => path.endsWith("/") && REBUILT.has(basename(path))
 
 /** An index of our own, so the worktree's is never written; gone once the work is done. */
-const withIndex = <A, E, R>(use: (env: Record<string, string>) => Effect.Effect<A, E, R>) =>
+export const withIndex = <A, E, R>(use: (env: Record<string, string>) => Effect.Effect<A, E, R>) =>
 	Effect.acquireUseRelease(
 		Effect.promise(() => mkdtemp(join(tmpdir(), "kira-index-"))),
 		(dir) => use({ GIT_INDEX_FILE: join(dir, "index") }),
@@ -156,6 +156,38 @@ const moveAll = (from: string, to: string, paths: ReadonlyArray<string>) =>
 		(left) => left.flat(),
 	)
 
+/**
+ * Whether git passes any file of a worktree through a filter that may take something out of it on its
+ * way in, which would not come back. lfs keeps it all. One that can't be asked counts as filtered.
+ */
+export const isFiltered = (run: Git, path: string) =>
+	Effect.gen(function* () {
+		const filters = yield* run(path, [
+			"config",
+			"--name-only",
+			"--get-regexp",
+			"^filter[.].*[.]clean$",
+		])
+		for (const each of filters.out.split("\n")) {
+			const name = each.slice("filter.".length, -".clean".length)
+			if (each === "" || name === "lfs") {
+				continue
+			}
+			const through = yield* run(path, [
+				"ls-files",
+				"--cached",
+				"--others",
+				"--exclude-standard",
+				"--",
+				`:(attr:filter=${name})`,
+			])
+			if (through.code !== 0 || through.out !== "") {
+				return true
+			}
+		}
+		return false
+	})
+
 /** Saves what git can hold of a worktree, and says what else there is to move. */
 export const save = (
 	run: Git,
@@ -182,29 +214,8 @@ export const save = (
 		if (trees.code !== 0 || inside) {
 			return stays("worktree_inside")
 		}
-		const filters = yield* run(path, [
-			"config",
-			"--name-only",
-			"--get-regexp",
-			"^filter[.].*[.]clean$",
-		])
-		for (const each of filters.out.split("\n")) {
-			const name = each.slice("filter.".length, -".clean".length)
-			// what a filter takes out of a file on its way into git would not come back; lfs keeps it all
-			if (each === "" || name === "lfs") {
-				continue
-			}
-			const through = yield* run(path, [
-				"ls-files",
-				"--cached",
-				"--others",
-				"--exclude-standard",
-				"--",
-				`:(attr:filter=${name})`,
-			])
-			if (through.code !== 0 || through.out !== "") {
-				return stays("filtered")
-			}
+		if (yield* isFiltered(run, path)) {
+			return stays("filtered")
 		}
 		const on = yield* run(path, ["symbolic-ref", "--short", "-q", "HEAD"])
 		// fails while files have conflicts

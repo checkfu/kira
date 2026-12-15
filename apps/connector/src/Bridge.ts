@@ -54,6 +54,7 @@ import type { Agreements } from "./Readying.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
 import { isKnown, replacedAs, startedAs } from "./Program.ts"
 import { standingOf } from "./Standing.ts"
+import { makeTurning } from "./Turning.ts"
 
 /**
  * The bridge: what the connector does between Kira and herdr-core.
@@ -793,6 +794,19 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				),
 			)
 
+		const turning = places === undefined ? undefined : makeTurning(places)
+		/** Has a checkpoint of each session's worktree kept where a turn of its agent begins or ends. */
+		const lookAtTurns = Effect.flatMap(
+			core.list,
+			(terminals) =>
+				turning?.(
+					terminals.flatMap((terminal) => {
+						const session = terminal.labels?.[SESSION_LABEL]
+						return session === undefined ? [] : [[session, terminal] as const]
+					}),
+				) ?? Effect.void,
+		)
+
 		/** Run the bridge over one line, until the line ends. */
 		const over = (line: Line) =>
 			Effect.gen(function* () {
@@ -849,8 +863,11 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				yield* Effect.forkScoped(
 					Effect.gen(function* () {
 						const { changes } = yield* core.watch
+						yield* Effect.ignore(lookAtTurns)
 						yield* changes.pipe(
 							Stream.filter((change) => TELLING.has(change.type)),
+							// before the wait for more: a turn's files are kept as it begins
+							Stream.tap(() => Effect.ignore(lookAtTurns)),
 							Stream.debounce(SETTLE),
 							Stream.runForEach(() => reconcile),
 						)
