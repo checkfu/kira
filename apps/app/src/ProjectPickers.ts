@@ -4,7 +4,7 @@ import { Schema } from "effect"
 import type { Day } from "@kira/board/Values"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
-import type { PickerMessages } from "./PropertyPickers.ts"
+import type { PickerMessages, PickersAccess } from "./PropertyPickers.ts"
 import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
 import { ProjectStatus, vaultsOf } from "@kira/board/Projects"
@@ -127,18 +127,23 @@ export const ProjectPickers = <M>(
 			readonly environments: ReadonlyArray<HostThing>
 			readonly vaultsToPick: ReadonlyArray<HostThing>
 		}
+		/** left out, they take a change; an archived project's only read, until Restore */
+		readonly access?: PickersAccess
+		/** which of them this is, on a page that draws them in two places */
+		readonly place?: string
 	},
 ) => {
-	const { messages, look, host } = options
+	const { messages, look, host, access, place } = options
 	const dateButton = (key: "start" | "target", day: Day | null, empty: string) =>
 		dayPicker(h, {
-			key,
+			key: place === undefined ? key : `${key}-${place}`,
 			label: key === "start" ? "Start date" : "Target date",
 			icon: key === "start" ? "calendar" : "target",
 			day,
 			empty,
 			look,
 			picked: (picked) => messages.dated(key, picked),
+			...(access === undefined ? {} : { access }),
 		})
 
 	return PropertyPickers(h, {
@@ -193,6 +198,8 @@ export const ProjectPickers = <M>(
 		state: options.state,
 		messages,
 		look,
+		...(access === undefined ? {} : { access }),
+		...(place === undefined ? {} : { place }),
 		after: [
 			dateButton("start", options.start, "Start date"),
 			dateButton("target", options.target, "Target date"),
