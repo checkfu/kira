@@ -1163,7 +1163,7 @@ export interface SkillKept {
  * What a bot that lives in Kira is told before its person's instructions: where it is, who it acts
  * for, and how it reaches the board. Its person's words come after, and lead.
  */
-export const botSystem = (bot: BotOnHost, doorOnly = false) =>
+export const botSystem = (bot: BotOnHost, doorOnly = false, apps: ReadonlyArray<AppTools> = []) =>
 	[
 		`You are ${bot.name}, a personal bot for ${bot.person}. You live in Kira, the team's issue tracker.`,
 		`You act for ${bot.person}: what you change in Kira is recorded as you, on their behalf, and can be undone.`,
@@ -1184,6 +1184,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 					"For a page that needs clicking, typing or signing in, use your browser: your person can watch it from the chat, and take over to sign in.",
 					"When you need them to sign in or pass a check you cannot, call request_browser_handoff with what you need them to do, and wait: they take over, then give it back. In a task, a watch or any run they are not in the chat for, the host refuses that call: say what you need in your answer instead.",
 				]),
+		...appsWords(apps),
 		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
 		"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
@@ -1191,6 +1192,53 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 			? []
 			: ["", `${bot.person}'s instructions for you:`, bot.instructions.trim()]),
 	].join("\n")
+
+/** An app a bot is connected to, as its text names it: the agent's name for its server, and the tools on it. */
+export interface AppTools {
+	readonly name: string
+	readonly tools: ReadonlyArray<{ readonly name: string }>
+}
+
+/**
+ * What a bot is told of its connected apps. Their tools are deferred: a listing of an app's namespace
+ * is empty until tool search loads them, which a model has read as the tool being missing.
+ */
+const appsWords = (apps: ReadonlyArray<AppTools>): ReadonlyArray<string> => {
+	const named = apps.flatMap((app) => app.tools.map((tool) => `mcp__${app.name}__${tool.name}`))
+	return named.length === 0
+		? []
+		: [
+				`You are connected to apps. Their tools are not listed until you load them: a listing of an app's tools may look empty, and that does not mean a tool is missing. Load one with tool search, by its full name, then call it. The tools you may use are: ${named.join(", ")}.`,
+			]
+}
+
+/** What an agent holds of its connections, as its text names them: from the toolsets it was last given. */
+const appsOfTools = (
+	tools: ReadonlyArray<{ readonly [field: string]: Schema.Json }> | undefined,
+): ReadonlyArray<AppTools> =>
+	(tools ?? []).flatMap((tool) => {
+		const server = tool["mcp_server_name"]
+		const configs = tool["configs"]
+		return tool["type"] === "mcp_toolset" &&
+			typeof server === "string" &&
+			server !== DOOR_SERVER &&
+			Array.isArray(configs)
+			? [
+					{
+						name: server,
+						tools: configs.flatMap((config: unknown) =>
+							typeof config === "object" &&
+							config !== null &&
+							"name" in config &&
+							typeof config.name === "string" &&
+							(!("enabled" in config) || config.enabled !== false)
+								? [{ name: config.name }]
+								: [],
+						),
+					},
+				]
+			: []
+	})
 
 /** The door's tools alone: what a host that has no browser or web tools yet still takes. */
 const doorTools = botTools.slice(0, 1)
@@ -3493,6 +3541,7 @@ export const makeCheckfu = (
 								doorOnly
 									? { tools }
 									: {
+											system: botSystem(bot, doorOnly, apps.connections),
 											mcp_servers: [
 												{
 													type: "url",
@@ -3520,7 +3569,7 @@ export const makeCheckfu = (
 							name: bot.name.slice(0, 200),
 							// null, not left out: left out, the host keeps a key that is gone
 							model: { id: model.id, provider_credential_id: key },
-							system: botSystem(bot, doorOnly),
+							system: botSystem(bot, doorOnly, appsOfTools(held.tools)),
 							...(bot.skills === undefined
 								? {}
 								: {
