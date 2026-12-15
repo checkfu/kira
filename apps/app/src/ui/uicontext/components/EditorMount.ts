@@ -3731,7 +3731,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const line = byId.get(selection.focus.block)
 		const page = pageOnLine(line)
 		// the app's own pages are never shown in a frame of it
-		if (line !== undefined && page === url && new URL(page).origin !== location.origin) setTrigger({ kind: "link", block: line.id, from: 0, query: "" })
+		if (line !== undefined && page === url && new URL(page).origin !== location.origin) setTrigger({ kind: "link", block: line.id, from: 0, query: page })
 	})
 
 	const copy = (event: ClipboardEvent, cut: boolean) => {

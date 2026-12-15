@@ -79,6 +79,7 @@ export const typing = (
 				placed: 0,
 				placing: false,
 				mentionQuery: "",
+				pasted: null,
 				leave: "alone" as const,
 				held: typed.unread === true ? null : held,
 				owners: page.owners,

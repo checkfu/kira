@@ -1212,6 +1212,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				}).emit(EditorEvents.ChangedSelection({ id: p.id, range: message.selection }))
 			case "Triggered": {
 				const next = message.trigger
+				if (next?.kind === "link") return $.evolve({ trigger: next, active: 0 }).emit(EditorEvents.RequestedLinkChoices({ id: p.id, href: next.query }))
 				const query =
 					next !== null && next.kind !== "slash" && next.query !== $.model.trigger?.query
 						? [EditorEvents.RequestedQueryMention({ id: p.id, query: next.query })]

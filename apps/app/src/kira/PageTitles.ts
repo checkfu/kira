@@ -3,22 +3,23 @@ import { Effect, Schema } from "effect"
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http"
 import { Command } from "effect/ui"
 
-/** Asks the server what a web page calls itself. Null when it has no title or could not be read. */
-export class ReadPageTitle extends Command.Service<ReadPageTitle>()("kira/ReadPageTitle", {
+/** Nothing is known of a page that could not be read: no title, and no way to show it. */
+const UNREAD: PageTitled = { title: null, frame: null }
+
+/** Asks the server what a web page calls itself, and what address shows it in a frame. */
+export class ReadWebPage extends Command.Service<ReadWebPage>()("kira/ReadWebPage", {
 	args: { url: Schema.String },
-	success: Schema.NullOr(Schema.String),
+	success: PageTitled,
 	error: Schema.Never,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
 			return ({ url }) =>
-				http
-					.post(PAGE_TITLE_PATH, { body: HttpBody.jsonUnsafe({ url }) })
-					.pipe(
-						Effect.flatMap(HttpClientResponse.schemaBodyJson(PageTitled)),
-						Effect.match({ onSuccess: ({ title }) => title, onFailure: () => null }),
-					)
+				http.post(PAGE_TITLE_PATH, { body: HttpBody.jsonUnsafe({ url }) }).pipe(
+					Effect.flatMap(HttpClientResponse.schemaBodyJson(PageTitled)),
+					Effect.orElseSucceed(() => UNREAD),
+				)
 		}),
 	)
 }
