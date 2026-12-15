@@ -1,4 +1,4 @@
-import { cellSaid } from "@kira/board/DataTables"
+import { cellSaid, choicesIn } from "@kira/board/DataTables"
 import type { CellValue, DataRow, TableField } from "@kira/board/DataTables"
 import { linkSaid } from "@kira/board/RowsAsked"
 import { linkWord } from "./TableLinks.ts"
@@ -20,6 +20,7 @@ import {
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { choicePills, holdsChoices } from "./table/Choices.ts"
 
 // A table in a doc, drawn over its block: the table's first rows as they are now, under its live
 // fields. The doc keeps only the line that links the table, never a row; the heading and the last
@@ -175,9 +176,11 @@ export const DocTable = Html.component({
 															.key(field.id)
 															.attrs(sx(styles.td, field.kind === "number" && styles.number))
 															.children(
-																words(row.cells[field.id], field, names, (link) =>
-																	linkSaid(link, row.links, prefixShown(h.queries.me)),
-																),
+																holdsChoices(field.kind)
+																	? choicePills(h, field.choices, choicesIn(row.cells[field.id]))
+																	: words(row.cells[field.id], field, names, (link) =>
+																			linkSaid(link, row.links, prefixShown(h.queries.me)),
+																		),
 															),
 													),
 												),

@@ -422,6 +422,7 @@ export {
 	LabelsOf,
 	SetIssueLabels,
 	LabelsData,
+	COLOR_NAMES,
 	nextLabelColor,
 } from "./kira/Labels.ts"
 export type { Label } from "./kira/Labels.ts"

@@ -949,7 +949,7 @@ const ColumnParts = {
 	kind: FieldKind,
 	choices: Schema.optional(Schema.Array(Schema.Union([Schema.String, Choice]))).annotate({
 		description:
-			"For a choice, status or multi column, its choices in order. A status column's say where each stands: the first is to do, the last is done and those between are in progress, unless one is given as {name, group} with group todo, doing, done or dropped. With none, a status column gets Not started, In progress and Done.",
+			"For a choice, status or multi column, its choices in order. A status column's say where each stands: the first is to do, the last is done and those between are in progress, unless one is given as {name, group} with group todo, doing, done or dropped. With none, a status column gets Not started, In progress and Done. Each has a colour by its place, or the one given as {name, color}: gray, red, orange, yellow, green, blue, indigo or purple.",
 	}),
 }
 const ColumnAsked = Schema.Struct(ColumnParts)

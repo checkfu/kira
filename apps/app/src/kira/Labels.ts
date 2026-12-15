@@ -139,6 +139,18 @@ export class EditLabel extends Command.Service<EditLabel>()("kira/EditLabel", {
 
 export type { Label }
 
+/** What each colour of a label, or of a table's choice, is called. */
+export const COLOR_NAMES: Readonly<Record<LabelColor, string>> = {
+	gray: "Gray",
+	red: "Red",
+	orange: "Orange",
+	yellow: "Yellow",
+	green: "Green",
+	blue: "Blue",
+	indigo: "Indigo",
+	purple: "Purple",
+}
+
 /**
  * The colour a new label takes: the one the fewest labels have, gray last, so labels made one after
  * another each look their own.

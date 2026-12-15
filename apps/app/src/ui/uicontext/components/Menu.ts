@@ -628,7 +628,12 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 					menu
 						.trigger({ element: h.button })
 						.attrs({
-							"aria-label": props.iconOnly === true ? props.label : undefined,
+							"aria-label":
+								props.names !== undefined
+									? `${props.names}: ${props.label}`
+									: props.iconOnly === true
+										? props.label
+										: undefined,
 							tabindex: props.tabbable === false ? "-1" : undefined,
 							...sx(
 								...buttonStyle({

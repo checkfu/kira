@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Cells, cellSaid, isLinkedKind, linkedHref } from "@kira/board/DataTables"
+import { Cells, cellSaid, choicesIn, isLinkedKind, linkedHref } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -27,6 +27,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { linkSaid } from "@kira/board/RowsAsked"
 import { linkHref, linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
+import { choicePills, holdsChoices } from "./table/Choices.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -368,7 +369,9 @@ export const RowPage = Html.component({
 													.children(value)
 											: value !== null && record !== undefined
 												? h.a.attrs({ href: record, ...sx(styles.link) }).children(value)
-												: (value ?? "Empty"),
+												: value !== null && holdsChoices(kind)
+													? choicePills(h, field.choices, choicesIn(cell))
+													: (value ?? "Empty"),
 									),
 							]
 						}),

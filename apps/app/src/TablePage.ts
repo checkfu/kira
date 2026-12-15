@@ -16,7 +16,10 @@ import {
 	choicesIn,
 	isLinkedKind,
 	linkedCell,
+	withColors,
 } from "@kira/board/DataTables"
+import { LabelColor } from "@kira/board/Labels"
+import { choiceColorList, choiceOptions } from "./table/Choices.ts"
 import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
@@ -264,15 +267,17 @@ const boardColumns = (
 		return typeof value === "string" && known.has(value) ? value : NO_STATUS
 	}
 	return [
-		{ name: NO_STATUS, label: `No ${status.name.toLowerCase()}` },
-		...status.choices.map((choice) => ({ name: choice.name, label: choice.name })),
+		{ value: NO_STATUS, label: `No ${status.name.toLowerCase()}` },
+		...choiceOptions(status.choices),
 	].map((column) => ({
-		value: column.name,
-		label: column.label,
-		cards: rows.flatMap((row) => (valueOf(row) === column.name ? [cardOf(row)] : [])),
+		...column,
+		cards: rows.flatMap((row) => (valueOf(row) === column.value ? [cardOf(row)] : [])),
 		more: false,
 	}))
 }
+
+/** A column menu's way to the colours of its choices. */
+const CHOICE_COLORS = { id: "choice-colors", label: "Choice colours" }
 
 const COLUMN_ACTIONS = [
 	{ id: "rename", label: "Rename column" },
@@ -331,6 +336,8 @@ const columnActionsFor = (
 	{ sort, groupBy }: Pick<ReturnType<typeof arranged>, "sort" | "groupBy">,
 	columns: ReadonlyArray<string>,
 	groupable: ReadonlyArray<string>,
+	/** the columns whose cells hold choices */
+	chosen: ReadonlyArray<string>,
 ) => [
 	SORT_ASCENDING,
 	SORT_DESCENDING,
@@ -347,6 +354,7 @@ const columnActionsFor = (
 						: []),
 				]
 			: [{ ...GROUP_BY, columns: [...groupable] }]),
+	...(chosen.length === 0 ? [] : [{ ...CHOICE_COLORS, columns: [...chosen] }]),
 	...COLUMN_ACTIONS,
 ]
 
@@ -388,7 +396,8 @@ const FIELD_NAME_MAX = 100
  * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
  * separated by commas), renaming one, or either sent to the board and not answered yet. A rename
  * has a name and nothing else to choose. A sent form sends nothing more, and closing it drops
- * nothing: what it sent is on its way.
+ * nothing: what it sent is on its way. Or the colours of a column's choices: each is sent as it is
+ * picked, with the ones picked before it, so two picked quickly both stand.
  */
 const AddingField = Schema.TaggedStruct("Adding", {
 	name: Schema.String,
@@ -400,6 +409,10 @@ const FieldForm = Schema.Union([
 	Schema.TaggedStruct("Shut", {}),
 	AddingField,
 	RenamingField,
+	Schema.TaggedStruct("Coloring", {
+		field: Schema.String,
+		picked: Schema.Record(Schema.String, LabelColor),
+	}),
 	Schema.TaggedStruct("Sending", { sent: Schema.Union([AddingField, RenamingField]) }),
 ])
 type FieldForm = typeof FieldForm.Type
@@ -532,6 +545,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	PickedKind: { value: Schema.String },
 	TypedChoices: { value: Schema.String },
 	SubmittedField: {},
+	/** a colour picked for one of the choices of the column the form is open on */
+	PickedColor: { name: Schema.String, color: Schema.String },
 	ClosedField: {},
 	Restored: { field: Schema.String },
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
@@ -820,7 +835,7 @@ const propertyOf = (
 				key: field.id,
 				label: field.name,
 				kind: field.kind === "multi" ? "multiSelect" : "select",
-				options: field.choices.map((choice) => ({ value: choice.name, label: choice.name })),
+				options: choiceOptions(field.choices),
 			}
 		case "person":
 			return {
@@ -1286,6 +1301,11 @@ export const TablePage = Html.component({
 				if (field === undefined) {
 					return $.model
 				}
+				if (action === CHOICE_COLORS.id) {
+					return pasteText($.model.paste) === null
+						? $.evolve({ form: { _tag: "Coloring", field: field.id, picked: {} }, error: null })
+						: $.model
+				}
 				if (action === "rename") {
 					return pasteText($.model.paste) === null
 						? $.evolve({
@@ -1321,8 +1341,30 @@ export const TablePage = Html.component({
 				$.model.form._tag === "Adding"
 					? $.evolve({ form: { ...$.model.form, choices: value } })
 					: $.model,
+			PickedColor: ({ name, color }) => {
+				const form = $.model.form
+				const field =
+					form._tag === "Coloring"
+						? table?.fields.find((each) => each.id === form.field)
+						: undefined
+				if (form._tag !== "Coloring" || field === undefined || !Schema.is(LabelColor)(color)) {
+					return $.model
+				}
+				const picked = { ...form.picked, [name]: color }
+				return $.evolve({ form: { ...form, picked }, error: null }).run(
+					EditField.make({
+						table: $.props.id,
+						field: field.id,
+						change: { choices: withColors(field.choices, picked) },
+					}).pipe(fieldDone),
+				)
+			},
 			SubmittedField: () => {
 				const form = $.model.form
+				// its colours are sent as they are picked: Enter only closes it
+				if (form._tag === "Coloring") {
+					return $.evolve({ form: SHUT })
+				}
 				if (form._tag === "Shut" || form._tag === "Sending" || form.name.trim() === "") {
 					return $.model
 				}
@@ -1354,6 +1396,7 @@ export const TablePage = Html.component({
 				const form = $.model.form
 				return form._tag === "Shut" ||
 					form._tag === "Sending" ||
+					form._tag === "Coloring" ||
 					!formChanged(form, table?.fields ?? [])
 					? $.evolve({ form: SHUT })
 					: $.evolve({ form: SHUT }).send(
@@ -1373,6 +1416,10 @@ export const TablePage = Html.component({
 			// form closed or opened anew since is left as it is, and a refusal is said on the page
 			FieldDone: ({ reason }) => {
 				const form = $.model.form
+				// a colour the board refused is not shown as picked
+				if (form._tag === "Coloring" && reason !== null) {
+					return $.evolve({ form: { ...form, picked: {} }, error: reason })
+				}
 				return form._tag !== "Sending"
 					? $.evolve({ error: reason })
 					: $.evolve(
@@ -1739,7 +1786,14 @@ export const TablePage = Html.component({
 				? null
 				: readingWords(reading, narrowed ? liveLeft.length + archivedLeft.length : null)
 		// a sent form shows what it sent until the board answers
-		const form = model.form._tag === "Sending" ? model.form.sent : model.form
+		const form =
+			model.form._tag === "Sending"
+				? model.form.sent
+				: model.form._tag === "Coloring"
+					? SHUT
+					: model.form
+		const coloring = model.form._tag === "Coloring" ? model.form : null
+		const colored = table.fields.find((field) => field.id === coloring?.field)
 		const retired = table.fields.filter((field) => field.retired)
 		const written = pasteText(model.paste)
 		const pasted =
@@ -1877,6 +1931,7 @@ export const TablePage = Html.component({
 				// while the field form is open a refusal is said in the form, which covers this line
 				model.error !== null &&
 					form._tag === "Shut" &&
+					coloring === null &&
 					InlineNotice(h, { tone: "danger", text: model.error }),
 				model.title?._tag === "NotSaved" &&
 					InlineNotice(h, { tone: "danger", text: NAME_NOT_SAVED }),
@@ -1976,6 +2031,7 @@ export const TablePage = Html.component({
 										arranged(view, title),
 										[TITLE, ...columns.map((field) => field.id)],
 										columns.filter((field) => GROUPABLE.has(field.kind)).map((field) => field.id),
+										columns.filter((field) => field.choices.length > 0).map((field) => field.id),
 									),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
@@ -2103,6 +2159,28 @@ export const TablePage = Html.component({
 						})
 						.children("Bring them in"),
 				],
+			}),
+			Dialog(h, {
+				key: "colors",
+				open: coloring !== null && colored !== undefined,
+				onOpenChange: () => TablePageMessage.ClosedField(),
+				title: `Colours of ${colored?.name ?? "the choices"}`,
+				size: "sm",
+				onSubmit: TablePageMessage.SubmittedField(),
+				children: DialogBody(
+					h,
+					h.div
+						.attrs(sx(styles.form))
+						.children(
+							coloring !== null &&
+								colored !== undefined &&
+								choiceColorList(h, withColors(colored.choices, coloring.picked), (name, color) =>
+									TablePageMessage.PickedColor({ name, color }),
+								),
+							model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+						),
+				),
+				footer: [Button(h, { tone: "primary", type: "submit" }).children("Done")],
 			}),
 			Dialog(h, {
 				key: "field",

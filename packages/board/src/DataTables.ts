@@ -1,6 +1,7 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
+import { LabelColor } from "./Labels.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { markOf, touchedSince } from "./RowsMoved.ts"
@@ -65,8 +66,61 @@ export type FieldKind = typeof FieldKind.Type
 export const StatusGroup = Schema.Literals(["todo", "doing", "done", "dropped"])
 
 const Name = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100))
-export const Choice = Schema.Struct({ name: Name, group: Schema.optional(StatusGroup) })
+export const Choice = Schema.Struct({
+	name: Name,
+	group: Schema.optional(StatusGroup),
+	/** the colour picked for it; left out, its place gives it one (`choiceColors`) */
+	color: Schema.optional(LabelColor),
+})
 export type Choice = typeof Choice.Type
+
+/** The colours choices take in order, neighbours far apart, gray last. */
+const IN_ORDER: ReadonlyArray<LabelColor> = [
+	"blue",
+	"green",
+	"yellow",
+	"purple",
+	"orange",
+	"red",
+	"indigo",
+	"gray",
+]
+/** The same for a status's choices in progress: never the gray of to do, nor the green of done. */
+const IN_PROGRESS: ReadonlyArray<LabelColor> = ["yellow", "blue", "purple", "orange", "indigo"]
+
+/**
+ * The colour of each of a field's choices: the one picked for it, or the one its place gives. A
+ * status's follows where it stands in open work, any other its order. So a table made before
+ * choices had colours has them, with nothing written.
+ */
+export const choiceColors = (choices: ReadonlyArray<Choice>): ReadonlyArray<LabelColor> => {
+	let doing = 0
+	return choices.map(({ group, color }, at) => {
+		const ordered = group === "doing" ? IN_PROGRESS : IN_ORDER
+		const place = group === "doing" ? doing : at
+		doing += group === "doing" ? 1 : 0
+		return (
+			color ??
+			(group === "done"
+				? "green"
+				: group === "todo" || group === "dropped"
+					? "gray"
+					: (ordered[place % ordered.length] ?? "gray"))
+		)
+	})
+}
+
+/** A field's choices with the colours picked for some by name, and each other's kept as it looks now. */
+export const withColors = (
+	choices: ReadonlyArray<Choice>,
+	picked: Readonly<Record<string, LabelColor>>,
+): ReadonlyArray<Choice> => {
+	const colors = choiceColors(choices)
+	return choices.map((choice, at) => ({
+		...choice,
+		color: picked[choice.name] ?? colors[at] ?? "gray",
+	}))
+}
 
 /** What a checked checkbox holds; one that isn't checked holds nothing. */
 export const CHECKED = "Yes"
