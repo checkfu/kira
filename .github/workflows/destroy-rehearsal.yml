@@ -1,0 +1,53 @@
+name: destroy rehearsal
+
+# Removes what a rehearsal deployed: its Workers, its sign-in application, its KV namespace and its
+# bucket with every file in it. Someone starts it by hand with the name the rehearsal was given:
+#
+#   gh workflow run destroy-rehearsal.yml -f rehearsal=try1
+#
+# It can't be pointed at the live board: the stage it destroys always starts with rehearsal_
+# (.github/rehearsal-stage.sh), and it stops if that is the live board's stage all the same.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: The name the rehearsal was deployed under, without rehearsal_ (try1).
+        required: true
+
+# never beside a deploy
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  destroy:
+    if: vars.KIRA_STAGE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: live
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Pick the stage
+        env:
+          LIVE: ${{ vars.KIRA_STAGE }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          stage=$(sh .github/rehearsal-stage.sh "$REHEARSAL")
+          test "$stage" != "$LIVE"
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run destroy --stage "$STAGE" --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}

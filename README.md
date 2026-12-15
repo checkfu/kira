@@ -32,7 +32,9 @@ gh workflow run deploy -f ref=<sha>                      # specific commit
 gh workflow run deploy -f ref=<branch> -f rehearsal=try1 # isolated rehearsal_try1
 ```
 
-It runs `bun run check` before deploying. Remove a rehearsal with `bun run destroy --stage rehearsal_try1`.
+It runs `bun run check` before deploying. Remove a rehearsal with `gh workflow run destroy-rehearsal.yml -f rehearsal=try1`, which can only reach stages named `rehearsal_…`.
+
+A deploy can take up to five minutes to reach an open workspace: Cloudflare lets a running Durable Object finish on its old code for that long (Alchemy's `codeUpdateStrategy`, left at its default). Open pages and machines lose their line when it moves, and connect again by themselves.
 
 Set these in GitHub Actions (see [`.env.example`](.env.example)):
 

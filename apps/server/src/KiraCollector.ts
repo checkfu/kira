@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { makeVersionSieve, seenOf, versionsOf } from "./Collected.ts"
 import { recovering } from "./Recover.ts"
 import { KiraServer } from "./Server.ts"
@@ -18,6 +19,7 @@ export default class KiraCollector extends Cloudflare.Worker<KiraCollector>()(
 	{
 		main: import.meta.url,
 		workersDev: false,
+		compatibility: { date: COMPATIBILITY_DATE },
 	},
 	Effect.gen(function* () {
 		// the server, over a service binding: the workspace lives there, and only there
