@@ -192,4 +192,29 @@ describe("a table's views", () => {
 			assert.deepStrictEqual(names(), ["Board", "Everything copy", "Everything"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("Move left puts the view first, everyone's first from then on, and the page stays on it", async () => {
+		const { board, layer } = tasks()
+		for (const [n, name] of ["Biggest", "Work"].entries()) {
+			const as = { ...plain, name }
+			board.tables.changeView("t1", { _tag: "Added", view: `v${n}`, as }, bea(20 + n), `a${n}`)
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableAt("v0"), {})
+			const router = yield* Router.Router
+			const root = page.root.container
+			yield* TestHost.settle
+			yield* page.click(button("Biggest view menu"))
+			yield* page.click(item("Move left"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(tabs(root), ["Biggest", "All rows", "Work"])
+			assert.deepStrictEqual(
+				board.tables.get("t1")?.views.map(({ id }) => id),
+				["v0", "first", "v1"],
+			)
+			assert.notInclude(String(router.location().url), "view=")
+			yield* page.click(button("Biggest view menu"))
+			yield* page.expect(item("Move left")).toHaveAttributes({ "aria-disabled": "true" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
