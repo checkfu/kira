@@ -318,6 +318,7 @@ export {
 	DeploysOf,
 	SetErrorState,
 	AssignError,
+	LinkError,
 	ErrorsData,
 } from "./kira/Errors.ts"
 export {

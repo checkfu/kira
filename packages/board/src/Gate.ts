@@ -42,6 +42,10 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	InstructionsSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
+	// a bot suggests a task to its person; a person sets one themselves, or presses Add (BotSuggestionAnswer)
+	TaskSuggest: "BotTaskAdd",
+	// a bot offers to take an issue; a person gives it one themselves, or presses Go ahead
+	WorkOffer: "IssueEdit",
 }
 
 export const REACH = {
@@ -364,6 +368,7 @@ export const REACH = {
 	ErrorEdit: {
 		notYet: "a door act to resolve or assign an error group comes with the errors screens",
 	},
+	ErrorLink: { act: ["ErrorLinkIssue"] },
 	TableList: "read",
 	RowsOpen: "read",
 	TableGet: "read",

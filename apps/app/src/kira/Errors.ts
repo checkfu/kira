@@ -66,6 +66,22 @@ export class AssignError extends Command.Service<AssignError>()("kira/AssignErro
 	)
 }
 
+/** Says which issue is the one filed for a group. */
+export class LinkError extends Command.Service<LinkError>()("kira/LinkError", {
+	args: { id: Id, issue: Id },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ id }) => [ErrorOf.entry({ id }), ErrorsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, issue }) =>
+					UiRpc.wrap(client.ErrorLink({ id, issue })),
+		),
+	)
+}
+
 /** Everything errors need, read and changed. */
 export const ErrorsData = together(
 	refreshed(ErrorsOf),
@@ -73,4 +89,5 @@ export const ErrorsData = together(
 	refreshed(DeploysOf),
 	held(SetErrorState),
 	held(AssignError),
+	held(LinkError),
 )

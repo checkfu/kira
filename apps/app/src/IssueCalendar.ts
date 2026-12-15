@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { issueKey } from "./Issue.ts"
+import { issueKey, isClosed } from "./Issue.ts"
 import { GetMe, hasMoreIssues, Issues, loadedIssues, prefixShown } from "./Kira.ts"
 import { issueHref } from "./routes.ts"
 import { dayOf } from "./FilterWhen.ts"
@@ -60,7 +60,6 @@ export const weeksOf = (month: number): ReadonlyArray<ReadonlyArray<Date>> => {
 }
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
-const CLOSED: ReadonlySet<string> = new Set(["done", "canceled", "duplicate"])
 
 const styles = stylex.create({
 	calendar: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0, minWidth: 0 },
@@ -231,7 +230,7 @@ const IssueCalendarShown = Html.component({
 												.attrs({
 													href: issueHref(prefix, issue),
 													title: `${issueKey(prefix, issue)} ${issue.title}`,
-													...sx(styles.issue, CLOSED.has(issue.status) && styles.closed),
+													...sx(styles.issue, isClosed(issue.status) && styles.closed),
 												})
 												.children(`${issueKey(prefix, issue)} ${issue.title}`),
 										),
