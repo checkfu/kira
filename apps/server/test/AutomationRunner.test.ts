@@ -451,6 +451,39 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	// SEEN on a real deployment: the host says "skipped" of a run that ran out of steps with no end
+	// step, though each of them was done, and Kira called it stopped
+	it.effect("ends a run the host calls skipped by how its last step ended", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, runs } = setUp()
+			const ends = [
+				[{ node: "summarize", exit: "done" }, "done", null],
+				[
+					{ node: "summarize", exit: "error", error: { message: "It broke." } },
+					"failed",
+					"summarize: It broke.",
+				],
+				[
+					{ node: "summarize", exit: "needs_action" },
+					"failed",
+					"summarize: its bot needs something it couldn't get by itself.",
+				],
+				[{ node: "ok__ask", exit: "declined" }, "stopped", null],
+				[{ node: "ok__ask", exit: "timed_out" }, "stopped", null],
+			] as const
+			for (const [index, [step, how, why]] of ends.entries()) {
+				const number = index + 1
+				board.automations.runNow("a1", person(ADA, 10 * number), `k${number}`)
+				yield* runner.pass
+				runs.set(`cr_a1.${number}`, { id: `cr_a1.${number}`, status: "skipped", steps: [step] })
+				yield* runner.pass
+				const run = board.automations.run(`a1.${number}`)
+				assert.deepStrictEqual([run?.endedHow, run?.why ?? null], [how, why])
+			}
+		}),
+	)
+
 	// An action step is a request to Kira's door, at the address the bot's own door has.
 	it.effect("sends an automation with an action step, its request at its bot's own door", () =>
 		Effect.gen(function* () {
