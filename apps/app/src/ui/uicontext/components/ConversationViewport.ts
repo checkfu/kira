@@ -573,6 +573,8 @@ export const ConversationViewport = Html.component({
 		loading: Schema.optional(Schema.Boolean),
 		/** a chat's: it fills its parent, and a few messages rest at the bottom, by the composer */
 		bottom: Schema.optional(Schema.Boolean),
+		/** it fills its parent, and a few messages rest at the top: a thread under the message it is about */
+		fill: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		following: Schema.Boolean,
@@ -609,7 +611,7 @@ export const ConversationViewport = Html.component({
 	view: (h, model) => {
 		const { label, maxHeight, unread, unreadLabel } = h.props
 		const bottom = h.props.bottom === true
-		return h.div.attrs(sx(styles.root, bottom && styles.fill)).children(
+		return h.div.attrs(sx(styles.root, (bottom || h.props.fill === true) && styles.fill)).children(
 			h.div
 				.key("viewport")
 				.attrs({
