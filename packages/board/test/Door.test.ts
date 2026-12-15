@@ -109,6 +109,43 @@ describe("the door", () => {
 		assert.include(does, "0 stops every run")
 	})
 
+	it("makes a project's milestones, puts an issue in one by name, and shows both", () => {
+		const { board, call, act, get } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		board.issues.file({ id: "i1", title: "Crash", project: "p1" }, person(ADA, 2), "k1")
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{ command: "IssueSetMilestone", input: { issue: "KIR-1", milestone: "Beta" }, key: "a" },
+					call,
+				),
+			),
+			"NotFound",
+		)
+		act(
+			{
+				command: "MilestoneCreate",
+				input: { project: "Launch", name: "Beta", target: "2027-03-31" },
+				key: "b",
+			},
+			call,
+		)
+		const set = act(
+			{ command: "IssueSetMilestone", input: { issue: "KIR-1", milestone: "beta" }, key: "c" },
+			call,
+		)
+		assert.strictEqual(set.issue?.milestone, "Beta")
+		assert.deepStrictEqual(get({ project: "Launch" }, call).project?.milestones, [
+			{ name: "Beta", target: "2027-03-31", progress: { done: 0, total: 1 } },
+		])
+		act(
+			{ command: "MilestoneRemove", input: { project: "Launch", milestone: "Beta" }, key: "d" },
+			call,
+		)
+		assert.isNull(get({ key: "KIR-1" }, call).issue?.milestone)
+		assert.deepStrictEqual(get({ project: "Launch" }, call).project?.milestones, [])
+	})
+
 	it("describe lists every refusal, in the words a refused call answers with", () => {
 		const described = makeDoor(makeBoard(memory())).describe()
 		assert.deepStrictEqual(
@@ -149,6 +186,7 @@ describe("the door", () => {
 				labels: [],
 				due: null,
 				estimate: null,
+				milestone: null,
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/issue/KIR-1",

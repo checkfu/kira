@@ -716,6 +716,14 @@ export const handlers = (
 			change("LabelCreate", headers, (actor) => board.labels.create(label, actor, key)),
 		LabelEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("LabelEdit", headers, (actor) => board.labels.edit(id, field, was, to, actor, key)),
+		Milestones: ({ project }, { headers }) =>
+			read("Milestones", headers, () => board.milestones.of(project)),
+		MilestoneCreate: ({ milestone, key }, { headers }) =>
+			change("MilestoneCreate", headers, (actor) => board.milestones.create(milestone, actor, key)),
+		MilestoneEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("MilestoneEdit", headers, (actor) =>
+				board.milestones.edit(id, field, was, to, actor, key),
+			),
 		ChannelPurge: ({ id, key }, { headers }) =>
 			change("ChannelPurge", headers, (actor) => board.channels.purge(id, actor, key)),
 		ChannelMute: ({ id, on }, { headers }) =>
