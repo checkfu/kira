@@ -19,7 +19,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CodeEvent, planOf, planProgress } from "@kira/board/CodeFeed"
+import { browserUsed, CodeEvent, handoffOf, planOf, planProgress } from "@kira/board/CodeFeed"
 import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
@@ -94,6 +94,7 @@ import type { WorkShown } from "./CodeWork.ts"
 import { FilesPanel } from "./CodeFiles.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PlanList } from "./CodePlan.ts"
+import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
@@ -596,6 +597,11 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ToggledFiles: {},
 	ToggledShell: {},
 	ToggledProgress: {},
+	ToggledBrowser: {},
+	/** its person took the browser over, answering the agent's request for it */
+	TookBrowser: { ask: Schema.String },
+	/** they gave it back, or said they could not: the agent has its answer */
+	GaveBrowserBack: {},
 	/** a command in the Shell panel was pressed: its turn is brought into view */
 	ShowedTurn: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
@@ -647,9 +653,14 @@ export const CodeSessionPage = Html.component({
 		 * The panel open beside the conversation, one at a time: what its agent changed, the files the
 		 * agent service saved, every command it ran, or its plan. None: the conversation alone.
 		 */
-		panel: Schema.Literals(["none", "changes", "files", "shell", "progress"]).pipe(
+		panel: Schema.Literals(["none", "changes", "files", "shell", "progress", "browser"]).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed("none" as const)),
 		),
+		/**
+		 * The ask of the agent's request to take its browser over that its person took, until they
+		 * answered it: with what the feed says the agent asked, it is who has the browser.
+		 */
+		holding: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the panels cover the conversation: a command's jump closes the panel first */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** what Enter does while its agent works: kept by this browser; steering until chosen otherwise */
@@ -711,6 +722,7 @@ export const CodeSessionPage = Html.component({
 			latest: "",
 			action: IDLE,
 			panel: "none",
+			holding: null,
 			narrow: false,
 			enter: enterKept(),
 			note: null,
@@ -852,6 +864,11 @@ export const CodeSessionPage = Html.component({
 				ToggledShell: () => $.evolve({ panel: (now) => (now === "shell" ? "none" : "shell") }),
 				ToggledProgress: () =>
 					$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
+				ToggledBrowser: () =>
+					$.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
+				// taking it over opens the browser large, beside the conversation
+				TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
+				GaveBrowserBack: () => $.evolve({ holding: null }),
 				ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 				// over the conversation on a phone, the panel goes so the turn can be read
 				ShowedTurn: ({ turn }) =>
@@ -1042,6 +1059,11 @@ export const CodeSessionPage = Html.component({
 			// what its agent set as its plan, read from the feed: shown for a session on the host
 			const agentPlan = onMachine ? null : planOf(model.events)
 			const progressOpen = model.panel === "progress" && agentPlan !== null
+			// its browser: used by the agent; its person's to watch and take over, and others see it is in use
+			const mineToAnswer = card !== undefined && card.owner === me?.email
+			const browserInUse = !onMachine && browserUsed(model.events)
+			const browserOpen = model.panel === "browser" && browserInUse && mineToAnswer
+			const hand = handOf(mineToAnswer && !onMachine ? handoffOf(model.events) : null, model.holding)
 			// how its work lands, and the one thing its person can ask of its agent about that
 			const landing =
 				card === undefined
@@ -1084,7 +1106,8 @@ export const CodeSessionPage = Html.component({
 				.attrs(
 					sx(
 						styles.session,
-						(changesOpen || filesOpen || shellOpen || progressOpen) && styles.withChanges,
+						(changesOpen || filesOpen || shellOpen || progressOpen || browserOpen) &&
+							styles.withChanges,
 					),
 				)
 				.children(
@@ -1181,6 +1204,15 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 							card.machine !== null &&
 							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						browserInUse &&
+							(mineToAnswer
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-pressed": browserOpen ? "true" : "false" })
+										.on("click", CodeSessionMessage.ToggledBrowser())
+										.children("Browser")
+								: h.span
+										.attrs({ title: "Only its person can watch or take over the browser", ...sx(...factLook()) })
+										.children("Its browser is in use")),
 						agentPlan !== null &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
@@ -1348,6 +1380,16 @@ export const CodeSessionPage = Html.component({
 								},
 							}),
 				),
+				browserOpen &&
+					h.aside
+						.attrs({ "aria-label": "Browser", ...sx(styles.changes) })
+						.children(
+							changesHead(h, CodeSessionMessage.ToggledBrowser(), "Browser", "Close browser"),
+							LiveFrame(h, {
+								key: `browser:${h.props.id}`,
+								props: { kind: "code", id: h.props.id, title: "The browser its agent drives" },
+							}),
+						),
 				progressOpen &&
 					h.aside
 						.attrs({ "aria-label": "Progress", ...sx(styles.changes) })
@@ -1515,6 +1557,16 @@ export const CodeSessionPage = Html.component({
 						MachineComposer(h, {
 							key: `say:${h.props.id}`,
 							props: { session: h.props.id, machine: machineName, stands: standingIn(card.life) },
+						}),
+					// the agent's request for its person to take its browser over, and what they do with it
+					hand._tag !== "Agent" &&
+						HandoffCard(h, {
+							key: `handoff:${h.props.id}`,
+							props: { kind: "code", id: h.props.id, who: "The agent", hand },
+							onEmit: (event) =>
+								event._tag === "Took"
+									? CodeSessionMessage.TookBrowser({ ask: event.ask })
+									: CodeSessionMessage.GaveBrowserBack(),
 						}),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.

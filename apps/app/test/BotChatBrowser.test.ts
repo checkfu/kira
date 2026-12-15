@@ -2,28 +2,23 @@ import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
-import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { WatchBrowser } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 
-// The browser a chat's bot drives: hidden, its link asked for, or shown. One at a time, and the
-// page holds a link only while it shows it.
+// The browser a chat's bot drives: offered once it has used it, shown on request. What the frame and
+// the bot's request for its person to take it over draw and do is the shared pane's (BrowserPane.test.ts):
+// a scene draws a page without its child components, so here is the page's own part of it.
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
 /** The feed the page follows once the chat has its run: keyed by the chat. */
 const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
-const LINK = "https://live.example/one"
 /** The person signed in: the workspace's key prefix comes with them. */
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
-
-/** The ask for a link, with what comes back left aside: a scene matches it by its arguments. */
-const asked = Command.match({ onSuccess: () => "got", onFailure: () => "failed" })
 
 const event = (seq: number, tool: string | null): CodeEvent => ({
 	seq,
@@ -51,8 +46,6 @@ const chatOf = () => {
 
 const watch = HtmlLocator.role("button", { name: "Watch the browser" })
 const hide = HtmlLocator.role("button", { name: "Hide the browser" })
-const opening = HtmlLocator.role("button", { name: "Opening…" })
-const frame = Locator.tag("iframe")
 
 const page = () => {
 	const { chat, bots } = chatOf()
@@ -114,7 +107,7 @@ describe("what a chat's bot wrote", () => {
 })
 
 describe("the browser a chat's bot drives", () => {
-	it("is offered only once the bot has used it", () => {
+	it("is offered only once the bot has used it, or asked its person to take it over", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
@@ -124,71 +117,53 @@ describe("the browser a chat's bot drives", () => {
 						.subscription(FEED, { _tag: "GotEvent", event: event(2, "browser") })
 						.expect(watch)
 						.toExist()
-						.expect(frame)
-						.toBeAbsent()
+						.expect(watch)
+						.toHaveAttribute("aria-pressed", "false")
 				}),
 			),
 		)
 	})
 
-	it("goes from hidden to asked for to shown, and back to hidden with its link gone", () => {
+	it("is shown while watched, and hidden again, the frame asking for its own link each time", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
 					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
 						.click(watch)
-						.expectExact(WatchBrowser.make({ id: CHAT }).pipe(asked))
-						// asked for: the button waits and says so, and nothing is shown yet
-						.expect(opening)
-						.toHaveAttribute("disabled", "")
-						.expect(frame)
-						.toBeAbsent()
-						.resolve(WatchBrowser, { url: LINK, expiresAt: "2026-01-01T01:00:00Z" })
-						// shown: the browser by its link, and the button hides it
-						.expect(frame)
-						.toHaveAttribute("src", LINK)
+						.expect(hide)
+						.toHaveAttribute("aria-pressed", "true")
 						.expect(watch)
 						.toBeAbsent()
 						.click(hide)
-						.expectNone()
-						// hidden again: no frame, and the offer to watch is back
-						.expect(frame)
-						.toBeAbsent()
 						.expect(watch)
 						.toExist()
-						// watched again, it asks for a new link: the old one was not kept
-						.click(watch)
-						.expectExact(WatchBrowser.make({ id: CHAT }).pipe(asked))
-						.resolve(WatchBrowser, { url: `${LINK}/two`, expiresAt: "2026-01-01T02:00:00Z" })
-						.expect(frame)
-						.toHaveAttribute("src", `${LINK}/two`)
+						.expect(hide)
+						.toBeAbsent()
 				}),
 			),
 		)
 	})
 
-	it("says why when its link could not be had, and is hidden again, to be asked for anew", () => {
+	it("is shown at once when the bot asks its person to take it over: the card is there to answer", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
 					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
-						.click(watch)
-						.fail(WatchBrowser, "The browser isn't open any more.")
-						.expect(Locator.text("The browser isn't open any more."))
-						.toExist()
-						.expect(frame)
-						.toBeAbsent()
+						.subscription(FEED, {
+							_tag: "GotEvent",
+							event: {
+								...event(2, "request_browser_handoff"),
+								text: JSON.stringify({ instructions: "Sign in to the dashboard" }),
+								gate: "asked",
+							},
+						})
+						.subscription(FEED, {
+							_tag: "GotEvent",
+							event: { ...event(3, null), type: "session.status_idle", text: "requires_action" },
+						})
+						// the page holds one place for the browser and the request over the conversation
 						.expect(watch)
 						.toExist()
-						// the next ask clears what the last one said
-						.click(watch)
-						.expect(Locator.text("The browser isn't open any more."))
-						.toBeAbsent()
-						.expect(opening)
-						.toExist()
-						.resolve(WatchBrowser, { url: LINK, expiresAt: "2026-01-01T01:00:00Z" })
-						.expect(frame)
-						.toHaveAttribute("src", LINK)
 				}),
 			),
 		)

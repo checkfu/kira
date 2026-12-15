@@ -7,7 +7,8 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
-import { BotChatFiles, SendToBot, WatchBrowser } from "../src/bots/Chat.ts"
+import { BotChatFiles, SendToBot } from "../src/bots/Chat.ts"
+import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
@@ -83,7 +84,7 @@ const Framed = Html.component({
  * asks for that the app wires beside the board (`services.ts`), on the same client.
  */
 const board = () =>
-	Layer.mergeAll(SendToBot.layer, WatchBrowser.layer, BotChatFiles.layer).pipe(
+	Layer.mergeAll(SendToBot.layer, BrowserLink.layer, AnswerBotAsk.layer, BotChatFiles.layer).pipe(
 		Layer.provide(SecureRandom.layerWebCrypto),
 		Layer.provideMerge(
 			world(
