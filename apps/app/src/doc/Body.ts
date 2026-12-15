@@ -1,7 +1,7 @@
 import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { AppCommand } from "../AppCommand.ts"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -152,9 +152,9 @@ import {
 	unsent,
 } from "./Sync.ts"
 import { ArchivedBanner } from "../ArchivedBanner.ts"
-import { whenHidden } from "../WhenHidden.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
+import { unsentBlocks } from "../ui/uicontext/components/EditorMount.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -308,8 +308,11 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** `typed`: what was typed while this new doc was on its way: it goes in the title */
 	Opened: { byKey: Schema.Boolean, typed: Schema.String },
 	LeftEditor: {},
-	/** the page was hidden: the text and the title go at once, as a hidden page may be discarded */
-	PageHidden: {},
+	/**
+	 * the page was hidden: the text and the title go at once, as a hidden page may be discarded;
+	 * `typed` is the text with the letters the editor has not told of yet, null when it has told all
+	 */
+	PageHidden: { typed: Schema.NullOr(Schema.Array(Block)) },
 	Leaving: { attempt: Router.Attempt },
 	/** the untouched doc was removed on the way out, or kept: the move goes on */
 	Discarded: { attempt: Router.Attempt },
@@ -580,6 +583,15 @@ const AskOpened = AppCommand.make("DocBody.AskOpened", { args: { id: Schema.Stri
 		return DocBodyMessage.Opened({ byKey: opened.take(id), typed: ahead.take(id) })
 	}),
 )
+
+/** The id the doc's editor goes by. */
+const editorId = (doc: string) => `doc-${doc}`
+
+/** The text in the doc's editor, when letters were typed in it that this page has not heard of yet. */
+const lastTyped = (doc: string): ReadonlyArray<Block> | null => {
+	const editor = globalThis.document?.querySelector(`[data-editor="${CSS.escape(editorId(doc))}"]`)
+	return editor === null || editor === undefined ? null : unsentBlocks(editor)
+}
 
 export const DocBody = Html.component({
 	name: "DocBody",
@@ -867,7 +879,10 @@ export const DocBody = Html.component({
 				),
 			// and at once when the reader looks away or closes the page, the title too
 			// (the page hidden is also the last moment before it closes)
-			(typed || $.model.title?._tag === "Typing") && whenHidden(DocBodyMessage.PageHidden()),
+			// (heard also with nothing unsent: the last letters may not have been told of yet)
+			HtmlSubscription.onVisibility((visible: boolean) =>
+				visible ? undefined : DocBodyMessage.PageHidden({ typed: lastTyped($.props.id) }),
+			),
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
 			// and so does one left untouched, while it is removed
@@ -913,34 +928,51 @@ export const DocBody = Html.component({
 			})
 		/** the answer to a read: it carried nothing */
 		const told = toldOf(null)
+		/** The blocks the editor holds, as the doc keeps them: without the cards and titles drawn for its links. */
+		const asTyped = (blocks: ReadonlyArray<Block>) =>
+			ownPaths(withoutCards(withoutLinks(blocks, $.model.blocks)), $.model.blocks, $.props.site)
 		/**
 		 * Sends what the reader changed, as ops on the items their blocks belong to; `leaving` is a
 		 * move to another page that waits on it. Blocks nobody touched send nothing, so another
 		 * person's edit to them is not written over.
 		 */
-		const save = (leaving: typeof $.model.leaving = $.model.leaving) => {
+		const save = (
+			leaving: typeof $.model.leaving = $.model.leaving,
+			typed: ReadonlyArray<Block> | null = null,
+		) => {
 			const held = $.model.held
-			const sync = $.model.sync
+			const blocks = typed ?? $.model.blocks
+			const sync = typed === null ? $.model.sync : moved($.model.sync, { _tag: "Typed" })
 			// one ask at a time: the move waits with what is on its way
 			if (onItsWay(sync)) {
-				return $.evolve({ leaving })
+				return $.evolve({ leaving, blocks, sync })
 			}
 			// words that wait on the reader's choice are not sent by a move away: the move stays,
 			// and the page says what it waits on
 			if (sync._tag === "Met") {
-				return $.evolve({ leaving: null, error: leaving === null ? $.model.error : CHOOSE_FIRST })
+				return $.evolve({
+					leaving: null,
+					blocks,
+					error: leaving === null ? $.model.error : CHOOSE_FIRST,
+				})
 			}
 			// nothing to send, or nothing read yet to send it against
 			if (sync._tag !== "Dirty" || held === null) {
-				return $.evolve({ leaving: null })
+				return $.evolve({ leaving: null, blocks, sync })
 			}
-			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
+			const want = wanted(withoutUploads(blocks), $.model.owners, held)
 			const ops = opsFor(held, want, newBlockId)
 			const owners = ownersOf(want)
 			if (ops.length === 0) {
-				return $.evolve({ sync: moved(sync, { _tag: "NothingToSend" }), owners, leaving: null })
+				return $.evolve({
+					blocks,
+					sync: moved(sync, { _tag: "NothingToSend" }),
+					owners,
+					leaving: null,
+				})
 			}
 			return $.evolve({
+				blocks,
 				// more than one call's worth: the rest goes with the next
 				sync: moved(sync, { _tag: "SaveSent", more: ops.length > OPS_A_CALL }),
 				error: null,
@@ -1012,11 +1044,7 @@ export const DocBody = Html.component({
 			// (nor is the link that stands in for a picture this doc does not hold)
 			QueriedMention: ({ query }) => $.evolve({ mentionQuery: query }),
 			ChangedBlocks: ({ blocks }) => {
-				const next = ownPaths(
-					withoutCards(withoutLinks(blocks, $.model.blocks)),
-					$.model.blocks,
-					$.props.site,
-				)
+				const next = asTyped(blocks)
 				const edited = $.evolve({
 					blocks: next,
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
@@ -1177,9 +1205,11 @@ export const DocBody = Html.component({
 						: $.model,
 			LeftEditor: () => save(),
 			// the text as leaving the editor sends it, and a title being typed as a pause sends it
-			PageHidden: () => {
+			PageHidden: ({ typed }) => {
+				const last = typed === null ? null : asTyped(typed)
 				const title = $.model.title?._tag === "Typing" ? titleSave($.model.title.words, true) : null
-				return title === null ? save() : save().evolve(title.fields).run(title.call)
+				const saved = save($.model.leaving, last)
+				return title === null ? saved : saved.evolve(title.fields).run(title.call)
 			},
 			ChoseWords: ({ range }) => {
 				const spot = spotOf($.model.blocks, range)
@@ -1933,7 +1963,7 @@ export const DocBody = Html.component({
 			Editor(h, {
 				key: `editor:${props.id}`,
 				props: {
-					id: `doc-${props.id}`,
+					id: editorId(props.id),
 					label: "Doc text",
 					blocks: namedMentions(
 						withLinks(

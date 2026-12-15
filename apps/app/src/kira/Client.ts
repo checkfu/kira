@@ -8,6 +8,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcClientError, RpcMessage } from "effect/rpc"
 import { UiRpc } from "effect/ui"
 import type { Query } from "effect/ui"
+import { outlastingPage } from "./LastCall.ts"
 import { readable } from "./Readable.ts"
 import { Waiting } from "./Waiting.ts"
 
@@ -147,7 +148,14 @@ export class KiraClient extends Context.Service<
 	RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>
 >()("kira/Client") {
 	static readonly layer = Layer.effect(KiraClient, Effect.map(RpcClient.make(Api), readable)).pipe(
-		Layer.provide(patient(RpcClient.layerProtocolHttp({ url: "/api/rpc" }))),
+		Layer.provide(
+			patient(
+				RpcClient.layerProtocolHttp({
+					url: "/api/rpc",
+					transformClient: (client) => outlastingPage(client),
+				}),
+			),
+		),
 		Layer.provide(RpcSerialization.layerNdjson),
 	)
 }
