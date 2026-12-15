@@ -269,7 +269,7 @@ describe("the issue list", () => {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.click(headerNew)
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 			// the menu is closed before the form goes on: a press outside it only closes it
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")

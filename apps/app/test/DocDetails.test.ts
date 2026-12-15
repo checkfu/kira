@@ -190,7 +190,7 @@ describe("a doc's details", () => {
 
 	it("moves a doc under another: the docs offered are neither it nor the docs inside it", () => {
 		scene(doc, (s) => {
-			s.click(HtmlLocator.role("button", { name: "Parent: No parent" }))
+			s.click(HtmlLocator.role("button", { name: "No parent" }))
 				.expect(HtmlLocator.role("menuitem", { name: "Plan" }))
 				.toExist()
 				.expect(HtmlLocator.role("menuitem", { name: "Roadmap" }))
@@ -232,7 +232,7 @@ describe("a doc's details", () => {
 
 	it("says the board's reason when it will not take the move", () => {
 		scene(doc, (s) => {
-			s.click(HtmlLocator.role("button", { name: "Parent: No parent" }))
+			s.click(HtmlLocator.role("button", { name: "No parent" }))
 				// the kit's menu says what was picked; pressing its row is the menu's own business
 				.childEmit(Menu, "pickers-menu", { _tag: "Picked", value: "doc:doc_d" })
 				.expectExact(

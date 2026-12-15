@@ -81,7 +81,7 @@ describe("an issue's priority on its page", () => {
 			const router = yield* Router.Router
 			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Priority: Priority" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Priority: No priority" }))
 			const none = HtmlLocator.role("menuitem", { name: "No priority" })
 			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(5)
 			yield* page.expect(none).toHaveAttributes({ "aria-current": "true" })
@@ -115,7 +115,7 @@ describe("an issue's priority on its page", () => {
 			yield* page.expect(Locator.inside(none, Locator.tag("rect"))).toHaveCount(3)
 			yield* page.click(none)
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("button", { name: "Priority: Priority" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Priority: No priority" })).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),

@@ -60,7 +60,7 @@ describe("an archived issue's keys and properties", () => {
 			yield* page.expect(statusButton).toBeAbsent()
 			yield* page.expect(priorityButton).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Add a property" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: "Due date" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Due date: No due date" })).toBeAbsent()
 			yield* page.press("s")
 			yield* page.expectIgnored()
 			yield* TestHost.settle
