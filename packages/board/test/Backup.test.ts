@@ -57,6 +57,27 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["standing_uses", { standing: "s1", at: 3, digest: "abc", summary: "query" }],
+	// a run of a task or a watch in its person's conversation with the bot (ConversationRuns.ts)
+	[
+		"bot_conversation_runs",
+		{
+			id: "kira-run-task-task_1-abc",
+			source: "task",
+			source_id: "task_1",
+			bot: "agent_1",
+			person: "ada@example.com",
+			slot: 1,
+			patience: 60000,
+			title: "Morning summary",
+			text: "Kira run: Task: Morning summary, 9:00",
+			state: "sent",
+			why: null,
+			chat: "chat_1",
+			created_at: 1,
+			sent_at: 2,
+			ended_at: null,
+		},
+	],
 	// a bot's notes and what changed in them, for its person alone (BotNotes.ts)
 	[
 		"bot_notes",
@@ -173,6 +194,8 @@ describe("a backup", () => {
 			hosted_bots:
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
+			bot_conversation_runs:
+				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
 			bot_notes: "bot, person, path, text, by, created_at, updated_at",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",

@@ -1,6 +1,7 @@
 import { Api, BotTemplateWhole } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch } from "@kira/board/BotWatches"
+import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
@@ -251,7 +252,13 @@ export class BotTasks extends UiRpc.QueryService<BotTasks>()("kira/BotTasks", {
 
 /** Sets one of the caller's bots a task: its id made here. */
 export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask", {
-	args: { bot: Schema.String, prompt: Schema.String, cron: Schema.String, timezone: Schema.String },
+	args: {
+		bot: Schema.String,
+		prompt: Schema.String,
+		cron: Schema.String,
+		timezone: Schema.String,
+		runsIn: Schema.optional(RunsIn),
+	},
 	success: BotTask,
 	error: Failure,
 	invalidates: () => [BotTasks],
@@ -259,10 +266,19 @@ export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask",
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, prompt, cron, timezone }) =>
+				({ bot, prompt, cron, timezone, runsIn }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("task"), (id) =>
-							client.BotTaskAdd({ task: { id, bot, prompt, cron, timezone } }),
+							client.BotTaskAdd({
+								task: {
+									id,
+									bot,
+									prompt,
+									cron,
+									timezone,
+									...(runsIn === undefined ? {} : { runsIn }),
+								},
+							}),
 						),
 					),
 		),
@@ -303,7 +319,12 @@ export class BotWatches extends UiRpc.QueryService<BotWatches>()("kira/BotWatche
 
 /** Sets one of the caller's bots to start a chat when a message says a phrase: its id made here. */
 export class AddBotWatch extends Command.Service<AddBotWatch>()("kira/AddBotWatch", {
-	args: { bot: Schema.String, prompt: Schema.String, phrase: Schema.String },
+	args: {
+		bot: Schema.String,
+		prompt: Schema.String,
+		phrase: Schema.String,
+		runsIn: Schema.optional(RunsIn),
+	},
 	success: BotWatch,
 	error: Failure,
 	invalidates: () => [BotWatches],
@@ -311,10 +332,12 @@ export class AddBotWatch extends Command.Service<AddBotWatch>()("kira/AddBotWatc
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, prompt, phrase }) =>
+				({ bot, prompt, phrase, runsIn }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("watch"), (id) =>
-							client.BotWatchAdd({ watch: { id, bot, prompt, phrase } }),
+							client.BotWatchAdd({
+								watch: { id, bot, prompt, phrase, ...(runsIn === undefined ? {} : { runsIn }) },
+							}),
 						),
 					),
 		),

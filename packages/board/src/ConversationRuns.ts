@@ -1,0 +1,316 @@
+import { Schema } from "effect"
+import { dayOf } from "./Sessions.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+
+// A task's time or a watch's match, run in its person's conversation with the bot: one history, the
+// same files. The run is a message queued into the conversation's session, under a name made of the
+// task and its minute, so an alarm that rings twice sends it once. It shows in the conversation as a
+// card, not as the person's words. It waits its turn while the conversation works; one that waited
+// longer than its task's interval is skipped, and says so.
+//
+// Mentions and issues given to a bot keep chats of their own: what others write in a channel never
+// enters the private conversation. A watch does start in the conversation, set off by others' words,
+// and its message says so, in the words of a watch's chat: they are theirs, not the person's.
+
+/** Where a task or a watch runs: a chat of its own, or its person's conversation with the bot. */
+export const RunsIn = Schema.Literals(["chat", "conversation"])
+export type RunsIn = typeof RunsIn.Type
+
+/** What a new task or watch does where nothing was said. */
+export const RUNS_IN_NEW: RunsIn = "conversation"
+
+/**
+ * Where a run of this kind stands, each state its own name:
+ * - `due`: it waits for the conversation to be at rest;
+ * - `sent`: the host has the message, and the bot's answer is awaited;
+ * - `answered`, `stopped`: the bot answered, or stopped short (asked for a yes nobody could give);
+ * - `skipped`: it waited longer than its interval and was never sent: `why` says so;
+ * - `failed`: it could not be sent, or got no answer.
+ */
+export const RunState = Schema.Literals(["due", "sent", "answered", "stopped", "skipped", "failed"])
+export type RunState = typeof RunState.Type
+
+/** How long finished runs are kept, in ms: the clock removes older ones. */
+export const RUNS_KEPT = 30 * 86_400_000
+/** The most runs one pass of the clock removes. */
+const REMOVED_AT_ONCE = 200
+/** What a run that waited past its interval says. */
+export const STILL_BUSY = "still busy"
+/** How long a run is tried for, when the host won't take it, before it fails. */
+export const SEND_GIVE_UP = 10 * 60_000
+/** How long a watch's run may wait for the conversation to rest before it is skipped. */
+export const WATCH_PATIENCE = 30 * 60_000
+
+/** The first line of a run's message: it is a card in the conversation, not words of its person. */
+export const RUN_MARK = "Kira run: "
+
+/**
+ * A run's message as the bot reads it, and the feed shows it: the mark and its title first.
+ * `words` is what the task or watch says, and for a watch what was said, as a watch's chat has it.
+ */
+export const runMessage = (what: "task" | "watch", title: string, at: string, words: string) =>
+	`${RUN_MARK}${what === "task" ? "Task" : "Watch"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
+
+/** The title and time a run's message names, or none when it is not one. */
+export const runCardOf = (
+	text: string,
+):
+	| { readonly what: string; readonly title: string; readonly at: string; readonly rest: string }
+	| undefined => {
+	if (!text.startsWith(RUN_MARK)) {
+		return undefined
+	}
+	const [first = "", ...more] = text.slice(RUN_MARK.length).split("\n")
+	const found = /^(Task|Watch): (.*), ([^,]*)$/u.exec(first)
+	return found === null
+		? undefined
+		: {
+				what: found[1] ?? "Task",
+				title: found[2] ?? "",
+				at: found[3] ?? "",
+				rest: more.join("\n").trim(),
+			}
+}
+
+/** The name a run is sent under: a task and its minute, or a watch and the message it matched. */
+export const runIdOf = (what: "task" | "watch", id: string, at: number | string) =>
+	`kira-run-${what}-${id}-${typeof at === "number" ? Math.floor(at / 60_000).toString(36) : at}`
+
+const Row = Schema.Struct({
+	id: Schema.String,
+	source: Schema.Literals(["task", "watch"]),
+	sourceId: Schema.String,
+	bot: Schema.String,
+	person: Schema.String,
+	slot: Schema.Int,
+	patience: Schema.Int,
+	title: Schema.String,
+	text: Schema.String,
+	state: RunState,
+	why: Schema.NullOr(Schema.String),
+	chat: Schema.NullOr(Schema.String),
+	sentAt: Schema.NullOr(Schema.Int),
+	endedAt: Schema.NullOr(Schema.Int),
+})
+export type ConversationRun = typeof Row.Type
+const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, state, why,
+	chat, sent_at AS sentAt, ended_at AS endedAt`
+
+/** A run to send now: its message, and where. */
+export interface RunToSend {
+	readonly run: ConversationRun
+	/** the conversation's session, and its run on the host */
+	readonly chat: string
+	readonly host: string
+}
+
+export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefined) => {
+	const one = (id: string) =>
+		rows(sql, Row, `SELECT ${COLUMNS} FROM bot_conversation_runs WHERE id = ?`, id)[0]
+	return {
+		/**
+		 * A run, made once: the same name again is the run it was. Answers whether it is new.
+		 */
+		queue: (
+			run: {
+				readonly id: string
+				readonly source: "task" | "watch"
+				readonly sourceId: string
+				readonly bot: string
+				readonly person: string
+				readonly slot: number
+				readonly patience: number
+				readonly title: string
+				readonly text: string
+			},
+			at: number,
+		): boolean => {
+			if (one(run.id) !== undefined) {
+				return false
+			}
+			sql.run(
+				`INSERT INTO bot_conversation_runs
+					(id, source, source_id, bot, person, slot, patience, title, text, state, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', ?)`,
+				run.id,
+				run.source,
+				run.sourceId,
+				run.bot,
+				run.person,
+				run.slot,
+				run.patience,
+				run.title,
+				run.text,
+				at,
+			)
+			beat()
+			return true
+		},
+
+		get: one,
+
+		/** Whether any run waits to be sent. */
+		waiting: (): boolean =>
+			rows(
+				sql,
+				Schema.Struct({ one: Schema.Int }),
+				"SELECT 1 AS one FROM bot_conversation_runs WHERE state = 'due' LIMIT 1",
+			).length > 0,
+
+		/**
+		 * The runs that wait, oldest first, each with where its person's conversation with the bot
+		 * stands: `chat` and `host` when it has a run on the host and is at rest, `busy` while it
+		 * works, waits for a yes or still awaits an earlier run's answer, and none when there is
+		 * no conversation yet.
+		 */
+		due: (
+			take = 20,
+		): ReadonlyArray<{
+			readonly run: ConversationRun
+			readonly where:
+				| { readonly _tag: "Rests"; readonly chat: string; readonly host: string }
+				| { readonly _tag: "Busy" }
+				| { readonly _tag: "Nowhere" }
+		}> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM bot_conversation_runs WHERE state = 'due' ORDER BY slot, id LIMIT ?`,
+				take,
+			).map((run) => {
+				const [chat] = rows(
+					sql,
+					Schema.Struct({
+						id: Schema.String,
+						host: Schema.NullOr(Schema.String),
+						standing: Schema.NullOr(Schema.String),
+						wokenAt: Schema.NullOr(Schema.Int),
+						failure: Schema.NullOr(Schema.String),
+						archived: Schema.Int,
+					}),
+					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived FROM code_sessions
+					WHERE bot = ? AND owner = ? AND main = 1`,
+					run.bot,
+					run.person,
+				)
+				if (chat === undefined || chat.archived === 1 || chat.failure !== null) {
+					return { run, where: { _tag: "Nowhere" } as const }
+				}
+				if (chat.host === null) {
+					return { run, where: { _tag: "Busy" } as const }
+				}
+				return chat.standing === "working" || chat.standing === "waiting" || chat.wokenAt !== null
+					? { run, where: { _tag: "Busy" } as const }
+					: { run, where: { _tag: "Rests", chat: chat.id, host: chat.host } as const }
+			}),
+
+		/** The host took it: the conversation now waits for its answer. */
+		sent: (id: string, chat: string, at: number): void => {
+			sql.atomically(() => {
+				const run = one(id)
+				if (run === undefined || run.state !== "due") {
+					return
+				}
+				sql.run(
+					"UPDATE bot_conversation_runs SET state = 'sent', chat = ?, sent_at = ? WHERE id = ?",
+					chat,
+					at,
+					id,
+				)
+				// words others wrote are handed to the bot there: its day in Kira is marked as outside, as
+				// reading them at the door marks it
+				if (run.source === "watch") {
+					sql.run(
+						"INSERT OR IGNORE INTO session_marks (bot, day, at, why) VALUES (?, ?, ?, ?)",
+						run.bot,
+						dayOf(at),
+						at,
+						`words in a channel, for the watch "${run.title.slice(0, 60)}"`,
+					)
+				}
+				// the conversation's answer is awaited as a chat Kira woke its bot in is
+				sql.run(
+					"UPDATE code_sessions SET woken_at = ?, standing = 'working', updated_at = ? WHERE id = ?",
+					at,
+					at,
+					chat,
+				)
+			})
+			beat()
+		},
+
+		/** It will not be sent, or was not: how it ended, in words. */
+		ended: (id: string, state: "skipped" | "failed", why: string, at: number): void => {
+			sql.run(
+				"UPDATE bot_conversation_runs SET state = ?, why = ?, ended_at = ? WHERE id = ? AND state = 'due'",
+				state,
+				why,
+				at,
+				id,
+			)
+			beat()
+		},
+
+		/**
+		 * The conversation's bot answered, or stopped short, or was given up on: the run awaited there
+		 * ends, once. Answers the run, to tell of how it went.
+		 */
+		answered: (
+			chat: string,
+			how: "answered" | "stopped" | "failed",
+			why: string | null,
+			at: number,
+		): ConversationRun | undefined => {
+			const run = rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM bot_conversation_runs WHERE chat = ? AND state = 'sent' ORDER BY sent_at LIMIT 1`,
+				chat,
+			)[0]
+			if (run === undefined) {
+				return undefined
+			}
+			sql.run(
+				"UPDATE bot_conversation_runs SET state = ?, why = ?, ended_at = ? WHERE id = ?",
+				how,
+				why,
+				at,
+				run.id,
+			)
+			return { ...run, state: how, why, endedAt: at }
+		},
+
+		/** A source's latest runs in the conversation, newest first. */
+		of: (
+			source: "task" | "watch",
+			sourceId: string,
+			take: number,
+		): ReadonlyArray<ConversationRun> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM bot_conversation_runs WHERE source = ? AND source_id = ?
+				ORDER BY slot DESC, id LIMIT ?`,
+				source,
+				sourceId,
+				take,
+			),
+
+		/** Takes away the runs that ended more than RUNS_KEPT ago. Answers how many. */
+		prune: (now: number): number => {
+			const old = rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM bot_conversation_runs WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT ?",
+				now - RUNS_KEPT,
+				REMOVED_AT_ONCE,
+			)
+			for (const each of old) {
+				sql.run("DELETE FROM bot_conversation_runs WHERE id = ?", each.id)
+			}
+			return old.length
+		},
+	}
+}
+export type ConversationRuns = ReturnType<typeof makeConversationRuns>

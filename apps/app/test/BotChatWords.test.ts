@@ -3,6 +3,8 @@ import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { runMessage } from "@kira/board/ConversationRuns"
 import { assert, describe, it } from "vitest"
 import { nameWords, spoken, targetWords } from "../src/bots/CallWords.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
@@ -220,6 +222,40 @@ describe("a bot's steps in its chat", () => {
 		assert.strictEqual(
 			spoken({ id: "c", kind: "run", target: "ls", status: "succeeded", duration: 2500 }).duration,
 			2500,
+		)
+	})
+})
+
+describe("a task's run in the conversation", () => {
+	it("shows as a card with its title and time, not as a message its person wrote", () => {
+		const board = chatOf()
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(
+							FEED,
+							got(
+								event(1, "user.message", 1, {
+									text: runMessage("task", "Morning summary", "9:00", "What is due today?"),
+								}),
+							),
+						)
+						.subscription(FEED, got(event(2, "agent.message", 3, { text: "Nothing is due." })))
+						.subscription(FEED, got(event(3, "session.status_idle", 3, { text: "end_turn" })))
+						.loaded("files", [])
+						.expect(Locator.text("Task: Morning summary, 9:00"))
+						.toExist()
+						// the mark Kira sends it under is not shown as words
+						.expect(Locator.text("Kira run:", { exact: false }))
+						.toBeAbsent()
+				}),
+			),
 		)
 	})
 })

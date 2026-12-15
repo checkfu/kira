@@ -1,3 +1,4 @@
+import { RunsIn } from "@kira/board/ConversationRuns"
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { Command, Router, UiSchema } from "effect/ui"
@@ -132,7 +133,13 @@ const whenOf = (cron: string): FormWhen | null => {
 }
 
 /** The form as it opens: nothing written, weekdays at nine. */
-const BLANK = { prompt: "", time: "09:00", days: "1-5" }
+const BLANK = { prompt: "", time: "09:00", days: "1-5", runsIn: "conversation" as RunsIn }
+
+/** Where a task runs, as the form says it. */
+const RUNS_IN_WORDS = {
+	conversation: "Your conversation with it",
+	chat: "A chat of its own",
+} as const
 
 const TasksMessage = UiSchema.TaggedEnum({
 	TypedPrompt: { value: Schema.String },
@@ -144,9 +151,10 @@ const TasksMessage = UiSchema.TaggedEnum({
 	UndidDiscard: {},
 	PickedTime: { value: Schema.String },
 	PickedDays: { value: Schema.String },
+	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
 	/** a task's row opened in the form, to change its words or when it runs */
-	ClickedEdit: { id: Schema.String, prompt: Schema.String, cron: Schema.String },
+	ClickedEdit: { id: Schema.String, prompt: Schema.String, cron: Schema.String, runsIn: RunsIn },
 	CanceledEdit: {},
 	ClickedSave: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
@@ -271,6 +279,8 @@ const runWords = (state: TaskRunState): string => {
 			return "didn't start"
 		case "stopped":
 			return "stopped: it asked for approval"
+		case "skipped":
+			return "skipped"
 	}
 }
 
@@ -308,7 +318,7 @@ const TaskRuns = Html.component({
 								h.a
 									.attrs({ href: botChatHref(run.chat) })
 									.children(whenWords(run.at, nowOf(h) ?? run.at)),
-								` · ${runWords(run.state)}`,
+								` · ${runWords(run.state)}${run.why === undefined ? "" : `: ${run.why}`}`,
 							),
 					),
 				),
@@ -332,6 +342,8 @@ export const Tasks = Html.component({
 		prompt: Schema.String,
 		time: Schema.String,
 		days: Schema.String,
+		/** where each run happens */
+		runsIn: RunsIn,
 		/** the add or change on its way, or the last thing asked here that did not happen */
 		asked: Asked,
 		/** the task the form is changing; null while it sets a new one */
@@ -402,6 +414,7 @@ export const Tasks = Html.component({
 			},
 			PickedTime: ({ value }) => $.evolve({ time: value }),
 			PickedDays: ({ value }) => $.evolve({ days: value }),
+			PickedRunsIn: ({ value }) => $.evolve({ runsIn: value }),
 			ClickedAdd: () =>
 				isBusy($.model.asked) || $.model.prompt.trim() === ""
 					? $.model
@@ -411,6 +424,7 @@ export const Tasks = Html.component({
 								prompt: $.model.prompt.trim(),
 								cron: cronOf($.model.time, $.model.days),
 								timezone: zoneHere(),
+								runsIn: $.model.runsIn,
 							}).pipe(settledAs((reason) => TasksMessage.Added({ reason }))),
 						),
 			Added: ({ reason }) =>
@@ -418,7 +432,7 @@ export const Tasks = Html.component({
 					? $.evolve({ asked: IDLE, prompt: "", letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
 			// the form takes the task's words and time, in place of a new one half written
-			ClickedEdit: ({ id, prompt, cron }) => {
+			ClickedEdit: ({ id, prompt, cron, runsIn }) => {
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
@@ -427,6 +441,7 @@ export const Tasks = Html.component({
 				return $.evolve({
 					...(when ?? BLANK),
 					prompt,
+					runsIn,
 					editing: { id, schedule: when !== null },
 					asked: withoutFailure($.model.asked),
 					letGo: KEPT,
@@ -457,8 +472,8 @@ export const Tasks = Html.component({
 							EditBotTask.make({
 								id: editing.id,
 								edit: editing.schedule
-									? { prompt, cron: cronOf($.model.time, $.model.days) }
-									: { prompt },
+									? { prompt, cron: cronOf($.model.time, $.model.days), runsIn: $.model.runsIn }
+									: { prompt, runsIn: $.model.runsIn },
 							}).pipe(settledAs((reason) => TasksMessage.Saved({ reason }))),
 						)
 			},
@@ -539,6 +554,21 @@ export const Tasks = Html.component({
 						.children(
 							`It runs ${changing === undefined ? "as it was set" : scheduleWords(changing.cron)}, as set in a chat: ask ${h.props.name} there to change when.`,
 						),
+				FormField(h, { id: `task-runs-in-${h.props.bot}`, label: "Runs in" }, (attrs) =>
+					Select(h, { size: "sm" })
+						.attrs(attrs)
+						.on("change", ({ value }) =>
+							TasksMessage.PickedRunsIn({ value: value === "chat" ? "chat" : "conversation" }),
+						)
+						.children(
+							(["conversation", "chat"] as const).map((each) =>
+								h.option
+									.key(each)
+									.attrs({ value: each, selected: each === model.runsIn ? "" : undefined })
+									.children(RUNS_IN_WORDS[each]),
+							),
+						),
+				),
 				h.div.attrs(sx(styles.when)).children(
 					(editing === null || editing.schedule) && [
 						FormField(h, { id: `task-days-${h.props.bot}`, label: "When" }, (attrs) =>
@@ -641,6 +671,9 @@ export const Tasks = Html.component({
 																	task.runs > 0
 																		? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
 																		: "",
+																	task.runsIn === "chat"
+																		? " · in chats of its own"
+																		: " · in your conversation",
 																),
 														),
 													h.div.attrs(sx(styles.buttons)).children(
@@ -678,6 +711,7 @@ export const Tasks = Html.component({
 																	id: task.id,
 																	prompt: task.prompt,
 																	cron: task.cron,
+																	runsIn: task.runsIn,
 																}),
 															)
 															.children("Change"),

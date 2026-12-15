@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
+import { SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
@@ -89,14 +90,74 @@ export const makeBotClocks = (
 	if (checkfu === undefined) {
 		return []
 	}
+	/**
+	 * Runs of tasks and watches that land in their person's conversation: each is sent to the bot
+	 * when the conversation is at rest, under its own name so the host takes it once however often
+	 * it is sent. One that waited longer than its interval is skipped, and says it was still busy;
+	 * one the host would not take for ten minutes fails. Finished runs are removed after thirty days.
+	 */
+	const deliver = (now: number) =>
+		Effect.forEach(
+			board.conversationRuns.due(),
+			({ run, where }) => {
+				if (where._tag !== "Rests") {
+					return now - run.slot > run.patience
+						? Effect.sync(() =>
+								board.conversationRuns.ended(
+									run.id,
+									"skipped",
+									where._tag === "Busy" ? STILL_BUSY : "its conversation is gone",
+									now,
+								),
+							)
+						: Effect.void
+				}
+				return checkfu.message(where.host, run.text, [], run.id).pipe(
+					Effect.flatMap(() =>
+						Effect.sync(() => board.conversationRuns.sent(run.id, where.chat, now)),
+					),
+					Effect.catch((error) =>
+						Effect.logWarning(
+							`bots: a run could not be sent to its conversation: ${error.message}`,
+						).pipe(
+							Effect.andThen(
+								now - run.slot > SEND_GIVE_UP
+									? Effect.sync(() =>
+											board.conversationRuns.ended(
+												run.id,
+												"failed",
+												"the agent service did not take it",
+												now,
+											),
+										)
+									: Effect.void,
+							),
+						),
+					),
+				)
+			},
+			{ discard: true, concurrency: 4 },
+		).pipe(Effect.andThen(Effect.sync(() => board.conversationRuns.prune(now))), Effect.asVoid)
 	const tasks: Clock = {
 		name: "bot tasks",
 		nextDue: () => Effect.sync(() => board.tasks.nextDue()),
 		tend: (now) =>
 			Effect.andThen(
 				Effect.sync(() => board.tasks.due(now)),
-				(chats) => (chats.length === 0 ? Effect.void : started),
+				(chats) => Effect.andThen(deliver(now), chats.length === 0 ? Effect.void : started),
 			),
+	}
+	// a run that waits for its conversation to rest is looked at again, until it is sent or skipped
+	let deliveredAt = 0
+	const delivering: Clock = {
+		name: "bot runs in conversations",
+		nextDue: () =>
+			Effect.sync(() => (board.conversationRuns.waiting() ? deliveredAt + ASK_EVERY : null)),
+		tend: (now) =>
+			Effect.suspend(() => {
+				deliveredAt = now
+				return deliver(now)
+			}),
 	}
 	// When each asking clock last asked: it is due again its interval after that, so at once
 	// when there is something new to ask after. Kept in memory: a workspace that slept asks again.
@@ -385,7 +446,10 @@ export const makeBotClocks = (
 		name: "bot watches",
 		nextDue: (now) => Effect.sync(() => board.watches.due(now)),
 		tend: (now) =>
-			Effect.suspend(() => (board.watches.wake(now).length > 0 ? started : Effect.void)),
+			Effect.suspend(() => {
+				const woken = board.watches.wake(now).length > 0
+				return Effect.andThen(deliver(now), woken ? started : Effect.void)
+			}),
 	}
 	// an issue given to a bot starts it on the work; one taken from it while it works stops it
 	const delegated: Clock = {
@@ -424,5 +488,5 @@ export const makeBotClocks = (
 			}),
 		tend: (now) => Effect.sync(() => board.connections.expire(now)),
 	}
-	return [tasks, heard, code, named, said, rest, delegated, checks]
+	return [tasks, heard, code, named, said, rest, delegated, checks, delivering]
 }

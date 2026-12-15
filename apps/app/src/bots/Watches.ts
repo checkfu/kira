@@ -1,4 +1,5 @@
 import type { BotWatch } from "@kira/board/BotWatches"
+import { RunsIn } from "@kira/board/ConversationRuns"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -29,7 +30,7 @@ import {
 } from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -52,6 +53,7 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	/** Undo, after Discard: what to do is the form's again */
 	UndidDiscard: {},
 	TypedPhrase: { value: Schema.String },
+	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
 	ClickedRemove: { id: Schema.String },
@@ -112,6 +114,8 @@ export const Watches = Html.component({
 	model: Schema.Struct({
 		prompt: Schema.String,
 		phrase: Schema.String,
+		/** where a new watch runs */
+		runsIn: RunsIn,
 		/** the add on its way, or the last thing asked here that did not happen */
 		asked: Asked,
 		/** the watch whose removal is being asked about, if any */
@@ -131,6 +135,7 @@ export const Watches = Html.component({
 	init: () => ({
 		prompt: "",
 		phrase: "",
+		runsIn: "conversation",
 		asked: IDLE,
 		removing: null,
 		leaving: STAYING,
@@ -152,6 +157,7 @@ export const Watches = Html.component({
 					? $.evolve({ prompt: $.model.letGo.prompt, letGo: KEPT })
 					: $.model,
 			TypedPhrase: ({ value }) => $.evolve({ phrase: value }),
+			PickedRunsIn: ({ value }) => $.evolve({ runsIn: value }),
 			ClickedAdd: () =>
 				isBusy($.model.asked) || $.model.prompt.trim() === "" || $.model.phrase.trim().length < 2
 					? $.model
@@ -160,6 +166,7 @@ export const Watches = Html.component({
 								bot: $.props.bot,
 								prompt: $.model.prompt.trim(),
 								phrase: $.model.phrase.trim(),
+								runsIn: $.model.runsIn,
 							}).pipe(settledAs((reason) => WatchesMessage.Added({ reason }))),
 						),
 			Added: ({ reason }) =>
@@ -231,6 +238,9 @@ export const Watches = Html.component({
 														watch.runs > 0
 															? ` · ran ${watch.runs} ${watch.runs === 1 ? "time" : "times"}`
 															: "",
+														watch.runsIn === "chat"
+															? " · in chats of its own"
+															: " · in your conversation",
 													),
 											),
 										h.div.attrs(sx(styles.buttons)).children(
@@ -275,6 +285,26 @@ export const Watches = Html.component({
 								.attrs({ ...attrs, maxLength: "80", placeholder: "outage" })
 								.value(model.phrase)
 								.on("input", ({ value }) => WatchesMessage.TypedPhrase({ value })),
+					),
+					FormField(h, { id: `watch-runs-in-${h.props.bot}`, label: "Runs in" }, (attrs) =>
+						Select(h, { size: "sm" })
+							.attrs(attrs)
+							.on("change", ({ value }) =>
+								WatchesMessage.PickedRunsIn({ value: value === "chat" ? "chat" : "conversation" }),
+							)
+							.children(
+								h.option
+									.key("conversation")
+									.attrs({
+										value: "conversation",
+										selected: model.runsIn === "conversation" ? "" : undefined,
+									})
+									.children("Your conversation with it"),
+								h.option
+									.key("chat")
+									.attrs({ value: "chat", selected: model.runsIn === "chat" ? "" : undefined })
+									.children("A chat of its own"),
+							),
 					),
 					FormField(h, { id: `watch-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
 						Textarea(h, { size: "sm" })

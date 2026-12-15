@@ -89,6 +89,7 @@ export const TABLES = [
 	"bot_note_history",
 	"bot_tasks",
 	"bot_watches",
+	"bot_conversation_runs",
 	"bot_code",
 	"connections",
 	"connection_tools",
@@ -211,6 +212,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
 	// a bot's notes are its person's alone, and so is the old memory doc they came from
 	bot_notes: "person = ?1",
+	// a run in a conversation holds what a watch heard in channels: its person's alone, as the conversation is
+	bot_conversation_runs: "person = ?1",
 	bot_note_history: "person = ?1",
 	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
 	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),
