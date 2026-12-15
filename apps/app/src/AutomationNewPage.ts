@@ -21,7 +21,16 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "./Asked.ts"
 import { docsNamed, namesFrom } from "./AutomationNames.ts"
 import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
@@ -211,11 +220,14 @@ export const AutomationNewPage = Html.component({
 		/**
 		 * Whether a save here has made one yet. WithoutItsDraft: made, but its draft didn't go with
 		 * it, as can happen while a deploy is under way, when a board from before takes the
-		 * automation and drops its draft. A save goes to that one rather than make another.
+		 * automation and drops its draft. A save goes to that one rather than make another. Made: with
+		 * its draft, and its page is on the way. SEEN: on a loaded machine this page stood for seconds
+		 * after its save, and a second press would have made a second automation: it opens that one.
 		 */
 		made: Schema.Union([
 			Schema.TaggedStruct("NotYet", {}),
 			Schema.TaggedStruct("WithoutItsDraft", { id: Schema.String }),
+			Schema.TaggedStruct("Made", { id: Schema.String }),
 		]),
 	}),
 	message: NewAutomationMessage,
@@ -286,10 +298,12 @@ export const AutomationNewPage = Html.component({
 			}
 			return { _tag: "Building", form: shown.form }
 		}
+		/** Its save is sent, or done: the draft is not turned or put over any more. */
+		const sent = isBusy($.model.asked) || $.model.made._tag === "Made"
 		/** Turns the draft to the other way of writing it, when it is written this way. */
 		const turn = (from: Draft["_tag"]) => {
 			const now = draft()
-			if (now._tag !== from) {
+			if (sent || now._tag !== from) {
 				return $.model
 			}
 			const other = turned(now)
@@ -330,7 +344,7 @@ export const AutomationNewPage = Html.component({
 		}
 		/** The recipe put in the draft's place: after a yes when the draft was changed. */
 		const use = (picked: typeof PickedRecipe.Type) =>
-			$.model.edited ? $.evolve({ replacing: picked }) : started(picked)
+			sent ? $.model : $.model.edited ? $.evolve({ replacing: picked }) : started(picked)
 		/** Saves the draft as the first version of one already made. */
 		const saveTo = (id: string, definition: Definition) =>
 			SaveAutomationDraft.make({ id, was: 0, definition }).pipe(
@@ -339,11 +353,11 @@ export const AutomationNewPage = Html.component({
 					onFailure: (failure) => NewAutomationMessage.Saved({ id, error: failureText(failure) }),
 				}),
 			)
-		/** Opens the one made, its draft saved. */
+		/** Opens the one made, its draft saved, in this page's place: Back is not to a draft already saved. */
 		const opened = (id: string) =>
 			// saved: nothing is left to lose, so the move to it is not held
-			$.evolve({ asked: IDLE, edited: false }).run(
-				Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(Command.asNoop),
+			$.evolve({ asked: IDLE, edited: false, made: { _tag: "Made", id } }).run(
+				Router.replace(AppRoute, AppRoute.Automation({ params: { id } })).pipe(Command.asNoop),
 			)
 		return NewAutomationMessage.match(message, {
 			TypedTitle: ({ value }) => $.evolve({ title: value }),
@@ -361,7 +375,8 @@ export const AutomationNewPage = Html.component({
 								draft: { _tag: "Building", form },
 								step: stepAfter(edit, now.form, form, $.model.step),
 								edited: true,
-								asked: IDLE,
+								// a save on its way stays on its way, so no press sends another
+								asked: withoutFailure($.model.asked),
 							})
 				).run(...focusAfter(now.form, form, edit))
 			},
@@ -399,6 +414,9 @@ export const AutomationNewPage = Html.component({
 			ClickedSave: () => {
 				if (isBusy($.model.asked)) {
 					return $.model
+				}
+				if ($.model.made._tag === "Made") {
+					return opened($.model.made.id)
 				}
 				const saved = savedOf(draft())
 				if ("refused" in saved) {
@@ -481,6 +499,9 @@ export const AutomationNewPage = Html.component({
 		const failed = failureOf(model.asked)
 		const unwritten = shown !== null && failed !== null ? definitionOf(shown) : null
 		const busy = isBusy(model.asked)
+		const made = model.made._tag === "Made"
+		// what is typed once its save is sent would be in no version: it is not taken
+		const inert = busy || made ? "" : undefined
 		const names = namesFrom({
 			people: peopleOf(h.queries.people),
 			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
@@ -530,7 +551,7 @@ export const AutomationNewPage = Html.component({
 		const draft = [
 			shown !== null
 				? h.section
-						.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
+						.attrs({ "aria-labelledby": "automation-builder", inert, ...sx(styles.section) })
 						.children(
 							h.h2
 								.attrs({ id: "automation-builder", ...sx(styles.heading) })
@@ -556,7 +577,7 @@ export const AutomationNewPage = Html.component({
 								onOpen: (step) => NewAutomationMessage.OpenedStep({ step }),
 							}),
 						)
-				: h.section.attrs(sx(styles.section)).children(
+				: h.section.attrs({ inert, ...sx(styles.section) }).children(
 						h.label
 							.attrs({ for: "automation-definition", ...sx(styles.heading) })
 							.children("First draft"),
@@ -573,7 +594,7 @@ export const AutomationNewPage = Html.component({
 				Button(h, { size: "sm", tone: "primary" })
 					.attrs({ disabled: busy ? "" : undefined })
 					.on("click", NewAutomationMessage.ClickedSave())
-					.children("Save draft"),
+					.children(made ? "Opening…" : busy ? "Saving…" : "Save draft"),
 				writing === null
 					? Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", NewAutomationMessage.ClickedAsText())
@@ -602,6 +623,7 @@ export const AutomationNewPage = Html.component({
 					.attrs({
 						"aria-label": "Name",
 						placeholder: UNTITLED,
+						readonly: inert,
 						...sx(record.field, record.title, styles.name),
 					})
 					.value(model.title)

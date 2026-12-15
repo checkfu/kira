@@ -2,7 +2,7 @@ import { OPERATORS, operatorOf, valueAsKept } from "@kira/board/Conditions"
 import { FieldKind } from "@kira/board/DataTables"
 import type { ColumnWords } from "@kira/board/RowEvents"
 import { pickInChat } from "./AutomationChatPick.ts"
-import { pickTable } from "./AutomationRowPick.ts"
+import { conditionsWithTable, pickTable, tableApart } from "./AutomationRowPick.ts"
 import { conditionWith, newCondition, waitsFor } from "./AutomationConditionForm.ts"
 import { startedWords, subjectWords } from "@kira/board/FieldWords"
 import { isWaiting, pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
@@ -236,6 +236,8 @@ export const FormTrigger = Schema.Struct({
 	whenField: Schema.String,
 	/** for a bot's ask that nobody answers: how long it has waited */
 	waited: FormWaited.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => formWaited()))),
+	/** a row's: the table it is in, by id; empty is any. Saved as a condition (AutomationRowPick.ts) */
+	table: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	conditions: Schema.Array(FormCondition),
 	/** "Any of these": one of them must hold besides every condition above; none from before it */
 	any: Schema.Array(FormCondition).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -339,6 +341,7 @@ const BLANK_TRIGGER: FormTrigger = {
 	when: "any",
 	whenField: "",
 	waited: formWaited(),
+	table: "",
 	conditions: [],
 	any: [],
 	date: BLANK_DATE,
@@ -482,7 +485,7 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 							? trigger.when.field
 							: "",
 				waited: formWaited(trigger.when?.kind === "happens" ? trigger.when.after : undefined),
-				conditions,
+				...tableApart(trigger.on, conditions),
 				any: formConditions({ conditions: trigger.any }),
 			}
 		}
@@ -494,7 +497,7 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 				on: trigger.on,
 				project: trigger.project ?? "",
 				timezone: trigger.timezone ?? BLANK_TRIGGER.timezone,
-				conditions,
+				...tableApart(trigger.on, conditions),
 				any: formConditions({ conditions: trigger.any }),
 				date: formDate(trigger),
 			}
@@ -600,21 +603,22 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 			return { kind: trigger.kind }
 		case "schedule":
 			return { kind: "schedule", cron: trigger.cron.trim(), timezone: trigger.timezone.trim() }
-		case "event":
+		case "event": {
+			const conditions = conditionsWithTable(trigger)
 			return {
 				kind: "event",
 				on: trigger.on,
 				...(trigger.project === "" ? {} : { project: trigger.project }),
 				when: whenOf(trigger),
-				...(trigger.conditions.length === 0
-					? {}
-					: { conditions: trigger.conditions.map(writeCondition) }),
+				...(conditions.length === 0 ? {} : { conditions: conditions.map(writeCondition) }),
 				...(trigger.any.length === 0 ? {} : { any: trigger.any.map(writeCondition) }),
 			}
+		}
 		case "queue":
 			return writeQueue(trigger.queue)
 		case "date": {
 			const { field } = trigger.date
+			const conditions = conditionsWithTable({ ...trigger, on: dateOn(trigger.on) })
 			const timezone = trigger.timezone.trim()
 			return {
 				kind: "date",
@@ -625,9 +629,7 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 				// only a calendar day starts in a zone, and one left out is UTC
 				...(isDayField(field) && timezone !== "UTC" ? { timezone } : {}),
 				...(trigger.project === "" ? {} : { project: trigger.project }),
-				...(trigger.conditions.length === 0
-					? {}
-					: { conditions: trigger.conditions.map(writeCondition) }),
+				...(conditions.length === 0 ? {} : { conditions: conditions.map(writeCondition) }),
 				...(trigger.any.length === 0 ? {} : { any: trigger.any.map(writeCondition) }),
 			}
 		}
@@ -1315,6 +1317,7 @@ const setTrigger = (
 				...trigger,
 				kind,
 				on,
+				table: on === trigger.on ? trigger.table : "",
 				conditions: on === trigger.on ? trigger.conditions : [],
 				date: dateFor(trigger.date, on),
 			}
@@ -1324,7 +1327,14 @@ const setTrigger = (
 			// a start by a date: its type of record, as a condition names a field of the type it was on
 			return on === undefined || on === trigger.on
 				? trigger
-				: { ...trigger, on, conditions: [], any: [], date: dateFor(trigger.date, dateOn(on)) }
+				: {
+						...trigger,
+						on,
+						table: "",
+						conditions: [],
+						any: [],
+						date: dateFor(trigger.date, dateOn(on)),
+					}
 		}
 		case "runOn":
 			return { ...trigger, runOn: oneOf(RunOn.literals, value) ?? null }
@@ -1883,8 +1893,8 @@ const recordFields = (on: EventOn) =>
 	[
 		...(EVENT_BESIDES[on] ?? []),
 		...[...(EVENT_FIELDS.get(on) ?? [])].filter(
-			// a row's table is taken by its name ("table", beside); its id would be the same words again
-			(field) => field !== "id" && !(on === "row" && field === "table_id"),
+			// a row's table is taken by its name ("table", beside), and its cells by their columns
+			(field) => field !== "id" && !(on === "row" && (field === "table_id" || field === "cells")),
 		),
 		"link",
 	].map((field) => ({

@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { eventPicked } from "../src/AutomationEventPick.ts"
-import { formOf } from "../src/AutomationForm.ts"
+import { definitionOf, edited, formOf, startedFields } from "../src/AutomationForm.ts"
 import { AutomationPage, triggerWords } from "../src/AutomationPage.ts"
 import { pickTable } from "../src/AutomationRowPick.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -79,8 +79,62 @@ describe("a table and its column as what starts an automation", () => {
 		assert.strictEqual(eventPicked(trigger)?.id, "row.cells")
 		const other = pickTable(trigger, "t2")
 		assert.strictEqual(other.whenField, "cells")
-		assert.deepStrictEqual(other.conditions, [{ field: "table_id", op: "is", value: "t2" }])
+		assert.strictEqual(other.table, "t2")
+		assert.deepStrictEqual(other.conditions, [])
 		assert.strictEqual(pickTable(trigger, "t1"), trigger)
+	})
+
+	it("is kept in its picker alone, so no condition's line can change it", () => {
+		const read = formOf(definition(WON))
+		const form = "form" in read ? read.form : assert.fail(read.why)
+		assert.strictEqual(form.trigger.table, "t1")
+		assert.deepStrictEqual(form.trigger.conditions, [
+			{ field: "cells.f_stage", op: "is", value: "Won" },
+		])
+		// another field on the first line, and that line taken out: the table stays
+		const other = edited(form, {
+			_tag: "SetCondition",
+			index: 0,
+			field: "field",
+			value: "assignee",
+		})
+		assert.strictEqual(other.trigger.table, "t1")
+		const without = definitionOf(edited(other, { _tag: "RemoveCondition", index: 0 }))
+		assert.deepStrictEqual("definition" in without ? without.definition.trigger : without, {
+			kind: "event",
+			on: "row",
+			when: { kind: "changed", field: "cells.f_stage" },
+			conditions: [{ field: "table_id", is: "t1" }],
+		})
+		// and one read and written again is the one it was
+		const again = definitionOf(form)
+		assert.deepStrictEqual("definition" in again ? again.definition.trigger : again, WON)
+	})
+
+	it("offers a step each column once, and not all the cells beside them", () => {
+		const read = formOf(definition(WON))
+		const form = "form" in read ? read.form : assert.fail(read.why)
+		const offered = startedFields(form.trigger, columnsInWords([STAGE])).map(({ words }) => words)
+		assert.include(offered, "Its Stage")
+		assert.notInclude(offered, "Its cells")
+		assert.isFalse(
+			startedFields(form.trigger).some(({ text }) => text === "{{trigger.body.cells}}"),
+		)
+	})
+
+	it("is kept by a start at a row's date, in its picker there too", () => {
+		const dated: Trigger = {
+			kind: "date",
+			on: "row",
+			field: "updated_at",
+			offset: 60,
+			conditions: [{ field: "table_id", is: "t1" }],
+		}
+		const read = formOf(definition(dated))
+		const form = "form" in read ? read.form : assert.fail(read.why)
+		assert.deepStrictEqual([form.trigger.table, form.trigger.conditions], ["t1", []])
+		const again = definitionOf(form)
+		assert.deepStrictEqual("definition" in again ? again.definition.trigger : again, dated)
 	})
 
 	it("is picked in the builder and saved as its trigger", async () => {

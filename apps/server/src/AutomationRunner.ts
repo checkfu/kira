@@ -1,4 +1,4 @@
-import { ITEM, MORE } from "@kira/board/AutomationBotLoop"
+import { atItem, ITEM, MORE } from "@kira/board/AutomationBotLoop"
 import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
 import { stepOfNode } from "@kira/board/AutomationGraphRules"
 import { waitingOnOf, waitsOf, wholeRun } from "./AutomationBranches.ts"
@@ -8,7 +8,7 @@ import { withStepBots } from "./StepBots.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
-import { isList } from "@kira/board/JsonValues"
+import { isList, isRecord } from "@kira/board/JsonValues"
 import { FILTERED } from "@kira/board/Automations"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board as TheBoard } from "@kira/board/Board"
@@ -95,6 +95,17 @@ const LIMIT_WORDS = new Map([
 const stoppedAtLimit = (run: CheckfuRun): boolean =>
 	run.steps.findLast((step) => step.error !== undefined)?.error?.type === "budget_reached"
 
+/** Which item of its loop a bot failed at, in words: the step two before it is the one that took the item. */
+const itemOf = (run: CheckfuRun): string | undefined => {
+	const at = run.steps.findLastIndex((each) => each.error !== undefined)
+	const took = run.steps[at - 2]
+	if (run.steps[at - 1]?.node.endsWith(MORE) !== true || !isRecord(took?.output)) {
+		return undefined
+	}
+	const { index, of } = took.output
+	return typeof index === "number" && typeof of === "number" ? atItem(index + 1, of) : undefined
+}
+
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
 export const whyOf = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
@@ -102,6 +113,10 @@ export const whyOf = (run: CheckfuRun): string | undefined => {
 		LIMIT_WORDS.get(step?.error?.type ?? "") ?? run.error?.message ?? step?.error?.message
 	// the step is named when the host's words don't: which one failed is the first thing to know
 	const named = step === undefined ? undefined : stepOfNode(step.node)
+	const item = itemOf(run)
+	if (said !== undefined && named !== undefined && item !== undefined) {
+		return `${named}: ${item} ${said}`
+	}
 	return said === undefined || named === undefined || said.includes(named)
 		? said
 		: `${named}: ${said}`
