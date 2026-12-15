@@ -167,9 +167,10 @@ const styles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.lineStrong,
-		fontSize: font.sm,
+		// a chip's words are smaller and quieter than the title's: 12px, the muted grey
+		fontSize: font.xs,
 		fontWeight: weight.regular,
-		color: color.fg,
+		color: color.muted,
 		whiteSpace: "nowrap",
 		overflow: "hidden",
 		textOverflow: "ellipsis",
