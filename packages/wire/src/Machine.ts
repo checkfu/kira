@@ -3,7 +3,9 @@ import { FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { RefName } from "@kira/board/SessionBase"
 import { TurnTold, TurnWant } from "@kira/board/SessionTurns"
+import * as Base64Url from "effect/encoding/Base64Url"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 
 /**
@@ -37,12 +39,24 @@ export const MACHINE_PROTOCOL = "kira-machine"
 export const tokenProtocol = (token: string) =>
 	`token.${btoa(token).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`
 
-/** The token a subprotocol spells, if it spells one. */
+/** The letters a header can carry: none that ends a line, and none that is not seen. */
+const HEADER_TEXT = /^[\x21-\x7e\xa1-\xff]+$/u
+
+/**
+ * The token a subprotocol spells, if it spells one. Anyone may send one, so letters that spell
+ * nothing, or nothing a header could carry, are no token and never an error.
+ */
 export const protocolToken = (protocol: string): string | undefined => {
-	if (!/^token\.[A-Za-z0-9_-]+$/u.test(protocol)) {
+	if (!protocol.startsWith("token.")) {
 		return undefined
 	}
-	return atob(protocol.slice("token.".length).replaceAll("-", "+").replaceAll("_", "/"))
+	const read = Base64Url.decode(protocol.slice("token.".length))
+	if (Result.isFailure(read)) {
+		return undefined
+	}
+	// a byte is a letter, as `btoa` spelled them
+	const token = Array.from(read.success, (byte) => String.fromCharCode(byte)).join("")
+	return HEADER_TEXT.test(token) ? token : undefined
 }
 
 const Cells = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
