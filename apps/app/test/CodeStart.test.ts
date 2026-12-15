@@ -1,3 +1,4 @@
+import { KeepAsks, ReadAsks } from "../src/AsksKept.ts"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Command, Component } from "effect/ui"
@@ -14,8 +15,6 @@ import {
 	ASK_ONLY_LABEL,
 	PLAN_LABEL,
 	ASKS_LABEL,
-	KeepAsks,
-	ReadAsks,
 	StartSession,
 	StartSessionEvents,
 } from "../src/CodeStart.ts"

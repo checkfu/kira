@@ -1,15 +1,15 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, Mount } from "effect/ui"
+import { Kept } from "../Kept.ts"
+import type { KeptValue } from "../Kept.ts"
 import { folds } from "../ui/uicontext/components/Blocks.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 import type { Owners } from "./Items.ts"
 
 // Which toggles of a doc this person has folded, kept by this browser: how someone reads a doc is
 // theirs, so it is never in the doc's text and nobody else's page folds. A toggle is kept by its
-// item on the board, the one name of it that lasts across a reload. A browser that refuses
-// storage draws every toggle open.
-
-const KEY = "docs-folded"
+// item on the board, the one name of it that lasts across a reload. With nothing kept every toggle
+// is open.
 
 /** How many docs' folds are kept: the ones folded in last. */
 const KEPT = 100
@@ -18,14 +18,11 @@ const Folds = Schema.Array(
 	Schema.Struct({ doc: Schema.String, items: Schema.Array(Schema.String) }),
 )
 export type Folds = typeof Folds.Type
-const readFolds = Schema.decodeUnknownOption(Schema.fromJsonString(Folds))
-
-const kept = (): Folds => {
-	try {
-		return Option.getOrElse(readFolds(localStorage.getItem(KEY)), () => [])
-	} catch {
-		return []
-	}
+const FOLDED: KeptValue<Folds, Folds> = {
+	key: "docs-folded",
+	where: "browser",
+	as: Schema.fromJsonString(Folds),
+	otherwise: [],
 }
 
 /** What is kept once these items of `doc` are folded: it first, and gone when none are. */
@@ -37,22 +34,27 @@ export const withFolds = (before: Folds, doc: string, items: ReadonlyArray<strin
 
 /** Reads the items of a doc this person left folded. */
 export const ReadFolds = Mount.make("DocFolds.Read", { args: { id: Schema.String } }, (_, { id }) =>
-	Effect.sync(() => kept().find((each) => each.doc === id)?.items ?? []),
+	Effect.service(Kept).pipe(
+		Effect.flatMap((store) => store.read(FOLDED)),
+		Effect.map((folded) => folded.find((each) => each.doc === id)?.items ?? []),
+	),
 )
 
 /** Keeps the items folded now. */
-export const KeepFolds = Command.make(
-	"doc/KeepFolds",
-	{ args: { id: Schema.String, items: Schema.Array(Schema.String) } },
-	({ id, items }) =>
-		Effect.sync(() => {
-			try {
-				localStorage.setItem(KEY, JSON.stringify(withFolds(kept(), id, items)))
-			} catch {
-				// private browsing: they stay folded on this page
-			}
-		}),
-)
+export class KeepFolds extends Command.Service<KeepFolds>()("doc/KeepFolds", {
+	args: { id: Schema.String, items: Schema.Array(Schema.String) },
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Kept),
+			(store) =>
+				({ id, items }) =>
+					Effect.flatMap(store.read(FOLDED), (folded) =>
+						store.keep(FOLDED, withFolds(folded, id, items)),
+					),
+		),
+	)
+}
 
 /** The items of the toggles folded on the page. */
 export const foldedIn = (blocks: ReadonlyArray<Block>, owners: Owners): ReadonlyArray<string> =>

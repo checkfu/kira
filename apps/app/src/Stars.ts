@@ -1,4 +1,4 @@
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -101,94 +101,91 @@ export const StarredLinks = Html.component({
 		stars: { query: StarsOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
-})
-	.make({
-		init: ($) =>
-			$.set({ shelf: OPEN, tabs: {} }).run(
-				ReadFavorites.make({}).pipe(Command.map((kept) => StarredLinksMessage.ReadKept(kept))),
-			),
-		onPropsChange: ({ visiting }, previous) =>
-			visiting !== null &&
-			(visiting.project !== previous.visiting?.project || visiting.tab !== previous.visiting.tab)
-				? StarredLinksMessage.Visited(visiting)
-				: undefined,
-		update: ($, message) => {
-			/** The section so, with the project's open tab the one kept for it. */
-			const onTab = (
-				{ shelf, tabs }: { readonly shelf: Shelf; readonly tabs: TabsKept },
-				{ project, tab }: { readonly project: string; readonly tab: ProjectTab },
-			) =>
-				$.evolve({ shelf, tabs: { ...tabs, [project]: tab } }).run(
-					KeepTab.make({ project, tab }).pipe(Command.as(StarredLinksMessage.Noop())),
-				)
-			return StarredLinksMessage.match(message, {
-				ReadKept: ({ shelf, tabs }) => {
-					// opened at a project's page: that is the tab it was last on, whatever was kept
-					const { visiting } = $.props
-					return visiting === null ? $.evolve({ shelf, tabs }) : onTab({ shelf, tabs }, visiting)
-				},
-				Visited: ({ project, tab }) => onTab($.model, { project, tab }),
-				Folded: ({ shelf }) =>
-					$.evolve({ shelf }).run(
-						KeepFold.make({ shelf }).pipe(Command.as(StarredLinksMessage.Noop())),
-					),
-				Noop: () => $.model,
-			})
-		},
-		view: (h, model) => {
-			const prefix = prefixShown(h.queries.me)
-			const { current, visiting } = h.props
-			const rowOf = (star: Starred) => {
-				const { number } = star
-				// a starred issue, project or doc: no other kind of record takes a star
-				const href =
-					star.type === "project"
-						? projectTabHref(star.id, model.tabs[star.id] ?? "overview")
-						: placeHref(prefix, star)
-				// a status mark from the record's own status field, a ring for either type; a doc has none
-				const glyph =
-					star.type === "doc"
-						? undefined
-						: (star.type === "project" ? projectStatusField : statusField).options?.find(
-								(option) => option.value === star.status,
-							)?.glyph
-				return href === undefined
-					? []
-					: [
-							{
-								id: `${star.type}:${star.id}`,
-								title: star.title || "Untitled",
-								hint:
-									number === null ? star.title : `${issueKey(prefix, { number })} ${star.title}`,
-								href,
-								// a project is the open one at any of its tabs
-								current: star.type === "project" ? visiting?.project === star.id : current === href,
-								mark:
-									star.type === "doc"
-										? FrameIcon(h, "doc", 14)
-										: glyph === undefined
-											? null
-											: GlyphView(h, glyph, 14),
-							},
-						]
-			}
-			return h.div.children(
-				AsyncResult.isFailure(h.queries.stars)
-					? h.section
-							.attrs({ "aria-label": "Favorites", ...sx(sidebar.group) })
-							.children(
-								h.h3.attrs(sx(sidebar.groupName)).children("Favorites"),
-								NotLoaded(h, { key: "not-loaded", props: { what: "your stars" } }),
-							)
-					: sidebarShelf(h, {
-							name: "Favorites",
-							shelf: model.shelf,
-							onToggle: StarredLinksMessage.Folded({ shelf: toggledShelf(model.shelf) }),
-							rows: starredOf(h.queries.stars)
-								.filter((star) => !star.archived)
-								.flatMap(rowOf),
-						}),
+}).make({
+	init: ($) =>
+		$.set({ shelf: OPEN, tabs: {} }).run(
+			ReadFavorites.make({}).pipe(Command.map((kept) => StarredLinksMessage.ReadKept(kept))),
+		),
+	onPropsChange: ({ visiting }, previous) =>
+		visiting !== null &&
+		(visiting.project !== previous.visiting?.project || visiting.tab !== previous.visiting.tab)
+			? StarredLinksMessage.Visited(visiting)
+			: undefined,
+	update: ($, message) => {
+		/** The section so, with the project's open tab the one kept for it. */
+		const onTab = (
+			{ shelf, tabs }: { readonly shelf: Shelf; readonly tabs: TabsKept },
+			{ project, tab }: { readonly project: string; readonly tab: ProjectTab },
+		) =>
+			$.evolve({ shelf, tabs: { ...tabs, [project]: tab } }).run(
+				KeepTab.make({ project, tab }).pipe(Command.as(StarredLinksMessage.Noop())),
 			)
-		},
-	})
-	.pipe(Component.provide(ReadFavorites.layer))
+		return StarredLinksMessage.match(message, {
+			ReadKept: ({ shelf, tabs }) => {
+				// opened at a project's page: that is the tab it was last on, whatever was kept
+				const { visiting } = $.props
+				return visiting === null ? $.evolve({ shelf, tabs }) : onTab({ shelf, tabs }, visiting)
+			},
+			Visited: ({ project, tab }) => onTab($.model, { project, tab }),
+			Folded: ({ shelf }) =>
+				$.evolve({ shelf }).run(
+					KeepFold.make({ shelf }).pipe(Command.as(StarredLinksMessage.Noop())),
+				),
+			Noop: () => $.model,
+		})
+	},
+	view: (h, model) => {
+		const prefix = prefixShown(h.queries.me)
+		const { current, visiting } = h.props
+		const rowOf = (star: Starred) => {
+			const { number } = star
+			// a starred issue, project or doc: no other kind of record takes a star
+			const href =
+				star.type === "project"
+					? projectTabHref(star.id, model.tabs[star.id] ?? "overview")
+					: placeHref(prefix, star)
+			// a status mark from the record's own status field, a ring for either type; a doc has none
+			const glyph =
+				star.type === "doc"
+					? undefined
+					: (star.type === "project" ? projectStatusField : statusField).options?.find(
+							(option) => option.value === star.status,
+						)?.glyph
+			return href === undefined
+				? []
+				: [
+						{
+							id: `${star.type}:${star.id}`,
+							title: star.title || "Untitled",
+							hint: number === null ? star.title : `${issueKey(prefix, { number })} ${star.title}`,
+							href,
+							// a project is the open one at any of its tabs
+							current: star.type === "project" ? visiting?.project === star.id : current === href,
+							mark:
+								star.type === "doc"
+									? FrameIcon(h, "doc", 14)
+									: glyph === undefined
+										? null
+										: GlyphView(h, glyph, 14),
+						},
+					]
+		}
+		return h.div.children(
+			AsyncResult.isFailure(h.queries.stars)
+				? h.section
+						.attrs({ "aria-label": "Favorites", ...sx(sidebar.group) })
+						.children(
+							h.h3.attrs(sx(sidebar.groupName)).children("Favorites"),
+							NotLoaded(h, { key: "not-loaded", props: { what: "your stars" } }),
+						)
+				: sidebarShelf(h, {
+						name: "Favorites",
+						shelf: model.shelf,
+						onToggle: StarredLinksMessage.Folded({ shelf: toggledShelf(model.shelf) }),
+						rows: starredOf(h.queries.stars)
+							.filter((star) => !star.archived)
+							.flatMap(rowOf),
+					}),
+		)
+	},
+})
