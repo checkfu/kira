@@ -201,7 +201,15 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 					team: body.team,
 					signing: Redacted.make(body.signing),
 				}),
-				unkept,
+				// the project's agent can't be made on the host: said, with nothing bound
+				(failed) =>
+					failed._tag === "CheckfuError"
+						? unkept(failed)
+						: new Answered({
+								status: 409,
+								message:
+									"The agent service can't make this project's agent, so nothing was linked.",
+							}),
 			).pipe(
 				// nothing is left holding a token that links nothing
 				Effect.tapError(() => Effect.ignore(service.removeKey(vault, kept))),

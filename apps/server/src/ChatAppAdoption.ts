@@ -66,4 +66,4 @@ export const makeChatAppAdoption =
 			// a channel Kira does not know, or one taken away: nobody's session
 			yield* Effect.ignore(host.end(run))
 			return "ended" as const
-		}).pipe(Effect.catch(() => Effect.succeed("unread" as const)))
+		})
