@@ -2689,4 +2689,25 @@ CREATE TABLE connection_signins (
 ) STRICT;
 CREATE INDEX connection_signins_by_connection ON connection_signins (connection, person, started_at);
 `,
+	// skills (Skills.ts): how a job is done, for any bot that lives here. `saved` is the person who
+	// saved it, null for a draft; `source` is where its words came from; `artifact`, `version` and
+	// `held` are where the agent service keeps it and a digest of what that version holds. And the
+	// skills each bot has, as a JSON list of their ids
+	`
+CREATE TABLE skills (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	use_when TEXT NOT NULL,
+	text TEXT NOT NULL,
+	saved TEXT,
+	source TEXT,
+	artifact TEXT,
+	version INTEGER,
+	held TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+ALTER TABLE hosted_bots ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';
+`,
 ]

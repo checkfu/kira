@@ -106,6 +106,7 @@ export const TABLES = [
 	"bot_note_proposals",
 	"bot_suggestions",
 	"main_bots",
+	"skills",
 	"bot_watch_hits",
 	"bot_code",
 	"connections",

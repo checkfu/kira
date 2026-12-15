@@ -13,6 +13,8 @@ import { CodeNotesOf } from "./CodeNotes.ts"
 import { Canvas, CanvasAgentEdits, CanvasVersions } from "./Designs.ts"
 import { DocEditsOf, DocGet, Docs } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
+import { HostedBots } from "./HostedBots.ts"
+import { SkillOf, SkillsOf } from "./Skills.ts"
 import { RowOf, RowsOf, TableOf, TablesOf } from "./Tables.ts"
 
 /** What going back to just after one of a record's changes would set, field by field. */
@@ -65,6 +67,9 @@ export class UndoChange extends AppCommand.Service<UndoChange>()("kira/UndoChang
 		RowsOf,
 		RowOf,
 		CanvasAgentEdits,
+		SkillsOf,
+		SkillOf,
+		HostedBots,
 	],
 }) {
 	static readonly layer = this.toLayer(

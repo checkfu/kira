@@ -314,7 +314,15 @@ export const BotsSidebar = Html.component({
 		chat: Schema.NullOr(Schema.String),
 		/** which of the section's other pages is open, if one is */
 		page: Schema.NullOr(
-			Schema.Literals(["new", "changes", "refused", "connected", "connections", "groups"]),
+			Schema.Literals([
+				"new",
+				"changes",
+				"refused",
+				"connected",
+				"connections",
+				"groups",
+				"skills",
+			]),
 		),
 	}),
 	model: Schema.Struct({
@@ -455,6 +463,12 @@ export const BotsSidebar = Html.component({
 				current: h.props.page === "groups",
 				icon: "people",
 				label: "Groups",
+			}),
+			sidebarLink(h, {
+				href: AppRoute.print(AppRoute.BotsSkills()),
+				current: h.props.page === "skills",
+				icon: "doc",
+				label: "Skills",
 			}),
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
 				groups.flatMap(({ name, bots: these }) => [
