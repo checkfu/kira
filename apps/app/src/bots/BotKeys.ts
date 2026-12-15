@@ -1,3 +1,4 @@
+import type { HostedBot } from "@kira/board/HostedBots"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Router, UiSchema } from "effect/ui"
@@ -9,7 +10,7 @@ import { AppRoute } from "../routes.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { SendToBot } from "./Chat.ts"
-import { botsListed, sessionStanding } from "./Sidebar.ts"
+import { botGroups, botsListed, sessionStanding } from "./Sidebar.ts"
 import type { BotListed } from "./Sidebar.ts"
 
 // Bots' keys, on every page of Bots: a bot by its place in the list, the next that needs you, its
@@ -82,17 +83,13 @@ export const BotKeys = Html.component({
 	},
 	update: ($, message) => {
 		const chats = Option.getOrElse(AsyncResult.value($.queries.chats), () => [])
-		// the sidebar's order: the reader's own, then those shared with them
-		const listed = [
-			...botsListed(
-				Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
-				chats,
-			),
-			...botsListed(
-				Option.getOrElse(AsyncResult.value($.queries.shared), () => []),
-				chats,
-			),
-		].map((each) => ({ ...each, id: each.bot.id }))
+		// the sidebar's order, group by group: a number opens the bot a person sees at that place
+		const named = (bots: ReadonlyArray<HostedBot>) =>
+			botsListed(bots, chats).map((listed) => ({ listed, title: listed.bot.name }))
+		const listed = botGroups(
+			named(Option.getOrElse(AsyncResult.value($.queries.bots), () => [])),
+			named(Option.getOrElse(AsyncResult.value($.queries.shared), () => [])),
+		).flatMap(({ bots }) => bots.map((each) => ({ ...each.listed, id: each.listed.bot.id })))
 		const open = $.props.bot ?? chats.find((chat) => chat.id === $.props.chat)?.bot ?? null
 		const says = (title: string, variant: "neutral" | "danger" = "neutral") =>
 			$.send(ToastProvider, showToast({ id: "bots:key", title, variant }))
