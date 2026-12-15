@@ -1,3 +1,5 @@
+import { elementOf } from "./Targets.ts"
+
 /**
  * The keys that make the pointer do something else for as long as they are held over the canvas:
  * Space carries the view, Z zooms in where it is clicked, and out with alt. One at a time, and
@@ -40,7 +42,7 @@ export const heldKeys = (stage: HTMLElement) => {
 	}
 	const onKey = (event: KeyboardEvent) => {
 		// in words being typed they are letters
-		if (event.target instanceof Element && event.target.closest("[contenteditable]") !== null) {
+		if ((elementOf(event.target)?.closest("[contenteditable]") ?? null) !== null) {
 			return
 		}
 		const next = heldAfter(hold, event)

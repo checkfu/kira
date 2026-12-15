@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect"
+import { isList } from "@kira/board/JsonValues"
 
 // A sample of what a webhook or an email delivers: a person's own words for it, read for the fields
 // a step can take, each as the path it is filled in from when a run starts.
@@ -25,7 +26,7 @@ const walk = (
 	if (path.length > DEPTH_MOST) {
 		return []
 	}
-	if (Array.isArray(value)) {
+	if (isList(value)) {
 		return value.slice(0, 3).flatMap((each, at) => walk(each, [...path, String(at)], at_))
 	}
 	if (typeof value === "object" && value !== null) {
@@ -51,15 +52,17 @@ export const sampleFields = (sample: string | undefined): ReadonlyArray<SampleFi
 						: [],
 			})
 
+/** A text, and where the caret is in it. */
+export interface TextCaret {
+	readonly value: string
+	readonly caret: number
+}
+
 /**
  * A text with another put in it at a place, as a caret says it, and the caret after it; at the text's
  * end, set off by a space, for a place it has not.
  */
-export const inserted = (
-	held: string,
-	caret: number | null,
-	text: string,
-): { readonly value: string; readonly caret: number } => {
+export const inserted = (held: string, caret: number | null, text: string): TextCaret => {
 	if (caret === null || caret < 0 || caret > held.length) {
 		const value = `${held}${held === "" || held.endsWith(" ") ? "" : " "}${text}`
 		return { value, caret: value.length }

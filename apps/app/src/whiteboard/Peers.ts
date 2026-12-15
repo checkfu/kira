@@ -42,7 +42,12 @@ export const sayingOf = (mine: Mine, picked: ReadonlyArray<string>): Said => {
 		x: mine.at?.x ?? null,
 		y: mine.at?.y ?? null,
 		...(view !== null && {
-			view: [view.x, view.y, view.w, view.h].map(Math.round) as [number, number, number, number],
+			view: [
+				Math.round(view.x),
+				Math.round(view.y),
+				Math.round(view.w),
+				Math.round(view.h),
+			] as const,
 		}),
 		...(mine.laser && { laser: true }),
 	}

@@ -19,8 +19,14 @@ export const Edge = Schema.Literals([
 ])
 export type Edge = typeof Edge.Type
 
+/** Which way each axis is pulled: back to its start, on to its end, or not at all. */
+export interface Pulls {
+	readonly x: -1 | 0 | 1
+	readonly y: -1 | 0 | 1
+}
+
 /** Which way a handle pulls each axis: back to its start, on to its end, or not at all. */
-export const pullsOf = (edge: Edge): { readonly x: -1 | 0 | 1; readonly y: -1 | 0 | 1 } => ({
+export const pullsOf = (edge: Edge): Pulls => ({
 	x: edge.includes("left") ? -1 : edge.includes("right") ? 1 : 0,
 	y: edge.includes("top") ? -1 : edge.includes("bottom") ? 1 : 0,
 })

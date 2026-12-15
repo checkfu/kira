@@ -91,7 +91,7 @@ const startedIn = (said: string | undefined): Started => {
 	}
 	const [first, end] = said
 		.split(BETWEEN)
-		.map((day) => Option.getOrNull(Schema.decodeUnknownOption(IsoDate)(day)))
+		.map((day) => Option.getOrNull(Schema.decodeOption(IsoDate)(day)))
 	return Started.Between({ first: first ?? null, last: end ?? null })
 }
 const startedOut = (started: Started): string | undefined =>

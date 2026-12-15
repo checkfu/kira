@@ -45,11 +45,14 @@ export const offsetOf = ({ texts, pills }: Runs, at: number): number =>
 		.slice(0, at)
 		.reduce((sum, text, each) => sum + text.length + (pills.at(each)?.length ?? 0), 0)
 
+/** A caret in a value's runs: the run it is in, and how far into it. */
+export interface RunCaret {
+	readonly run: number
+	readonly at: number
+}
+
 /** The run and the place in it for a caret in the whole value: a caret inside a chip goes after it. */
-export const locate = (
-	runs: Runs,
-	caret: number,
-): { readonly run: number; readonly at: number } => {
+export const locate = (runs: Runs, caret: number): RunCaret => {
 	let start = 0
 	for (const [each, text] of runs.texts.entries()) {
 		const end = start + text.length

@@ -28,14 +28,17 @@ const wholeSeconds = (text: string): number | undefined => {
 	return text.trim() !== "" && Number.isInteger(seconds) && seconds >= 1 ? seconds : undefined
 }
 
+/** A wait as a person writes it: a number, and what it counts. */
+export interface WaitParts {
+	readonly amount: string
+	readonly unit: WaitUnit
+}
+
 /**
  * The number and unit a wait reads as: the unit its person chose while it divides the seconds, else
  * the largest that does. A text that is not a number of seconds stays as it was, in seconds.
  */
-export const waitParts = (
-	seconds: string,
-	chosen: WaitUnit | undefined,
-): { readonly amount: string; readonly unit: WaitUnit } => {
+export const waitParts = (seconds: string, chosen: WaitUnit | undefined): WaitParts => {
 	const whole = wholeSeconds(seconds)
 	if (whole === undefined) {
 		return { amount: seconds, unit: chosen ?? "seconds" }

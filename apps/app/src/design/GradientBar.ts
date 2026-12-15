@@ -6,6 +6,7 @@ import { readGradient } from "./Gradient.ts"
 import type { Gradient } from "./Gradient.ts"
 import { stopAdded, stopMoved, stopRemoved } from "./GradientStops.ts"
 import { styles } from "./InspectorStyles.ts"
+import { elementOf } from "./Targets.ts"
 
 // A gradient drawn along a bar with a knob on each stop: a press on the bar adds one, a knob is
 // carried along it, and one carried away from it, or deleted, is gone.
@@ -56,8 +57,8 @@ export const barred = (gradient: Gradient, said: BarSaid): Gradient | undefined 
 }
 
 const indexOf = (target: EventTarget | null) => {
-	const knob = target instanceof Element ? target.closest<HTMLElement>("[data-stop]") : null
-	return knob === null ? undefined : Number(knob.dataset["stop"])
+	const knob = elementOf(target)?.closest<HTMLElement>("[data-stop]") ?? undefined
+	return knob === undefined ? undefined : Number(knob.dataset["stop"])
 }
 
 export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node: HTMLElement) =>

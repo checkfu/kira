@@ -1,4 +1,5 @@
-import { Effect, Queue, Stream } from "effect"
+import { Effect, Queue, Schema, Stream } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { forgetMeasures } from "../ui/uicontext/components/canvas/Measure.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { sketchFonts } from "../ui/uicontext/components/canvas/Sketch.ts"
@@ -99,13 +100,17 @@ export const withFaces = (
 	return svg.replace(/^<svg[^>]*>/u, (open) => `${open}<style>${rules.join("")}</style>`)
 }
 
+// read when it is asked: a test's page has no such class
+const isFontFace = (rule: CSSRule): rule is CSSFontFaceRule =>
+	Schema.is(Schema.instanceOf(CSSFontFaceRule))(rule)
+
 /** The faces this page has, as its style sheets say them. */
 const facesHere = (): ReadonlyArray<Face> =>
 	// a test's page has no style sheets
 	(typeof document === "undefined" ? [] : [...document.styleSheets]).flatMap((sheet) => {
 		try {
 			return [...sheet.cssRules].flatMap((rule) => {
-				if (!(rule instanceof CSSFontFaceRule)) {
+				if (!isFontFace(rule)) {
 					return []
 				}
 				const said = (name: string) => rule.style.getPropertyValue(name)
@@ -130,15 +135,19 @@ const facesHere = (): ReadonlyArray<Face> =>
 
 /** A file as data an SVG can hold: of the kind named, or the one it is sent as. */
 export const dataOf = (url: string, kind?: string) =>
-	Effect.tryPromise(async (signal) => {
-		const answer = await fetch(url, { signal })
-		if (!answer.ok) {
-			throw new Error(`no file at ${url}`)
-		}
-		const bytes = new Uint8Array(await answer.arrayBuffer())
-		const type = kind ?? answer.headers.get("content-type") ?? "application/octet-stream"
-		return `data:${type};base64,${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))}`
-	})
+	HttpClient.get(url).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk),
+		Effect.flatMap((answer) =>
+			Effect.map(answer.arrayBuffer, (held) => {
+				const type = kind ?? answer.headers["content-type"] ?? "application/octet-stream"
+				const bytes = Array.from(new Uint8Array(held), (byte) => String.fromCharCode(byte))
+				return `data:${type};base64,${btoa(bytes.join(""))}`
+			}),
+		),
+		// another site may refuse a request with a header it doesn't know
+		Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+		Effect.provide(FetchHttpClient.layer),
+	)
 
 /**
  * A drawing that carries the fonts it is written in, so it looks the same wherever it is opened,

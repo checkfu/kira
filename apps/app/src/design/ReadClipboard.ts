@@ -17,11 +17,17 @@ export const Clipped = UiSchema.TaggedEnum({
 })
 export type Clipped = typeof Clipped.Type
 
+/** Why a read of the clipboard fails: the browser, or the person it asked, would not. */
+const refused = () => "refused" as const
+
 const textOf = (items: ReadonlyArray<ClipboardItem>, type: string) => {
 	const item = items.find((each) => each.types.includes(type))
 	return item === undefined
 		? Effect.succeed("")
-		: Effect.tryPromise(() => item.getType(type).then((blob) => blob.text()))
+		: Effect.tryPromise({
+				try: () => item.getType(type).then((blob) => blob.text()),
+				catch: refused,
+			})
 }
 
 const picturesIn = (items: ReadonlyArray<ClipboardItem>) =>
@@ -31,13 +37,17 @@ const picturesIn = (items: ReadonlyArray<ClipboardItem>) =>
 			return type === undefined ? [] : [{ item, type }]
 		}),
 		({ item, type }) =>
-			Effect.tryPromise(() =>
-				item.getType(type).then((blob) => new File([blob], "Picture", { type })),
-			),
+			Effect.tryPromise({
+				try: () => item.getType(type).then((blob) => new File([blob], "Picture", { type })),
+				catch: refused,
+			}),
 	)
 
 const read = Effect.gen(function* () {
-	const items = yield* Effect.tryPromise(() => navigator.clipboard.read())
+	const items = yield* Effect.tryPromise({
+		try: () => navigator.clipboard.read(),
+		catch: refused,
+	})
 	const plain = yield* textOf(items, "text/plain")
 	const rich = yield* textOf(items, "text/html")
 	const pictures = pastesPictures({ plain, rich }) ? heldPictures(yield* picturesIn(items)) : []
@@ -51,5 +61,5 @@ const read = Effect.gen(function* () {
 
 /** Reads the clipboard, as the paste key is given it. */
 export const ReadClipboard = Command.make("design/ReadClipboard", {}, () =>
-	read.pipe(Effect.catch(() => Effect.succeed(Clipped.Refused()))),
+	read.pipe(Effect.orElseSucceed(() => Clipped.Refused())),
 )

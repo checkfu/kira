@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
+import { Effect } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { assert, describe, it } from "vitest"
 import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { SKETCH_LEADING, sketchFonts } from "../src/ui/uicontext/components/canvas/Sketch.ts"
-import { facesFor, inBoardFonts, withFaces } from "../src/whiteboard/BoardFonts.ts"
+import { dataOf, facesFor, inBoardFonts, withFaces } from "../src/whiteboard/BoardFonts.ts"
 import type { Face } from "../src/whiteboard/BoardFonts.ts"
 
 // A whiteboard's three fonts come with the app, and a picture of the board takes them along.
@@ -105,5 +107,32 @@ describe("a picture of a board", () => {
 		assert.match(held, /^<svg[^>]*><style>@font-face\{font-family:"Comic Neue";/u)
 		assert.include(held, "url(data:font/woff2;base64,AAAA)")
 		assert.strictEqual(withFaces(svg, []), svg)
+	})
+
+	it("reads a file as data of the kind it is sent as, or the one named, with no header of its own", async () => {
+		const sent: Array<string> = []
+		const site: typeof globalThis.fetch = (input, init) => {
+			sent.push(...new Headers(init?.headers).keys())
+			return Promise.resolve(
+				String(input).endsWith("/gone")
+					? new Response("no", { status: 404 })
+					: new Response(new Uint8Array([0, 255, 7]), { headers: { "content-type": "image/png" } }),
+			)
+		}
+		const read = (url: string, kind?: string) =>
+			Effect.runPromise(
+				dataOf(url, kind).pipe(
+					Effect.orElseSucceed(() => "not read"),
+					Effect.withSpan("a save"),
+					Effect.provideService(FetchHttpClient.Fetch, site),
+				),
+			)
+		assert.strictEqual(await read("https://pictures.example/a"), "data:image/png;base64,AP8H")
+		assert.strictEqual(
+			await read("https://pictures.example/a", "font/woff2"),
+			"data:font/woff2;base64,AP8H",
+		)
+		assert.strictEqual(await read("https://pictures.example/gone"), "not read")
+		assert.deepStrictEqual(sent, [])
 	})
 })
