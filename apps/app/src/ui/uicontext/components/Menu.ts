@@ -213,6 +213,8 @@ const styles = stylex.create({
 		alignItems: "center",
 		justifyContent: "center",
 		width: 16,
+		// one line high, so the mark of a row with a description sits beside its label
+		height: "1lh",
 		flexShrink: 0,
 		color: color.fg,
 	},
@@ -651,6 +653,7 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 									: props.iconOnly === true
 										? props.label
 										: undefined,
+							title: props.hint,
 							tabindex: props.tabbable === false ? "-1" : undefined,
 							...sx(
 								...buttonStyle({
