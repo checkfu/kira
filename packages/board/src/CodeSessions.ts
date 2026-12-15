@@ -1725,7 +1725,7 @@ export const makeCodeSessions = (
 		/**
 		 * The live sessions on a machine, oldest first, for the machine's own line:
 		 * the terminals it is to start, and the ones it may show. One archived while its
-		 * terminals were open is among them until its machine has closed them all.
+		 * terminals were open, or its setup script ran, is among them until its machine has closed them all.
 		 */
 		onMachine: (machine: string): ReadonlyArray<CodeSession> =>
 			rows(
@@ -1736,6 +1736,7 @@ export const makeCodeSessions = (
 						archived = 0
 						OR (end_asked_at IS NOT NULL AND terminal IS NOT NULL AND state IS NOT 'ended')
 						OR EXISTS (SELECT 1 FROM code_terminals t WHERE t.session = code_sessions.id)
+						OR (terminal IS NULL AND state IS NOT 'ended' AND CASE WHEN json_valid(setup) THEN json_extract(setup, '$._tag') END = 'Running')
 					)
 				ORDER BY created_at, id`,
 				machine,

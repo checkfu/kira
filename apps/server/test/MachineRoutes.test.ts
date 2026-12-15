@@ -424,6 +424,7 @@ describe("a connector built before the calls were declared", () => {
 						"project",
 						"ending",
 						"terminals",
+						"setup",
 					],
 				)
 				// what a file holds is no part of it, and is not taken
@@ -485,6 +486,7 @@ describe("a connector built before the calls were declared", () => {
 						"project",
 						"ending",
 						"terminals",
+						"setup",
 					],
 				)
 				// more than is kept of one is not taken, nor nothing, and what was kept stays
@@ -1169,6 +1171,30 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			yield* stands("idle")
 			assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 before rest by itself`))
 			assert.deepStrictEqual(states(), [])
+		}),
+	)
+
+	it.effect("has its setup agreed to by its owner, and its machine told to look", () =>
+		Effect.gen(function* () {
+			const { board, heard, route } = working()
+			board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 4), "p1")
+			board.projects.edit("p1", "setup_script", null, "bun install", person(BEN, 5), "p2")
+			board.code.edit("s1", "project", null, "p1", person(ADA, 6), "p3")
+			assert.deepStrictEqual(board.codeSetup.wanted("s1"), {
+				plan: { script: "bun install", copy: null },
+				answer: null,
+				state: null,
+			})
+			board.codeSetup.told("s1", { _tag: "Asks" })
+			const yes = { _tag: "Yes", plan: { script: "bun install", copy: null } }
+			assert.strictEqual((yield* route("setup", BEN, "s1", yes)).status, 403)
+			assert.strictEqual((yield* route("setup", ADA, "s1", { _tag: "Yes" })).status, 400)
+			const other = { _tag: "Yes", plan: { script: "bun install ", copy: null } }
+			assert.strictEqual((yield* route("setup", ADA, "s1", other)).status, 409)
+			assert.deepStrictEqual(heard, [])
+			assert.strictEqual((yield* route("setup", ADA, "s1", yes)).status, 204)
+			assert.deepStrictEqual(heard, [`poke ${MINI}`])
+			assert.strictEqual(board.codeSetup.wanted("s1").answer?._tag, "Yes")
 		}),
 	)
 

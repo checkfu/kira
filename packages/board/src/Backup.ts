@@ -166,10 +166,11 @@ const columnsOf = (sql: Sql, table: string) =>
 
 /**
  * The columns a backup leaves out, of tables it holds. How an agent on a person's machine stands
- * just now is a reading its machine sends again, and what it asks is for that person alone.
+ * just now is a reading its machine sends again, and what it asks is for that person alone. So is
+ * what a setup script wrote there, and what they said of it was for one start.
  */
 export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyArray<string>>> = {
-	code_sessions: ["standing_detail"],
+	code_sessions: ["standing_detail", "setup", "setup_answer"],
 }
 
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */

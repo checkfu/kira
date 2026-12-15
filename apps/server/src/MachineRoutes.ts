@@ -6,6 +6,7 @@ import { NewMachine } from "@kira/board/Machines"
 import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
+import { SetupAnswer } from "@kira/board/SetupWords"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
 import {
@@ -186,6 +187,7 @@ const TERMINALS_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
 const WAITING_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/waiting(?:\/([0-9a-z_]{1,64})(\/send)?)?$/u
+const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
@@ -400,6 +402,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										terminals: board.codeTerminals
 											.of(session.id)
 											.map(({ title: _, ...terminal }) => terminal),
+										...(terminalIn(session.life) === null
+											? { setup: board.codeSetup.wanted(session.id) }
+											: {}),
 									},
 								],
 					),
@@ -413,6 +418,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 							}
 						}),
 					),
+				),
+			setup: ({ payload: { session, state } }) =>
+				Effect.flatMap(CallingMachine, ({ machine }) =>
+					asked(() => {
+						own(session, machine)
+						board.codeSetup.told(session, state)
+						return { session }
+					}),
 				),
 			projects: ({ query }) => {
 				const name = (query.name ?? "").trim().toLowerCase()
@@ -624,6 +637,40 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					? board.codeTerminals.add(wanted.terminal, id, actor(), at)
 					: board.codeTerminals.close(wanted.terminal, id, actor(), at),
 			)
+			yield* hand.poke(machine)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
+	/** Who asks, and when. */
+	const asking = Effect.gen(function* () {
+		const request = yield* HttpServerRequest
+		const email = yield* Effect.mapError(
+			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+			() => new Answered({ status: 401, message: "Signed out" }),
+		)
+		const at = yield* Clock.currentTimeMillis
+		return { request, actor: () => board.bots.admit(email, null, "screen", at) }
+	})
+
+	/** How making its worktree ready goes. */
+	const setup = (id: string) =>
+		Effect.gen(function* () {
+			const { actor } = yield* asking
+			const shown = yield* askBoard(() => board.codeSetup.shown(id, actor()))
+			return HttpServerResponse.jsonUnsafe(shown, {
+				headers: { "cache-control": "private, no-store" },
+			})
+		})
+
+	/** The machine's owner says whether the setup may run there, or what to do after it failed. */
+	const setupAnswered = (id: string) =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			const answer = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(SetupAnswer)),
+				() => new Answered({ status: 400, message: "Say what to do with the setup" }),
+			)
+			const { machine } = yield* askBoard(() => board.codeSetup.answer(id, answer, actor()))
 			yield* hand.poke(machine)
 			return HttpServerResponse.empty({ status: 204 })
 		})
@@ -853,6 +900,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					Option.fromUndefinedOr(isOnMachine(waitingOf) ? change : undefined),
 					(found) =>
 						answering(`${method} ${path}`, held(waitingOf, found), "Kira couldn't do that."),
+				)
+			}
+			const [, setupOf] = SETUP_ROUTE.exec(path) ?? []
+			if (setupOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(
+						!isOnMachine(setupOf)
+							? undefined
+							: method === "GET"
+								? setup(setupOf)
+								: method === "POST"
+									? setupAnswered(setupOf)
+									: undefined,
+					),
+					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
 				)
 			}
 			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
