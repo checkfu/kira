@@ -2,11 +2,11 @@ import type { CarryFailed, CarryOutcome, CarryWanted } from "@kira/wire/MachineA
 import { oneLine } from "@kira/wire/MachineApi"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import { SESSION_LABEL, startArgv } from "./Bridge.ts"
 import type { KiraError, MachineSession } from "./Bridge.ts"
 import type { Core, Terminal } from "./Core.ts"
 import type { Places } from "./Places.ts"
 import { mayBeShell, startedAs } from "./Program.ts"
+import { SESSION_LABEL, startArgv } from "./Starting.ts"
 
 // Carrying on a session where its agent left it: another terminal in the worktree it has, for the same
 // session. The new one is up before the old one goes, so a start that fails takes nothing away. It runs

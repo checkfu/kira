@@ -50,10 +50,7 @@ export const holding = <
 		yield* say(`The line to Kira closed (${code}${reason === "" ? "" : `: ${reason}`}).`)
 	}).pipe(
 		Effect.scoped,
-		Effect.catchIf(
-			(error): error is Exclude<typeof error, SignedOut> => error._tag !== "SignedOut",
-			(error) => say(error.message),
-		),
+		Effect.catch((error) => (error instanceof SignedOut ? Effect.fail(error) : say(error.message))),
 	)
 	return Effect.gen(function* () {
 		// one that is not on this machine is said at once, to whoever started this: trying again is no help

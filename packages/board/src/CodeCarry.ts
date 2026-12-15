@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
-import { CarryState, CarryWanted } from "./CarryWords.ts"
-import type { CarryFailed, CarryShown } from "./CarryWords.ts"
+import { CarryState } from "./CarryWords.ts"
+import type { CarryFailed, CarryShown, CarryWanted } from "./CarryWords.ts"
 import type { makeCodeSessions } from "./CodeSessions.ts"
 import { TerminalAddress } from "./MachineWords.ts"
 import type { SessionState, StandingDetail } from "./MachineWords.ts"

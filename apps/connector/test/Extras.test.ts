@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import type { ExtraTerminal } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
-import { SESSION_LABEL } from "../src/Bridge.ts"
+import { SESSION_LABEL } from "../src/Starting.ts"
 import { EXTRA_LABEL } from "../src/Extras.ts"
 import { saying, setUp } from "./fakeBridge.ts"
 

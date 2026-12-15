@@ -4,7 +4,8 @@ import { CHECKS_PROGRAM, readFromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
-import { makeBridge, SESSION_LABEL } from "../src/Bridge.ts"
+import { makeBridge } from "../src/Bridge.ts"
+import { SESSION_LABEL } from "../src/Starting.ts"
 import { saying, setUp } from "./fakeBridge.ts"
 
 // How the bridge uses the terminals of herdr-core, over a core held in memory.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 
-import { COMMANDS, startArgv } from "../src/Bridge.ts"
+import { COMMANDS, startArgv } from "../src/Starting.ts"
 
 describe("what a coding tool is started with", () => {
 	it("runs codex without its shared server, so its commands run in its own terminal", () => {
