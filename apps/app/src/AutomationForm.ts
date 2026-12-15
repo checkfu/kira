@@ -654,7 +654,11 @@ export interface Unwritten {
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 
-const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
+/**
+ * One step as a definition holds it, or what is still to fill in. `asIs` writes what is there, empty
+ * or not: how a draft half done is turned to text.
+ */
+const writeStep = (step: FormStep, next: string | null, asIs: boolean): Step | Unwritten => {
 	switch (step.kind) {
 		case "agent":
 			return {
@@ -711,7 +715,7 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 			if (command === "" || actOf(command) === undefined) {
 				return { step: step.id, why: "Pick what it does in Kira." }
 			}
-			const problem = actProblem(command, read.value)
+			const problem = asIs ? null : actProblem(command, read.value)
 			return problem === null
 				? {
 						kind: "act",
@@ -728,7 +732,7 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 			return { kind: "if", filter: true, rules: [], otherwise: null }
 		case "transform": {
 			const template = (step.template ?? "").trim()
-			return template === ""
+			return template === "" && !asIs
 				? { step: step.id, why: "Say what it makes: text, or JSON." }
 				: { kind: "transform", template, next }
 		}
@@ -736,20 +740,20 @@ const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
 			return { kind: "parallel", branches: [], next }
 		case "decide": {
 			const question = (step.question ?? "").trim()
-			return question === ""
+			return question === "" && !asIs
 				? { step: step.id, why: "Say what it decides." }
 				: { kind: "decide", question, paths: {} }
 		}
 		case "approve": {
 			const message = (step.message ?? "").trim()
-			return message === ""
+			return message === "" && !asIs
 				? { step: step.id, why: "Say what the person is asked." }
 				: { kind: "approve", message, yes: null, no: null }
 		}
 		case "loop": {
 			const items = (step.items ?? "").trim()
 			const max = Number((step.max ?? "").trim())
-			if (items === "") {
+			if (items === "" && !asIs) {
 				return { step: step.id, why: "Say which list it goes through." }
 			}
 			return Number.isInteger(max) && max >= 1 && max <= LOOP_MOST
@@ -776,10 +780,14 @@ export const branchesOf = (form: Form, id: string): ReadonlyArray<FormBranch> =>
  * a definition can't take. A step's paths must be the ones its kind has: an if's rules and its
  * otherwise, a decide's answers, an approval's two, a loop's one, the one a step may take on failure.
  */
-const treeOf = (form: Form, list: ReadonlyArray<FormStep>): ReadonlyArray<FlowStep> | Unwritten => {
+const treeOf = (
+	form: Form,
+	list: ReadonlyArray<FormStep>,
+	asIs: boolean,
+): ReadonlyArray<FlowStep> | Unwritten => {
 	const out: Array<FlowStep> = []
 	for (const step of list) {
-		const written = writeStep(step, null)
+		const written = writeStep(step, null, asIs)
 		if (isUnwritten(written)) {
 			return written
 		}
@@ -791,7 +799,7 @@ const treeOf = (form: Form, list: ReadonlyArray<FormStep>): ReadonlyArray<FlowSt
 		}
 		const branches: Array<FlowBranch> = []
 		for (const [at, branch] of held.entries()) {
-			const inside = treeOf(form, branch.steps)
+			const inside = treeOf(form, branch.steps, asIs)
 			if ("why" in inside) {
 				return inside
 			}
@@ -859,7 +867,11 @@ const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
  * The definition a form says, or the first thing in it the definition can't take. Its steps run in
  * the order shown, each going on to the next; an end step ends it wherever it is.
  */
-export const definitionOf = (form: Form): { definition: Definition } | Unwritten => {
+export const definitionOf = (
+	form: Form,
+	/** written with what is still to fill in left empty, where a definition can hold that */
+	asIs = false,
+): { definition: Definition } | Unwritten => {
 	if (form.steps.length === 0) {
 		return { step: null, why: "Add a step: an automation does at least one thing." }
 	}
@@ -890,7 +902,7 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	if (isWaiting(form.trigger) && waitedMinutes(form.trigger.waited) === undefined) {
 		return { step: null, why: WAITED_WRONG }
 	}
-	const unasked = unpickedIn(form.trigger)
+	const unasked = asIs ? undefined : unpickedIn(form.trigger)
 	if (unasked !== undefined) {
 		return { step: null, why: unasked }
 	}
@@ -898,7 +910,7 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	if ("why" in trigger) {
 		return { step: null, why: trigger.why }
 	}
-	const tree = treeOf(form, form.steps)
+	const tree = treeOf(form, form.steps, asIs)
 	if ("why" in tree) {
 		return tree
 	}
@@ -1909,14 +1921,21 @@ export const savedOf = (draft: Draft): { readonly definition: Definition } | Ref
 	})
 }
 
-/** The same draft written the other way, or why it can't be. */
+/**
+ * The same draft written the other way, or why it can't be. A draft half done turns to text too,
+ * what is still to fill in left empty: only a save asks for it. SEEN: "Edit as text" refused over a
+ * message with no words yet.
+ */
 export const turned = (draft: Draft): { readonly draft: Draft } | Refused => {
+	if (draft._tag === "Building") {
+		const written = definitionOf(draft.form, true)
+		return "definition" in written
+			? { draft: { _tag: "Writing", text: JSON.stringify(written.definition, null, 2) } }
+			: { refused: unwrittenWords(written) }
+	}
 	const saved = savedOf(draft)
 	if ("refused" in saved) {
 		return saved
-	}
-	if (draft._tag === "Building") {
-		return { draft: { _tag: "Writing", text: JSON.stringify(saved.definition, null, 2) } }
 	}
 	const shown = formOf(saved.definition)
 	return "form" in shown
