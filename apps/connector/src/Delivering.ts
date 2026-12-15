@@ -2,6 +2,7 @@ import type { SayOutcome, ToMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import type { Core, CoreError } from "./Core.ts"
 import type { Pictures, PicturesError } from "./Pictures.ts"
+import { isKnown, mayBeShell } from "./Program.ts"
 import { typedAs, wordsWith } from "./Saying.ts"
 import type { Find } from "./Saying.ts"
 import { standingOf } from "./Standing.ts"
@@ -10,7 +11,7 @@ import { standingOf } from "./Standing.ts"
 // is held here: what waits, waits in Kira, where its person sees it and can take it back.
 
 type Say = Extract<ToMachine, { readonly _tag: "say" }>
-export type Delivered = Pick<Say, "id" | "text" | "pictures"> & {
+export type Delivered = Pick<Say, "id" | "text" | "pictures" | "byItself"> & {
 	readonly mode: NonNullable<Say["mode"]>
 }
 
@@ -44,11 +45,15 @@ export const makeDelivering =
 	(core: Pick<Core, "send">, find: Find, keep: Pictures["keep"], names: TypedNames) =>
 	(
 		session: string,
-		{ id, text, pictures = [], mode }: Delivered,
+		{ id, text, pictures = [], mode, byItself }: Delivered,
 	): Effect.Effect<SayOutcome, CoreError | PicturesError> => {
 		const typing: Effect.Effect<SayOutcome, CoreError | PicturesError> = Effect.gen(function* () {
 			const terminal = yield* find(session)
 			if (terminal === undefined) {
+				return "no_terminal"
+			}
+			// its agent is gone from there, or it is another one and nobody sent this to it
+			if (mayBeShell(terminal) || (byItself === true && !isKnown(terminal))) {
 				return "no_terminal"
 			}
 			const { state } = standingOf(terminal)

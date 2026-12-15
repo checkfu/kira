@@ -31,10 +31,14 @@ export const makeMachineWaiting = (
 	 * machine no longer runs is its owner's to send. One whose end is not known stays claimed, for
 	 * its person to look and decide.
 	 *
-	 * The machine types only into the terminal it started for this session, while the program in it
-	 * still runs, and it starts one once. So one that goes in reaches the agent it was written for.
+	 * One that goes with nobody pressing Send says so (`byItself`), and its machine then types it only
+	 * to the agent Kira knows of: one that was started again there may not know what it is about.
 	 */
-	const send = (machine: string, waiting: WaitingMessage): Effect.Effect<WaitingSent> =>
+	const send = (
+		machine: string,
+		waiting: WaitingMessage,
+		how: "pressed" | "byItself",
+	): Effect.Effect<WaitingSent> =>
 		Effect.gen(function* () {
 			const at = yield* Clock.currentTimeMillis
 			const claimed = board.codeWaiting.claim(waiting.id, at)
@@ -46,6 +50,7 @@ export const makeMachineWaiting = (
 				text: claimed.text,
 				mode: "rest",
 				id: waitingName(claimed.id),
+				...(how === "byItself" ? { byItself: true } : {}),
 			})
 			if (asked._tag === "Offline") {
 				board.codeWaiting.putBack(claimed.id, waiting.sendingAt)
@@ -101,7 +106,7 @@ export const makeMachineWaiting = (
 			}
 			const next = board.codeWaiting.next(id)
 			if (next !== undefined) {
-				behind(Effect.asVoid(send(session.machine, next)))
+				behind(Effect.asVoid(send(session.machine, next, "byItself")))
 			}
 		},
 	}

@@ -26,6 +26,7 @@ import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
+import { isKnown, replacedAs, startedAs } from "./Program.ts"
 import { standingOf } from "./Standing.ts"
 
 /**
@@ -77,6 +78,8 @@ export interface Kira {
 		why?: StartFailed,
 		/** what the standing alone does not say: what it waits on, or how it came to rest */
 		detail?: StandingDetail,
+		/** another program runs there than the one Kira knew of, or nobody can say it is the same */
+		restarted?: true,
 	) => Effect.Effect<void, KiraError>
 	/** Where on this machine a session works. A Kira built before it could be said answers 404. */
 	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
@@ -435,6 +438,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							continue
 						}
 						const terminal = started.success
+						const program = startedAs(terminal)
+						if (program !== null) {
+							yield* Effect.ignore(core.label(terminal.address, program))
+						}
 						yield* kira.placed(session.id, terminal.address)
 						yield* house(session.id, housed.place)
 						yield* log(
@@ -511,10 +518,26 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 						const { state, detail } = standingOf(terminal)
 						const said = JSON.stringify(detail)
+						// what waits in Kira was written for the one before: it is told before this one is
+						// written down as known, so a word that does not arrive is said at the next reading
+						const other = terminal === undefined || isKnown(terminal) ? null : replacedAs(terminal)
 						// the board answers the state it has; what was said beside it is known here, so
 						// after a start of this program it is said once more
-						if (state !== session.state || (detailTold.get(session.id) ?? "null") !== said) {
-							yield* kira.told(session.id, state, undefined, detail ?? undefined)
+						if (
+							other !== null ||
+							state !== session.state ||
+							(detailTold.get(session.id) ?? "null") !== said
+						) {
+							yield* kira.told(
+								session.id,
+								state,
+								undefined,
+								detail ?? undefined,
+								other === null ? undefined : true,
+							)
+						}
+						if (terminal !== undefined && other !== null) {
+							yield* Effect.ignore(core.label(terminal.address, other))
 						}
 						if (state === "ended") {
 							detailTold.delete(session.id)

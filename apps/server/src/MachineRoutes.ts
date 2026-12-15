@@ -244,7 +244,7 @@ export const sayRefused = (asked: SayAsked): string | null => {
 					return "Too many messages wait for it already. Send this once it has read some."
 				}
 				case "no_terminal": {
-					return "Its terminal is no longer there."
+					return "Its agent is no longer running there."
 				}
 				case "failed": {
 					return "This could not be typed into its terminal. Look there before you send it again."
@@ -437,10 +437,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						}
 					}),
 				),
-			told: ({ payload: { session, state, why, detail } }) =>
+			told: ({ payload: { session, state, why, detail, restarted } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					asked(() => {
 						own(session, machine)
+						if (restarted === true) {
+							board.codeWaiting.holdAll(session, "offline")
+						}
 						return {
 							state: stateIn(
 								board.code.told(session, state, person(owner, at), at, why, "host", detail).life,
@@ -763,7 +766,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			const asked = yield* waiting.send(machine, found)
+			const asked = yield* waiting.send(machine, found, "pressed")
 			if (asked._tag === "OnItsWay") {
 				return yield* new Answered({
 					status: 409,
