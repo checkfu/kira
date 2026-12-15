@@ -8,6 +8,7 @@ import {
 	sizeOf,
 	table,
 	verdict,
+	withChecks,
 } from "../../../tools/ablate/ablate.ts"
 import type { Result } from "../../../tools/ablate/ablate.ts"
 
@@ -133,6 +134,22 @@ describe("the call on a rule", () => {
 			run({ task: "b", arm: "without", checks: false, diff: 10 }),
 		]
 		assert.strictEqual(verdict(bigger, "principles").call, "delete")
+	})
+
+	it("counts a check not known as neither passed nor failed, and fills it in from what CI said", () => {
+		const unknown = withChecks(run({ lint: null, types: null, checks: null }))
+		assert.strictEqual(unknown.checks, null)
+		assert.strictEqual(withChecks({ ...unknown, types: false }).checks, false)
+		assert.strictEqual(withChecks({ ...unknown, lint: true, types: true }).checks, true)
+		// two tasks, the checks known only for the runs without the rule: the rate is read from those
+		const results = [
+			run({ task: "a", lint: null, types: null, checks: null, testsPassed: true }),
+			run({ task: "a", arm: "without", testsPassed: false }),
+			run({ task: "b", lint: null, types: null, checks: null, testsPassed: true }),
+			run({ task: "b", arm: "without", testsPassed: false }),
+		]
+		assert.strictEqual(verdict(results, "principles").call, "keep")
+		assert.include(table(results), "| a | principles | with | ? | yes | ? | ? |")
 	})
 
 	it("is printed with every run, and the call under it", () => {

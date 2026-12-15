@@ -5,6 +5,8 @@
 //   bun tools/ablate/ablate.ts prepare <task> <rule> with|without   a checkout at the task's parent,
 //                                                                   and PROMPT.md for the agent
 //   bun tools/ablate/ablate.ts score <task> <rule> with|without     what the agent left, measured
+//                                                                   (--checks runs the lint and types here)
+//   bun tools/ablate/ablate.ts set <task> <rule> with|without lint=pass types=fail   what CI said
 //   bun tools/ablate/ablate.ts table                                 every result, and a call on each rule
 //
 // A rule is a file in tools/ablate/rules. What is measured: whether the files the agent changed pass
@@ -44,10 +46,11 @@ export interface Result {
 	/** the files the agent changed or added */
 	readonly files: ReadonlyArray<string>
 	readonly format: boolean
-	readonly lint: boolean
-	readonly types: boolean
-	/** whether the three above all passed on the first try */
-	readonly checks: boolean
+	/** null where it was not run here: the app's type check does not fit on a working machine, CI reads it */
+	readonly lint: boolean | null
+	readonly types: boolean | null
+	/** whether the three above all passed on the first try; null while one is not known */
+	readonly checks: boolean | null
 	/** lines added and removed in what is not a test */
 	readonly diff: number
 	/** lines added and removed in tests */
@@ -158,8 +161,8 @@ export const verdict = (
 			why: `${tasks.size} task(s) with a pair of runs: two are the least`,
 		}
 	}
-	const rate = (list: ReadonlyArray<Result>, pick: (result: Result) => boolean) =>
-		mean(list.map((result) => (pick(result) ? 1 : 0)))
+	const rate = (list: ReadonlyArray<Result>, pick: (result: Result) => boolean | null) =>
+		mean(list.flatMap((result) => (pick(result) === null ? [] : [pick(result) ? 1 : 0])))
 	const better =
 		rate(withRule, (result) => result.checks) > rate(without, (result) => result.checks) ||
 		rate(withRule, (result) => result.testsPassed) > rate(without, (result) => result.testsPassed)
@@ -174,7 +177,7 @@ export const verdict = (
 
 export const table = (results: ReadonlyArray<Result>): string => {
 	const rules = [...new Set(results.map((result) => result.rule))]
-	const yes = (value: boolean) => (value ? "yes" : "no")
+	const yes = (value: boolean | null) => (value === null ? "?" : value ? "yes" : "no")
 	return [
 		"| Task | Rule | Run | Checks first try | Format | Lint | Types | Diff (lines) | Test lines | Own tests |",
 		"| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |",
@@ -234,6 +237,16 @@ const prepare = (id: string, rule: string, arm: Arm) => {
 		const modules = join(ROOT, base, "node_modules")
 		if (existsSync(modules) && !existsSync(join(dir, base, "node_modules"))) {
 			symlinkSync(modules, join(dir, base, "node_modules"))
+			// a link is not matched by the ignore of a folder: keep it out of what is pushed
+			appendFileSync(
+				resolve(
+					execFileSync("git", ["rev-parse", "--git-path", "info/exclude"], {
+						cwd: dir,
+						encoding: "utf8",
+					}).trim(),
+				),
+				`${base === "." ? "" : `${base}/`}node_modules\n`,
+			)
 		}
 	}
 	// the rules a checkout carries of its own are not in either run: the rule is the one thing that differs
@@ -267,22 +280,31 @@ const changedFiles = (dir: string): ReadonlyArray<string> =>
 		...sh("git", ["ls-files", "--others", "--exclude-standard"], dir).stdout.split("\n"),
 	].filter((file) => file !== "" && file !== "PROMPT.md" && !file.endsWith("node_modules"))
 
-const score = (id: string, rule: string, arm: Arm): Result => {
+const results = (): ReadonlyArray<Result> =>
+	existsSync(RESULTS)
+		? readdirSync(RESULTS)
+				.filter((name) => name.endsWith(".json"))
+				.toSorted()
+				.map((name) => JSON.parse(readFileSync(join(RESULTS, name), "utf8")) as Result)
+		: []
+
+const score = (id: string, rule: string, arm: Arm, local: boolean): Result => {
 	const task = taskNamed(id)
 	const dir = where(id, rule, arm)
 	const files = changedFiles(dir)
 	const code = files.filter((file) => /\.(ts|json)$/u.test(file))
 	const size = sizeOf(sh("git", ["diff", "--numstat"], dir).stdout)
 	const format = sh("bunx", ["oxfmt", "--check", ...code], dir)
-	const lint = sh(
-		"bunx",
-		["effect-tsgo", "oxlint", "--type-aware", "--deny-warnings", ...code],
-		dir,
-	)
-	const projects = [...new Set(code.map(projectOf))]
-	const typeErrors = projects.flatMap((project) =>
-		errorsIn(sh("bunx", ["effect-tsgo", "tsc", "--noEmit", "-p", project], dir).stdout, code),
-	)
+	// the lint and the type check only where asked: the app's type check does not fit on a working
+	// machine, so for it they are read from CI and written with `set`
+	const lint = local
+		? sh("bunx", ["effect-tsgo", "oxlint", "--type-aware", "--deny-warnings", ...code], dir)
+		: undefined
+	const typeErrors = local
+		? [...new Set(code.map(projectOf))].flatMap((project) =>
+				errorsIn(sh("bunx", ["effect-tsgo", "tsc", "--noEmit", "-p", project], dir).stdout, code),
+			)
+		: undefined
 	// the pull request's own tests, over what the agent left
 	for (const test of task.tests) {
 		mkdirSync(dirname(join(dir, test)), { recursive: true })
@@ -311,51 +333,73 @@ const score = (id: string, rule: string, arm: Arm): Result => {
 		arm,
 		files,
 		format: format.status === 0,
-		lint: errorsIn(`${lint.stdout}\n${lint.stderr}`, code).length === 0 && lint.status !== null,
-		types: typeErrors.length === 0,
-		checks: false,
+		lint:
+			lint === undefined
+				? null
+				: errorsIn(`${lint.stdout}\n${lint.stderr}`, code).length === 0 && lint.status !== null,
+		types: typeErrors === undefined ? null : typeErrors.length === 0,
+		checks: null,
 		...size,
 		testsPassed: tests.status === 0 && failed === 0,
 		testsRun: run + failed,
 		testsFailed: failed,
 	}
-	const scored = { ...result, checks: result.format && result.lint && result.types }
-	mkdirSync(RESULTS, { recursive: true })
-	writeFileSync(
-		join(RESULTS, `${id}--${rule}--${arm}.json`),
-		`${JSON.stringify(scored, null, "\t")}\n`,
-	)
-	return scored
+	return keep(withChecks(result))
 }
 
-const results = (): ReadonlyArray<Result> =>
-	existsSync(RESULTS)
-		? readdirSync(RESULTS)
-				.filter((name) => name.endsWith(".json"))
-				.toSorted()
-				.map((name) => JSON.parse(readFileSync(join(RESULTS, name), "utf8")) as Result)
-		: []
+/** Whether the three checks all passed: known once each is, and no when any failed. */
+export const withChecks = (result: Result): Result => {
+	const known = [result.format, result.lint, result.types]
+	return {
+		...result,
+		checks: known.includes(false) ? false : known.includes(null) ? null : true,
+	}
+}
+
+const keep = (result: Result): Result => {
+	mkdirSync(RESULTS, { recursive: true })
+	writeFileSync(
+		join(RESULTS, `${result.task}--${result.rule}--${result.arm}.json`),
+		`${JSON.stringify(result, null, "\t")}\n`,
+	)
+	return result
+}
+
+/** What CI said of a run's files, written onto its result. */
+const set = (id: string, rule: string, arm: Arm, said: ReadonlyArray<string>): Result => {
+	const old = results().find((one) => one.task === id && one.rule === rule && one.arm === arm)
+	if (old === undefined) {
+		throw new Error(`no result for ${id} ${rule} ${arm}: score it first`)
+	}
+	const value = (name: string) => {
+		const found = said.find((each) => each.startsWith(`${name}=`))
+		return found === undefined ? undefined : found === `${name}=pass`
+	}
+	return keep(
+		withChecks({ ...old, lint: value("lint") ?? old.lint, types: value("types") ?? old.types }),
+	)
+}
 
 if (import.meta.main) {
-	const [command, id, rule, arm] = process.argv.slice(2)
-	if (
-		command === "prepare" &&
-		id !== undefined &&
-		rule !== undefined &&
-		(arm === "with" || arm === "without")
-	) {
-		prepare(id, rule, arm)
-	} else if (
-		command === "score" &&
-		id !== undefined &&
-		rule !== undefined &&
-		(arm === "with" || arm === "without")
-	) {
-		console.log(JSON.stringify(score(id, rule, arm), null, 2))
+	const [command, id, rule, arm, ...rest] = process.argv.slice(2)
+	const armed = arm === "with" || arm === "without" ? arm : undefined
+	if (command === "prepare" && id !== undefined && rule !== undefined && armed !== undefined) {
+		prepare(id, rule, armed)
+	} else if (command === "score" && id !== undefined && rule !== undefined && armed !== undefined) {
+		console.log(JSON.stringify(score(id, rule, armed, rest.includes("--checks")), null, 2))
+	} else if (command === "set" && id !== undefined && rule !== undefined && armed !== undefined) {
+		console.log(JSON.stringify(set(id, rule, armed, rest), null, 2))
 	} else if (command === "table") {
 		process.stdout.write(table(results()))
 	} else {
-		console.log("bun tools/ablate/ablate.ts prepare|score <task> <rule> with|without, or table")
+		console.log(
+			[
+				"bun tools/ablate/ablate.ts prepare <task> <rule> with|without",
+				"bun tools/ablate/ablate.ts score <task> <rule> with|without [--checks]",
+				"bun tools/ablate/ablate.ts set <task> <rule> with|without lint=pass|fail types=pass|fail",
+				"bun tools/ablate/ablate.ts table",
+			].join("\n"),
+		)
 		process.exitCode = 1
 	}
 }
