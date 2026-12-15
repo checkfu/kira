@@ -1,3 +1,4 @@
+import { CodeHostOlder } from "@kira/wire/CodeApi"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { promptsText } from "@kira/board/SavedPrompts"
 import { person } from "@kira/board/Values"
@@ -2394,7 +2395,7 @@ describe("what its person is doing with a session", () => {
 		driven(running, (s) => {
 			s.expect(changes)
 				.toBeAbsent()
-				.loadFailed("work", OLDER_HOST)
+				.loadFailed("work", new CodeHostOlder({ error: OLDER_HOST }))
 				.click(changes)
 				.expect(Locator.text(`Couldn't read all it changed. ${OLDER_HOST}`))
 				.toExist()

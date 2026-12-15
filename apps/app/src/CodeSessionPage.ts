@@ -71,7 +71,7 @@ import {
 	turnKeeper,
 	turnsOf,
 } from "./CodeRun.ts"
-import { askedWords } from "./CodeClient.ts"
+import { refusalWords } from "./CodeClient.ts"
 import type { FeedRead, Turn } from "./CodeRun.ts"
 import {
 	BotNames,
@@ -1481,7 +1481,7 @@ export const CodeSessionPage = Html.component({
 		const hostUnread =
 			onMachine || hostWork !== undefined
 				? null
-				: Option.getOrNull(Option.map(AsyncResult.error(h.queries.work), askedWords))
+				: Option.getOrNull(Option.map(AsyncResult.error(h.queries.work), refusalWords))
 		const changesOffered = changed > 0 || work._tag === "unread" || hostUnread !== null
 		const changesOpen = model.panel === "changes" && changesOffered
 		// a session on the agents' host: the files its host saved of it, read beside the conversation
