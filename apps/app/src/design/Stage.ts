@@ -17,6 +17,8 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
+import { encloses, holdsLayers, sweepable, sweepHome } from "./Sweep.ts"
+import type { SweepHome } from "./Sweep.ts"
 import { computedOf } from "./Computed.ts"
 import { BotFace } from "../bots/Face.ts"
 import { facing } from "./AtWork.ts"
@@ -176,10 +178,13 @@ export const stageMessages = {
 	AskedMenu: { layer: Schema.NullOr(Schema.String) },
 	/** the layer a press would pick where the pointer is; none off the layers */
 	Hovered: { layer: Schema.NullOr(Schema.String) },
-	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
+	/** a box is being drawn around layers: what it spans, in the stage's pixels; null once let go */
 	Marquee: { box: Schema.NullOr(Box) },
-	/** the drag on the empty canvas was let go: the frames on the page it touched, in their order */
-	Marqueed: { layers: Schema.Array(Schema.String) },
+	/**
+	 * the box was let go: the layers whole inside it, in their order; with `adds`, to go beside what
+	 * is picked
+	 */
+	Marqueed: { layers: Schema.Array(Schema.String), adds: Schema.Boolean },
 	/**
 	 * with a shape's tool in hand, the canvas was pressed and let go: the box dragged out, in the
 	 * stage's pixels (no wider than the press when it was a click), and the layer pressed on
@@ -1010,7 +1015,31 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const layer = reached.find((each) => each.layer === id)?.element ?? null
 					// with a shape's tool in hand every press starts its box, on a layer or on nothing
 					if (node.hasAttribute("data-armed")) {
-						sweep = { x: event.clientX, y: event.clientY, far: false }
+						sweep = { x: event.clientX, y: event.clientY, far: false, home: { frame: null } }
+						return
+					}
+					const start = { x: event.clientX, y: event.clientY, far: false }
+					const typed = under.closest("[contenteditable]") !== null
+					// a drag from a frame's empty part, or with ⌘ from anywhere, draws a box in it: what is
+					// pressed is picked when let go in place, so a box leaves what was picked alone till then
+					const home =
+						id === null || typed || onNothing(event.pointerType) === "pan"
+							? null
+							: sweepHome(
+									reached.map(({ layer: each, top, element }) => ({
+										layer: each,
+										top,
+										holds: holdsLayers(element),
+									})),
+									{ always: deepKey(event), adds: event.shiftKey, picked: pickedOn(node).layers },
+								)
+					if (home !== null) {
+						sweep = { ...start, home, tap: { layer: id } }
+						return
+					}
+					// with shift a box on the page adds to what is picked, so that stays until it is let go
+					if (id === null && event.shiftKey && onNothing(event.pointerType) === "sweep") {
+						sweep = { ...start, home: { frame: null }, tap: { layer: null } }
 						return
 					}
 					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
@@ -1020,9 +1049,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						panning = { x: event.clientX, y: event.clientY }
 						return
 					}
-					sweep = id === null ? { x: event.clientX, y: event.clientY, far: false } : null
+					sweep = id === null ? { ...start, home: { frame: null } } : null
 					// a press on a layer may become a drag of it; words being typed are not dragged
-					if (id !== null && !event.shiftKey && under.closest("[contenteditable]") === null) {
+					if (id !== null && !event.shiftKey && !typed) {
 						press = {
 							layer: id,
 							x: event.clientX,
@@ -1100,25 +1129,28 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				let marked = ""
-				let sweep: { x: number; y: number; far: boolean } | null = null
-				const swept = (event: PointerEvent, held: { x: number; y: number }) => {
+				let sweep: {
+					x: number
+					y: number
+					far: boolean
+					home: SweepHome
+					/** what was pressed, picked if the pointer is let go in place; none when it already is */
+					tap?: { readonly layer: string | null }
+				} | null = null
+				const swept = (
+					event: PointerEvent,
+					held: { readonly x: number; readonly y: number; readonly home: SweepHome },
+				) => {
 					const stage = node.getBoundingClientRect()
 					const left = Math.min(held.x, event.clientX)
 					const top = Math.min(held.y, event.clientY)
 					const right = Math.max(held.x, event.clientX)
 					const bottom = Math.max(held.y, event.clientY)
-					const layers = [
-						...node.querySelectorAll(
-							"[data-plane] > * > [data-kind][data-layer]:not([data-locked])",
-						),
-					]
-						.filter((frame) => {
-							const rect = frame.getBoundingClientRect()
-							return (
-								rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top
-							)
-						})
-						.flatMap((frame) => frame.getAttribute("data-layer") ?? [])
+					const layers = sweepable(node, held.home).flatMap((each) =>
+						encloses({ left, top, right, bottom }, each.getBoundingClientRect())
+							? (each.getAttribute("data-layer") ?? [])
+							: [],
+					)
 					return {
 						box: {
 							x: Math.round(left - stage.left),
@@ -1269,7 +1301,20 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					if (sweeping?.far === true) {
 						offer(StageMessage.Marquee({ box: null }))
-						offer(StageMessage.Marqueed({ layers: swept(event, sweeping).layers }))
+						offer(
+							StageMessage.Marqueed({
+								layers: [...swept(event, sweeping).layers],
+								adds: event.shiftKey,
+							}),
+						)
+						return
+					}
+					if (sweeping?.tap !== undefined) {
+						const { layer } = sweeping.tap
+						offer(StageMessage.PressedLayer({ layer, shift: event.shiftKey }))
+						if (layer !== null && !event.shiftKey) {
+							offer(StageMessage.TappedLayer({ layer }))
+						}
 						return
 					}
 					const was = press

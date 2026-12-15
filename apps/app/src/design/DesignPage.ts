@@ -168,7 +168,7 @@ import {
 	sizeSaid,
 } from "./Resize.ts"
 import type { Found } from "./Resize.ts"
-import { beside, inView, nextFrame, others, within } from "./Walk.ts"
+import { beside, inView, nextFrame, others, within, sweptWith } from "./Walk.ts"
 import { KeepDeepPick, readDeepPick } from "./Reach.ts"
 import {
 	ACCEPTED_PICTURES,
@@ -1148,7 +1148,7 @@ const DesignPageMade = Html.component({
 		const pickAll = (found: ReadonlyArray<string>) => {
 			const [first] = found
 			return first === undefined
-				? $.model
+				? $.evolve({})
 				: $.evolve({
 						selected: first,
 						also: { with: first, layers: found.filter((each) => each !== first) },
@@ -1951,18 +1951,13 @@ const DesignPageMade = Html.component({
 			},
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
-			// the frames swept: the first selected, the rest picked beside it
-			Marqueed: ({ layers: swept }) => {
-				const [first, ...rest] = swept
-				return first === undefined
-					? $.model
-					: $.evolve({
-							selected: first,
-							also: { with: first, layers: rest },
-							picking: null,
-							tint: null,
-							resizing: null,
-						})
+			// the first is selected, the rest picked beside it; a box around nothing lets go of what was
+			Marqueed: ({ layers: swept, adds }) => {
+				const was = [$.model.selected, ...alsoOf($.model)].flatMap((each) => each ?? [])
+				const all = sweptWith(layers, was, swept, adds)
+				return all.length === 0
+					? pick(null, false)
+					: pickAll(all).evolve({ mode: pointsClosed, ...hintRested($.model.stacking) })
 			},
 			Measured: ({ box, lie }) => {
 				const { view, camera } = $.model

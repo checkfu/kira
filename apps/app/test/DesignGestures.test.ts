@@ -3,6 +3,8 @@ import { gesturedBy } from "../src/design/Layers.ts"
 import { resized, resizedBy, sizeSaid } from "../src/design/Resize.ts"
 import type { Began } from "../src/design/Resize.ts"
 import type { Layer } from "../src/design/Stage.ts"
+import { encloses, sweepHome } from "../src/design/Sweep.ts"
+import { sweptWith } from "../src/design/Walk.ts"
 
 // While someone else drags a layer, the others draw it as they drag it; nothing is kept.
 
@@ -144,5 +146,53 @@ describe("a layer pulled by a handle", () => {
 			words: "120 × 20",
 		})
 		assert.strictEqual(sizeSaid([box, { ...box, x: 310 }], null, 1).words, "500 × 100")
+	})
+})
+
+describe("a box drawn around layers", () => {
+	const frame = { layer: "card", top: true, holds: true }
+	const row = { layer: "row", top: false, holds: true }
+	const text = { layer: "title", top: false, holds: false }
+	const plain = { always: false, adds: false, picked: [] }
+
+	it("starts on the empty canvas for the page's frames, and on a frame's empty part for its layers", () => {
+		assert.deepStrictEqual(sweepHome([], plain), { frame: null })
+		assert.deepStrictEqual(sweepHome([frame], plain), { frame: "card" })
+		// a layer is carried, and so is a frame in a frame
+		assert.isNull(sweepHome([frame, text], plain))
+		assert.isNull(sweepHome([frame, row], plain))
+		// a frame already picked is carried, and one with nothing in it has nothing to sweep
+		assert.isNull(sweepHome([frame], { ...plain, picked: ["card"] }))
+		assert.isNull(sweepHome([{ ...frame, holds: false }], plain))
+		assert.deepStrictEqual(sweepHome([frame], { ...plain, picked: ["card"], adds: true }), {
+			frame: "card",
+		})
+	})
+
+	it("starts anywhere with the command key, in the nearest frame there", () => {
+		const always = { ...plain, always: true }
+		assert.deepStrictEqual(sweepHome([frame, text], always), { frame: "card" })
+		assert.deepStrictEqual(sweepHome([frame, row, text], always), { frame: "row" })
+		assert.deepStrictEqual(sweepHome([{ ...frame, holds: false }], always), { frame: null })
+	})
+
+	it("takes only what is whole inside it", () => {
+		const box = { left: 0, top: 0, right: 100, bottom: 100 }
+		assert.isTrue(encloses(box, { left: 10, top: 10, right: 90, bottom: 90 }))
+		assert.isTrue(encloses(box, box))
+		assert.isFalse(encloses(box, { left: 10, top: 10, right: 110, bottom: 90 }))
+		assert.isFalse(encloses(box, { left: -10, top: -10, right: 110, bottom: 110 }))
+	})
+
+	it("replaces what was picked, or with shift goes beside it and lets go of a frame around it", () => {
+		const layers = [card, { ...card, id: "title", parent: "card" }, { ...card, id: "other" }]
+		assert.deepStrictEqual(sweptWith(layers, ["other"], ["title"], false), ["title"])
+		assert.deepStrictEqual(sweptWith(layers, ["other"], ["title"], true), ["other", "title"])
+		assert.deepStrictEqual(sweptWith(layers, ["card", "other"], ["title"], true), [
+			"other",
+			"title",
+		])
+		assert.deepStrictEqual(sweptWith(layers, ["title"], ["title"], true), ["title"])
+		assert.deepStrictEqual(sweptWith(layers, ["other"], [], true), ["other"])
 	})
 })
