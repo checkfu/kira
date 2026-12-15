@@ -1,4 +1,5 @@
 import type { CanvasChange } from "@kira/board/Designs"
+import { resolved } from "@kira/board/TokenKinds"
 import {
 	gamutOf,
 	inNotation,
@@ -16,11 +17,10 @@ import type { Layer } from "./Stage.ts"
 type Tokens = Palette["tokens"]
 
 /** What names a color, however it is written: the same for `#F00`, `red` and `rgb(255 0 0)`. */
-const keyOf = (written: string, tokens: Tokens): string | undefined => {
+export const keyOf = (written: string, tokens: Tokens): string | undefined => {
 	const token = tokenIn(written)
 	if (token !== undefined) {
-		const value = tokens.find((each) => each.name === token)?.value
-		return value === undefined || parseColor(value) === null ? undefined : `var(--${token})`
+		return parseColor(resolved(written, tokens)) === null ? undefined : `var(--${token})`
 	}
 	const color = parseColor(written)
 	// nothing at all is no color to change: it is what a gradient fades to, or what hides a shadow

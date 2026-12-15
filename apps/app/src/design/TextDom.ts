@@ -160,7 +160,12 @@ export const drawText = (layer: string, rich: Rich, part: Part | null): void => 
 		const range = rangeOf(node, part)
 		globalThis
 			.getSelection()
-			?.setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset)
+			?.setBaseAndExtent(
+				range.startContainer,
+				range.startOffset,
+				range.endContainer,
+				range.endOffset,
+			)
 	} else {
 		markPart(node, part)
 	}

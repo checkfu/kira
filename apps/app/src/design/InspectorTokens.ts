@@ -1,0 +1,55 @@
+import { kindsFor } from "@kira/board/TokenKinds"
+import type { Tokened } from "@kira/board/TokenKinds"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { type Style, sx } from "../ui/uicontext/components/Sx.ts"
+import { styles } from "./InspectorStyles.ts"
+import { tokenIn } from "./Layers.ts"
+import { TokenField } from "./TokenField.ts"
+import { tokensFor } from "./TokensFor.ts"
+
+/** Puts a field's tokens beside it, or the token it is in its place; a field no token fits stays. */
+export type Tokening<M> = (
+	field: {
+		readonly name: string
+		readonly caption: string
+		readonly props: ReadonlyArray<string>
+		/** how the field takes its room beside others */
+		readonly style?: Style
+	},
+	plain: View.Content<M>,
+) => View.Content<M>
+
+export const tokening =
+	<M>(
+		h: Html.H<M>,
+		options: {
+			/** the selected layer, so that a field is made anew for another */
+			readonly layer: string
+			readonly tokens: ReadonlyArray<Tokened>
+			readonly locked: boolean
+			/** what the properties are written as now, one value for them all; "" when they differ */
+			readonly valueOf: (props: ReadonlyArray<string>) => string
+			readonly styled: (props: ReadonlyArray<string>, value: string) => M
+		},
+	): Tokening<M> =>
+	({ name, caption, props, style }, plain) => {
+		const [prop = ""] = props
+		const tokens = tokensFor(kindsFor(prop), options.tokens)
+		const named = tokenIn(options.valueOf(props))
+		const token = tokens.find((each) => each.name === named)
+		return tokens.length === 0 || (options.locked && token === undefined)
+			? plain
+			: h.div.attrs(sx(styles.sides, style)).children(
+					token === undefined && h.div.key("plain").attrs(sx(styles.grow)).children(plain),
+					TokenField(h, {
+						key: `${options.layer}:${prop}:tokens`,
+						props: { name, caption, token: token?.name ?? null, tokens, locked: options.locked },
+						onEmit: only({
+							Used: ({ token: used }) => options.styled(props, `var(--${used})`),
+							Freed: () => options.styled(props, token?.value ?? ""),
+						}),
+					}),
+				)
+	}

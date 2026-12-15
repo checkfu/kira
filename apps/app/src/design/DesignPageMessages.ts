@@ -227,6 +227,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	AddedToken: { kind: Schema.Literals(TOKEN_KINDS.map((each) => each.kind)) },
 	/** a token given another name, everything that names it following */
 	RenamedToken: { from: Schema.String, to: Schema.String },
+	/** a color of what is picked becomes a token, and everything picked that uses it names it */
+	NamedColor: { color: Schema.String },
 	CopiedToken: { name: Schema.String },
 	/** what the side shows: the pages and layers, or the theme */
 	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },

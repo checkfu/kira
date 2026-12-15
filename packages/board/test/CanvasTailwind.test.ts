@@ -126,6 +126,57 @@ describe("a layer in Tailwind's classes", () => {
 		assert.strictEqual(classes("font-size: var(--big)"), "text-(length:--big)")
 	})
 
+	it("names a token of any kind by the theme, and a value by Tailwind's name only where that is still it", () => {
+		const theme = [
+			"spacing-4",
+			"container-page",
+			"radius-card",
+			"text-title",
+			"text-lg",
+			"font-body",
+			"font-weight-bold",
+			"leading-tall",
+			"tracking-wide",
+			"opacity-50",
+		]
+		assert.strictEqual(
+			classes(
+				"row-gap: var(--spacing-4); column-gap: var(--spacing-4); padding-left: 16px; max-width: var(--container-page)",
+				...theme,
+			),
+			// the theme's 4 is not 16px any more
+			"gap-4 max-w-page pl-[16px]",
+		)
+		assert.strictEqual(
+			classes(
+				"opacity: var(--opacity-50); font-family: var(--font-body); font-size: var(--text-title); font-weight: var(--font-weight-bold)",
+				...theme,
+			),
+			"opacity-50 font-body text-title font-bold",
+		)
+		assert.strictEqual(
+			classes(
+				"opacity: 0.5; line-height: var(--leading-tall); font-weight: 700; letter-spacing: 0.025em",
+				...theme,
+			),
+			"opacity-[0.5] leading-tall font-[700] tracking-[0.025em]",
+		)
+		// a name two kinds have, or that a class of another sort has, says neither
+		assert.strictEqual(
+			classes(
+				"font-size: var(--text-brand); color: var(--color-brand)",
+				"text-brand",
+				"color-brand",
+			),
+			"text-(length:--text-brand) text-(--color-brand)",
+		)
+		assert.strictEqual(
+			classes("font-size: var(--text-center)", "text-center"),
+			"text-(length:--text-center)",
+		)
+		assert.strictEqual(classes("font-size: var(--text-lg)", ...theme), "text-(length:--text-lg)")
+	})
+
 	it("a named text size sets a line height, so it waits for one", () => {
 		assert.strictEqual(classes("font-size: 20px"), "text-[20px]")
 		assert.strictEqual(classes("font-size: 20px; line-height: 28px"), "text-xl leading-7")

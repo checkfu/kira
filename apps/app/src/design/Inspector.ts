@@ -37,6 +37,7 @@ import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
 import { styles } from "./InspectorStyles.ts"
+import { tokening } from "./InspectorTokens.ts"
 import {
 	isFlex,
 	isGrid,
@@ -209,6 +210,8 @@ const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<
 		: ""
 
 export interface InspectorTo<M> {
+	/** a color becomes a token, wherever it is used in what is picked */
+	readonly colorNamed: (color: string) => M
 	readonly named: (name: string) => M
 	readonly wrote: (content: string) => M
 	/** the words for a text as they are typed, before they are written */
@@ -417,6 +420,13 @@ export const Inspector = <M, R>(
 	const limitsShown =
 		options.eachSide?.includes(LIMITS) === true ||
 		LIMIT_PROPS.some((prop) => shared(layer, [prop]) !== "")
+	const tokened = tokening(h, {
+		layer: layer.id,
+		tokens: options.tokens,
+		locked,
+		valueOf: (props) => shared(layer, props),
+		styled: to.styled,
+	})
 	const field = (
 		label: string,
 		props: ReadonlyArray<string>,
@@ -432,32 +442,38 @@ export const Inspector = <M, R>(
 		const caption = captionOf(label)
 		// pointed at, it says what it does when its name alone would not
 		const title = says ?? label
-		return h.label.attrs({ title, ...sx(styles.field, wide && styles.wide) }).children(
-			InputGroup(
-				h,
-				{
-					quiet: true,
-					// a number's caption is dragged sideways to change it
-					start:
-						scrubbed(value, 0, false) === undefined || locked
-							? caption
-							: h.span
-									.attrs({ title: "Drag sideways to change", ...sx(styles.scrub, styles.inFrame) })
-									.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
-									.children(caption),
-					...(px && { end: "px" }),
-					style: styles.frame,
-				},
-				Input(h, { size: "sm", style: styles.control })
-					.key(`${layer.id}:${props[0] ?? label}:${value}`)
-					.attrs({
-						value: px ? (inPx(value) ?? "") : value,
-						"aria-label": named ?? label,
-						placeholder: (px ? inPx(hint) : hint) || undefined,
-						disabled: locked ? "" : undefined,
-						spellcheck: "false",
-					})
-					.on("change", ({ value }) => to.styled(props, value.trim())),
+		return tokened(
+			{ name: named ?? label, caption, props, style: wide && styles.wide },
+			h.label.attrs({ title, ...sx(styles.field, wide && styles.wide) }).children(
+				InputGroup(
+					h,
+					{
+						quiet: true,
+						// a number's caption is dragged sideways to change it
+						start:
+							scrubbed(value, 0, false) === undefined || locked
+								? caption
+								: h.span
+										.attrs({
+											title: "Drag sideways to change",
+											...sx(styles.scrub, styles.inFrame),
+										})
+										.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
+										.children(caption),
+						...(px && { end: "px" }),
+						style: styles.frame,
+					},
+					Input(h, { size: "sm", style: styles.control })
+						.key(`${layer.id}:${props[0] ?? label}:${value}`)
+						.attrs({
+							value: px ? (inPx(value) ?? "") : value,
+							"aria-label": named ?? label,
+							placeholder: (px ? inPx(hint) : hint) || undefined,
+							disabled: locked ? "" : undefined,
+							spellcheck: "false",
+						})
+						.on("change", ({ value }) => to.styled(props, value.trim())),
+				),
 			),
 		)
 	}
@@ -585,7 +601,7 @@ export const Inspector = <M, R>(
 			to,
 		})
 	/** what every picker here offers */
-	const palette = { colors: options.colors, tokens: options.tokens }
+	const palette = { colors: options.colors, tokens: options.tokens, named: to.colorNamed }
 	// a color: its value as written, a swatch of it, and under them its picker when open
 	const tint = (label: string, props: ReadonlyArray<string>) => {
 		const prop = props[0] ?? label
@@ -684,6 +700,7 @@ export const Inspector = <M, R>(
 			typed: (value) => to.styled([axis], value),
 			scrubbed: (value, live) => to.tinted([axis], value, live),
 			sized: (as) => to.sized(axis, as),
+			tokened,
 		})
 	const choice = (
 		label: string,
@@ -700,23 +717,26 @@ export const Inspector = <M, R>(
 		const drawn = now === "" ? mixedOf(layer, options.mixed, props) || drawnAs(props) : ""
 		// its caption inside the frame before the choice, as every field here has it; a caption and a
 		// word chosen need the panel's width, so a choice has a row of its own
-		return h.label.attrs({ title: says ?? label, ...sx(styles.field, styles.wide) }).children(
-			InputGroup(
-				h,
-				{ quiet: true, start: captionOf(label), style: styles.frame },
-				Select(h, { size: "sm", style: [styles.control, drawn !== "" && styles.drawn] })
-					.key(`${layer.id}:${prop}:${now}`)
-					// named by its caption alone: the label around it would also say every option
-					.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
-					.on("change", ({ value }) => to.styled(props, value))
-					.children(
-						["", ...values].map((value) =>
-							h.option
-								.key(value)
-								.attrs({ value, selected: now === value ? "" : undefined })
-								.children(value === "" ? drawn || "—" : value),
+		return tokened(
+			{ name: label, caption: captionOf(label), props, style: styles.wide },
+			h.label.attrs({ title: says ?? label, ...sx(styles.field, styles.wide) }).children(
+				InputGroup(
+					h,
+					{ quiet: true, start: captionOf(label), style: styles.frame },
+					Select(h, { size: "sm", style: [styles.control, drawn !== "" && styles.drawn] })
+						.key(`${layer.id}:${prop}:${now}`)
+						// named by its caption alone: the label around it would also say every option
+						.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
+						.on("change", ({ value }) => to.styled(props, value))
+						.children(
+							["", ...values].map((value) =>
+								h.option
+									.key(value)
+									.attrs({ value, selected: now === value ? "" : undefined })
+									.children(value === "" ? drawn || "—" : value),
+							),
 						),
-					),
+				),
 			),
 		)
 	}
@@ -1180,20 +1200,23 @@ export const Inspector = <M, R>(
 							.children("Make a text style"),
 					h.div.attrs(sx(styles.field, styles.wide)).children(
 						h.span.children("Font"),
-						FontField(h, {
-							key: `${layer.id}:font`,
-							props: {
-								value: shared(layer, ["font-family"]),
-								drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
-								carried: options.fonts.map((each) => each.family),
-								locked,
-							},
-							onEmit: only({
-								Used: ({ stack }) => to.styled(["font-family"], stack),
-								WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
-								WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
+						tokened(
+							{ name: "Font", caption: "", props: ["font-family"] },
+							FontField(h, {
+								key: `${layer.id}:font`,
+								props: {
+									value: shared(layer, ["font-family"]),
+									drawn: mixedOf(layer, options.mixed, ["font-family"]) || drawnAs(["font-family"]),
+									carried: options.fonts.map((each) => each.family),
+									locked,
+								},
+								onEmit: only({
+									Used: ({ stack }) => to.styled(["font-family"], stack),
+									WantedGoogle: ({ family }) => to.fontWanted(FontsFrom.Google({ family })),
+									WantedComputer: ({ family }) => to.fontWanted(FontsFrom.Computer({ family })),
+								}),
 							}),
-						}),
+						),
 					),
 					field("Font size", ["font-size"]),
 					choice("Weight", "font-weight", weightsOf(font)),

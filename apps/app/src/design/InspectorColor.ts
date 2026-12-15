@@ -1,13 +1,16 @@
-import { kindOf, resolved } from "@kira/board/TokenKinds"
+import { resolved } from "@kira/board/TokenKinds"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
 import { parseColor } from "../ui/uicontext/components/canvas/CssColor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { styles } from "./InspectorStyles.ts"
 import { tokenIn } from "./Layers.ts"
+import { TokenField } from "./TokenField.ts"
+import { tokensFor } from "./TokensFor.ts"
 
 // A color in the inspector: its swatch, its value as CSS writes it, and its picker under them
 // while that is open.
@@ -16,6 +19,12 @@ import { tokenIn } from "./Layers.ts"
 export interface Palette {
 	readonly colors: ReadonlyArray<string>
 	readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+}
+
+/** What a picker offers where the color may also be made one of the design's tokens. */
+export interface Offered<M> extends Palette {
+	/** this color becomes a token, wherever it is used in what is picked */
+	readonly named?: (color: string) => M
 }
 
 /** A value with each token it names read as what the token is, for a swatch to show. */
@@ -29,30 +38,41 @@ export const PickerOn = <M>(
 		readonly value: string
 		/** where the picker starts while the value is no color it can read; white when not said */
 		readonly otherwise?: string
-		readonly palette: Palette
+		readonly palette: Offered<M>
 		/** a color while it is dragged (live), or let go */
 		readonly tinted: (value: string, live: boolean) => M | undefined
 		readonly typed: (value: string) => M
 	},
 ) => {
 	const shown = unnamed(options.value, options.palette.tokens)
-	return ColorPicker(h, {
+	const { named } = options.palette
+	const picker = ColorPicker(h, {
 		key: options.key,
 		props: {
 			value: parseColor(shown) === null ? (options.otherwise ?? "#FFFFFF") : shown,
 			token: tokenIn(options.value) ?? null,
 			swatches: options.palette.colors.map((each) => ({ color: each, name: each })),
-			tokens: options.palette.tokens.flatMap((each) =>
-				kindOf(each, options.palette.tokens) === "color"
-					? [{ color: unnamed(each.value, options.palette.tokens), name: each.name }]
-					: [],
-			),
+			tokens: tokensFor(["color"], options.palette.tokens).map(({ name, value }) => ({
+				color: value,
+				name,
+			})),
 		},
 		onEmit: only({
 			RequestedColor: ({ color, live }) => options.tinted(color.toLowerCase(), live),
 			RequestedToken: ({ token }) => options.typed(`var(--${token})`),
 		}),
 	})
+	return h.div
+		.attrs(sx(styles.stacked))
+		.children(
+			picker,
+			named !== undefined &&
+				tokenIn(options.value) === undefined &&
+				parseColor(options.value) !== null &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", named(options.value))
+					.children("Turn into a token"),
+		)
 }
 
 /** The swatch that opens the picker, and the value beside it. */
@@ -67,12 +87,14 @@ export const ColorCells = <M>(
 		readonly hint?: string | undefined
 		readonly open: boolean
 		readonly locked: boolean
-		readonly palette: Palette
+		readonly palette: Offered<M>
 		readonly toggled: M
 		readonly typed: (value: string) => M
 	},
 ): ReadonlyArray<View.Content<M>> => {
 	const shown = unnamed(options.value, options.palette.tokens)
+	const colors = tokensFor(["color"], options.palette.tokens)
+	const token = tokenIn(options.value)
 	return [
 		h.button
 			.key("swatch")
@@ -84,15 +106,31 @@ export const ColorCells = <M>(
 				...sx(styles.swatch, styles.shade(shown === "" ? "transparent" : shown)),
 			})
 			.on("click", options.toggled),
-		Input(h, { size: "sm", style: styles.control })
-			.key(`${options.key}:${options.value}`)
-			.attrs({
-				"aria-label": options.label,
-				value: options.value,
-				placeholder: options.hint || undefined,
-				disabled: options.locked ? "" : undefined,
-				spellcheck: "false",
-			})
-			.on("change", ({ value }) => options.typed(value.trim())),
+		// one of the design's is said by its name; the picker offers them all for a plain color
+		token !== undefined && colors.some((each) => each.name === token)
+			? TokenField(h, {
+					key: `${options.key}:token`,
+					props: {
+						name: options.label,
+						caption: "",
+						token,
+						tokens: colors,
+						locked: options.locked,
+					},
+					onEmit: only({
+						Used: ({ token: name }) => options.typed(`var(--${name})`),
+						Freed: () => options.typed(shown),
+					}),
+				})
+			: Input(h, { size: "sm", style: styles.control })
+					.key(`${options.key}:${options.value}`)
+					.attrs({
+						"aria-label": options.label,
+						value: options.value,
+						placeholder: options.hint || undefined,
+						disabled: options.locked ? "" : undefined,
+						spellcheck: "false",
+					})
+					.on("change", ({ value }) => options.typed(value.trim())),
 	]
 }

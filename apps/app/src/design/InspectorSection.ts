@@ -10,7 +10,7 @@ export const IconButton = <M>(
 	h: Html.H<M>,
 	options: {
 		readonly label: string
-		readonly icon: "plus" | "minus" | "eye" | "eyeOff"
+		readonly icon: "plus" | "minus" | "eye" | "eyeOff" | "tag"
 		readonly on: M
 		/** for a switch, whether it is on */
 		readonly pressed?: boolean
