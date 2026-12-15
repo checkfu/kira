@@ -180,6 +180,16 @@ export const handlePoints = (camera: Camera, b: Box, rotation: number): Readonly
 	return { nw, ne, se, sw, n: mid(nw, ne), e: mid(ne, se), s: mid(se, sw), w: mid(sw, nw) }
 }
 
+/** How far above the box's top edge its turn handle's middle is, in screen pixels. */
+export const TURN_PX = 16
+
+/** Where the turn handle is on screen: straight out from the middle of the box's top edge, turned with it. */
+export const turnPoint = (camera: Camera, b: Box, rotation: number): Point => {
+	const { n } = handlePoints(camera, b, rotation)
+	const out = rotatePoint({ x: 0, y: -TURN_PX }, { x: 0, y: 0 }, rotation)
+	return { x: n.x + out.x, y: n.y + out.y }
+}
+
 export interface HandleOptions {
 	readonly resizable: boolean
 	readonly rotatable: boolean
@@ -188,8 +198,8 @@ export interface HandleOptions {
 }
 
 /**
- * The selection handle under a screen point: a corner, then an edge, then the rotate zone just
- * beyond a corner. Null when the point misses them all, so the press falls to the shapes.
+ * The selection handle under a screen point: a corner, then an edge, then the turn handle above the
+ * box or the rotate zone just beyond a corner. Null when the point misses them all, so the press falls to the shapes.
  */
 export const handleAt = (camera: Camera, b: Box, rotation: number, screen: Point, options: HandleOptions): HandleName | "rotate" | null => {
 	const reach = options.reach ?? 6
@@ -210,6 +220,7 @@ export const handleAt = (camera: Camera, b: Box, rotation: number, screen: Point
 		})
 		if (edge !== undefined) return edge[0]
 	}
+	if (options.rotatable && near(turnPoint(camera, b, rotation), reach)) return "rotate"
 	// the rotate zones lie outside the box: a press inside it moves
 	if (options.rotatable && !containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))) {
 		const c = toScreen(camera, center(b))
