@@ -1,0 +1,186 @@
+import { EVENT_CATALOG, EVENT_RECORDS } from "@kira/board/AutomationEvents"
+import type { Definition, Trigger } from "@kira/board/Automations"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { assert, describe, it } from "vitest"
+import { eventPicked, fieldChoices } from "../src/AutomationEventPick.ts"
+import type { Form, FormEdit } from "../src/AutomationForm.ts"
+import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
+import { AutomationPage, triggerWords } from "../src/AutomationPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { inStep } from "./stepPanel.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// What starts an automation, picked by name: an app, then one of its events, then a project.
+
+const BOT = `agent_${"c".repeat(32)}`
+
+const definition = (trigger: Trigger): Definition => ({
+	trigger,
+	start: "look",
+	steps: { look: { kind: "agent", prompt: "Look at it.", next: null } },
+	bot: BOT,
+	budget: 25,
+})
+
+const formFrom = (trigger: Trigger): Form => {
+	const read = formOf(definition(trigger))
+	return "form" in read ? read.form : assert.fail(read.why)
+}
+
+const picked = (form: Form, ...edits: ReadonlyArray<readonly [string, string]>): Form =>
+	edits.reduce((now, [field, value]) => {
+		const edit: FormEdit = {
+			_tag: "SetTrigger",
+			field: field === "app" ? "app" : field === "event" ? "event" : "whenField",
+			value,
+		}
+		return edited(now, edit)
+	}, form)
+
+const triggerOf = (form: Form) => {
+	const written = definitionOf(form)
+	return "definition" in written ? written.definition.trigger : assert.fail("not written")
+}
+
+const TheAutomation = Html.component({
+	name: "TheAutomation",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationPage(h, { key: "page", props: { id: "a1" } }),
+				}),
+		}),
+})
+
+describe("what starts an automation, picked by name", () => {
+	it("keeps the trigger each event stands for, and reads it back as that event", () => {
+		const start = formFrom({ kind: "event", on: "issue" })
+		for (const event of EVENT_CATALOG) {
+			const form = picked(start, ["app", EVENT_RECORDS[event.on].app], ["event", event.id])
+			assert.strictEqual(eventPicked(form.trigger)?.id, event.id)
+			const again = formFrom(triggerOf(form))
+			assert.deepStrictEqual(again.trigger, form.trigger, event.id)
+			assert.strictEqual(eventPicked(again.trigger)?.id, event.id)
+		}
+	})
+
+	it("keeps what else was asked when the event changes, and drops it with the thing", () => {
+		const form = formFrom({
+			kind: "event",
+			on: "issue",
+			when: { kind: "changed", field: "status" },
+			conditions: [
+				{ field: "status", is: "done" },
+				{ field: "labels", has: "l_bug" },
+			],
+		})
+		assert.strictEqual(eventPicked(form.trigger)?.id, "issue.done")
+		assert.deepStrictEqual(triggerOf(picked(form, ["event", "issue.created"])), {
+			kind: "event",
+			on: "issue",
+			when: { kind: "created" },
+			conditions: [{ field: "labels", has: "l_bug" }],
+		})
+		assert.deepStrictEqual(triggerOf(picked(form, ["app", "designs"])), {
+			kind: "event",
+			on: "design",
+			when: { kind: "created" },
+		})
+	})
+
+	it("leaves an older trigger on docs of every kind as it was saved until another is picked", () => {
+		const saved: Trigger = { kind: "event", on: "doc", when: { kind: "created" } }
+		const form = formFrom(saved)
+		assert.isUndefined(eventPicked(form.trigger))
+		assert.deepStrictEqual(triggerOf(form), saved)
+		assert.deepStrictEqual(triggerOf(picked(form, ["event", "doc.created"])), {
+			...saved,
+			conditions: [{ field: "kind", is: "doc" }],
+		})
+	})
+
+	it("offers a field only for a change no event is named for", () => {
+		const form = picked(formFrom({ kind: "event", on: "issue" }), ["event", "issue.field"])
+		const fields = fieldChoices(form.trigger)?.map(([field]) => field)
+		assert.include(fields, "description")
+		assert.notInclude(fields, "status")
+		assert.isNull(fieldChoices(picked(form, ["event", "issue.status"]).trigger))
+	})
+
+	it("is said by its name, with the project's", () => {
+		assert.strictEqual(
+			triggerWords(
+				{ kind: "event", on: "whiteboard", when: { kind: "changed", field: "canvas" } },
+				undefined,
+			),
+			"When a whiteboard is drawn on",
+		)
+		assert.strictEqual(
+			triggerWords(
+				{
+					kind: "event",
+					on: "doc",
+					project: "p1",
+					when: { kind: "changed", field: "archived" },
+					conditions: [
+						{ field: "archived", is: true },
+						{ field: "kind", is: "doc" },
+					],
+				},
+				undefined,
+				() => "Billing",
+			),
+			"When a doc is archived in Billing",
+		)
+		assert.strictEqual(
+			triggerWords({
+				kind: "event",
+				on: "issue",
+				when: { kind: "changed", field: "description" },
+			}),
+			"When an issue's description changes",
+		)
+	})
+
+	it("picks a design made in a project in the builder, saved as its trigger", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.projects.create({ id: "p9", title: "Billing" }, person(BEA, 2), "p9")
+			made.automations.create({ id: "a1", title: "Design check" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which app"), "designs")
+			yield* page.change(HtmlLocator.label("Which event"), "design.created")
+			yield* page.change(HtmlLocator.label("In which project"), "p9")
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Look at it."),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			assert.deepStrictEqual(board.automations.versions("a1")[0]?.definition.trigger, {
+				kind: "event",
+				on: "design",
+				project: "p9",
+				when: { kind: "created" },
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

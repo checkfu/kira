@@ -49,7 +49,7 @@ import {
 	STOPS_AFTER,
 	WAITING_MOST,
 } from "@kira/board/Automations"
-import { EVENT_RECORDS, EventOn } from "@kira/board/AutomationEvents"
+import { EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -114,6 +114,8 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
+import { Projects } from "./kira/Issues.ts"
+import { projectsOf } from "./kira/Selectors.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -269,20 +271,36 @@ const conditionWords = (condition: EventCondition, labelName: (id: string) => st
 export const triggerWords = (
 	trigger: Trigger,
 	labelName: (id: string) => string = (id) => id,
+	projectName: (id: string) => string = () => "a project",
 ): string => {
 	switch (trigger.kind) {
 		case "manual":
 			return "Run by hand"
 		case "schedule":
 			return `${cronWords(trigger.cron)} (${trigger.timezone})`
-		case "event":
-			return `${whenWords(trigger.on, trigger.when)}${trigger.project === undefined ? "" : " in a project"}${
-				conditionsOf(trigger).length === 0
+		case "event": {
+			const conditions = conditionsOf(trigger)
+			const named = eventNamed(trigger.on, trigger.when, conditions)
+			// a change of one field no event is named for is said by the field
+			const byName =
+				named !== undefined &&
+				!(
+					named.event.field === true &&
+					trigger.when?.kind === "changed" &&
+					trigger.when.field !== undefined
+				)
+			const starts = byName
+				? `When ${named.event.words.charAt(0).toLowerCase()}${named.event.words.slice(1)}`
+				: whenWords(trigger.on, trigger.when)
+			const asked = conditions.filter((_, at) => named?.said.has(at) !== true)
+			return `${starts}${trigger.project === undefined ? "" : ` in ${projectName(trigger.project)}`}${
+				asked.length === 0
 					? ""
-					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
+					: `, if ${listed(asked.map((condition) => conditionWords(condition, labelName)))}`
 			}`
+		}
 		case "date":
-			return `${dateWords(trigger)}${trigger.project === undefined ? "" : ", in a project"}${
+			return `${dateWords(trigger)}${trigger.project === undefined ? "" : `, in ${projectName(trigger.project)}`}${
 				conditionsOf(trigger).length === 0
 					? ""
 					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
@@ -903,6 +921,8 @@ export const AutomationPage = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		// a trigger's labels are said by name; archived ones too, as an issue shows them
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
+		// a trigger may be in one project, said and picked by its name
+		projects: { query: Projects, args: () => ({}) },
 	},
 })
 	.make({
@@ -1526,6 +1546,8 @@ export const AutomationPage = Html.component({
 			const writes = mine && !detail.automation.archived
 			const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
 			const labelName = (id: string) => labels.find((label) => label.id === id)?.name ?? id
+			const projectName = (id: string) =>
+				projectsOf(h.queries.projects).find((project) => project.id === id)?.title ?? "a project"
 			const now = nowOf(h)
 			const latest: AutomationVersion | undefined = versions.find(
 				(version) => version.number === automation.latest,
@@ -1690,7 +1712,7 @@ export const AutomationPage = Html.component({
 					: [
 							{
 								label: "Starts",
-								words: capitalized(triggerWords(latest.definition.trigger, labelName)),
+								words: capitalized(triggerWords(latest.definition.trigger, labelName, projectName)),
 								// what starts it, by its own mark. SEEN: a clock for a webhook too
 								icon: triggerIcon(latest.definition.trigger.kind),
 							},
@@ -1872,6 +1894,7 @@ export const AutomationPage = Html.component({
 										Builder(h, {
 											form: written.form,
 											labels,
+											projects: projectsOf(h.queries.projects),
 											bots: choices,
 											channels: openChannels(
 												Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
@@ -2012,7 +2035,13 @@ export const AutomationPage = Html.component({
 																title: h.p
 																	.attrs(sx(flow.title))
 																	.children(
-																		capitalized(triggerWords(latest.definition.trigger, labelName)),
+																		capitalized(
+																			triggerWords(
+																				latest.definition.trigger,
+																				labelName,
+																				projectName,
+																			),
+																		),
 																	),
 															}),
 														),

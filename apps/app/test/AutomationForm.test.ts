@@ -336,7 +336,7 @@ describe("filling in the form", () => {
 		const form = after(
 			start,
 			{ _tag: "SetTrigger", field: "kind", value: "event" },
-			{ _tag: "SetTrigger", field: "when", value: "created" },
+			{ _tag: "SetTrigger", field: "event", value: "issue.created" },
 			{ _tag: "AddCondition" },
 			{ _tag: "SetCondition", index: 0, field: "value", value: "lbl_bug" },
 		)
@@ -530,8 +530,8 @@ describe("filling in the form", () => {
 	it("drops a trigger's conditions when it is put on another type of record", () => {
 		const form = after(formFrom(held(2)), {
 			_tag: "SetTrigger",
-			field: "on",
-			value: "project",
+			field: "app",
+			value: "projects",
 		})
 		assert.deepStrictEqual(form.trigger.conditions, [])
 	})

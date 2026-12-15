@@ -1901,7 +1901,7 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
 			yield* page.change(HtmlLocator.label("What starts it"), "event")
-			yield* page.change(HtmlLocator.label("Which change"), "created")
+			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
 			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
 			// a label is picked by its name
 			yield* page.expect(HtmlLocator.role("option", { name: "Bug" })).toExist()
