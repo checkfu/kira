@@ -2,6 +2,7 @@ import { blocksOf, placeBetween } from "@kira/board/Body"
 import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
 import {
+	bothTexts,
 	fromMarkdown,
 	isTextBlock,
 	plainText,
@@ -372,6 +373,62 @@ const blocksByOwner = (blocks: ReadonlyArray<Block>, owners: Owners) => {
 	}
 	return mine
 }
+
+/** The page with both people's words in it, and the words it now agrees with the board on. */
+interface BothIn {
+	readonly blocks: ReadonlyArray<Block>
+	readonly agreed: ReadonlyMap<string, string>
+}
+
+/**
+ * The blocks two people changed in different places, with both their words in them: one types at
+ * the end of a line while another mends its start, and neither is asked to choose. `agreed` says the
+ * other's words for those items, which the page has taken in, so what is left to send is the
+ * reader's own. Changes to the same words, or to what a block is, stay for the reader: see `clashes`.
+ */
+export const bothIn = (
+	blocks: ReadonlyArray<Block>,
+	owners: Owners,
+	agreed: ReadonlyMap<string, string>,
+	now: Held,
+): BothIn => {
+	const mine = blocksByOwner(blocks, owners)
+	const joined = new Map<string, Block>()
+	const taken = new Map(agreed)
+	for (const item of now.items) {
+		const was = agreed.get(item.id)
+		const [local, ...more] = mine.get(item.id) ?? []
+		if (was === undefined || was === item.content || local === undefined || more.length > 0) {
+			continue
+		}
+		const before = blocksOfItem({ ...item, content: was })
+		const theirs = blocksOfItem(item)
+		const [base, other] = [before[0], theirs[0]]
+		if (
+			before.length !== 1 ||
+			theirs.length !== 1 ||
+			base === undefined ||
+			other === undefined ||
+			!sameButWords(base, local) ||
+			!sameButWords(base, other)
+		) {
+			continue
+		}
+		const content = bothTexts(base.content, local.content, other.content)
+		if (content !== null) {
+			joined.set(local.id, { ...local, content })
+			taken.set(item.id, item.content)
+		}
+	}
+	return {
+		blocks: joined.size === 0 ? blocks : blocks.map((block) => joined.get(block.id) ?? block),
+		agreed: taken,
+	}
+}
+
+/** Two blocks alike in all but their words: the same kind, depth, box and color. */
+const sameButWords = (a: Block, b: Block): boolean =>
+	contentOf([{ ...a, content: [] }]) === contentOf([{ ...b, content: [] }])
 
 /** An item two people changed: the words the board has for it now, which are someone else's. */
 export const Clashes = Schema.Record(Schema.String, Schema.String)

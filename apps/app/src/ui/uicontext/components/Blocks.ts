@@ -4673,6 +4673,61 @@ const textChange = (
 }
 
 /**
+ * A range kept on its letters while its blocks' words change under it: someone else's words put in
+ * before the caret move it along, so the next letter goes where the writer was.
+ */
+export const rangeAcross = (
+	before: ReadonlyArray<Block>,
+	after: ReadonlyArray<Block>,
+	range: Range,
+): Range => {
+	const across = ({ block, offset }: Point): Point => {
+		const was = before.find((b) => b.id === block)
+		const now = after.find((b) => b.id === block)
+		const change =
+			was === undefined || now === undefined ? null : textChange(was.content, now.content)
+		// the caret stays after the letter it was after: words put in right at it go behind it
+		if (change === null || offset <= change.from) {
+			return { block, offset }
+		}
+		const end = change.from + contentLength(change.inserted)
+		return { block, offset: offset < change.to ? end : offset - change.to + end }
+	}
+	return { anchor: across(range.anchor), focus: across(range.focus) }
+}
+
+/**
+ * A text two people changed in different places, with both their changes; null when they changed the
+ * same place (two inserts at one point, or stretches that overlap) or restyled what they kept.
+ */
+export const bothTexts = (
+	base: ReadonlyArray<Inline>,
+	mine: ReadonlyArray<Inline>,
+	theirs: ReadonlyArray<Inline>,
+): ReadonlyArray<Inline> | null => {
+	const ours = textChange(base, mine)
+	const others = textChange(base, theirs)
+	if (ours === null || others === null) {
+		return null
+	}
+	const [first, second] = ours.from <= others.from ? [ours, others] : [others, ours]
+	if (
+		first.to > second.from ||
+		(first.from === second.from && first.to === first.from && second.to === second.from)
+	) {
+		return null
+	}
+	const kept = (from: number, to: number) => slice(base, from, to)
+	return normalize([
+		...kept(0, first.from),
+		...first.inserted,
+		...kept(first.to, second.from),
+		...second.inserted,
+		...kept(second.to, Number.POSITIVE_INFINITY),
+	])
+}
+
+/**
  * Both sides changed one block's text: keep both when they touched different stretches ("fix the
  * typo" here, "add a sentence" there), else mine. Its other parts (checked, color, indent) merge one
  * by one.
@@ -4703,27 +4758,8 @@ const mergeBlock = (base: Block, mine: Block, theirs: Block): Block => {
 		if (t === b) {
 			return mine.content
 		}
-		const ours = textChange(base.content, mine.content)
-		const others = textChange(base.content, theirs.content)
-		if (ours === null || others === null) {
-			return mine.content
-		}
-		// two inserts at one place, or stretches that overlap, are one edit both made: mine stands
-		const [first, second] = ours.from <= others.from ? [ours, others] : [others, ours]
-		if (
-			first.to > second.from ||
-			(first.from === second.from && first.to === first.from && second.to === second.from)
-		) {
-			return mine.content
-		}
-		const kept = (from: number, to: number) => slice(base.content, from, to)
-		return normalize([
-			...kept(0, first.from),
-			...first.inserted,
-			...kept(first.to, second.from),
-			...second.inserted,
-			...kept(second.to, Number.POSITIVE_INFINITY),
-		])
+		// one edit both made: mine stands
+		return bothTexts(base.content, mine.content, theirs.content) ?? mine.content
 	})()
 	return { ...(out as Omit<Block, "content">), content }
 }

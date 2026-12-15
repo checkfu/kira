@@ -132,6 +132,7 @@ import {
 	ownersOf,
 	redrawn,
 	Sent,
+	bothIn,
 	clashes,
 	Clashes,
 	sentOf,
@@ -1338,11 +1339,17 @@ export const DocBody = Html.component({
 				// the words the board took are agreed now: a block that still says them is
 				// untouched. Words it did not take (they met newer ones) are still the
 				// reader's alone, and stay on the page to go again.
-				const agreed = new Map(
-					Object.entries({
-						...$.model.agreed,
-						...(sent === null ? {} : tookOf(sent, answer.outcomes)),
-					}),
+				// (and where someone changed another part of a block the reader is typing in, both stay)
+				const { blocks, agreed } = bothIn(
+					$.model.blocks,
+					$.model.owners,
+					new Map(
+						Object.entries({
+							...$.model.agreed,
+							...(sent === null ? {} : tookOf(sent, answer.outcomes)),
+						}),
+					),
+					now,
 				)
 				// (an empty doc is typed in before its first read: those words are no item's yet, and
 				// stay, first, with whatever the board has)
@@ -1350,7 +1357,7 @@ export const DocBody = Html.component({
 					$.model.held === null && !unsent($.model.sync)
 						? drawn(now.items)
 						: redrawn(
-								$.model.blocks,
+								blocks,
 								$.model.owners,
 								agreed,
 								orderAgreed($.model.held, sent, answer.outcomes),

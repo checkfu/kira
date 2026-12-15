@@ -63,6 +63,7 @@ import {
 	paragraph,
 	opensRule,
 	pressEnter,
+	rangeAcross,
 	Range,
 	replaceRange,
 	run,
@@ -6173,7 +6174,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					byId.has(keep.anchor.block) &&
 					byId.has(keep.focus.block)
 				) {
-					write(caretBeside(keep))
+					write(caretBeside(rangeAcross(was, doc, keep)))
 				} else if (keep !== null) {
 					// the caret's block went: it goes to the change, not to the top of the page
 					const caret = caretAtChange(was, doc, null)
