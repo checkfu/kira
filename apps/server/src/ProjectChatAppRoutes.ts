@@ -10,11 +10,15 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import { ProjectChatAppApi } from "@kira/wire/ChatAppApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { signingOf } from "./ChatAppRoutes.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
@@ -137,7 +141,7 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 		}
 	}
 
-	const read = (id: string): Answer =>
+	const linkRead = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			yield* projectOf(id)
@@ -149,8 +153,14 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 							Effect.map((all) => all.map((each) => ({ at: each.last_activity_at }))),
 							Effect.orElseSucceed(() => []),
 						)
-			return shown({ ...linkOf(id, actor.by), conversations: said })
+			return { ...linkOf(id, actor.by), conversations: said }
 		})
+
+	const projectGroup = HttpApiBuilder.group(ProjectChatAppApi, "projectChatApp", (handlers) =>
+		handlers.handle("project", ({ params }) =>
+			Effect.andThen(unkeptAnswer, declared(linkRead(params.id), "chat app: linking failed")),
+		),
+	)
 
 	const give = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -286,7 +296,10 @@ export const makeProjectChatAppRoutes = (board: Board, checkfu: Checkfu | undefi
 		})
 
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", "/api/projects/:id/chat-app", ofProject(read)),
+		HttpApiBuilder.layer(ProjectChatAppApi).pipe(
+			Layer.provide(projectGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("POST", "/api/projects/:id/chat-app", ofProject(give)),
 		HttpRouter.add("DELETE", "/api/projects/:id/chat-app", ofProject(remove)),
 	)

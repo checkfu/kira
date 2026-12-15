@@ -33,6 +33,7 @@ import {
 import { FilesBackLive } from "./CodeFilesBack.ts"
 import { BotClient } from "./BotClient.ts"
 import { CatalogClient } from "./CatalogClient.ts"
+import { ChatAppClient, ProjectChatAppClient } from "./ChatAppClient.ts"
 import { ConnectionClient } from "./ConnectionClient.ts"
 import { GroupClient } from "./GroupClient.ts"
 import { ProjectClient } from "./ProjectClient.ts"
@@ -146,10 +147,13 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		// what a bot's run waits on a yes for, read while its card is up
 		BotAsksOf.layer.pipe(Layer.provide(BotClient.layer)),
 		// a connection's key, from its card to the bot's own vault on the agent service
-		ChatAppOf.layer,
+		ChatAppOf.layer.pipe(
+			Layer.provide(ChatAppClient.layer),
+			Layer.provide(ProjectChatAppClient.layer),
+		),
 		SignInOf.layer,
 		BeginSignIn.layer,
-		ChatAppsOf.layer,
+		ChatAppsOf.layer.pipe(Layer.provide(ChatAppClient.layer)),
 		LinkChatApp.layer,
 		UnlinkChatApp.layer,
 		ConnectionKeyOf.layer.pipe(Layer.provide(ConnectionClient.layer)),
