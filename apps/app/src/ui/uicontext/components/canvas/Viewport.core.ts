@@ -195,6 +195,11 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * until `storeImages` puts its address in. Without it, a picture is read into the scene whole.
 	 */
 	uploads: Schema.optional(Schema.Boolean),
+	/**
+	 * The most of the view, each way, a picture dropped or pasted takes: a larger one is brought
+	 * down to fit, keeping its shape. 0.8 when left out; a whiteboard's are a third.
+	 */
+	pictureShare: Schema.optional(Schema.Finite),
 	/** keep this world point in the middle of the view: following someone's cursor */
 	follow: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number }))),
 	agentId: Schema.optional(Schema.String),
@@ -1410,8 +1415,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "DroppedImage": {
 			if (!edit || mode !== "design") return none
 			const p = message.at ? world(message.x, message.y) : { x: view.x + view.w / 2, y: view.y + view.h / 2 }
-			// at its own size, unless that's larger than most of the view
-			const k = Math.min(1, (view.w * 0.8) / message.w, (view.h * 0.8) / message.h)
+			// at its own size, unless that's larger than its share of the view
+			const share = props.pictureShare ?? 0.8
+			const k = Math.min(1, (view.w * share) / message.w, (view.h * share) / message.h)
 			const w = Math.max(1, Math.round(message.w * k)), h = Math.max(1, Math.round(message.h * k))
 			const step = message.index * 24
 			const at = { x: Math.round(p.x - w / 2 + step), y: Math.round(p.y - h / 2 + step) }

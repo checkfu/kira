@@ -1,0 +1,267 @@
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { fileSrc } from "../src/doc/Pictures.ts"
+import { AttachFiles } from "../src/Kira.ts"
+import { NowProvider } from "../src/Now.ts"
+import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { PICTURE_HINT } from "../src/whiteboard/Board.ts"
+import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
+import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Pictures on a whiteboard, on its page over a real board: one pasted from the clipboard lands in
+// the middle of the view, one dropped lands where it was dropped, each at most a third of the view
+// and its own shape, kept with the whiteboard and drawn from where it is kept. It is a shape like
+// any other: picked, sized by its corner (keeping its shape), undone and done again, and read
+// back by a second window.
+
+const File = Html.component({
+	name: "File",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [
+								WhiteboardSaver(h, {
+									key: "saver",
+									open: "w",
+									children: WhiteboardPage(h, { key: "page", props: { id: "w" } }),
+								}),
+							],
+						}),
+				}),
+		}),
+})
+
+const seeded = () =>
+	world((board) => {
+		board.docs.create({ id: "w", kind: "whiteboard", title: "Launch sketch" }, person(BEA, 2), "k1")
+		board.whiteboards.change(
+			"w",
+			[
+				{
+					_tag: "Create",
+					shapes: [
+						{ id: "n1", kind: "text", name: "Text", x: 40, y: 40, w: 120, h: 24, text: "Ship it" },
+					],
+				},
+			],
+			person(BEA, 3),
+			"k2",
+		)
+	})
+
+/** The file each picture is kept as: the browser's copy goes up and comes back as this. */
+const KEPT = "file_0123456789abcdef0123456789abcdef"
+
+/** Keeping a file with the whiteboard answers where it is kept, as the server does. */
+const keeps = AttachFiles.toLayer(
+	Effect.succeed(({ files }) =>
+		Effect.succeed(files.map((file) => ({ id: KEPT, name: file.name, type: file.type }))),
+	),
+)
+
+/** The view the canvas measures: 1200 by 900 at zoom 1, the board's origin at its corner. */
+const VIEW = { w: 1200, h: 900 }
+
+/** A picture 2400 by 1200 from the clipboard (`at` false) or dropped at a point of the view. */
+const picture = (at: { readonly x: number; readonly y: number } | null) => ({
+	_tag: "DroppedImage" as const,
+	name: "photo.png",
+	src: "blob:photo",
+	w: 2400,
+	h: 1200,
+	x: at?.x ?? 0,
+	y: at?.y ?? 0,
+	at: at !== null,
+	index: 0,
+	preview: { size: 2048, type: "image/png" },
+})
+
+/** The pictures the board holds. */
+const picturesOn = (board: ReturnType<typeof seeded>["board"]) =>
+	board.whiteboards
+		.read("w")
+		.shapes.filter((shape) => shape.kind === "image")
+		.map((shape) => ({
+			id: shape.id,
+			x: shape.x,
+			y: shape.y,
+			w: shape.w,
+			h: shape.h,
+			src: "src" in shape ? shape["src"] : undefined,
+		}))
+
+/** Where a picture's middle is on the board. */
+const middleOf = (
+	one:
+		| { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+		| undefined,
+) => (one === undefined ? null : [one.x + one.w / 2, one.y + one.h / 2])
+
+const undo = HtmlLocator.role("button", { name: "Undo" })
+const redo = HtmlLocator.role("button", { name: "Redo" })
+
+const opened = Effect.gen(function* () {
+	const page = yield* HtmlPlay.make(File, {})
+	yield* page.expect(Locator.text("Ship it")).toExist()
+	yield* page.mounted(Track, { _tag: "MeasuredViewport", ...VIEW })
+	return page
+})
+
+describe("a picture on a whiteboard", () => {
+	it("pasted, is one picture in the middle of the view, a third of it at most, kept and drawn from where it is kept", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.mounted(Track, picture(null))
+			yield* TestHost.settle
+			const held = picturesOn(board)
+			// 2400 by 1200 brought down to a third of 1200 wide: 400 by 200, its shape kept
+			assert.strictEqual(held.length, 1)
+			const [one] = held
+			assert.deepStrictEqual([one?.w, one?.h], [400, 200])
+			assert.isAtMost(one?.h ?? Infinity, VIEW.h / 3)
+			// what is kept is where the whiteboard keeps it, not the browser's own copy
+			assert.strictEqual(one?.src, fileSrc(KEPT))
+			// its middle is the view's middle: where one dropped there lands
+			yield* page.mounted(Track, picture({ x: VIEW.w / 2, y: VIEW.h / 2 }))
+			yield* TestHost.settle
+			const [, dropped] = picturesOn(board)
+			assert.deepStrictEqual(middleOf(one), middleOf(dropped))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+
+	it("dropped, is one picture whose middle is where it was dropped", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.mounted(Track, picture({ x: VIEW.w / 2, y: VIEW.h / 2 }))
+			yield* TestHost.settle
+			assert.strictEqual(picturesOn(board).length, 1)
+			// dropped 300 left of the view's middle and 200 above it, at zoom 1: it lands that far
+			// from the one dropped in the middle
+			yield* page.mounted(Track, picture({ x: VIEW.w / 2 - 300, y: VIEW.h / 2 - 200 }))
+			yield* TestHost.settle
+			const held = picturesOn(board)
+			assert.strictEqual(held.length, 2)
+			const [mx, my] = middleOf(held[0]) ?? [0, 0]
+			assert.deepStrictEqual(middleOf(held[1]), [mx - 300, my - 200])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+
+	it("keeps its shape when sized by a corner", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.mounted(Track, picture({ x: 300, y: 250 }))
+			yield* TestHost.settle
+			const [one] = picturesOn(board)
+			// it is picked as it lands: its bottom right corner is pulled right, a little down
+			const corner = { x: (one?.x ?? 0) + (one?.w ?? 0), y: (one?.y ?? 0) + (one?.h ?? 0) }
+			const keys = { shift: false, alt: false, mod: false }
+			yield* page.mounted(Track, {
+				_tag: "PressedPointer",
+				...corner,
+				button: 0,
+				clicks: 1,
+				target: null,
+				handle: "se",
+				label: false,
+				...keys,
+			})
+			yield* page.mounted(Track, {
+				_tag: "MovedPointer",
+				x: corner.x + 200,
+				y: corner.y + 20,
+				target: null,
+				pressed: true,
+				...keys,
+			})
+			yield* page.mounted(Track, {
+				_tag: "ReleasedPointer",
+				x: corner.x + 200,
+				y: corner.y + 20,
+				target: null,
+				...keys,
+			})
+			yield* TestHost.settle
+			const [sized] = picturesOn(board)
+			assert.isAbove(sized?.w ?? 0, one?.w ?? 0)
+			assert.strictEqual((sized?.w ?? 0) / (sized?.h ?? 1), 2)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+
+	it("goes with Undo and comes back with Redo, and a second window draws it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.mounted(Track, picture(null))
+			yield* TestHost.settle
+			assert.strictEqual(picturesOn(board).length, 1)
+			yield* page.click(undo)
+			yield* TestHost.settle
+			assert.strictEqual(picturesOn(board).length, 0)
+			yield* page.click(redo)
+			yield* TestHost.settle
+			assert.strictEqual(picturesOn(board).length, 1)
+			// another window, or this one reloaded, reads it from the board and draws it
+			const second = yield* HtmlPlay.make(File, {})
+			yield* second.expect(Locator.text("Ship it")).toExist()
+			const [kept] = picturesOn(board)
+			yield* second.expect(Locator.attr("data-shape", kept?.id ?? "")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+
+	// a kind this page does not know (a newer page's) is kept by the board and drawn as nothing:
+	// the rest of the board is drawn, and the board reads it back whole
+	it("of a kind this page does not know, is kept by the board and drawn as nothing", async () => {
+		const { board, layer } = seeded()
+		board.whiteboards.change(
+			"w",
+			[
+				{
+					_tag: "Create",
+					shapes: [{ id: "n9", kind: "hologram", name: "?", x: 0, y: 0, w: 10, h: 10 }],
+				},
+			],
+			person(BEA, 4),
+			"k9",
+		)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.expect(Locator.attr("data-shape", "n1")).toExist()
+			yield* page.expect(Locator.attr("data-shape", "n9")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+		assert.deepStrictEqual(
+			board.whiteboards.read("w").shapes.map((shape) => shape.kind),
+			["text", "hologram"],
+		)
+	})
+
+	it("is offered on an empty board: it says a picture pastes, drops, or comes from Image", async () => {
+		const { board, layer } = seeded()
+		board.whiteboards.change("w", [{ _tag: "Remove", ids: ["n1"] }], person(BEA, 4), "k3")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Nothing on this board yet")).toExist()
+			yield* page.expect(Locator.text(PICTURE_HINT)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
+	})
+})

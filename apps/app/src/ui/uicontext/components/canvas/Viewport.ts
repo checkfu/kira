@@ -178,7 +178,7 @@ const keyOf = (e: KeyboardEvent) => {
  * folded into one message per animation frame, so the Model changes at most once a frame however
  * fast the input arrives. The pointer is captured on press, so a drag keeps tracking outside.
  */
-const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node: HTMLElement) =>
+export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node: HTMLElement) =>
 	Stream.callback<TrackMessage>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
