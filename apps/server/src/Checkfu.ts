@@ -45,7 +45,10 @@ import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
+import { CURRENT_HOST, lacksOf, OpenApi, releaseOf } from "./HostCan.ts"
+import type { HostRelease } from "./HostCan.ts"
 import { openingOf, piecesOf } from "./HostMessages.ts"
+import { faultOf } from "./HostWhy.ts"
 import type { HostNote } from "./HostWhy.ts"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
 
@@ -467,8 +470,10 @@ export interface HostAsk {
 }
 
 /** How long what a host's OpenAPI document says is kept, and how soon one that could not be read is asked again. */
-const ROUTES_KEPT = 10 * 60_000
-const ROUTES_RETRY = 30_000
+const RELEASE_KEPT = 10 * 60_000
+const RELEASE_RETRY = 30_000
+/** How long its reading may hold up what waits on it. */
+const RELEASE_READ_WITHIN = "5 seconds"
 
 /** The most of a no's reason the feed carries. */
 export const DENY_REASON_SHOWN = 2000
@@ -1011,28 +1016,11 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 /** The door's tools alone: what a host that has no browser or web tools yet still takes. */
 const doorTools = botTools.slice(0, 1)
 
-/** Asks again another way when the host refused a request as one it can't read. */
 /**
- * The host cannot make an agent that stops to ask before commands or file changes (an older
- * host: it answered 400 to the tools that say so). A failure of its own, so what is done about
- * it never rests on a sentence; `said` is the host's own answer, for the log.
+ * The host cannot make an agent that stops to ask before commands or file changes: its release has
+ * no such thing. A failure of its own, so what is done about it never rests on a sentence.
  */
-export class CantAsk extends Data.TaggedError("CantAsk")<{ readonly said: string }> {}
-
-const orWhenUnread = <A, B>(
-	ask: Effect.Effect<A, CheckfuError>,
-	otherwise: () => Effect.Effect<B, CheckfuError>,
-): Effect.Effect<A | B, CheckfuError> =>
-	ask.pipe(Effect.catchIf((error) => error.status === 400, otherwise))
-
-/**
- * Asks the host with all a bot's tools, and with the door's alone when it can't read that: an
- * older host knows no browser or web tools. A bot made so has them the next time its person
- * changes it, once the host does.
- */
-const withTools = <A>(
-	ask: (tools: typeof botTools, doorOnly: boolean) => Effect.Effect<A, CheckfuError>,
-) => orWhenUnread(ask(botTools, false), () => ask(doorTools, true))
+export class CantAsk extends Data.TaggedError("CantAsk") {}
 
 /** A failed answer, with what Checkfu said about it. */
 const failed = (response: HttpClientResponse.HttpClientResponse) =>
@@ -1174,9 +1162,14 @@ export type WhileRunning = "steer" | "queue"
 /** Whether a failed read of a session's save says only that the save holds no such path. */
 const notSaved = (error: CheckfuError) => hostSaid(error)._tag === "NotSaved"
 
-/** Whether a refusal is the host saying it does not know `while_running` (an older release). */
-const refusesWhileRunning = (error: { readonly status: number; readonly message: string }) =>
-	(error.status === 400 || error.status === 422) && error.message.includes("while_running")
+/**
+ * Whether the host itself says it does not know `while_running`: an older release whose document
+ * could not be read. A person's words are never lost to that.
+ */
+const refusesWhileRunning = (error: CheckfuError) =>
+	error.note !== undefined &&
+	(error.status === 400 || error.status === 422) &&
+	error.message.includes("while_running")
 
 /** Whether a session of this project may use this credential for this repository. */
 const opens = (each: typeof VaultCredential.Type, repo: string, project?: string) =>
@@ -1223,8 +1216,8 @@ export type HostSettings = { readonly url: string; readonly key: Redacted.Redact
 
 /** `client`: how the host is reached; the network's, unless a test stands in for the host. */
 /** The routes a host's release has, as last read, and when; null before the first, or when it failed. */
-interface RoutesRead {
-	known: ReadonlySet<string> | null
+interface ReleaseRead {
+	known: HostRelease | null
 	readAt: number | null
 }
 
@@ -1387,38 +1380,49 @@ export const makeCheckfu = (
 			})
 
 		/**
-		 * The routes this host's release has, from its own OpenAPI document (a public path on every
-		 * release), kept for a while: "get /v1/sessions/{session_id}/workspace/restore". Null while it
-		 * has not been read, or could not be.
+		 * This host's release as its own OpenAPI document tells it (a public path on every release),
+		 * kept for a while: one read at a time, however many ask. Null while it could not be read.
 		 */
-		const routes: RoutesRead = {
-			known: null,
-			readAt: null,
-		}
-		const OpenApiPaths = Schema.Struct({
-			paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
-		})
-		const routesOfHost = Effect.gen(function* () {
-			const now = yield* Clock.currentTimeMillis
-			// what was read stays for ROUTES_KEPT; what could not be read is asked again after ROUTES_RETRY
-			if (
-				routes.readAt !== null &&
-				now - routes.readAt < (routes.known === null ? ROUTES_RETRY : ROUTES_KEPT)
-			) {
-				return routes.known
-			}
-			const read = yield* Effect.result(json(OpenApiPaths, HttpClientRequest.get("/openapi.json")))
-			routes.readAt = now
-			routes.known =
-				read._tag === "Failure"
-					? null
-					: new Set(
-							Object.entries(read.success.paths).flatMap(([path, methods]) =>
-								Object.keys(methods).map((method) => `${method.toLowerCase()} ${path}`),
-							),
-						)
-			return routes.known
-		})
+		const release: ReleaseRead = { known: null, readAt: null }
+		const releaseTurn = Semaphore.makeUnsafe(1)
+		/** The commit a host says it was released from, for the log; null when it says none. */
+		const releaseName = send(HttpClientRequest.get("/v1/auth/verify")).pipe(
+			Effect.map((answer) => answer.headers["checkfu-release-revision"] ?? null),
+			Effect.timeout(RELEASE_READ_WITHIN),
+			Effect.orElseSucceed(() => null),
+		)
+		const releaseOfHost = releaseTurn.withPermits(1)(
+			Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis
+				// what was read stays for RELEASE_KEPT; what could not be read is asked again after RELEASE_RETRY
+				if (
+					release.readAt !== null &&
+					now - release.readAt < (release.known === null ? RELEASE_RETRY : RELEASE_KEPT)
+				) {
+					return release.known
+				}
+				const read = yield* json(OpenApi, HttpClientRequest.get("/openapi.json")).pipe(
+					Effect.timeout(RELEASE_READ_WITHIN),
+					Effect.result,
+				)
+				release.readAt = now
+				release.known = read._tag === "Failure" ? null : releaseOf(read.success)
+				if (read._tag === "Failure") {
+					yield* Effect.logWarning(
+						"host: what its release can do could not be read, so it is taken for a current one",
+						{ why: read.failure.message },
+					)
+				} else {
+					yield* Effect.logInfo("host: what its release can do", {
+						release: yield* releaseName,
+						...release.known?.can,
+					})
+				}
+				return release.known
+			}),
+		)
+		/** What this host can do, which how Kira asks it is chosen from. */
+		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
 
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
@@ -1481,22 +1485,16 @@ export const makeCheckfu = (
 						}),
 					),
 				)
-			// an older host that cannot read tools named so makes it as before, with its defaults;
-			// one asked to stop for a yes it can't give is refused in words instead
-			const created =
-				asks === "never"
-					? browser
-						? // one that cannot read a browser is not made without it: its project asked for one
-							yield* make([...codeTools, browserTool])
-						: yield* orWhenUnread(make(codeTools), () => make(undefined))
-					: // a host that can't make one that only reads makes none: never one that writes instead
-						asks === "review"
-						? yield* make(reviewTools)
-						: yield* make(browser ? [...askingCodeTools, browserTool] : askingCodeTools).pipe(
-								Effect.mapError((error) =>
-									error.status === 400 ? new CantAsk({ said: error.message }) : error,
-								),
-							)
+			const can = yield* hostCan
+			if (asks === "commands_and_files" && !can.asks) {
+				return yield* new CantAsk()
+			}
+			// a release without tools of Kira's own makes it with its defaults; any other refusal is the
+			// host's own, and makes nothing
+			const tools = asks === "review" ? reviewTools : asks === "never" ? codeTools : askingCodeTools
+			const created = yield* make(
+				browser ? [...tools, browserTool] : asks === "never" && !can.ownTools ? undefined : tools,
+			)
 			return created.id
 		})
 
@@ -2251,12 +2249,17 @@ export const makeCheckfu = (
 					],
 					how.once,
 				)
-			return go(mode).pipe(
-				Effect.as("asked" as const),
-				Effect.catchIf(
-					(error) => mode !== undefined && refusesWhileRunning(error),
-					() => Effect.as(go(), "without" as const),
-				),
+			if (mode === undefined) {
+				return Effect.as(go(), "asked" as const)
+			}
+			const without = Effect.as(go(), "without" as const)
+			return Effect.flatMap(hostCan, ({ whileRunning }) =>
+				whileRunning
+					? go(mode).pipe(
+							Effect.as("asked" as const),
+							Effect.catchIf(refusesWhileRunning, () => without),
+						)
+					: without,
 			)
 		}
 
@@ -2387,23 +2390,30 @@ export const makeCheckfu = (
 			)
 			// bots' chats have a browser on the host; networking stays the host's default (the open web)
 			const config = { type: "cloud", browser: { type: "cloud" } } as const
-			// a host with no browsers yet can't read the setting: the bots' chats run without one
-			if (existing !== undefined && (existing.config?.browser ?? null) === null) {
-				yield* orWhenUnread(
-					send(
-						HttpClientRequest.post(`/v1/environments/${existing.id}`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ config }),
-						),
+			// a release with no browsers can't read the setting: the bots' chats run without one
+			const { browsers } = yield* hostCan
+			if (existing === undefined) {
+				const made = yield* makeBotEnvironment(browsers ? config : { type: "cloud" })
+				return made.id
+			}
+			if (browsers && (existing.config?.browser ?? null) === null) {
+				yield* send(
+					HttpClientRequest.post(`/v1/environments/${existing.id}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ config }),
 					),
-					() => Effect.void,
+				).pipe(
+					// a chat without a browser is better than none: said in the log, and gone on from
+					Effect.catchIf(
+						(error) => error.status === 400,
+						(error) =>
+							Effect.logWarning(
+								"host: the bots' environment could not be given a browser",
+								faultOf(error),
+							),
+					),
 				)
 			}
-			return (
-				existing?.id ??
-				(yield* orWhenUnread(makeBotEnvironment(config), () =>
-					makeBotEnvironment({ type: "cloud" }),
-				)).id
-			)
+			return existing.id
 		})
 		const botEnvironmentId = keptAs(`environment:${BOT_ENVIRONMENT}`, findBotEnvironment)
 
@@ -2487,6 +2497,10 @@ export const makeCheckfu = (
 				return vault.id
 			})
 
+		/** All a bot's tools, or the door's alone where the release has no browser or web tools. */
+		const botToolsHere = Effect.map(hostCan, ({ botTools: web }) =>
+			web ? { tools: botTools, doorOnly: false } : { tools: doorTools, doorOnly: true },
+		)
 		const makeBot = (bot: BotOnHost, door: string, key: string) =>
 			Effect.gen(function* () {
 				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
@@ -2500,24 +2514,23 @@ export const makeCheckfu = (
 					url,
 					key,
 				})
-				const agent = yield* withTools((tools, doorOnly) =>
-					json(
-						Created,
-						HttpClientRequest.post("/v1/agents").pipe(
-							HttpClientRequest.setHeader(
-								"idempotency-key",
-								`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}${again}`,
-							),
-							HttpClientRequest.bodyJsonUnsafe({
-								name: bot.name.slice(0, 200),
-								harness: HOSTED_HARNESS,
-								model,
-								system: botSystem(bot, doorOnly),
-								metadata: { kira: "bot", kira_bot: bot.kiraId },
-								mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
-								tools,
-							}),
+				const { tools, doorOnly } = yield* botToolsHere
+				const agent = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/agents").pipe(
+						HttpClientRequest.setHeader(
+							"idempotency-key",
+							`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}${again}`,
 						),
+						HttpClientRequest.bodyJsonUnsafe({
+							name: bot.name.slice(0, 200),
+							harness: HOSTED_HARNESS,
+							model,
+							system: botSystem(bot, doorOnly),
+							metadata: { kira: "bot", kira_bot: bot.kiraId },
+							mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
+							tools,
+						}),
 					),
 				)
 				return { agent: agent.id, vault }
@@ -2674,30 +2687,29 @@ export const makeCheckfu = (
 		) =>
 			Effect.gen(function* () {
 				const model = yield* modelOf(bot.model)
-				yield* withTools((tools, doorOnly) =>
-					send(
-						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({
-								name: bot.name.slice(0, 200),
-								model,
-								system: botSystem(bot, doorOnly),
-								...(apps === undefined
+				const { tools, doorOnly } = yield* botToolsHere
+				yield* send(
+					HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							name: bot.name.slice(0, 200),
+							model,
+							system: botSystem(bot, doorOnly),
+							...(apps === undefined
+								? { tools }
+								: doorOnly
 									? { tools }
-									: doorOnly
-										? { tools }
-										: {
-												mcp_servers: [
-													{
-														type: "url",
-														name: DOOR_SERVER,
-														url: `${apps.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
-													},
-													...serversOf(apps.connections),
-												],
-												tools: [...tools, ...toolsetsOf(apps.connections)],
-											}),
-							}),
-						),
+									: {
+											mcp_servers: [
+												{
+													type: "url",
+													name: DOOR_SERVER,
+													url: `${apps.door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+												},
+												...serversOf(apps.connections),
+											],
+											tools: [...tools, ...toolsetsOf(apps.connections)],
+										}),
+						}),
 					),
 				)
 			})
@@ -2826,8 +2838,8 @@ export const makeCheckfu = (
 						? options.as.agent
 						: yield* agentFor(model ?? "").pipe(
 								// an automation's agent never stops to ask, so the host's 400 stays what it was
-								Effect.catchTag("CantAsk", ({ said }) =>
-									Effect.fail(new CheckfuError({ status: 400, message: said })),
+								Effect.catchTag("CantAsk", () =>
+									Effect.fail(new CheckfuError({ status: 400, message: OLDER_HOST })),
 								),
 							)
 				// SEEN: what is sent is told by its version, its policies and its bot's agent, which
@@ -3274,7 +3286,12 @@ export const makeCheckfu = (
 			 * could not be read says no, and is read again soon.
 			 */
 			hasRoute: (method: string, path: string) =>
-				Effect.map(routesOfHost, (known) => known?.has(`${method.toLowerCase()} ${path}`) === true),
+				Effect.map(
+					releaseOfHost,
+					(known) => known?.routes.has(`${method.toLowerCase()} ${path}`) === true,
+				),
+			/** What people here go without on this host's release, each in a sentence; none when it can't be read. */
+			lacks: () => Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
 			/**
 			 * Has the host call this address, signed, when a session starts a turn, stops or ends. The
 			 * signing secret is in this one answer and nowhere else: the caller keeps it, and never says it.
@@ -3307,8 +3324,8 @@ export const makeCheckfu = (
 			 */
 			forks: () =>
 				Effect.map(
-					routesOfHost,
-					(known) => known?.has("post /v1/sessions/{session_id}/workspace/restore") === true,
+					releaseOfHost,
+					(known) => known?.routes.has("post /v1/sessions/{session_id}/workspace/restore") === true,
 				),
 			/** Removes a file from the host's storage; one it no longer has is already gone. */
 			dropFile: (file: string) =>

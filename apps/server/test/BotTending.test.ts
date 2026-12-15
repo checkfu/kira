@@ -722,6 +722,9 @@ describe("a bot on the host", () => {
 						const path = new URL(request.url).pathname
 						const answer = (body: unknown, status = 200) =>
 							HttpClientResponse.fromWeb(request, Response.json(body, { status }))
+						if (path === "/openapi.json") {
+							return answer({ paths: { "/v1/agents": { post: {} } } })
+						}
 						if (request.method !== "POST") {
 							return answer(
 								path === "/v1/models" ? { data: [{ id: "claude-cheap" }], next_page: null } : PAGE,
@@ -747,9 +750,9 @@ describe("a bot on the host", () => {
 			const made = yield* checkfu.makeBot(bot, DOOR, "kbt_secret")
 			assert.deepStrictEqual(made, { agent: "made_1", vault: "vlt_1" })
 			yield* checkfu.updateBot("made_1", bot)
-			// asked with everything first each time, then with the door's alone
-			assert.strictEqual(agents.length, 4)
-			for (const sent of [agents[1], agents[3]]) {
+			// its document says so: it is asked with the door's alone, and refuses nothing
+			assert.strictEqual(agents.length, 2)
+			for (const sent of agents) {
 				const agent = yield* Schema.decodeUnknownEffect(
 					Schema.fromJsonString(
 						Schema.Struct({

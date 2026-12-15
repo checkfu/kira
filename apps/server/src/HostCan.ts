@@ -1,0 +1,122 @@
+import * as Schema from "effect/Schema"
+
+// What the agent service's release can do, read from the OpenAPI document it publishes. Kira chooses
+// how to ask from this, before it asks: a refusal is then always about the request itself, and is
+// said as that, never taken for an older release.
+
+/** What Kira asks of the service that a release may not have: where it is sent, and the words it needs. */
+const ASKED = {
+	/** a bot's browser, and its search of the web */
+	botTools: { path: "/v1/agents", words: ["browser_toolset", "web_search"] },
+	/** tools of Kira's own in a coding session: its plan, its questions */
+	ownTools: { path: "/v1/agents", words: ["agent_toolset", "custom"] },
+	/** an agent that stops for a yes before a command or a file change */
+	asks: { path: "/v1/agents", words: ["permission_policy", "always_ask"] },
+	/** a browser on the machine a bot works on */
+	browsers: { path: "/v1/environments", words: ["browser"] },
+	/** whether a message sent while the agent works is read at once or waits */
+	whileRunning: { path: "/v1/sessions/{session_id}/events", words: ["while_running"] },
+} as const
+
+type Asked = keyof typeof ASKED
+/** Each thing Kira asks of the service, and whether its release has it. */
+export type HostCan = Readonly<Record<Asked, boolean>>
+
+/** What a service whose document could not be read is taken for: a current one. */
+export const CURRENT_HOST: HostCan = {
+	botTools: true,
+	ownTools: true,
+	asks: true,
+	browsers: true,
+	whileRunning: true,
+}
+
+/** A release as Kira keeps it: its calls ("get /v1/sessions/{session_id}") and what it can do. */
+export interface HostRelease {
+	readonly routes: ReadonlySet<string>
+	readonly can: HostCan
+}
+
+/** The published document, as much of it as is read. */
+export const OpenApi = Schema.Struct({
+	paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+	components: Schema.optional(Schema.Unknown),
+})
+
+/** Every name and value written in part of the document, following what it refers to elsewhere in it. */
+const wordsIn = (document: unknown, part: unknown): ReadonlySet<string> => {
+	const words = new Set<string>()
+	const followed = new Set<string>()
+	const left: Array<unknown> = [part]
+	while (left.length > 0) {
+		const next = left.pop()
+		if (typeof next === "string") {
+			words.add(next)
+		} else if (Array.isArray(next)) {
+			left.push(...next)
+		} else if (typeof next === "object" && next !== null) {
+			for (const [name, value] of Object.entries(next)) {
+				if (name === "$ref" && typeof value === "string") {
+					if (!followed.has(value)) {
+						followed.add(value)
+						left.push(partAt(document, value))
+					}
+				} else {
+					words.add(name)
+					left.push(value)
+				}
+			}
+		}
+	}
+	return words
+}
+
+const isObject = Schema.is(Schema.Record(Schema.String, Schema.Unknown))
+/** What "#/components/schemas/Agent" names. */
+const partAt = (document: unknown, reference: string): unknown =>
+	reference
+		.split("/")
+		.slice(1)
+		.reduce<unknown>((part, name) => (isObject(part) ? part[name] : undefined), document)
+
+/** Reads a release's document down to what Kira keeps of it. */
+export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
+	const words = new Map<string, ReadonlySet<string>>()
+	const has = (asked: Asked): boolean => {
+		const { path, words: needed } = ASKED[asked]
+		const said = words.get(path) ?? wordsIn(document, document.paths[path]?.["post"])
+		words.set(path, said)
+		return needed.every((word) => said.has(word))
+	}
+	return {
+		routes: new Set(
+			Object.entries(document.paths).flatMap(([path, methods]) =>
+				Object.keys(methods).map((method) => `${method.toLowerCase()} ${path}`),
+			),
+		),
+		can: {
+			botTools: has("botTools"),
+			ownTools: has("ownTools"),
+			asks: has("asks"),
+			browsers: has("browsers"),
+			whileRunning: has("whileRunning"),
+		},
+	}
+}
+
+/** The call a session's Changes and its reviews are read with. */
+export const RUN_DIFF = "/v1/sessions/{session_id}/runs/{run_id}/diff"
+/** The call a session's Files panel is read with. */
+const SAVED_FILES = "/v1/sessions/{session_id}/workspace/files"
+
+/** What people here go without on this release, each in a sentence for Settings. */
+export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => [
+	...(can.botTools && can.browsers ? [] : ["Bots can't search the web or use a browser."]),
+	...(can.ownTools ? [] : ["A coding session has no plan and can't ask its person a question."]),
+	...(can.asks ? [] : ["A coding session can't stop for a yes before commands and file changes."]),
+	...(can.whileRunning
+		? []
+		: ["A message sent while an agent works is read when its turn is over, not at once."]),
+	...(routes.has(`get ${RUN_DIFF}`) ? [] : ["A hosted session's changes can't be reviewed."]),
+	...(routes.has(`get ${SAVED_FILES}`) ? [] : ["A hosted session's files can't be opened."]),
+]
