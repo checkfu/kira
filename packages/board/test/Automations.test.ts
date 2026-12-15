@@ -428,6 +428,71 @@ describe("automations", () => {
 		assert.isFalse(commands.includes("AutomationTurnOn"))
 	})
 
+	// SEEN: one drafted from plain words kept the person's whole sentence as its title, "When run
+	// by hand, reply with the single word PLAIN"; the bot drafting it gives it a short name
+	it("through the door: a draft names it while its title is the one it was asked from; a person's name stands", () => {
+		const made = board()
+		const door = makeDoor(made)
+		const call = {
+			actor: claude(30),
+			link: (path: string) => `https://app.example${path}`,
+			newId: (type: string) => `${type}_${made.automations.list().length}`,
+		}
+		const sentence = "When run by hand, reply with the single word PLAIN"
+		const make = (key: string) => {
+			const created = door.act(
+				{ command: "AutomationCreate", input: { title: sentence }, key },
+				call,
+			)
+			return /\((automation_[^)]+)\)/u.exec(created.done)?.[1] ?? ""
+		}
+		const named = make("k1")
+		const saved = door.act(
+			{
+				command: "AutomationSaveDraft",
+				input: {
+					automation: named,
+					was: 0,
+					definition: morning,
+					name: { was: sentence, to: "Reply PLAIN" },
+				},
+				key: "k2",
+			},
+			call,
+		)
+		assert.strictEqual(made.automations.get(named)?.title, "Reply PLAIN")
+		assert.match(saved.done, /Named it Reply PLAIN\./u)
+		// a draft without a name, as bots saved before: its title stays
+		door.act(
+			{
+				command: "AutomationSaveDraft",
+				input: { automation: named, was: 1, definition: morning },
+				key: "k3",
+			},
+			call,
+		)
+		assert.strictEqual(made.automations.get(named)?.title, "Reply PLAIN")
+		// named by a person since it was asked: theirs stands, and the draft is saved all the same
+		const theirs = make("k4")
+		made.automations.edit(theirs, "title", sentence, "PLAIN replies", ada(31), "e1")
+		const kept = door.act(
+			{
+				command: "AutomationSaveDraft",
+				input: {
+					automation: theirs,
+					was: 0,
+					definition: morning,
+					name: { was: sentence, to: "Reply PLAIN" },
+				},
+				key: "k5",
+			},
+			call,
+		)
+		assert.strictEqual(made.automations.get(theirs)?.title, "PLAIN replies")
+		assert.strictEqual(made.automations.get(theirs)?.latest, 1)
+		assert.match(kept.done, /It keeps its name, PLAIN replies: it was renamed since\./u)
+	})
+
 	describe("through the door: the bot it runs as", () => {
 		const MAX = `agent_${"a".repeat(32)}`
 		/** Ada's door as Claude, an app connected from outside, and Max, a bot of hers that lives in Kira. */

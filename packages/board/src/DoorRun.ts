@@ -1589,8 +1589,33 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					Object.values(given.definition.steps).some((step) => step.kind === "agent"),
 					board.bots.get(bot) !== undefined,
 				)
+				// its name from the draft, while its title is still the one the bot was given
+				const namedWords = (): string => {
+					const name = given.name
+					const title = board.automations.get(given.automation)?.title
+					if (name === undefined || title === undefined) {
+						return ""
+					}
+					// sent again with the same key: named already
+					if (title === name.to) {
+						return ` Named it ${title}.`
+					}
+					if (title !== name.was) {
+						return ` It keeps its name, ${title}: it was renamed since.`
+					}
+					board.automations.edit(
+						given.automation,
+						"title",
+						title,
+						name.to,
+						call.actor,
+						`${key}:name`,
+					)
+					return ` Named it ${name.to}.`
+				}
+				const named = namedWords()
 				return {
-					done: `Saved version ${saved.to} of ${given.automation}.${picked} ${problems}${said}`,
+					done: `Saved version ${saved.to} of ${given.automation}.${named}${picked} ${problems}${said}`,
 				}
 			}
 			case "AutomationTurnOff": {
