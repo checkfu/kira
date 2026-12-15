@@ -4,13 +4,13 @@ import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { GroupView } from "@kira/board/BotGroups"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeBotGroupRoutes } from "../src/BotGroupRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 // A person's group of their own bots, over HTTP: a message goes to one bot's own chat, one speaks
 // at a time, and a bot's suggestion sends nothing until the person takes it.
@@ -53,36 +53,33 @@ const setUp = (options: { readonly host?: boolean } = {}) => {
 				asks: false,
 			}),
 	}
-	const routes = makeBotGroupRoutes(
+	const made = makeBotGroupRoutes(
 		board,
 		options.host === false ? undefined : host,
 		Effect.sync(() => {
 			told += 1
 		}),
 	)
+	const routes = builtOf(made)
 	const call = (who: string | null, method: string, path: string, body?: unknown) =>
-		Option.match(routes(path, method), {
-			onNone: () => Effect.succeed({ status: 0, said: "" }),
-			onSome: (answer) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answer,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, {
-								method,
-								headers: who === null ? {} : { [ACTOR_HEADER]: who },
-								...(body === undefined ? {} : { body: JSON.stringify(body) }),
-							}),
-						),
-					),
-					(response) =>
-						Effect.promise(async () => ({
-							status: response.status,
-							said: await HttpServerResponse.toWeb(response).text(),
-						})),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(
+				routes,
+				new Request(`http://kira${path}`, {
+					method,
+					headers: who === null ? {} : { [ACTOR_HEADER]: who },
+					...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				}),
+			),
+			Option.match({
+				onNone: () => Effect.succeed({ status: 0, said: "" }),
+				onSome: (response) =>
+					Effect.promise(async () => ({
+						status: response.status,
+						said: await HttpServerResponse.toWeb(response).text(),
+					})),
+			}),
+		)
 	const make = () =>
 		call(ADA, "POST", "/api/bots/groups", {
 			id: GROUP,

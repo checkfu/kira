@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpRouter from "effect/http/HttpRouter"
-import { HttpServerError, RouteNotFound } from "effect/http/HttpServerError"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -29,6 +28,7 @@ import { refusal } from "@kira/board/Refused"
 import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault, recovering } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { reviewOffer, settleReview } from "./CodeReviewing.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import { savedFiles } from "./SavedFiles.ts"
@@ -971,30 +971,14 @@ export const makeCodeRoutes = (
 				}),
 			),
 		)
-	/** A path that is not as a route says is not Code's: the server's next routes try it. */
-	const notOurs = Effect.flatMap(HttpServerRequest, (request) =>
-		Effect.fail(new HttpServerError({ reason: new RouteNotFound({ request }) })),
-	)
 	const ofSession = (answer: (id: string) => Answer) =>
-		HttpRouter.schemaPathParams(OfSession).pipe(
-			Effect.catchTag("SchemaError", () => notOurs),
-			Effect.flatMap(({ id }) => answering(answer(id))),
-		)
+		partsOf(OfSession).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
 	const ofWaiting = (answer: (id: string, waited: string) => Answer) =>
-		HttpRouter.schemaPathParams(OfWaiting).pipe(
-			Effect.catchTag("SchemaError", () => notOurs),
-			Effect.flatMap(({ id, waited }) => answering(answer(id, waited))),
-		)
+		partsOf(OfWaiting).pipe(Effect.flatMap(({ id, waited }) => answering(answer(id, waited))))
 	const ofProject = (answer: (project: string) => Answer) =>
-		HttpRouter.schemaPathParams(OfProject).pipe(
-			Effect.catchTag("SchemaError", () => notOurs),
-			Effect.flatMap(({ project }) => answering(answer(project))),
-		)
+		partsOf(OfProject).pipe(Effect.flatMap(({ project }) => answering(answer(project))))
 	const ofAsk = (answer: (id: string, ask: string) => Answer) =>
-		HttpRouter.schemaPathParams(OfAsk).pipe(
-			Effect.catchTag("SchemaError", () => notOurs),
-			Effect.flatMap(({ id, ask }) => answering(answer(id, ask))),
-		)
+		partsOf(OfAsk).pipe(Effect.flatMap(({ id, ask }) => answering(answer(id, ask))))
 
 	const SESSION = "/api/code/sessions/:id"
 	const routes = Layer.mergeAll(
@@ -1051,21 +1035,5 @@ export const makeCodeRoutes = (
 	 * Answers a Code call, or None when its path and method are not one of Code's. The
 	 * calls are checked in the order the server's gate wants: the caller is read inside each.
 	 */
-	return Effect.map(
-		HttpRouter.toHttpEffect(routes),
-		(
-			calls,
-		): Effect.Effect<
-			Option.Option<HttpServerResponse.HttpServerResponse>,
-			never,
-			HttpServerRequest
-		> =>
-			calls.pipe(
-				Effect.scoped,
-				Effect.asSome,
-				Effect.catchTag("HttpServerError", (failed) =>
-					failed.reason._tag === "RouteNotFound" ? Effect.succeedNone : Effect.die(failed),
-				),
-			),
-	)
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }

@@ -268,7 +268,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = makeCatalogRoutes(board, checkfu)
 				// a person's group conversations with several of their own bots
-				const groupRoutes = makeBotGroupRoutes(
+				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
 					checkfu,
 					Effect.suspend(() => tell),
@@ -632,9 +632,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(keyed)) {
 							return yield* keyed.value
 						}
-						const grouped = groupRoutes(path, request.method)
+						const grouped = yield* groupRoutes
 						if (Option.isSome(grouped)) {
-							return yield* grouped.value
+							return grouped.value
 						}
 						const catalogued = catalogRoutes(path, request.method)
 						if (Option.isSome(catalogued)) {
