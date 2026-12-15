@@ -284,6 +284,30 @@ describe("every page mounts in the app as the browser has it", () => {
 	}
 })
 
+/** Each address that names a record, with a name nothing has in its place. */
+const WRONG = Object.keys(AppRoute.routes).flatMap((key): ReadonlyArray<string> => {
+	const path = isTag(key) ? AppRoute.routes[key].path : ""
+	return path.includes("/:") ? [path.replaceAll(/:[a-zA-Z]+/gu, "unknown")] : []
+})
+
+// SEEN: a bot's day with a wrong name in its address was an empty page, and a bot's own page said it
+// had stopped working: their reads threw on a name that can't be a bot's.
+describe("every page answers an address that names nothing", () => {
+	for (const at of WRONG) {
+		it(`says something at ${at}`, async () => {
+			await Effect.gen(function* () {
+				const page = yield* wholeApp
+				yield* TestHost.settle
+				const { log } = yield* TestHost.TestHost
+				assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
+				const words = Locator.textOf(page.root.get(main)).trim()
+				assert.notStrictEqual(words, "", `${at}: the main region is empty`)
+				assert.notInclude(words, "stopped working", at)
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+		})
+	}
+})
+
 /** One thing a person does on a page: press, type, choose from a list, or send a form with Enter. */
 type Step =
 	| { readonly _tag: "Press"; readonly what: Locator.Locator }

@@ -17,13 +17,16 @@ export const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
 /** The day a moment falls on, in UTC. */
 export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
+/** Whether words name a day: written as one, and in the calendar. */
+export const isDay = (day: string): boolean =>
+	Schema.is(Day)(day) && !Number.isNaN(Date.parse(`${day}T00:00:00.000Z`))
+
 /** When a day starts, or nothing if it isn't a day. */
 const startOf = (day: string): number => {
-	const start = Date.parse(`${day}T00:00:00.000Z`)
-	if (!Schema.is(Day)(day) || Number.isNaN(start)) {
+	if (!isDay(day)) {
 		throw refusal("BadInput", "A day reads like 2026-12-11.")
 	}
-	return start
+	return Date.parse(`${day}T00:00:00.000Z`)
 }
 
 /**

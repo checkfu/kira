@@ -42,6 +42,7 @@ import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
+import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { changes, countsOf, facedBot, loading, part, sessionName, sinceText } from "./parts.ts"
@@ -520,6 +521,8 @@ export const Changes = Html.component({
 		const preview = previewOf(model.undo)
 		const read = isGroup(shows) ? h.queries.group : h.queries.changes
 		const lines = Option.getOrUndefined(AsyncResult.value(read))
+		// a day this bot changed nothing: an address kept or typed, as the list never offers one
+		const nothing = shows._tag === "Session" && session === undefined && lines?.length === 0
 		const prefix = prefixShown(h.queries.me)
 		const issueRecord: Described = {
 			what: "issue",
@@ -589,6 +592,7 @@ export const Changes = Html.component({
 								.children(`Undo all ${lines.length}`),
 					),
 				shows._tag === "Session" &&
+					!nothing &&
 					h.div.attrs(sx(part.head)).children(
 						// the bot whose day this is, by its face, as everywhere else
 						BotFace(h, {
@@ -618,21 +622,27 @@ export const Changes = Html.component({
 					),
 				lines === undefined
 					? loading(h, read)
-					: lines.length === 0
-						? h.p
-								.attrs(sx(part.empty))
-								.children(
-									isGroup(shows) ? groupWords(shows, who).none : "This session changed nothing.",
-								)
-						: groupsOf(lines).map((group, index) =>
-								h.section
-									.key(String(index))
-									.attrs(sx(part.group))
+					: nothing
+						? EmptyState(h, {
+								title: "No changes that day",
+								hint: "What a bot changes shows on the day it changed it, by UTC.",
+								actions: ButtonLink(h, sessionsHref, { size: "sm" }).children("All sessions"),
+							})
+						: lines.length === 0
+							? h.p
+									.attrs(sx(part.empty))
 									.children(
-										homeHeading(h, group, prefix),
-										h.ul.attrs(sx(part.list)).children(group.lines.map(lineView)),
-									),
-							),
+										isGroup(shows) ? groupWords(shows, who).none : "This session changed nothing.",
+									)
+							: groupsOf(lines).map((group, index) =>
+									h.section
+										.key(String(index))
+										.attrs(sx(part.group))
+										.children(
+											homeHeading(h, group, prefix),
+											h.ul.attrs(sx(part.list)).children(group.lines.map(lineView)),
+										),
+								),
 			),
 			ConfirmDialog(h, {
 				key: "undo-session",
