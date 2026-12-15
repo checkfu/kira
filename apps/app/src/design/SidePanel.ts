@@ -24,7 +24,7 @@ import type { Layer } from "./Stage.ts"
 // kept. It draws what it is given and says what was asked of it; the page decides what happens.
 
 /** A field that appears to be typed in takes the caret, with what it holds selected. */
-const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
+export const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
 	Effect.sync(() => {
 		node.focus({ preventScroll: true })
 		node.select()
@@ -202,8 +202,6 @@ export const layerOfMenuRow = (id: string | null): string | null =>
 
 /** What the side says was asked of it. */
 interface SidePanelTo<M> {
-	readonly pageAdded: () => M
-	readonly pagePicked: (page: string) => M
 	readonly picked: (layer: string, shift: boolean) => M
 	/** a layer's row is pointed at, or no longer (null) */
 	readonly hovered: (layer: string | null) => M
@@ -230,9 +228,8 @@ export const SidePanel = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly locked: boolean
-		readonly pages: ReadonlyArray<{ readonly id: string; readonly name: string }>
-		/** the page shown */
-		readonly page: string | undefined
+		/** the list of pages, over the layers */
+		readonly pages: View.Content<M, R>
 		/** the shown page's top frames, and what is inside a frame, back to front */
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
@@ -261,7 +258,7 @@ export const SidePanel = <M, R = never>(
 		readonly to: SidePanelTo<M>
 	},
 ) => {
-	const { locked, pages, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
+	const { locked, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
 	const also = options.also
 	const order = shownOrder(tops, inside)
 	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
@@ -405,32 +402,7 @@ export const SidePanel = <M, R = never>(
 	]
 
 	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(
-		h.section.attrs({ "aria-label": "Pages" }).children(
-			h.div
-				.attrs(sx(panel.headed))
-				.children(
-					h.h2.attrs(sx(side.heading)).children("Pages"),
-					!locked &&
-						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-							.attrs({ "aria-label": "Add a page" })
-							.on("click", to.pageAdded())
-							.children(FrameIcon(h, "plus")),
-				),
-			h.ul.attrs(sx(side.list)).children(
-				pages.map((each) =>
-					h.li.key(each.id).children(
-						h.button
-							.attrs({
-								type: "button",
-								"aria-current": each.id === options.page ? "page" : undefined,
-								...sx(panel.row, each.id === options.page && panel.current),
-							})
-							.on("click", to.pagePicked(each.id))
-							.children(h.span.attrs(sx(side.name)).children(each.name)),
-					),
-				),
-			),
-		),
+		options.pages,
 		h.section.attrs({ "aria-label": "Layers" }).children(
 			h.h2.attrs(sx(side.heading)).children("Layers"),
 			tops.length === 0

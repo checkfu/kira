@@ -9,6 +9,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { givenUp, LeaveOnEscape, leftBy } from "../src/design/LeaveField.ts"
 import { assert, describe, it } from "vitest"
+import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
@@ -3142,6 +3143,54 @@ describe("a design file's page", () => {
 			yield* page.expect(item(/^Delete/u)).toBeAbsent()
 			yield* page.click(item(/^Select all/u))
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("copies, names, moves and deletes a page from its row in the list", async () => {
+		const { board, layer } = seeded()
+		const row = (name: string) =>
+			Locator.inside(
+				HtmlLocator.role("region", { name: "Pages" }),
+				HtmlLocator.role("button", { name }),
+			)
+		const item = (name: string) =>
+			HtmlLocator.role("menuitem", { name: new RegExp(`^${name}`, "u") })
+		const at = { clientX: 40, clientY: 40, button: 2 }
+		const names = () =>
+			board.designs
+				.edit("f", 0, [], person(BEA, 9))
+				.pages.toSorted((a, b) => (a.place < b.place ? -1 : 1))
+				.map((each) => each.name)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(row("Page 1")).toHaveAttribute("aria-current", "page")
+			yield* page.fire(row("Page 1"), "contextmenu", at)
+			yield* TestHost.settle
+			// the only page stays
+			yield* page.expect(item("Delete")).toHaveAttribute("aria-disabled", "true")
+			yield* page.click(item("Duplicate"))
+			yield* page.expect(row("Page 1 copy")).toHaveAttribute("aria-current", "page")
+			yield* page.expect(canvasText("Hello there")).toExist()
+			yield* page.fire(row("Page 1 copy"), "dblclick")
+			yield* page.change(HtmlLocator.label("Rename page"), "Drafts")
+			yield* page.expect(row("Drafts")).toExist()
+			const [first, second] = board.designs.edit("f", 0, [], person(BEA, 9)).pages
+			const list = Locator.inside(
+				HtmlLocator.role("region", { name: "Pages" }),
+				HtmlLocator.role("list"),
+			)
+			yield* page.mounted(list, TreeDrag, {
+				layer: second?.id ?? "",
+				over: first?.id ?? "",
+				where: "after",
+			})
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(), ["Drafts", "Page 1"])
+			yield* page.fire(row("Drafts"), "contextmenu", at)
+			yield* TestHost.settle
+			yield* page.click(item("Delete"))
+			yield* page.expect(row("Page 1")).toHaveAttribute("aria-current", "page")
+			yield* page.expect(row("Drafts")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -141,7 +141,18 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** a copy of the selected layer, beside it */
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
-	NamedPage: { name: Schema.String },
+	NamedPage: { page: Schema.String, name: Schema.String },
+	/** a page was named in its row, which was opened to rename it, or is closed (null) */
+	RenamedPage: { page: Schema.String, name: Schema.String },
+	RenamingPage: { page: Schema.NullOr(Schema.String) },
+	/** a page was carried in the list onto another's row, to go above it or below it */
+	MovedPage: {
+		page: Schema.String,
+		over: Schema.String,
+		side: Schema.Literals(["above", "below"]),
+	},
+	/** copy a page with what is on it, straight after it */
+	DuplicatedPage: { page: Schema.String },
 	ClickedPresent: {},
 	SteppedPresent: { by: Schema.Int },
 	ClosedPresent: {},
@@ -171,8 +182,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** an item of the zoom's menu: "in", "out", "fit", "selection", or a level such as "1" for 100% */
 	PickedZoom: { value: Schema.String },
 	Screened: { width: Schema.String, height: Schema.String },
-	/** delete the page shown, with what is on it */
-	RemovedPage: {},
+	/** delete a page, with what is on it */
+	RemovedPage: { page: Schema.String },
 	/** show an earlier version of the canvas again */
 	ClickedVersion: { mark: Schema.Int },
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
