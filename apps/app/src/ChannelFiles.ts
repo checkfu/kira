@@ -20,14 +20,6 @@ import { fileHref } from "./thread/PictureViewer.ts"
 // It reads the files on the channel's messages, so a direct conversation lists only to its people.
 
 const styles = stylex.create({
-	round: {
-		width: 28,
-		height: 28,
-		minWidth: 28,
-		padding: 0,
-		borderRadius: 999,
-		color: { default: color.muted, ":hover": color.fg },
-	},
 	panel: { inlineSize: "min(92vw, 360px)", maxBlockSize: "60vh", overflowY: "auto", padding: 8 },
 })
 
@@ -57,7 +49,12 @@ export const ChannelFiles = Html.component({
 		return h.div.children(
 			PopoverTrigger(h, {
 				target: "channel-files",
-				style: buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.round }),
+				style: buttonStyle({
+					size: "sm",
+					emphasis: "ghost",
+					iconOnly: true,
+					style: headerPopover.button,
+				}),
 			})
 				.attrs({ "aria-label": "Files in this conversation", title: "Files in this conversation" })
 				.children(FrameIcon(h, "attach", 15)),
