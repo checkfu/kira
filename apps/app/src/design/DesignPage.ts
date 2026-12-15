@@ -4730,6 +4730,7 @@ const DesignPageMade = Html.component({
 								count: tops.length,
 								html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
 								faces: fontFaces(engineCanvas(canvas)),
+								page: { background: page?.background, tokens: tokensOf(canvas) },
 								to: {
 									stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
 									closed: () => DesignPageMessage.ClosedPresent(),
