@@ -1,3 +1,4 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Checkbox as KitCheckbox } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
@@ -106,7 +107,7 @@ const styles = stylex.create({
 	},
 })
 
-export interface CheckboxOptions<M> {
+export interface CheckboxOptions<M, V = never> {
 	/** names the checkbox among others in the same view; needed for more than one */
 	readonly key?: string | undefined
 	/** Whether it's ticked. The caller keeps it and passes back what `onToggle` asks for. */
@@ -125,6 +126,8 @@ export interface CheckboxOptions<M> {
 	readonly value?: string | undefined
 	/** the visible label beside the box; leave it out inside a FormField */
 	readonly label?: string | undefined
+	/** between the box and its `label`, and pressed with them: the face of who it stands for */
+	readonly mark?: V | undefined
 	/** the accessible name when there's no visible label (a row's selection box) */
 	readonly ariaLabel?: string | undefined
 	/** what a press asks for: the value to store and pass back as `checked` */
@@ -144,7 +147,10 @@ const Mark = <M>(h: Html.H<M>, indeterminate: boolean) =>
 		}),
 	)
 
-export const Checkbox = <M>(h: Html.H<M>, options: CheckboxOptions<M>) =>
+export const Checkbox = <M, const V extends View.Input<M, unknown> = never>(
+	h: Html.H<M>,
+	options: CheckboxOptions<M, V>,
+) =>
 	KitCheckbox(h, {
 		...(options.key === undefined ? {} : { key: options.key }),
 		props: {
@@ -183,6 +189,6 @@ export const Checkbox = <M>(h: Html.H<M>, options: CheckboxOptions<M>) =>
 								options.style,
 							),
 						)
-						.children(box, h.span.children(options.label))
+						.children(box, options.mark, h.span.children(options.label))
 		},
 	})
