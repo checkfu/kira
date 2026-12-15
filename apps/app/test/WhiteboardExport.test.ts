@@ -74,7 +74,7 @@ describe("Export image", () => {
 	it("says the size, and hands over the drawing as the choices have it", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage)
+			const page = yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("296 by 296 pixels")).toExist()
 			yield* page.click(HtmlLocator.role("radio", { name: "3x" }))

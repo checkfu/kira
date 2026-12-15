@@ -711,15 +711,15 @@ export const doorHandlers = (
 					answer: told(asking, door.get(given, asking, reading)),
 					caller: asking,
 				}))
-				if (answer.picture !== undefined && given.picture !== undefined) {
-					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture)
+				if (answer.picture !== undefined) {
+					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture ?? {})
 					const shown = { ...answer, picture: { ...answer.picture, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
 					yield* modelOutput(besides(said, "layer.png", bytes))
 					return shown
 				}
-				if (answer.board !== undefined && given.picture !== undefined) {
-					const { bytes, ...size } = yield* lookOver(answer.board.whiteboard, given.picture)
+				if (answer.board !== undefined) {
+					const { bytes, ...size } = yield* lookOver(answer.board.whiteboard, given.picture ?? {})
 					const shown = { ...answer, board: { ...answer.board, ...size } }
 					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
 					yield* modelOutput(besides(said, "whiteboard.png", bytes))
