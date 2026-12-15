@@ -3165,6 +3165,17 @@ describe("the door", () => {
 		assert.strictEqual(trusted.issue?.status, "in_progress")
 	})
 
+	// KIR-240: get said `key` and the commands said `issue`, and act's own `key` is the retry key
+	it("reads an issue by `issue`, the commands' word, as well as by `key`; describe says what act's key is", () => {
+		const { act, get, describe, call } = door()
+		act({ command: "IssueFile", input: { title: "Flaky login" }, key: "f" }, call)
+		assert.strictEqual(get({ issue: "KIR-1" }, call).issue?.title, "Flaky login")
+		assert.strictEqual(get({ key: "kir-1" }, call).issue?.title, "Flaky login")
+		assert.strictEqual(get({ issue: "KIR-1", key: "KIR-9" }, call).issue?.title, "Flaky login")
+		assert.include(describe().retryKey, "retry key")
+		assert.include(describe().retryKey, "`issue`")
+	})
+
 	it("marks what an untrusted agent writes as from outside, until a person takes it over", () => {
 		const { act, get, board, call } = door()
 		const untrusted: DoorCall = { ...call, actor: board.bots.admit(ADA, CLAUDE, "mcp", 5) }

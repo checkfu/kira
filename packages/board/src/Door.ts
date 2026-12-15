@@ -26,6 +26,7 @@ import type {
 	WhereItIs,
 } from "./DoorSchemas.ts"
 import {
+	ABOUT_KEY,
 	ABOUT_MENTIONS,
 	Acts,
 	CODE_STARTS,
@@ -738,6 +739,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 			given: {
 				readonly mentions?: boolean | undefined
 				readonly reviews?: boolean | undefined
+				/** An issue's key; `issue` is the same word the commands use for it. */
+				readonly issue?: string | undefined
 				readonly key?: string | undefined
 				readonly project?: string | undefined
 				readonly channel?: string | undefined
@@ -749,17 +752,21 @@ export const makeDoor = (board: Board, hosted = false) => {
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
 			host?: HostReading,
 		) => {
-			const found = read(given, call)
+			// the commands name an issue `issue`, and act's own `key` is the retry key: get takes the
+			// commands' word, and still `key`, for the clients that send it
+			const { issue: named, ...rest } = given
+			const given_ = { ...rest, key: named ?? rest.key }
+			const found = read(given_, call)
 			return handing(
 				call,
-				(given.mentions === true ? "messages that name it" : undefined) ??
-					(given.reviews === true ? "the pull requests waiting on a review" : undefined) ??
-					given.key?.toUpperCase() ??
-					given.project ??
-					given.doc ??
-					(given.code === undefined ? undefined : `coding session ${given.code}`) ??
-					(given.automation === undefined ? undefined : `automation ${given.automation}`) ??
-					(given.channel === undefined ? "a record" : `# ${given.channel.replace(/^#\s*/u, "")}`),
+				(given_.mentions === true ? "messages that name it" : undefined) ??
+					(given_.reviews === true ? "the pull requests waiting on a review" : undefined) ??
+					given_.key?.toUpperCase() ??
+					given_.project ??
+					given_.doc ??
+					(given_.code === undefined ? undefined : `coding session ${given_.code}`) ??
+					(given_.automation === undefined ? undefined : `automation ${given_.automation}`) ??
+					(given_.channel === undefined ? "a record" : `# ${given_.channel.replace(/^#\s*/u, "")}`),
 				found.code === undefined || host === undefined
 					? found
 					: {
@@ -787,6 +794,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 
 		describe: () => ({
 			mentions: ABOUT_MENTIONS,
+			retryKey: ABOUT_KEY,
 			commands: COMMANDS.map((name) => ({
 				name,
 				does: Acts[name].does,
