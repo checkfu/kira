@@ -1,4 +1,3 @@
-import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -11,7 +10,6 @@ import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
-import { GROUPINGS, LAYOUTS, ORDERINGS } from "./ListDisplay.ts"
 import { roundButton } from "./ListToolbar.ts"
 
 // A list's Display: one round button that opens a panel. The panel's top is the layout (List or
@@ -36,6 +34,9 @@ export const ISSUE_PROPERTIES: ReadonlyArray<DisplayProperty> = [
 	{ key: "assignee", label: "Assignee" },
 	{ key: "created", label: "Created" },
 ]
+
+/** One choice of a menu: the value a pick sends, and its words. */
+const Choice = Schema.Struct({ value: Schema.String, label: Schema.String })
 
 const DisplayPanelMessage = UiSchema.TaggedEnum({
 	Toggled: { open: Schema.Boolean },
@@ -86,15 +87,27 @@ const styles = stylex.create({
 export const DisplayPanel = Html.component({
 	name: "DisplayPanel",
 	props: Schema.Struct({
+		/** the list's layouts; none for a list that has only rows */
+		layouts: Schema.optional(Schema.Array(Choice)),
 		layout: Schema.Literals(["list", "board"]),
-		grouping: Schema.NullOr(ViewGrouping),
-		ordering: Schema.NullOr(ViewOrdering),
-		/** a second grouping within each group; null for none */
-		subGrouping: Schema.NullOr(ViewGrouping),
-		/** sub-issues are listed among the rows (or only the issues that are nobody's sub-issue) */
-		subIssues: Schema.Boolean,
-		/** a group with no rows still has its heading */
-		emptyGroups: Schema.Boolean,
+		/** the choices of grouping and ordering a list offers, and the one each starts with */
+		groupings: Schema.Array(Choice),
+		orderings: Schema.Array(Choice),
+		groupingStarts: Schema.String,
+		orderingStarts: Schema.String,
+		grouping: Schema.NullOr(Schema.String),
+		ordering: Schema.NullOr(Schema.String),
+		/** a second grouping within each group; null for none; absent: a list offers none */
+		subGrouping: Schema.optional(Schema.NullOr(Schema.String)),
+		/** what a list may show or leave out, each with whether it is on and whether it starts on */
+		shows: Schema.Array(
+			Schema.Struct({
+				key: Schema.Literals(["subIssues", "emptyGroups"]),
+				label: Schema.String,
+				on: Schema.Boolean,
+				starts: Schema.Boolean,
+			}),
+		),
 		/** a board's columns are its groups: it offers no grouping */
 		groups: Schema.Boolean,
 		properties: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
@@ -114,8 +127,8 @@ export const DisplayPanel = Html.component({
 			Showed: ({ key }) => $.emit(DisplayPanelEvents.ToggledShown({ key })),
 		}),
 	view: (h, model) => {
-		const { layout, grouping, ordering, groups, properties, hidden } = h.props
-		const { subGrouping, subIssues, emptyGroups } = h.props
+		const { layout, grouping, ordering, groups, properties, hidden, shows } = h.props
+		const subGrouping = h.props.subGrouping ?? null
 		const id = h.id("display")
 		// not the way a list starts: a board, a grouping or an order picked, a property pressed off
 		const changed =
@@ -124,8 +137,7 @@ export const DisplayPanel = Html.component({
 			ordering !== null ||
 			hidden.length > 0 ||
 			(subGrouping !== null && subGrouping !== "none") ||
-			!subIssues ||
-			emptyGroups
+			shows.some((show) => show.on !== show.starts)
 		const picker = (
 			label: string,
 			choice: "grouping" | "subGrouping" | "ordering",
@@ -170,46 +182,47 @@ export const DisplayPanel = Html.component({
 				label: "Display",
 				children: [
 					h.div.attrs(sx(styles.panel)).children(
-						PillRow(h, {
-							label: "Layout",
-							fill: true,
-							value: layout,
-							options: LAYOUTS.map((each) => ({
-								...each,
-								icon: each.value === "board" ? "board" : "menu",
-							})),
-							onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
-						}),
-						groups && picker("Grouping", "grouping", GROUPINGS, grouping ?? "status"),
-						// within each group; not while there are no groups
+						h.props.layouts !== undefined &&
+							PillRow(h, {
+								label: "Layout",
+								fill: true,
+								value: layout,
+								options: h.props.layouts.map((each) => ({
+									...each,
+									icon: each.value === "board" ? "board" : "menu",
+								})),
+								onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
+							}),
 						groups &&
+							picker("Grouping", "grouping", h.props.groupings, grouping ?? h.props.groupingStarts),
+						// within each group; not while there are no groups
+						h.props.subGrouping !== undefined &&
+							groups &&
 							grouping !== "none" &&
 							picker(
 								"Sub-grouping",
 								"subGrouping",
-								GROUPINGS.filter((each) => each.value !== (grouping ?? "status")),
+								h.props.groupings.filter(
+									(each) => each.value !== (grouping ?? h.props.groupingStarts),
+								),
 								subGrouping ?? "none",
 							),
-						picker("Ordering", "ordering", ORDERINGS, ordering ?? "priority"),
-						h.p.attrs(sx(styles.heading)).children("Show"),
-						h.div.attrs({ role: "group", "aria-label": "Show", ...sx(styles.pills) }).children(
-							...(
-								[
-									["subIssues", "Sub-issues", subIssues],
-									...(groups ? [["emptyGroups", "Empty groups", emptyGroups] as const] : []),
-								] as const
-							).map(([key, label, on]) =>
-								h.button
-									.key(key)
-									.attrs({
-										type: "button",
-										"aria-pressed": on ? "true" : "false",
-										...sx(styles.pill, on && styles.pillOn),
-									})
-									.on("click", DisplayPanelMessage.Showed({ key }))
-									.children(label),
+						picker("Ordering", "ordering", h.props.orderings, ordering ?? h.props.orderingStarts),
+						shows.length > 0 && h.p.attrs(sx(styles.heading)).children("Show"),
+						shows.length > 0 &&
+							h.div.attrs({ role: "group", "aria-label": "Show", ...sx(styles.pills) }).children(
+								...shows.map(({ key, label, on }) =>
+									h.button
+										.key(key)
+										.attrs({
+											type: "button",
+											"aria-pressed": on ? "true" : "false",
+											...sx(styles.pill, on && styles.pillOn),
+										})
+										.on("click", DisplayPanelMessage.Showed({ key }))
+										.children(label),
+								),
 							),
-						),
 						h.p.attrs(sx(styles.heading)).children("Display properties"),
 						h.div
 							.attrs({ role: "group", "aria-label": "Display properties", ...sx(styles.pills) })
