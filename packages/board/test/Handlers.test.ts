@@ -427,12 +427,12 @@ describe("the server's answers", () => {
 			assert.deepStrictEqual(outside, ["created"])
 			// everyone may read a session; the list is the caller's own unless they ask for everyone's
 			assert.strictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).session.owner, "ada@example.com")
-			// what it cost is told to its own person, and to an agent of theirs, alone
+			// what it cost is told to everyone who can open it: the money is the workspace's
 			board.costs.keep("s1", [{ turn: 1, micros: 420_000, unpriced: 0, at: 4 }])
 			const cost = { _tag: "Known", micros: 420_000 }
 			assert.deepStrictEqual((yield* api.CodeGet({ id: "s1" }, ADA)).cost, cost)
 			assert.deepStrictEqual((yield* api.CodeGet({ id: "s1" }, CLAUDE)).cost, cost)
-			assert.isNull((yield* api.CodeGet({ id: "s1" }, BOB)).cost)
+			assert.deepStrictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).cost, cost)
 			assert.deepStrictEqual(
 				(yield* api.CodeList({ filter: { everyone: true }, take: 10 }, BOB)).entries.map(
 					(each) => each.title,
