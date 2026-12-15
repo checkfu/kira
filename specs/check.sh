@@ -6,8 +6,9 @@ jar=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")" || exit 1
 states=$(mktemp -d)
 failed=0
+# two workers, not every core: it runs on computers people are using
 tlc() {
-	java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -metadir "$states" -config "$1" WaitingDelivery.tla
+	java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 2 -metadir "$states" -config "$1" WaitingDelivery.tla
 }
 echo "== WaitingDelivery.cfg: must hold"
 tlc WaitingDelivery.cfg || failed=1
