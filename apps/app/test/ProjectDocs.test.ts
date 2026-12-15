@@ -119,7 +119,7 @@ describe("a project's docs", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("No docs in this project yet.")).toExist()
+			yield* page.expect(Locator.text("No docs in this project yet")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

@@ -41,6 +41,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 
 const styles = stylex.create({
@@ -71,7 +72,6 @@ const styles = stylex.create({
 	muted: { color: color.muted },
 	end: { marginInlineStart: "auto" },
 	said: { margin: 0, whiteSpace: "pre-wrap", fontSize: font.base, lineHeight: 1.5 },
-	empty: { margin: 0, color: color.muted, fontSize: font.base },
 	error: { margin: 0, color: color.danger },
 })
 
@@ -292,7 +292,11 @@ export const ProjectUpdates = Html.component({
 						: AsyncResult.isInitial(h.queries.updates)
 							? SkeletonList(h, { label: "Loading the updates", count: 3 })
 							: updates.length === 0
-								? h.p.attrs(sx(styles.empty)).children("No updates yet.")
+								? EmptyState(h, {
+										title: "No updates yet",
+										hint: "Post one to say how the project is going and what is next.",
+										density: "compact",
+									})
 								: h.ol.attrs({ "aria-label": "Updates", ...sx(styles.list) }).children(
 										...updates.map((update) =>
 											h.li
