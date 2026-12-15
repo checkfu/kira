@@ -313,6 +313,24 @@ describe("a whiteboard's canvas", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("draws round arrows until another type is picked, and names the types as they look", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			yield* page.press("5")
+			const type = HtmlLocator.role("radiogroup", { name: "Arrow type" })
+			yield* page
+				.expect(Locator.inside(type, HtmlLocator.role("radio", { name: "Round" })))
+				.toHaveAttribute("aria-checked", "true")
+			for (const name of ["Sharp", "Elbow"]) {
+				yield* page.click(Locator.inside(type, HtmlLocator.role("radio", { name })))
+				yield* page
+					.expect(Locator.inside(type, HtmlLocator.role("radio", { name })))
+					.toHaveAttribute("aria-checked", "true")
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// undo, Delete and the arrows are the canvas's; a tool just clicked must not keep them from it
 	it("has the canvas hear its keys while one of its bars is focused", async () => {
 		const { layer } = world(() => {})

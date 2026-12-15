@@ -87,6 +87,9 @@ export const worked = (
 		first,
 		/** The key pressed. */
 		press: (key: string) => send({ _tag: "PressedKey", key, repeat: false, ...keys }),
+		/** What a key asks the app for. */
+		events: (key: string) =>
+			reduce(props(), model, { _tag: "PressedKey", key, repeat: false, ...keys }).events,
 		/** A press and a release at each place in turn, on `target`. */
 		click: (
 			at: readonly [number, number],

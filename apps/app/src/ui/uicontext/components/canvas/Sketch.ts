@@ -215,6 +215,7 @@ const longestMid = (pts: ReadonlyArray<Point>): Point => {
 /**
  * A connector's path between its ends, by route, and the point its end arrives from. An elbow with
  * waypoints runs through them, so it can go around shapes instead of through them.
+ * A round one bends at its turns, so with none it is straight.
  */
 export const routePath = (a: Point, b: Point, route: Shape["route"], via?: ReadonlyArray<Point>): { readonly d: string; readonly before: Point; readonly after: Point; readonly mid: Point } => {
 	if (route !== "elbow" && via !== undefined && via.length > 0) {
@@ -234,14 +235,6 @@ export const routePath = (a: Point, b: Point, route: Shape["route"], via?: Reado
 		}
 		const my = (a.y + b.y) / 2
 		return { d: `M${pt(a)} L${r2(a.x)} ${r2(my)} L${r2(b.x)} ${r2(my)} L${pt(b)}`, before: { x: b.x, y: my }, after: { x: a.x, y: my }, mid: { x: (a.x + b.x) / 2, y: my } }
-	}
-	if (route === "curved") {
-		const dx = Math.max(40, Math.abs(b.x - a.x) / 2)
-		const c1 = { x: a.x + dx * Math.sign(b.x - a.x || 1), y: a.y }
-		const c2 = { x: b.x - dx * Math.sign(b.x - a.x || 1), y: b.y }
-		// the curve's point at t = ½
-		const mid = { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 }
-		return { d: `M${pt(a)} C${pt(c1)} ${pt(c2)} ${pt(b)}`, before: c2, after: c1, mid }
 	}
 	return { d: `M${pt(a)} L${pt(b)}`, before: a, after: b, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
 }
@@ -272,14 +265,6 @@ export const sketchRoute = (id: string, a: Point, b: Point, route: Shape["route"
 		const m = across ? (a.x + b.x) / 2 : (a.y + b.y) / 2
 		const pts = across ? [a, { x: m, y: a.y }, { x: m, y: b.y }, b] : [a, { x: a.x, y: m }, { x: b.x, y: m }, b]
 		return pts.slice(1).map((p, i) => sketchLine(pts[i]!, p, rand, roughness * 0.8)).join(" ")
-	}
-	if (route === "curved") {
-		const base = routePath(a, b, route).d
-		const j = () => spread(rand) * 1.5 * roughness
-		const dx = Math.max(40, Math.abs(b.x - a.x) / 2)
-		const c1 = { x: a.x + dx * Math.sign(b.x - a.x || 1) + j() * 3, y: a.y + j() * 3 }
-		const c2 = { x: b.x - dx * Math.sign(b.x - a.x || 1) + j() * 3, y: b.y + j() * 3 }
-		return `${base} M${r2(a.x + j())} ${r2(a.y + j())} C${pt(c1)} ${pt(c2)} ${r2(b.x + j())} ${r2(b.y + j())}`
 	}
 	return sketchLine(a, b, rand, roughness)
 }
