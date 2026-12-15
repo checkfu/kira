@@ -1,3 +1,4 @@
+import { OLDER_HOST } from "@kira/board/MachineWords"
 import { person } from "@kira/board/Values"
 import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
 import { Clock, Effect, Layer, Schema } from "effect"
@@ -163,6 +164,17 @@ describe("a session's changes on a page of their own", () => {
 			yield* TestHost.settle
 			yield* play.expect(change("src/new.ts")).toHaveText(/The agent service is busy\./u)
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("says why its changes can't be read, and never that there are none", async () => {
+		const { layers } = page({ files: [], more: 0 }, shownText)
+		const older = HostWork.toLayer(Effect.succeed(() => Effect.fail(OLDER_HOST)))
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play.expect(Locator.text(OLDER_HOST)).toExist()
+			yield* play.expect(Locator.text("No changes yet")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layers, older)), Effect.runPromise)
 	})
 
 	it("says there is nothing yet for a session that changed nothing", async () => {

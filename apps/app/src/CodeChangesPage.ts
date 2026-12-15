@@ -737,6 +737,11 @@ export const CodeChangesPage = Html.component({
 					.attrs({ role: "alert", ...sx(styles.note) })
 					.children("Its comments could not be read. Try again in a moment."),
 			failure !== null && h.p.attrs({ role: "alert", ...sx(styles.note) }).children(failure),
+			hosted &&
+				readFailed(h.queries.work) &&
+				h.p
+					.attrs({ role: "alert", ...sx(styles.note) })
+					.children(Option.getOrNull(AsyncResult.error(h.queries.work))),
 			failed
 				? NotLoaded(h, { key: "not-loaded", props: { what: "its changes", page: true } })
 				: shown === undefined

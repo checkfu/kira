@@ -13,7 +13,7 @@ import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, typeOfBytes } from "./UploadedFiles.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
-import { CheckfuError, feedBody, hostSaid, hostWords } from "./Checkfu.ts"
+import { CheckfuError, feedBody, hostSaid, passedOn } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
 import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
@@ -981,13 +981,10 @@ export const makeCodeRoutes = (
 						Effect.succeed(
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
-					CheckfuError: (failed) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe(
-								{ error: `The agent service answered ${failed.status}: ${hostWords(failed)}` },
-								{ status: 502 },
-							),
-						),
+					CheckfuError: (failed) => {
+						const { status, body } = passedOn(failed)
+						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
+					},
 				}),
 				answeringFault(`code: ${method} ${path} failed`, "Code couldn't do that."),
 			),
