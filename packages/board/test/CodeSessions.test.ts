@@ -234,6 +234,8 @@ describe("code sessions", () => {
 					base: null,
 					planning: 0,
 					ask_only: 0,
+					answered_at: null,
+					read_at: null,
 					reviews: null,
 					review_found: null,
 					review_saw: null,
