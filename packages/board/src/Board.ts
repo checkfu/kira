@@ -308,15 +308,19 @@ export const makeBoard = (
 	const giveAccessBack = (id: string, actor: Actor): void => {
 		const key = endedKey(id, bots.get(id)?.disconnectedAt ?? 0)
 		bots.reconnect(id, actor)
+		// a paused bot may not listen to a channel (channelType): it comes back without them, and
+		// listens again when its person sets it to, once it is resumed
+		const listens = bots.mayActNow(id) ? 1 : 0
 		for (const line of rows(
 			sql,
 			SeqRow,
 			`SELECT c.seq FROM changes c WHERE c.key >= ?1 AND c.key < ?1 || char(1114111)
 				AND NOT EXISTS (SELECT 1 FROM changes u WHERE u.undoes = c.seq)
 				AND ((c.type = 'issue' AND EXISTS (SELECT 1 FROM issues i WHERE i.id = c.record AND i.delegate IS NULL AND i.archived = 0))
-					OR (c.type = 'channel' AND EXISTS (SELECT 1 FROM channels h WHERE h.id = c.record AND h.listener IS NULL AND h.archived = 0)))
+					OR (?2 = 1 AND c.type = 'channel' AND EXISTS (SELECT 1 FROM channels h WHERE h.id = c.record AND h.listener IS NULL AND h.archived = 0)))
 			ORDER BY c.seq`,
 			key,
+			listens,
 		)) {
 			records.undo(line.seq, actor, `${id}:restore:${actor.at}:${line.seq}`)
 		}
