@@ -945,6 +945,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return {
 					done: result.done,
 					doc: docSummaryOf(findDoc(result.doc), call),
+					...(result.drawn === undefined ? {} : { drawn: result.drawn }),
+					...(result.copies === undefined ? {} : { copies: result.copies }),
 					...(result.made === undefined
 						? {}
 						: { blocks: blocksOfDoc(result.doc, call.link).filter((block) => made.has(block.id)) }),
@@ -1032,6 +1034,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					...(result.success.issue === undefined ? {} : { issue: result.success.issue.key }),
 					...(result.success.project === undefined ? {} : { project: result.success.project.name }),
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
+					...(result.success.drawn === undefined ? {} : { drawn: result.success.drawn }),
+					...(result.success.copies === undefined ? {} : { copies: result.success.copies }),
 				}
 			})
 		},

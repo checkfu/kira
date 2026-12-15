@@ -117,10 +117,13 @@ export const REACH = {
 		act: [
 			"DesignDraw",
 			"DesignChange",
+			"DesignDuplicate",
 			"DesignRemove",
 			"DesignMove",
 			"DesignAddPage",
 			"DesignRenamePage",
+			"DesignMovePage",
+			"DesignRemovePage",
 			"DesignSetToken",
 			"DesignSetTextStyle",
 		],

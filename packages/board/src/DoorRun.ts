@@ -1,11 +1,13 @@
 import type { Board } from "./Board.ts"
+import { placeBetween } from "./Body.ts"
 import type { Edit } from "./Body.ts"
 import { digestOf, marked } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
-import { checkTokenValue, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
-import type { Op as CanvasOp } from "./Canvas.ts"
-import { readStyles } from "./CanvasHtml.ts"
-import { stemOf, TextStyleValue } from "./Designs.ts"
+import { checkTokenValue, pagesOf, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
+import { DEPTH_LIMIT } from "./CanvasHtml.ts"
+import { layerOutline } from "./CanvasOutline.ts"
+import { changeOps } from "./DesignWrites.ts"
+import { CANVAS_OPS, stemOf, TextStyleValue } from "./Designs.ts"
 import {
 	holdsLabel,
 	inkOf,
@@ -114,6 +116,18 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			)
 		}
 		return doc
+	}
+	/** A page of a design by its name; refused with the names there are when none has it. */
+	const pageNamed = (design: string, name: string) => {
+		const pages = pagesOf(board.designs.canvas(design))
+		const page = pages.find((each) => each.name === name)
+		if (page === undefined) {
+			throw refusal(
+				"NotFound",
+				`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
+			)
+		}
+		return page
 	}
 	/** A whiteboard, named by its id; a doc of text or a design is not one. */
 	const findWhiteboard = (id: string) => {
@@ -983,14 +997,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			case "DesignDraw": {
 				const given = decode(Acts.DesignDraw.input, input)
 				const design = findDesign(given.design)
-				const pages = board.designs.html(design.id)
 				const page =
-					given.page === undefined ? pages[0] : pages.find((each) => each.name === given.page)
-				if (given.into === undefined && page === undefined) {
-					throw refusal(
-						"NotFound",
-						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
-					)
+					given.into !== undefined
+						? undefined
+						: given.page === undefined
+							? pagesOf(board.designs.canvas(design.id))[0]
+							: pageNamed(design.id, given.page)
+				if (given.replace === true && given.into === undefined) {
+					throw refusal("BadInput", "replace is of what a frame holds: name the frame with into.")
 				}
 				const { layers: tops, left: out } = board.designs.paste(
 					design.id,
@@ -998,123 +1012,139 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					given.html,
 					call.actor,
 					key,
+					given.replace,
 				)
+				const canvas = board.designs.canvas(design.id)
 				const left = out.length === 0 ? "" : ` Left out, as not allowed: ${out.join("; ")}.`
 				return {
 					done: `Drew on ${design.title}: ${tops.length === 1 ? "layer" : "layers"} ${tops.join(", ")} and what is in them.${left}`,
 					doc: design.id,
+					drawn: tops
+						.flatMap((id) => canvas.layers.get(id) ?? [])
+						.map((layer) => layerOutline(canvas, layer, { depth: DEPTH_LIMIT }))
+						.join("\n"),
 				}
 			}
 			case "DesignChange": {
 				const given = decode(Acts.DesignChange.input, input)
+				const { design: _, changes, ...one } = given
 				const design = findDesign(given.design)
-				const set = Object.entries(given.styles ?? {})
-				const read = readStyles(
-					set.flatMap(([prop, value]) => (value === null ? [] : [`${prop}: ${value}`])).join("; "),
-				)
-				if (read.left.length > 0) {
-					throw refusal("BadInput", `Not allowed, so nothing was changed: ${read.left.join("; ")}.`)
-				}
-				const ops: ReadonlyArray<CanvasOp> = [
-					...set.flatMap(([prop, value]) =>
-						value === null
-							? [
-									{
-										_tag: "SetStyle" as const,
-										id: `${stemOf(key)}off:${prop}`,
-										layer: given.layer,
-										prop,
-										value: null,
-									},
-								]
-							: [],
-					),
-					...[...read.styles].map(([prop, value]) => ({
-						_tag: "SetStyle" as const,
-						id: `${stemOf(key)}${prop}`,
-						layer: given.layer,
-						prop,
-						value,
-					})),
-					...(given.text === undefined
-						? []
-						: [
-								{
-									_tag: "SetLayer" as const,
-									id: `${stemOf(key)}text`,
-									layer: given.layer,
-									slot: "content" as const,
-									value: given.text,
-								},
-							]),
-					...(given.name === undefined
-						? []
-						: [
-								{
-									_tag: "SetLayer" as const,
-									id: `${stemOf(key)}name`,
-									layer: given.layer,
-									slot: "name" as const,
-									value: given.name,
-								},
-							]),
-					// a text's style first: type given with it is changed over the style's
-					...(given.textStyle === undefined
-						? []
-						: [
-								{
-									_tag: "SetLayer" as const,
-									id: `${stemOf(key)}text-style`,
-									layer: given.layer,
-									slot: "textStyle" as const,
-									value: given.textStyle ?? "",
-								},
-							]),
-					...(given.linkTo === undefined
-						? []
-						: [
-								{
-									_tag: "SetLayer" as const,
-									id: `${stemOf(key)}link`,
-									layer: given.layer,
-									slot: "link" as const,
-									value: given.linkTo ?? "",
-								},
-							]),
-					...(given.instanceOf === undefined
-						? []
-						: [
-								{
-									_tag: "SetLayer" as const,
-									id: `${stemOf(key)}master`,
-									layer: given.layer,
-									slot: "master" as const,
-									value: given.instanceOf ?? "",
-								},
-							]),
-					...(["hidden", "locked", "component"] as const).flatMap((slot) => {
-						const value = given[slot]
-						return value === undefined
-							? []
-							: [
-									{
-										_tag: "SetLayer" as const,
-										id: `${stemOf(key)}${slot}`,
-										layer: given.layer,
-										slot,
-										value: value ? "1" : "",
-									},
-								]
-					}),
-				]
-				if (ops.length === 0) {
+				if ((changes === undefined) === (one.layer === undefined)) {
 					throw refusal(
 						"BadInput",
-						"Give styles, text, a name, hidden, locked, component or instanceOf to change.",
+						"Name one layer with layer, or several with changes; one of the two.",
+					)
+				}
+				if (changes !== undefined && Object.keys(one).length > 0) {
+					throw refusal(
+						"BadInput",
+						"With changes, put what to change in each of them: nothing beside it is read.",
+					)
+				}
+				const each = changes ?? [{ ...one, layer: one.layer ?? "" }]
+				if (new Set(each.map(({ layer }) => layer)).size < each.length) {
+					throw refusal("BadInput", "A layer is named twice in changes: give it once.")
+				}
+				const ops = each.flatMap((change, at) =>
+					changeOps(change, changes === undefined ? stemOf(key) : `${stemOf(key)}${at}:`),
+				)
+				if (ops.length > CANVAS_OPS) {
+					throw refusal(
+						"BadInput",
+						`That is ${ops.length} changes: ${CANVAS_OPS} at most at a time.`,
 					)
 				}
 				board.designs.change(design.id, ops, call.actor, key)
-				return { done: `Changed the layer ${given.layer} of ${design.title}`, doc: design.id }
+				return {
+					done:
+						each.length === 1
+							? `Changed the layer ${each[0]?.layer ?? ""} of ${design.title}`
+							: `Changed ${each.length} layers of ${design.title}`,
+					doc: design.id,
+				}
+			}
+			case "DesignDuplicate": {
+				const given = decode(Acts.DesignDuplicate.input, input)
+				const design = findDesign(given.design)
+				if (given.into !== undefined && given.page !== undefined) {
+					throw refusal(
+						"BadInput",
+						"Say where the copy goes: into a frame or onto a page, not both.",
+					)
+				}
+				const copies = board.designs.duplicate(
+					design.id,
+					given.layer,
+					given.into !== undefined
+						? { parent: given.into }
+						: given.page === undefined
+							? undefined
+							: { page: pageNamed(design.id, given.page).id },
+					call.actor,
+					key,
+				)
+				return {
+					done: `Copied the layer ${given.layer} of ${design.title} as ${copies.get(given.layer) ?? ""}`,
+					doc: design.id,
+					copies: Object.fromEntries(copies),
+				}
+			}
+			case "DesignMovePage": {
+				const given = decode(Acts.DesignMovePage.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				const before = given.before === undefined ? undefined : pageNamed(design.id, given.before)
+				if (before?.id === page.id) {
+					throw refusal("BadInput", "A page can't go before itself: name another.")
+				}
+				const others = pagesOf(board.designs.canvas(design.id)).filter(({ id }) => id !== page.id)
+				const at =
+					before === undefined ? others.length : others.findIndex(({ id }) => id === before.id)
+				const place = placeBetween(others[at - 1]?.place ?? "", others[at]?.place ?? null)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}place`,
+							page: page.id,
+							slot: "place",
+							value: place,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Moved the page ${page.name} of ${design.title} ${before === undefined ? "last" : `before ${before.name}`}`,
+					doc: design.id,
+				}
+			}
+			case "DesignRemovePage": {
+				const given = decode(Acts.DesignRemovePage.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				if (pagesOf(board.designs.canvas(design.id)).length < 2) {
+					throw refusal(
+						"BadInput",
+						`${page.name} is the only page of ${design.title}: it keeps one.`,
+					)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}gone`,
+							page: page.id,
+							slot: "deleted",
+							value: "1",
+						},
+					],
+					call.actor,
+					key,
+				)
+				return { done: `Took the page ${page.name} off ${design.title}`, doc: design.id }
 			}
 			case "DesignMove": {
 				const given = decode(Acts.DesignMove.input, input)
@@ -1126,15 +1156,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						"Say where it goes: before a layer, into a frame, or onto a page; one of them.",
 					)
 				}
-				const pages = board.designs.html(design.id)
-				const page =
-					given.page === undefined ? undefined : pages.find((each) => each.name === given.page)
-				if (given.page !== undefined && page === undefined) {
-					throw refusal(
-						"NotFound",
-						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
-					)
-				}
+				const page = given.page === undefined ? undefined : pageNamed(design.id, given.page)
 				board.designs.move(
 					design.id,
 					given.layer,
@@ -1247,14 +1269,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			case "DesignRenamePage": {
 				const given = decode(Acts.DesignRenamePage.input, input)
 				const design = findDesign(given.design)
-				const pages = board.designs.html(design.id)
-				const page = pages.find((each) => each.name === given.page)
-				if (page === undefined) {
-					throw refusal(
-						"NotFound",
-						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
-					)
-				}
+				const page = pageNamed(design.id, given.page)
 				board.designs.change(
 					design.id,
 					[

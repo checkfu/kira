@@ -23,6 +23,7 @@ import {
 	ActLine,
 	IssueSummary,
 	DesignRead,
+	LayersMade,
 	PictureAsked,
 	PictureShown,
 } from "@kira/board/Door"
@@ -341,6 +342,7 @@ const Act = Tool.make("act", {
 				description: "After DocEditBlocks: the blocks its edits made, in order",
 			}),
 		),
+		...LayersMade,
 		waiting: Waiting,
 	}),
 	failure: DoorRefused,
