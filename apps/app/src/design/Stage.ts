@@ -22,6 +22,7 @@ import { BotFace } from "../bots/Face.ts"
 import { facing } from "./AtWork.ts"
 import type { AtWork } from "./AtWork.ts"
 import { distances } from "./Measure.ts"
+import { Edge, Found, pullsOf } from "./Resize.ts"
 import { turnOf } from "./Turn.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
@@ -53,7 +54,6 @@ export const Box = Schema.Struct({
 	height: Schema.Finite,
 })
 export type Box = typeof Box.Type
-const Edge = Schema.Literals(["right", "bottom", "corner"])
 const Where = Schema.Literals(["before", "after", "inside"])
 export type Where = typeof Where.Type
 
@@ -226,7 +226,15 @@ export const stageMessages = {
 		phase: Schema.Literals(["start", "move", "end"]),
 		dx: Schema.Finite,
 		dy: Schema.Finite,
+		/** shift is held: the proportions stay */
+		keep: Schema.optional(Schema.Boolean),
+		/** alt is held: the middle stays */
+		centre: Schema.optional(Schema.Boolean),
+		/** as it starts: the layers picked, as they are drawn, the selected one first */
+		found: Schema.optional(Schema.Array(Found)),
 	},
+	/** a handle pressed twice: its axis fits what is in the layer, or with alt fills its frame */
+	FittedHandle: { edge: Edge, fill: Schema.Boolean },
 	/** the turning handle above the selected layer was dragged: how far, in the stage's pixels */
 	Turned: {
 		phase: Schema.Literals(["start", "move", "end"]),
@@ -252,7 +260,6 @@ export const stageMessages = {
 
 /** A path being drawn with the pen, in the stage's own pixels: what the pen's sheet shows. */
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
-type Edge = typeof Edge.Type
 
 /**
  * What a layer may snap to: its frame's edges and center, and those of the layers beside it,
@@ -285,13 +292,39 @@ const snapsIn = (stage: Element, layer: Element) => {
 	}
 }
 
+/** The sides first, then the corners over their ends. */
+const EDGES = Edge.literals
+
+/** Where a handle is pulled to, and the keys held. */
+type Pulled = Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey">
+
+/** The layers picked, as they are drawn: their sizes and turns, and their places where they have one. */
+const foundIn = (stage: Element, ids: ReadonlyArray<string>): ReadonlyArray<Found> =>
+	ids.flatMap((id) => {
+		const element = stage.querySelector(`[data-kind][data-layer="${CSS.escape(id)}"]`)
+		return element !== null && isHtml(element) && !element.hasAttribute("data-locked")
+			? [
+					{
+						layer: id,
+						width: element.offsetWidth,
+						height: element.offsetHeight,
+						turn: turnOf(getComputedStyle(element).rotate),
+						place: onCanvasAt(element) ?? placedAt(element),
+					},
+				]
+			: []
+	})
+
 /**
  * A handle of the selected layer dragged: how far, once a frame, with the edges it moves snapped
  * to its frame's and the layers' beside it when they come within reach, the guides drawn where
- * they met. Alt drags it freely. What it snaps to is read where it is drawn as the drag starts.
+ * they met. What it snaps to is read where it is drawn as the drag starts. With shift or alt, or
+ * several layers sized together, it goes freely; either key pressed or let go meanwhile counts at once.
  */
-const resizeMount = (name: string, edge: Edge) =>
-	Mount.makeStream(name, {}, (node: HTMLElement) =>
+const DragHandle = Mount.makeStream(
+	"DesignStage.DragHandle",
+	{ args: { edge: Edge } },
+	(node: HTMLElement, { edge }) =>
 		Stream.callback<StageMessage>((queue) =>
 			Effect.acquireRelease(
 				Effect.sync(() => {
@@ -301,24 +334,31 @@ const resizeMount = (name: string, edge: Edge) =>
 						id: number
 						snap: ReturnType<typeof snapsIn>
 					} | null = null
-					let last: PointerEvent | null = null
+					let last: Pulled | null = null
+					/** where the pointer was last, for a modifier pressed with it held still */
+					let at: Pulled | null = null
 					let frame = 0
 					let guided = false
-					const moves = { right: edge !== "bottom", bottom: edge !== "right" }
-					const tell = (event: PointerEvent, phase: "start" | "move" | "end") => {
+					const moves = pullsOf(edge)
+					const tell = (
+						event: Pulled,
+						phase: "start" | "move" | "end",
+						found?: ReadonlyArray<Found>,
+					) => {
 						if (start === null) {
 							return
 						}
 						const dx = event.clientX - start.x
 						const dy = event.clientY - start.y
 						const snap =
-							start.snap === null || event.altKey || phase === "start"
+							start.snap === null || event.altKey || event.shiftKey || phase === "start"
 								? null
 								: edgesSnapped(
 										{
-											...start.snap.box,
-											width: start.snap.box.width + (moves.right ? dx : 0),
-											height: start.snap.box.height + (moves.bottom ? dy : 0),
+											x: start.snap.box.x + (moves.x === -1 ? dx : 0),
+											y: start.snap.box.y + (moves.y === -1 ? dy : 0),
+											width: start.snap.box.width + moves.x * dx,
+											height: start.snap.box.height + moves.y * dy,
 										},
 										moves,
 										start.snap,
@@ -336,6 +376,9 @@ const resizeMount = (name: string, edge: Edge) =>
 								phase,
 								dx: dx + (snap?.dx ?? 0),
 								dy: dy + (snap?.dy ?? 0),
+								keep: event.shiftKey,
+								centre: event.altKey,
+								...(found === undefined ? {} : { found }),
 							}),
 						)
 					}
@@ -351,7 +394,10 @@ const resizeMount = (name: string, edge: Edge) =>
 							return
 						}
 						event.preventDefault()
-						const stage = node.closest("[data-selected]")
+						const stage = node.closest<HTMLElement>("[data-selected]")
+						const also = (stage?.getAttribute("data-also") ?? "")
+							.split(" ")
+							.filter((each) => each !== "")
 						const id = stage?.getAttribute("data-selected") ?? null
 						const layer =
 							stage === null || stage === undefined || id === null
@@ -362,20 +408,30 @@ const resizeMount = (name: string, edge: Edge) =>
 							y: event.clientY,
 							id: event.pointerId,
 							snap:
-								stage === null || stage === undefined || layer === null
+								stage === null || stage === undefined || layer === null || also.length > 0
 									? null
 									: snapsIn(stage, layer),
 						}
 						node.setPointerCapture(event.pointerId)
-						tell(event, "start")
+						tell(event, "start", stage === null || id === null ? [] : foundIn(stage, [id, ...also]))
 					}
 					const move = (event: PointerEvent) => {
 						if (start === null || event.pointerId !== start.id) {
 							return
 						}
-						last = event
+						pull(event)
+					}
+					const pull = (to: Pulled) => {
+						last = to
+						at = to
 						if (frame === 0) {
 							frame = requestAnimationFrame(flush)
+						}
+					}
+					const modified = (event: KeyboardEvent) => {
+						if (start !== null && at !== null && (event.key === "Shift" || event.key === "Alt")) {
+							const { clientX, clientY } = at
+							pull({ clientX, clientY, shiftKey: event.shiftKey, altKey: event.altKey })
 						}
 					}
 					const up = (event: PointerEvent) => {
@@ -386,6 +442,7 @@ const resizeMount = (name: string, edge: Edge) =>
 						frame = 0
 						last = null
 						tell(event, "end")
+						at = null
 						start = null
 					}
 					// given up: nothing is said of where it was, so nothing is kept
@@ -393,6 +450,7 @@ const resizeMount = (name: string, edge: Edge) =>
 						cancelAnimationFrame(frame)
 						frame = 0
 						last = null
+						at = null
 						start = null
 						if (guided) {
 							guided = false
@@ -417,6 +475,8 @@ const resizeMount = (name: string, edge: Edge) =>
 					node.addEventListener("pointerup", up)
 					node.addEventListener("pointercancel", taken)
 					window.addEventListener("keydown", escaped, true)
+					window.addEventListener("keydown", modified)
+					window.addEventListener("keyup", modified)
 					return () => {
 						cancelAnimationFrame(frame)
 						node.removeEventListener("pointerdown", down)
@@ -424,15 +484,15 @@ const resizeMount = (name: string, edge: Edge) =>
 						node.removeEventListener("pointerup", up)
 						node.removeEventListener("pointercancel", taken)
 						window.removeEventListener("keydown", escaped, true)
+						window.removeEventListener("keydown", modified)
+						window.removeEventListener("keyup", modified)
 					}
 				}),
 				(stop) => Effect.sync(stop),
 			).pipe(Effect.andThen(Effect.never)),
 		),
-	)
-const DragRight = resizeMount("DesignStage.DragRight", "right")
-const DragBottom = resizeMount("DesignStage.DragBottom", "bottom")
-const DragCorner = resizeMount("DesignStage.DragCorner", "corner")
+)
+
 /** How a layer lies on the stage: its size before any turn, and its turn with its frames'. */
 const lieOf = (stage: Element, element: Element) => {
 	const zoom = Number(stage.getAttribute("data-zoom") ?? "1") || 1
@@ -626,6 +686,15 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				document
 					.elementsFromPoint(event.clientX, event.clientY)
 					.find((each) => each.closest("[data-handle]") === null) ?? null
+			// a handle: its axis fits, or fills. Not over the words of the text picked, whose side it
+			// covers a little of: there they open
+			const handle = isElement(event.target) ? event.target.closest("[data-handle]") : null
+			const edge = EDGES.find((each) => each === handle?.getAttribute("data-handle"))
+			const own = under?.closest('[data-kind="text"]')?.getAttribute("data-layer") ?? null
+			if (edge !== undefined && (own === null || own !== node.getAttribute("data-selected"))) {
+				offer(StageMessage.FittedHandle({ edge, fill: event.altKey }))
+				return
+			}
 			const reached = doublePressed(
 				layersUnder(under),
 				node.getAttribute("data-selected"),
@@ -1701,8 +1770,31 @@ const styles = stylex.create({
 		touchAction: "none",
 		backgroundColor: "transparent",
 	},
-	right: { top: 0, bottom: 8, right: -4, width: 8, cursor: "ew-resize" },
-	bottom: { left: 0, right: 8, bottom: -4, height: 8, cursor: "ns-resize" },
+	// the sides are lines to catch, not drawn, and mostly outside the layer: a thin one can still be
+	// pressed to be carried
+	left: { insetBlock: 0, left: -6, width: 8, cursor: "ew-resize" },
+	right: { insetBlock: 0, right: -6, width: 8, cursor: "ew-resize" },
+	top: { insetInline: 0, top: -6, height: 8, cursor: "ns-resize" },
+	bottom: { insetInline: 0, bottom: -6, height: 8, cursor: "ns-resize" },
+	"top-left": { top: -4, left: -4, cursor: "nwse-resize" },
+	"top-right": { top: -4, right: -4, cursor: "nesw-resize" },
+	"bottom-left": { bottom: -4, left: -4, cursor: "nesw-resize" },
+	"bottom-right": { bottom: -4, right: -4, cursor: "nwse-resize" },
+	size: {
+		position: "absolute",
+		transform: "translate(-50%, 10px)",
+		margin: 0,
+		paddingInline: 5,
+		borderRadius: 4,
+		backgroundColor: color.accent,
+		color: "#ffffff",
+		fontSize: 11,
+		fontWeight: 500,
+		lineHeight: "16px",
+		fontVariantNumeric: "tabular-nums",
+		whiteSpace: "nowrap",
+		pointerEvents: "none",
+	},
 	turn: {
 		left: "calc(50% - 5px)",
 		// TURN_REACH above the layer, less half its own size: StyleX reads only literals here
@@ -1719,11 +1811,8 @@ const styles = stylex.create({
 		borderColor: color.accent,
 	},
 	corner: {
-		right: -5,
-		bottom: -5,
-		width: 10,
-		height: 10,
-		cursor: "nwse-resize",
+		width: 8,
+		height: 8,
 		backgroundColor: "#ffffff",
 		borderWidth: 1,
 		borderStyle: "solid",
@@ -1899,6 +1988,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly theirs: ReadonlyMap<string, string>
 		/** where the selected layer is, when it can be resized: its handles are drawn there */
 		readonly handles: (Box & { readonly turn: number }) | null
+		/** whether the handle that turns it is there too: several picked together are not turned as one */
+		readonly turns?: boolean
+		/** what is picked measures so much, said under the middle of its foot */
+		readonly size?: { readonly x: number; readonly y: number; readonly words: string } | null
 		/** the layers with open comments: how many, the first one, and what the layer is called */
 		readonly talked: ReadonlyArray<{
 			readonly layer: string
@@ -2096,8 +2189,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								),
 						),
 					),
-				// the selected layer's handles, over where it is drawn and turned as it is: its right
-				// edge, its foot, its corner, and above it the one that turns it
+				// the selected layer's handles, over where it is drawn and turned as it is: its sides and
+				// its corners, and above it the one that turns it
 				options.handles !== null &&
 					h.div
 						.key("handles")
@@ -2110,30 +2203,41 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							rotate: `${options.handles.turn}deg`,
 						})
 						.children(
-							h.div
-								.attrs({ "data-handle": "right", ...sx(styles.handle, styles.right) })
-								.onMount(DragRight().pipe(Mount.map(options.to))),
-							h.div
-								.attrs({ "data-handle": "bottom", ...sx(styles.handle, styles.bottom) })
-								.onMount(DragBottom().pipe(Mount.map(options.to))),
-							h.div
-								.attrs({
-									"data-handle": "corner",
-									// The corner and the turn handle are drawn 10px wide, which a pointer can hit
-									// and a finger cannot: a touch beside the corner carried the layer, or picked
-									// the frame behind it. Where the pointer is a finger they answer from a
-									// finger's width around their middle; drawn the same.
-									...sx(touch.target, styles.handle, styles.corner),
-								})
-								.onMount(DragCorner().pipe(Mount.map(options.to))),
-							h.div
-								.attrs({
-									"data-handle": "turn",
-									title: "Turn, or with shift by 15°",
-									...sx(touch.target, styles.handle, styles.turn),
-								})
-								.onMount(DragTurn().pipe(Mount.map(options.to))),
+							...EDGES.map((edge) =>
+								h.div
+									.key(edge)
+									.attrs({
+										"data-handle": edge,
+										...sx(
+											// The corners and the turn handle are drawn a few pixels wide, which a
+											// pointer can hit and a finger cannot: a touch beside the corner carried
+											// the layer, or picked the frame behind it. Where the pointer is a finger
+											// the turn handle and this one corner answer from a finger's width around
+											// their middle, drawn the same; all four would cover a small layer
+											edge === "bottom-right" && touch.target,
+											styles.handle,
+											edge.includes("-") && styles.corner,
+											styles[edge],
+										),
+									})
+									.onMount(DragHandle({ edge }).pipe(Mount.map(options.to))),
+							),
+							options.turns !== false &&
+								h.div
+									.key("turn")
+									.attrs({
+										"data-handle": "turn",
+										title: "Turn, or with shift by 15°",
+										...sx(touch.target, styles.handle, styles.turn),
+									})
+									.onMount(DragTurn().pipe(Mount.map(options.to))),
 						),
+				options.size != null &&
+					h.p
+						.key("size")
+						.attrs({ "aria-hidden": "true", "data-size": "", ...sx(styles.size) })
+						.style({ left: `${options.size.x}px`, top: `${options.size.y}px` })
+						.children(options.size.words),
 				options.measures.length > 0 &&
 					h.svg
 						.key("measures")

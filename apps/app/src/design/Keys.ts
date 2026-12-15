@@ -46,6 +46,10 @@ export type DesignAction =
 	| "nudgeRight"
 	| "nudgeUp"
 	| "nudgeDown"
+	| "narrower"
+	| "wider"
+	| "shorter"
+	| "taller"
 	| "align"
 	| "opacity"
 	| "textStyle"
@@ -373,6 +377,20 @@ const BINDINGS: ReadonlyArray<Binding> = [
 			!pressed.mod &&
 			!pressed.alt &&
 			pressed.key === `Arrow${way[0]?.toUpperCase()}${way.slice(1)}`,
+	})),
+	...(
+		[
+			["left", "narrower"],
+			["right", "wider"],
+			["up", "shorter"],
+			["down", "taller"],
+		] as const
+	).map(([way, action]) => ({
+		keys: `mod+${way}`,
+		label: `Make the selected layer a pixel ${action}, or ten with shift`,
+		action,
+		matches: (pressed: Pressed) =>
+			pressed.mod && !pressed.alt && pressed.key === `Arrow${way[0]?.toUpperCase()}${way.slice(1)}`,
 	})),
 	{
 		keys: "]",
