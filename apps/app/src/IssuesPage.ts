@@ -124,6 +124,7 @@ import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { KeepWalk, walkFrom } from "./issue/Walk.ts"
+import { statusesOf } from "./AutomateView.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
 
@@ -271,10 +272,6 @@ const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 	{ tab: "active", label: "Active" },
 	{ tab: "backlog", label: "Backlog" },
 ]
-
-/** The statuses a tab lists, or undefined for every status. */
-const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
-	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
 
 /** Whether the page shows a board: Triage is always a list. */
 const onBoard = (list: IssueList, layout: "list" | "board") =>

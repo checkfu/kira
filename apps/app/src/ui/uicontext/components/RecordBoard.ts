@@ -4,6 +4,7 @@ import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema, Stream } from "effect"
 import { FollowLink } from "./app/FollowLink.ts"
+import { ButtonLink } from "./Button.ts"
 import { ChoicePicker, choicePickerStyle, digitPick } from "./ChoicePicker.ts"
 import { dragSort, dragSortAttrs } from "./DragSort.ts"
 import { Glyph } from "./domain/Glyph.ts"
@@ -70,6 +71,8 @@ export const BoardColumn = /* @__PURE__ */ Schema.Struct({
 	glyph: Schema.optional(Glyph),
 	/** how many cards the column holds in all, when more than are shown */
 	count: Schema.optional(Schema.Int),
+	/** a small mark at the end of its header that leads somewhere, said by its label */
+	link: Schema.optional(Schema.Struct({ label: Schema.String, href: Schema.String, glyph: Glyph })),
 	cards: Schema.Array(BoardCard),
 	/** whether more cards can be asked for */
 	more: Schema.Boolean,
@@ -184,6 +187,9 @@ const styles = stylex.create({
 	// the head keeps its height when the cards overflow: only the cards give way
 	head: { display: "flex", alignItems: "center", gap: 8, margin: 0, paddingInline: 6, height: 28, flexShrink: 0, fontSize: font.sm, fontWeight: weight.medium },
 	count: { color: color.muted, fontWeight: weight.regular },
+	headRow: { display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 },
+	// always there, faint, as a list's header shows its "+"
+	headLink: { opacity: { default: 0.55, ":hover": 1, ":focus-visible": 1, "@media (hover: none)": 1 } },
 	cards: { display: "flex", flexDirection: "column", gap: 6, overflowY: "auto", minHeight: 40 },
 	card: {
 		display: "flex",
@@ -430,13 +436,19 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 								.key(column.value)
 								.attrs({ "aria-label": column.label, ...dragSortAttrs.zone(column.value, false, "fixed"), ...sx(styles.column) })
 								.children(
-									h.h3
-										.attrs(sx(styles.head))
-										.children(
-											column.glyph !== undefined && h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
-											column.label,
-											h.span.attrs(sx(styles.count)).children(`${column.count ?? column.cards.length}`),
-										),
+									h.div.attrs(sx(styles.headRow)).children(
+										h.h3
+											.attrs(sx(styles.head))
+											.children(
+												column.glyph !== undefined && h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
+												column.label,
+												h.span.attrs(sx(styles.count)).children(`${column.count ?? column.cards.length}`),
+											),
+										column.link !== undefined &&
+											ButtonLink(h, column.link.href, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.headLink })
+												.attrs({ "aria-label": column.link.label, title: column.link.label })
+												.children(GlyphView(h, column.link.glyph)),
+									),
 									h.div.attrs({ ...dragSortAttrs.list, ...sx(styles.cards) }).children(
 										...column.cards.flatMap((card) => [
 											h.a
