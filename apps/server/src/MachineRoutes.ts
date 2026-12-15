@@ -734,15 +734,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			const actor = yield* askBoard(() => board.bots.admit(email, null, "screen", at))
 			const { machine, over } = yield* askBoard(() => board.code.steered(id, actor))
 			if (change._tag === "List") {
-				const list = () => board.codeWaiting.list(id, actor)
-				// one that would go by itself says so only while its machine is there
-				if (
-					(yield* askBoard(list)).some(({ state }) => state === "Waiting") &&
-					!(yield* hand.online(machine))
-				) {
-					board.codeWaiting.holdAll(id, "offline")
-				}
-				const listed = yield* askBoard(list)
+				const listed = yield* askBoard(() => board.codeWaiting.list(id, actor))
 				return HttpServerResponse.jsonUnsafe(
 					{
 						waiting: listed.map(({ id: message, text, at: written, state, sendingAt }) => ({
@@ -771,10 +763,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (over) {
 				return yield* new Answered({ status: 409, message: "This session has ended." })
 			}
-			const asked = yield* waiting.send(
-				machine,
-				yield* askBoard(() => board.codeWaiting.release(found.id, actor)),
-			)
+			const asked = yield* waiting.send(machine, found)
 			if (asked._tag === "OnItsWay") {
 				return yield* new Answered({
 					status: 409,
@@ -787,6 +776,8 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				asked._tag === "Answered" &&
 				(asked.outcome === "busy" || asked.outcome === "asks")
 			) {
+				yield* askBoard(() => board.codeWaiting.release(found.id, actor))
+				board.beat()
 				return HttpServerResponse.jsonUnsafe({ outcome: "queued" })
 			}
 			const why = sayRefused(asked)
@@ -933,8 +924,6 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					? board.code.terminalOf(session, actor)
 					: board.codeTerminals.reach(terminal, session, actor)
 			}),
-		/** A machine's line came up: nothing written before that goes to it by itself. */
-		returned: waiting.returned,
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {

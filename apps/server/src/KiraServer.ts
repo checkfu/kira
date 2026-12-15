@@ -112,7 +112,7 @@ export default KiraServer.make(
 						.pipe(Effect.orDie)
 					// its line is up: open pages read their machines again and see it
 					if (line.status === 101) {
-						yield* board().lineOpened(machine).pipe(Effect.orDie)
+						yield* board().lineOpened().pipe(Effect.orDie)
 					}
 					return line
 				}

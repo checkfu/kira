@@ -158,7 +158,7 @@ describe("what waits for a session's agent", () => {
 		assert.strictEqual(made.codeWaiting.claim("w1", 6)?.id, "w1")
 		made.codeWaiting.delivered("w1")
 		assert.strictEqual(made.codeWaiting.next("code_1")?.id, "w2")
-		// what was waiting as the machine dropped is held for its owner too
+		// what was waiting for an agent its machine no longer runs is held for its owner too
 		made.codeWaiting.holdAll("code_1", "offline")
 		assert.strictEqual(made.codeWaiting.next("code_1"), undefined)
 		assert.deepStrictEqual(

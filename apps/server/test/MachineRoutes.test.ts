@@ -518,6 +518,24 @@ describe("a connector built before the calls were declared", () => {
 			}),
 	)
 
+	it.effect("takes what an archived session's terminal showed, and keeps nothing of it", () =>
+		Effect.gen(function* () {
+			const { board, gate, kept } = setUp()
+			const send = yield* sending(gate)
+			yield* send("GET", "/machine/sessions")
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				person(ADA, 5),
+				"k1",
+			)
+			board.code.edit("s1", "archived", false, true, person(ADA, 6), "k9")
+			const told = yield* send("POST", "/machine/shown", { session: "s1", text: "the end\n" })
+			assert.deepStrictEqual([told.status, told.text], [200, '{"size":0}'])
+			assert.strictEqual(kept.size, 0)
+			assert.strictEqual(board.code.shown("s1"), null)
+		}),
+	)
+
 	it.effect(
 		"gives what a terminal showed to whoever may watch it, and deletes it when its session is archived",
 		() =>
@@ -1109,39 +1127,78 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			}),
 	)
 
-	it.effect("keeps what waited while its machine was away until its owner sends it", () =>
+	it.effect("keeps what was written while its machine was away until its owner sends it", () =>
 		Effect.gen(function* () {
-			const { board, gate, heard, line, placed, route, stands, waits } = working()
+			const { board, heard, line, placed, route, stands, waits } = working(STOPPED, SAID, [
+				{ _tag: "Offline" },
+			])
+			placed()
+			const states = () =>
+				board.codeWaiting.list("s1", person(ADA, 9)).map(({ text, state }) => [text, state])
+			line.up = false
+			yield* route("messages", ADA, "s1", { text: "while away", mode: "queue" })
+			const [away] = board.codeWaiting.list("s1", person(ADA, 9))
+			// pressed while it is still away: it stays its owner's to send
+			assert.strictEqual((yield* waits("POST", ADA, `${away?.id}/send`)).status, 409)
+			assert.deepStrictEqual(states(), [["while away", "Offline"]])
+			line.up = true
+			yield* stands("idle")
+			assert.strictEqual(heard.length, 1)
+			assert.strictEqual((yield* waits("POST", BEN, `${away?.id}/send`)).status, 403)
+			assert.strictEqual((yield* waits("POST", ADA, `${away?.id}/send`)).said, '{"outcome":"sent"}')
+			assert.deepStrictEqual(states(), [])
+		}),
+	)
+
+	it.effect("goes by itself after a short drop, as the same agent next rests", () =>
+		Effect.gen(function* () {
+			const { board, heard, line, placed, route, stands, waits } = working(STOPPED, SAID, [
+				{ _tag: "Offline" },
+			])
 			placed()
 			const states = () =>
 				board.codeWaiting.list("s1", person(ADA, 9)).map(({ text, state }) => [text, state])
 			yield* route("messages", ADA, "s1", { text: "before", mode: "queue" })
 			line.up = false
-			yield* route("messages", ADA, "s1", { text: "while away", mode: "queue" })
+			// looked at, and tried, while the line is down: nothing was handed over, so it waits on
 			yield* waits("GET", ADA)
-			assert.deepStrictEqual(states(), [
-				["before", "Offline"],
-				["while away", "Offline"],
-			])
+			yield* stands("idle")
+			assert.deepStrictEqual(states(), [["before", "Waiting"]])
 			line.up = true
 			yield* stands("idle")
-			assert.deepStrictEqual(heard, [])
-			const [before] = board.codeWaiting.list("s1", person(ADA, 9))
-			assert.strictEqual((yield* waits("POST", BEN, `${before?.id}/send`)).status, 403)
-			assert.strictEqual(
-				(yield* waits("POST", ADA, `${before?.id}/send`)).said,
-				'{"outcome":"sent"}',
-			)
-			assert.deepStrictEqual(heard, [`say ${MINI} s1 before rest`])
-			assert.deepStrictEqual(states(), [["while away", "Offline"]])
-			// one waiting when the line was lost and came back, with nobody looking meanwhile
-			yield* waits("DELETE", ADA, board.codeWaiting.list("s1", person(ADA, 9))[0]?.id)
-			yield* route("messages", ADA, "s1", { text: "dropped", mode: "queue" })
-			gate.returned(OTHER)
-			assert.deepStrictEqual(states(), [["dropped", "Waiting"]])
-			gate.returned(MINI)
-			assert.deepStrictEqual(states(), [["dropped", "Offline"]])
+			assert.deepStrictEqual(heard, Array(2).fill(`say ${MINI} s1 before rest`))
+			assert.deepStrictEqual(states(), [])
 		}),
+	)
+
+	it.effect(
+		"is its owner's to send once its agent is gone, or nobody can say it did not arrive",
+		() =>
+			Effect.gen(function* () {
+				for (const [answer, state] of [
+					// the machine has no such agent running any more
+					[{ _tag: "Answered", outcome: "no_terminal" }, "Offline"],
+					// it could not say, or the line was lost with the message on it
+					[{ _tag: "Answered", outcome: "failed" }, "Sending"],
+					[{ _tag: "Unanswered" }, "Sending"],
+				] as const) {
+					const { board, heard, placed, route, stands } = working(STOPPED, SAID, [answer])
+					placed()
+					yield* route("messages", ADA, "s1", { text: "before", mode: "queue" })
+					yield* stands("idle")
+					yield* stands("idle")
+					assert.strictEqual(heard.length, 1)
+					assert.strictEqual(board.codeWaiting.list("s1", person(ADA, 9))[0]?.state, state)
+				}
+				const { board, heard, placed, route, stands, waits } = working()
+				placed()
+				yield* route("messages", ADA, "s1", { text: "before", mode: "queue" })
+				board.code.told("s1", "ended", person(ADA, 9), 9)
+				yield* stands("idle")
+				assert.deepStrictEqual(heard, [])
+				const [left] = board.codeWaiting.list("s1", person(ADA, 9))
+				assert.strictEqual((yield* waits("POST", ADA, `${left?.id}/send`)).status, 409)
+			}),
 	)
 
 	it.effect(
@@ -1360,7 +1417,10 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			] as const) {
 				const { placed, route } = working(STOPPED, answer)
 				placed()
-				const { status, said } = yield* route("messages", ADA, "s1", { text: "fix it", mode: "steer" })
+				const { status, said } = yield* route("messages", ADA, "s1", {
+					text: "fix it",
+					mode: "steer",
+				})
 				assert.strictEqual(status, 409)
 				assert.include(said, words)
 			}

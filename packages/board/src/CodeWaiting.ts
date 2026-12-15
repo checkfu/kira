@@ -26,13 +26,13 @@ export const WAITING_TEXT_MOST = 16_000
  */
 export const UNSURE_AFTER = 75_000
 
-/** Why a message is not sent by itself: it was written while its machine was away. */
+/** Why a message is not sent by itself: its machine was away as it was written, or no longer ran the agent. */
 export const WaitingHeld = Schema.Literals(["offline"])
 export type WaitingHeld = typeof WaitingHeld.Type
 
 /**
- * Where a message is: `Waiting` for the agent to rest; `Offline`, written or left while its machine
- * was away, and for its owner to send; `Sending`, claimed, and if it stays so, maybe sent.
+ * Where a message is: `Waiting` for the agent to rest; `Offline`, written while its machine
+ * was away, or for an agent that is gone, and its owner's to send; `Sending`, claimed, and if it stays so, maybe sent.
  */
 export const WaitingState = Schema.Literals(["Waiting", "Offline", "Sending"])
 export type WaitingState = typeof WaitingState.Type
@@ -200,22 +200,12 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 				return one(id) ?? found
 			}),
 
-		/** What waits for a session is kept for its owner to send: its machine went away. */
+		/** What waits for a session is kept for its owner to send: its machine no longer runs its agent. */
 		holdAll: (session: string, held: WaitingHeld): void => {
 			sql.run(
 				"UPDATE code_waiting SET held = ? WHERE session = ? AND held IS NULL AND sending_at IS NULL",
 				held,
 				session,
-			)
-		},
-
-		/** The same for every session on a machine. */
-		holdOn: (machine: string, held: WaitingHeld): void => {
-			sql.run(
-				`UPDATE code_waiting SET held = ? WHERE held IS NULL AND sending_at IS NULL
-					AND session IN (SELECT id FROM code_sessions WHERE machine = ?)`,
-				held,
-				machine,
 			)
 		},
 
