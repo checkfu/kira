@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { shownEnd } from "../src/Shown.ts"
+import { keptOf, shownEnd } from "../src/Shown.ts"
 
 describe("the end of what a terminal showed", () => {
 	it("is all of it when it is no more than is kept", () => {
@@ -24,5 +24,29 @@ describe("the end of what a terminal showed", () => {
 
 	it("is nothing when all a terminal showed is blank", () => {
 		expect(shownEnd("  \n\n \n", 100)).toBe("")
+	})
+})
+
+describe("what Kira keeps of a reading", () => {
+	it("is what was read when all of it was", () => {
+		expect(keptOf({ text: "one\ntwo", complete: true, why: null })).toBe("one\ntwo")
+		// a core that does not say whether it read all of it
+		expect(keptOf({ text: "one\ntwo" })).toBe("one\ntwo")
+	})
+
+	it("says above it when only the screen was read, and why", () => {
+		expect(keptOf({ text: "the screen", complete: false, why: "working" })).toBe(
+			"[Only the screen: the lines above it cannot be read while its agent works.]\nthe screen",
+		)
+		expect(keptOf({ text: "the screen", complete: false, why: null })).toBe(
+			"[Some of what it showed may be missing.]\nthe screen",
+		)
+	})
+
+	it("counts that line towards what is kept, and leaves it out of a blank one", () => {
+		const kept = keptOf({ text: "a line\n".repeat(100), complete: false, why: "working" }, 120)
+		expect(new TextEncoder().encode(kept).byteLength).toBeLessThanOrEqual(120)
+		expect(kept.startsWith("[Only the screen")).toBe(true)
+		expect(keptOf({ text: " \n", complete: false, why: "working" })).toBe("")
 	})
 })

@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node"
-import { describe, expect, it } from "@effect/vitest"
+import { afterAll, describe, expect, it } from "@effect/vitest"
 import { packView, readFromMachine, unpackView } from "@kira/wire/Machine"
 import type { ToMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
@@ -24,16 +24,11 @@ import { connectCore } from "../src/Core.ts"
 import { makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
 import type { FilePatch, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import { installed, ownCore } from "./ownCore.ts"
 
-/** These run against herdr-core itself, so they need it on this machine. */
-const installed = (() => {
-	try {
-		execFileSync("hc", ["--version"], { stdio: "ignore" })
-		return true
-	} catch {
-		return false
-	}
-})()
+// these run against herdr-core itself, under a session of their own
+const stopCore = installed ? ownCore() : () => {}
+afterAll(stopCore)
 
 const utf8 = new TextEncoder()
 const text = new TextDecoder()

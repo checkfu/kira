@@ -1,21 +1,15 @@
 import { NodeServices } from "@effect/platform-node"
-import { describe, expect, it } from "@effect/vitest"
+import { afterAll, describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
-import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { connectCore } from "../src/Core.ts"
 import type { CoreError } from "../src/Core.ts"
+import { installed, ownCore } from "./ownCore.ts"
 
-/** These run against herdr-core itself, so they need it on this machine. */
-const installed = (() => {
-	try {
-		execFileSync("hc", ["--version"], { stdio: "ignore" })
-		return true
-	} catch {
-		return false
-	}
-})()
+// these run against herdr-core itself, under a session of their own
+const stopCore = installed ? ownCore() : () => {}
+afterAll(stopCore)
 
 /** A name no other run of these tests has taken. */
 let made = 0
@@ -51,6 +45,15 @@ describe.skipIf(!installed)("herdr-core", () => {
 				// The shell works out 6 * 7, so the answer is in its output and not in what was typed.
 				yield* attached.type(utf8.encode("echo kira-$((6*7))\n"))
 				yield* until(attached.output, "kira-42")
+				// who opens it later is given what went by before
+				yield* attached.type(utf8.encode("seq 1 $((100*2))\n"))
+				yield* until(attached.output, "200")
+				const later = yield* core.attach(
+					started.address,
+					{ cols: 80, rows: 24 },
+					{ observe: true, history: 1000 },
+				)
+				yield* until(later.output, "kira-42")
 			} finally {
 				yield* Effect.ignore(
 					Effect.andThen(core.kill(started.address), core.remove(started.address)),
