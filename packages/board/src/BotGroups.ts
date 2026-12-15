@@ -557,14 +557,20 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 		 * The person writes to the group: to the bot the words name with @, or to the lead. Refused
 		 * while a member is still answering; kept as a turn, and the server is told how to deliver it.
 		 */
-		say: (id: string, text: string, actor: Actor): GroupSend =>
+		say: (id: string, text: string, actor: Actor, to?: string): GroupSend =>
 			sql.atomically(() => {
 				const group = live(id, actor)
 				const said = text.trim()
 				if (said === "" || said.length > BOT_MESSAGE_MOST) {
 					throw refusal("BadInput", `A message is 1 to ${BOT_MESSAGE_MOST} characters.`)
 				}
-				return keep(group, targetOf(said, group.members, group.lead), said, actor, {
+				// a bot chosen on the page, else the one the words name, else the lead
+				const chosen =
+					to === undefined ? undefined : group.members.find((member) => member.bot === to)
+				if (to !== undefined && chosen === undefined) {
+					throw refusal("BadInput", "That bot is not in this group.")
+				}
+				return keep(group, chosen?.bot ?? targetOf(said, group.members, group.lead), said, actor, {
 					kind: "said",
 					fromBot: null,
 					state: "sent",

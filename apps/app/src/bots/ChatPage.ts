@@ -92,6 +92,7 @@ const styles = stylex.create({
 		minHeight: 0,
 	},
 	// with a panel open, the conversation and the panel share the width
+	embedded: { height: 440 },
 	withPanel: {
 		gridTemplateColumns: {
 			default: "minmax(0, 1fr) minmax(320px, 44%)",
@@ -410,7 +411,11 @@ const timeOf = (at: string | undefined): number | null => {
 /** One chat with a bot, by id. */
 export const BotChatPage = Html.component({
 	name: "BotChat",
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		/** shown inside a group's page: its feed and cards alone, with no header and no box to write in */
+		embedded: Schema.optional(Schema.Boolean),
+	}),
 	reads: { now: nowSource },
 	model: Schema.Struct({
 		events: Schema.Array(CodeEvent),
@@ -719,304 +724,316 @@ export const BotChatPage = Html.component({
 					: botDoing(bot, [chat])
 			const state = step === null ? chatWord(life) : (doingWords(doing, now) ?? chatWord(life))
 			const made = Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
-			return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
-				// the hidden sidebar comes back from the row's start, as a page's bar has it
-				h.header.attrs(sx(styles.header)).children(
-					ShowSidebarButton(h),
-					h.a
-						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
-						.children(bot !== undefined && BotFace(h, { bot, size: "sm", doing, now }), name),
-					// the conversation is the bot's one with this person: it has no title of its own
-					chat.main === true
-						? h.span.attrs(sx(styles.title)).children("Your conversation")
-						: h.input
-								.attrs({
-									type: "text",
-									"aria-label": "Title",
-									// put away, it is read as it was: restored, it is renamed again
-									readonly: chat.archived === true ? "" : undefined,
-									...sx(record.field, styles.title),
-								})
-								.value(model.title ?? chat.title)
-								.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
-								.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
-					// how it stands, as a Code session's header says its facts
-					h.span
-						.attrs(sx(...factLook()))
-						.children(
-							FrameIcon(h, chat.archived === true ? "archive" : "pulse", 12),
-							chat.archived === true ? "Archived" : state,
-						),
-					(browsed || model.watching) &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-pressed": model.watching ? "true" : "false" })
-							.on(
-								"click",
-								model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
-							)
-							.children(browserButton(model.watching)),
-					chat.main === true &&
-						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-							"Earlier conversations",
-						),
-					chat.main === true &&
-						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-							"Settings",
-						),
-					chat.archived === true
-						? Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ChatMessage.ClickedRestore())
-								.children("Restore")
-						: Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ChatMessage.ClickedArchive())
-								.children(chat.main === true ? "Reset conversation" : "Archive"),
-				),
-				h.div.attrs(sx(styles.beside)).children(
-					chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
-					h.div.attrs(sx(styles.besideButtons)).children(
-						besideButton(h, "files", model.beside),
-						besideButton(h, "library", model.beside),
-						besideButton(h, "commands", model.beside),
-						// not while its feed is broken: the file would miss what came since, and not say so
-						turns.length > 0 &&
-							model.lost === null &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ title: "Save this conversation as a markdown file" })
-								.on(
-									"click",
-									ChatMessage.ClickedExport({
-										title: chat.main === true ? `Conversation with ${name}` : chat.title,
-										bot: name,
-									}),
-								)
-								.children("Export"),
+			return h.div
+				.attrs(
+					sx(
+						styles.chat,
+						h.props.embedded === true && styles.embedded,
+						model.beside !== "none" && styles.withPanel,
 					),
-				),
-				(model.watching || hand._tag !== "Agent") &&
-					h.div.attrs(sx(styles.browser)).children(
-						hand._tag !== "Agent" &&
-							HandoffCard(h, {
-								key: `handoff:${h.props.id}`,
-								props: { kind: "bot", id: h.props.id, who: name, hand },
-								onEmit: (event) =>
-									event._tag === "Took"
-										? ChatMessage.TookBrowser({ ask: event.ask })
-										: ChatMessage.GaveBrowserBack(),
-							}),
-						model.watching &&
-							LiveFrame(h, {
-								key: `live:${h.props.id}`,
-								props: { kind: "bot", id: h.props.id, title: `The browser ${name} drives` },
-							}),
-					),
-				h.div.attrs(sx(styles.viewport)).children(
-					ConversationViewport(h, {
-						key: h.props.id,
-						props: {
-							label: `Chat with ${name}`,
-							...(model.latest === "" ? {} : { latest: model.latest }),
-						},
-						slots: {
-							content: h.div.attrs(sx(styles.transcript)).children(
-								life._tag === "NotStarted" &&
-									InlineNotice(h, {
-										tone: "danger",
-										text: life.why,
-										action: Button(h, { size: "sm" })
-											.on("click", ChatMessage.ClickedRetry())
-											.children("Try again"),
-									}),
-								turns.length === 0 &&
-									life._tag !== "NotStarted" &&
+				)
+				.children(
+					// the hidden sidebar comes back from the row's start, as a page's bar has it
+					h.props.embedded !== true &&
+						h.header.attrs(sx(styles.header)).children(
+							ShowSidebarButton(h),
+							h.a
+								.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
+								.children(bot !== undefined && BotFace(h, { bot, size: "sm", doing, now }), name),
+							// the conversation is the bot's one with this person: it has no title of its own
+							chat.main === true
+								? h.span.attrs(sx(styles.title)).children("Your conversation")
+								: h.input
+										.attrs({
+											type: "text",
+											"aria-label": "Title",
+											// put away, it is read as it was: restored, it is renamed again
+											readonly: chat.archived === true ? "" : undefined,
+											...sx(record.field, styles.title),
+										})
+										.value(model.title ?? chat.title)
+										.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
+										.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
+							// how it stands, as a Code session's header says its facts
+							h.span
+								.attrs(sx(...factLook()))
+								.children(
+									FrameIcon(h, chat.archived === true ? "archive" : "pulse", 12),
+									chat.archived === true ? "Archived" : state,
+								),
+							(browsed || model.watching) &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": model.watching ? "true" : "false" })
+									.on(
+										"click",
+										model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
+									)
+									.children(browserButton(model.watching)),
+							chat.main === true &&
+								ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+									"Earlier conversations",
+								),
+							chat.main === true &&
+								ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+									"Settings",
+								),
+							chat.archived === true
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", ChatMessage.ClickedRestore())
+										.children("Restore")
+								: Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", ChatMessage.ClickedArchive())
+										.children(chat.main === true ? "Reset conversation" : "Archive"),
+						),
+					h.props.embedded !== true &&
+						h.div.attrs(sx(styles.beside)).children(
+							chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
+							h.div.attrs(sx(styles.besideButtons)).children(
+								besideButton(h, "files", model.beside),
+								besideButton(h, "library", model.beside),
+								besideButton(h, "commands", model.beside),
+								// not while its feed is broken: the file would miss what came since, and not say so
+								turns.length > 0 &&
 									model.lost === null &&
-									h.p
-										.attrs({ role: "status", ...sx(styles.starting) })
-										.children(
-											h.span.attrs(sx(styles.spinner)),
-											starting
-												? bot?.state === "making"
-													? `${name} is being made…`
-													: `Starting ${name}…`
-												: "Reading the chat…",
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ title: "Save this conversation as a markdown file" })
+										.on(
+											"click",
+											ChatMessage.ClickedExport({
+												title: chat.main === true ? `Conversation with ${name}` : chat.title,
+												bot: name,
+											}),
+										)
+										.children("Export"),
+							),
+						),
+					(model.watching || hand._tag !== "Agent") &&
+						h.div.attrs(sx(styles.browser)).children(
+							hand._tag !== "Agent" &&
+								HandoffCard(h, {
+									key: `handoff:${h.props.id}`,
+									props: { kind: "bot", id: h.props.id, who: name, hand },
+									onEmit: (event) =>
+										event._tag === "Took"
+											? ChatMessage.TookBrowser({ ask: event.ask })
+											: ChatMessage.GaveBrowserBack(),
+								}),
+							model.watching &&
+								LiveFrame(h, {
+									key: `live:${h.props.id}`,
+									props: { kind: "bot", id: h.props.id, title: `The browser ${name} drives` },
+								}),
+						),
+					h.div.attrs(sx(styles.viewport)).children(
+						ConversationViewport(h, {
+							key: h.props.id,
+							props: {
+								label: `Chat with ${name}`,
+								...(model.latest === "" ? {} : { latest: model.latest }),
+							},
+							slots: {
+								content: h.div.attrs(sx(styles.transcript)).children(
+									life._tag === "NotStarted" &&
+										InlineNotice(h, {
+											tone: "danger",
+											text: life.why,
+											action: Button(h, { size: "sm" })
+												.on("click", ChatMessage.ClickedRetry())
+												.children("Try again"),
+										}),
+									turns.length === 0 &&
+										life._tag !== "NotStarted" &&
+										model.lost === null &&
+										h.p
+											.attrs({ role: "status", ...sx(styles.starting) })
+											.children(
+												h.span.attrs(sx(styles.spinner)),
+												starting
+													? bot?.state === "making"
+														? `${name} is being made…`
+														: `Starting ${name}…`
+													: "Reading the chat…",
+											),
+									turns.map((turn, index) =>
+										turnView(
+											h,
+											chat.id,
+											turn,
+											index === turns.length - 1,
+											prefixShown(h.queries.me),
+											tools,
+											bot,
+											madeOf,
 										),
-								turns.map((turn, index) =>
-									turnView(
-										h,
-										chat.id,
-										turn,
-										index === turns.length - 1,
-										prefixShown(h.queries.me),
-										tools,
-										bot,
-										madeOf,
+									),
+									model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
+								),
+							},
+						}),
+					),
+					h.div.attrs(sx(styles.dock)).children(
+						// what it made is never shown as nothing when it only can't be read
+						readFailed(h.queries.files) &&
+							h.p
+								.attrs({ role: "status", ...sx(styles.note) })
+								.children(`Couldn't read the files ${name} made just now.`),
+						made.length > 0 &&
+							h.ul.attrs({ "aria-label": `Files ${name} made`, ...sx(styles.files) }).children(
+								made.map((file) =>
+									h.li.key(file.id).children(
+										h.a
+											.attrs({
+												href: botFileHref(chat.id, file.id),
+												download: file.name,
+												"aria-label": `Download ${file.name}, ${sizeWord(file.size)}`,
+												...sx(styles.file),
+											})
+											.children(
+												h.span.attrs(sx(styles.fileName)).children(file.name),
+												h.span.attrs(sx(styles.note)).children(sizeWord(file.size)),
+											),
 									),
 								),
-								model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
 							),
-						},
-					}),
-				),
-				h.div.attrs(sx(styles.dock)).children(
-					// what it made is never shown as nothing when it only can't be read
-					readFailed(h.queries.files) &&
-						h.p
-							.attrs({ role: "status", ...sx(styles.note) })
-							.children(`Couldn't read the files ${name} made just now.`),
-					made.length > 0 &&
-						h.ul.attrs({ "aria-label": `Files ${name} made`, ...sx(styles.files) }).children(
-							made.map((file) =>
-								h.li.key(file.id).children(
-									h.a
-										.attrs({
-											href: botFileHref(chat.id, file.id),
-											download: file.name,
-											"aria-label": `Download ${file.name}, ${sizeWord(file.size)}`,
-											...sx(styles.file),
-										})
-										.children(
-											h.span.attrs(sx(styles.fileName)).children(file.name),
-											h.span.attrs(sx(styles.note)).children(sizeWord(file.size)),
-										),
-								),
-							),
-						),
-					// what it handed to other bots of its person's, each with its face and a link to its run
-					HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
-					// what the host holds its run for a yes on: read while the turn rests on one
-					turns.at(-1)?.state === "asked" &&
-						BotAsks(h, { key: `host-asks:${chat.id}`, props: { id: chat.id, bot: chat.bot } }),
-					// what it holds for its person's yes, answered here, where it asked
-					ApprovalCards(h, {
-						key: `asks:${chat.id}`,
-						props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
-						// the bot hears its person's answer in the chat, as if they had said it
-						onEmit: only({
-							Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
-						}),
-					}),
-					// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
-					SecretAskCards(h, {
-						key: `secrets:${chat.id}`,
-						props: { bot: chat.bot, name },
-						onEmit: only({
-							Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
-						}),
-					}),
-					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-					// what was written for the bot while it worked and is not read yet: kept by Kira, each
-					// with a way to take it back, and sent when the bot rests
-					WaitingMessages(h, {
-						key: `waiting:${chat.id}`,
-						props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
-						onEmit: ({ given }) => ChatMessage.TookBack({ given }),
-					}),
-					Composer(h, {
-						key: h.props.id,
-						props: {
-							label: `Message ${name}`,
-							agentId: `bot-chat-composer:${h.props.id}`,
-							given: model.given,
-							...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
-							placeholder: starting
-								? `${name} is starting…`
-								: working
-									? `Tell ${name} something now…`
-									: `Reply to ${name}…`,
-							busy: working,
-							running: working && !starting,
-							// words written while it works can stop it and go, not only queue behind it
-							stopAndSend: true,
-							// while it works: Enter steers its turn, mod+Enter waits for it to end
-							whileRunning: "steer",
-							stopLabel: "Stop now",
-							disabledReason:
-								life._tag === "Starting" || life._tag === "NotStarted"
-									? `Wait for ${name} to start.`
-									: bot?.paused === true
-										? `${name} is paused.`
-										: null,
-							hints: false,
-							// the caret is in the box as the page opens, or as soon as the box takes words: a
-							// chat just begun opens while its bot starts, the box held, and what a person
-							// typed next went nowhere (SEEN after a first message from a bot's page). Only
-							// where the pointer is fine: on a touch screen the keyboard would cover the chat
-							autoFocus:
-								life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
-									? false
-									: "fine",
-							// pictures picked, pasted or dropped anywhere on the page go with the next message
-							attachments: true,
-							// a mic, where the browser can hear: what is said is written into the box
-							dictation: true,
-							// what was written stays until the send is answered: a send that failed can be sent again
-							outcome: sendOutcome(model.send),
-						},
-						onEmit: (event) =>
-							event._tag === "Sent"
-								? ChatMessage.SentMessage({
-										text: event.text,
-										files: (event.files ?? []).map((file) => file.id),
-										// the composer names every send
-										request: event.request ?? "",
-										interrupts: event.interrupts === true,
-										...(event.how === undefined ? {} : { how: event.how }),
-									})
-								: event._tag === "Attached"
-									? ChatMessage.Attached({
-											ids: (event.files ?? []).map((file) => file.id),
-											added: event.added ?? [],
-										})
-									: event._tag === "RequestedStop"
-										? ChatMessage.RequestedStop()
-										: undefined,
-					}),
-				),
-				model.beside !== "none" &&
-					h.aside.attrs({ "aria-label": BESIDE[model.beside], ...sx(styles.panel) }).children(
-						h.div.attrs(sx(styles.panelHead)).children(
-							h.h2.attrs(sx(styles.panelTitle)).children(BESIDE[model.beside]),
-							CloseButton(h, {
-								label: `Close ${BESIDE[model.beside].toLowerCase()}`,
-								press: ChatMessage.ToggledBeside({ panel: model.beside }),
+						// what it handed to other bots of its person's, each with its face and a link to its run
+						HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
+						// what the host holds its run for a yes on: read while the turn rests on one
+						turns.at(-1)?.state === "asked" &&
+							BotAsks(h, { key: `host-asks:${chat.id}`, props: { id: chat.id, bot: chat.bot } }),
+						// what it holds for its person's yes, answered here, where it asked
+						ApprovalCards(h, {
+							key: `asks:${chat.id}`,
+							props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
+							// the bot hears its person's answer in the chat, as if they had said it
+							onEmit: only({
+								Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
 							}),
-						),
-						model.beside === "files"
-							? FilesPanel(h, {
-									key: `files:${chat.id}`,
-									props: { kind: "bot", session: chat.id },
-								})
-							: model.beside === "library"
-								? LibraryPanel(h, {
-										key: `library:${chat.id}`,
-										props: {
-											chat: chat.id,
-											turns: turns.filter((turn) => turn.endedAt !== null).length,
-										},
-									})
-								: // until its feed has told of anything, what it ran is not known: not "none ran"
-									chat.run !== null && model.events.length === 0 && model.lost === null
-									? h.p
-											.attrs({ role: "status", ...sx(styles.note) })
-											.children("Reading what it ran…")
-									: ShellPanel(h, {
-											key: `commands:${chat.id}`,
-											props: { entries: shellOf(turns), bot: true, unread: model.lost !== null },
-											onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
-										}),
+						}),
+						// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
+						SecretAskCards(h, {
+							key: `secrets:${chat.id}`,
+							props: { bot: chat.bot, name },
+							onEmit: only({
+								Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
+							}),
+						}),
+						model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+						// what was written for the bot while it worked and is not read yet: kept by Kira, each
+						// with a way to take it back, and sent when the bot rests
+						h.props.embedded !== true &&
+							WaitingMessages(h, {
+								key: `waiting:${chat.id}`,
+								props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
+								onEmit: ({ given }) => ChatMessage.TookBack({ given }),
+							}),
+						h.props.embedded !== true &&
+							Composer(h, {
+								key: h.props.id,
+								props: {
+									label: `Message ${name}`,
+									agentId: `bot-chat-composer:${h.props.id}`,
+									given: model.given,
+									...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
+									placeholder: starting
+										? `${name} is starting…`
+										: working
+											? `Tell ${name} something now…`
+											: `Reply to ${name}…`,
+									busy: working,
+									running: working && !starting,
+									// words written while it works can stop it and go, not only queue behind it
+									stopAndSend: true,
+									// while it works: Enter steers its turn, mod+Enter waits for it to end
+									whileRunning: "steer",
+									stopLabel: "Stop now",
+									disabledReason:
+										life._tag === "Starting" || life._tag === "NotStarted"
+											? `Wait for ${name} to start.`
+											: bot?.paused === true
+												? `${name} is paused.`
+												: null,
+									hints: false,
+									// the caret is in the box as the page opens, or as soon as the box takes words: a
+									// chat just begun opens while its bot starts, the box held, and what a person
+									// typed next went nowhere (SEEN after a first message from a bot's page). Only
+									// where the pointer is fine: on a touch screen the keyboard would cover the chat
+									autoFocus:
+										life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
+											? false
+											: "fine",
+									// pictures picked, pasted or dropped anywhere on the page go with the next message
+									attachments: true,
+									// a mic, where the browser can hear: what is said is written into the box
+									dictation: true,
+									// what was written stays until the send is answered: a send that failed can be sent again
+									outcome: sendOutcome(model.send),
+								},
+								onEmit: (event) =>
+									event._tag === "Sent"
+										? ChatMessage.SentMessage({
+												text: event.text,
+												files: (event.files ?? []).map((file) => file.id),
+												// the composer names every send
+												request: event.request ?? "",
+												interrupts: event.interrupts === true,
+												...(event.how === undefined ? {} : { how: event.how }),
+											})
+										: event._tag === "Attached"
+											? ChatMessage.Attached({
+													ids: (event.files ?? []).map((file) => file.id),
+													added: event.added ?? [],
+												})
+											: event._tag === "RequestedStop"
+												? ChatMessage.RequestedStop()
+												: undefined,
+							}),
 					),
-				// mounted only while asked, so a page at rest holds no dialog
-				model.archiving._tag !== "Idle" &&
-					ConfirmDialog(h, {
-						key: "archive-chat",
-						open: true,
-						title: chat?.main === true ? "Start this conversation afresh?" : "Archive this chat?",
-						description: chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS,
-						confirmLabel: chat?.main === true ? "Reset" : "Archive",
-						confirmDisabled: model.archiving._tag === "Pending",
-						onCancel: ChatMessage.CanceledArchive(),
-						onConfirm: ChatMessage.ConfirmedArchive(),
-					}),
-			)
+					model.beside !== "none" &&
+						h.aside.attrs({ "aria-label": BESIDE[model.beside], ...sx(styles.panel) }).children(
+							h.div.attrs(sx(styles.panelHead)).children(
+								h.h2.attrs(sx(styles.panelTitle)).children(BESIDE[model.beside]),
+								CloseButton(h, {
+									label: `Close ${BESIDE[model.beside].toLowerCase()}`,
+									press: ChatMessage.ToggledBeside({ panel: model.beside }),
+								}),
+							),
+							model.beside === "files"
+								? FilesPanel(h, {
+										key: `files:${chat.id}`,
+										props: { kind: "bot", session: chat.id },
+									})
+								: model.beside === "library"
+									? LibraryPanel(h, {
+											key: `library:${chat.id}`,
+											props: {
+												chat: chat.id,
+												turns: turns.filter((turn) => turn.endedAt !== null).length,
+											},
+										})
+									: // until its feed has told of anything, what it ran is not known: not "none ran"
+										chat.run !== null && model.events.length === 0 && model.lost === null
+										? h.p
+												.attrs({ role: "status", ...sx(styles.note) })
+												.children("Reading what it ran…")
+										: ShellPanel(h, {
+												key: `commands:${chat.id}`,
+												props: { entries: shellOf(turns), bot: true, unread: model.lost !== null },
+												onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+											}),
+						),
+					// mounted only while asked, so a page at rest holds no dialog
+					model.archiving._tag !== "Idle" &&
+						ConfirmDialog(h, {
+							key: "archive-chat",
+							open: true,
+							title: chat?.main === true ? "Start this conversation afresh?" : "Archive this chat?",
+							description: chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS,
+							confirmLabel: chat?.main === true ? "Reset" : "Archive",
+							confirmDisabled: model.archiving._tag === "Pending",
+							onCancel: ChatMessage.CanceledArchive(),
+							onConfirm: ChatMessage.ConfirmedArchive(),
+						}),
+				)
 		},
 	})
 	.pipe(Component.provide(ChatFeed.layer))

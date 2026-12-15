@@ -194,6 +194,9 @@ export const AppRoute = Route.union(
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
 		// an address no chat could have matches nothing, and reads as a page not found
 		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
+		// a person's groups of their own bots, and one of them
+		BotsGroups: Route.make("/bots/groups"),
+		BotGroup: Route.make("/bots/groups/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
 		SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
@@ -524,6 +527,12 @@ export const botsYoursHref = () => AppRoute.print(AppRoute.BotsYours())
 
 /** One of the caller's bots: its chats, and what it was told. */
 export const hostedBotHref = (id: string) => AppRoute.print(AppRoute.HostedBot({ params: { id } }))
+
+/** The caller's groups of their own bots. */
+export const botsGroupsHref = () => AppRoute.print(AppRoute.BotsGroups())
+
+/** One group of bots. */
+export const botGroupHref = (id: string) => AppRoute.print(AppRoute.BotGroup({ params: { id } }))
 
 /** A chat with a bot. */
 export const botChatHref = (id: string) => AppRoute.print(AppRoute.BotChat({ params: { id } }))

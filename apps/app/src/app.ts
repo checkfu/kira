@@ -74,6 +74,7 @@ import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
 import { BotHome } from "./bots/Bot.ts"
 import { BotChatPage } from "./bots/ChatPage.ts"
+import { BotGroupPage, BotGroups } from "./bots/Groups.ts"
 import { Yours } from "./bots/Yours.ts"
 import { BotsPage } from "./BotsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
@@ -294,6 +295,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsYours: "bots",
 	HostedBot: "bots",
 	BotChat: "bots",
+	BotsGroups: "bots",
+	BotGroup: "bots",
 }
 
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
@@ -548,6 +551,13 @@ export const app = createApp({
 				return Yours(h, { key: "bots-yours" })
 			case "HostedBot":
 				return BotHome(h, { key: `hosted-bot:${route.params.id}`, props: { id: route.params.id } })
+			case "BotsGroups":
+				return BotGroups(h, { key: "bots-groups" })
+			case "BotGroup":
+				return BotGroupPage(h, {
+					key: `bot-group:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "BotChat":
 				return BotChatPage(h, {
 					key: `bot-chat:${route.params.id}`,
@@ -702,7 +712,9 @@ export const app = createApp({
 													? "connected"
 													: route._tag === "BotsConnections"
 														? "connections"
-														: null,
+														: route._tag === "BotsGroups" || route._tag === "BotGroup"
+															? "groups"
+															: null,
 							},
 						}),
 					]

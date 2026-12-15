@@ -9,6 +9,14 @@ import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
 import { CatalogEntryOf, CatalogOf } from "./bots/ConnectApp.ts"
+import {
+	AnswerPass,
+	GroupOf,
+	GroupsOf,
+	MakeGroup,
+	PutAwayGroup,
+	SayToGroup,
+} from "./bots/Groups.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
 import {
 	RemoveRepoAccess,
@@ -76,6 +84,13 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		BrowserLink.layer,
 		// a project's cloud environment, saved through the server
 		SaveCloud.layer,
+		// a person's groups of their own bots: read as the bots work, written to one bot at a time
+		GroupsOf.layer,
+		GroupOf.layer,
+		MakeGroup.layer,
+		SayToGroup.layer,
+		AnswerPass.layer,
+		PutAwayGroup.layer,
 		// the apps a bot can be connected to: the agent service's own list, read through the server
 		CatalogOf.layer,
 		CatalogEntryOf.layer,
