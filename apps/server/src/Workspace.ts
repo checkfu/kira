@@ -67,6 +67,7 @@ import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
+import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeRunTending } from "./RunTending.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
 import { recovering } from "./Recover.ts"
@@ -241,6 +242,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const keyRoutes = makeConnectionKeyRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = makeProjectSecretRoutes(board, checkfu)
+				// a person's press to hear from the agent service as sessions move, and its signed calls
+				const hostHookScreen = makeHostHookScreen(board, checkfu)
+				const hostCall = makeHostCall(board, checkfu)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = makeCatalogRoutes(board, checkfu)
 				// a person's group conversations with several of their own bots
@@ -598,7 +602,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(machineCalls, settled)
 						}
 						if (path === GITHUB_HOOK_PATH) {
-							return yield* Effect.ensuring(hook, tell)
+							// the agent service calls here too, signed its own way: told apart by its headers
+							return yield* Effect.ensuring(isHostCall(request) ? hostCall : hook, tell)
 						}
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
@@ -642,6 +647,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const catalogued = catalogRoutes(path, request.method)
 						if (Option.isSome(catalogued)) {
 							return yield* catalogued.value
+						}
+						const heardOf = hostHookScreen(path, request.method)
+						if (Option.isSome(heardOf)) {
+							return yield* heardOf.value
 						}
 						const projectKept = projectSecretRoutes(path, request.method)
 						if (Option.isSome(projectKept)) {

@@ -26,6 +26,7 @@ import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
+import { makeHostHook } from "./HostHook.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
@@ -448,6 +449,7 @@ export const makeBoard = (
 	const dashboards = makeDashboards(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
+	const hostHook = makeHostHook(sql)
 	const nameOfPerson = (email: string): string => {
 		const name = people.list().find((each) => each.email === email)?.name ?? ""
 		return name === "" ? email : name
@@ -1195,6 +1197,8 @@ export const makeBoard = (
 		secrets,
 		secretAsks,
 		deliveries,
+		/** The agent service's webhook, when a person has registered it: see HostHook.ts. */
+		hostHook,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number) => ask(sql, question, now),
 		botMentions,

@@ -418,7 +418,9 @@ export default {
 				method: request.method,
 				path: url.pathname,
 				length: request.headers.get("content-length"),
-				signed: request.headers.has("x-hub-signature-256"),
+				// the code host signs its way, the agent service the Standard Webhooks way: the workspace checks which
+				signed:
+					request.headers.has("x-hub-signature-256") || request.headers.has("webhook-signature"),
 			})
 			if (hook._tag === "Refused") {
 				return new Response(hook.words, { status: hook.status })

@@ -1487,6 +1487,15 @@ export const makeCodeSessions = (
 				take,
 			).flatMap(sessionOf),
 
+		/** The session whose run on the host is this one, while that run is going on: what a call from the host names. */
+		onRun: (run: string): CodeSession | undefined =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE ${RUNS_ON_THE_HOST} AND checkfu = ?`,
+				run,
+			).flatMap(sessionOf)[0],
+
 		/** Whether a session waits to start because its person already has all their runs going. */
 		waitsForSlot: (id: string, now?: number): boolean => allot(now).queued.has(id),
 
