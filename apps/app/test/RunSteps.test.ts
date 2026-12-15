@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage } from "../src/AutomationPage.ts"
+import { AutomationRunPage } from "../src/AutomationRunPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import {
 	COULD_NOT_REACH,
@@ -21,8 +21,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// A run's steps on its automation's page: what started it, each step with what it is as written,
-// what it gave back and what went wrong, and the steps it never came to.
+// A run's steps on its page: each step with what it was given, what it gave back and what went wrong, and the steps it never came to.
 
 const BOT = `agent_${"c".repeat(32)}`
 
@@ -44,8 +43,8 @@ const triage: Definition = {
 	budget: 100,
 }
 
-const TheAutomation = Html.component({
-	name: "TheAutomation",
+const TheRun = Html.component({
+	name: "TheRun",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -57,7 +56,7 @@ const TheAutomation = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => AutomationPage(h, { key: "page", props: { id: "a1" } }),
+					view: () => AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } }),
 				}),
 		}),
 })
@@ -86,7 +85,7 @@ const withRun = (held: ReadonlyArray<Held>, end?: "done" | "failed", why?: strin
 		() => held,
 	)
 
-describe("a run's steps on its automation's page", () => {
+describe("a run's steps on its page", () => {
 	// SEEN: a run whose line named no step, its steps open, said two red lines: "The run failed
 	// before a step finished." and then "Failed at Ask a bot." One line says it: the step it failed
 	// at, from its steps, with both raw lines under one Details
@@ -102,13 +101,8 @@ describe("a run's steps on its automation's page", () => {
 			line,
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			const run = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
-			// closed, its row claims nothing of its steps: only that it failed
-			yield* page
-				.expect(Locator.inside(run, Locator.text(NO_STEP_FAILED, { exact: true })))
-				.toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const page = yield* HtmlPlay.make(TheRun, {})
+			const run = HtmlLocator.role("region", { name: "Steps" })
 			yield* page.expect(Locator.inside(run, Locator.text("Failed at File."))).toHaveCount(1)
 			yield* page.expect(Locator.inside(run, Locator.text(NO_STEP_FAILED))).toBeAbsent()
 			yield* page
@@ -145,17 +139,19 @@ describe("a run's steps on its automation's page", () => {
 			"done",
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const page = yield* HtmlPlay.make(TheRun, {})
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
 			// named as the page's step rows name them: "read" is "Read"
 			yield* page.expect(Locator.inside(steps, Locator.text("Read"))).toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("Bot session · 320 tokens"))).toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("Web request"))).toExist()
-			// what the step is, said to be as written and not filled in
-			yield* page.expect(Locator.inside(steps, Locator.text("As written"))).toHaveCount(3)
+			// what each was given, filled in and said to be; with nothing to fill, its words as written
+			yield* page.expect(Locator.inside(steps, Locator.text("As Kira reads it"))).toHaveCount(2)
+			yield* page.expect(Locator.inside(steps, Locator.text("As written"))).toHaveCount(1)
 			yield* page
-				.expect(Locator.inside(steps, Locator.text("Read {{trigger.body.title}}.")))
+				.expect(
+					Locator.inside(steps, Locator.text("POST https://hooks.example.com/bugs\n\nA bug.")),
+				)
 				.toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("It gave back"))).toHaveCount(3)
 			yield* page.expect(Locator.inside(steps, Locator.text("A bug.", { exact: false }))).toExist()
@@ -172,8 +168,7 @@ describe("a run's steps on its automation's page", () => {
 			ranStep({ step: "file", failed: "fetch failed: getaddrinfo ENOTFOUND unreachable.invalid" }),
 		])
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const page = yield* HtmlPlay.make(TheRun, {})
 			const region = HtmlLocator.role("region", { name: "Steps" })
 			yield* page
 				.expect(Locator.inside(region, Locator.text("File failed. Trying again…")))
@@ -192,8 +187,7 @@ describe("a run's steps on its automation's page", () => {
 			"failed",
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const page = yield* HtmlPlay.make(TheRun, {})
 			const region = HtmlLocator.role("region", { name: "Steps" })
 			yield* page.expect(Locator.inside(region, Locator.text("Failed at File."))).toExist()
 			// the raw line is never dropped: it waits under Details
@@ -219,8 +213,7 @@ describe("a run's steps on its automation's page", () => {
 			"failed",
 		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const page = yield* HtmlPlay.make(TheRun, {})
 			const region = HtmlLocator.role("region", { name: "Steps" })
 			yield* page
 				.expect(Locator.inside(region, Locator.text(`Failed at File. ${COULD_NOT_REACH}`)))
@@ -232,8 +225,7 @@ describe("a run's steps on its automation's page", () => {
 	it("says a step of a run still going is not reached yet", async () => {
 		const { layer } = withRun([ranStep({ step: "read", output: "ok" })])
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const page = yield* HtmlPlay.make(TheRun, {})
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
 			yield* page
 				.expect(Locator.inside(steps, Locator.text("Web request · Not reached yet")))
@@ -246,7 +238,7 @@ describe("a run's steps as rows", () => {
 	it("draws an answer from before steps said more as it did: the name, the failure, the output", () => {
 		// as the version before answered: nothing written, nothing timed, every step reached
 		const old = [ranStep({ step: "read", output: "ok" }), ranStep({ step: "file", failed: "No." })]
-		assert.deepStrictEqual(stepRows(old, null, false), [
+		assert.deepStrictEqual(stepRows(old, false), [
 			{
 				id: "0:read",
 				title: "Read",
@@ -268,9 +260,9 @@ describe("a run's steps as rows", () => {
 	it("shows what a bot step said as its words, and what a run came to once it ended", () => {
 		const said = ranStep({ step: "draft", kind: "agent", output: { text: "Hello there." } })
 		const sent = ranStep({ step: "post", kind: "tool", output: { dry_run: true } })
-		assert.strictEqual(stepRows([said], null, false)[0]?.result, "Hello there.")
+		assert.strictEqual(stepRows([said], false)[0]?.result, "Hello there.")
 		// another kind's output, or a bot's that is more than its text, stays as it was given
-		assert.strictEqual(stepRows([sent], null, false)[0]?.result, '{\n  "dry_run": true\n}')
+		assert.strictEqual(stepRows([sent], false)[0]?.result, '{\n  "dry_run": true\n}')
 		assert.deepStrictEqual(endedWith([said], false), { step: "Draft", said: "Hello there." })
 		// not while it goes, and not when the last to give anything back was not a bot
 		assert.strictEqual(endedWith([said], true), null)
@@ -279,18 +271,6 @@ describe("a run's steps as rows", () => {
 			endedWith([said, ranStep({ step: "later", kind: "agent", reached: false })], false),
 			{ step: "Draft", said: "Hello there." },
 		)
-	})
-
-	it("puts what started the run first, when it is known", () => {
-		const rows = stepRows([ranStep({ step: "read" })], { title: "Crash on save" }, false)
-		assert.deepStrictEqual(rows[0], {
-			id: "started",
-			title: "What started it",
-			status: "succeeded",
-			tool: "data",
-			result: '{\n  "title": "Crash on save"\n}',
-			resultLabel: "It started with",
-		})
 	})
 
 	it("names the step a run failed at, the last that says what went wrong, or none", () => {
@@ -330,7 +310,7 @@ describe("a run's steps as rows", () => {
 
 	it("names a step never named by its kind, as the page's step rows do", () => {
 		assert.strictEqual(
-			stepRows([ranStep({ step: "ask_a_bot_2", kind: "agent" })], null, false)[0]?.title,
+			stepRows([ranStep({ step: "ask_a_bot_2", kind: "agent" })], false)[0]?.title,
 			"Bot",
 		)
 	})
@@ -346,20 +326,20 @@ describe("a run's steps as rows", () => {
 			tokens: 40,
 			went: "done",
 		})
-		assert.strictEqual(stepRows([waited], null, false)[0]?.summary, "Bot session · 40 tokens")
+		assert.strictEqual(stepRows([waited], false)[0]?.summary, "Bot session · 40 tokens")
 		// and what it cost, most steps under a cent
 		assert.strictEqual(
-			stepRows([{ ...waited, micros: 4200 }], null, false)[0]?.summary,
+			stepRows([{ ...waited, micros: 4200 }], false)[0]?.summary,
 			"Bot session · 40 tokens · under $0.01",
 		)
 		assert.strictEqual(
-			stepRows([{ ...waited, micros: 1_234_000 }], null, false)[0]?.summary,
+			stepRows([{ ...waited, micros: 1_234_000 }], false)[0]?.summary,
 			"Bot session · 40 tokens · $1.23",
 		)
 		const handed = ranStep({ step: "work", kind: "agent", tookMs: 100 })
-		assert.strictEqual(stepRows([handed], null, false)[0]?.summary, "Bot session")
+		assert.strictEqual(stepRows([handed], false)[0]?.summary, "Bot session")
 		// any other kind of step is timed as it ran
 		const web = ranStep({ step: "file", kind: "web", tookMs: 100 })
-		assert.strictEqual(stepRows([web], null, false)[0]?.summary, "Web request · 0.1s")
+		assert.strictEqual(stepRows([web], false)[0]?.summary, "Web request · 0.1s")
 	})
 })

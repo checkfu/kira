@@ -46,7 +46,6 @@ import {
 	conditionsOf,
 	Backlog,
 	HOOK_OVERLAP,
-	RETRY,
 	STOPS_AFTER,
 	WAITING_MOST,
 } from "@kira/board/Automations"
@@ -58,9 +57,16 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
-import { ENDED, runsAsWords, standing, standingWords, ringOf } from "./AutomationWords.ts"
-import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
-import { RunStepsUnread } from "./RunStepsUnread.ts"
+import {
+	ENDED,
+	madeFrom,
+	numberOf,
+	runsAsWords,
+	standing,
+	standingWords,
+	ringOf,
+} from "./AutomationWords.ts"
+import { RunFailure, runFailed } from "./RunSteps.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
@@ -105,7 +111,13 @@ import { PropertyFact, PropertyPickers } from "./PropertyPickers.ts"
 import type { Fact, PickerRow } from "./PropertyPickers.ts"
 import { quietList } from "./QuietRow.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
-import { AppRoute, automationsHref, botChatHref, botsYoursHref } from "./routes.ts"
+import {
+	AppRoute,
+	automationRunHref,
+	automationsHref,
+	botChatHref,
+	botsYoursHref,
+} from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLabel, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
@@ -180,6 +192,10 @@ const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
 	run: { display: "flex", flexDirection: "column", gap: space.xs },
 	runName: { flexShrink: 0, fontWeight: weight.medium },
+	runLink: {
+		color: "inherit",
+		textDecorationLine: { default: "none", ":hover": "underline" },
+	},
 	// under its line, at full width, wrapping wherever it must. SEEN: in the line, a long reason
 	// made the row wider than a 390 screen and pushed Retry off it
 	why: { margin: 0, fontSize: font.sm, color: color.danger, overflowWrap: "anywhere" },
@@ -529,9 +545,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	/** a retry the board refused: said by the run it was asked of */
 	RetryRefused: { run: Schema.String, text: Schema.String },
 	ClickedStop: { run: Schema.String, number: Schema.Int },
-	ClickedSteps: { run: Schema.String },
 	/**
-	 * `opens`: the run whose steps open under it, a try or a test just asked for. `about`: the run
+	 * `opens`: the run whose page opens, one just asked for by hand. `about`: the run
 	 * `said` speaks of and until when it holds, so the line goes when the run has moved past it.
 	 */
 	Ran: {
@@ -798,7 +813,7 @@ const standingRing = (automation: Automation): Glyph =>
 	ringOf(standing(automation)._tag, standingWords(automation))
 
 /** How a run stands, as the mark at the start of its row. */
-const runRing = (run: Pick<AutomationRun, "state" | "endedHow">): Glyph => {
+export const runRing = (run: Pick<AutomationRun, "state" | "endedHow">): Glyph => {
 	const label = run.state === "ended" ? ENDED[run.endedHow ?? "done"] : run.state
 	switch (run.endedHow ?? run.state) {
 		case "done":
@@ -820,7 +835,7 @@ const runRing = (run: Pick<AutomationRun, "state" | "endedHow">): Glyph => {
 }
 
 /** What a try's outward step would have done, in a line: "POST https://hooks.example.com/x". */
-const wouldWords = (would: Schema.Json): string => {
+export const wouldWords = (would: Schema.Json): string => {
 	if (typeof would === "string") {
 		return `would run ${would}`
 	}
@@ -837,11 +852,11 @@ const wouldWords = (would: Schema.Json): string => {
 	return JSON.stringify(would)
 }
 
-/** A retry says which run it retries: "Retry of #3 · ". */
-const retryWords = (triggerKey: string) =>
-	triggerKey.startsWith(RETRY)
-		? `Retry of #${triggerKey.slice(triggerKey.lastIndexOf(".") + 1)} · `
-		: ""
+/** A run made from another says which: "Retry of #3 · ", "#3 again · ". */
+const madeFromWords = (triggerKey: string) => {
+	const from = madeFrom(triggerKey)
+	return from === null ? "" : `${from.words} · `
+}
 
 /**
  * Whether what was said of a run still holds: while the run has not moved past what was said of
@@ -907,8 +922,6 @@ export const AutomationPage = Html.component({
 		address: Schema.NullOr(Schema.String),
 		/** whether making a new address is being asked about before it is made */
 		askingHook: Schema.Boolean,
-		/** the run whose steps are shown, if one's are */
-		steps: Schema.NullOr(Schema.String),
 		/**
 		 * What is typed in its title, until it is kept; null when nothing is. `saw` is the title
 		 * it was typed over: the one shown as the typing began, then each one a pause saved.
@@ -978,7 +991,6 @@ export const AutomationPage = Html.component({
 			leaving: null,
 			address: null,
 			askingHook: false,
-			steps: null,
 			naming: null,
 			archiving: false,
 			picker: null,
@@ -1211,7 +1223,6 @@ export const AutomationPage = Html.component({
 								),
 							),
 				RetryRefused: ({ run, text }) => $.evolve({ asked: IDLE, refused: { run, text } }),
-				ClickedSteps: ({ run }) => $.evolve({ steps: $.model.steps === run ? null : run }),
 				AskedTest: ({ version, step }) =>
 					$.evolve({ testing: { version, step }, asked: withoutFailure($.model.asked) }),
 				CanceledTest: () => $.evolve({ testing: null }),
@@ -1265,9 +1276,21 @@ export const AutomationPage = Html.component({
 									}),
 								),
 							),
-				// a try is asked to see what it does: its steps open as it goes, with what its bot said
-				Ran: ({ said, opens, about }) =>
-					$.evolve({ asked: { _tag: "Said", text: said }, about, steps: opens ?? $.model.steps }),
+				// one is run by hand to see what it does: its own page opens as it goes, unless a changed
+				// draft would be left for it. Its row links to it all the same
+				Ran: ({ said, opens, about }) => {
+					const told = $.evolve({ asked: { _tag: "Said", text: said }, about })
+					return opens === null || $.model.changed
+						? told
+						: told.run(
+								Router.push(
+									AppRoute,
+									AppRoute.AutomationRun({
+										params: { id: $.props.id, number: numberOf(opens) },
+									}),
+								).pipe(Command.as(AutomationPageMessage.Went())),
+							)
+				},
 				// an address shown, or one in use, is not let go by a press: asked first, saying what goes
 				ClickedMakeHook: () =>
 					detail !== undefined &&
@@ -2320,20 +2343,25 @@ export const AutomationPage = Html.component({
 																	...sx(styles.run),
 																})
 																.children(
-																	// its line, then its steps under it at full width. SEEN: kept in the line, they
-																	// were squeezed beside it, and cut off at 390 wide
+																	// its line, then why it failed under it at full width. SEEN: kept in the line, it
+																	// was squeezed beside it, and cut off at 390 wide
 																	h.div.attrs(sx(quietList.row)).children(
 																		h.span
 																			.attrs(sx(styles.glyph))
 																			.children(GlyphView(h, runRing(run))),
-																		h.span.attrs(sx(styles.runName)).children(
-																			// a test says where it stopped: the steps after it didn't run because it was a test
-																			`Run ${run.number}${run.only !== null ? ` · test to ${stepCalled(latest.definition, run.only)}` : run.dry ? " · try" : ""}`,
-																		),
+																		h.a
+																			.attrs({
+																				href: automationRunHref(automation.id, run.number),
+																				...sx(styles.runName, styles.runLink),
+																			})
+																			.children(
+																				// a test says where it stopped: the steps after it didn't run because it was a test
+																				`Run ${run.number}${run.only !== null ? ` · test to ${stepCalled(latest.definition, run.only)}` : run.dry ? " · try" : ""}`,
+																			),
 																		h.span
 																			.attrs(sx(quietList.title, styles.kind))
 																			.children(
-																				`${retryWords(run.triggerKey)}${causeWords(run.cause)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
+																				`${madeFromWords(run.triggerKey)}${causeWords(run.cause)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 																			),
 																		h.span
 																			.attrs(sx(quietList.state))
@@ -2365,20 +2393,6 @@ export const AutomationPage = Html.component({
 																					}),
 																				)
 																				.children("Stop"),
-																		run.startedAt !== null &&
-																			Button(h, { size: "sm", emphasis: "ghost" })
-																				.attrs({
-																					"aria-label": `Steps of run ${run.number}`,
-																					"aria-expanded":
-																						model.steps === run.id ? "true" : "false",
-																				})
-																				.on(
-																					"click",
-																					AutomationPageMessage.ClickedSteps({ run: run.id }),
-																				)
-																				.children(
-																					model.steps === run.id ? "Hide steps" : "Show steps",
-																				),
 																	),
 																	run.result !== null &&
 																		run.result.length > 0 &&
@@ -2395,11 +2409,9 @@ export const AutomationPage = Html.component({
 																					)
 																					.join(" · "),
 																			),
-																	// why it failed, as the host said it, or why it never reached the host;
-																	// with its steps open, said once there, with the step they failed at
+																	// why it failed, as the host said it, or why it never reached the host
 																	run.endedHow === "failed" &&
 																		run.why !== null &&
-																		!(model.steps === run.id && run.startedAt !== null && mine) &&
 																		RunFailure(
 																			h,
 																			runFailed(
@@ -2413,35 +2425,6 @@ export const AutomationPage = Html.component({
 																		h.p
 																			.attrs({ role: "alert", ...sx(styles.why) })
 																			.children(model.refused.text),
-																	// one asked for before it started opens once it has: until then it has none
-																	model.steps === run.id &&
-																		run.startedAt !== null &&
-																		(mine
-																			? RunSteps(h, {
-																					key: `steps:${run.id}`,
-																					props: {
-																						run: run.id,
-																						going: run.state !== "ended",
-																						began: run.startedAt,
-																						failed:
-																							run.endedHow === "failed" && run.why !== null
-																								? runFailed(
-																										run.why,
-																										versions.find(
-																											(version) => version.number === run.version,
-																										)?.definition.steps,
-																									)
-																								: null,
-																					},
-																				})
-																			: RunStepsUnread(
-																					h,
-																					(
-																						versions.find((each) => each.number === run.version) ??
-																						latest
-																					).definition,
-																					nameOf(actors, detail.runsAs ?? ""),
-																				)),
 																),
 														),
 													),

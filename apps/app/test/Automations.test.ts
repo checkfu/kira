@@ -26,7 +26,7 @@ import {
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
 import { AutomationsPage, lastWords, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
-import { beganAt, COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
+import { COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
 import {
@@ -2390,59 +2390,6 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("stops a run going, and shows a started run's steps or why they can't be read", async () => {
-		const { board, layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
-			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
-			made.automations.runNow("a1", person(BEA, 6), "k1")
-			made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
-			made.automations.started("a1.1", "run_1", 7)
-		})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
-			// here nothing holds Checkfu to read: it says so, in words
-			yield* page.expect(Locator.text("Runs' steps can't be read here.")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Stop run 1" }))
-			yield* page.expect(Locator.text("Stopping run 1.")).toExist()
-			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	// The reference's run history shows a running run as it goes. Open steps of a run going read
-	// the host again while it goes, so a step the host finishes shows without opening them again.
-	it("reads a going run's steps again while they are open, so a finished step shows", async () => {
-		const held: Array<{ step: string; failed: string | null; output: string | null }> = []
-		const { layer } = world(
-			(made) => {
-				made.bots.connect(BOT, "Claude", person(BEA, 2))
-				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-				const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
-				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
-				made.automations.runNow("a1", person(BEA, 6), "k1")
-				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
-				made.automations.started("a1.1", "run_1", 7)
-			},
-			[],
-			undefined,
-			null,
-			[],
-			() => held,
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
-			// SEEN: for about 30 seconds a new run said only "No step has run yet."
-			yield* page.expect(Locator.text(`Starting… It began at ${beganAt(7)}.`)).toExist()
-			held.push({ step: "list_issues", failed: null, output: "KIR-2 is the only issue." })
-			yield* TestClock.adjust("5 seconds")
-			yield* TestHost.settle
-			yield* page.expect(Locator.text("KIR-2 is the only issue.")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
-	})
-
 	it("tries a draft before it is turned on, saying a try still spends model time", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -2469,8 +2416,6 @@ describe("an automation's page", () => {
 				[board.automations.run("a1.1")?.dry, board.automations.run("a1.1")?.version],
 				[true, 1],
 			)
-			// queued, it has no steps to open yet: nothing is read, and nothing says it failed to be
-			yield* page.expect(HtmlLocator.role("region", { name: "Steps" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2977,36 +2922,6 @@ describe("an automation that runs as someone else", () => {
 			[board.automations.get("a1")?.on, board.automations.get("a1")?.title],
 			[true, "Morning summary"],
 		)
-	})
-
-	it("a run's steps are titles alone for her, with whose they are to read", async () => {
-		const held = [{ step: "summarize", failed: null, output: "Ben's private notes." }]
-		const { layer } = world(
-			(made) => {
-				bens(made)
-				made.automations.runNow("a1", person(BEN, 6), "k1")
-				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
-				made.automations.started("a1.1", "run_1", 7)
-			},
-			[],
-			undefined,
-			null,
-			[],
-			() => held,
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
-			yield* page
-				.expect(Locator.text("Only Ben can read what this run's steps took in and gave back."))
-				.toExist()
-			// each step of the run by its title, inside the run's own steps
-			const ran = HtmlLocator.role("list", { name: "Steps run" })
-			for (const title of ["Step 1, Summarize", "Step 2, Post"]) {
-				yield* page.expect(Locator.inside(ran, Locator.text(title))).toExist()
-			}
-			yield* page.expect(Locator.text("Ben's private notes.", { exact: false })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("archived, it is said so, with no Restore for anyone else", async () => {

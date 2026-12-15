@@ -94,7 +94,7 @@ describe("how a run's end is told", () => {
 		const [body, ...more] = said(made)
 		assert.strictEqual(
 			body,
-			"[Nightly report](/automation/a1): Run 1 failed. post: ask ＠ben＠example.com.",
+			"[Nightly report](/automation/a1/run/1): Run 1 failed. post: ask ＠ben＠example.com.",
 		)
 		assert.deepStrictEqual(more, [])
 		assert.deepStrictEqual(told(made), [])

@@ -311,7 +311,9 @@ export {
 	RetryAutomationRun,
 	StopAutomationRun,
 	AutomationRunStepsOf,
+	AutomationRunOf,
 	AutomationRunsOf,
+	RunAutomationAgain,
 	AutomationsData,
 	RefreshRunSteps,
 } from "./kira/Automations.ts"

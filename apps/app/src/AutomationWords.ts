@@ -1,4 +1,4 @@
-import { standingOf } from "@kira/board/Automations"
+import { AGAIN, RETRY, standingOf } from "@kira/board/Automations"
 import type { Automation, EndedHow, Standing } from "@kira/board/Automations"
 import type { Actor } from "./Issue.ts"
 import { actorName } from "./kira/Selectors.ts"
@@ -56,4 +56,23 @@ export const ringOf = (tag: Standing["_tag"], label: string): Glyph => {
 		case "Archived":
 			return { _tag: "Ring", color: statusColor.canceled, progress: 1, mark: "slash", label }
 	}
+}
+
+/** A run's number, from its id: "a1.3" is 3. */
+export const numberOf = (run: string): string => run.slice(run.lastIndexOf(".") + 1)
+
+/** The run one was made from, when it is a retry or a run again, in words; else null. */
+export const madeFrom = (
+	triggerKey: string,
+): { readonly words: string; readonly number: string } | null => {
+	if (triggerKey.startsWith(RETRY)) {
+		const number = numberOf(triggerKey)
+		return { words: `Retry of #${number}`, number }
+	}
+	if (triggerKey.startsWith(AGAIN)) {
+		// "again:<run>:<the asker's key>"
+		const number = numberOf(triggerKey.slice(AGAIN.length).split(":")[0] ?? "")
+		return { words: `#${number} again`, number }
+	}
+	return null
 }
