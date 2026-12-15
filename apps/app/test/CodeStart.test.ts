@@ -115,7 +115,7 @@ describe("starting a session", () => {
 				// turned off: kept for next time, and this one runs without asking
 				.click(asks)
 				.expectExact(KeepAsks.make({ on: false }).pipe(Command.asNoop))
-				.resolve(KeepAsks, undefined)
+				.resolve(KeepAsks, Component.noop)
 				.expect(asks)
 				.toHaveAttribute("aria-checked", "false")
 				.childEmit(Composer, "start", {
