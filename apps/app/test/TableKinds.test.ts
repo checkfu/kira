@@ -6,6 +6,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { leftOutNote, pastedRows } from "../src/PastedRows.ts"
+import { linkRead } from "../src/TableLinks.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
@@ -230,5 +231,67 @@ describe("a column of web addresses", () => {
 			{ f_name: "B", f_site: null, f_mail: null, f_tel: null },
 		])
 		assert.lengthOf(pasted.unread, 3)
+	})
+})
+
+describe("a link column", () => {
+	const linked = () => {
+		const made = launch()
+		const { board } = made
+		board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, bea(7), "k-d1")
+		board.docs.create({ id: "doc_b", title: "Budget", text: "Words.\n" }, bea(8), "k-d2")
+		board.tables.addField("t1", { id: "f_about", name: "About", kind: "link" }, bea(9), "k-f3")
+		board.tables.setCells("r1", {}, { f_about: { type: "doc", id: "doc_a" } }, bea(10), "k-c1")
+		return made
+	}
+
+	it("shows what it links by its title, as a link to its page", async () => {
+		const { layer } = linked()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const link = HtmlLocator.role("link", { name: /Plan/u, hidden: true })
+			yield* page.expect(link).toHaveAttribute("href", "/doc/doc_a")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is picked by name from the keyboard, and replaces the one it held", async () => {
+		const { board, layer } = linked()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Plan/u }))
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.type(HtmlLocator.label("Filter about"), "Bud")
+			yield* Effect.sleep("300 millis")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Budget/u }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.tables.row("r1")?.cells["f_about"], { type: "doc", id: "doc_b" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is read from a key or an address, and from nothing else", () => {
+		assert.deepStrictEqual(linkRead("KIR-12", "KIR"), { type: "issue", id: "KIR-12" })
+		assert.deepStrictEqual(linkRead("KIR-12 Fix the door", "KIR"), { type: "issue", id: "KIR-12" })
+		assert.deepStrictEqual(linkRead("https://kira.test/issue/KIR-12/fix-the-door", "KIR"), {
+			type: "issue",
+			id: "KIR-12",
+		})
+		assert.deepStrictEqual(linkRead("/doc/doc_a", "KIR"), { type: "doc", id: "doc_a" })
+		assert.isUndefined(linkRead("ABC-12", "KIR"))
+		assert.isUndefined(linkRead("the plan", "KIR"))
+	})
+
+	it("is pasted as an address, and left empty for words that name nothing", () => {
+		const { board } = linked()
+		const pasted = pastedRows(
+			"Name\tAbout\nA\t/doc/doc_b\nB\tthe plan",
+			board.tables.get("t1")?.fields ?? [],
+		)
+		assert.deepStrictEqual(pasted.rows, [
+			{ f_name: "A", f_about: { type: "doc", id: "doc_b" } },
+			{ f_name: "B", f_about: null },
+		])
+		assert.lengthOf(pasted.unread, 1)
 	})
 })

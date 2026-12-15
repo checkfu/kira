@@ -377,6 +377,8 @@ export const DataGridEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	...RecordViewEvents,
 	/** a cell's button: "Run agent", "Retry", a button field's press */
 	RequestedCellAction: { item: Schema.String, key: Schema.String, action: Schema.String },
+	/** the menu of a `searched` field opened (an empty query), or what is typed in it changed */
+	RequestedOptions: { key: Schema.String, query: Schema.String },
 	/** the "+" header was pressed: open a field editor to add a field */
 	RequestedAddColumn: {},
 	/** one of `columnActions` on a column (title for the first) */
@@ -661,6 +663,8 @@ const pastedValue = (property: Property, text: string): Value => {
 			return choice(trimmed)
 		case "multiSelect":
 		case "relation":
+			// one record alone: a comma is part of its title
+			if (property.relation?.multiple === false) return [choice(trimmed)]
 			return trimmed
 				.split(",")
 				.map((t) => t.trim())
@@ -1958,13 +1962,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					const stars = Number(typed)
 					return invalidValue(property, stars) === undefined ? everyRow(stars) : $.model
 				}
-				return $.evolve({
+				const opened = $.evolve({
 					focus: { item: itemId, key },
 					editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
 					shortcut: null,
 					targets,
 					query: typed ?? "",
 				})
+				return property.searched === true ? opened.emit(DataGridEvents.RequestedOptions({ key, query: typed ?? "" })) : opened
 			}
 			if (editor === "none") return $.evolve({ focus: { item: itemId, key } })
 			return $.evolve({
@@ -2493,7 +2498,13 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					true,
 				).run(focusCell(back.item, back.key))
 			},
-			RequestedEditorQuery: ({ query }) => $.evolve({ query }),
+			RequestedEditorQuery: ({ query }) => {
+				const key = model.editing?.key
+				const typed = $.evolve({ query })
+				return key !== undefined && propertyOf(props, key)?.searched === true
+					? typed.emit(DataGridEvents.RequestedOptions({ key, query }))
+					: typed
+			},
 			ClickedDismissRefusal: ({ request }) =>
 				$.evolve({
 					dismissed: [...model.dismissed.slice(-49), request],

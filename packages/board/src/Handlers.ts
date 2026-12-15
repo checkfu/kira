@@ -1,4 +1,5 @@
 import type { Connection } from "./Connections.ts"
+import { cellsOf } from "./DataTables.ts"
 import { admitRpc } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
 import { outwardOf } from "./Automations.ts"
@@ -1019,7 +1020,13 @@ export const handlers = (
 				if (row === undefined || table === undefined) {
 					throw refusal("NotFound")
 				}
-				return { row, table, history: board.history("row", id) }
+				const history = board.history("row", id)
+				// its history names what it linked before, too
+				const before = history.flatMap((line) =>
+					line.field === "cells" ? [cellsOf(line.was), cellsOf(line.now)] : [],
+				)
+				const links = board.tables.linksIn([row.cells, ...before])
+				return { row: { ...row, links }, table, history }
 			}),
 		RowAdd: ({ row, key }, { headers }) =>
 			change("RowAdd", headers, (actor) => board.tables.addRow(row, actor, key)),

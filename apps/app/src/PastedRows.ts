@@ -1,3 +1,5 @@
+import { FIRST_PREFIX } from "@kira/board/Values"
+import { linkRead } from "./TableLinks.ts"
 import { CHECKED, choicesCell, linkedCell } from "@kira/board/DataTables"
 import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
@@ -23,21 +25,22 @@ export interface Unread {
 	readonly kind: TableField["kind"]
 }
 
-/** The fields a paste can fill: live ones, of a kind words can say. */
-const pastable = (fields: ReadonlyArray<TableField>) =>
-	fields.filter((field) => !field.retired && field.kind !== "link")
+/** The fields a paste can fill: live ones. */
+const pastable = (fields: ReadonlyArray<TableField>) => fields.filter((field) => !field.retired)
 
 /** How spreadsheets and people write a checkbox. */
 const CHECKED_WORDS: ReadonlySet<string> = new Set(["true", "yes", "1", "x", "✓", "checked"])
 const UNCHECKED_WORDS: ReadonlySet<string> = new Set(["false", "no", "0", "unchecked"])
 
 /** What a cell says as its field's kind takes it, or undefined when the kind can't read it. */
-const cellOf = (field: TableField, text: string): CellValue | undefined => {
+const cellOf = (field: TableField, text: string, prefix: string): CellValue | undefined => {
 	const trimmed = text.trim()
 	if (trimmed === "") {
 		return null
 	}
 	switch (field.kind) {
+		case "link":
+			return linkRead(trimmed, prefix)
 		case "number": {
 			const number = Number(trimmed.replaceAll(",", ""))
 			return Number.isFinite(number) ? number : undefined
@@ -74,7 +77,12 @@ const cellOf = (field: TableField, text: string): CellValue | undefined => {
 const lineCells = (line: string) => line.replace(/\r$/u, "").split("\t")
 
 /** A paste as rows for a table with these fields. Blank lines are skipped. */
-export const pastedRows = (text: string, fields: ReadonlyArray<TableField>): Pasted => {
+export const pastedRows = (
+	text: string,
+	fields: ReadonlyArray<TableField>,
+	/** the workspace's letters before an issue's number */
+	prefix: string = FIRST_PREFIX,
+): Pasted => {
 	const lines = text.split("\n").filter((line) => line.trim() !== "")
 	const live = pastable(fields)
 	const first = lines[0] === undefined ? [] : lineCells(lines[0])
@@ -91,7 +99,7 @@ export const pastedRows = (text: string, fields: ReadonlyArray<TableField>): Pas
 				if (field === undefined) {
 					return []
 				}
-				const cell = cellOf(field, text)
+				const cell = cellOf(field, text, prefix)
 				if (cell === undefined) {
 					unread.push({ row: row + 1, field: field.name, kind: field.kind })
 					return [[field.id, null]]
@@ -118,6 +126,7 @@ const SAID_OF: Partial<Record<TableField["kind"], readonly [string, string]>> = 
 	choice: ["a choice", "choices"],
 	multi: ["a choice", "choices"],
 	url: ["a web address", "web addresses"],
+	link: ["an issue's key or a record's address", "keys or addresses"],
 	email: ["an email address", "email addresses"],
 	phone: ["a phone number", "phone numbers"],
 	status: ["a choice", "choices"],

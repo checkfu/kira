@@ -28,12 +28,17 @@ import {
 	ArchiveTable,
 	ChangeTableView,
 	DiscardTable,
+	Docs,
 	EditField,
+	Everything,
 	failureText,
 	GetMe,
+	Issues,
 	meOf,
 	People,
 	peopleOf,
+	prefixShown,
+	Projects,
 	emptyWords,
 	readFailed,
 	refusedAs,
@@ -56,6 +61,8 @@ import {
 	READ_BACK,
 } from "./Archiving.ts"
 import { isMember } from "./Members.ts"
+import { docsNamed, issuesNamed } from "./Naming.ts"
+import { linkOptions, linkRead, linkSaid, linkWord } from "./TableLinks.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { NameFirst, record, recordActions } from "./RecordPage.ts"
@@ -80,7 +87,12 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
-import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
+import type {
+	Item,
+	Property,
+	PropertyOption,
+	Value,
+} from "./ui/uicontext/components/domain/Record.ts"
 import { View, visibleFields } from "./ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -113,7 +125,7 @@ import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Colu
 // it, so two people writing different cells of a row never refuse each other. Fields are added,
 // renamed and retired from the column headers; retired ones wait under the grid to be restored.
 
-/** The kinds a field can be added as here; a link field is set through the door for now. */
+/** The kinds a field can be added as here. */
 const KINDS = [
 	{ kind: "text", label: "Text" },
 	{ kind: "number", label: "Number" },
@@ -126,6 +138,7 @@ const KINDS = [
 	{ kind: "url", label: "URL" },
 	{ kind: "email", label: "Email" },
 	{ kind: "phone", label: "Phone" },
+	{ kind: "link", label: "Link" },
 ] as const
 const AddedKind = Schema.Literals(KINDS.map((each) => each.kind))
 type AddedKind = typeof AddedKind.Type
@@ -343,6 +356,7 @@ const GROUPABLE: ReadonlySet<TableField["kind"]> = new Set([
 	"status",
 	"person",
 	"checkbox",
+	"link",
 ])
 
 /** The grid's group for the page's grouping: a column's key, or none. */
@@ -384,10 +398,15 @@ const rowText = (
 	row: DataRow,
 	fields: ReadonlyArray<TableField>,
 	people: ReadonlyArray<{ email: string; name: string }>,
+	prefix: string,
 ): string =>
 	fields
 		.flatMap((field) => {
-			const value = shown(row.cells[field.id])
+			const cell = row.cells[field.id]
+			if (typeof cell === "object" && cell !== null) {
+				return [linkSaid(cell, row.links, prefix)]
+			}
+			const value = shown(cell)
 			if (value === null) {
 				return []
 			}
@@ -503,6 +522,8 @@ const pasteText = (paste: Paste): string | null => {
 }
 
 const TablePageMessage = UiSchema.TaggedEnum({
+	/** a link cell's menu opened, or what is typed in it changed */
+	AskedLinks: { query: Schema.String },
 	Edited: {
 		request: Schema.String,
 		item: Schema.String,
@@ -776,20 +797,46 @@ const valueOf = (value: CellValue | undefined, field: TableField): Value =>
 		? value === CHECKED
 		: field.kind === "multi"
 			? choicesIn(value)
-			: shown(value)
+			: field.kind === "link"
+				? typeof value === "object" && value !== null
+					? [linkWord(value)]
+					: null
+				: shown(value)
 
 /**
  * What the grid sent for a column, as its cell: a web address typed with no scheme gets https, and
  * words that are none of the column's kind go as they are, for the board to say what it takes.
  */
-const writtenOf = (field: TableField, value: unknown): CellValue =>
-	typeof value === "string" && value.trim() !== "" && isLinkedKind(field.kind)
-		? (linkedCell(field.kind, value) ?? value)
-		: cellOf(value)
+const writtenOf = (field: TableField, value: unknown, prefix: string): CellValue => {
+	const cell = cellOf(value)
+	return typeof cell !== "string"
+		? cell
+		: field.kind === "link"
+			? (linkRead(cell, prefix) ?? cell)
+			: isLinkedKind(field.kind)
+				? (linkedCell(field.kind, cell) ?? cell)
+				: cell
+}
+
+/** What a write of this column's cell says it held (see `wasOf`): a link as it is kept. */
+const wasWritten = (
+	field: TableField,
+	held: CellValue,
+	before: unknown,
+	prefix: string,
+): CellValue => {
+	const was = wasOf(
+		held,
+		before === undefined ? undefined : shown(writtenOf(field, before, prefix)),
+	)
+	return typeof was === "string" ? writtenOf(field, was, prefix) : was
+}
 
 const propertyOf = (
 	field: TableField,
 	people: ReadonlyArray<{ email: string; name: string }>,
+	/** what a link column offers, with the names of the records its rows link */
+	linksFor: (field: TableField) => ReadonlyArray<PropertyOption>,
 ): Property => {
 	switch (field.kind) {
 		case "text":
@@ -817,7 +864,15 @@ const propertyOf = (
 				options: people.map((each) => ({ value: each.email, label: each.name })),
 			}
 		case "link":
-			return { key: field.id, label: field.name, kind: "text" }
+			return {
+				key: field.id,
+				label: field.name,
+				kind: "relation",
+				relation: { target: "issues, docs, projects and rows", multiple: false },
+				options: linksFor(field),
+				searched: true,
+				empty: "No link",
+			}
 	}
 }
 
@@ -826,7 +881,6 @@ const itemOf = (
 	fields: ReadonlyArray<TableField>,
 	title: TableField | undefined,
 ): Item => {
-	const links = fields.filter((field) => field.kind === "link")
 	return {
 		id: row.id,
 		href: rowHref(row.id),
@@ -834,13 +888,6 @@ const itemOf = (
 		values: Object.fromEntries(
 			fields.map((field) => [field.id, valueOf(row.cells[field.id], field)]),
 		),
-		...(links.length === 0
-			? {}
-			: {
-					cells: Object.fromEntries(
-						links.map((field) => [field.id, { locked: "A link is set through a bot for now." }]),
-					),
-				}),
 	}
 }
 
@@ -932,6 +979,8 @@ export const TablePage = Html.component({
 		kept: Schema.Array(Schema.String).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
 		),
+		/** what is typed in a link cell's menu; null until one is opened */
+		linking: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: TablePageMessage,
 	// Back, forward and a reload start no call again
@@ -952,6 +1001,26 @@ export const TablePage = Html.component({
 		},
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		// what a link cell may link to, read once one's menu is opened: as "@" offers where words are
+		// written, and the rows of tables too
+		mentioned: {
+			query: Issues,
+			args: ({ model }) => issuesNamed(model.linking),
+			debounce: "150 millis",
+		},
+		docs: { query: Docs, args: ({ model }) => docsNamed(model.linking) },
+		projects: {
+			query: Projects,
+			args: ({ model }) => (model.linking === null ? undefined : {}),
+		},
+		found: {
+			query: Everything,
+			args: ({ model }) =>
+				model.linking === null || model.linking.trim() === ""
+					? undefined
+					: { text: model.linking.slice(0, 200), take: 5 },
+			debounce: "150 millis",
+		},
 	},
 }).make({
 	init: () => ({
@@ -972,6 +1041,7 @@ export const TablePage = Html.component({
 		filter: UNFILTERED,
 		filtering: NOT_FILTERING,
 		kept: [],
+		linking: null,
 	}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -1073,6 +1143,7 @@ export const TablePage = Html.component({
 			})
 		}
 		return TablePageMessage.match(message, {
+			AskedLinks: ({ query }) => $.evolve({ linking: query }),
 			Edited: ({ request, item, key, value, before }) => {
 				const field =
 					key === TITLE
@@ -1088,7 +1159,10 @@ export const TablePage = Html.component({
 						outcomes: settle(request, { _tag: "Refused", request, reason: "That cell is gone." }),
 					})
 				}
-				const now = { [field.id]: writtenOf(field, value) }
+				const prefix = prefixShown($.queries.me)
+				// a link is its record's id, no words to give back
+				const yours = field.kind === "link" ? null : value
+				const now = { [field.id]: writtenOf(field, value, prefix) }
 				// words the board cannot hold are not sent: the write would not leave the page
 				if (!Schema.is(Cells)(now)) {
 					return $.evolve({
@@ -1104,10 +1178,7 @@ export const TablePage = Html.component({
 						table: $.props.id,
 						id: item,
 						was: {
-							[field.id]: wasOf(
-								row.cells[field.id] ?? null,
-								before === undefined ? undefined : writtenOf(field, before),
-							),
+							[field.id]: wasWritten(field, row.cells[field.id] ?? null, before, prefix),
 						},
 						now,
 					}).pipe(
@@ -1115,10 +1186,10 @@ export const TablePage = Html.component({
 							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
 							onFailure: (failure) =>
 								failure._tag === "Refused" && failure.tag === "Changed"
-									? TablePageMessage.Overtaken({ request, yours: value })
+									? TablePageMessage.Overtaken({ request, yours })
 									: TablePageMessage.Settled({
 											request,
-											reason: notKept(failureText(failure), cellOf(value)),
+											reason: notKept(failureText(failure), cellOf(yours)),
 										}),
 						}),
 					),
@@ -1424,7 +1495,7 @@ export const TablePage = Html.component({
 				if ((paste._tag !== "Open" && paste._tag !== "Refused") || table === undefined) {
 					return $.model
 				}
-				const { rows, unread } = pastedRows(paste.text, table.fields)
+				const { rows, unread } = pastedRows(paste.text, table.fields, prefixShown($.queries.me))
 				const left = leftOutNote(unread)
 				return rows.length === 0
 					? $.model
@@ -1612,6 +1683,16 @@ export const TablePage = Html.component({
 		const people = peopleOf(h.queries.people).filter(isMember)
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
 		const rows = (loaded?.items ?? []).filter((row) => !leaving(model.rowsArchiving, row.id))
+		const prefix = prefixShown(h.queries.me)
+		const linksFor = (field: TableField) =>
+			linkOptions(
+				field,
+				[...(loaded?.items ?? []), ...archivedRows],
+				h.queries,
+				Option.getOrUndefined(AsyncResult.value(h.queries.found))?.rows ?? [],
+				model.linking,
+				prefix,
+			)
 		// the archived rows, while shown: none on an archived table, whose rows went with it
 		const archivedRows =
 			model.rowsShown === "live" || table.archived
@@ -1619,7 +1700,7 @@ export const TablePage = Html.component({
 				: (Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))?.items ?? []).filter(
 						(row) => !leaving(model.rowsArchiving, row.id),
 					)
-		const properties = columns.map((field) => propertyOf(field, people))
+		const properties = columns.map((field) => propertyOf(field, people, linksFor))
 		// the rows that pass the table's filters and hold the words, and those kept shown meanwhile
 		const words = wordsOf(model.filter)
 		const filtered = filteredOf(table)
@@ -1628,7 +1709,7 @@ export const TablePage = Html.component({
 		const passes = (row: DataRow) =>
 			!narrowed ||
 			model.kept.includes(row.id) ||
-			((words === null || rowText(row, live, people).includes(words)) &&
+			((words === null || rowText(row, live, people, prefix).includes(words)) &&
 				passesFilters(itemOf(row, columns, title)))
 		const liveLeft = rows.filter(passes)
 		const archivedLeft = archivedRows.filter(passes)
@@ -1637,7 +1718,9 @@ export const TablePage = Html.component({
 		const retired = table.fields.filter((field) => field.retired)
 		const written = pasteText(model.paste)
 		const pasted =
-			written === null || written.trim() === "" ? null : pastedRows(written, table.fields)
+			written === null || written.trim() === ""
+				? null
+				: pastedRows(written, table.fields, prefixShown(h.queries.me))
 		// a table with a status field may be drawn as a board, a column for each of its choices
 		const status = live.find((field) => field.kind === "status")
 		const person = live.find((field) => field.kind === "person")
@@ -1897,6 +1980,7 @@ export const TablePage = Html.component({
 										TablePageMessage.Edited({ request, item, key, value, before }),
 									RequestedCreate: ({ title: typed }) =>
 										TablePageMessage.AskedRow(typed === undefined ? {} : { title: typed }),
+									RequestedOptions: ({ query }) => TablePageMessage.AskedLinks({ query }),
 									RequestedAddColumn: () => TablePageMessage.AskedField(),
 									RequestedColumnAction: ({ key, action }) =>
 										TablePageMessage.ColumnAction({ key, action }),
