@@ -1,4 +1,5 @@
 import { actWords } from "@kira/board/ActCatalog"
+import { isRecord } from "@kira/board/JsonValues"
 import { PageLoading } from "./PageLoading.ts"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
 import { atOnceWords } from "./AutomationPaceFields.ts"
@@ -869,10 +870,28 @@ export const runRing = (run: Pick<AutomationRun, "state" | "endedHow">): Glyph =
 	}
 }
 
-/** What a try's outward step would have done, in a line: "POST https://hooks.example.com/x". */
+/**
+ * What an action would have done, in a line: what it does, then each field its words leave out.
+ * SEEN: a try said {"command":"MessagePost","input":{"channel":"general","body":"Hello"}}
+ */
+const wouldAct = (command: string, input: Schema.Json): string => {
+	const said = actWords(command, input)
+	const rest = isRecord(input)
+		? Object.entries(input).flatMap(([field, value]) => {
+				const text = typeof value === "string" ? value : JSON.stringify(value)
+				return said.includes(text) ? [] : [`${field} ${text}`]
+			})
+		: []
+	return rest.length === 0 ? said : `${said} (${rest.join(", ")})`
+}
+
+/** What a try's step would have done, in a line: "POST https://hooks.example.com/x". */
 export const wouldWords = (would: Schema.Json): string => {
 	if (typeof would === "string") {
 		return `would run ${would}`
+	}
+	if (isRecord(would) && typeof would["command"] === "string") {
+		return wouldAct(would["command"], would["input"] ?? null)
 	}
 	if (
 		typeof would === "object" &&
