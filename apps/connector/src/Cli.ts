@@ -1,4 +1,4 @@
-import * as Effect from "effect/Effect"
+import type * as Effect from "effect/Effect"
 import { Argument, Command, Flag } from "effect/cli"
 import * as Option from "effect/Option"
 import type { ArrangingOptions } from "./Arranging.ts"
