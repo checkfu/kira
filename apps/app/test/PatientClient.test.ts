@@ -6,7 +6,13 @@ import type { RpcMessage } from "effect/rpc"
 import { TestClock } from "effect/testing"
 import { assert, describe, it } from "vitest"
 import { isRefused } from "@kira/board/Refused"
-import { MAYBE_UPDATING, patient, problemOf, SERVER_FAILED, unknownCall } from "../src/kira/Client.ts"
+import {
+	MAYBE_UPDATING,
+	patient,
+	problemOf,
+	SERVER_FAILED,
+	unknownCall,
+} from "../src/kira/Client.ts"
 import { BROKEN, readable } from "../src/kira/Readable.ts"
 import { Waiting } from "../src/kira/Waiting.ts"
 
