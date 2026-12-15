@@ -96,6 +96,8 @@ export const Mode = UiSchema.TaggedEnum({
 	Panning: {},
 	/** the comment tool is in hand; `at`: the place picked, whose comment is being written */
 	Commenting: { at: Schema.NullOr(CommentAt) },
+	/** a few words are being said at the pointer, as typed so far: see CursorChat.ts */
+	Saying: { words: Schema.String },
 	/** a shape's tool is in hand: the next drag on the canvas draws it, the next click adds it */
 	Armed: { shape: Shape },
 	/** that drag, under way: the box it spans so far, in the stage's pixels */

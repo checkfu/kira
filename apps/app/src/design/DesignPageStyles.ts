@@ -14,6 +14,17 @@ export const styles = stylex.create({
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	// someone else here, pressed to follow them
+	person: {
+		display: "grid",
+		placeItems: "center",
+		padding: 2,
+		borderWidth: 0,
+		borderRadius: "50%",
+		backgroundColor: "transparent",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 	// the selected layer's own buttons, in the bar as if they stood there themselves
 	layerTools: { display: { default: "contents", [NARROW]: "none" } },
 	// beside the canvas; on a phone over it, edge to edge, until Comments is pressed again
