@@ -61,17 +61,17 @@ const PageStage = staged("GroupPageStage", (h) =>
 const ListStage = staged("GroupListStage", (h) => BotGroups(h, { key: "groups" }))
 
 /** Bea's two bots that live in Kira, ready to answer. */
-const twoBots = (board: Board) => {
+const twoBots = (board: Board, names: readonly [string, string] = ["Max", "Sam"]) => {
 	for (const [id, name, emoji] of [
-		[MAX, "Max", "hexagon-teal"],
-		[SAM, "Sam", "drop-blue"],
+		[MAX, names[0], "hexagon-teal"],
+		[SAM, names[1], "drop-blue"],
 	] as const) {
 		board.hosted.make({ id, name, emoji, instructions: "" }, person(BEA, 3), null)
 		board.hosted.made(id, { agent: `host-${name}`, vault: "v", keyDigest: name }, 4)
 	}
 }
-const planning = (board: Board) => {
-	twoBots(board)
+const planning = (board: Board, names?: readonly [string, string]) => {
+	twoBots(board, names)
 	board.botGroups.create(
 		{ id: GROUP, title: "Planning", bots: [MAX, SAM], lead: MAX },
 		person(BEA, 5),
@@ -285,7 +285,11 @@ describe("a group's page", () => {
 			yield* page.change(HtmlLocator.label("Who answers"), SAM)
 			yield* page.type(box, "The budget?")
 			yield* page.click(send)
-		}).pipe(Effect.scoped, Effect.provide(serving(planning, done)), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving((board) => planning(board), done)),
+			Effect.runPromise,
+		)
 		assert.deepStrictEqual(done.said, [
 			{ id: GROUP, text: "Plan the week", to: MAX },
 			{ id: GROUP, text: "@Sam and you?", to: SAM },
@@ -293,9 +297,78 @@ describe("a group's page", () => {
 		])
 	})
 
+	it("offers a bot by its whole name, and Enter takes the name before it sends anything", async () => {
+		const done = none()
+		const layer = serving((board) => planning(board, ["Check helper", "Check build"]), done)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			const offered = (name: string) =>
+				HtmlLocator.role("option", { name: new RegExp(`^${name}`, "u") })
+			yield* page.type(box, "@")
+			yield* page.expect(offered("Check helper")).toExist()
+			yield* page.expect(offered("Check build")).toExist()
+			yield* page.type(box, "@Check b")
+			yield* page.expect(offered("Check helper")).toBeAbsent()
+			yield* page.expect(offered("Check build")).toExist()
+			yield* page.keydown(box, "Enter")
+			yield* page.expect(box).toHaveValue("@Check build ")
+			assert.deepStrictEqual(done.said, [])
+			yield* page.type(box, "@Check build hello")
+			yield* page.keydown(box, "Enter")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "@Check build hello", to: SAM }])
+	})
+
+	it("writes to the first bot the words name, not the first in the group", async () => {
+		const done = none()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page.type(box, "@Sam what did @Max say?")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving((board) => planning(board), done)),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "@Sam what did @Max say?", to: SAM }])
+	})
+
+	it("stays on the bot last written to, by name or by pick, and opens on it", async () => {
+		const done = none()
+		const layer = serving((board) => {
+			planning(board)
+			said(board, MAX, "Plan the week", 10, "idle")
+			said(board, SAM, "The budget?", 20, "idle")
+		}, done)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			const answers = HtmlLocator.label("Who answers")
+			const send = HtmlLocator.role("button", { name: "Send" })
+			yield* page.expect(answers).toHaveValue(SAM)
+			yield* page.type(box, "@Max and you?")
+			yield* page.click(send)
+			yield* page.expect(answers).toHaveValue(MAX)
+			yield* page.change(answers, SAM)
+			yield* page.type(box, "@Max again")
+			yield* page.click(send)
+			yield* page.expect(answers).toHaveValue(MAX)
+			yield* page.type(box, "thanks")
+			yield* page.click(send)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			done.said.map((each) => each.to),
+			[MAX, MAX, MAX],
+		)
+	})
+
 	it("says the server's words when a message won't go, and keeps it in the box", async () => {
 		const done = none()
-		const layer = serving(planning, done, {}, "Max isn't ready to answer just now.")
+		const layer = serving(
+			(board) => planning(board),
+			done,
+			{},
+			"Max isn't ready to answer just now.",
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* page.type(box, "hello")
@@ -468,7 +541,11 @@ describe("the list of groups", () => {
 			yield* page.expect(Locator.text("A group is 2 to 6 of your bots.")).toExist()
 			yield* page.click(pick("Sam"))
 			yield* page.click(make)
-		}).pipe(Effect.scoped, Effect.provide(serving(planning, done)), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(serving((board) => planning(board), done)),
+			Effect.runPromise,
+		)
 		assert.deepStrictEqual(done.made, [{ title: "Weekly", bots: [MAX, SAM], lead: MAX }])
 	})
 })
