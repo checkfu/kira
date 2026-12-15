@@ -55,15 +55,29 @@ const filing: Definition = {
 }
 
 /** A board with the automation on and one run going, and a way to call the route as the agent service does. */
-const setUp = (definition: Definition = filing) =>
+const setUp = (definition: Definition = filing, outside = false) =>
 	Effect.gen(function* () {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.bots.connect(BOT, "Claude", person(ADA, 2))
 		board.automations.create({ id: "a1", title: "Files" }, person(ADA, 3), "a1")
-		const saved = board.automations.saveDraft("a1", 0, definition, person(ADA, 4), "d1")
+		const saved = board.automations.saveDraft(
+			"a1",
+			0,
+			outside ? { ...definition, trigger: { kind: "webhook" } } : definition,
+			person(ADA, 4),
+			"d1",
+		)
 		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
-		const admitted = board.automations.runNow("a1", person(ADA, 6), "r1")
+		// a webhook's delivery starts a run marked outside; a person's own press does not
+		const admitted = outside
+			? board.automations.delivered(
+					"a1",
+					{ _tag: "Carried", digest: "d" },
+					JSON.stringify({ title: "From a stranger" }),
+					6,
+				)
+			: board.automations.runNow("a1", person(ADA, 6), "r1")
 		const run = admitted.outcome === "admitted" ? admitted.run : ""
 		board.automations.started(run, "checkfu_run", 7)
 		const actKey = yield* actKeyOf("the-host-key")
@@ -201,5 +215,24 @@ describe("an automation's act step, called by the agent service", () => {
 			// the only run is the one that called
 			assert.lengthOf(board.automations.runs("a1"), 1)
 		}),
+	)
+
+	it.effect(
+		"marks what a run started from outside changes as from outside, and a person's own run not",
+		() =>
+			Effect.gen(function* () {
+				const stranger = yield* setUp(filing, true)
+				assert.strictEqual((yield* stranger.asked(["From a stranger"])).status, 200)
+				const issue = stranger.board.issues.byNumber(1)
+				assert.strictEqual(issue?.title, "From a stranger")
+				const theirs = stranger.board.history("issue", issue?.id ?? "")
+				assert.isAbove(theirs.length, 0)
+				assert.isTrue(theirs.every((line) => line.outside))
+				const own = yield* setUp()
+				assert.strictEqual((yield* own.asked(["Mine"])).status, 200)
+				const mine = own.board.history("issue", own.board.issues.byNumber(1)?.id ?? "")
+				assert.isAbove(mine.length, 0)
+				assert.isTrue(mine.every((line) => !line.outside))
+			}),
 	)
 })
