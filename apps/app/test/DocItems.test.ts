@@ -57,6 +57,29 @@ const paragraph = (id: string, words: string): Block => ({
 })
 const retyped = (block: Block, words: string): Block => ({ ...block, content: [{ text: words }] })
 
+/** A toggle the reader folded, and what another person does to it. */
+describe("a folded toggle", () => {
+	const board = boardOf("- more <!-- block: toggle -->\n\ninside <!-- block: indent=1 -->\n")
+	const fold = (blocks: ReadonlyArray<Block>) =>
+		blocks.map((block, index) => (index === 0 ? { ...block, collapsed: true } : block))
+
+	it("is no edit of the doc, and stays folded when someone else changes its words", () => {
+		const held = heldOf(board)
+		const page = drawn(held.items)
+		assert.deepStrictEqual(saved(board, fold).ops, [])
+		const theirs = {
+			...held,
+			items: held.items.map((item, index) =>
+				index === 0 ? { ...item, content: "- most <!-- block: toggle -->" } : item,
+			),
+		}
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		const after = redrawn(fold(page.blocks), page.owners, agreed, theirs)
+		assert.strictEqual(after.blocks[0]?.content[0]?.text, "most")
+		assert.strictEqual(after.blocks[0]?.collapsed, true)
+	})
+})
+
 const TEXTS = [
 	"One.\n\nTwo.\n\nThree.\n",
 	"# Plan\n\nWords here.\n\n- a\n- b\n  - b1\n- c\n\n1. one\n2. two\n\n> quoted\n\n```\ncode\n```\n",

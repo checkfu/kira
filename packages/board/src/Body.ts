@@ -309,7 +309,7 @@ const gapOf = (item: { readonly gap: string }): number => {
 }
 
 /** A line that begins a list item, however deep it is indented. */
-const LIST_LINE = /^[ \t]*(?:[-*+]|\d+[.)])\s/u
+const LIST_LINE = /^[ \t]*(?:(?:[-*+]|\d+[.)])\s|(?:-|\d+\.)$)/u
 /** A numbered item's first line: its indent, its number, and the mark after the number. */
 const NUMBERED = /^([ \t]*)(\d+)([.)]\s)/u
 
@@ -388,7 +388,7 @@ export const settled = (text: string): string => written(blocksOf(text))
 
 /** What a block's first characters say it is, tried in order; a block none names is a paragraph. */
 const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
-	["heading", (chunk) => /^#{1,6}\s/u.test(chunk)],
+	["heading", (chunk) => /^#{1,6}(?:\s|$)/u.test(chunk)],
 	["code", (chunk) => chunk.startsWith("```") || chunk.startsWith("~~~")],
 	["quote", (chunk) => chunk.startsWith(">")],
 	["divider", (chunk) => /^(?:-{3,}|\*{3,}|_{3,})$/u.test(chunk)],
@@ -397,7 +397,16 @@ const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 	["table", (chunk) => chunk.startsWith("|")],
 ]
 
-const kindOf = (chunk: string): Kind => SIGNS.find(([, says]) => says(chunk))?.[0] ?? "paragraph"
+/** What the editor notes of a block that markdown can't say, after its words: no part of its kind. */
+const NOTE = /[ \t]*(?<!\\)<!-- block: [a-z0-9= ]+ -->/u
+
+/** A block's markdown as a person reads it: without the note. */
+export const withoutNote = (content: string): string => content.replace(NOTE, "")
+
+const kindOf = (chunk: string): Kind => {
+	const said = withoutNote(chunk)
+	return SIGNS.find(([, says]) => says(said))?.[0] ?? "paragraph"
+}
 
 interface Block {
 	readonly kind: Kind

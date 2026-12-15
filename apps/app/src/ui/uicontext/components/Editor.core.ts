@@ -151,6 +151,8 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	emptyPlaceholder: Schema.optional(Schema.String),
 	/** the block types the menu offers (default: every type but embed) */
 	blockTypes: Schema.optional(Schema.Array(BlockType)),
+	/** whether the menu offers blocks side by side; left out, only where every block type is offered */
+	columns: Schema.optional(Schema.Boolean),
 	/**
 	 * A number that goes up when the blocks handed now are a change the reader asked for and the page
 	 * made for them (a table picked from `/`, made on the board before its link was written): taken as
@@ -516,8 +518,8 @@ export const menuItems = (
 	const fileWords = blockWords[itemKey(fileItem)]!
 	const offeredItems = files ? [...localBlockItems(from), { ...fileItem, label: t(from, fileWords[0]), description: t(from, fileWords[1]) }] : localBlockItems(from)
 	const types = offeredItems.flatMap((item) => {
-		// columns are a layout: offered only to an app that takes every block type
-		const offered = allowed.has(item.type) && (item.columns === undefined || props.blockTypes === undefined)
+		// columns are a layout, not a type: an app that takes only some types says whether it keeps them
+		const offered = allowed.has(item.type) && (item.columns === undefined || (props.columns ?? props.blockTypes === undefined))
 		const score = offered ? fuzzyScore(trigger.query, item.label, [...item.keywords, item.type]) : 0
 		return score > 0 ? [{ item, score }] : []
 	})

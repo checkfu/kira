@@ -1727,6 +1727,7 @@ export const DocBody = Html.component({
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
+					columns: true,
 					commands: INSIDE_COMMANDS,
 					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
