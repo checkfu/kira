@@ -71,7 +71,7 @@ export const TEXT_KEYS = [
 		code: "KeyI",
 		shift: false,
 		alt: false,
-		label: "Italic text, or upright again (bold is the inspector's Weight)",
+		label: "Italic text, or upright again",
 		prop: "font-style",
 		on: "italic",
 		off: "normal",
@@ -172,6 +172,24 @@ export const textStyled = (
 	return now === text.on && stored === text.on ? undefined : text.on
 }
 
+const REGULAR = "400"
+const BOLD = "700"
+/** The weight from which text reads as bold: semibold and up. */
+const BOLD_FROM = 600
+
+/** Whether a font-weight is bold: a number, or one of the words for it. */
+const isBold = (weight: string | undefined): boolean =>
+	weight === "bold" || weight === "bolder" || Number(weight) >= BOLD_FROM
+
+/**
+ * The weight ⌘B gives text, from what the layer keeps and what the browser draws it with. Regular
+ * is written, not taken away: a text style or a frame around it may be bold itself.
+ */
+export const boldToggled = (
+	stored: string | undefined,
+	computed: string | undefined,
+): typeof REGULAR | typeof BOLD => (isBold(stored ?? computed) ? REGULAR : BOLD)
+
 interface Binding {
 	/** as the shortcuts list spells them: "mod+alt+g" */
 	readonly keys: string
@@ -194,6 +212,8 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "mod+c", label: "Copy the selected layers as HTML" },
 	{ keys: "mod+x", label: "Cut the selected layers" },
 	{ keys: "mod+v", label: "Paste HTML, a picture or words" },
+	// the page's own too, as the frame's sidebar has this key while no text is picked
+	{ keys: "mod+b", label: "Bold the selected text, or regular again" },
 	{
 		keys: "mod+alt+c",
 		label: "Copy the selected layer's styles",

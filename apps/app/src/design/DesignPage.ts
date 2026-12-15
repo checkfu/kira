@@ -2,6 +2,7 @@ import { whenHidden } from "../WhenHidden.ts"
 import {
 	anchors,
 	alsoOf,
+	textsPicked,
 	holderFor,
 	NO_FRAME,
 	PHONE_LOOKS,
@@ -43,7 +44,15 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf, ALIGN_KEYS, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
+import {
+	actionOf,
+	ALIGN_KEYS,
+	boldToggled,
+	heardOnRow,
+	keysOf,
+	textKeyOf,
+	textStyled,
+} from "./Keys.ts"
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
@@ -495,15 +504,33 @@ const DesignPageMade = Html.component({
 			{ key: "z", mod: true, message: DesignPageMessage.PressedUndo() },
 		]),
 		// a text just added and not yet made: what is typed is held for it, before any key's own
-		waitingText($.model.mode, readCanvas($.queries)?.layers ?? []) &&
-			HtmlSubscription.onDocument(
-				"keydown",
-				({ key, meta, ctrl, alt, composing, editable }) =>
-					meta || ctrl || alt || composing || editable || (key.length !== 1 && !HELD_KEYS.has(key))
-						? undefined
-						: DesignPageMessage.HeldKey({ key }),
-				{ capture: true, preventDefault: true },
-			),
+		waitingText($.model.mode, readCanvas($.queries)?.layers ?? [])
+			? HtmlSubscription.onDocument(
+					"keydown",
+					({ key, meta, ctrl, alt, composing, editable }) =>
+						meta ||
+						ctrl ||
+						alt ||
+						composing ||
+						editable ||
+						(key.length !== 1 && !HELD_KEYS.has(key))
+							? undefined
+							: DesignPageMessage.HeldKey({ key }),
+					{ capture: true, preventDefault: true },
+				)
+			: // with a text picked ⌘B is its weight, taken before the frame's sidebar hears it; with none
+				// picked nothing listens here, and the key is the sidebar's. One or the other of these two:
+				// a component has a single listener for keys going down before the page sees them
+				textsPicked($.model, readCanvas($.queries)?.layers ?? []).length > 0 &&
+				HtmlSubscription.shortcuts(
+					["b", "B"].map((key) => ({
+						key,
+						mod: true,
+						shift: false,
+						message: DesignPageMessage.PressedBold(),
+					})),
+					{ capture: true },
+				),
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
 			typingPaused($.model.mode.layer, $.model.mode.words),
@@ -2003,6 +2030,27 @@ const DesignPageMade = Html.component({
 					case undefined:
 						return $.model
 				}
+			},
+			// a mix of weights goes bold together; only when every text is bold do they go regular
+			PressedBold: () => {
+				const texts = textsPicked($.model, layers)
+				const weights = texts.map((text) =>
+					boldToggled(
+						text.styles["font-weight"],
+						text.id === $.model.selected ? $.model.computed["font-weight"] : undefined,
+					),
+				)
+				const value = weights.find((each) => each === "700") ?? "400"
+				return texts.length === 0
+					? $.model
+					: edit(
+							texts.map(({ id }) => ({
+								_tag: "SetStyle" as const,
+								layer: id,
+								prop: "font-weight",
+								value,
+							})),
+						)
 			},
 			ClickedOrder: ({ direction }) => order(direction),
 			MovedInto: ({ frame }) => {
