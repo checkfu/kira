@@ -1,5 +1,6 @@
 import { Option, Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
@@ -22,12 +23,14 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 
 const styles = stylex.create({
+	frame: { height: "100%", minHeight: 0 },
 	body: { flexGrow: 1 },
 	gone: { padding: 24, color: color.muted, fontSize: text.base },
 	link: { color: color.fg, textDecoration: { default: "underline", ":hover": "none" } },
 })
 
 const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {}, Closed: {} })
+type InboxSubjectMessage = typeof InboxSubjectMessage.Type
 
 /** The notice a row opened, once the inbox is read and while it is in it. */
 const noticeIn = <E>(
@@ -149,11 +152,11 @@ export const InboxSubject = Html.component({
 					? channelNoticeHref(notice, saidIn)
 					: `${page}${atMessage(notice.message)}`
 		/** Under a bar of its own: what draws none. */
-		const barred = (...children: Parameters<ReturnType<typeof h.div.attrs>["children"]>) =>
+		const barred = <const C extends View.Input<InboxSubjectMessage, unknown>>(child: C) =>
 			Page(
 				h,
 				{ trail: [{ label: notice?.title ?? "Notice" }] },
-				PageColumn(h, { style: styles.body }, ...children),
+				PageColumn(h, { style: styles.body }, child),
 			)
 		const record = (about: InboxNotice) => {
 			switch (about.subjectType) {
@@ -222,12 +225,16 @@ export const InboxSubject = Html.component({
 				own: href ?? null,
 			},
 			view: () =>
-				notice !== undefined
-					? record(notice)
-					: barred(
-							inbox !== undefined &&
-								h.p.attrs(sx(styles.gone)).children("This notice is no longer in your inbox."),
-						),
+				h.div
+					.attrs(sx(styles.frame))
+					.children(
+						notice !== undefined
+							? record(notice)
+							: barred(
+									inbox !== undefined &&
+										h.p.attrs(sx(styles.gone)).children("This notice is no longer in your inbox."),
+								),
+					),
 		})
 	},
 })
