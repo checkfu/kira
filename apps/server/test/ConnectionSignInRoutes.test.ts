@@ -173,7 +173,7 @@ describe("signing in to an app with an account", () => {
 			const { board, asked, begin, everything } = yield* setUp()
 			const { made, url, state } = yield* begin()
 			assert.strictEqual(made.status, 200)
-			assert.strictEqual(url?.origin + url?.pathname, AUTHORIZE)
+			assert.strictEqual(`${url?.origin ?? ""}${url?.pathname ?? ""}`, AUTHORIZE)
 			assert.strictEqual(url?.searchParams.get("client_id"), "client_kira_1")
 			assert.strictEqual(url?.searchParams.get("redirect_uri"), `${ORIGIN}${CALLBACK_PATH}`)
 			assert.strictEqual(url?.searchParams.get("code_challenge_method"), "S256")
