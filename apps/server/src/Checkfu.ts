@@ -49,7 +49,9 @@ import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
-import { openingOf, piecesOf } from "./HostMessages.ts"
+import { MESSAGE_MOST, openingOf, piecesOf } from "./HostMessages.ts"
+import { accountOf, LOST, lostSpan } from "./LostTurns.ts"
+import type { LostEvent } from "./LostTurns.ts"
 import { faultOf } from "./HostWhy.ts"
 import type { HostNote } from "./HostWhy.ts"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
@@ -727,13 +729,20 @@ export const changeOf = (input: unknown): CodeChange | null =>
 		},
 	})
 
+/** A message's words. What Kira tells the agent of turns it lost is a block of its own, and is not among them. */
 const textOf = (content: (typeof StoredEvent.Type)["content"]) =>
 	content === undefined
 		? ""
 		: typeof content === "string"
 			? content
 			: withPictures(
-					content.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join(""),
+					content
+						.map((block) =>
+							block.type === "text" && block.text?.startsWith(LOST) !== true
+								? (block.text ?? "")
+								: "",
+						)
+						.join(""),
 					content.filter((block) => block.type === "image").length,
 				)
 
@@ -1271,6 +1280,16 @@ const refusesWhileRunning = (error: CheckfuError) =>
 	(error.status === 400 || error.status === 422) &&
 	error.message.includes("while_running")
 
+/** How long a message waits for the account of what its session lost: past it, it goes without. */
+const LOST_READ_MOST = "4 seconds"
+
+/**
+ * Whether the host took a send under this key before, with other words in it. A message's account of
+ * lost turns is read anew each time it is sent, so the second send of one that landed can differ.
+ */
+const tookItAlready = (error: CheckfuError) =>
+	error.status === 409 && error.note?.code === "idempotency_key_reused"
+
 /** Whether a session of this project may use this credential for this repository. */
 const opens = (each: typeof VaultCredential.Type, repo: string, project?: string) =>
 	!each.archived_at &&
@@ -1287,10 +1306,13 @@ const userMessage = (
 	text: string,
 	pictures: ReadonlyArray<Picture> = [],
 	whileRunning?: WhileRunning,
+	/** what the agent is told with it of turns it lost (LostTurns.ts) */
+	account: string | null = null,
 ) => ({
 	type: "user.message",
 	...(whileRunning === undefined ? {} : { while_running: whileRunning }),
 	content: [
+		...(account === null ? [] : [{ type: "text", text: `${account}\n\n` }]),
 		...(text === "" ? [] : [{ type: "text", text }]),
 		...pictures.map((picture) => ({
 			type: "image",
@@ -2097,12 +2119,77 @@ export const makeCheckfu = (
 				return { capped: true, carried: person === -1 ? said.data.length : person }
 			})
 
+		/** A session's events of these types, the newest first, as an account of lost turns reads them. */
+		const newest = (session: string, types: ReadonlyArray<string>) =>
+			Effect.map(
+				json(
+					Page(StoredEvent),
+					types.reduce(
+						(request, type) => HttpClientRequest.appendUrlParam(request, "types[]", type),
+						HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+							HttpClientRequest.setUrlParam("order", "desc"),
+							HttpClientRequest.setUrlParam("limit", "100"),
+						),
+					),
+				),
+				({ data }) =>
+					data.map((event): LostEvent => ({
+						seq: event.seq,
+						type: event.type,
+						text: event.name === undefined ? textOf(event.content) : inputLine(event.input),
+						tool: event.name ?? null,
+						stopped: event.stop_reason?.type ?? null,
+					})),
+			)
+
+		/**
+		 * What to tell a session's agent, beside `text`, of the turns it lost since the last one that
+		 * ended by itself; null when it lost none. When that can't be read the message goes without it:
+		 * a person's words are never held up for it.
+		 */
+		const lostIn = (session: string, text: string): Effect.Effect<string | null> =>
+			Effect.gen(function* () {
+				const span = lostSpan(
+					yield* newest(session, ["user.message", "user.interrupt", "session.status_idle"]),
+				)
+				if (span === null) {
+					return null
+				}
+				const did = yield* newest(session, [
+					"agent.message",
+					"agent.tool_use",
+					"agent.mcp_tool_use",
+					"agent.custom_tool_use",
+				])
+				return accountOf(span, did, MESSAGE_MOST - text.length)
+			}).pipe(
+				Effect.timeout(LOST_READ_MOST),
+				Effect.catch((error) =>
+					Effect.as(
+						Effect.logWarning("host: what a session lost could not be read", {
+							session,
+							...faultOf(error),
+						}),
+						null,
+					),
+				),
+			)
+
 		/**
 		 * Carries a session on after a capped turn: says so for its person, once per turn however
 		 * often it is sent under `turn`.
 		 */
 		const carryOn = (session: string, turn: number) =>
-			post(session, [userMessage(CARRY_ON)], `kira-carry-on-${session}-${turn}`)
+			lostIn(session, CARRY_ON).pipe(
+				Effect.flatMap((account) =>
+					post(
+						session,
+						[userMessage(CARRY_ON, [], undefined, account)],
+						`kira-carry-on-${session}-${turn}`,
+					),
+				),
+				Effect.catchIf(tookItAlready, () => Effect.void),
+			)
 
 		/**
 		 * What a session has used of its model so far, in tokens of every kind, as the host counts
@@ -2372,15 +2459,25 @@ export const makeCheckfu = (
 			const pieces = piecesOf(text)
 			const mode = how.whileRunning ?? (pieces.length === 1 ? undefined : "steer")
 			const go = (asked?: WhileRunning) =>
-				post(
-					session,
-					[
-						...(how.before ?? []),
-						...pieces.map((piece, index) =>
-							userMessage(piece, index === 0 ? how.pictures : [], asked),
+				lostIn(session, pieces[0] ?? "").pipe(
+					Effect.flatMap((account) =>
+						post(
+							session,
+							[
+								...(how.before ?? []),
+								...pieces.map((piece, index) =>
+									index === 0
+										? userMessage(piece, how.pictures, asked, account)
+										: userMessage(piece, [], asked),
+								),
+							],
+							how.once,
 						),
-					],
-					how.once,
+					),
+					Effect.catchIf(
+						(error) => how.once !== undefined && tookItAlready(error),
+						() => Effect.void,
+					),
 				)
 			if (mode === undefined) {
 				return Effect.as(go(), "asked" as const)

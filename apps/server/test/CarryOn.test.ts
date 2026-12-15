@@ -5,7 +5,9 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
-import { makeCheckfu } from "../src/Checkfu.ts"
+import { codeEventOf, makeCheckfu } from "../src/Checkfu.ts"
+import { accountOf, LOST, lostSpan } from "../src/LostTurns.ts"
+import type { LostEvent } from "../src/LostTurns.ts"
 
 // What the agent service says when a turn ends at its own limit, as it was read from a real
 // deployment (a session asked for 90 separate tool calls; the limit is 64): an error of type
@@ -48,7 +50,11 @@ const said = (seq: number, text: string) => ({
 })
 
 /** A host answering reads of a session's events by their types, and keeping what it is sent. */
-const host = (ended: ReadonlyArray<unknown>, messages: ReadonlyArray<unknown>) => {
+const host = (
+	ended: ReadonlyArray<unknown>,
+	messages: ReadonlyArray<unknown>,
+	did: ReadonlyArray<unknown> = [],
+) => {
 	const posts: Array<{ readonly key: string; readonly body: string }> = []
 	const layer = Layer.succeed(
 		HttpClient.HttpClient,
@@ -67,6 +73,18 @@ const host = (ended: ReadonlyArray<unknown>, messages: ReadonlyArray<unknown>) =
 				const types = request.urlParams.params.flatMap(([key, value]) =>
 					key === "types[]" ? [value] : [],
 				)
+				if (types.includes("agent.tool_use")) {
+					return answer(did)
+				}
+				if (types.includes("user.message") && types.includes("session.status_idle")) {
+					return answer(
+						[...messages, ...ended]
+							.filter((event) => types.includes((event as { readonly type: string }).type))
+							.sort(
+								(a, b) => (b as { readonly seq: number }).seq - (a as { readonly seq: number }).seq,
+							),
+					)
+				}
 				return answer(types.includes("user.message") ? messages : ended)
 			}),
 		),
@@ -122,4 +140,102 @@ describe("a turn that ended at the service's cap", () => {
 				assert.include(posts[0]?.body ?? "", CARRY_ON)
 			}),
 	)
+
+	// SEEN live on 2026-12-15: the service keeps nothing of a capped turn, so "carry on" alone was
+	// answered "The workspace is empty and I can't see what the last task was."
+	it.effect(
+		"brings what was asked and what was done, which the service forgot, apart from its words",
+		() =>
+			Effect.gen(function* () {
+				const call = (seq: number, command: string) => ({
+					id: `c${seq}`,
+					seq,
+					type: "agent.tool_use",
+					created_at: AT,
+					name: "bash",
+					input: { command },
+				})
+				const { layer, posts } = host(
+					[IDLE, LIMIT],
+					[said(10, "Count the files in every folder")],
+					[call(120, "ls docs | wc -l"), call(20, "ls src | wc -l")],
+				)
+				yield* (yield* client(layer)).carryOn("sesn_1", 134)
+				const blocks = JSON.parse(posts[0]?.body ?? "").events[0].content as ReadonlyArray<{
+					readonly text: string
+				}>
+				assert.strictEqual(blocks.length, 2)
+				const account = blocks[0]?.text ?? ""
+				assert.isTrue(account.startsWith(LOST))
+				assert.include(account, "Count the files in every folder")
+				assert.isBelow(account.indexOf("ls src"), account.indexOf("ls docs"))
+				assert.strictEqual(blocks[1]?.text, CARRY_ON)
+				// no feed shows the account: the message reads as its words
+				const event = codeEventOf({
+					id: "m",
+					seq: 135,
+					type: "user.message",
+					content: [...blocks].map((block) => ({ type: "text", ...block })),
+				})
+				assert.strictEqual(event.text, CARRY_ON)
+			}),
+	)
+})
+
+describe("the turns a session lost", () => {
+	const at = (
+		seq: number,
+		type: string,
+		more: Partial<Pick<LostEvent, "text" | "stopped" | "tool">> = {},
+	): LostEvent => ({ seq, type, text: "", tool: null, stopped: null, ...more })
+	const ask = (seq: number, text: string) => at(seq, "user.message", { text })
+	const idle = (seq: number, stopped: string) => at(seq, "session.status_idle", { stopped })
+	const spanOf = (...events: ReadonlyArray<LostEvent>) => {
+		const span = lostSpan(events.toReversed())
+		return span === null ? null : [span.after, span.until, ...span.asked.map((each) => each.text)]
+	}
+
+	it("are those since the last that ended by itself, however many were carried on", () => {
+		assert.deepStrictEqual(
+			spanOf(
+				ask(1, "Hello"),
+				idle(2, "end_turn"),
+				ask(3, "Build it"),
+				idle(4, "retries_exhausted"),
+				ask(5, CARRY_ON),
+				idle(6, "retries_exhausted"),
+			),
+			[2, 6, "Build it", CARRY_ON],
+		)
+	})
+
+	it("are one its person stopped too, which ends as if by itself", () => {
+		assert.deepStrictEqual(
+			spanOf(ask(1, "Build it"), at(2, "user.interrupt"), idle(3, "end_turn")),
+			[0, 3, "Build it"],
+		)
+	})
+
+	it("are none when it ended by itself, waits on a yes, or was told already", () => {
+		assert.isNull(spanOf(ask(1, "Hello"), idle(2, "end_turn")))
+		assert.isNull(spanOf(ask(1, "Hello"), idle(2, "requires_action")))
+		assert.isNull(spanOf(ask(1, "Hello")))
+		assert.isNull(spanOf(ask(1, "Build it"), idle(2, "retries_exhausted"), ask(3, CARRY_ON)))
+	})
+
+	it("are told in the room there is, the newest calls kept and the older counted", () => {
+		const span = { after: 0, until: 1000, asked: [ask(1, "x".repeat(30_000))] }
+		const did = Array.from({ length: 100 }, (_, index) =>
+			at(900 - index, "agent.tool_use", {
+				tool: "bash",
+				text: `step ${900 - index} ${"y".repeat(400)}`,
+			}),
+		)
+		const account = accountOf(span, did, 16_384 - CARRY_ON.length) ?? ""
+		assert.isAtMost(account.length + 2 + CARRY_ON.length, 16_384)
+		assert.include(account, "step 900 ")
+		assert.notInclude(account, "step 801 ")
+		assert.include(account, "or more before these")
+		assert.isNull(accountOf(span, did, 300))
+	})
 })
