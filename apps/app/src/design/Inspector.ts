@@ -20,10 +20,11 @@ import { ORIENTATIONS } from "./Orient.ts"
 import type { Orientation } from "./Orient.ts"
 import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
 import type { Alignment, Spread } from "./Align.ts"
+import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
-import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
+import type { ShadowProp } from "./Shadow.ts"
 import { labelOf, sizedAs, sizingOf } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { gathered } from "./Units.ts"
@@ -133,8 +134,6 @@ const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
 )
 
 const OVERFLOW = ["overflow-x", "overflow-y"]
-const FILTERS = ["filter", "backdrop-filter"]
-const FIRST_FILTER = "blur(4px)"
 const FIRST_RADIUS = "8px"
 const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
 
@@ -639,6 +638,20 @@ export const Inspector = <M, R>(
 				})
 				.on("change", ({ value }) => to.styled([prop], tracksWritten(value))),
 		)
+	const shadows = (which: {
+		readonly prop: ShadowProp
+		readonly inset: boolean
+		readonly word: string
+	}) =>
+		Shadows(h, {
+			...which,
+			layer,
+			locked,
+			palette,
+			picking: options.picking,
+			toPicking: to.picking,
+			to,
+		})
 	/** what every picker here offers */
 	const palette = { colors: options.colors, tokens: options.tokens }
 	// a color: its value as written, a swatch of it, and under them its picker when open
@@ -728,107 +741,7 @@ export const Inspector = <M, R>(
 		action: A,
 		...fields: C
 	) => Section(h, name, action, ...fields)
-	// the layer's shadows of one kind, outside its edge or inside it, each its offset, blur, spread and
-	// color. Both kinds are one `box-shadow`, so each is written with the others kept where they are
-	const shadows = (inset: boolean) => {
-		const props = ["box-shadow"]
-		const now = shared(layer, props)
-		const read = readShadows(now)
-		if (read === undefined) {
-			// one not read is CSS to write, once, under Shadow
-			return !inset && group("Shadow", false, field("Shadow", props, { wide: true }))
-		}
-		const word = inset ? "Inner shadow" : "Shadow"
-		const ofKind = read.flatMap((shadow, index) => (shadow.inset === inset ? [index] : []))
-		const add = adds(
-			`Add ${word.toLowerCase()}`,
-			to.styled(props, writeShadows([...read, { ...FIRST_SHADOW, inset }])),
-		)
-		return group(
-			word,
-			add,
-			...read.map((shadow, index) => {
-				if (shadow.inset !== inset) {
-					return false
-				}
-				const key = `box-shadow:${index}`
-				const open = options.picking === key && !locked
-				const named = `${word} ${ofKind.indexOf(index) + 1}`
-				const length = (label: string, part: "x" | "y" | "blur" | "spread") =>
-					h.label.attrs(sx(styles.field)).children(
-						label,
-						Input(h, { size: "sm", style: styles.control })
-							.key(`${layer.id}:${key}:${part}:${shadow[part]}`)
-							.attrs({
-								"aria-label": `${named} ${label.toLowerCase()}`,
-								value: `${shadow[part]}`,
-								inputmode: "decimal",
-								disabled: locked ? "" : undefined,
-							})
-							.on("change", ({ value }) => {
-								const typed = Number.parseFloat(value)
-								return to.styled(
-									props,
-									Number.isFinite(typed) && (part !== "blur" || typed >= 0)
-										? writeShadows(reshaped(read, index, { [part]: typed }))
-										: now,
-								)
-							}),
-					)
-				return h.div
-					.key(key)
-					.attrs(sx(styles.field, styles.wide))
-					.children(
-						h.div
-							.attrs(sx(styles.quad))
-							.children(
-								length("X", "x"),
-								length("Y", "y"),
-								length("Blur", "blur"),
-								length("Spread", "spread"),
-							),
-						h.div.attrs(sx(styles.tinted)).children(
-							h.button
-								.attrs({
-									type: "button",
-									"aria-label": `Pick ${named.toLowerCase()} color`,
-									"aria-expanded": open ? "true" : "false",
-									disabled: locked ? "" : undefined,
-									...sx(styles.swatch, styles.shade(shadow.color)),
-								})
-								.on("click", to.picking(open ? null : key)),
-							Input(h, { size: "sm", style: styles.control })
-								.key(`${layer.id}:${key}:color:${shadow.color}`)
-								.attrs({
-									"aria-label": `${named} color`,
-									value: shadow.color,
-									disabled: locked ? "" : undefined,
-									spellcheck: "false",
-								})
-								.on("change", ({ value }) =>
-									to.styled(props, writeShadows(reshaped(read, index, { color: value.trim() }))),
-								),
-							!locked &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-label": `Remove ${named.toLowerCase()}` })
-									.on("click", to.styled(props, writeShadows(read.filter((_, at) => at !== index))))
-									.children("×"),
-						),
-						open &&
-							PickerOn(h, {
-								key: `pick:${layer.id}:${key}`,
-								value: shadow.color,
-								otherwise: "#000000",
-								palette,
-								tinted: (picked, live) =>
-									to.tinted(props, writeShadows(reshaped(read, index, { color: picked })), live),
-								typed: (picked) =>
-									to.styled(props, writeShadows(reshaped(read, index, { color: picked }))),
-							}),
-					)
-			}),
-		)
-	}
+
 	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
 	// one row an axis: its letter, then the three ways it can be sized
 	const sizing = (axis: "width" | "height") =>
@@ -1271,15 +1184,7 @@ export const Inspector = <M, R>(
 						on: to.hiddenToggled(layer.id),
 					}),
 				field("Opacity", ["opacity"], { wide: true }),
-				choice("Blend", "mix-blend-mode", [
-					"normal",
-					"multiply",
-					"screen",
-					"overlay",
-					"darken",
-					"lighten",
-					"difference",
-				]),
+				Blend(h, { layer, locked, to }),
 			),
 			Fills(h, {
 				layer,
@@ -1395,17 +1300,18 @@ export const Inspector = <M, R>(
 					tint("Border color", borderProps(options.borderSide, "color")),
 				],
 			}),
-			shadows(false),
-			shadows(true),
-			!holds(layer, FILTERS)
-				? group("Filters", adds("Add filter", to.styled(["filter"], FIRST_FILTER)))
-				: group(
-						"Filters",
-						removes("Remove filters", to.dressed(cleared(FILTERS))),
-						field("Filter", ["filter"], { wide: true }),
-						// what is behind the layer, blurred or tinted through it
-						field("Backdrop", ["backdrop-filter"], { wide: true }),
-					),
+			// a text's shadows are its letters'; one on its box, which a paste may bring, is shown as that
+			...(layer.kind === "text"
+				? [
+						shadows({ prop: "text-shadow", inset: false, word: "Shadow" }),
+						holds(layer, ["box-shadow"]) &&
+							shadows({ prop: "box-shadow", inset: false, word: "Box shadow" }),
+					]
+				: [
+						shadows({ prop: "box-shadow", inset: false, word: "Shadow" }),
+						shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
+					]),
+			Filters(h, { layer, locked, to }),
 			tokens,
 			options.saves,
 		)

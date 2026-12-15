@@ -32,16 +32,10 @@ import {
 } from "./GradientStops.ts"
 import { ColorCells, PickerOn, unnamed } from "./InspectorColor.ts"
 import type { Palette } from "./InspectorColor.ts"
-import {
-	ALIGN_PATHS,
-	GripIcon,
-	InspectorIcon,
-	ORIENT_PATHS,
-	REVERSE_PATH,
-} from "./InspectorIcons.ts"
+import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS, REVERSE_PATH } from "./InspectorIcons.ts"
+import { InspectorList } from "./InspectorList.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
-import { listDrag } from "./ListDrag.ts"
 import type { Layer } from "./Stage.ts"
 
 // The Fill section: what the layer is painted with, as a list with the one on top first. What a
@@ -436,43 +430,16 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 
 	const row = (fill: Fill, index: number) => {
 		const name = nameOf(index)
-		const key = `fill:${index}`
 		const open = !locked && fillOpen(picking) === index
-		return h.li
-			.key(key)
-			.attrs({ "data-item": String(index), ...sx(styles.stacked) })
-			.children(
-				h.div.attrs(sx(styles.tinted, fill.hidden && styles.faded)).children(
-					// carried by its grip, or moved with ↑ and ↓ while that has focus
-					!locked &&
-						fills.length > 1 &&
-						h.button
-							.key("grip")
-							.attrs({
-								type: "button",
-								"data-grip": "",
-								"aria-label": `Move ${name.toLowerCase()}`,
-								title: "Drag to move, or press ↑ and ↓",
-								...sx(styles.grip),
-							})
-							.children(GripIcon(h)),
-					...cells(fill, index, name, open),
-					!locked &&
-						IconButton(h, {
-							label: `${fill.hidden ? "Show" : "Hide"} ${name.toLowerCase()}`,
-							icon: fill.hidden ? "eyeOff" : "eye",
-							pressed: fill.hidden,
-							on: keep(refilled(fills, index, { hidden: !fill.hidden })),
-						}),
-					!locked &&
-						IconButton(h, {
-							label: `Remove ${name.toLowerCase()}`,
-							icon: "minus",
-							on: keep(fills.filter((_, at) => at !== index)),
-						}),
-				),
-				open && under(fill, index, name),
-			)
+		return {
+			index,
+			name,
+			hidden: fill.hidden,
+			cells: cells(fill, index, name, open),
+			under: open && under(fill, index, name),
+			hid: keep(refilled(fills, index, { hidden: !fill.hidden })),
+			removed: keep(fills.filter((_, at) => at !== index)),
+		}
 	}
 
 	const addImage = () =>
@@ -540,10 +507,12 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				),
 		fills.length === 0
 			? text && written()
-			: h.ul
-					.attrs({ "aria-label": "Fills", ...sx(styles.stack, styles.wide) })
-					.onMount(listDrag(({ from, to: place }) => keep(carried(fills, from, place))))
-					.children(fills.map(row)),
+			: InspectorList(h, {
+					label: "Fills",
+					locked,
+					rows: fills.map(row),
+					moved: (from, place) => keep(carried(fills, from, place)),
+				}),
 		...options.fields,
 	)
 }
