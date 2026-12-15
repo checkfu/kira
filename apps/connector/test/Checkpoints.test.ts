@@ -18,6 +18,7 @@ import { makeCheckpoints, TURNS_KEPT } from "../src/Checkpoints.ts"
 import type { Terminal } from "../src/Core.ts"
 import { git, makePlaces } from "../src/Places.ts"
 import { makeTurning } from "../src/Turning.ts"
+import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
 const AS = {
 	PATH: process.env["PATH"],
@@ -155,6 +156,59 @@ describe("a checkpoint of a session's worktree", () => {
 				["by the agent\n", null, null, "by the agent\n"],
 			)
 		}),
+	)
+
+	it.effect(
+		"is read by its owner: what a turn changed, one file of it, and what going back would",
+		() =>
+			Effect.gen(function* () {
+				const { places, cwd } = yield* going
+				put(cwd, "cert.pem", "one\n")
+				yield* places.turnBegins("code_a", "at_once")
+				put(cwd, "a.txt", "one\ntwo\n")
+				put(cwd, "cert.pem", "two\n")
+				rmSync(join(cwd, "b.txt"))
+				const ask = (want: TurnWant) => places.turns("code_a", want)
+				const list = yield* ask({ _tag: "List" })
+				assert.deepStrictEqual(
+					list._tag === "List" ? list.turns.map(({ number, why }) => [number, why]) : list,
+					[[1, "turn"]],
+				)
+				assert.deepStrictEqual(yield* ask({ _tag: "Read", turn: 1 }), {
+					_tag: "Read",
+					work: {
+						files: [
+							{ path: "a.txt", kind: "changed", lines: { added: 1, removed: 0 } },
+							{ path: "b.txt", kind: "removed", lines: { added: 0, removed: 1 } },
+							{ path: "cert.pem", kind: "changed", lines: null },
+						],
+						more: 0,
+					},
+				})
+				const file = (path: string) => ask({ _tag: "File", turn: 1, path })
+				assert.deepStrictEqual(yield* file("a.txt"), {
+					_tag: "File",
+					patch: { _tag: "Shown", before: "one\n", after: "one\ntwo\n" },
+				})
+				const tagOf = (told: TurnTold) => (told._tag === "File" ? told.patch._tag : told._tag)
+				assert.strictEqual(tagOf(yield* file("cert.pem")), "Hidden")
+				assert.strictEqual(tagOf(yield* file("../a.txt")), "Failed")
+				assert.strictEqual(tagOf(yield* file(".gitignore")), "Failed")
+				assert.deepStrictEqual(yield* ask({ _tag: "Read", turn: 7 }), { _tag: "Not", why: "gone" })
+
+				const look = yield* ask({ _tag: "Look", turn: 1 })
+				assert.deepStrictEqual(
+					look._tag === "Look" ? look.work.files.map(({ path, kind }) => `${kind} ${path}`) : look,
+					["changed a.txt", "added b.txt", "changed cert.pem"],
+				)
+				const now = look._tag === "Look" ? look.now : ""
+				assert.strictEqual((yield* ask({ _tag: "PutBack", turn: 1, now }))._tag, "PutBack")
+				assert.deepStrictEqual([held(cwd, "a.txt"), held(cwd, "b.txt")], ["one\n", "one\n"])
+				assert.deepStrictEqual(yield* places.turns("code_nobody", { _tag: "List" }), {
+					_tag: "Not",
+					why: "no_worktree",
+				})
+			}),
 	)
 
 	it.effect(

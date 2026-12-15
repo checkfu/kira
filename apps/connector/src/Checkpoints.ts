@@ -152,6 +152,8 @@ export const makeCheckpoints = (run: Git) => {
 		list,
 		spanOf,
 		treeNow,
+		/** The files of a checkpoint, by their tree. */
+		treeOf: (at: Tree, session: string, number: number) => treeAt(at, turnRef(session, number)),
 
 		/** The agent came to rest: its files as they are. Answers whether they are kept. */
 		rests: (at: Tree, session: string) =>

@@ -1,6 +1,7 @@
 import {
 	ARRANGES,
 	CHECKS_PROGRAM,
+	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
 	MAX_KEYS,
@@ -22,7 +23,7 @@ import type {
 	ToPage,
 } from "@kira/wire/Machine"
 import type { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
-import type { FilePatch } from "@kira/wire/MachineApi"
+import type { FilePatch, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 
 /**
  * The relay between one machine's line and the pages showing its terminals.
@@ -60,6 +61,7 @@ export interface MachineLine {
 const checksProgram = ({ can }: MachineLine) => can.includes(CHECKS_PROGRAM)
 const lands = ({ can }: MachineLine) => can.includes(LANDS)
 const arranges = ({ can }: MachineLine) => can.includes(ARRANGES)
+const keepsTurns = ({ can }: MachineLine) => can.includes(KEEPS_TURNS)
 const landsPull = ({ can }: MachineLine) => can.includes(LANDS_PULL)
 
 /** A page showing one terminal. */
@@ -238,7 +240,8 @@ export const makeRelay = (lines: Lines) => {
 				words._tag === "pushed" ||
 				words._tag === "pushedTo" ||
 				words._tag === "merged" ||
-				words._tag === "arranged"
+				words._tag === "arranged" ||
+				words._tag === "turned"
 			) {
 				settle(words.ask, words)
 				return
@@ -428,6 +431,24 @@ export const makeRelay = (lines: Lines) => {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "merged") {
 						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			)
+		},
+		/** Asks the machine about a session's turns, or to put its files back (see `put`). */
+		askTurns: (session: string, want: TurnWant, answer: (answer: LandAnswer<TurnTold>) => void) => {
+			const not = cannot(keepsTurns)
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "turns", ask, session, want }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "turned") {
+						answer({ _tag: "Answered", outcome: reply.told })
 					}
 				},
 			)
