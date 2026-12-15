@@ -57,4 +57,18 @@ describe("a status change in the inbox", () => {
 			yield* page.expect(Locator.text("in_review", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	it("says where a project went, in its own status's name", async () => {
+		const { layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 2))
+			board.people.join(ADA, "Ada", person(ADA, 2))
+			board.projects.create({ id: "p", title: "Launch" }, person(BEA, 3), "p")
+			board.projects.edit("p", "status", "backlog", "started", person(ADA, 4), "p-status")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.expect(Locator.text("Ada moved it to In Progress", { exact: false })).toExist()
+			yield* page.expect(Locator.text("started", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })

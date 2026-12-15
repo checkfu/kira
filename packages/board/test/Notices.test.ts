@@ -283,8 +283,9 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
 		made.projects.edit("p", "status", "backlog", "started", ada(), key())
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
-		// nor is a status change
+		// nor is a status change; its words are the status it was given
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "started")
 		assert.deepStrictEqual(
 			inboxOf(made, ADA).entries.map((entry) => entry.count),
 			[1],
