@@ -69,6 +69,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
 import { markedName } from "./ChannelMark.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { isElement, PRESS_CONTROLS } from "./ui/uicontext/components/PressControls.ts"
 import { READ_BACK } from "./Archiving.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
@@ -262,33 +263,6 @@ const styles = stylex.create({
 	goneMark: { fontStyle: "italic" },
 })
 
-/**
- * What a press in the message list means on its own, read with `closest`: a link, a button (a
- * picture's thumbnail, which opens the viewer, is one), a field, a menu open in a message. A press on one is
- * that control's, never a press to write.
- */
-export const LIST_CONTROLS = [
-	"a[href]",
-	"button",
-	"input",
-	"textarea",
-	"select",
-	"summary",
-	"label",
-	'[role="button"]',
-	'[role="link"]',
-	'[role="menuitem"]',
-	'[contenteditable="true"]',
-	// a menu, a picker or a question open in the list: a press in it is its own, not the box's
-	'[role="menu"]',
-	'[role="listbox"]',
-	'[role="dialog"]',
-].join(", ")
-
-/** Whether an event's target is an element, which `closest` can read up from (a text node is not). */
-const isElement = (target: EventTarget | null): target is Element =>
-	target !== null && "closest" in target
-
 /** How far, in CSS pixels, a press may move before it is a drag (to select words), not a press. */
 export const DRAG_FROM = 4
 
@@ -296,7 +270,7 @@ export const DRAG_FROM = 4
 export interface ListPress {
 	/** the press's `pointerType`: "mouse", "pen" or "touch" */
 	readonly pointer: string
-	/** it ended on a control (LIST_CONTROLS) or inside one */
+	/** it ended on a control (PRESS_CONTROLS) or inside one */
 	readonly onControl: boolean
 	/** words are selected on the page: it chose them to copy */
 	readonly selected: boolean
@@ -338,7 +312,7 @@ export const PressedListSpace = Mount.makeStream(
 							isElement(target) &&
 							pressGivesCaret({
 								pointer: from.pointer,
-								onControl: target.closest(LIST_CONTROLS) !== null,
+								onControl: target.closest(PRESS_CONTROLS) !== null,
 								selected: node.ownerDocument.getSelection()?.isCollapsed === false,
 								moved: Math.hypot(event.clientX - from.x, event.clientY - from.y),
 							})
