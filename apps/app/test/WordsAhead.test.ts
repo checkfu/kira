@@ -46,6 +46,39 @@ describe("words typed for a text before it is open", () => {
 		assert.isFalse(type("x")[0])
 	})
 
+	it("are kept for a text already there from its double click on", () => {
+		const { ahead, press, type, hears, rests } = slow()
+		rests()
+		ahead.asked()
+		// nothing on the stage says a text is opening yet
+		assert.notInclude(type("ab"), false)
+		hears()
+		assert.notInclude(type("c"), false)
+		assert.deepStrictEqual(ahead.opened(), { words: "abc", ended: false })
+		ahead.closed()
+		rests()
+		assert.isFalse(press("v"))
+	})
+
+	it("let the keys go at the next press when a text asked for never opens", () => {
+		const { ahead, press, type, rests } = slow()
+		rests()
+		ahead.asked()
+		type("a")
+		ahead.pressed()
+		assert.isFalse(press("v"))
+	})
+
+	it("stay a new text's through a press elsewhere while it waits", () => {
+		const { ahead, type, hears } = slow()
+		ahead.putDown()
+		type("a")
+		hears()
+		ahead.pressed()
+		type("b")
+		assert.deepStrictEqual(ahead.opened(), { words: "ab", ended: false })
+	})
+
 	it("are kept for a text added or opened another way than by the click", () => {
 		const { ahead, type, hears } = slow()
 		hears()
