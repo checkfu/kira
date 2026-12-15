@@ -937,6 +937,58 @@ describe("which turns a bot asked for", () => {
 		)
 	})
 
+	it("shows the agent's plan as Progress beside the conversation: its steps, and how many are done", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const stored = (seq: number, type: string, more: Record<string, unknown>) => ({
+			seq,
+			id: `e${seq}`,
+			type,
+			at: "2026-01-01T00:00:00Z",
+			text: "",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+			...more,
+		})
+		const plan = (seq: number, steps: ReadonlyArray<readonly [string, string]>) =>
+			stored(seq, "agent.custom_tool_use", {
+				tool: "set_plan",
+				text: JSON.stringify({ steps: steps.map(([text, state]) => ({ text, state })) }),
+			})
+		const client = serving([
+			stored(1, "user.message", { text: "Fix the login bug" }),
+			plan(2, [
+				["Read the code", "doing"],
+				["Fix it", "todo"],
+			]),
+			// the latest call is the plan: it replaces the one before
+			plan(3, [
+				["Read the code", "done"],
+				["Fix it", "doing"],
+				["Test it", "todo"],
+			]),
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* TestHost.settle
+			const button = HtmlLocator.role("button", { name: "Progress, 1 of 3" })
+			yield* page.click(button)
+			const panel = HtmlLocator.role("complementary", { name: "Progress" })
+			yield* page.expect(panel).toExist()
+			yield* page.expect(Locator.inside(panel, Locator.text("1 of 3 done"))).toExist()
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Fix it, doing" })).toExist()
+			// the call itself is a line in the conversation, not a plan to read there
+			yield* page.click(button)
+			yield* page.expect(panel).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
 	it("opens its saved files or its commands beside the conversation in place of its changes, one panel at a time, for a hosted session only", async () => {
 		const { layer } = hosted(BEA, false, "running")
 		const reads = Layer.mergeAll(

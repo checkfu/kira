@@ -18,7 +18,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CodeEvent } from "@kira/board/CodeFeed"
+import { CodeEvent, planOf, planProgress } from "@kira/board/CodeFeed"
 import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
@@ -92,6 +92,7 @@ import {
 import type { WorkShown } from "./CodeWork.ts"
 import { FilesPanel } from "./CodeFiles.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
+import { PlanList } from "./CodePlan.ts"
 import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
@@ -571,6 +572,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ToggledChanges: {},
 	ToggledFiles: {},
 	ToggledShell: {},
+	ToggledProgress: {},
 	/** a command in the Shell panel was pressed: its turn is brought into view */
 	ShowedTurn: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
@@ -618,12 +620,13 @@ export const CodeSessionPage = Html.component({
 		sending: Schema.NullOr(Outcome),
 		latest: Schema.String,
 		action: Action,
-		/** what its agent changed, open beside the conversation */
-		changesOpen: Schema.Boolean,
-		/** the files the agent service saved of a hosted session, open beside the conversation instead */
-		filesOpen: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		/** every command its agent ran, open beside the conversation instead */
-		shellOpen: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/**
+		 * The panel open beside the conversation, one at a time: what its agent changed, the files the
+		 * agent service saved, every command it ran, or its plan. None: the conversation alone.
+		 */
+		panel: Schema.Literals(["none", "changes", "files", "shell", "progress"]).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed("none" as const)),
+		),
 		/** the panels cover the conversation: a command's jump closes the panel first */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
@@ -680,9 +683,7 @@ export const CodeSessionPage = Html.component({
 			sending: null,
 			latest: "",
 			action: IDLE,
-			changesOpen: false,
-			filesOpen: false,
-			shellOpen: false,
+			panel: "none",
 			narrow: false,
 			held: [],
 		}),
@@ -808,17 +809,16 @@ export const CodeSessionPage = Html.component({
 				ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
 				CanceledEnd: () =>
 					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
-				// the two panels share the room beside the conversation: one opens as the other closes
-				ToggledChanges: () =>
-					$.evolve({ changesOpen: (open) => !open, filesOpen: false, shellOpen: false }),
-				ToggledFiles: () =>
-					$.evolve({ filesOpen: (open) => !open, changesOpen: false, shellOpen: false }),
-				ToggledShell: () =>
-					$.evolve({ shellOpen: (open) => !open, changesOpen: false, filesOpen: false }),
+				// the panels share the room beside the conversation: one opens as another closes
+				ToggledChanges: () => $.evolve({ panel: (now) => (now === "changes" ? "none" : "changes") }),
+				ToggledFiles: () => $.evolve({ panel: (now) => (now === "files" ? "none" : "files") }),
+				ToggledShell: () => $.evolve({ panel: (now) => (now === "shell" ? "none" : "shell") }),
+				ToggledProgress: () =>
+					$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
 				ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 				// over the conversation on a phone, the panel goes so the turn can be read
 				ShowedTurn: ({ turn }) =>
-					($.model.narrow ? $.evolve({ shellOpen: false }) : $.set($.model)).run(
+					($.model.narrow ? $.evolve({ panel: "none" }) : $.set($.model)).run(
 						HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
 					),
 				ConfirmedEnd: () =>
@@ -998,10 +998,13 @@ export const CodeSessionPage = Html.component({
 					? workTotal(work.work)
 					: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
-			const changesOpen = model.changesOpen && (changed > 0 || work._tag === "unread")
+			const changesOpen = model.panel === "changes" && (changed > 0 || work._tag === "unread")
 			// a session on the agents' host: the files its host saved of it, read beside the conversation
-			const filesOpen = model.filesOpen && card !== undefined && !onMachine
-			const shellOpen = model.shellOpen && card !== undefined && !onMachine
+			const filesOpen = model.panel === "files" && card !== undefined && !onMachine
+			const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
+			// what its agent set as its plan, read from the feed: shown for a session on the host
+			const agentPlan = onMachine ? null : planOf(model.events)
+			const progressOpen = model.panel === "progress" && agentPlan !== null
 			// how its work lands, and the one thing its person can ask of its agent about that
 			const landing =
 				card === undefined
@@ -1040,7 +1043,7 @@ export const CodeSessionPage = Html.component({
 				landing._tag === "NoRepository" && !changesOpen && !onMachine
 					? (firstChangedIn(model.events) ?? turns[0]?.id)
 					: undefined
-			return h.div.attrs(sx(styles.session, (changesOpen || filesOpen || shellOpen) && styles.withChanges)).children(
+			return h.div.attrs(sx(styles.session, (changesOpen || filesOpen || shellOpen || progressOpen) && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
@@ -1134,6 +1137,11 @@ export const CodeSessionPage = Html.component({
 						card !== undefined &&
 							card.machine !== null &&
 							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						agentPlan !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": progressOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledProgress())
+								.children(`Progress, ${planProgress(agentPlan).done} of ${agentPlan.length}`),
 						card !== undefined &&
 							!onMachine &&
 							Button(h, { size: "sm", emphasis: "ghost" })
@@ -1294,6 +1302,13 @@ export const CodeSessionPage = Html.component({
 								},
 							}),
 				),
+				progressOpen &&
+					h.aside
+						.attrs({ "aria-label": "Progress", ...sx(styles.changes) })
+						.children(
+							changesHead(h, CodeSessionMessage.ToggledProgress(), "Progress", "Close progress"),
+							PlanList(h, agentPlan),
+						),
 				shellOpen &&
 					h.aside
 						.attrs({ "aria-label": "Shell", ...sx(styles.changes) })
