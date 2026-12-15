@@ -92,13 +92,31 @@ export interface BotChoice {
 	readonly owner: string
 	readonly connected: boolean
 	readonly connectedAt: number
+	/** the mark its face is drawn from; none for an app someone connected */
+	readonly emoji?: string | undefined
 }
 
 export type BotsResult = Loaded<ReadonlyArray<BotChoice>>
 
-/** The signed-in person's bots, connected ones first. */
-export const botsOf = (bots: BotsResult): ReadonlyArray<BotChoice> =>
-	valueOr(bots, [], (all) => all.toSorted((a, b) => Number(b.connected) - Number(a.connected)))
+/**
+ * The signed-in person's bots, connected ones first. With the ones made in Kira (`hosted`), each of
+ * those carries the mark of its face.
+ */
+export const botsOf = (
+	bots: BotsResult,
+	hosted?: Loaded<ReadonlyArray<{ readonly id: string; readonly emoji: string }>>,
+): ReadonlyArray<BotChoice> => {
+	const marks = new Map(
+		hosted === undefined
+			? []
+			: valueOr(hosted, [], (all) => all.map(({ id, emoji }) => [id, emoji] as const)),
+	)
+	return valueOr(bots, [], (all) =>
+		all
+			.map((bot): BotChoice => ({ ...bot, emoji: marks.get(bot.id) }))
+			.toSorted((a, b) => Number(b.connected) - Number(a.connected)),
+	)
+}
 
 /** A bot as a page names it: whose it is and what its app is called. */
 interface NamedBot {

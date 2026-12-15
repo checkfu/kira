@@ -136,6 +136,7 @@ import {
 	readFailed,
 	prefixShown,
 	Bots,
+	HostedBots,
 	ALL_LABELS,
 	LabelsOf,
 	MilestonesOf,
@@ -551,6 +552,8 @@ const IssuesPageShown = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		// the faces of the ones made in Kira
+		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// every project's milestones: the groups of a list grouped by milestone
 		milestones: { query: MilestonesOf, args: () => ({}) },
@@ -1043,7 +1046,7 @@ const IssuesPageShown = Html.component({
 			chosen: model.chosen,
 			people: peopleOf(h.queries.people),
 			projects: projectsOf(h.queries.projects),
-			bots: botsOf(h.queries.bots),
+			bots: botsOf(h.queries.bots, h.queries.hosted),
 			labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 			milestones: AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 			parents: issues
@@ -1270,7 +1273,7 @@ const IssuesPageShown = Html.component({
 									fields: listFields(
 										peopleOf(h.queries.people),
 										projectsOf(h.queries.projects),
-										botsOf(h.queries.bots),
+										botsOf(h.queries.bots, h.queries.hosted),
 										AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 										issues,
 										AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],

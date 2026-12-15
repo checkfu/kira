@@ -39,7 +39,7 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 		/** an icon's color: it is drawn in a small tile of that color, as an app's mark */
 		tint: Schema.optional(Schema.String),
 	}),
-	/** an agent's face, as its own pages show it */
-	Schema.TaggedStruct("Face", { persona: Persona }),
+	/** an agent's face, as its own pages show it; `small` is as big as the marks beside it, in a field */
+	Schema.TaggedStruct("Face", { persona: Persona, small: Schema.optional(Schema.Boolean) }),
 ])
 export type Glyph = typeof Glyph.Type
