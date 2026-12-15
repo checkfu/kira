@@ -1,11 +1,13 @@
-import { ProjectSecretShown, RepoAccessShown, REPO_ACCESS_HELP } from "@kira/board/ProjectSecrets"
+import { REPO_ACCESS_HELP } from "@kira/board/ProjectSecrets"
+import { ProjectApi, SecretsListed } from "@kira/wire/ProjectApi"
 import { Effect, Option, Redacted, Schema } from "effect"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppCommand } from "./AppCommand.ts"
+import { ProjectClient } from "./ProjectClient.ts"
 import { call } from "./CodeRun.ts"
 import { ProjectGet } from "./Kira.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
@@ -31,50 +33,30 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 // server before anything is sent on. The typed value is held only while the sheet is open and is let
 // go of the moment it is sent.
 
-const Secrets = Schema.Struct({ secrets: Schema.Array(ProjectSecretShown) })
+const Secrets = SecretsListed
 
 /** Whether a project's repository has access, for which address, by whom. */
-export class RepoAccessOf extends Query.Service<RepoAccessOf>()("kira/RepoAccessOf", {
+export class RepoAccessOf extends UiHttpApi.QueryService<RepoAccessOf>()("kira/RepoAccessOf", {
+	api: ProjectApi,
+	client: ProjectClient,
+	group: "secrets",
+	endpoint: "repoAccess",
 	args: { id: Schema.String },
-	success: RepoAccessShown,
-	error: Schema.String,
+	request: ({ id }) => ({ params: { project: id } }),
 	// a person looks at it right after changing it, and the answer is cheap
 	staleTime: "10 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/projects/${encodeURIComponent(id)}/repo-access`),
-						RepoAccessShown,
-					),
-		),
-	)
-}
+}) {}
 
 /** The names of the secrets a project has, and the hosts each goes to. */
-export class SecretsOf extends Query.Service<SecretsOf>()("kira/SecretsOf", {
+export class SecretsOf extends UiHttpApi.QueryService<SecretsOf>()("kira/SecretsOf", {
+	api: ProjectApi,
+	client: ProjectClient,
+	group: "secrets",
+	endpoint: "secrets",
 	args: { id: Schema.String },
-	success: Secrets,
-	error: Schema.String,
+	request: ({ id }) => ({ params: { project: id } }),
 	staleTime: "10 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/projects/${encodeURIComponent(id)}/secrets`),
-						Secrets,
-					),
-		),
-	)
-}
+}) {}
 
 /** Gives a project's repository access a token, or a new one. */
 export class SetRepoAccess extends AppCommand.Service<SetRepoAccess>()("kira/SetRepoAccess", {

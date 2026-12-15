@@ -32,6 +32,7 @@ import {
 } from "./ProjectSecrets.ts"
 import { FilesBackLive } from "./CodeFilesBack.ts"
 import { BotClient } from "./BotClient.ts"
+import { ProjectClient } from "./ProjectClient.ts"
 import { CodeClient } from "./CodeClient.ts"
 import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
@@ -126,12 +127,12 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		CatalogOf.layer,
 		CatalogEntryOf.layer,
 		// a project's repository access and secrets: each value goes to the agent service's vault, kept nowhere else
-		RepoAccessOf.layer,
+		RepoAccessOf.layer.pipe(Layer.provide(ProjectClient.layer)),
 		// whether Kira hears from the agent service as sessions move: a person's press registers it
 		HostHookOf.layer,
 		RegisterHostHook.layer,
 		ForgetHostHook.layer,
-		SecretsOf.layer,
+		SecretsOf.layer.pipe(Layer.provide(ProjectClient.layer)),
 		SetRepoAccess.layer,
 		RemoveRepoAccess.layer,
 		SetSecret.layer,
