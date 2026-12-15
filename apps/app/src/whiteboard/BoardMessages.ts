@@ -129,6 +129,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** every locked shape is unlocked: the only way back to one, since it can't be picked */
 	ClickedUnlockAll: {},
 	/** every hidden shape is shown again: a hidden one can't be picked to show it */
+	/** the line picked is opened for its points to be changed, from the panel or the menu */
+	ClickedEditLine: {},
 	ClickedShowHidden: {},
 	/** a picture chosen for the image tool, where the browser holds it */
 	PickedPicture: HeldFile.fields,

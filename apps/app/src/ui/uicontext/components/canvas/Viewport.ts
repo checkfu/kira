@@ -22,6 +22,7 @@ import { hintOf } from "./Hints.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
+import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
 import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
@@ -1311,6 +1312,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const hints = gesture._tag === "Moving" && gesture.started ? gesture.hints : resizing?.hints ?? []
 		const allMeasures = [...measures, ...parentMeasure, ...hints]
 		const showHandles = mode === "design" && edit && gesture._tag !== "Moving" && gesture._tag !== "PathEditing" && selection.every((id) => !isLocked(index, index.byId.get(id)!))
+		// the shape an end on the move would be put on
+		const landing = gesture._tag === "Ending" ? gesture.onto : gesture._tag === "LineEditing" && gesture.drag?.moved === true ? gesture.drag.onto : null
 		const singleConnector = selectionShape !== undefined && isConnector(selectionShape)
 		const guides = gesture._tag === "Moving" ? gesture.guides : resizing?.guides ?? []
 		const gaps = gesture._tag === "Moving" ? gesture.gaps : resizing?.gaps ?? []
@@ -1465,11 +1468,32 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					singleConnector
 						? (() => {
 							const [a, b] = connectorEnds(live, selectionShape)
-							// each end is a handle when the connector can be changed: dragged, it moves alone
-							return [a, b].map((p, i) => {
+							const able = edit && !isLocked(index, selectionShape)
+							const shown = pointsShown(live, selectionShape)
+							const open = gesture._tag === "LineEditing" ? gesture : null
+							const dragging = (open ?? (gesture._tag === "Bending" ? gesture : null))?.drag?.moved === true
+							// the middle of a run is pulled to bend it there: not a run too short to tell it from its
+							// ends, nor one whose middle has the line's words on it
+							const bends = !able || props.sketch === undefined || !hasPoints(selectionShape) || dragging ? [] : middles(live, selectionShape).flatMap((p, i) => {
+								const from = toScreen(camera, shown[i]!), to = toScreen(camera, shown[(i + 1) % shown.length]!)
 								const s = toScreen(camera, p)
-								return h.circle.key(`end-${i}`).attrs({ cx: String(s.x), cy: String(s.y), r: "4.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5", ...(edit && !isLocked(index, selectionShape) && { "data-handle": i === 0 ? "end-from" : "end-to", ...sx(styles.handle, styles.endHandle) }) })
+								return Math.hypot(to.x - from.x, to.y - from.y) < 32 || (open === null && (selectionShape.text ?? "") !== "" && shown.length === 2) ? []
+									: [h.g.key(`mid-${i}`).attrs({ "data-handle": `mid-${i}`, ...sx(styles.handle, styles.endHandle) }).children(
+										h.circle.attrs({ cx: String(s.x), cy: String(s.y), r: "9", fill: "transparent" }),
+										h.circle.attrs({ cx: String(s.x), cy: String(s.y), r: "3.5", fill: "currentColor", "fill-opacity": "0.5", stroke: "white", "stroke-width": "1" }),
+									)]
 							})
+							if (open !== null) {
+								return [...bends, ...shown.map((p, i) => {
+									const s = toScreen(camera, p)
+									return h.circle.key(`point-${i}`).attrs({ cx: String(s.x), cy: String(s.y), r: "5", fill: open.picked.includes(i) ? "currentColor" : "white", stroke: "currentColor", "stroke-width": "1.5", "data-handle": `point-${i}`, ...sx(styles.handle, styles.endHandle) })
+								})]
+							}
+							// each end is a handle when the connector can be changed: dragged, it moves alone
+							return [...bends, ...[a, b].map((p, i) => {
+								const s = toScreen(camera, p)
+								return h.circle.key(`end-${i}`).attrs({ cx: String(s.x), cy: String(s.y), r: "4.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5", ...(able && { "data-handle": i === 0 ? "end-from" : "end-to", ...sx(styles.handle, styles.endHandle) }) })
+							})]
 						})()
 						: SelectionBox(h, camera, selBox, selRotation, {
 							resizable: showHandles,
@@ -1482,8 +1506,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					fill: "rgb(11 132 243 / 0.08)", stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.selection),
 				}),
 				// the shape a dragged end will attach to lights up, as it does for a new arrow
-				gesture._tag === "Ending" && gesture.onto !== null && (() => {
-					const s = live.byId.get(gesture.onto)
+				landing !== null && (() => {
+					const s = live.byId.get(landing)
 					return s !== undefined && h.g.key("ending").attrs(sx(overlayTone.selection)).children(
 						h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
 					)

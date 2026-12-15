@@ -14,7 +14,8 @@ import {
 	resizeBox, resizeChanges, runCommand, type SceneIndex, selectionBounds, Shape, type ShapeKind, type TextStyle, topmost, type VectorPath, VerticalAlign,
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
-import { placeLine, steppedAngle } from "./Line.ts"
+import { isLoop, placeLine, steppedAngle } from "./Line.ts"
+import { dragged, endHeld, hasPoints, LineDrag, runAt, without } from "./LineEdit.ts"
 import { fitText, narrowest, resizeWords, scalesWords, sizedTexts, textBoxOf } from "./TextBox.ts"
 import { ROUND, SKETCH_LEADING, stickyHeight } from "./Sketch.ts"
 import { fitLabel, heightToHold, heldBy, labelOf } from "./Labels.ts"
@@ -175,6 +176,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * suffix after a colon to ask again.
 	 */
 	show: Schema.optional(Schema.NullOr(Schema.String)),
+	/** Open a line or an arrow (its id) to change its points. Each new value acts once, as `show`'s do. */
+	editLine: Schema.optional(Schema.NullOr(Schema.String)),
 	/**
 	 * the system clipboard doesn't hold the canvas's last copy yet (its write is pending or was
 	 * refused): text pasted now is older than that copy, so a paste brings back the canvas's own
@@ -277,6 +280,10 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Linking", { from: Schema.String, current: P, to: Schema.NullOr(Schema.String) }),
 	/** one end of the connector `id` on the move: where it is, and the shape it would attach to there */
 	Schema.TaggedStruct("Ending", { id: Schema.String, end: ConnectorEnd, current: P, onto: Schema.NullOr(Schema.String) }),
+	/** a line open for its points to be changed: those picked, and what the pointer has hold of */
+	Schema.TaggedStruct("LineEditing", { id: Schema.String, picked: Schema.Array(Schema.Number), drag: Schema.NullOr(LineDrag) }),
+	/** a new point pulled out of a picked line, which is not open */
+	Schema.TaggedStruct("Bending", { id: Schema.String, drag: LineDrag }),
 	Schema.TaggedStruct("Lasering", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) }),
 	/** a ruler guide on the move: `index` -1 for a new one; `off` once it's back over its ruler */
 	/** an auto-layout frame's gap or padding on the drag */
@@ -338,6 +345,7 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ReleasedKey: { key: Schema.String },
 	ChangedReveal: { reveal: Schema.String },
 	ChangedShow: { show: Schema.String },
+	AskedLineEdit: { id: Schema.String },
 	ChangedFollow: { x: Schema.Number, y: Schema.Number },
 	FadedTrail: {},
 	UpdatedDraft: { text: Schema.String },
@@ -510,7 +518,7 @@ export const touchedHandle = (
 ): string | null => {
 	let best: { readonly name: string; readonly far: number } | null = null
 	for (const each of handles) {
-		if (each.name !== "nw" && each.name !== "ne" && each.name !== "se" && each.name !== "sw") continue
+		if (!each.name.startsWith("point-") && each.name !== "nw" && each.name !== "ne" && each.name !== "se" && each.name !== "sw") continue
 		const far = Math.hypot(each.x - at.x, each.y - at.y)
 		if (far <= TOUCH_REACH && (best === null || far < best.far)) best = { name: each.name, far }
 	}
@@ -535,6 +543,8 @@ export const endChange = (index: SceneIndex, g: Extract<Gesture, { readonly _tag
 	const line = index.byId.get(g.id)
 	if (line === undefined) return null
 	const moved = { x: g.current.x, y: g.current.y, ...(g.onto !== null && { shape: g.onto }) }
+	// a ring starts and ends at one point, which moves as one
+	if (isLoop(line)) return dragged(line, { what: { _tag: "Points", at: [0] }, start: line.from ?? g.current, current: g.current, onto: null, moved: true })
 	const via = connectorVia(line)
 	const from = g.end === "from" ? moved : (line.from ?? { x: line.x, y: line.y })
 	const to = g.end === "to" ? moved : (line.to ?? { x: line.x + line.w, y: line.y + line.h })
@@ -550,6 +560,12 @@ export const LOOP_PX = 20
 /** Whether the next point of a line put down point by point closes it on its start. */
 export const closesLoop = (g: Extract<Gesture, { readonly _tag: "Pointing" }>, p: Point, zoom: number) =>
 	g.kind === "line" && g.points.length >= 2 && Math.hypot(p.x - g.start.x, p.y - g.start.y) * zoom <= LOOP_PX
+
+/** The change a line's drag makes: one end alone is moved as its handle moves it, so it never folds onto a shape. */
+const lineChange = (index: SceneIndex, line: Shape, drag: LineDrag): CanvasChange => {
+	const end = drag.what._tag === "Points" ? endHeld(line, drag.what.at) : null
+	return (end === null ? null : endChange(index, { _tag: "Ending", id: line.id, end, current: drag.current, onto: drag.onto })) ?? dragged(line, drag)
+}
 
 /** What Alt draws from its middle: everything with a box. A line's ends and a text's start stay where they were pressed. */
 const fromMiddle = (kind: string) => kind !== "line" && kind !== "arrow" && kind !== "text"
@@ -819,8 +835,23 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 	}
 	/** The shape an end of a line at `p` is put on: the one under it, or one it stops just short of; not `other`, its other end's. */
 	const landing = (target: string | null, p: Point, other: string | null) => {
-		const found = pickTarget(index, target, null, false) ?? attachNear(index, p, m.camera.zoom)
+		const under = pickTarget(index, target, null, false)
+		const shape = under === null ? undefined : index.byId.get(under)
+		const found = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id : attachNear(index, p, m.camera.zoom)
 		return found === other ? null : found
+	}
+	/** The line whose points are open, or asked to be: there, with points to change, and not locked. */
+	const openLine = (id: string) => {
+		const s = index.byId.get(id)
+		return s !== undefined && edit && props.sketch !== undefined && hasPoints(s) && !isLocked(index, s) ? s : undefined
+	}
+	const startLineEdit = (id: string): Result =>
+		openLine(id) === undefined ? none : { model: { ...m, gesture: { _tag: "LineEditing", id, picked: [], drag: null } }, events: [select([id])] }
+	/** What a line's drag has as the pointer goes to `p`, over `target`. */
+	const pulled = (line: Shape, drag: LineDrag, p: Point, target: string | null): LineDrag => {
+		const end = drag.what._tag === "Points" ? endHeld(line, drag.what.at) : null
+		const moved = drag.moved || Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * m.camera.zoom > DRAG_PX
+		return { ...drag, current: whole(p), moved, onto: end === null ? null : landing(target, p, line[end === "from" ? "to" : "from"]?.shape ?? null) }
 	}
 	/** The line or arrow put down point by point, as far as it has been pressed: one step, picked, and the tool put away. */
 	const finishPoints = (g: Extract<Gesture, { readonly _tag: "Pointing" }>, base: CanvasViewportModel = m): Result => {
@@ -912,6 +943,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const camera = target === undefined ? null : bringIntoView(m.camera, boundsOf(index, target), m.size, insets)
 			return camera === null ? { model: { ...m, shown: message.show }, events: [] } : { model: { ...m, camera, shown: message.show, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] }
 		}
+		case "AskedLineEdit":
+			return startLineEdit(message.id)
 		case "ChangedFollow":
 			return m.size.w === 0 ? none : { model: { ...m, camera: centerOn(m.camera, message, m.size), pendingReveal: null }, events: [] }
 		case "ScrolledWheel": {
@@ -952,6 +985,28 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			// a line being put down point by point holds still for the hand: the wheel moves the board under it
 			if (m.gesture._tag === "Pointing" && (message.button !== 0 || m.space)) return out(pre)
+			if (m.gesture._tag === "LineEditing" && props.tool === "select" && message.button === 0 && !m.space) {
+				const g = m.gesture
+				const line = openLine(g.id)
+				const handle = /^(point|mid)-(\d+)$/u.exec(message.handle ?? "")
+				const at = whole(p)
+				if (line !== undefined && handle !== null) {
+					const n = Number(handle[2])
+					if (handle[1] === "mid") return out({ ...pre, gesture: { ...g, picked: [], drag: { what: { _tag: "Between", run: n }, start: at, current: at, onto: null, moved: false } } })
+					// Shift adds a point to those picked, or takes it out; a press on one of several holds them all
+					if (message.shift) return out({ ...pre, gesture: { ...g, picked: g.picked.includes(n) ? g.picked.filter((each) => each !== n) : [...g.picked, n] } })
+					const picked = g.picked.includes(n) ? g.picked : [n]
+					const end = endHeld(line, picked)
+					return out({ ...pre, gesture: { ...g, picked, drag: { what: { _tag: "Points", at: [n, ...picked.filter((each) => each !== n)] }, start: at, current: at, onto: end === null ? null : line[end]?.shape ?? null, moved: false } } })
+				}
+				const run = line === undefined ? null : runAt(index, line, p, (message.touch === true ? 12 : 6) / m.camera.zoom)
+				// Alt on the line puts a point there
+				if (run !== null && message.alt) return out({ ...pre, gesture: { ...g, picked: [], drag: { what: { _tag: "Between", run }, start: at, current: at, onto: null, moved: true } } })
+				if (run !== null) return out({ ...pre, gesture: { ...g, picked: [] } })
+				// a press anywhere else closes it and counts as an ordinary press
+				const ended = reduce(props, { ...pre, gesture: idle }, message)
+				return { ...ended, events: [...preEvents, ...ended.events] }
+			}
 			if (message.button === 1 || m.space || props.tool === "hand") return out({ ...pre, gesture: { _tag: "Panning", last: { x: message.x, y: message.y } } })
 			if (m.gesture._tag === "Pointing") {
 				const g = m.gesture
@@ -1017,6 +1072,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return out({ ...pre, gesture: { _tag: "Linking", from: props.selection[0]!, current: p, to: null } })
 				}
 				if (!edit) return out(pre)
+				const middle = /^mid-(\d+)$/u.exec(message.handle)
+				if (middle !== null) {
+					const line = props.selection.length === 1 ? openLine(props.selection[0]!) : undefined
+					return out(line === undefined ? pre : { ...pre, gesture: { _tag: "Bending", id: line.id, drag: { what: { _tag: "Between", run: Number(middle[1]) }, start: whole(p), current: whole(p), onto: null, moved: false } } })
+				}
 				const end = END_HANDLES[message.handle]
 				if (end !== undefined) {
 					const line = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
@@ -1054,6 +1114,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				// on a whiteboard, double-clicking a frame's title types its name there
 				if (message.label && shape.kind === "frame" && props.sketch !== undefined && edit && !isLocked(index, shape)) {
 					return { model: { ...pre, editing: pick, draft: shape.name, gesture: idle }, events: [...preEvents, select([pick])], focusDraft: true }
+				}
+				// a line opens for its points to be changed, and an arrow does with Mod: alone, its words do
+				if (openLine(pick) !== undefined && (shape.kind === "line" || message.mod)) {
+					const opened = startLineEdit(pick)
+					return { ...opened, model: { ...pre, gesture: opened.model.gesture }, events: [...preEvents, ...opened.events] }
 				}
 				if (shape.kind === "text" || shape.kind === "sticky" || (!isContainer(shape) && labels.length === 1) || (isConnector(shape) && props.sketch !== undefined)) return startEditing(pick)
 				if (shape.kind === "path" && editablePath(pick) !== undefined) return startPathEdit(pick)
@@ -1235,14 +1300,19 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { model: { ...base, gesture: top === null || g.ids.includes(top) ? g : { ...g, ids: [...g.ids, top] } }, events: presence }
 				}
 				case "Ending": {
-					// as a new arrow's end: the shape under the pointer, or the one it stops just short of
-					const under = pickTarget(index, message.target, null, false)
-					const shape = under === null ? undefined : index.byId.get(under)
-					const found = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id : attachNear(index, p, base.camera.zoom)
-					// not the shape its other end is on: an arrow from a shape to itself has no length
-					const other = index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null
-					const onto = found === other ? null : found
+					// as a new arrow's end: the shape under the pointer, or the one it stops just short of. Not
+					// the shape its other end is on: an arrow from a shape to itself has no length
+					const onto = landing(message.target, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
 					return { model: { ...base, gesture: { ...g, current: whole(p), onto } }, events: presence }
+				}
+				case "LineEditing": {
+					const line = openLine(g.id)
+					if (line === undefined || g.drag === null) return { model: base, events: presence }
+					return { model: { ...base, gesture: { ...g, drag: pulled(line, g.drag, p, message.target) } }, events: presence }
+				}
+				case "Bending": {
+					const line = openLine(g.id)
+					return { model: { ...base, gesture: line === undefined ? idle : { ...g, drag: pulled(line, g.drag, p, message.target) } }, events: presence }
 				}
 				case "Linking": {
 					const to = boardAt(index, p, new Set([g.from, ...ancestorsOf(index, g.from).map((a) => a.id)]))
@@ -1404,6 +1474,19 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const moved = endChange(index, g)
 					return { model: done, events: moved === null ? [] : [change([moved])] }
 				}
+				case "LineEditing": {
+					const line = openLine(g.id)
+					if (line === undefined) return { model: done, events: [] }
+					if (g.drag === null) return none
+					const { what, moved } = g.drag
+					// a point pressed and let go is the one picked, whatever else was
+					if (!moved) return { model: { ...m, gesture: { ...g, picked: what._tag === "Points" ? what.at.slice(0, 1) : [], drag: null } }, events: [] }
+					return { model: { ...m, gesture: { ...g, picked: what._tag === "Points" ? g.picked : [what.run + 1], drag: null } }, events: [change([lineChange(index, line, g.drag)])] }
+				}
+				case "Bending": {
+					const line = openLine(g.id)
+					return { model: done, events: line === undefined || !g.drag.moved ? [] : [change([lineChange(index, line, g.drag)])] }
+				}
 				case "Linking":
 					return { model: done, events: g.to === null ? [] : [CanvasViewportEvents.RequestedLink({ from: g.from, to: g.to })] }
 				case "Lasering":
@@ -1437,6 +1520,17 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const shortcut = `${message.mod ? "mod+" : ""}${message.alt ? "alt+" : ""}${message.shift ? "shift+" : ""}${k.toLowerCase()}`
 			if (g._tag === "Pointing" && (k === "Escape" || k === "Enter")) return finishPoints(g)
 			if (g._tag === "Penning" && (k === "Escape" || k === "Enter")) return finishPath(g.nodes, false)
+			if (g._tag === "LineEditing") {
+				if (k === "Escape" || k === "Enter") return { model: { ...m, gesture: idle }, events: [] }
+				const line = openLine(g.id)
+				if ((k === "Backspace" || k === "Delete") && line !== undefined && g.drag === null) {
+					const rest = without(line, g.picked)
+					return rest === null ? none : { model: { ...m, gesture: { ...g, picked: [] } }, events: [change([rest])] }
+				}
+				// the steps can be gone through with the line open; its points may then be others
+				if (g.drag !== null || (shortcut !== "mod+z" && shortcut !== "mod+shift+z" && shortcut !== "mod+y")) return none
+				return { model: { ...m, gesture: { ...g, picked: [] } }, events: [shortcut === "mod+z" ? CanvasViewportEvents.RequestedUndo() : CanvasViewportEvents.RequestedRedo()] }
+			}
 			if (g._tag === "PathEditing") {
 				if (k === "Escape" || k === "Enter") return { model: { ...m, gesture: idle }, events: [] }
 				// Delete takes the node last pressed; a path keeps at least two
@@ -1460,6 +1554,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const labelled = shape === undefined ? null : startLabel(shape, (index.children.get(shape.id) ?? []).filter((c) => c.kind === "text").length, m)
 				if (labelled !== null) return labelled
 			}
+			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined) return startLineEdit(ids[0]!)
 			switch (shortcut) {
 				case "shift+0": return moved(zoomCenter(1))
 				case "shift+1": { const c = fit("all"); return c === null ? none : moved(c) }
@@ -1754,6 +1849,10 @@ export const previewOf = (props: CanvasViewportProps, index: SceneIndex, g: Gest
 	if (g._tag === "Resizing") apply([resizing(props, index, g)])
 	if (g._tag === "Rotating") apply(rotateChanges(props.shapes, g))
 	if (g._tag === "Ending") { const moved = endChange(index, g); if (moved !== null) apply([moved]) }
+	if ((g._tag === "LineEditing" || g._tag === "Bending") && g.drag?.moved === true) {
+		const line = index.byId.get(g.id)
+		if (line !== undefined) apply([lineChange(index, line, g.drag)])
+	}
 	if (g._tag === "Spacing") {
 		// the frame lays its children out again as the value changes
 		const frame = index.byId.get(g.id)
@@ -1801,6 +1900,7 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		}),
 		$.props.reveal !== undefined && $.props.reveal !== null && Subscription.make("CanvasViewport.reveal", $.props.reveal, () => Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! }))),
 		$.props.show !== undefined && $.props.show !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.show", $.props.show, () => Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! }))),
+		$.props.editLine !== undefined && $.props.editLine !== null && Subscription.make("CanvasViewport.editLine", $.props.editLine, () => Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! }))),
 		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
 		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what }))),
 		$.model.dropped !== undefined && $.model.dropped !== null && Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () => Stream.fromEffect(Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()))),
