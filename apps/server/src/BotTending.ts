@@ -91,10 +91,14 @@ export const makeBotTending = (
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
+	lists?: ListsTools,
 ) =>
 	Effect.map(Effect.all([Board, Pulse]), ([board, { tell }]) =>
-		tending(board, checkfu, later, tell),
+		tending(board, checkfu, later, tell, lists),
 	)
+
+/** The tools a server lists when it is asked with no key: none (undefined) where it wants one or is down. */
+export type ListsTools = (server: string) => Effect.Effect<ReadonlyArray<string> | undefined>
 
 const tending = (
 	board: TheBoard,
@@ -114,6 +118,7 @@ const tending = (
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
 	after: Effect.Effect<void>,
+	lists?: ListsTools,
 ) => {
 	if (checkfu === undefined) {
 		return Effect.void
@@ -293,9 +298,22 @@ const tending = (
 	>()
 
 	/**
+	 * Servers that answered, with no key, with a tool a person confirmed: by connection id, the address
+	 * it was said of. A yes is kept until the connection's address changes, so a server that is down
+	 * at a look takes nothing away, and is not asked at every look.
+	 */
+	const keyless = new Map<string, string>()
+	/** A no (wants a key, is down, or lists none of what was confirmed), kept a minute so it is not asked at every look. */
+	const notKeyless = new Map<
+		string,
+		{ readonly server: string; readonly confirmed: string; readonly at: number }
+	>()
+
+	/**
 	 * Keeps a bot's agent holding the connections the board has for it: each working one that has a
-	 * key on the host (one without is left off, and its card says it needs a key), with the tools a
-	 * person confirmed and their policies. Asked about the host's keys only for a bot that has a
+	 * key on the host, or whose server itself lists a confirmed tool with no key asked for (one that
+	 * does neither is left off, and its card says it needs a key), with the tools a person confirmed
+	 * and their policies. Asked about the host's keys only for a bot that has a
 	 * working connection. Answers whether the agent was told.
 	 */
 	const tendConnections = (work: HostedBotWork): Effect.Effect<boolean> =>
@@ -320,14 +338,49 @@ const tending = (
 									Effect.sync(() => held.set(id, { asOf: work.asOf, at: now, auths: read })),
 								),
 							)
-			const keyed = new Set(
+			const keyedIds = new Set(
 				credentials.flatMap((credential) =>
 					working
 						.filter((connection) => credentialCovers(credential.auth, connection.server))
 						.map((connection) => connection.id),
 				),
 			)
-			const wanted = agentConnections(working, keyed)
+			// a server that needs no key has none to find: it is held when it says so itself
+			for (const connection of working) {
+				if (keyedIds.has(connection.id) || lists === undefined) {
+					continue
+				}
+				if (keyless.get(connection.id) === connection.server) {
+					keyedIds.add(connection.id)
+					continue
+				}
+				const confirmed = connection.tools
+					.filter((tool) => tool.policy !== "off")
+					.map((tool) => tool.name)
+				const no = notKeyless.get(connection.id)
+				// a no stands for a minute, for the same address and the same tools: confirming one asks again
+				if (
+					no !== undefined &&
+					no.server === connection.server &&
+					no.confirmed === confirmed.join(",") &&
+					now - no.at < KEYS_KEPT
+				) {
+					continue
+				}
+				const names = yield* lists(connection.server)
+				if (names !== undefined && confirmed.some((name) => names.includes(name))) {
+					keyless.set(connection.id, connection.server)
+					notKeyless.delete(connection.id)
+					keyedIds.add(connection.id)
+				} else {
+					notKeyless.set(connection.id, {
+						server: connection.server,
+						confirmed: confirmed.join(","),
+						at: now,
+					})
+				}
+			}
+			const wanted = agentConnections(working, keyedIds)
 			const digest = digestOfConnections(wanted)
 			if ((pushed.get(id) ?? digestOfConnections([])) === digest) {
 				return false

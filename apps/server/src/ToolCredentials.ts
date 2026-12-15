@@ -86,7 +86,7 @@ const credentialFor = (
 		if (credentials.length !== 1) {
 			return credentials.length === 0
 				? {
-						why: `No credential in the bot's vault on the agent service is for ${server}. Add one there, then try again.`,
+						why: `No credential in the bot's vault on the agent service is for ${server}. If it needs a key, add one there and try again. A server that needs none can be used by the bot in a chat, but not by a tool step in an automation: the agent service calls a tool step with a credential.`,
 						keyless: true as const,
 					}
 				: {
