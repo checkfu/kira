@@ -36,7 +36,7 @@ export const DRAWN_RULES =
  * light theme and a dark one: a design is its own, not its reader's.
  */
 export const DRAWN_STYLE = {
-	"font-family": "Inter Variable, Inter, system-ui, sans-serif",
+	"font-family": "Inter, system-ui, sans-serif",
 	"font-size": "14px",
 	"line-height": "1.5",
 	color: "#111111",

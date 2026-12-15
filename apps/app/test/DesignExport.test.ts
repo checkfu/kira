@@ -110,8 +110,8 @@ describe("a layer drawn away from the canvas", () => {
 		range,
 		url: `/${family}.woff2`,
 	})
-	const latin = face("Inter Variable", "U+0000-00FF")
-	const greek = face("Inter Variable", "U+0370-03FF")
+	const latin = face("Inter", "U+0000-00FF")
+	const greek = face("Inter", "U+0370-03FF")
 	const other = face("Comic Mono", "")
 
 	it("has the stage's boxes and words in a picture, a page and the presentation", () => {
@@ -136,7 +136,7 @@ describe("a layer drawn away from the canvas", () => {
 			[latin, other],
 		)
 		const picture = pictureOf(HTML, { width: 10, height: 10 }, new Map(), [
-			{ family: "Inter Variable", range: "U+0000-00FF", data: "data:font/woff2;base64,AAAA" },
+			{ family: "Inter", range: "U+0000-00FF", data: "data:font/woff2;base64,AAAA" },
 		])
 		assert.include(picture, "unicode-range: U+0000-00FF; }")
 	})
