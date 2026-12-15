@@ -1,3 +1,4 @@
+import { BotClient } from "../src/BotClient.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -84,7 +85,12 @@ const Framed = Html.component({
  * asks for that the app wires beside the board (`services.ts`), on the same client.
  */
 const board = () =>
-	Layer.mergeAll(SendToBot.layer, BrowserLink.layer, AnswerBotAsk.layer, BotChatFiles.layer).pipe(
+	Layer.mergeAll(
+		SendToBot.layer,
+		BrowserLink.layer,
+		AnswerBotAsk.layer,
+		BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
+	).pipe(
 		Layer.provide(SecureRandom.layerWebCrypto),
 		Layer.provideMerge(
 			world(

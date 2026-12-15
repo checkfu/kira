@@ -1,3 +1,4 @@
+import { BotClient } from "../src/BotClient.ts"
 import type { Board } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
@@ -142,8 +143,8 @@ describe.each([
 				SendToBot.layer,
 				BrowserLink.layer,
 				AnswerBotAsk.layer,
-				BotChatFiles.layer,
-				BotLibraryOf.layer,
+				BotChatFiles.layer.pipe(Layer.provide(BotClient.layer)),
+				BotLibraryOf.layer.pipe(Layer.provide(BotClient.layer)),
 				CodeFilesReads,
 				ChatFeedOf.toLayer(heard),
 				CodeFeedOf.toLayer(heard),

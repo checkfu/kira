@@ -1,3 +1,4 @@
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import type { BotLibrary } from "@kira/board/BotLibrary"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -30,7 +31,7 @@ const Stage = Html.component({
 })
 
 const NONE: BotLibrary = { files: [], skipped: [], unread: [], next: null }
-const answering = (read: (from: number) => Effect.Effect<BotLibrary, string>) =>
+const answering = (read: (from: number) => Effect.Effect<BotLibrary, CodeHostFailed>) =>
 	Layer.merge(
 		world().layer,
 		BotLibraryOf.toLayer(Effect.succeed(({ from }: { readonly from: number }) => read(from))),
@@ -115,7 +116,9 @@ describe("a bot's Library", () => {
 			yield* page.expect(nothing).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(answering(() => Effect.fail("The server answered 502."))),
+			Effect.provide(
+				answering(() => Effect.fail(new CodeHostFailed({ error: "The server answered 502." }))),
+			),
 			Effect.runPromise,
 		)
 		await Effect.gen(function* () {
