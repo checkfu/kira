@@ -1,3 +1,5 @@
+import { Predicate } from "effect"
+
 // Time is data. Every timestamp a component takes is an ISO 8601 string; the component formats it
 // for the reader with its `locale` and `timeZone` props (the reader's own when left out).
 
@@ -28,7 +30,7 @@ export const formatTime = (
 	format: TimeFormat = {},
 	options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" },
 ) => {
-	const date = value instanceof Date ? value : new Date(value)
+	const date = Predicate.isDate(value) ? value : new Date(value)
 	if (Number.isNaN(date.getTime())) {
 		return typeof value === "string" ? value : ""
 	}

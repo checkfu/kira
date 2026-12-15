@@ -1,6 +1,7 @@
 import { Component } from "effect/ui"
 import type { Renderer, Subscription } from "effect/ui"
 import { HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { isElement, isHtmlElement, isTag } from "./Nodes.ts"
 
 // Page keys: the single-key shortcuts an app answers from anywhere (c for compose, j and k to move,
 // g then i to go to the inbox). Every template and kit piece registers them here, on the kit's
@@ -52,16 +53,16 @@ const textInputs = new Set([
  * listener that answers plain keys, such as a canvas's tool keys.
  */
 export const isTypingTarget = (target: EventTarget | null): boolean => {
-	if (!(target instanceof Element)) {
+	if (!isElement(target)) {
 		return false
 	}
-	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+	if (isTag(target, "textarea") || isTag(target, "select")) {
 		return true
 	}
-	if (target instanceof HTMLInputElement) {
+	if (isTag(target, "input")) {
 		return textInputs.has(target.type)
 	}
-	if (target instanceof HTMLElement && target.isContentEditable) {
+	if (isHtmlElement(target) && target.isContentEditable) {
 		return true
 	}
 	return target.closest("[role=textbox], [role=searchbox], [role=spinbutton]") !== null
@@ -83,7 +84,7 @@ const control =
  * for New issue.
  */
 export const isQuietRegion = (target: EventTarget | null): boolean =>
-	target instanceof HTMLElement && target.hasAttribute("tabindex") && !target.matches(control)
+	isHtmlElement(target) && target.hasAttribute("tabindex") && !target.matches(control)
 
 /**
  * The keydown handler a focusable region that isn't a control puts on itself (`isQuietRegion`'s
@@ -130,7 +131,7 @@ export const takesPageKey = (event: KeyboardEvent): boolean => {
 	) {
 		return false
 	}
-	const target = event.target instanceof Element ? event.target : null
+	const target = isElement(event.target) ? event.target : null
 	if (isTypingTarget(target)) {
 		return false
 	}

@@ -6,6 +6,7 @@ import { sx } from "./Sx.ts"
 import { Prose } from "./Prose.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 import { citeHost, citeTouch } from "./cite.stylex.ts"
+import { isNode } from "./Nodes.ts"
 
 // K-CITE: links a claim or a number to where it came from: a page, a message, a file, a row, a web
 // page. A chip is a real link when the source has a URL, a button when the app opens it itself
@@ -87,7 +88,7 @@ const DismissCard = Mount.makeStream("Cite.DismissCard", {}, (node: HTMLElement)
 					node.toggleAttribute("data-end", window.innerWidth > 480 && room < 300 + 8)
 				}
 				const left = (event: FocusEvent) => {
-					if (!(event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) {
+					if (!(isNode(event.relatedTarget) && node.contains(event.relatedTarget))) {
 						reset()
 					}
 				}

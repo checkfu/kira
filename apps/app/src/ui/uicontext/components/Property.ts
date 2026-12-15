@@ -43,6 +43,7 @@ import {
 	ratingMax,
 	valueKind,
 } from "./domain/RecordQuery.ts"
+import { isHtmlElement } from "./Nodes.ts"
 
 const { t } = labels(propertyLabels)
 
@@ -375,7 +376,7 @@ const fitLines = () => {
 
 /** Lets a fitted chip narrow below its words' width, or keeps it whole. */
 const squeeze = (item: HTMLElement, on: boolean) => {
-	const chip = item.firstElementChild instanceof HTMLElement ? item.firstElementChild : null
+	const chip = isHtmlElement(item.firstElementChild) ? item.firstElementChild : null
 	for (const element of [item, chip]) {
 		if (element === null) {
 			continue

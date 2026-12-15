@@ -8,6 +8,7 @@ import { Kbd } from "./Kbd.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { sx } from "./Sx.ts"
 import { color, corner, elevation, font, space } from "./tokens.stylex.ts"
+import { isTag } from "./Nodes.ts"
 
 // What "@" and "#" offer, drawn one way wherever words are typed: a message, a description, a page.
 // Each row is a figure (a person's face, or the mark of a kind of thing), its name, and a few dim
@@ -269,7 +270,7 @@ const UnderMark = /* @__PURE__ */ Mount.makeStream(
 			Effect.acquireRelease(
 				Effect.sync(() => {
 					const field = document.getElementById(args.field)
-					if (!(field instanceof HTMLTextAreaElement)) {
+					if (!isTag(field, "textarea")) {
 						return () => {}
 					}
 					const place = () => {

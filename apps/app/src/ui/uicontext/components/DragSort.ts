@@ -1,6 +1,7 @@
 import { Mount } from "effect/ui"
 import { Effect, Queue, Stream } from "effect"
 import { color, elevation, motion } from "./tokens.stylex.ts"
+import { isElement } from "./Nodes.ts"
 
 // Drag items within and between lists, by pointer. The item lifts into a copy that follows the
 // pointer 1:1, its neighbours slide apart to show where it will land, and on release the copy settles
@@ -155,7 +156,7 @@ const slide = `translate ${motion.move} ${motion.easeOut}`
 const glide = `transform ${motion.move} ${motion.easeOut}`
 
 const nativeDrag = (event: DragEvent) => {
-	const target = event.target instanceof Element ? event.target : null
+	const target = isElement(event.target) ? event.target : null
 	if (target?.closest("[data-drag-item]") !== null) {
 		event.preventDefault()
 	}
@@ -687,7 +688,7 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						if (event.button !== 0 || !event.isPrimary) {
 							return
 						}
-						const target = event.target instanceof Element ? event.target : null
+						const target = isElement(event.target) ? event.target : null
 						const item = target?.closest<HTMLElement>("[data-drag-item]")
 						if (
 							item === null ||

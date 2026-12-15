@@ -1,5 +1,6 @@
 import { Mount } from "effect/ui"
 import { Effect, Queue, Schema, Stream } from "effect"
+import { isHtmlElement, isNode } from "../Nodes.ts"
 
 // How files reach an upload control besides its picker: dragged onto it, dragged anywhere on the
 // page, or pasted. One mount on the control's element listens for all three and lets go of every
@@ -19,7 +20,7 @@ const carriesFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])
 
 /** Whether a paste landed where typed text belongs: a field keeps its own paste of text. */
 const editable = (target: EventTarget | null) =>
-	target instanceof HTMLElement &&
+	isHtmlElement(target) &&
 	(target.isContentEditable || target.matches("input:not([type=file]), textarea, select"))
 
 /** A pasted file with a name: an image pasted has none, and gets one from its type, "Pasted image.png". */
@@ -183,7 +184,7 @@ export const ReceiveFiles = Mount.makeStream(
 					if (current.disabled || event.defaultPrevented) {
 						return
 					}
-					const inside = event.target instanceof Node && node.contains(event.target)
+					const inside = isNode(event.target) && node.contains(event.target)
 					if (!inside && !current.page) {
 						return
 					}

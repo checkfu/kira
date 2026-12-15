@@ -1,3 +1,4 @@
+import { isElement } from "../Nodes.ts"
 // A control pressed with the mouse keeps the focus, and Space would press it again though the
 // person is back on the canvas. One reached by the keyboard is being worked by it, and keeps the
 // keys that press it.
@@ -23,7 +24,7 @@ export const pressesControl = (
 export const controlFocus = (doc: Document) => {
 	let keyed = doc.activeElement?.matches(":focus-visible") ?? false
 	const onFocus = (event: FocusEvent) => {
-		keyed = event.target instanceof Element && event.target.matches(":focus-visible")
+		keyed = isElement(event.target) && event.target.matches(":focus-visible")
 	}
 	return {
 		/** Whether this key is the focused control's own. */

@@ -59,7 +59,6 @@ export default defineConfig({
 			// once the kit keeps it, and none is added.
 			files: ["apps/app/src/ui/uicontext/**"],
 			rules: {
-				"@nkzw/no-instanceof": "off",
 				"@typescript-eslint/no-unnecessary-type-assertion": "off",
 				"@typescript-eslint/no-explicit-any": "off",
 				"@typescript-eslint/no-non-null-assertion": "off",
