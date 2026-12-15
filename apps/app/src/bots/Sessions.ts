@@ -167,7 +167,7 @@ export const Sessions = Html.component({
 							{ key: "standing" },
 							// the column's name is over its mark: wide enough for "Reviewed", not cut to "Re…"
 							{ key: "reviewed", iconOnly: true, headed: true, width: 84 },
-							{ key: "outside", wide: true },
+							{ key: "outside" },
 						],
 						barFields: false,
 						noPeekButton: true,
