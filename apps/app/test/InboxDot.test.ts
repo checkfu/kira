@@ -1,10 +1,13 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { InboxCount, InboxDot } from "../src/InboxCount.ts"
+import { InboxCount, InboxDot, InboxDotMessage } from "../src/InboxCount.ts"
+import { whatHappened } from "../src/InboxNotices.ts"
+import { ShowBrowserNotice } from "../src/Kira.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -86,5 +89,53 @@ describe("the rail's inbox dot", () => {
 			const page = yield* HtmlPlay.make(TheRail, {})
 			yield* page.expect(DOT).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("the browser notice for what needs you", () => {
+	// SEEN by reading: with no unread mention when the tab opened, the first one to come was taken for one
+	// that was there already, and only the second was told
+	it("comes for the first mention that arrives in a tab that opened with a clean inbox", () => {
+		const { board } = world((made) => {
+			made.people.invite(ADA, person(BEA, 2))
+			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		})
+		const clean = board.notices.inbox(BEA)
+		board.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+			person(ADA, 3),
+			"m1",
+		)
+		const withMention = board.notices.inbox(BEA)
+		const [entry] = withMention.entries
+		if (entry === undefined) {
+			throw new Error("no notice")
+		}
+		const told = ShowBrowserNotice.make({
+			title: entry.title,
+			body: whatHappened(entry, "Ada"),
+			tag: `kira-notice-${entry.id}`,
+		}).pipe(Command.map(() => Component.noop))
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(InboxDot, {}), (s) => {
+					s.loaded("inbox", clean)
+						.loaded("notify", { browser: true, sound: false })
+						.loaded("people", board.people.list())
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.visibility(false)
+						// what was here when it opened is heard, though it is nothing
+						.subscription("newest-notice:0,0", InboxDotMessage.Newest({ id: 0, at: 0 }))
+						.loaded("inbox", withMention)
+						.subscription(
+							`newest-notice:${entry.id},${entry.at}`,
+							InboxDotMessage.Newest({ id: entry.id, at: entry.at }),
+						)
+						.expectHas(told)
+						.resolve(ShowBrowserNotice, false)
+				}),
+			),
+		)
 	})
 })

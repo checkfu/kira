@@ -76,7 +76,7 @@ export const InboxCount = Html.component({
 	},
 })
 
-const InboxDotMessage = UiSchema.TaggedEnum({
+export const InboxDotMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
 	/** the newest unread notice, each time a newer one comes in */
 	Newest: { id: Schema.Int, at: Schema.Int },
@@ -162,12 +162,18 @@ export const InboxDot = Html.component({
 			PressedNotice: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 		}),
 	subscriptions: ($) => {
-		const newest = newestOf(Option.getOrUndefined(AsyncResult.value($.queries.inbox)))
+		const inbox = Option.getOrUndefined(AsyncResult.value($.queries.inbox))
+		const newest = newestOf(inbox)
 		return [
 			HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
-			newest !== undefined &&
-				Subscription.make("newest-notice", [newest.id, newest.at], (deps: ReadonlyArray<unknown>) =>
-					Stream.make(InboxDotMessage.Newest({ id: Number(deps[0]), at: Number(deps[1]) })),
+			// once the inbox is here, even with nothing unread to hear of: that the tab opened with none
+			// is what makes the first that comes a new one, not one that was there
+			inbox !== undefined &&
+				Subscription.make(
+					"newest-notice",
+					[newest?.id ?? 0, newest?.at ?? 0],
+					(deps: ReadonlyArray<unknown>) =>
+						Stream.make(InboxDotMessage.Newest({ id: Number(deps[0]), at: Number(deps[1]) })),
 				),
 		]
 	},
