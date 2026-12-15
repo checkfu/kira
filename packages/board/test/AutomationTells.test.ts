@@ -93,7 +93,11 @@ describe("how a run's end is told", () => {
 		const over = going()
 		over.automations.ended("a1.1", "over_budget", 300, 40)
 		assert.deepStrictEqual(told(over), [
-			["run_over_budget", "Run 1 was stopped: it went over its budget of $2.00.", 1],
+			[
+				"run_over_budget",
+				"Run 1 was stopped: it went over its budget of $2.00, which counts what its bot steps spend too.",
+				1,
+			],
 		])
 		for (const how of ["done", "stopped"] as const) {
 			const made = going()
