@@ -6,6 +6,8 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
+import { Board, Host } from "../src/Services.ts"
+import * as Layer from "effect/Layer"
 import {
 	LOOK_AT_REST_EVERY,
 	LOOK_AT_WORK_EVERY,
@@ -206,7 +208,9 @@ describe("how a live session stands, with no page open", () => {
 				}
 				assert.deepStrictEqual([lifeOf(), host.looked.length], ["Working", 59])
 				// the deadline clock ends it at the hour, as if nobody had asked
-				const [deadlines] = makeCodeDeadlines(board, host, telling)
+				const [deadlines] = yield* makeCodeDeadlines(telling).pipe(
+					Effect.provide([Layer.succeed(Board, board), Layer.mock(Host)(host)]),
+				)
 				yield* deadlines?.tend(due + 1) ?? Effect.void
 				assert.deepStrictEqual(
 					[lifeOf(), board.code.get("code_0")?.endedWhy, host.ended],
