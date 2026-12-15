@@ -73,6 +73,10 @@ import {
 	toDescription,
 	caretInDescription,
 	describedAs,
+	PictureAnswer,
+	pictureAnswered,
+	picturesPasted,
+	uploadPictures,
 	NamingAt,
 	namingIn,
 } from "./NewIssue.ts"
@@ -166,6 +170,9 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
 	UpdatedDescription: { description: Schema.String, caret: Schema.NullOr(Schema.Int) },
+	PastedPictures: { pictures: Schema.Array(Schema.instanceOf(globalThis.File)) },
+	/** a pasted picture went up, or didn't */
+	AnsweredPicture: { answer: PictureAnswer },
 	/** the caret moved in the new issue's description, or the list of what is named there did */
 	MovedNaming: { at: NamingAt },
 	/** one was taken from that list: its words are in the description, the caret after them */
@@ -519,6 +526,8 @@ const IssuesPageShown = Html.component({
 	model: Schema.Struct({
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		draft: DraftSchema,
+		/** how many times pictures were pasted into its description: tells one paste's uploads from another's */
+		pastes: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		fresh: Schema.Array(Schema.String),
 		outcomes: Schema.Array(Outcome),
 		palette: Schema.NullOr(PaletteState),
@@ -595,6 +604,7 @@ const IssuesPageShown = Html.component({
 		$.set({
 			tab: $.props.view?.tab ?? ("all" as const),
 			draft: closedDraft,
+			pastes: 0,
 			fresh: [],
 			outcomes: [],
 			palette: null,
@@ -896,6 +906,22 @@ const IssuesPageShown = Html.component({
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
 			UpdatedDescription: ({ description, caret }) =>
 				draft((d) => describedAs(d, description, caret)),
+			PastedPictures: ({ pictures }) => {
+				if ($.model.draft._tag !== "Writing") {
+					return $.model
+				}
+				const pastes = $.model.pastes + 1
+				const draft = picturesPasted($.model.draft, pastes, pictures)
+				return $.evolve({ draft, pastes }).run(
+					caretInDescription(draft.naming.caret ?? draft.description.length, () =>
+						IssuesPageMessage.Went(),
+					),
+					...uploadPictures(pastes, pictures, (answer) =>
+						IssuesPageMessage.AnsweredPicture({ answer }),
+					),
+				)
+			},
+			AnsweredPicture: ({ answer }) => $.evolve({ draft: (d) => pictureAnswered(d, answer) }),
 			MovedNaming: ({ at }) => draft((d) => ({ ...d, naming: at })),
 			TookName: ({ description, caret }) =>
 				draft((d) => describedAs(d, description, caret)).run(
@@ -1216,6 +1242,7 @@ const IssuesPageShown = Html.component({
 							typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
 							typedDescription: (description, caret) =>
 								IssuesPageMessage.UpdatedDescription({ description, caret }),
+							pasted: (pictures) => IssuesPageMessage.PastedPictures({ pictures }),
 							naming: (at) => IssuesPageMessage.MovedNaming({ at }),
 							named: (description, caret) => IssuesPageMessage.TookName({ description, caret }),
 							enteredTitle: IssuesPageMessage.EnteredNewTitle(),

@@ -1,11 +1,13 @@
+import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { UploadPasted } from "../src/Kira.ts"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -377,5 +379,67 @@ describe("an @ in the new issue dialog's description finds issues", () => {
 			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
 			yield* page.expect(description).toHaveValue("See @laun")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})
+
+describe("pictures pasted into a new issue's description", () => {
+	it("say they are uploading at once, then are the picture or say they weren't sent; filed once all are", async () => {
+		const { layer, board } = world()
+		const stored = `file_${"a".repeat(32)}`
+		await Effect.gen(function* () {
+			// the first goes up when let, the second is refused
+			const let_ = yield* Deferred.make<void>()
+			const uploads = UploadPasted.toLayer(
+				Effect.succeed(({ file }) =>
+					file.name === "two.png"
+						? Effect.fail(new Refused({ tag: "BadInput", message: "no" }))
+						: Effect.as(Deferred.await(let_), stored),
+				),
+			)
+			yield* Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage(null), {})
+				const description = HtmlLocator.label("Description")
+				const create = HtmlLocator.role("button", { name: /^Create issue/u })
+				yield* page.press("c")
+				yield* page.type(HtmlLocator.label("Issue title"), "The button is cut off")
+				yield* page.type(description, "Look:")
+				yield* page.fire(description, "paste", {
+					text: "",
+					files: [
+						new File(["1"], "one.png", { type: "image/png" }),
+						new File(["2"], "two.png", { type: "image/png" }),
+					],
+				})
+				yield* TestHost.settle
+				yield* page
+					.expect(description)
+					.toHaveValue(
+						"Look:\n\n![Uploading one.png…](uploading:paste1.0)\n\nCouldn't send two.png.",
+					)
+				// filed now, its text would hold a line that never becomes a picture
+				yield* page.expect(create).toHaveAttribute("disabled", "")
+				yield* Deferred.succeed(let_, undefined)
+				yield* TestHost.settle
+				yield* page
+					.expect(description)
+					.toHaveValue(`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.`)
+				yield* page.click(create)
+				yield* TestHost.settle
+			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, uploads)))
+		}).pipe(Effect.runPromise)
+		assert.strictEqual(
+			board.issues.byNumber(1)?.description,
+			`Look:\n\n![one.png](/api/files/${stored})\n\nCouldn't send two.png.`,
+		)
+	})
+
+	it("leave pasted words to the browser", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			yield* page.fire(HtmlLocator.label("Description"), "paste", { text: "words", files: [] })
+			yield* page.expectIgnored()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

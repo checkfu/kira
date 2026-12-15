@@ -5,6 +5,7 @@ import {
 	uploaded,
 	uploadingLine,
 	withoutUploading,
+	uploadsAtRest,
 	withUploading,
 } from "../src/PastedPictures.ts"
 
@@ -52,5 +53,15 @@ describe("a picture pasted into a description", () => {
 
 	it("says a name safely inside the line's marks", () => {
 		assert.strictEqual(uploadingLine("r", 0, "a](b).png"), "![Uploading ab.png…](uploading:r.0)")
+	})
+
+	it("says a picture still on its way as unsent once nothing sends it", () => {
+		const line = uploadingLine("paste1", 0, "shot.png")
+		const other = uploadingLine("paste2", 3, "two.png")
+		assert.strictEqual(
+			uploadsAtRest(`Before\n\n${line}\n\n${other}`),
+			"Before\n\nCouldn't send shot.png.\n\nCouldn't send two.png.",
+		)
+		assert.strictEqual(uploadsAtRest("![shot.png](/file/x)"), "![shot.png](/file/x)")
 	})
 })

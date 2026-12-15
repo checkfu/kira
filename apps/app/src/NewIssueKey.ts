@@ -1,7 +1,7 @@
 import { Command, UiSchema } from "effect/ui"
 import { docsNamed, issuesNamed } from "./Naming.ts"
 import { Html } from "effect/ui/html"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { issueKey } from "./Issue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
@@ -48,6 +48,11 @@ import {
 	toDescription,
 	caretInDescription,
 	describedAs,
+	draftAtRest,
+	PictureAnswer,
+	pictureAnswered,
+	picturesPasted,
+	uploadPictures,
 	NamingAt,
 	namingIn,
 	NewIssueTitle,
@@ -74,6 +79,9 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	TypedTitle: { title: Schema.String },
 	TypedDescription: { description: Schema.String, caret: Schema.NullOr(Schema.Int) },
+	PastedPictures: { pictures: Schema.Array(Schema.instanceOf(globalThis.File)) },
+	/** a pasted picture went up, or didn't */
+	AnsweredPicture: { answer: PictureAnswer },
 	/** the caret moved in the new issue's description, or the list of what is named there did */
 	MovedNaming: { at: NamingAt },
 	/** one was taken from that list: its words are in the description, the caret after them */
@@ -123,9 +131,14 @@ export const shellTakesC = (page: (typeof AppRoute.Type)["_tag"]): boolean =>
 /** Listens for C and holds the issue being written. It shows only its dialog. */
 export const NewIssueKey = Html.component({
 	name: "NewIssueKey",
-	model: Schema.Struct({ draft: DraftSchema }),
+	model: Schema.Struct({
+		draft: DraftSchema,
+		/** how many times pictures were pasted into its description: tells one paste's uploads from another's */
+		pastes: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	}),
 	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	message: NewIssueKeyMessage,
+	restore: (model) => ({ ...model, draft: draftAtRest(model.draft) }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		// what an "@" or "#" in a new issue's description names
@@ -148,7 +161,7 @@ export const NewIssueKey = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ draft: closedDraft }),
+	init: () => ({ draft: closedDraft, pastes: 0 }),
 	// the page keys' rule: not while typing, where it is a letter, nor while a dialog or menu holds
 	// the page
 	subscriptions: () => [
@@ -172,6 +185,22 @@ export const NewIssueKey = Html.component({
 			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),
 			TypedDescription: ({ description, caret }) =>
 				writes((d) => describedAs(d, description, caret)),
+			PastedPictures: ({ pictures }) => {
+				if ($.model.draft._tag !== "Writing") {
+					return $.model
+				}
+				const pastes = $.model.pastes + 1
+				const draft = picturesPasted($.model.draft, pastes, pictures)
+				return $.evolve({ draft, pastes }).run(
+					caretInDescription(draft.naming.caret ?? draft.description.length, () =>
+						NewIssueKeyMessage.Focused(),
+					),
+					...uploadPictures(pastes, pictures, (answer) =>
+						NewIssueKeyMessage.AnsweredPicture({ answer }),
+					),
+				)
+			},
+			AnsweredPicture: ({ answer }) => $.evolve({ draft: (d) => pictureAnswered(d, answer) }),
 			MovedNaming: ({ at }) => writes((d) => ({ ...d, naming: at })),
 			TookName: ({ description, caret }) =>
 				writes((d) => describedAs(d, description, caret)).run(
@@ -270,6 +299,7 @@ export const NewIssueKey = Html.component({
 						typedTitle: (title) => NewIssueKeyMessage.TypedTitle({ title }),
 						typedDescription: (description, caret) =>
 							NewIssueKeyMessage.TypedDescription({ description, caret }),
+						pasted: (pictures) => NewIssueKeyMessage.PastedPictures({ pictures }),
 						naming: (at) => NewIssueKeyMessage.MovedNaming({ at }),
 						named: (description, caret) => NewIssueKeyMessage.TookName({ description, caret }),
 						enteredTitle: NewIssueKeyMessage.EnteredTitle(),

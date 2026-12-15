@@ -69,5 +69,12 @@ export const withoutUploading = (text: string, request: string): string =>
 			before !== undefined && after !== undefined ? "\n\n" : "",
 	)
 
+/**
+ * The text with every picture still on its way said as unsent: what Back or a reload brings back,
+ * where no upload goes on.
+ */
+export const uploadsAtRest = (text: string): string =>
+	text.replaceAll(/!\[Uploading ([^\]]*)…\]\(uploading:[\w-]+\.\d+\)/gu, "Couldn't send $1.")
+
 /** Whether the text still has a picture on its way. */
 export const stillUploading = (text: string): boolean => /\]\(uploading:[\w-]+\.\d+\)/u.test(text)
