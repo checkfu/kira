@@ -191,6 +191,8 @@ const tending = (
 							Effect.flatMap(Clock.currentTimeMillis, (at) =>
 								Effect.sync(() => {
 									board.hosted.hostLost(id, agent, at)
+									// the agent made again holds none of the connections the first was told
+									pushed.delete(id)
 								}),
 							),
 					),
