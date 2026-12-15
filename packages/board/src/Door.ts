@@ -136,9 +136,11 @@ const taskLine = (task: BotTask) => ({
 const notYoursWords = (command: string, whose: string): string =>
 	command === "CodeSay"
 		? `Only ${whose} can answer this: it speaks in their coding session.`
-		: command === "CodeStart"
-			? `Only ${whose} can answer this: it starts a coding session for them.`
-			: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+		: command === "InstructionsSet"
+			? `Only ${whose} can answer this: it changes what their bot does.`
+			: command === "CodeStart"
+				? `Only ${whose} can answer this: it starts a coding session for them.`
+				: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
 
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
@@ -374,6 +376,36 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for ${whose}'s yes in Kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
 			)
 		}
+		if (command === "InstructionsSet") {
+			// what it should do is its person's to say: a bot they trust writes it itself, any other asks
+			const given = decode(Acts.InstructionsSet.input, input)
+			if (
+				board.bots.get(actor.by)?.trusted === true &&
+				actor.untrusted !== true &&
+				actor.outside !== true
+			) {
+				return
+			}
+			const name = board.botName(actor.by) ?? "This bot"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to change what it should do. Only ${whose} can answer.`,
+					// what is held is what is written, whole
+					held: { command, input: JSON.stringify(given), key },
+					shown: ["", given.text].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in Kira: it changes what you should do ${whereYes(call, approval.id, "they")}`,
+			)
+		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
 			return
 		}
@@ -422,10 +454,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 			return
 		}
 		// a held batch's yes is anyone's; what only one person may say yes to goes on its own
-		if (commands.some((one) => one.command === "CodeStart" || one.command === "CodeSay")) {
+		if (
+			commands.some(
+				(one) =>
+					one.command === "CodeStart" ||
+					one.command === "CodeSay" ||
+					one.command === "InstructionsSet",
+			)
+		) {
 			throw refusal(
 				"BadInput",
-				"This batch would wait for a yes, and CodeStart and CodeSay wait for their own person's: send them on their own with act.",
+				"This batch would wait for a yes, and CodeStart, CodeSay and InstructionsSet wait for their own person's: send them on their own with act.",
 			)
 		}
 		const approval = board.approvals.ask(
@@ -671,6 +710,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 									kind,
 									paused,
 								})),
+							// what it was told to do, whole: InstructionsSet writes the new words over these
+							instructions: board.hosted.get(call.actor.by)?.instructions ?? "",
 							// where its person's clock is, once Kira knows: the zone to set tasks in
 							timezone: board.hosted.zoneOf(person),
 						}),

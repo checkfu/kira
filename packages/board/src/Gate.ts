@@ -36,6 +36,8 @@ export const BY_ROUTE: Partial<Record<Command, string>> = {
 	CodeSay: "POST /api/code/sessions/:id/messages",
 	// a bot reads one of its notes whole; its person reads the same note on the Memory tab (a read, BotNoteGet)
 	Recall: "BotNoteGet",
+	// a bot writes its own instructions at the door; its person changes the same on its page (HostedBotEdit)
+	InstructionsSet: "HostedBotEdit",
 	// a bot asks for a secret; a person saves one themselves
 	SecretAsk: "POST /api/automations/secrets",
 }

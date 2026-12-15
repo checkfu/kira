@@ -24,6 +24,10 @@ export const HELD_WORDS: Readonly<
 		does: "say more to a coding session",
 		many: (n) => `say more to ${n} coding sessions`,
 	},
+	InstructionsSet: {
+		does: "change what it should do",
+		many: () => "change what it should do",
+	},
 	act_many: { does: "do several things at once", many: () => "do several things at once" },
 	automation_step: { does: "run an automation's step", many: (n) => `run ${n} automation steps` },
 }
@@ -162,6 +166,8 @@ export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">
 		case "CodeStart":
 		case "CodeSay":
 			return sentence(`${does}${askedQuote(said)}`)
+		case "InstructionsSet":
+			return sentence(does)
 		case "act_many":
 			return sentence(batchWords(shown))
 		case "automation_step":

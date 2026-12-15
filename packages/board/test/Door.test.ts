@@ -4057,7 +4057,7 @@ describe("saying something more to a hosted session", () => {
 		}))
 		assert.include(
 			refusedBy(() => actMany({ commands: [...files, say()] }, call))?.message ?? "",
-			"CodeStart and CodeSay wait for their own person's",
+			"CodeStart, CodeSay and InstructionsSet wait for their own person's",
 		)
 		assert.deepStrictEqual(board.code.unsaid(10), [])
 	})

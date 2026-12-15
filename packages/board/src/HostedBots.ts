@@ -599,6 +599,35 @@ export const makeHostedBots = (
 				return get(id) ?? shownBot(before)
 			}),
 
+		/**
+		 * A bot writes its own standing instructions, as its person told it to in a chat: only the bot
+		 * itself, acting for its person. The host hears of them before its next chat, as when
+		 * its person changes them. Answers with the bot as it is.
+		 */
+		setInstructions: (id: string, text: string, actor: Actor): HostedBot =>
+			sql.atomically(() => {
+				const found = live(id)
+				if (found === undefined) {
+					throw refusal("NotFound")
+				}
+				if (actor.kind !== "agent" || actor.by !== id || actor.for !== found.owner) {
+					throw refusal(actor.kind === "agent" ? "NotYours" : "PeopleOnly")
+				}
+				if (!Schema.is(Instructions)(text)) {
+					throw refusal(
+						"BadInput",
+						`Instructions are at most ${BOT_INSTRUCTIONS_MOST} characters: this has ${text.length}.`,
+					)
+				}
+				sql.run(
+					"UPDATE hosted_bots SET instructions = ?, behind = 1, updated_at = ? WHERE bot = ?",
+					text.trim(),
+					actor.at,
+					id,
+				)
+				return get(id) ?? shownBot(found)
+			}),
+
 		/** Where a bot is: see `HostedLife`. Undefined for a bot that is not here, or is disconnected. */
 		life: (id: string): HostedLife | undefined => {
 			const found = live(id)
