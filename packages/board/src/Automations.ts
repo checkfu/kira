@@ -1394,7 +1394,12 @@ export interface Work {
 		readonly stopBy: string | null
 	}>
 	/** Runs that are over here and still going on the host, which failed to stop them: asked again. */
-	readonly unstopped: ReadonlyArray<{ readonly run: string; readonly checkfuRun: string }>
+	readonly unstopped: ReadonlyArray<{
+		readonly run: string
+		readonly checkfuRun: string
+		/** when the host first would not stop it */
+		readonly since: number
+	}>
 }
 
 /**
@@ -4623,8 +4628,8 @@ export const makeAutomations = (
 				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
 				unstopped: rows(
 					sql,
-					Schema.Struct({ run: Schema.String, checkfuRun: Schema.String }),
-					"SELECT run, checkfu_run AS checkfuRun FROM host_runs_to_stop ORDER BY since, checkfu_run",
+					Schema.Struct({ run: Schema.String, checkfuRun: Schema.String, since: Schema.Int }),
+					"SELECT run, checkfu_run AS checkfuRun, since FROM host_runs_to_stop ORDER BY since, checkfu_run",
 				),
 			}
 		},
@@ -5057,7 +5062,7 @@ export const makeAutomations = (
 			}),
 
 		/**
-		 * The host would not stop a run that is over here. It is kept, and each pass asks again
+		 * The host would not stop a run that is over here. It is kept, and asked about again
 		 * (`work().unstopped`) until `stoppedOnHost`. The pulse moves, so its page says so.
 		 */
 		leftOnHost: (run: string, checkfuRun: string, at: number): void =>
