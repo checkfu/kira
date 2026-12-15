@@ -164,7 +164,7 @@ const setUp = (server = SERVER) =>
 				const url = made.status === 200 ? new URL(JSON.parse(made.said).url) : undefined
 				return { made, url, state: url?.searchParams.get("state") ?? "" }
 			})
-		return { board, sql, stand, asked, kept, routes, call, everything, begin }
+		return { board, sql, stand, asked, kept, routes, call, everything, begin, web, checkfu }
 	})
 
 describe("signing in to an app with an account", () => {
@@ -256,7 +256,40 @@ describe("signing in to an app with an account", () => {
 	)
 
 	it.effect(
-		"is the person's own: another's callback, a state not given, and a proof lost are refused in words",
+		"is finished by a server that remembers nothing of the press: the object sleeps while they are at the app",
+		() =>
+			Effect.gen(function* () {
+				const { board, kept, call, begin, web, checkfu } = yield* setUp()
+				const { state } = yield* begin()
+				// the workspace's object was put to sleep and woken: what it held in memory is gone
+				const woken = makeConnectionSignInRoutes(board, checkfu, web)
+				const back = yield* call(
+					ADA,
+					"GET",
+					`${CALLBACK_PATH}?code=${CODE}&state=${state}`,
+					undefined,
+					woken,
+				)
+				assert.deepStrictEqual([back.status, back.location], [302, "/bots/x"])
+				assert.strictEqual(board.signIns.standing("c1", ADA, 0), "connected")
+				assert.strictEqual(kept.length, 1)
+			}),
+	)
+
+	it.effect("a second callback while the first is finishing leaves the attempt as it is", () =>
+		Effect.gen(function* () {
+			const { board, call, begin } = yield* setUp()
+			const { state } = yield* begin()
+			// the first callback has taken the proof and is trading the code
+			assert.isDefined(board.signIns.take(state))
+			const twin = yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+			assert.strictEqual(twin.status, 400)
+			assert.strictEqual(board.signIns.standing("c1", ADA, 0), "waiting")
+		}),
+	)
+
+	it.effect(
+		"is the person's own: another's callback, a state not given, and one that came back late are refused in words",
 		() =>
 			Effect.gen(function* () {
 				const { board, sql, asked, kept, routes, call, begin } = yield* setUp()
@@ -274,19 +307,9 @@ describe("signing in to an app with an account", () => {
 					(yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=nope`)).status,
 					400,
 				)
-				// the server forgot the proof (it was started again): the same state brings no tokens
-				const forgetful = makeConnectionSignInRoutes(
-					board,
-					{ addOAuthCredential: () => Effect.succeed("x") },
-					HttpClient.make(() => Effect.die("no")),
-				)
-				const lost = yield* call(
-					ADA,
-					"GET",
-					`${CALLBACK_PATH}?code=${CODE}&state=${state}`,
-					undefined,
-					forgetful,
-				)
+				// it came back after the app's page was waited for: the same state brings no tokens
+				yield* TestClock.adjust("11 minutes")
+				const lost = yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
 				assert.strictEqual(lost.location, "/bots/x")
 				assert.strictEqual(board.signIns.standing("c1", ADA, 0), "refused")
 				assert.strictEqual(

@@ -29,8 +29,8 @@ import { answeringFault } from "./Recover.ts"
  * the server trades it (with a proof only it holds) for tokens and gives them straight to the bot's own vault
  * on the agent service, bound to that server's address. No token is sent to a page, kept in a table or written
  * to a log, and nothing the app answered with is repeated: a refusal is in Kira's own words. The proof of an
- * attempt is held in this server's memory for ten minutes at most: one that came back after it was lost says
- * so, and is tried again.
+ * attempt is kept with it, in the workspace's table, until the callback takes it (the object may sleep while
+ * the person is at the app's page): one that came back after ten minutes says so, and is tried again.
  */
 
 type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "addOAuthCredential">
@@ -139,12 +139,6 @@ export const makeConnectionSignInRoutes = (
 	checkfu: Checkfu | undefined,
 	web: HttpClient.HttpClient,
 ) => {
-	/** What an attempt holds that is not for a table: its proof, and where the app is to send people back. */
-	const held = new Map<
-		string,
-		{ readonly verifier: string; readonly redirect: string; readonly at: number }
-	>()
-
 	const actorOf = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
 		const email = yield* Effect.mapError(
@@ -269,13 +263,6 @@ export const makeConnectionSignInRoutes = (
 			const attempt = `signin_${randomText(16)}`
 			const verifier = randomText(48)
 			const challenge = yield* challengeOf(verifier)
-			// attempts that were never answered are forgotten
-			for (const [key, value] of held) {
-				if (at - value.at > HELD) {
-					held.delete(key)
-				}
-			}
-			held.set(attempt, { verifier, redirect, at })
 			yield* askBoard(() =>
 				board.signIns.start(
 					{
@@ -287,6 +274,8 @@ export const makeConnectionSignInRoutes = (
 						tokenEndpoint: found2.token_endpoint,
 						resource: found.connection.server,
 						scope: null,
+						verifier,
+						redirect,
 					},
 					at,
 				),
@@ -328,8 +317,14 @@ export const makeConnectionSignInRoutes = (
 			})
 		}
 		const at = yield* Clock.currentTimeMillis
-		const proof = held.get(state)
-		held.delete(state)
+		// the one callback that takes the proof is the one that finishes: a second, while it is at it, is told so
+		const proof = board.signIns.take(state)
+		if (proof === undefined && at - attempt.startedAt <= HELD) {
+			return yield* new Answered({
+				status: 400,
+				message: "That sign-in is being finished. Wait a moment, then look at the app's card.",
+			})
+		}
 		const refused = (why: string) =>
 			Effect.sync(() => {
 				board.signIns.answered(state, "refused", why, at)

@@ -330,7 +330,7 @@ describe("a backup", () => {
 				"id, project, person, type, space, path, agent, application, team, created_at, revoked_at",
 			chat_app_sessions: "session, channel, at",
 			connection_signins:
-				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at",
+				"id, connection, person, state, why, return_to, client_id, token_endpoint, resource, scope, started_at, ended_at, verifier, redirect",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
 			bot_notes: "bot, person, path, text, by, created_at, updated_at",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",
