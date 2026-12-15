@@ -2,6 +2,7 @@ import { readStyles } from "@kira/board/CanvasHtml"
 import type { Html } from "effect/ui/html"
 import { Input, InputGroup } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import type { Carried } from "./Fonts.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { otherStyles } from "./Owned.ts"
@@ -34,13 +35,14 @@ export const Other = <M>(
 	options: {
 		readonly layer: Layer
 		readonly parent: Layer | undefined
+		readonly font: Carried | undefined
 		readonly locked: boolean
 		readonly styled: (props: ReadonlyArray<string>, value: string) => M
 		readonly dressed: (styles: ReadonlyArray<readonly [string, string]>) => M
 	},
 ) => {
 	const { layer, locked } = options
-	const rows = otherStyles(layer, options.parent)
+	const rows = otherStyles(layer, options.parent, options.font)
 	return Section(
 		h,
 		"Other styles",

@@ -29,6 +29,7 @@ import {
 	versionOf,
 } from "./CanvasStore.ts"
 import { copiedFromIn, pasting } from "./CopiedWords.ts"
+import { FontFaces, fontSources } from "./FontFile.ts"
 import { copyOps, placeAfter } from "./DesignWrites.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
@@ -135,7 +136,10 @@ const CHANGES = {
 		family: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
 		/** the font file's address, /api/files/ and its id; null deletes the font */
 		file: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+		/** the family's files, `file` the first, and what they can do; left out, `file` is all of it */
+		faces: Schema.optional(FontFaces),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
+		beforeFaces: Schema.optional(Schema.NullOr(FontFaces)),
 		...strict,
 	},
 	SetTextStyle: {
@@ -229,6 +233,8 @@ export const TokenTold = Schema.Struct({
 export const FontTold = Schema.Struct({
 	family: Schema.String,
 	file: Schema.String,
+	/** its files, once they have been read (FontFile.ts) */
+	faces: Schema.optional(FontFaces),
 	deleted: Schema.Boolean,
 })
 
@@ -603,7 +609,7 @@ export const makeDesigns = (
 				const mayLoad = ownPictures(id)
 				const shows = (op: Op): string | undefined =>
 					op._tag === "SetFont"
-						? (op.file ?? undefined)
+						? (op.faces?.files.find((each) => !mayLoad(each.file))?.file ?? op.file ?? undefined)
 						: op._tag === "AddLayer" && op.kind === "image"
 							? op.content
 							: op._tag === "SetLayer" &&
@@ -713,7 +719,10 @@ export const makeDesigns = (
 						!layer.deleted &&
 						(layer.content === address ||
 							[...layer.styles.values()].some((value) => value.includes(address))),
-				) || [...canvas.fonts.values()].some((font) => !font.deleted && font.file === address)
+				) ||
+				fontSources([...canvas.fonts.values()].filter((font) => !font.deleted)).some(
+					(font) => font.file === address,
+				)
 			)
 		},
 

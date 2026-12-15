@@ -1,4 +1,5 @@
 import { apply, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "./Canvas.ts"
+import { sameFaces } from "./FontFile.ts"
 import type { Canvas, Home, Layer, MayLoad, Op, Page, TextStyle, TextStyleValue } from "./Canvas.ts"
 
 // Undoing one edit of a canvas that others have edited since.
@@ -232,8 +233,19 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		const after = now.fonts.get(family)
 		const file = before === undefined || before.deleted ? null : before.file
 		const held = after === undefined || after.deleted ? null : after.file
-		if (file !== held) {
-			sets.push({ id: id("font"), _tag: "SetFont", family, file, strict: true, before: held })
+		const faces = file === null ? undefined : before?.faces
+		const heldFaces = held === null ? undefined : after?.faces
+		if (file !== held || !sameFaces(faces, heldFaces)) {
+			sets.push({
+				id: id("font"),
+				_tag: "SetFont",
+				family,
+				file,
+				...(faces !== undefined && { faces }),
+				strict: true,
+				before: held,
+				beforeFaces: heldFaces ?? null,
+			})
 		}
 	}
 	return [...back, ...moves, ...styled, ...sets, ...named, ...away]

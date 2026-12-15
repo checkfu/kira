@@ -691,6 +691,69 @@ describe("a design file", () => {
 		assert.strictEqual(made.designs.edit("f", 0, [], ada(32)).fonts.length, 1)
 	})
 
+	it("carries a family of several files, each loaded for its own weight and slant", () => {
+		const made = board()
+		for (const id of ["light", "bold"]) {
+			made.files.begin(font(id), `blob-${id}`, ada(20))
+			made.files.attach(id, "doc", "f", ada(21), `a-${id}`)
+		}
+		const light = { file: "/api/files/light", weight: "300", style: "normal" } as const
+		const bold = { file: "/api/files/bold", weight: "700", style: "italic" } as const
+		const faces = (...files: ReadonlyArray<typeof light | typeof bold>) => ({
+			files,
+			axes: [{ tag: "wdth", name: "Width", min: 75, start: 100, max: 125 }],
+			features: [{ tag: "tnum", name: "" }],
+		})
+		const first = { ...setFont("s1", "Brand", light.file), faces: faces(light) }
+		const both = {
+			...setFont("s2", "Brand", light.file),
+			faces: faces(light, bold),
+			strict: true,
+			before: light.file,
+			beforeFaces: faces(light),
+		}
+		assert.deepStrictEqual(
+			made.designs.edit(
+				"f",
+				0,
+				[
+					first,
+					both,
+					// said of the family as it was before the bold one: that is not lost
+					{ ...both, id: "s3", faces: faces(light) },
+					// one of its files is not this design's
+					{
+						...setFont("s4", "Other", light.file),
+						faces: faces(light, { ...light, file: "/api/files/far" }),
+					},
+				],
+				ada(22),
+			).outcomes,
+			["applied", "applied", "Changed", "BadImage"],
+		)
+		assert.deepStrictEqual(made.designs.edit("f", 0, [], ada(23)).fonts, [
+			{ family: "Brand", file: light.file, faces: faces(light, bold), deleted: false },
+		])
+		assert.include(
+			made.designs.html("f")[0]?.html ?? "",
+			`@font-face { font-family: "Brand"; src: url("/api/files/light"); font-weight: 300; font-style: normal; }
+@font-face { font-family: "Brand"; src: url("/api/files/bold"); font-weight: 700; font-style: italic; }`,
+		)
+		assert.isTrue(made.designs.shows("f", bold.file))
+		// an undo gives the family back the files it had
+		made.designs.edit(
+			"f",
+			0,
+			[{ ...setFont("s5", "Brand", light.file), faces: faces(light) }],
+			ada(30),
+		)
+		made.undo(made.history("doc", "f").at(-1)?.seq ?? 0, ada(31), "undo-fonts")
+		assert.deepStrictEqual(
+			made.designs.edit("f", 0, [], ada(32)).fonts[0]?.faces,
+			faces(light, bold),
+		)
+	})
+
 	// SEEN in a browser: a text was written, then duplicated (the page pastes its copy); one ⌘Z took
 	// the copy away and the words with it. A paste carries a key so a retry draws nothing twice, and
 	// a keyed edit was folded into the person's line before it as a bot's calls are.

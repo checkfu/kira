@@ -1,3 +1,4 @@
+import { FontSource } from "@kira/board/FontFile"
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
@@ -73,7 +74,7 @@ const asPicture = (
 export const carriedBy = (
 	http: HttpClient.HttpClient,
 	html: string,
-	fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>,
+	fonts: ReadonlyArray<FontSource>,
 ) => {
 	const dataOf = (src: string) =>
 		http.get(src).pipe(
@@ -93,9 +94,7 @@ export const carriedBy = (
 			Effect.map(dataOf(src), (data) => data.map((each) => [src, each] as const)),
 		)
 		const held = yield* Effect.forEach(fontsIn(html, fonts), (font) =>
-			Effect.map(dataOf(font.file), (data) =>
-				data.map((each) => ({ family: font.family, data: each })),
-			),
+			Effect.map(dataOf(font.file), (data) => data.map((each) => ({ ...font, data: each }))),
 		)
 		return { files: read.flat(), faces: held.flat() }
 	})
@@ -152,7 +151,7 @@ export class ExportLayers extends Command.Service<ExportLayers>()("kira/ExportLa
 		name: Schema.String,
 		files: Schema.Array(ExportFile),
 		/** the fonts the design carries: those the HTML names are read and put in the picture */
-		fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
+		fonts: Schema.Array(FontSource),
 	},
 	success: Schema.Boolean,
 	error: Schema.Never,
@@ -260,7 +259,7 @@ export class CopyLayerPng extends Command.Service<CopyLayerPng>()("kira/CopyLaye
 		html: Schema.String,
 		width: Schema.Finite,
 		height: Schema.Finite,
-		fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
+		fonts: Schema.Array(FontSource),
 	},
 	success: PictureCopied,
 	error: Schema.Never,

@@ -4,6 +4,7 @@ import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import type { FontSource } from "@kira/board/FontFile"
 import { CarryFonts } from "./Fonts.ts"
 import { unclamped } from "./Clamp.ts"
 import { textKeyOf } from "./Keys.ts"
@@ -2343,7 +2344,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		/** the file's tokens: custom properties every layer may name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** the fonts the design carries, loaded for its layers to be drawn in */
-		readonly fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>
+		readonly fonts: ReadonlyArray<FontSource>
 		/** where those layers were last measured to be */
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		/** the box being drawn around frames to pick them; null when none is */
@@ -2481,9 +2482,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			.children(
 				h.div
 					.attrs({ "data-plane": "", ...sx(styles.plane) })
-					.onMount(
-						CarryFonts({ fonts: options.fonts.map(({ family, file }) => ({ family, file })) }),
-					)
+					.onMount(CarryFonts({ fonts: [...options.fonts] }))
 					.style({
 						// the stage's own properties have an underscore, which no token's name has
 						...Object.fromEntries(options.tokens.map((token) => [`--${token.name}`, token.value])),
