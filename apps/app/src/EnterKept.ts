@@ -1,38 +1,42 @@
 import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { Kept } from "./Kept.ts"
+import type { KeptValue } from "./Kept.ts"
 
 // What Enter does with a message written while an agent works, kept by this browser: steer the
 // turn it is in (the default), or wait for it to end. The other is Cmd/Ctrl+Enter, and a button.
-// A browser that refuses storage just keeps the default, and the choice holds on its page.
-
-const KEY = "code-enter"
 
 /** What a message written while an agent works does: it steers the turn, or waits for it. */
 export const WhileRunning = Schema.Literals(["steer", "queue"])
 export type WhileRunning = typeof WhileRunning.Type
 
-const decode = Schema.decodeUnknownOption(WhileRunning)
+const ENTER: KeptValue<WhileRunning, WhileRunning> = {
+	key: "code-enter",
+	where: "browser",
+	as: WhileRunning,
+	otherwise: "steer",
+}
 
-/** What Enter does: what this person chose, or steering when they never did. */
-export const enterKept = (): WhileRunning => {
-	try {
-		const read = decode(localStorage.getItem(KEY))
-		return read._tag === "Some" ? read.value : "steer"
-	} catch {
-		return "steer"
-	}
+/** Reads what Enter does: what this person chose, or steering when they never did. */
+export class ReadEnter extends Command.Service<ReadEnter>()("code/ReadEnter", {
+	args: {},
+	success: WhileRunning,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(Effect.service(Kept), (kept) => () => kept.read(ENTER)),
+	)
 }
 
 /** Keeps what Enter does for this person's next sessions. */
-export const KeepEnter = Command.make(
-	"code/KeepEnter",
-	{ args: { enter: WhileRunning } },
-	({ enter }) =>
-		Effect.sync(() => {
-			try {
-				localStorage.setItem(KEY, enter)
-			} catch {
-				// private browsing: the choice holds on this page
-			}
-		}),
-)
+export class KeepEnter extends Command.Service<KeepEnter>()("code/KeepEnter", {
+	args: { enter: WhileRunning },
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Kept),
+			(kept) =>
+				({ enter }) =>
+					kept.keep(ENTER, enter),
+		),
+	)
+}

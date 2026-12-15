@@ -1,12 +1,11 @@
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { Command, Mount } from "effect/ui"
+import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
+import { Kept } from "./Kept.ts"
+import type { KeptValue } from "./Kept.ts"
 
 // How a person shows the issue lists, kept by this browser for every list: the properties pressed
-// off, the grouping and the order. A saved view has its own, and is not changed by this. A browser
-// that refuses storage just shows the lists as they start, and the choice holds on its page.
-
-const KEY = "issues-display"
+// off, the grouping and the order. A saved view has its own, and is not changed by this.
 
 /** What is kept of a person's Display choices. */
 export const DisplayKept = Schema.Struct({
@@ -22,34 +21,33 @@ export const DisplayKept = Schema.Struct({
 })
 export type DisplayKept = typeof DisplayKept.Type
 
-const decode = Schema.decodeUnknownOption(DisplayKept)
+const DISPLAY: KeptValue<DisplayKept, null> = {
+	key: "issues-display",
+	where: "browser",
+	as: Schema.fromJsonString(DisplayKept),
+	otherwise: null,
+}
 
 /** Reads what this person kept, if they ever did. */
-export const ReadDisplay = Mount.make("DisplayKept.Read", {}, () =>
-	Effect.sync((): DisplayKept | null => {
-		try {
-			const text = localStorage.getItem(KEY)
-			if (text === null) {
-				return null
-			}
-			const read = decode(JSON.parse(text))
-			return read._tag === "Some" ? read.value : null
-		} catch {
-			return null
-		}
-	}),
-)
+export class ReadDisplay extends Command.Service<ReadDisplay>()("issues/ReadDisplay", {
+	args: {},
+	success: Schema.NullOr(DisplayKept),
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(Effect.service(Kept), (kept) => () => kept.read(DISPLAY)),
+	)
+}
 
 /** Keeps the choices for this person's next lists. */
-export const KeepDisplay = Command.make(
-	"issues/KeepDisplay",
-	{ args: { kept: DisplayKept } },
-	({ kept }) =>
-		Effect.sync(() => {
-			try {
-				localStorage.setItem(KEY, JSON.stringify(kept))
-			} catch {
-				// private browsing: the choice holds on this page
-			}
-		}),
-)
+export class KeepDisplay extends Command.Service<KeepDisplay>()("issues/KeepDisplay", {
+	args: { kept: DisplayKept },
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Kept),
+			(store) =>
+				({ kept }) =>
+					store.keep(DISPLAY, kept),
+		),
+	)
+}
