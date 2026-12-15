@@ -379,6 +379,11 @@ const readsOf = (
 			(id) => api.CodeGet({ id }, who),
 		),
 		CodeReviews: [one("", api.CodeReviews(undefined, who))],
+		CodeNotes: each(
+			held.sessions,
+			(id) => `code_sessions ${id}`,
+			(session) => api.CodeNotes({ session }, who),
+		),
 		Search: [one("for a common letter", api.Search({ text: "a", take: 50 }, who))],
 		Approvals: [one("", api.Approvals(undefined, who))],
 		ApprovalsPast: [one("", api.ApprovalsPast({ take: 200 }, who))],

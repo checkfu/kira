@@ -134,6 +134,7 @@ const ROWS = {
 		ask: (api, as) => api.CodeGet({ id: "nosuch" }, as),
 	},
 	CodeReviews: { none: "code reviews" },
+	CodeNotes: { none: "comments on a session's lines: never a conversation's" },
 	Search: { ask: (api, as) => api.Search({ text: SECRET, take: 50 }, as), bobSees: true },
 	Refusals: { none: "the door's refusals" },
 	Sessions: { none: "bots' sessions: no bot writes in a direct conversation" },
@@ -404,6 +405,9 @@ const ROWS = {
 	AutomationNoticeMark: { none: "the caller's own notices" },
 	FollowSet: { ask: (api, as) => api.FollowSet({ type: "channel", id: "dm1", on: true }, as) },
 	CodeEdit: { none: "sessions" },
+	CodeCommentAdd: { none: "writes a comment on a session's lines" },
+	CodeCommentEdit: { none: "changes or deletes a comment on a session's lines" },
+	CodeViewed: { none: "a person's own mark on a session's file" },
 	FileAttach: {
 		ask: (api, as) =>
 			api.FileAttach({ id: "nofile", homeType: "message", home: "said1", key: "fa" }, as),

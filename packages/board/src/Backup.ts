@@ -28,6 +28,8 @@ export const TABLES = [
 	"issues",
 	"machines",
 	"code_sessions",
+	"code_comments",
+	"code_viewed",
 	"channels",
 	"channel_mutes",
 	"channel_members",

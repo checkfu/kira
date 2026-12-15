@@ -128,6 +128,8 @@ export const HISTORY_IN_A_DIRECT = {
 	project: "never",
 	// a session can't start from a direct conversation (CodeStart)
 	code_session: "never",
+	// what is said of a session's lines: no session starts from a direct conversation
+	code_comment: "never",
 	message: "held back by its channel",
 	suggestion: "never",
 	update: "never",

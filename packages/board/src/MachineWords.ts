@@ -122,6 +122,8 @@ export const WorkFile = Schema.Struct({
 	kind: Schema.Literals(["added", "changed", "removed", "renamed"]),
 	from: Schema.optional(WorkPath),
 	lines: Schema.NullOr(Schema.Struct({ added: WorkCount, removed: WorkCount })),
+	/** which version of the file this is, where the host says: another after each turn that changed it */
+	mark: Schema.optional(Schema.String),
 })
 export type WorkFile = typeof WorkFile.Type
 

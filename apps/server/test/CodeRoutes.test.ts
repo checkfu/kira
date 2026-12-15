@@ -53,6 +53,18 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 	const sent: Array<string> = []
 	/** the pictures each message took to the host, in the order sent */
 	const pictured: Array<ReadonlyArray<Picture>> = []
+	/** how the next messages fail, and whether the host took them all the same, as a test sets it */
+	const messageFails: Array<{ readonly landed: boolean; readonly status: number }> = []
+	const names = new Set<string>()
+	/** as the host does: a message under a name it has seen is not taken again */
+	const takenOnce = (run: string, text: string, once: string | undefined) => {
+		if (once === undefined || !names.has(once)) {
+			sent.push(`${run}: ${text}`)
+		}
+		if (once !== undefined) {
+			names.add(once)
+		}
+	}
 	/** what the host says the run's turn waits on, as a test sets it */
 	const waiting: Array<HostAsk> = []
 	/** the run's turns on the host, what each changed, and its workspace's files now, as a test sets them */
@@ -77,29 +89,37 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 				return 1
 			}),
 		// as the host does: no message while the turn waits on a yes
-		message: (run, text, pictures = []) =>
+		message: (run, text, pictures = [], once) =>
 			run === "cf_gone"
 				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
-				: waiting.length > 0
-					? Effect.fail(
-							new CheckfuError({
-								status: 409,
-								// the host's envelope, as its API schema gives every error
-								message: JSON.stringify({
-									type: "error",
-									error: {
-										type: "conflict_error",
-										message: "The session is awaiting an action.",
-										code: "session_awaiting_action",
-									},
-									request_id: "req_1",
+				: messageFails.length > 0
+					? Effect.suspend(() => {
+							const { landed, status } = messageFails.shift() ?? { landed: false, status: 500 }
+							if (landed) {
+								takenOnce(run, text, once)
+							}
+							return Effect.fail(new CheckfuError({ status, message: "down" }))
+						})
+					: waiting.length > 0
+						? Effect.fail(
+								new CheckfuError({
+									status: 409,
+									// the host's envelope, as its API schema gives every error
+									message: JSON.stringify({
+										type: "error",
+										error: {
+											type: "conflict_error",
+											message: "The session is awaiting an action.",
+											code: "session_awaiting_action",
+										},
+										request_id: "req_1",
+									}),
 								}),
+							)
+						: Effect.sync(() => {
+								takenOnce(run, text, once)
+								pictured.push(pictures)
 							}),
-						)
-					: Effect.sync(() => {
-							sent.push(`${run}: ${text}`)
-							pictured.push(pictures)
-						}),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
 		end: (run) =>
 			run === "cf_gone"
@@ -177,6 +197,7 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 	return {
 		board,
 		sent,
+		messageFails,
 		pictured,
 		ask,
 		read,
@@ -231,6 +252,84 @@ describe("Code's routes", () => {
 					yield* ask(ADA, "GET", "/api/code/sessions/code_nope/feed"),
 				],
 				[401, 403, 200, 200, 200, 404],
+			)
+		}),
+	)
+
+	it.effect("send the comments on a session's changes to its agent as one message, once", () =>
+		Effect.gen(function* () {
+			const { ask, board, messageFails, sent } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const path = `/api/code/sessions/${SESSION}/comments`
+			const write = (id: string, who: string, text: string) =>
+				board.codeComments.add(
+					{
+						id,
+						session: SESSION,
+						path: "a.ts",
+						side: "after",
+						from: 2,
+						to: 2,
+						quoted: "b()",
+						text,
+					},
+					person(who, 4),
+					id,
+				)
+			const states = () =>
+				board.codeComments.of(SESSION, person(ADA, 5)).comments.map((each) => each.state._tag)
+			write("c1", ADA, "Rename this")
+			write("c2", BEN, "And test it")
+			// only its owner speaks to its agent
+			assert.strictEqual(yield* ask(BEN, "POST", path, { ids: ["c1", "c2"] }), 404)
+			// the host said no: nothing arrived, and they are as they were
+			messageFails.push({ landed: false, status: 400 })
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: ["c1", "c2"] }), 502)
+			assert.deepStrictEqual(states(), ["Draft", "Draft"])
+			// it took them and its answer was lost: not marked sent, since nobody knows
+			messageFails.push({ landed: true, status: 504 })
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: ["c1", "c2"] }), 502)
+			assert.deepStrictEqual(states(), ["Sending", "Sending"])
+			// pressed again with one more: the first two are not sent twice
+			write("c3", ADA, "One more")
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: ["c1", "c2", "c3"] }), 204)
+			assert.deepStrictEqual(states(), ["Sent", "Sent", "Sent"])
+			assert.deepStrictEqual(sent, [
+				"cf_1: Comments on your changes:\n\n1. a.ts, line 2\n```\nb()\n```\nRename this\n\n2. a.ts, line 2\n```\nb()\n```\nAnd test it",
+				"cf_1: A comment on your changes:\n\n1. a.ts, line 2\n```\nb()\n```\nOne more",
+			])
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ids: ["c1", "c2", "c3"] }), 204)
+			assert.strictEqual(sent.length, 2)
+		}),
+	)
+
+	it.effect("leave comments unsent while the session's turn waits on a yes", () =>
+		Effect.gen(function* () {
+			const { ask, board, sent, waiting } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.codeComments.add(
+				{
+					id: "c1",
+					session: SESSION,
+					path: "a.ts",
+					side: "after",
+					from: 1,
+					to: 1,
+					quoted: "",
+					text: "No",
+				},
+				person(ADA, 4),
+				"c1",
+			)
+			waiting.push({ id: "t1", tool: "bash", input: "ls" })
+			assert.strictEqual(
+				yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/comments`, { ids: ["c1"] }),
+				409,
+			)
+			assert.deepStrictEqual(sent, [])
+			assert.strictEqual(
+				board.codeComments.of(SESSION, person(ADA, 5)).comments[0]?.state._tag,
+				"Draft",
 			)
 		}),
 	)
@@ -755,7 +854,8 @@ describe("what a session on the host changed in its workspace", () => {
 			hostDiffs.set("run_1", made)
 			hostFiles.set(PATH, { encoding: "utf8", content: "make all\n" })
 			assert.deepStrictEqual(yield* read(BEN, work), {
-				files: [{ path: PATH, kind: "added", lines: { added: 1, removed: 0 } }],
+				// marked by the run that left it so: a later run that changes it is another version
+				files: [{ path: PATH, kind: "added", lines: { added: 1, removed: 0 }, mark: "run_1" }],
 				more: 0,
 			})
 			assert.deepStrictEqual(yield* read(BEN, `${work}/file?path=${encodeURIComponent(PATH)}`), {
