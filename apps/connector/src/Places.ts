@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema"
 import { execFile } from "node:child_process"
 import { lstat, mkdir, open, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
+import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
 /**
@@ -19,7 +20,8 @@ import { keptPath } from "./SignIn.ts"
  *
  * The worktrees are kept beside this machine's sign-in, never inside the
  * repository's working tree, where each would show as an untracked folder,
- * and never inside its git directory, which is git's own. What this program
+ * and never inside its git directory, which is git's own. A new one is given the
+ * files git ignores that a program needs (Copying.ts). What this program
  * made is found there by the session's id alone, whatever Kira remembers.
  *
  * When a session ends, a worktree it left as it found it (nothing changed,
@@ -420,6 +422,7 @@ export const makePlaces = (run: Git = git) => {
 					said: null,
 				}
 				yield* write(session, record)
+				yield* copyIgnored(run, record.top, path)
 				return { place: placeOf(record), cwd: record.cwd }
 			}),
 
