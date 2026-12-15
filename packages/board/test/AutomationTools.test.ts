@@ -169,4 +169,31 @@ describe("a tool step", () => {
 			sent !== undefined && "graph" in sent.translated ? sent.translated.graph.nodes : {}
 		assert.strictEqual(nodes["call__ask"]?.["type"], "approve")
 	})
+
+	it("marks a run outside when its connection may bring words from outside, as a web request does", () => {
+		const board = setUp()
+		const definition = calling("c1", "search", { q: "x" })
+		const saved = board.automations.saveDraft("a1", 0, definition, person(ADA, 14), "d1")
+		assert.deepStrictEqual(saved.problems, [])
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 15), "on")
+		// a run by hand carries no outside words of its own; reading the connection's may
+		const run = board.automations.runNow("a1", person(ADA, 16), "k1")
+		assert.strictEqual(board.automations.run(run.run)?.outside, true)
+	})
+
+	it("leaves a run clean when a person said the connection brings none", () => {
+		const board = setUp()
+		board.connections.bringsOutside("c1", true, false, person(ADA, 13), "k-clean")
+		const saved = board.automations.saveDraft(
+			"a1",
+			0,
+			calling("c1", "search", { q: "x" }),
+			person(ADA, 14),
+			"d1",
+		)
+		assert.deepStrictEqual(saved.problems, [])
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 15), "on")
+		const run = board.automations.runNow("a1", person(ADA, 16), "k1")
+		assert.strictEqual(board.automations.run(run.run)?.outside, false)
+	})
 })
