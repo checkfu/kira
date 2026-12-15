@@ -18,7 +18,7 @@ const store = (current: () => Promise<string>) => {
 describe("a bookmark before an upgrade", () => {
 	it.effect("is noted only when there are steps to run on a workspace that holds something", () =>
 		Effect.gen(function* () {
-			yield* TestClock.setTime(1_000)
+			yield* TestClock.setTime(1000)
 			let asked = 0
 			const kept = store(() => {
 				asked += 1
@@ -38,7 +38,7 @@ describe("a bookmark before an upgrade", () => {
 			yield* keepBookmark({ from: 1, to: 2 }, none)
 			assert.deepStrictEqual([...none.kept], [])
 
-			const slow = store(() => new Promise<string>(() => undefined))
+			const slow = store(() => Promise.withResolvers<string>().promise)
 			const upgrade = yield* Effect.forkChild(keepBookmark({ from: 1, to: 2 }, slow))
 			yield* TestClock.adjust("6 seconds")
 			yield* Fiber.join(upgrade)
