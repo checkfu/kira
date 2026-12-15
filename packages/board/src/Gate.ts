@@ -257,6 +257,7 @@ export const REACH = {
 	DashboardEdit: { person: "Dashboard" },
 	AutomationList: "read",
 	AutomationGlances: "read",
+	AutomationsHere: "read",
 	AutomationGet: "read",
 	AutomationsPaused: "read",
 	BuiltInRules: "read",

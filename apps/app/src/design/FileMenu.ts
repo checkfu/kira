@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
+import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
 import * as stylex from "@stylexjs/stylex"
 import { ArchivedBanner, archivedWords as wordsOf } from "../ArchivedBanner.ts"
 import { EditDoc, failureText } from "../Kira.ts"
@@ -93,17 +94,30 @@ export const FileMenu = Html.component({
 					? $.emit(FileMenuEvents.PickedExport({ value }))
 					: value === "rename"
 						? $.emit(FileMenuEvents.PickedRename({ was: $.props.title }))
-						: value === AUTOMATE.value
-							? $.run(openAutomate(changeOf(WHAT[$.props.list], $.props.id)))
-							: value === "archive"
-								? $.set($.model).run(
-										EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
-											// SEEN: the page left for its list, with no word of what had happened and
-											// no way back. The person stays: the page says it is archived, with Restore
-											settled,
-										),
-									)
-								: $.model,
+						: value === RUN_AUTOMATION.value
+							? $.run(
+									Command.asNoop(
+										AskAutomationsOn.make({
+											of: { on: WHAT[$.props.list], record: $.props.id },
+										}),
+									),
+								)
+							: value === AUTOMATE.value
+								? $.run(openAutomate(changeOf(WHAT[$.props.list], $.props.id)))
+								: value === "archive"
+									? $.set($.model).run(
+											EditDoc.make({
+												id: $.props.id,
+												field: "archived",
+												was: false,
+												to: true,
+											}).pipe(
+												// SEEN: the page left for its list, with no word of what had happened and
+												// no way back. The person stays: the page says it is archived, with Restore
+												settled,
+											),
+										)
+									: $.model,
 			ClickedRestore: () =>
 				$.set($.model).run(
 					EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(settled),
@@ -142,6 +156,7 @@ export const FileMenu = Html.component({
 							// the row after Rename in a design's menu and a whiteboard's alike: the ways to
 							// save differ in number, and Archive was a different row in each
 							{ _tag: "Item" as const, value: "archive", label: "Archive" },
+							{ _tag: "Item" as const, ...RUN_AUTOMATION },
 							{ _tag: "Item" as const, ...AUTOMATE },
 							...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
 							...exportsOf(h.props).map(({ checked, ...each }) =>

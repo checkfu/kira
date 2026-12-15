@@ -6,6 +6,7 @@ import { pickTable } from "./AutomationRowPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
+import { RunOn } from "@kira/board/AutomationHere"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
 import {
 	conditionsOf,
@@ -196,6 +197,8 @@ export type FormCondition = typeof FormCondition.Type
 
 export const FormTrigger = Schema.Struct({
 	kind: Schema.Literals(TRIGGER_KINDS),
+	/** by hand: the type of record it is run on; null for one that takes none */
+	runOn: Schema.NullOr(RunOn).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	cron: Schema.String,
 	timezone: Schema.String,
 	on: EventOn,
@@ -283,6 +286,7 @@ export const blankBranches = (id: string, kind: FormKind): ReadonlyArray<FormBra
 
 const BLANK_TRIGGER: FormTrigger = {
 	kind: "manual",
+	runOn: null,
 	cron: "0 9 * * 1-5",
 	timezone: "UTC",
 	on: "issue",
@@ -407,6 +411,7 @@ const formConditions = (
 const formTrigger = (trigger: Trigger): FormTrigger | null => {
 	switch (trigger.kind) {
 		case "manual":
+			return { ...BLANK_TRIGGER, kind: "manual", runOn: trigger.on ?? null }
 		case "webhook":
 		case "email":
 			return { ...BLANK_TRIGGER, kind: trigger.kind }
@@ -537,6 +542,7 @@ const writeCondition = ({ field, op, value }: FormCondition): EventCondition => 
 const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } => {
 	switch (trigger.kind) {
 		case "manual":
+			return trigger.runOn === null ? { kind: "manual" } : { kind: "manual", on: trigger.runOn }
 		case "webhook":
 		case "email":
 			return { kind: trigger.kind }
@@ -912,6 +918,7 @@ const STEP_FIELDS = [
 ] as const
 const TRIGGER_FIELDS = [
 	"kind",
+	"runOn",
 	"cron",
 	"timezone",
 	"on",
@@ -1111,6 +1118,8 @@ const setTrigger = (
 				? trigger
 				: { ...trigger, on, conditions: [], any: [], date: dateFor(trigger.date, dateOn(on)) }
 		}
+		case "runOn":
+			return { ...trigger, runOn: oneOf(RunOn.literals, value) ?? null }
 		case "app":
 			return pickApp(trigger, value)
 		case "event":
@@ -1538,10 +1547,18 @@ export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
 				step.headers.some((row) => refTo(id).test(row.value))),
 	)
 
+/** What a step can take from the record its run is given, field by field. */
+const recordFields = (on: EventOn) =>
+	[
+		...(EVENT_BESIDES[on] ?? []),
+		...[...(EVENT_FIELDS.get(on) ?? [])].filter((field) => field !== "id"),
+		"link",
+	].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+
 /**
  * What a step can take from what started its run, by name: an event's record field by field (an
- * issue's key and labels too), an email's parts, a webhook's whole delivery; nothing for a run by hand or
- * on a schedule.
+ * issue's key and labels too), an email's parts, a webhook's whole delivery; the record one run by
+ * hand is run on, where it takes one; nothing on a schedule.
  */
 export const startedFields = (
 	trigger: FormTrigger,
@@ -1551,18 +1568,12 @@ export const startedFields = (
 	switch (trigger.kind) {
 		case "event":
 		case "date":
-			return [
-				...(EVENT_BESIDES[trigger.on] ?? []),
-				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
-				"link",
-			]
-				.map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
-				.concat(
-					columns.map(({ path, label }) => ({
-						text: `{{trigger.body.${path}}}`,
-						words: `Its ${label}`,
-					})),
-				)
+			return recordFields(trigger.on).concat(
+				columns.map(({ path, label }) => ({
+					text: `{{trigger.body.${path}}}`,
+					words: `Its ${label}`,
+				})),
+			)
 		case "queue":
 			return [
 				...(trigger.queue.view === "lake_issues"
@@ -1584,6 +1595,7 @@ export const startedFields = (
 				{ text: WHAT_STARTED_IT, words: "The whole email" },
 			]
 		case "manual":
+			return trigger.runOn === null ? [] : recordFields(trigger.runOn)
 		case "schedule":
 			return []
 	}

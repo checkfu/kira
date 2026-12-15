@@ -66,6 +66,7 @@ import {
 	RunRead,
 	TraceStep,
 } from "./Automations.ts"
+import { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
 import {
@@ -1482,6 +1483,13 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 	error: Refused,
 }) {}
 
+/** The automations that are on and are for a record: run by hand on it, or watching it. */
+export class AutomationsHere extends Rpc.make("AutomationsHere", {
+	payload: { on: RunOn, record: Id },
+	success: AutomationsOnRecord,
+	error: Refused,
+}) {}
+
 /** Runs an automation that is on, now, by hand; the run is for the caller. The key makes a retry one run. */
 export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
 	payload: {
@@ -1496,6 +1504,8 @@ export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
 		 * One at a time for an automation.
 		 */
 		step: Schema.optional(Schema.String),
+		/** The record it is run on, for one whose trigger takes one: its run is given it. */
+		record: Schema.optional(Id),
 	},
 	success: Admitted,
 	error: Refused,
@@ -2207,6 +2217,7 @@ export const Api = RpcGroup.make(
 	AutomationTurnOn,
 	AutomationTurnOff,
 	AutomationRunNow,
+	AutomationsHere,
 	AutomationHookMake,
 	AutomationsPaused,
 	AutomationsPause,

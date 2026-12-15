@@ -40,6 +40,8 @@ import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
+import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
+import { recordOfRoute } from "./AutomationsOnAsked.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
@@ -738,7 +740,12 @@ export const app = createApp({
 											),
 											h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 											// on an issue's page, its commands come first
-											Search(h, { key: "search", props: { issue: openIssueNumber(route) } }),
+											Search(h, {
+												key: "search",
+												props: { issue: openIssueNumber(route), record: recordOfRoute(route) },
+											}),
+											// a record's automations, asked for from its menu or from Search
+											AutomationsOnRecord(h, { key: "automations-on-record" }),
 											// ? lists the keys the open page takes
 											KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
 											// a phone's bar: the sections it has no room for, Settings and the account

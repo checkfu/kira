@@ -1,4 +1,5 @@
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
 import { SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
 import { AppRoute } from "./routes.ts"
@@ -17,6 +18,8 @@ export type ShellDoes =
 	| { readonly _tag: "NewIssue" }
 	| { readonly _tag: "NewDoc" }
 	| { readonly _tag: "NewChannel" }
+	/** opens the automations of the record the page is of (AutomationsOnAsked) */
+	| { readonly _tag: "RunAutomation" }
 
 export interface ShellCommand {
 	readonly id: string
@@ -60,14 +63,22 @@ export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 	go("settings", "Settings", "settings", AppRoute.print(AppRoute.Settings())),
 ]
 
+/** Offered besides, first, on a record's page: an automation run on that record. */
+const ON_RECORD: ShellCommand = {
+	id: "run:automation",
+	label: RUN_AUTOMATION.label,
+	icon: "flow",
+	does: { _tag: "RunAutomation" },
+}
+
 /** The commands whose words hold every word typed; all of them for none. */
-export const commandsMatching = (query: string): ReadonlyArray<ShellCommand> => {
+export const commandsMatching = (query: string, onRecord = false): ReadonlyArray<ShellCommand> => {
 	const words = query
 		.trim()
 		.toLowerCase()
 		.split(/\s+/u)
 		.filter((word) => word !== "")
-	return SHELL_COMMANDS.filter((command) => {
+	return [...(onRecord ? [ON_RECORD] : []), ...SHELL_COMMANDS].filter((command) => {
 		const label = command.label.toLowerCase()
 		return words.every((word) => label.includes(word))
 	})

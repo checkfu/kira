@@ -61,6 +61,7 @@ import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { commandsMatching } from "./PaletteCommands.ts"
+import { AskAutomationsOn, OnRecord } from "./AutomationsOnAsked.ts"
 import { AskNewIssue } from "./NewIssueAsked.ts"
 import type { ShellCommand } from "./PaletteCommands.ts"
 
@@ -627,8 +628,23 @@ const rowsOf = (
 ]
 
 /** The commands of every page shown: in a step, none, its choices alone are picked there. */
-const shellShown = (step: SearchStep, query: string): ReadonlyArray<ShellCommand> =>
-	step === "commands" ? commandsMatching(query) : []
+const shellShown = (
+	step: SearchStep,
+	query: string,
+	record: OnRecord | null,
+): ReadonlyArray<ShellCommand> =>
+	step === "commands" ? commandsMatching(query, record !== null) : []
+
+/** The record the page is of: the one its address holds, or the open issue once it is read. */
+const recordHere = (
+	props: { readonly record?: OnRecord | null },
+	issue: Read<{ readonly issue: { readonly id: string } }>,
+): OnRecord | null =>
+	props.record ??
+	Option.match(openIssue(issue), {
+		onNone: () => null,
+		onSome: ({ id }) => ({ on: "issue", record: id }),
+	})
 
 /** The active row's place among `count` rows: the last when the rows grew fewer. */
 const activeOf = (active: number, count: number) => Math.max(0, Math.min(active, count - 1))
@@ -704,7 +720,11 @@ const SearchShown = Html.component({
 		leaving: Leaving,
 	}),
 	// the issue whose page is open, by its number: its commands come first
-	props: Schema.Struct({ issue: Schema.optionalKey(Schema.NullOr(Schema.Int)) }),
+	props: Schema.Struct({
+		issue: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+		/** the record the page is of, where it is no issue */
+		record: Schema.optionalKey(Schema.NullOr(OnRecord)),
+	}),
 	message: SearchMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
@@ -809,6 +829,11 @@ const SearchShown = Html.component({
 					)
 				case "NewChannel":
 					return $.evolve({ step: "channel", query: "", active: 0 })
+				// the shell's dialog of this record's automations opens and takes the focus
+				case "RunAutomation": {
+					const of = recordHere($.props, $.queries.issue)
+					return of === null ? away : away.run(Command.asNoop(AskAutomationsOn.make({ of })))
+				}
 				// the page's New issue opens and takes the focus
 				case "NewIssue":
 					return away.run(Command.asNoop(AskNewIssue.make({})))
@@ -864,7 +889,11 @@ const SearchShown = Html.component({
 							).pipe(Command.as(SearchMessage.Navigated())),
 						),
 			Ran: ({ id }) => {
-				const command = shellShown($.model.step, $.model.query).find((each) => each.id === id)
+				const command = shellShown(
+					$.model.step,
+					$.model.query,
+					recordHere($.props, $.queries.issue),
+				).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
 			},
 			EditSettled: ({ reason }) =>
@@ -886,7 +915,7 @@ const SearchShown = Html.component({
 				const prefix = prefixShown($.queries.me)
 				const rows = rowsOf(
 					shownEntries(commands(), $.model.query),
-					shellShown($.model.step, $.model.query),
+					shellShown($.model.step, $.model.query, recordHere($.props, $.queries.issue)),
 					$.model.step === "commands"
 						? groupsOf(
 								Option.getOrUndefined(AsyncResult.value($.queries.found)),
@@ -952,7 +981,7 @@ const SearchShown = Html.component({
 					saidWhereBy(h.queries),
 					namedOf(h.queries),
 				)
-		const shell = shellShown(model.step, model.query)
+		const shell = shellShown(model.step, model.query, recordHere(h.props, h.queries.issue))
 		// every row by its place: the field names the active one, which Enter opens
 		const rows = rowsOf(commands, shell, groups)
 		const active = activeOf(model.active, rows.length)
