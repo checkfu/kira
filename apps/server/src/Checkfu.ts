@@ -772,6 +772,16 @@ const saidIn = (content: (typeof StoredEvent.Type)["content"]) => {
 }
 const textOf = (content: (typeof StoredEvent.Type)["content"]) => saidIn(content).text
 
+/** An event as an account of lost turns reads it; `failed` is what a call that failed answered. */
+const lostEventOf = (event: typeof StoredEvent.Type, failed?: string): LostEvent => ({
+	seq: event.seq,
+	type: event.type,
+	...(event.name === undefined ? saidIn(event.content) : { text: inputLine(event.input) }),
+	tool: event.name ?? null,
+	failed,
+	stopped: event.stop_reason?.type ?? null,
+})
+
 /** A message's words, then how many pictures came with it: what a transcript can show of them. */
 const withPictures = (text: string, pictures: number) =>
 	pictures === 0
@@ -2277,7 +2287,7 @@ export const makeCheckfu = (
 			})
 
 		/** A session's events of these types, the newest first, as an account of lost turns reads them. */
-		const newest = (session: string, types: ReadonlyArray<string>) =>
+		const newestStored = (session: string, types: ReadonlyArray<string>) =>
 			Effect.map(
 				json(
 					Page(StoredEvent),
@@ -2289,16 +2299,12 @@ export const makeCheckfu = (
 						),
 					),
 				),
-				({ data }) =>
-					data.map((event): LostEvent => ({
-						seq: event.seq,
-						type: event.type,
-						...(event.name === undefined
-							? saidIn(event.content)
-							: { text: inputLine(event.input) }),
-						tool: event.name ?? null,
-						stopped: event.stop_reason?.type ?? null,
-					})),
+				({ data }) => data,
+			)
+
+		const newest = (session: string, types: ReadonlyArray<string>) =>
+			Effect.map(newestStored(session, types), (events) =>
+				events.map((event) => lostEventOf(event)),
 			)
 
 		/**
@@ -2314,13 +2320,31 @@ export const makeCheckfu = (
 				if (span === null) {
 					return null
 				}
-				const did = yield* newest(session, [
-					"agent.message",
-					"agent.tool_use",
-					"agent.mcp_tool_use",
-					"agent.custom_tool_use",
-				])
-				return accountOf(span, did, MESSAGE_MOST - length)
+				const [did, answers] = yield* Effect.all(
+					[
+						newestStored(session, [
+							"agent.message",
+							"agent.tool_use",
+							"agent.mcp_tool_use",
+							"agent.custom_tool_use",
+						]),
+						newestStored(session, ["agent.tool_result", "agent.mcp_tool_result"]),
+					],
+					{ concurrency: 2 },
+				)
+				const failed = new Map(
+					answers.flatMap((answer) => {
+						const call = answer.tool_use_id ?? answer.mcp_tool_use_id
+						return answer.is_error === true && call !== undefined
+							? [[call, textOf(answer.content)] as const]
+							: []
+					}),
+				)
+				return accountOf(
+					span,
+					did.map((event) => lostEventOf(event, failed.get(event.id))),
+					MESSAGE_MOST - length,
+				)
 			}).pipe(
 				Effect.timeout(LOST_READ_MOST),
 				Effect.catch((error) =>
