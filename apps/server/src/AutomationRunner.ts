@@ -57,16 +57,38 @@ export const archivedInTurn = <A extends { readonly checkfuId: string }>(
 /** The longest between two asks to stop a run the host will not stop. */
 const STOP_EVERY_MOST = 60 * 60_000
 
-/** How a run Checkfu says is over ended; undefined while it goes. */
-export const endedHowOf = (status: string): EndedHow | undefined => {
+/** What a bot's step left undone when it asked for something and no step answers it. */
+const NEEDS = "its bot needs something it couldn't get by itself."
+
+/**
+ * How a run Checkfu says is over ended; undefined while it goes. "skipped" is its word for a run
+ * that ran out of steps with no end step: how the last of them ended says how the run did. SEEN on a
+ * real deployment: a run whose every step was done was called stopped.
+ */
+export const endedHowOf = ({
+	status,
+	steps,
+}: Pick<CheckfuRun, "status" | "steps">): EndedHow | undefined => {
 	switch (status) {
 		case "succeeded":
 			return "done"
 		case "failed":
 			return "failed"
 		case "cancelled":
-		case "skipped":
 			return "stopped"
+		case "skipped": {
+			switch (steps.at(-1)?.exit) {
+				case "error":
+				case "needs_action":
+					return "failed"
+				// a person said no, or nobody answered: nothing went wrong, and it went no further
+				case "declined":
+				case "timed_out":
+					return "stopped"
+				default:
+					return "done"
+			}
+		}
 		default:
 			return undefined
 	}
@@ -111,6 +133,10 @@ const itemOf = (run: CheckfuRun): string | undefined => {
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
 export const whyOf = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
+	const last = run.steps.at(-1)
+	if (step === undefined && run.error?.message === undefined && last?.exit === "needs_action") {
+		return `${stepOfNode(last.node)}: ${NEEDS}`
+	}
 	const said =
 		LIMIT_WORDS.get(step?.error?.type ?? "") ?? run.error?.message ?? step?.error?.message
 	// the step is named when the host's words don't: which one failed is the first thing to know
@@ -733,7 +759,7 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				continue
 			}
 			// what a try would have sent is kept once it is over, so then its long answers are read too
-			const ended = endedHowOf(read.success.status)
+			const ended = endedHowOf(read.success)
 			const whole = yield* wholeRun(checkfu, read.success, { outputs: ended !== undefined })
 			const spend = yield* spentBy(checkfu, whole, (session, micros) =>
 				board.runSpends.most(going.run, session, micros),
