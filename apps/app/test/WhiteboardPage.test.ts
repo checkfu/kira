@@ -121,7 +121,8 @@ describe("a whiteboard's page", () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			yield* page.expect(Locator.text("There's no such whiteboard.")).toExist()
+			yield* page.expect(Locator.text("There's no such whiteboard")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Comments" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

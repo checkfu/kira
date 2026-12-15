@@ -26,6 +26,8 @@ const styles = stylex.create({
 	// Its own height, not the parent's, so it does not depend on how the page lays out its column.
 	emptyPage: {
 		minBlockSize: "64vh",
+		// in a page that lays its parts in a row too, or the words stand at its edge
+		inlineSize: "100%",
 		paddingBlock: 0,
 		paddingBlockEnd: "8vh",
 		boxSizing: "border-box",

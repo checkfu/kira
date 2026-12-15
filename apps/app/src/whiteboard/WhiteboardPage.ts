@@ -18,6 +18,7 @@ import {
 	Whiteboard,
 } from "../Kira.ts"
 import { unread } from "../design/FileUnread.ts"
+import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
@@ -31,7 +32,6 @@ import { whiteboardHref, whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
-import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -398,6 +398,10 @@ const WhiteboardPageShown = Html.component({
 	view: keptDrawn((h, model) => {
 		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
 		const board = Option.getOrUndefined(AsyncResult.value(h.queries.board))
+		const standing = unread(h.queries.file, h.queries.board)
+		if (board === undefined && standing === "none") {
+			return NoSuchPage(h, { key: "no-such-whiteboard", props: { what: "whiteboard" } })
+		}
 		// this person's steps on their way to the board, as the layout's saver holds them
 		const saving = savingOf(h.reads.saves, h.props.id)
 		// what the page could not send, or what the board refused of what was sent
@@ -485,10 +489,12 @@ const WhiteboardPageShown = Html.component({
 									? WhiteboardPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
 									: WhiteboardPageMessage.PickedExport(),
 						}),
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
-						.on("click", WhiteboardPageMessage.ClickedComments())
-						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
+					// with no whiteboard read there is nothing to talk about
+					(board !== undefined || standing === "loading") &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
+							.on("click", WhiteboardPageMessage.ClickedComments())
+							.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
 					others.length > 0 &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
 							others.map((who) =>
@@ -527,17 +533,8 @@ const WhiteboardPageShown = Html.component({
 			h.div.attrs(sx(styles.root)).children(
 				// no board to draw: said in words, so that nobody takes it for an empty whiteboard
 				board === undefined &&
-					{
-						none: () =>
-							EmptyState(h, {
-								title: "There's no such whiteboard.",
-								density: "comfortable",
-								placement: "page",
-							}),
-						failed: () =>
-							NotLoaded(h, { key: "not-loaded", props: { what: "this whiteboard", page: true } }),
-						loading: () => false as const,
-					}[unread(h.queries.file, h.queries.board)](),
+					standing === "failed" &&
+					NotLoaded(h, { key: "not-loaded", props: { what: "this whiteboard", page: true } }),
 				board !== undefined &&
 					Board(h, {
 						key: `board:${h.props.id}`,

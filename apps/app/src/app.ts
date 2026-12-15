@@ -1,5 +1,7 @@
+import { BotId } from "@kira/board/Bots"
 import { LIST_ROW } from "./Density.ts"
 import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
 import type { Html } from "effect/ui/html"
 import { createApp } from "./ui/uicontext/components/app/createApp.ts"
 import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
@@ -609,11 +611,14 @@ export const app = createApp({
 			case "BotsYours":
 				return Yours(h, { fallback: arriving(h), key: "bots-yours" })
 			case "HostedBot":
-				return BotHome(h, {
-					fallback: arriving(h),
-					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
-				})
+				// asked for a name that can't be a bot's, its reads throw and the page stops
+				return Schema.is(BotId)(route.params.id)
+					? BotHome(h, {
+							fallback: arriving(h),
+							key: AppRoute.printPath(route),
+							props: { id: route.params.id },
+						})
+					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotsGroups":
 				return BotGroups(h, { fallback: arriving(h), key: "bots-groups" })
 			case "BotsSkills":
@@ -625,11 +630,14 @@ export const app = createApp({
 					props: { id: route.params.id },
 				})
 			case "HostedBotActivity":
-				return BotActivity(h, {
-					fallback: arriving(h),
-					key: AppRoute.printPath(route),
-					props: { id: route.params.id },
-				})
+				// asked for a name that can't be a bot's, its reads throw and the page stops
+				return Schema.is(BotId)(route.params.id)
+					? BotActivity(h, {
+							fallback: arriving(h),
+							key: AppRoute.printPath(route),
+							props: { id: route.params.id },
+						})
+					: NoSuchPage(h, { key: "no-such-bot", props: { what: "bot" } })
 			case "BotChat":
 				return BotChatPage(h, {
 					fallback: arriving(h),

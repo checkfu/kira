@@ -1,3 +1,5 @@
+import { BotId } from "@kira/board/Bots"
+import { isDay } from "@kira/board/Sessions"
 import { Schema } from "effect"
 import { keptDrawn } from "./Drawn.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -9,6 +11,7 @@ import { Refused } from "./bots/Refused.ts"
 import { Connections } from "./bots/Connections.ts"
 import { Sessions } from "./bots/Sessions.ts"
 import { ConnectedBots } from "./ConnectedBots.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
@@ -66,6 +69,11 @@ export const BotsPage = Html.component({
 						ConnectedBots(h, { key: "connected" }),
 					),
 				)
+			case "Session":
+				// asked for a bot or a day that can't be one, the page's read throws and draws nothing
+				return Schema.is(BotId)(shows.bot) && isDay(shows.day)
+					? Changes(h, { key: `changes:${JSON.stringify(shows)}`, props: { shows } })
+					: NoSuchPage(h, { key: "no-such-session", props: { what: "session" } })
 			default:
 				// keyed by what it shows: a different session starts with nothing confirmed or run
 				return Changes(h, { key: `changes:${JSON.stringify(shows)}`, props: { shows } })

@@ -4856,7 +4856,10 @@ describe("a design file's page", () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			yield* page.expect(Locator.text("There's no such design.")).toExist()
+			yield* page.expect(Locator.text("There's no such design")).toExist()
+			for (const name of ["Present", "Comments", "Copy HTML"]) {
+				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
+			}
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Inspector" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
