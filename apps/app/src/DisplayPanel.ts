@@ -66,7 +66,7 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: { default: color.line, ":hover": color.lineStrong },
 		borderRadius: corner.pill,
-		backgroundColor: { default: "transparent" },
+		backgroundColor: "transparent",
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -148,35 +148,37 @@ export const DisplayPanel = Html.component({
 				onToggle: (open) => DisplayPanelMessage.Toggled({ open }),
 				placement: "bottom-end",
 				label: "Display",
-				children: h.div.attrs(sx(styles.panel)).children(
-					SegmentedControl(h, {
-						label: "Layout",
-						size: "sm",
-						fullWidth: true,
-						value: layout,
-						options: LAYOUTS,
-						onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
-					}),
-					groups && picker("Grouping", "grouping", GROUPINGS, grouping ?? "status"),
-					picker("Ordering", "ordering", ORDERINGS, ordering ?? "priority"),
-					h.p.attrs(sx(styles.heading)).children("Display properties"),
-					h.div
-						.attrs({ role: "group", "aria-label": "Display properties", ...sx(styles.pills) })
-						.children(
-							...properties.map((property) => {
-								const on = !hidden.includes(property.key)
-								return h.button
-									.key(property.key)
-									.attrs({
-										type: "button",
-										"aria-pressed": on ? "true" : "false",
-										...sx(styles.pill, on && styles.pillOn),
-									})
-									.on("click", DisplayPanelMessage.Pressed({ key: property.key }))
-									.children(property.label)
-							}),
-						),
-				),
+				children: [
+					h.div.attrs(sx(styles.panel)).children(
+						SegmentedControl(h, {
+							label: "Layout",
+							size: "sm",
+							fullWidth: true,
+							value: layout,
+							options: LAYOUTS,
+							onChange: (value) => DisplayPanelMessage.Chose({ choice: "layout", value }),
+						}),
+						groups && picker("Grouping", "grouping", GROUPINGS, grouping ?? "status"),
+						picker("Ordering", "ordering", ORDERINGS, ordering ?? "priority"),
+						h.p.attrs(sx(styles.heading)).children("Display properties"),
+						h.div
+							.attrs({ role: "group", "aria-label": "Display properties", ...sx(styles.pills) })
+							.children(
+								...properties.map((property) => {
+									const on = !hidden.includes(property.key)
+									return h.button
+										.key(property.key)
+										.attrs({
+											type: "button",
+											"aria-pressed": on ? "true" : "false",
+											...sx(styles.pill, on && styles.pillOn),
+										})
+										.on("click", DisplayPanelMessage.Pressed({ key: property.key }))
+										.children(property.label)
+								}),
+							),
+					),
+				],
 			}),
 		)
 	},
