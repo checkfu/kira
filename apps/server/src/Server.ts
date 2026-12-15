@@ -18,5 +18,7 @@ export class KiraServer extends Cloudflare.Worker<
 		readonly deploysSeen: (batch: ReadonlyArray<VersionSeen>) => Effect.Effect<void>
 		/** An email to an automation, from Kira's mail worker: what became of it. */
 		readonly mailed: (mail: Mail) => Effect.Effect<MailAnswer>
+		/** Whether an address is an automation's: asked before a message is read, so a stranger's costs nothing. */
+		readonly knows: (to: string) => Effect.Effect<boolean>
 	}
 >()("KiraServer") {}
