@@ -160,18 +160,18 @@ describe("a call the server on the version before does not have", () => {
 		assert.strictEqual(asked.count, 0)
 	})
 
-	// a deploy can take minutes to reach a workspace: longer than a call is asked again for
+	// a deploy may take longer to reach a workspace than a call is asked again for
 	it("says the server may still be updating when it still doesn't know the call, not that it broke", async () => {
 		const { asked, call } = server(Number.POSITIVE_INFINITY, NONE)
 		const exit = await Effect.gen(function* () {
 			const asking = yield* Effect.forkChild(Effect.exit(call))
-			for (let second = 0; second < 60; second += 1) {
+			for (let second = 0; second < 360; second += 1) {
 				yield* TestClock.adjust("1 second")
 			}
 			return yield* Fiber.join(asking)
 		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
 		assert.strictEqual(refusalIn(exit), MAYBE_UPDATING)
-		assert.strictEqual(asked.count, 11)
+		assert.strictEqual(asked.count, 81)
 	})
 })
 
