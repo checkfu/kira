@@ -35,6 +35,7 @@ import {
 import type { NamedStep } from "./AutomationSteps.ts"
 import { actionsOf, actWords, CATALOG, CATALOG_APPS, catalogAction } from "@kira/board/ActCatalog"
 import {
+	choiceWords,
 	actFieldsOf,
 	fieldText,
 	inputOf,
@@ -913,7 +914,14 @@ const actFields = <M>(
 																	["yes", "Yes"],
 																	["no", "No"],
 																] as const)
-															: kind.options.map((each) => [each, fieldWords(each)] as const)),
+															: kind.options.map(
+																	(each) =>
+																		[
+																			each,
+																			choiceWords(command, kind.options)?.[each] ??
+																				fieldWords(each),
+																		] as const,
+																)),
 													],
 													held,
 												),

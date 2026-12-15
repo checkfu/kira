@@ -1,6 +1,8 @@
+import { CATALOG } from "@kira/board/ActCatalog"
 import { assert, describe, it } from "vitest"
 import {
 	actFieldsOf,
+	choiceWords,
 	fieldText,
 	inputForCommand,
 	pickedValue,
@@ -30,6 +32,26 @@ describe("a step that does something in Kira, as a form", () => {
 		assert.isFalse(field("IssueFile", "title").optional)
 		assert.isTrue(field("IssueFile", "priority").optional)
 		assert.deepStrictEqual(actFieldsOf("Undo"), [])
+	})
+
+	it("says each choice as the record's own page does", () => {
+		const said = (command: string, name: string) => {
+			const { kind } = field(command, name)
+			const choices = kind._tag === "Choice" ? kind.options : []
+			return choices.map((each) => choiceWords(command, choices)?.[each])
+		}
+		assert.includeMembers(said("IssueSetStatus", "status"), ["In Progress", "In Review"])
+		assert.include(said("IssueSetStatus", "was"), "In Review")
+		assert.include(said("IssueFile", "priority"), "No priority")
+		// a project's "started" reads as its own page says it
+		assert.include(said("ProjectSetStatus", "status"), "In Progress")
+		for (const { command } of CATALOG) {
+			for (const { name, kind } of actFieldsOf(command)) {
+				if (kind._tag === "Choice") {
+					assert.notInclude(said(command, name), undefined, `${command}.${name}`)
+				}
+			}
+		}
 	})
 
 	it("sets a field as the type it has, and takes it out when nothing is typed", () => {

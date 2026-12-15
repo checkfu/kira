@@ -1,5 +1,9 @@
+import { catalogAction } from "@kira/board/ActCatalog"
+import type { CatalogAppKey } from "@kira/board/ActCatalog"
 import { actOf } from "@kira/board/AutomationActs"
+import type { EventOn } from "@kira/board/AutomationEvents"
 import { Acts } from "@kira/board/DoorSchemas"
+import { FIELDS } from "@kira/board/FieldWords"
 import { Option, Schema, SchemaAST } from "effect"
 
 // A step that does something in Kira, as a form: each field of the command's input, typed by what
@@ -66,6 +70,36 @@ export const actFieldsOf = (command: string): ReadonlyArray<ActField> => {
 				kind: kindOf(String(field.name), field.type),
 			}))
 		: []
+}
+
+/** The record an app's actions change, whose fields say how a value of theirs reads. */
+const CHANGES = {
+	issues: "issue",
+	projects: "project",
+	docs: "doc",
+	chat: "message",
+	designs: "design",
+	whiteboards: "whiteboard",
+	code: "code_session",
+} as const satisfies Readonly<Record<CatalogAppKey, EventOn>>
+
+/**
+ * How each of a field's choices reads: as its record's own pages say it (FieldWords.ts), found by
+ * the field that has all of them, so "was" reads as the status it is. Undefined for a choice no
+ * field of the record has. SEEN: "In_progress" where the issue's page says "In Progress".
+ */
+export const choiceWords = (
+	command: string,
+	choices: ReadonlyArray<string>,
+): Readonly<Record<string, string>> | undefined => {
+	const app = catalogAction(command)?.app
+	return app === undefined
+		? undefined
+		: FIELDS[CHANGES[app]].flatMap(({ holds }) =>
+				holds._tag === "Choice" && choices.every((each) => holds.words[each] !== undefined)
+					? [holds.words]
+					: [],
+			)[0]
 }
 
 const readInput = Schema.decodeUnknownOption(
