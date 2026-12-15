@@ -148,6 +148,27 @@ const ask = <Model, Msg, Events, Props>(
 	})
 
 describe("a table's filters", () => {
+	// SEEN: "50" typed at once in a new filter's field left "0": the menu leaving drew the page again,
+	// and the field was given back what was saved, nothing
+	it("keeps the words in its field while the page is drawn again, and saves them when left", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* filterBy(page, "Size")
+			const field = HtmlLocator.role("textbox", { name: "Size is" })
+			yield* page.type(field, "1")
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("1")
+			// nothing is saved until the field is left
+			assert.deepStrictEqual(board.tables.get("t1")?.views[0].filters, [])
+			yield* page.change(field, "10")
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("10")
+			assert.deepStrictEqual(shownRows(page.root.container), [RECORD])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("words in a column: nothing is held back until there are some, then the table keeps them", async () => {
 		const { board, layer } = launch()
 		const kept = () => board.tables.get("t1")?.views[0].filters

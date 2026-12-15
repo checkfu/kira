@@ -558,6 +558,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	ReopenedFilter: { filter: Schema.String },
 	/** a filter asked another way, or compared with something else */
 	AskedFilter: { filter: ViewFilter, op: FilterOp },
+	/** words typed in a filter's field, before it is left */
+	TypedFilterValue: { filter: Schema.String, text: Schema.String },
 	ValuedFilter: { filter: ViewFilter },
 	RemovedFilter: { filter: Schema.String },
 	ClearedFilters: {},
@@ -1423,6 +1425,8 @@ export const TablePage = Html.component({
 					filtering: { ...filtering, menu: TableFilterMenu.Values({ filter, query: "" }) },
 				}),
 			AskedFilter: ({ filter, op }) => filterTo((of, held) => askedBy(of, held, filter, op)),
+			TypedFilterValue: ({ filter, text }) =>
+				$.evolve({ filtering: { ...filtering, typing: { filter, text } } }),
 			ValuedFilter: ({ filter }) => filterTo((of, held) => edited(of, held, filter)),
 			RemovedFilter: ({ filter }) => filterTo((of, held) => removed(of, held, filter)),
 			ClearedFilters: () => filterTo(cleared),
@@ -1931,6 +1935,7 @@ export const TablePage = Html.component({
 					filtering,
 					people,
 					asked: (filter, op) => TablePageMessage.AskedFilter({ filter, op }),
+					typed: (filter, text) => TablePageMessage.TypedFilterValue({ filter, text }),
 					valued: (filter) => TablePageMessage.ValuedFilter({ filter }),
 					removed: (filter) => TablePageMessage.RemovedFilter({ filter }),
 					reopened: (filter) => TablePageMessage.ReopenedFilter({ filter }),
