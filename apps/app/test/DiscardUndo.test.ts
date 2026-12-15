@@ -122,6 +122,7 @@ describe("a form's submit, as its words are typed, discarded and brought back", 
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			yield* page.click(button("Change"))
+			yield* page.click(HtmlLocator.role("button", { name: /^More about/u }))
 			yield* page.click(button("Add a task"))
 			yield* page.click(button("Add a watch"))
 			const forms = [
@@ -205,6 +206,7 @@ describe("Discard, on a form whose words wait for its Save", () => {
 		const { layer } = withMax()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^More about/u }))
 			for (const form of ["Set a task", "Set a watch"]) {
 				yield* page.click(button(form === "Set a task" ? "Add a task" : "Add a watch"))
 				const shown = HtmlLocator.role("form", { name: form })
@@ -231,7 +233,7 @@ describe("Discard, on a form whose words wait for its Save", () => {
 			const todo = HtmlLocator.role("textbox", { name: "What it should do" })
 			yield* page.click(Locator.inside(header, button("New bot")))
 			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
-			yield* page.click(Locator.inside(dialog, button("More")))
+			yield* page.click(Locator.inside(dialog, button("Say what it should do")))
 			yield* page.type(todo, "Keep the board tidy.")
 			yield* page.click(Locator.inside(dialog, button("Discard")))
 			yield* page.expect(dialog).toBeAbsent()

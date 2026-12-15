@@ -79,6 +79,7 @@ describe("a Change on a bot's page", () => {
 	it("opens a task with the caret in what to do", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^More about/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Change the task: What is due?" }))
 			yield* page
 				.expect(
