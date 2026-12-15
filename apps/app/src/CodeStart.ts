@@ -296,6 +296,9 @@ export const START_FROM_LABEL = "Start from a branch or a pull request"
 export const PLAN_LABEL =
 	"Plan first: it proposes a plan and waits for a yes before changing anything"
 
+/** The switch that makes a session a question about the code, as the start field offers it. */
+export const ASK_ONLY_LABEL = "Ask about the code: it reads and answers, and no work starts"
+
 /** The choice, as the start field offers it. */
 export const ASKS_LABEL = "Ask before it runs commands or changes files"
 
@@ -368,6 +371,8 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	ToggledAsks: { asks: Schema.Boolean },
 	/** the Plan first switch: this session reads and proposes a plan before it changes anything */
 	ToggledPlan: { plan: Schema.Boolean },
+	/** the Ask switch: this session only reads and answers, and starts no work */
+	ToggledAsk: { ask: Schema.Boolean },
 	ReadAsks: { choice: AsksChoice },
 	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
 	/** the files picked in the composer, by its ids for them, and what they are */
@@ -457,6 +462,8 @@ export const StartSession = Html.component({
 		issue: Schema.optional(Schema.NullOr(StartIssue)),
 		/** The session it carries on, when it does: it runs on the host, as that one did, told of it. */
 		after: Schema.optional(Schema.NullOr(StartAfter)),
+		/** Words the box starts with, for its person to change: never sent by themselves. */
+		draft: Schema.optional(Schema.String),
 	}),
 	// the pickers' words: Kira's, from the shell
 	reads: { locale: localeSource },
@@ -469,6 +476,8 @@ export const StartSession = Html.component({
 		asks: AsksChoice,
 		/** whether this session plans first: asked for each time, never kept */
 		plan: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** whether this session only asks: never with plan first, asked for each time, never kept */
+		ask: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		outcome: Schema.NullOr(Outcome),
 		/** what is in the box: written after Send, it goes with the page to the new session */
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
@@ -498,6 +507,7 @@ export const StartSession = Html.component({
 			model: $.props.after?.model ?? null,
 			asks: { _tag: "NeverChosen" as const },
 			plan: false,
+			ask: false,
 			outcome: null,
 			typed: "",
 			held: [],
@@ -521,6 +531,7 @@ export const StartSession = Html.component({
 					...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
 					// a session that carries another on goes on from where it was: no plan to ask for first
 					...($.model.plan && after === null ? { planFirst: true } : {}),
+					...($.model.ask && after === null ? { askOnly: true } : {}),
 				})
 			}
 			return StartSessionMessage.match(message, {
@@ -541,7 +552,9 @@ export const StartSession = Html.component({
 						KeepAsks.make({ on: asks }).pipe(Command.asNoop),
 					),
 				ReadAsks: ({ choice }) => $.evolve({ asks: choice }),
-				ToggledPlan: ({ plan }) => $.evolve({ plan }),
+				// Plan first and Ask are not both: the one chosen puts the other down
+				ToggledPlan: ({ plan }) => $.evolve({ plan, ...(plan ? { ask: false } : {}) }),
+				ToggledAsk: ({ ask }) => $.evolve({ ask, ...(ask ? { plan: false } : {}) }),
 				Sent: ({ text, request, files }) => {
 					// where it starts from is asked of a project that has a repository, and only then
 					const place = startsFrom($.props.project, $.queries.projects, $.model.startFrom)
@@ -785,7 +798,9 @@ export const StartSession = Html.component({
 									: { initialDraft: after.asked }
 								: from === null
 									? issue === null
-										? {}
+										? h.props.draft === undefined
+											? {}
+											: { initialDraft: h.props.draft }
 										: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
 									: { initialDraft: from.body }),
 						},
@@ -836,6 +851,16 @@ export const StartSession = Html.component({
 							checked: asksOf(model.asks),
 							label: ASKS_LABEL,
 							onToggle: (asks) => StartSessionMessage.ToggledAsks({ asks }),
+						}),
+					// a question about the code: it reads and answers, and no work starts
+					onHost &&
+						after === null &&
+						Switch(h, {
+							key: "ask",
+							size: "sm",
+							checked: model.ask,
+							label: ASK_ONLY_LABEL,
+							onToggle: (ask) => StartSessionMessage.ToggledAsk({ ask }),
 						}),
 					// a session that reads and proposes a plan first, and changes nothing until it is approved
 					onHost &&

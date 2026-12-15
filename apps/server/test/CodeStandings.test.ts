@@ -19,7 +19,7 @@ const MINUTE = 60_000
 const START = 1_800_000_000_000
 
 /** A board with `count` sessions placed on a scripted host at START, and the clock: no page open. */
-const setUp = (count = 1, planFirst = false) => {
+const setUp = (count = 1, planFirst = false, askOnly = false) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	const host = scriptedHost()
@@ -35,7 +35,13 @@ const setUp = (count = 1, planFirst = false) => {
 				}
 				const id = `code_${n}`
 				board.code.host(
-					{ id, title: "Go", prompt: "Build it", ...(planFirst ? { planFirst: true } : {}) },
+					{
+						id,
+						title: "Go",
+						prompt: "Build it",
+						...(planFirst ? { planFirst: true } : {}),
+						...(askOnly ? { askOnly: true } : {}),
+					},
 					person(owner, START),
 					`k${n}`,
 				)
@@ -416,9 +422,22 @@ describe("a turn that ended at the host's cap", () => {
 				host.capped(run, { capped: true, carried: 0 })
 				yield* clock.tend(START + MINUTE)
 				assert.strictEqual(host.carriedOn.length, 1)
-				assert.isTrue(board.code.get("code_0")?.planning)
+				assert.strictEqual(board.code.get("code_0")?.mode, "plans_first")
 				assert.deepStrictEqual(restored, [])
 			}),
+	)
+
+	// CODE-33: a session that only asks is carried on as one that only asks
+	it.effect("is carried on at its cap while it only asks, and is still an Ask session", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs } = setUp(1, false, true)
+			const [run = ""] = runs
+			host.moves(run, { ...CAPPED, at: START + 40_000 })
+			host.capped(run, { capped: true, carried: 0 })
+			yield* clock.tend(START + MINUTE)
+			assert.strictEqual(host.carriedOn.length, 1)
+			assert.strictEqual(board.code.get("code_0")?.mode, "only_asks")
+		}),
 	)
 
 	it.effect("is carried on 20 times in a row at most, then needs its person", () =>

@@ -92,6 +92,7 @@ const start = (
 		readonly asks?: "never" | "commands_and_files"
 		readonly project?: string
 		readonly plan?: boolean
+		readonly askOnly?: boolean
 	} = {},
 ) =>
 	Effect.flatMap(
@@ -309,6 +310,43 @@ describe("a coding session started to plan first", () => {
 				for (const name of DANGEROUS) {
 					assert.notInclude(text, `"name":"${name}"`)
 				}
+			}),
+	)
+
+	// CODE-33: Ask is the reading tools for the whole session, the repository read-only, nothing to approve
+	it.effect(
+		"started to Ask has the reading tools alone, no plan to propose, and the repository read-only",
+		() =>
+			Effect.gen(function* () {
+				const { made, layer } = host([prefix("cred_api", REPO)])
+				yield* start(REPO, layer, { askOnly: true })
+				const body = JSON.parse(asked(made)) as {
+					agent: { overrides: { tools: Array<Record<string, unknown>> } }
+					resources: Array<Record<string, unknown>>
+				}
+				const [toolset, ...kiras] = body.agent.overrides.tools
+				assert.deepStrictEqual(toolset, {
+					type: "agent_toolset",
+					default_config: { enabled: false },
+					configs: [
+						{ name: "read", enabled: true },
+						{ name: "ls", enabled: true },
+						{ name: "find", enabled: true },
+						{ name: "grep", enabled: true },
+					],
+				})
+				// nothing to approve: the plan tool is not offered, so nothing hands it its tools back
+				assert.deepStrictEqual(
+					kiras.map((tool) => tool["name"]),
+					["set_plan", "ask"],
+				)
+				const text = JSON.stringify(body.agent.overrides.tools)
+				for (const name of DANGEROUS) {
+					assert.notInclude(text, `"name":"${name}"`)
+				}
+				assert.deepStrictEqual(body.resources, [
+					{ type: "github_repository", url: REPO, access: "read_only" },
+				])
 			}),
 	)
 

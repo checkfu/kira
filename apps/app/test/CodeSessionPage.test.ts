@@ -614,6 +614,34 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	// CODE-33: a question about the code says so in its header, and shows no landing; one that plans says Planning
+	it("says in its header that it only answers, or that it plans first, and only when it does", async () => {
+		const modeLayer = (extra: { readonly askOnly?: true; readonly planFirst?: true }) =>
+			world(
+				(board) =>
+					void board.code.host(
+						{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet", ...extra },
+						person(BEA, Date.now()),
+						"s1",
+					),
+				["sonnet"],
+			).layer
+		const seen = (layer: ReturnType<typeof modeLayer>, ask: boolean, plan: boolean) =>
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+				yield* ask
+					? page.expect(Locator.text("Ask")).toExist()
+					: page.expect(Locator.text("Ask")).toBeAbsent()
+				yield* plan
+					? page.expect(Locator.text("Planning")).toExist()
+					: page.expect(Locator.text("Planning")).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		await seen(modeLayer({ askOnly: true }), true, false)
+		await seen(modeLayer({ planFirst: true }), false, true)
+		await seen(modeLayer({}), false, false)
+	})
+
 	// SEEN at 390 wide: four ragged lines, the facts right-aligned under the title and End session
 	// alone on a line. One header serves both widths (a phone's two lines are its styles): its title
 	// and End session first, then the facts in one order: whose and how it stands, the model, that

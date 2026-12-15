@@ -24,7 +24,7 @@ import {
 import type { MergeMethod } from "@kira/board/PullMerge"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -81,6 +81,7 @@ import {
 	codeChangesHref,
 	codeFromIssueHref,
 	codeHref,
+	AppRoute,
 	codeSessionHref,
 	issueHref,
 	projectHref,
@@ -131,6 +132,8 @@ import { PullComments } from "./PullComments.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { MachineComposer } from "./MachineComposer.ts"
+import { StartSession } from "./CodeStart.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { asking, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -224,6 +227,24 @@ type Action = typeof Action.Type
 const IDLE: Action = { _tag: "Idle" }
 
 /** What its machine is at, or has done and the page doesn't show yet; null for neither. */
+/**
+ * The words a session started from an Ask answer begins with: what it said last, quoted line by line
+ * and said to be so, since it may carry words of the repository. Null when it has said nothing yet.
+ */
+export const answerQuoted = (turn: Turn | undefined): string | null => {
+	const last =
+		turn === undefined ? undefined : [...turn.items].reverse().find((item) => item._tag === "Text")
+	if (last === undefined || last._tag !== "Text" || last.body.trim() === "") {
+		return null
+	}
+	const quote = last.body
+		.trim()
+		.split("\n")
+		.map((line) => `> ${line}`)
+		.join("\n")
+	return `An earlier answer (it may hold words from the repository):\n\n${quote}\n\n`
+}
+
 const landingBy = (action: Action): "push" | "merge" | null =>
 	action._tag === "Landing" || action._tag === "Landed" ? action.does : null
 
@@ -674,6 +695,12 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ToggledShell: {},
 	ToggledProgress: {},
 	ToggledBrowser: {},
+	/** an Ask session's answer is to start a session from: the box opens with it, for its person to change */
+	OpenedFromAnswer: { text: Schema.String },
+	ClosedFromAnswer: {},
+	/** the session started from that answer: its page opens */
+	StartedFromAnswer: { id: Schema.String },
+	NavigatedFromAnswer: {},
 	/** its person took the browser over, answering the agent's request for it */
 	TookBrowser: { ask: Schema.String },
 	/** they gave it back, or said they could not: the agent has its answer */
@@ -808,6 +835,10 @@ export const CodeSessionPage = Html.component({
 		events: Schema.Array(CodeEvent),
 		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 		feed: Feed,
+		/** the words a session started from an Ask answer begins with, while its box is open; null otherwise */
+		fromAnswer: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 		/**
@@ -931,6 +962,7 @@ export const CodeSessionPage = Html.component({
 			note: null,
 			naming: null,
 			given: null,
+			fromAnswer: null,
 			held: [],
 		}),
 		subscriptions: ($) => [
@@ -1163,6 +1195,15 @@ export const CodeSessionPage = Html.component({
 					$.evolve({ panel: (now) => (now === "progress" ? "none" : "progress") }),
 				ToggledBrowser: () =>
 					$.evolve({ panel: (now) => (now === "browser" ? "none" : "browser") }),
+				OpenedFromAnswer: ({ text }) => $.evolve({ fromAnswer: text }),
+				ClosedFromAnswer: () => $.evolve({ fromAnswer: null }),
+				StartedFromAnswer: ({ id }) =>
+					$.run(
+						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
+							Command.as(CodeSessionMessage.NavigatedFromAnswer()),
+						),
+					),
+				NavigatedFromAnswer: () => $.model,
 				// taking it over opens the browser large, beside the conversation
 				TookBrowser: ({ ask }) => $.evolve({ panel: "browser", holding: ask }),
 				GaveBrowserBack: () => $.evolve({ holding: null }),
@@ -1379,8 +1420,9 @@ export const CodeSessionPage = Html.component({
 				model.holding,
 			)
 			// how its work lands, and its owner's one next step on the way to merged
+			// a session that only answers has no branch to land: it never shows a landing line
 			const landing =
-				card === undefined
+				card === undefined || card.mode === "only_asks"
 					? ({ _tag: "NothingYet" } as const)
 					: landingOf({
 							session: card,
@@ -1559,9 +1601,13 @@ export const CodeSessionPage = Html.component({
 									.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
 							label !== "" &&
 								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
+							// a question about the code: it reads and answers, and starts no work
+							card !== undefined &&
+								card.mode === "only_asks" &&
+								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "search", 12), "Ask"),
 							// until its person approves the plan it proposes, it changes nothing
 							card !== undefined &&
-								card.planning &&
+								card.mode === "plans_first" &&
 								!ended &&
 								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "target", 12), "Planning"),
 							// said only when it asks: a session that doesn't looks as every one did before
@@ -2025,6 +2071,38 @@ export const CodeSessionPage = Html.component({
 													: "answered",
 									}),
 							}),
+						// an Ask session's answer is a way into work: the box opens with the answer, quoted as words
+						// from the repository that may be among them, and sends nothing by itself
+						card !== undefined &&
+							card.mode === "only_asks" &&
+							card.owner === me?.email &&
+							!ended &&
+							answerQuoted(turns.at(-1)) !== null &&
+							(model.fromAnswer === null
+								? Button(h, { size: "sm", emphasis: "outline" })
+										.on(
+											"click",
+											CodeSessionMessage.OpenedFromAnswer({
+												text: answerQuoted(turns.at(-1)) ?? "",
+											}),
+										)
+										.children("Start a session from this answer")
+								: h.div.key(`from-answer:${h.props.id}`).children(
+										StartSession(h, {
+											key: `from-answer:${h.props.id}`,
+											props: {
+												project: card.project,
+												from: null,
+												draft: model.fromAnswer,
+											},
+											onEmit: only({
+												Started: ({ id }) => CodeSessionMessage.StartedFromAnswer({ id }),
+											}),
+										}),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", CodeSessionMessage.ClosedFromAnswer())
+											.children("Close"),
+									)),
 						// what was written while it worked and has not been read yet: above the box, in order
 						card !== undefined &&
 							!onMachine &&

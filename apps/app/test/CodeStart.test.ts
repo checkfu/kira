@@ -11,6 +11,7 @@ import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import {
+	ASK_ONLY_LABEL,
 	PLAN_LABEL,
 	ASKS_LABEL,
 	KeepAsks,
@@ -373,6 +374,39 @@ describe("starting a session", () => {
 						issue: null,
 						asks: "commands_and_files",
 						planFirst: true,
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("on the host, starts to Ask when the switch is on, which puts Plan first down", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.click(HtmlLocator.role("switch", { name: PLAN_LABEL }))
+				.click(HtmlLocator.role("switch", { name: ASK_ONLY_LABEL }))
+				.expect(HtmlLocator.role("switch", { name: PLAN_LABEL }))
+				.toHaveAttribute("aria-checked", "false")
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "How does login work?",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					HostCode.make({
+						prompt: "How does login work?",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+						asks: "commands_and_files",
+						askOnly: true,
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_1" })
