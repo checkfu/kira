@@ -343,6 +343,7 @@ const NO_READ = new Map<string, string>([
 	["NoSuchPage.ts", "an address that leads nowhere: nothing is read"],
 	["NotLoaded.ts", "the could-not-load state itself"],
 	["PageStays.ts", "a page a fault stopped: it says so, with Reload"],
+	["Drawn.ts", "a page whose drawing threw: it says so, with Try again and Reload"],
 	["LazyPage.ts", "a page whose file could not be fetched: it says so, with Reload"],
 	[
 		"CodeShell.ts",
