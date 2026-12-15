@@ -1681,6 +1681,27 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect(
+		"names an error's kind, by which a turn at the host's limit is told from a failure",
+		() =>
+			Effect.gen(function* () {
+				const error = { type: "tool_limit", message: "The harness reached its tool call limit." }
+				const text = `data: ${JSON.stringify({ id: "e1", seq: 1, type: "session.error", error })}\n\n`
+				const checkfu = yield* client(
+					slow(() =>
+						Effect.succeed(
+							new Response(text, { headers: { "content-type": "text/event-stream" } }),
+						),
+					),
+				)
+				const [item] = yield* Stream.runCollect(checkfu.follow("sesn_1", 0))
+				assert.deepStrictEqual(item?._tag === "Event" ? [item.event.kind, item.event.text] : [], [
+					error.type,
+					error.message,
+				])
+			}),
+	)
+
 	it.effect("gives each tool call as the host says it, with the turn still going", () =>
 		Effect.gen(function* () {
 			const call = (seq: number) =>
