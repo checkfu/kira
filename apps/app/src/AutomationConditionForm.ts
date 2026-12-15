@@ -3,6 +3,8 @@ import { OPERATORS, takesValue } from "@kira/board/Conditions"
 import type { ConditionValue, Operator } from "@kira/board/Conditions"
 import { fieldAsked, FIELDS, operatorsFor } from "@kira/board/FieldWords"
 import type { Holds } from "@kira/board/FieldWords"
+import type { FieldKind } from "@kira/board/DataTables"
+import { cellHolds } from "@kira/board/RowEvents"
 import type { FormCondition } from "./AutomationForm.ts"
 import { dayFromIso } from "./Project.ts"
 import { isIsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
@@ -42,9 +44,13 @@ const valueRead = (holds: Holds, text: string): ConditionValue => {
 const unpicked = (holds: Holds): ConditionValue =>
 	valueRead(holds, holds._tag === "Flag" ? "yes" : "")
 
+/** What a field holds: a row's column by its kind, which only the page that read its table knows. */
+const holdsOf = (on: EventOn, field: string, column: FieldKind | undefined): Holds =>
+	column === undefined ? fieldAsked(on, field).words.holds : cellHolds(column)
+
 /** A field asked about with nothing picked: compared as it was before, where that fits what it holds. */
-const asking = (on: EventOn, field: string, as?: Operator): FormCondition => {
-	const { holds } = fieldAsked(on, field).words
+const asking = (on: EventOn, field: string, as?: Operator, column?: FieldKind): FormCondition => {
+	const holds = holdsOf(on, field, column)
 	const operators = operatorsFor(holds)
 	const op = operators.find((each) => each === as) ?? operators[0] ?? "is"
 	return { field, op, value: op === "in" ? "" : unpicked(holds) }
@@ -60,11 +66,13 @@ export const conditionWith = (
 	condition: FormCondition,
 	part: "field" | "op" | "value",
 	text: string,
+	/** the kind of column the field is, after the change: a table's is not known here */
+	column?: FieldKind,
 ): FormCondition => {
-	const { holds } = fieldAsked(on, condition.field).words
+	const holds = holdsOf(on, condition.field, column)
 	switch (part) {
 		case "field":
-			return text === condition.field ? condition : asking(on, text, condition.op)
+			return text === condition.field ? condition : asking(on, text, condition.op, column)
 		case "op": {
 			const op = OPERATORS.find((each) => each === text)
 			if (op === undefined) {

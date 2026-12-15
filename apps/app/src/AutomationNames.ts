@@ -1,4 +1,7 @@
+import type { TableField } from "@kira/board/DataTables"
 import type { NamedKind, NameOf } from "@kira/board/FieldWords"
+import { columnsInWords } from "@kira/board/RowEvents"
+import type { ColumnWords } from "@kira/board/RowEvents"
 import type { Actor, Person } from "./Issue.ts"
 
 // What an automation's conditions name, by kind: each thing's id and what people call it. A picker
@@ -10,7 +13,10 @@ export interface NamedThing {
 	/** it can be picked: not archived, nor someone who left */
 	readonly stands: boolean
 }
-export type Names = { readonly [Of in NamedKind]?: ReadonlyArray<NamedThing> }
+export type Names = { readonly [Of in NamedKind]?: ReadonlyArray<NamedThing> } & {
+	/** each table's columns, by the table's id */
+	readonly columns?: ReadonlyMap<string, ReadonlyArray<ColumnWords>>
+}
 
 interface Titled {
 	readonly id: string
@@ -30,7 +36,7 @@ export const namesFrom = (read: {
 		readonly archived: boolean
 	}>
 	readonly channels: ReadonlyArray<Titled & { readonly direct: boolean }>
-	readonly tables: ReadonlyArray<Titled>
+	readonly tables: ReadonlyArray<Titled & { readonly fields: ReadonlyArray<TableField> }>
 }): Names => {
 	const titled = ({ id, title, archived }: Titled): NamedThing => ({
 		id,
@@ -54,8 +60,13 @@ export const namesFrom = (read: {
 		// what is said to one person is heard by no automation
 		channel: read.channels.filter((channel) => !channel.direct).map(titled),
 		table: read.tables.map(titled),
+		columns: new Map(read.tables.map(({ id, fields }) => [id, columnsInWords(fields)] as const)),
 	}
 }
+
+/** A table's columns in words; none for one not read yet, or gone. */
+export const columnsFor = (names: Names, table: string): ReadonlyArray<ColumnWords> =>
+	names.columns?.get(table) ?? []
 
 /** A name by its kind and id; undefined for one not read yet, or gone. */
 export const nameIn =

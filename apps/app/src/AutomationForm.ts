@@ -1,5 +1,8 @@
 import { OPERATORS, operatorOf, valueAsKept } from "@kira/board/Conditions"
+import { FieldKind } from "@kira/board/DataTables"
+import type { ColumnWords } from "@kira/board/RowEvents"
 import { pickInChat } from "./AutomationChatPick.ts"
+import { pickTable } from "./AutomationRowPick.ts"
 import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
@@ -914,6 +917,7 @@ const TRIGGER_FIELDS = [
 	"project",
 	"channel",
 	"mentions",
+	"table",
 	"whenField",
 ] as const
 const CONDITION_FIELDS = ["field", "op", "value"] as const
@@ -941,6 +945,8 @@ export const FormEdit = Schema.Union([
 		index: Schema.Int,
 		field: Schema.Literals(CONDITION_FIELDS),
 		value: Schema.String,
+		/** the kind of column the field is, for one of a table's */
+		column: Schema.optional(FieldKind),
 	}),
 	Schema.TaggedStruct("RemoveCondition", {
 		group: Schema.optional(Schema.Literal("any")),
@@ -1102,6 +1108,8 @@ const setTrigger = (
 		case "channel":
 		case "mentions":
 			return pickInChat(trigger, field, value)
+		case "table":
+			return pickTable(trigger, value)
 		default:
 			return { ...trigger, [field]: value }
 	}
@@ -1251,7 +1259,7 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				...form,
 				trigger: inGroup(form.trigger, edit.group, (list) =>
 					replaced(list, edit.index, (condition) =>
-						conditionWith(form.trigger.on, condition, edit.field, edit.value),
+						conditionWith(form.trigger.on, condition, edit.field, edit.value, edit.column),
 					),
 				),
 			}
@@ -1517,6 +1525,8 @@ export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
  */
 export const startedFields = (
 	trigger: FormTrigger,
+	/** the columns of the table a row's start is in */
+	columns: ReadonlyArray<ColumnWords> = [],
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
 	switch (trigger.kind) {
 		case "event":
@@ -1525,7 +1535,14 @@ export const startedFields = (
 				...(EVENT_BESIDES[trigger.on] ?? []),
 				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
 				"link",
-			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+			]
+				.map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+				.concat(
+					columns.map(({ path, label }) => ({
+						text: `{{trigger.body.${path}}}`,
+						words: `Its ${label}`,
+					})),
+				)
 		case "queue":
 			return [
 				...(trigger.queue.view === "lake_issues"
