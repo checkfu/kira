@@ -279,11 +279,22 @@ describe("a whiteboard's canvas", () => {
 			for (const key of ["R", "O", "A"]) {
 				yield* bare.expect(Locator.inside(Locator.tag("kbd"), Locator.text(key))).toExist()
 			}
+			// what each bar is for is written beside it, and a file opens from here
+			for (const note of ["Pick a tool and start drawing", "Shortcuts and help"]) {
+				yield* bare.expect(Locator.text(note)).toExist()
+			}
+			yield* bare.expect(HtmlLocator.role("button", { name: "Open a file" })).toExist()
+			// gone with a tool in hand, and back without one
+			yield* bare.press("2")
+			yield* bare.expect(hint).toBeAbsent()
+			yield* bare.press("1")
+			yield* bare.expect(hint).toExist()
 			// a phone has no keys: the tools are below
 			yield* bare.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: true })
 			yield* bare
 				.expect(Locator.text("Pick a tool below, then drag on the board to draw."))
 				.toExist()
+			yield* bare.expect(Locator.text("Shortcuts and help")).toBeAbsent()
 			// with something on it, or locked, there is nothing to say
 			const drawn = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
 			yield* drawn.expect(hint).toBeAbsent()

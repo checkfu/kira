@@ -3,20 +3,12 @@ import { Command, Mount, Subscription } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
-import {
-	color,
-	density,
-	font,
-	leading,
-	space,
-	weight,
-} from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	ContextMenu,
 	contextMenuClosed,
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
-import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import {
 	answerCanvas,
 	CanvasClipboard,
@@ -101,6 +93,7 @@ import { ReadClipboard } from "./ReadClipboard.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
+import { Welcome } from "./Welcome.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
 // about to be drawn down the left, undo and redo at the foot. It keeps the scene while it is
@@ -127,9 +120,6 @@ const taken = (shapes: ReadonlyArray<Shape>) => settle(inBoardFonts(shapes))
 
 const FileInput = Html.ref("WhiteboardBoard.file", "input")
 const PictureInput = Html.ref("WhiteboardBoard.picture", "input")
-
-/** What an empty board says of pictures: one pastes, drops, or comes from the Image tool. */
-export const PICTURE_HINT = "Paste a picture, drop one here, or pick Image to choose one."
 
 const NARROW = "@media (max-width: 639px)"
 
@@ -232,28 +222,6 @@ const styles = stylex.create({
 	},
 	mainMenu: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12 },
 	help: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
-	// what to do on a board with nothing on it: in its middle, and never in the pointer's way
-	empty: {
-		position: "absolute",
-		insetBlockStart: "50%",
-		insetInlineStart: "50%",
-		transform: "translate(-50%, -50%)",
-		margin: 0,
-		display: "grid",
-		gap: space.sm,
-		justifyItems: "center",
-		maxWidth: "min(26rem, calc(100% - 48px))",
-		textAlign: "center",
-		pointerEvents: "none",
-	},
-	emptyTitle: { margin: 0, color: color.fg, fontSize: font.base, fontWeight: weight.medium },
-	emptyHint: {
-		margin: 0,
-		color: color.muted,
-		fontSize: font.sm,
-		lineHeight: leading.body,
-		textWrap: "balance",
-	},
 })
 
 /** What an archived board still does by key: it is saved as a picture. */
@@ -845,31 +813,7 @@ export const Board = Html.component({
 								}),
 							),
 				}),
-				!locked &&
-					m.canvas.shapes.length === 0 &&
-					h.div.attrs(sx(styles.empty)).children(
-						h.p.attrs(sx(styles.emptyTitle)).children("Nothing on this board yet"),
-						// a phone's tools are at the bottom, and it has no keys
-						phone
-							? h.p
-									.attrs(sx(styles.emptyHint))
-									.children("Pick a tool below, then drag on the board to draw.")
-							: h.p.attrs(sx(styles.emptyHint)).children(
-									// SEEN as a stranger: three bare letters did not say what each draws, a
-									// drag with no tool picked draws nothing, and an empty board has no
-									// shape to double-click: each key is named, and the first words are a
-									// double-click anywhere
-									"Pick a tool above and drag on the board, or press ",
-									Kbd(h, "R", { size: "sm" }),
-									" for a box, ",
-									Kbd(h, "O", { size: "sm" }),
-									" for an ellipse, ",
-									Kbd(h, "A", { size: "sm" }),
-									" for an arrow. Double-click anywhere to write.",
-								),
-						// SEEN in a bug bash: nobody found that a picture pastes or drops onto the board
-						h.p.attrs(sx(styles.emptyHint)).children(PICTURE_HINT),
-					),
+				!locked && m.canvas.shapes.length === 0 && tool === "select" && Welcome(h, { phone }),
 				h.div
 					.key("main-menu")
 					.attrs(sx(chrome.island, styles.mainMenu))
