@@ -165,7 +165,7 @@ const statusGlyph = (issue: Issue) =>
 	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === issue.status)?.glyph
 
 /** Each kind of doc's icon, as the rail shows its section. */
-const docIcon = { doc: "doc", design: "pencil", whiteboard: "shapes" } as const satisfies Record<
+const docIcon = { doc: "doc", design: "palette", whiteboard: "shapes" } as const satisfies Record<
 	Found["docs"][number]["kind"],
 	FrameIconName
 >
