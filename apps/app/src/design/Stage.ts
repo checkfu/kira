@@ -23,6 +23,7 @@ import { computedOf } from "./Computed.ts"
 import { BotFace } from "../bots/Face.ts"
 import { facing } from "./AtWork.ts"
 import type { AtWork } from "./AtWork.ts"
+import { heldKeys } from "./HeldKeys.ts"
 import { distances } from "./Measure.ts"
 import { Edge, Found, pullsOf } from "./Resize.ts"
 import { turnOf } from "./Turn.ts"
@@ -106,6 +107,8 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		zoom: Schema.Boolean,
 	},
+	/** clicked at (x, y) on the stage with Z held: a step in, or out with alt */
+	ZoomedAt: { x: Schema.Finite, y: Schema.Finite, out: Schema.Boolean },
 	/**
 	 * two fingers moved on the stage: how much further apart they are, about their middle at
 	 * (x, y), and how far that middle moved. The stage's pixels.
@@ -722,6 +725,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			deepKey(event) || node.hasAttribute("data-deep")
 		// a pointer press carries no count of presses: the double click does
 		const onDouble = (event: MouseEvent) => {
+			// with the hand, two quick drags or clicks are two, and open nothing
+			if (node.hasAttribute("data-panning")) {
+				return
+			}
 			// what is drawn at that point, through the picked layer's resize handles: they cover a few
 			// pixels of its edge, and a double-click on the last letter of a text opened nothing there
 			// (SEEN, KIR-246). A layer drawn over it still hides it.
@@ -911,8 +918,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// typed it is the browser's own
 				(mod && event.code === "KeyA" && !event.altKey && !typing) ||
 				((event.key === "PageDown" || event.key === "PageUp") && !typing) ||
-				// an arrow moves the selected layer, not the page around the canvas
-				(event.key.startsWith("Arrow") && node.hasAttribute("data-selected") && !typing) ||
+				// an arrow moves the selected layer, or the view with none; never the page around it
+				(event.key.startsWith("Arrow") && !typing) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
 				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2"))
 			) {
@@ -951,21 +958,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						frame = requestAnimationFrame(flush)
 					}
 				}
-				// Held space, or the middle button, carries the view instead of a layer.
-				let spaced = false
+				// Held space, the hand or the middle button carries the view instead of a layer.
+				const held = heldKeys(node)
 				let panning: { x: number; y: number } | null = null
-				const onSpace = (event: KeyboardEvent) => {
-					const target = event.target
-					if (
-						event.code !== "Space" ||
-						(isElement(target) && target.closest("[contenteditable]") !== null)
-					) {
-						return
-					}
-					event.preventDefault()
-					spaced = event.type === "keydown"
-					node.style.cursor = spaced ? "grab" : ""
-				}
 				// Two fingers on a touch screen pinch and move the canvas. Each finger's place is kept
 				// from its press; the second one down gives up whatever the first had begun.
 				const fingers = new Map<number, { x: number; y: number }>()
@@ -991,7 +986,15 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							return
 						}
 					}
-					if (event.button === 1 || (event.button === 0 && spaced)) {
+					if (event.button === 0 && held.now() === "zoom") {
+						event.preventDefault()
+						offer(StageMessage.ZoomedAt({ ...placeOf(event), out: event.altKey }))
+						return
+					}
+					if (
+						event.button === 1 ||
+						(event.button === 0 && (held.now() === "carry" || node.hasAttribute("data-panning")))
+					) {
 						event.preventDefault()
 						panning = { x: event.clientX, y: event.clientY }
 						node.style.cursor = "grabbing"
@@ -1264,7 +1267,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				const onUp = (event: PointerEvent) => {
 					if (panning !== null) {
 						panning = null
-						node.style.cursor = spaced ? "grab" : ""
+						held.shown()
 						return
 					}
 					const sweeping = sweep
@@ -1363,7 +1366,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				const onTaken = () => {
 					if (panning !== null) {
 						panning = null
-						node.style.cursor = spaced ? "grab" : ""
+						held.shown()
 						return
 					}
 					if (sweep?.far === true) {
@@ -1609,6 +1612,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						event.buttons !== 0 ||
 							event.pointerType === "touch" ||
 							node.hasAttribute("data-armed") ||
+							node.hasAttribute("data-panning") ||
 							(under?.closest("[contenteditable]") ?? null) !== null
 							? null
 							: pressed(layersUnder(under), pickedOn(node), deeply(event)),
@@ -1649,8 +1653,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				node.addEventListener("copy", onCopy)
 				node.addEventListener("cut", onCopy)
 				node.addEventListener("keydown", onKey)
-				node.addEventListener("keydown", onSpace)
-				node.addEventListener("keyup", onSpace)
+				const letGo = held.listen()
 				node.addEventListener("pointerdown", onDown)
 				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
@@ -1680,8 +1683,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					node.removeEventListener("copy", onCopy)
 					node.removeEventListener("cut", onCopy)
 					node.removeEventListener("keydown", onKey)
-					node.removeEventListener("keydown", onSpace)
-					node.removeEventListener("keyup", onSpace)
+					letGo()
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)
@@ -1959,6 +1961,7 @@ const styles = stylex.create({
 		userSelect: "none",
 		cursor: "default",
 	},
+	hand: { cursor: "grab" },
 	plane: {
 		position: "absolute",
 		insetBlockStart: 0,
@@ -2086,6 +2089,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly hovered?: string | null
 		/** a press picks the deepest layer, always */
 		readonly deep?: boolean
+		/** the hand is the tool picked: a drag carries the view */
+		readonly panning?: boolean
 		/** the page's only frame while nothing is picked: measured where it is drawn */
 		readonly lone?: string | null
 		/** the text whose words are being typed in place */
@@ -2247,6 +2252,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			.attrs({
 				"data-armed": options.armed ? "" : undefined,
 				"data-deep": options.deep === true ? "" : undefined,
+				"data-panning": options.panning === true ? "" : undefined,
 				role: "application",
 				"aria-label": "Canvas",
 				tabindex: "0",
@@ -2256,7 +2262,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-zoom": String(camera.zoom),
 				"data-html": options.html ?? undefined,
 				"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
-				...sx(styles.stage),
+				...sx(styles.stage, options.panning === true && styles.hand),
 			})
 			.onMount(Track().pipe(Mount.map(options.to)))
 			// Enter and Tab are told of by Track, which knows whether a button over the canvas has them

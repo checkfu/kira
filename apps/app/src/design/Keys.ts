@@ -516,6 +516,31 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "fitSelected",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit2",
 	},
+	// the same, for a hand already on the keys; + is = with shift, or the number pad's own
+	{
+		keys: "=",
+		label: "Zoom in, as + does",
+		action: "zoomIn",
+		matches: (pressed) =>
+			!pressed.mod && !pressed.alt && (pressed.key === "=" || pressed.key === "+"),
+	},
+	{
+		keys: "-",
+		label: "Zoom out",
+		action: "zoomOut",
+		matches: (pressed) => plain(pressed) && pressed.key === "-",
+	},
+	{
+		keys: "shift+0",
+		label: "Zoom to 100%",
+		action: "zoomReset",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit0",
+	},
+	{
+		keys: "h",
+		label: "Pan: drag the canvas, until another tool is picked; Space held does the same",
+	},
+	{ keys: "z", label: "Held, click to zoom in there, or out with alt" },
 	{ keys: "f2", label: "On a layer's row in Layers: rename it" },
 ]
 
@@ -593,6 +618,12 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"previousPage",
 ])
 
+/** Keys of the view that the canvas hears as they are held, or the page as a tool's. */
+const VIEWING_KEYS: ReadonlySet<string> = new Set(["h", "z"])
+
+const isViewing = (binding: Binding) =>
+	VIEWING.has(binding.action) || VIEWING_KEYS.has(binding.keys)
+
 /** The design's keys as ? shows them, in parts, read from the same table the canvas acts on. */
 export const DESIGN_PARTS: ReadonlyArray<{
 	readonly heading: string
@@ -601,9 +632,9 @@ export const DESIGN_PARTS: ReadonlyArray<{
 	{ heading: "Add", test: (binding: Binding) => ADDING.has(binding.keys) },
 	{
 		heading: "Layers",
-		test: (binding: Binding) => !ADDING.has(binding.keys) && !VIEWING.has(binding.action),
+		test: (binding: Binding) => !ADDING.has(binding.keys) && !isViewing(binding),
 	},
-	{ heading: "The canvas", test: (binding: Binding) => VIEWING.has(binding.action) },
+	{ heading: "The canvas", test: isViewing },
 ].map(({ heading, test }) => ({
 	heading,
 	entries: BINDINGS.flatMap((binding) =>
