@@ -32,6 +32,7 @@ export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
 		sends: BoardMessage.OpenedExport(),
 	},
 	"line",
+	{ label: "Find…", shortcut: "mod+f", off: on.empty, sends: BoardMessage.OpenedFind() },
 	{
 		label: "Zoom to fit",
 		shortcut: "shift+1",
