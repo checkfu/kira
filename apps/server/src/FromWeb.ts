@@ -14,12 +14,11 @@ import { asking } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Headers from "effect/http/Headers"
-import * as HttpClient from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import * as Schema from "effect/Schema"
+import { outside } from "./Outside.ts"
 
 /**
  * Reads the pictures and fonts an agent names by a web address, and keeps each as a file of the
@@ -50,7 +49,7 @@ const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 /** A file's bytes and headers from its address, redirects followed here so each is checked. */
 export const bytesAt = Effect.fn("FromWeb.bytesAt")(
 	function* (address: string) {
-		const http = yield* HttpClient.HttpClient
+		const http = yield* outside
 		let url = webAddress(address)
 		for (let sent = 0; sent <= REDIRECTS; sent += 1) {
 			if (url === undefined) {
@@ -85,9 +84,6 @@ export const bytesAt = Effect.fn("FromWeb.bytesAt")(
 		}
 		return yield* new NotBrought({ why: "the site sends on too many times" })
 	},
-	Effect.provide(FetchHttpClient.layer),
-	// a redirect comes back as its own answer, to be checked before it is followed
-	Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 	Effect.timeoutOrElse({
 		duration: READ_WITHIN,
 		orElse: () => Effect.fail(new NotBrought({ why: "the site didn't answer in time" })),
