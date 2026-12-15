@@ -442,6 +442,27 @@ export const makeCodeRoutes = (
 				),
 			),
 	)
+	const savedGroup = HttpApiBuilder.group(CodeApi, "saved", (handlers) =>
+		handlers
+			.handle("folder", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(Effect.flatMap(hostRunOf(params.id), (run) => saved.folder(run, query))),
+				),
+			)
+			.handle("file", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(Effect.flatMap(hostRunOf(params.id), (run) => saved.file(run, query))),
+				),
+			)
+			.handle("search", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(Effect.flatMap(hostRunOf(params.id), (run) => saved.search(run, query))),
+				),
+			),
+	)
 	const sessionGroup = HttpApiBuilder.group(CodeApi, "session", (handlers) =>
 		handlers
 			.handle("work", ({ params }) => Effect.andThen(unkeptAnswer, declared(workRead(params.id))))
@@ -851,8 +872,6 @@ export const makeCodeRoutes = (
 		})
 	/** What a hosted session saved: any member may read it, as they read its feed (SavedFiles.ts). */
 	const saved = savedFiles(checkfu)
-	const savedOf = (id: string, read: (run: string | null) => Answer): Answer =>
-		Effect.flatMap(hostRunOf(id), read)
 	/**
 	 * What a session's runs changed in its workspace, by its edit tool or its commands: each file
 	 * once, over the whole session, read from the host now and kept nowhere.
@@ -1144,7 +1163,7 @@ export const makeCodeRoutes = (
 	const SESSION = "/api/code/sessions/:id"
 	const routes = Layer.mergeAll(
 		HttpApiBuilder.layer(CodeApi).pipe(
-			Layer.provide([modelsGroup, hostGroup, sessionGroup]),
+			Layer.provide([modelsGroup, hostGroup, sessionGroup, savedGroup]),
 			Layer.provide(HttpServer.layerServices),
 		),
 		HttpRouter.add("POST", `${SESSION}/uploads`, ofSession(upload)),
@@ -1163,25 +1182,10 @@ export const makeCodeRoutes = (
 		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
 		HttpRouter.add(
 			"GET",
-			`${SESSION}/files`,
-			ofSession((id) => savedOf(id, saved.folder)),
-		),
-		HttpRouter.add(
-			"GET",
 			`${SESSION}/attached`,
 			ofSession((id) =>
 				Effect.flatMap(Effect.flatMap(sessionOf(id), runOf), (run) => sentFile(checkfu, run)),
 			),
-		),
-		HttpRouter.add(
-			"GET",
-			`${SESSION}/files/content`,
-			ofSession((id) => savedOf(id, saved.file)),
-		),
-		HttpRouter.add(
-			"GET",
-			`${SESSION}/files/search`,
-			ofSession((id) => savedOf(id, saved.search)),
 		),
 		HttpRouter.add("POST", `${SESSION}/fork`, ofSession(fork)),
 		HttpRouter.add("POST", `${SESSION}/files-back`, ofSession(filesBack)),

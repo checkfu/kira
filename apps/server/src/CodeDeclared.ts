@@ -3,6 +3,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpEffect from "effect/http/HttpEffect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import {
+	CodeBadInput,
 	CodeConflict,
 	CodeFault,
 	CodeHostFailed,
@@ -20,7 +21,10 @@ import type { CheckfuError } from "./Checkfu.ts"
  * contract names for its status, the host's fault is the host's, and any other fault is logged with
  * the call it was and told as nothing more than that.
  */
-export const declared = <A, R>(work: Effect.Effect<A, Answered | CheckfuError, R>) =>
+export const declared = <A, R>(
+	work: Effect.Effect<A, Answered | CheckfuError, R>,
+	what = "code: a request failed",
+) =>
 	Effect.flatMap(HttpServerRequest, (request) =>
 		work.pipe(
 			Effect.catchTags({
@@ -32,9 +36,11 @@ export const declared = <A, R>(work: Effect.Effect<A, Answered | CheckfuError, R
 							? Effect.fail(new CodeNotAllowed(said))
 							: refused.status === 404
 								? Effect.fail(new CodeNotFound(said))
-								: refused.status === 409
-									? Effect.fail(new CodeConflict(said))
-									: Effect.die(refused)
+								: refused.status === 400
+									? Effect.fail(new CodeBadInput(said))
+									: refused.status === 409
+										? Effect.fail(new CodeConflict(said))
+										: Effect.die(refused)
 				},
 				CheckfuError: (failed) => {
 					const { status, body } = passedOn(failed)
@@ -44,7 +50,7 @@ export const declared = <A, R>(work: Effect.Effect<A, Answered | CheckfuError, R
 				},
 			}),
 			Effect.catchDefect((defect) =>
-				Effect.logError("code: a request failed", Cause.die(defect)).pipe(
+				Effect.logError(what, Cause.die(defect)).pipe(
 					Effect.annotateLogs({
 						method: request.method,
 						path: new URL(request.url, "http://localhost").pathname,

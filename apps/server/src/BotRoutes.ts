@@ -14,12 +14,16 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { SecureRandom } from "effect/crypto"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import { BotApi } from "@kira/wire/BotApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import { libraryFrom, outputsKept } from "./BotLibrary.ts"
 import { usedBy } from "./BotUse.ts"
 import { feedBody, passedOn } from "./Checkfu.ts"
@@ -556,8 +560,36 @@ export const makeBotRoutes = (
 	 * each person reads their own conversation's files. A chat not started yet has saved nothing.
 	 */
 	const saved = savedFiles(checkfu)
-	const savedOf = (id: string, read: (run: string | null) => Answer): Answer =>
-		Effect.flatMap(readOf(id), (chat) => read(chat.run))
+	const savedGroup = HttpApiBuilder.group(BotApi, "saved", (handlers) =>
+		handlers
+			.handle("folder", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(
+						Effect.flatMap(readOf(params.id), (chat) => saved.folder(chat.run, query)),
+						"bots: a request failed",
+					),
+				),
+			)
+			.handle("file", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(
+						Effect.flatMap(readOf(params.id), (chat) => saved.file(chat.run, query)),
+						"bots: a request failed",
+					),
+				),
+			)
+			.handle("search", ({ params, query }) =>
+				Effect.andThen(
+					unkeptAnswer,
+					declared(
+						Effect.flatMap(readOf(params.id), (chat) => saved.search(chat.run, query)),
+						"bots: a request failed",
+					),
+				),
+			),
+	)
 
 	/** What waits for a chat's bot: its person's to read, oldest first. */
 	const waitingList = (id: string): Answer =>
@@ -634,26 +666,15 @@ export const makeBotRoutes = (
 
 	const CHAT = "/api/bots/chats/:id"
 	const routes = Layer.mergeAll(
+		HttpApiBuilder.layer(BotApi).pipe(
+			Layer.provide(savedGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("GET", `${CHAT}/waiting`, ofChat(waitingList)),
 		HttpRouter.add("DELETE", `${CHAT}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${CHAT}/waiting/:waited/send`, ofWaiting(waitingSend)),
 		HttpRouter.add("POST", "/api/bots/:agent/retire", ofAgent(retire)),
 		HttpRouter.add("GET", `${CHAT}/files/:file`, ofFile(download)),
-		HttpRouter.add(
-			"GET",
-			`${CHAT}/saved`,
-			ofChat((id) => savedOf(id, saved.folder)),
-		),
-		HttpRouter.add(
-			"GET",
-			`${CHAT}/saved/content`,
-			ofChat((id) => savedOf(id, saved.file)),
-		),
-		HttpRouter.add(
-			"GET",
-			`${CHAT}/saved/search`,
-			ofChat((id) => savedOf(id, saved.search)),
-		),
 		HttpRouter.add("POST", `${CHAT}/asks/:ask`, ofAsk(answer)),
 		HttpRouter.add("GET", `${CHAT}/feed`, ofChat(feed)),
 		HttpRouter.add("POST", `${CHAT}/messages`, ofChat(message)),

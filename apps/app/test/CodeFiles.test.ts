@@ -1,3 +1,4 @@
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { FileRead, FilesFound, FolderRead } from "@kira/board/MachineWords"
 import { Effect, Layer, Schema } from "effect"
@@ -212,9 +213,9 @@ describe("a hosted session's files", () => {
 	const failing = (why: string) =>
 		Layer.mergeAll(
 			world().layer,
-			FolderOf.toLayer(Effect.succeed(() => Effect.fail(why))),
-			FileOf.toLayer(Effect.succeed(() => Effect.fail(why))),
-			FoundIn.toLayer(Effect.succeed(() => Effect.fail(why))),
+			FolderOf.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
+			FileOf.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
+			FoundIn.toLayer(Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: why })))),
 		)
 	const search = HtmlLocator.label("Search for text in the files")
 	const none = Locator.text("Nothing is saved yet: its agent has not run a command.")
