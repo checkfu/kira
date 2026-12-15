@@ -506,7 +506,7 @@ export const encodeView = (view: View): string => {
 /** The view `encodeView` wrote, or null when the text isn't one. */
 export const decodeView = (text: string): View | null => {
 	try {
-		return Schema.decodeUnknownSync(ViewJson)(text)
+		return Schema.decodeSync(ViewJson)(text)
 	} catch {
 		return null
 	}

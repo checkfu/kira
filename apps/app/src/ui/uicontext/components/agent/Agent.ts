@@ -64,7 +64,7 @@ export interface PreparedStep {
 	readonly label: string
 	/** it can be undone, so a person may allow it for the session (`ActionSpec.reversible`) */
 	readonly reversible: boolean
-	readonly run: () => Effect.Effect<{ readonly before: Json; readonly after: Json }, AgentError>
+	readonly run: Effect.Effect<{ readonly before: Json; readonly after: Json }, AgentError>
 }
 
 /** A mounted component, as the registry holds it. */
@@ -416,57 +416,56 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 							return { consequential, current, confirmationTitle, state }
 						})
 						const checked = yield* validate()
-						const run = () =>
-							Effect.gen(function* () {
-								const current = yield* validate()
-								if (current.confirmationTitle !== checked.confirmationTitle) {
-									return yield* new AgentError({
-										reason: "stale-target",
-										message: "The action changed while waiting for confirmation. Review it again.",
-									})
-								}
-								const before = snapshot()
-								let accepted = false
-								controls.emit(message, () => {
-									accepted = true
+						const run = Effect.gen(function* () {
+							const current = yield* validate()
+							if (current.confirmationTitle !== checked.confirmationTitle) {
+								return yield* new AgentError({
+									reason: "stale-target",
+									message: "The action changed while waiting for confirmation. Review it again.",
 								})
-								if (!accepted) {
-									return yield* new AgentError({
-										reason: "gone",
-										message: `${id} is no longer on the page.`,
-									})
-								}
-								// `update` has run. For async work, wait until the contract says it's settled.
-								if (actionSpec.settled !== undefined) {
-									const settled = actionSpec.settled
-									yield* Effect.suspend(() => {
-										const now = latest()
-										return now === undefined || settled(now.model, now.props, message)
-											? Effect.void
-											: Effect.fail("waiting" as const)
-									}).pipe(
-										Effect.retry({ schedule: Schedule.spaced("16 millis") }),
-										Effect.mapError(
-											() =>
+							}
+							const before = snapshot()
+							let accepted = false
+							controls.emit(message, () => {
+								accepted = true
+							})
+							if (!accepted) {
+								return yield* new AgentError({
+									reason: "gone",
+									message: `${id} is no longer on the page.`,
+								})
+							}
+							// `update` has run. For async work, wait until the contract says it's settled.
+							if (actionSpec.settled !== undefined) {
+								const settled = actionSpec.settled
+								yield* Effect.suspend(() => {
+									const now = latest()
+									return now === undefined || settled(now.model, now.props, message)
+										? Effect.void
+										: Effect.fail("waiting" as const)
+								}).pipe(
+									Effect.retry({ schedule: Schedule.spaced("16 millis") }),
+									Effect.mapError(
+										() =>
+											new AgentError({
+												reason: "timeout",
+												message: `${action} on ${id} didn't finish.`,
+											}),
+									),
+									Effect.timeoutOrElse({
+										duration: spec.timeout ?? "10 seconds",
+										orElse: () =>
+											Effect.fail(
 												new AgentError({
 													reason: "timeout",
-													message: `${action} on ${id} didn't finish.`,
+													message: `${action} on ${id} didn't finish in time.`,
 												}),
-										),
-										Effect.timeoutOrElse({
-											duration: spec.timeout ?? "10 seconds",
-											orElse: () =>
-												Effect.fail(
-													new AgentError({
-														reason: "timeout",
-														message: `${action} on ${id} didn't finish in time.`,
-													}),
-												),
-										}),
-									)
-								}
-								return { before, after: snapshot() }
-							})
+											),
+									}),
+								)
+							}
+							return { before, after: snapshot() }
+						})
 						const prepared: PreparedStep = {
 							consequential: checked.consequential,
 							target: checked.current,
@@ -526,7 +525,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 					},
 					prepare,
 					act: (action, input, target) =>
-						Effect.flatMap(prepare(action, input, target), (step) => step.run()),
+						Effect.flatMap(prepare(action, input, target), (step) => step.run),
 				}
 				// A registry that misbehaves must never take the component down: people still need the
 				// control, and a failed component also breaks hydration.

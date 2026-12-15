@@ -1340,7 +1340,7 @@ const ComposerShown = Html.component({
 			// the microphone is held only while dictation is on, and let go of as it goes off
 			$.model.hearing?._tag === "On" &&
 				Subscription.make(DICTATION, "on", () =>
-					hear().pipe(
+					hear.pipe(
 						Stream.map((heard) =>
 							heard._tag === "Words"
 								? ComposerMessage.HeardWords({ text: heard.text, final: heard.final })

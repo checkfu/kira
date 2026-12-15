@@ -354,7 +354,7 @@ export const makeTools = (options: {
 						: `The page refused ${action}.`,
 				})
 			}
-			return yield* prepared.run()
+			return yield* prepared.run
 		}).pipe(
 			Effect.tap(() => Effect.sync(() => options.onActivity?.(activity(step, "done")))),
 			Effect.tapError((error) =>

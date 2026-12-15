@@ -18,7 +18,7 @@ export class ClipboardUnavailable extends Schema.TaggedError<
 >()("ClipboardUnavailable", { cause: Schema.Unknown }) {}
 
 /** A clipboard from a function that writes text. */
-export const writeWith = (write: (text: string) => Promise<unknown> | unknown): ClipboardShape => ({
+export const writeWith = (write: (text: string) => Promise<void> | void): ClipboardShape => ({
 	write: (text) =>
 		Effect.tryPromise({
 			try: async () => {
@@ -50,9 +50,8 @@ export const hostClipboard = (host: ClipboardShape): Layer.Layer<never> =>
 	)
 
 /** A clipboard from a function that writes text, such as a test's fake or a clipboard module's. */
-export const clipboardLayer = (
-	write: (text: string) => Promise<unknown> | unknown,
-): Layer.Layer<never> => Layer.succeed(Clipboard, writeWith(write)) as Layer.Layer<never>
+export const clipboardLayer = (write: (text: string) => Promise<void> | void): Layer.Layer<never> =>
+	Layer.succeed(Clipboard, writeWith(write)) as Layer.Layer<never>
 
 /** Writes text to the clipboard below; fails when the platform refuses. */
 export const writeClipboard = (text: string): Effect.Effect<void, ClipboardUnavailable> =>

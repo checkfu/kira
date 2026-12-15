@@ -1722,7 +1722,7 @@ export const Diff = Html.component({
 		const table = (asSplit: boolean) => {
 			const cols = asSplit ? (code ? 6 : 4) : code ? 4 : 2
 			const { rows, rest } = visibleRows(p, model, asSplit)
-			const out = rows.flatMap((row) => {
+			const drawn = (row: (typeof rows)[number]) => {
 				switch (row._tag) {
 					case "Head":
 						return [hunkHeader(row.hunk, cols)]
@@ -1753,7 +1753,8 @@ export const Diff = Html.component({
 						]
 					}
 				}
-			})
+			}
+			const out = rows.flatMap(drawn)
 			const table = h.table
 				.key(asSplit ? "split" : "unified")
 				.attrs(

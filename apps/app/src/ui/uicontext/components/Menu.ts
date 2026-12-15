@@ -396,7 +396,7 @@ const Rows = <M>(
 			.attrs({ "aria-hidden": "true", dir: "ltr", ...sx(styles.shortcut) })
 			.children(formatKeys(keys))
 	const blank = gutter && h.span.attrs({ "aria-hidden": "true", ...sx(styles.gutter) })
-	return (entries as ReadonlyArray<MenuEntry>).map((entry, index) => {
+	const row = (entry: MenuEntry, index: number) => {
 		switch (entry._tag) {
 			case "Separator":
 				return menu.separator(h.div.key(`separator-${index}`)).attrs(sx(styles.separator))
@@ -481,7 +481,8 @@ const Rows = <M>(
 			case "Submenu":
 				return submenu?.(entry) ?? null
 		}
-	})
+	}
+	return (entries as ReadonlyArray<MenuEntry>).map(row)
 }
 
 /** What `menuRows` sends up: a pick, and a submenu asking to open or close. */
@@ -775,6 +776,81 @@ export const MenuPreview = <M>(
 		h.kbd.attrs({ dir: "ltr", ...sx(styles.shortcut) }).children(formatKeys(keys))
 	const highlight = (value: string) =>
 		value === options.highlighted ? { "data-highlighted": "" } : {}
+	const row = (entry: (typeof options.entries)[number], index: number) => {
+		switch (entry._tag) {
+			case "Separator":
+				return [h.div.key(`separator-${index}`).attrs(sx(styles.separator))]
+			case "Label":
+				return [h.div.key(`label-${index}`).attrs(sx(styles.label)).children(entry.label)]
+			case "Item":
+				return [
+					h.div
+						.key(entry.value)
+						.attrs({
+							...highlight(entry.value),
+							...(entry.disabled === true ? { "data-disabled": "" } : {}),
+							...sx(
+								motionStyles.highlightFade,
+								styles.entry,
+								styles.stillEntry,
+								entry.tone === "danger" && styles.danger,
+							),
+						})
+						.children(
+							blank(),
+							h.span.attrs(sx(styles.entryLabel)).children(entry.label),
+							shortcut(entry.shortcut),
+						),
+				]
+			case "Checkbox":
+				return [
+					h.div
+						.key(entry.value)
+						.attrs({
+							...highlight(entry.value),
+							...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
+						})
+						.children(
+							h.span.attrs(sx(styles.gutter)).children(entry.checked && Tick(h)),
+							h.span.attrs(sx(styles.entryLabel)).children(entry.label),
+							shortcut(entry.shortcut),
+						),
+				]
+			case "Radio":
+				return [
+					entry.label !== undefined &&
+						h.div.key(`radio-label-${entry.group}`).attrs(sx(styles.label)).children(entry.label),
+					...entry.options.map((option) =>
+						h.div
+							.key(`radio-${entry.group}-${option.value}`)
+							.attrs({
+								...highlight(option.value),
+								...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
+							})
+							.children(
+								h.span
+									.attrs(sx(styles.gutter))
+									.children(option.value === entry.value && h.span.attrs(sx(styles.dot))),
+								h.span.attrs(sx(styles.entryLabel)).children(option.label),
+							),
+					),
+				]
+			case "Submenu":
+				return [
+					h.div
+						.key(entry.value)
+						.attrs({
+							...highlight(entry.value),
+							...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
+						})
+						.children(
+							blank(),
+							h.span.attrs(sx(styles.entryLabel)).children(entry.label),
+							h.span.attrs(sx(styles.more)).children("›"),
+						),
+				]
+		}
+	}
 	return h.div
 		.attrs({
 			"aria-hidden": "true",
@@ -782,84 +858,5 @@ export const MenuPreview = <M>(
 			"data-still": "",
 			...sx(motionStyles.popup, styles.popup, styles.still),
 		})
-		.children(
-			...options.entries.flatMap((entry, index) => {
-				switch (entry._tag) {
-					case "Separator":
-						return [h.div.key(`separator-${index}`).attrs(sx(styles.separator))]
-					case "Label":
-						return [h.div.key(`label-${index}`).attrs(sx(styles.label)).children(entry.label)]
-					case "Item":
-						return [
-							h.div
-								.key(entry.value)
-								.attrs({
-									...highlight(entry.value),
-									...(entry.disabled === true ? { "data-disabled": "" } : {}),
-									...sx(
-										motionStyles.highlightFade,
-										styles.entry,
-										styles.stillEntry,
-										entry.tone === "danger" && styles.danger,
-									),
-								})
-								.children(
-									blank(),
-									h.span.attrs(sx(styles.entryLabel)).children(entry.label),
-									shortcut(entry.shortcut),
-								),
-						]
-					case "Checkbox":
-						return [
-							h.div
-								.key(entry.value)
-								.attrs({
-									...highlight(entry.value),
-									...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
-								})
-								.children(
-									h.span.attrs(sx(styles.gutter)).children(entry.checked && Tick(h)),
-									h.span.attrs(sx(styles.entryLabel)).children(entry.label),
-									shortcut(entry.shortcut),
-								),
-						]
-					case "Radio":
-						return [
-							entry.label !== undefined &&
-								h.div
-									.key(`radio-label-${entry.group}`)
-									.attrs(sx(styles.label))
-									.children(entry.label),
-							...entry.options.map((option) =>
-								h.div
-									.key(`radio-${entry.group}-${option.value}`)
-									.attrs({
-										...highlight(option.value),
-										...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
-									})
-									.children(
-										h.span
-											.attrs(sx(styles.gutter))
-											.children(option.value === entry.value && h.span.attrs(sx(styles.dot))),
-										h.span.attrs(sx(styles.entryLabel)).children(option.label),
-									),
-							),
-						]
-					case "Submenu":
-						return [
-							h.div
-								.key(entry.value)
-								.attrs({
-									...highlight(entry.value),
-									...sx(motionStyles.highlightFade, styles.entry, styles.stillEntry),
-								})
-								.children(
-									blank(),
-									h.span.attrs(sx(styles.entryLabel)).children(entry.label),
-									h.span.attrs(sx(styles.more)).children("›"),
-								),
-						]
-				}
-			}),
-		)
+		.children(...options.entries.flatMap(row))
 }
