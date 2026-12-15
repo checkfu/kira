@@ -1,5 +1,6 @@
 import { CODE_STARTS } from "./CodeStarts.ts"
-import { Effect, Result, Schema, SchemaAST } from "effect"
+import { isList, isRecord } from "./JsonValues.ts"
+import { Effect, Result, Schema, SchemaAST, SchemaIssue } from "effect"
 import { NOTES_MOST, NOTE_TEXT_MOST, NotePath } from "./BotNotes.ts"
 import { DesignAnswer } from "./DesignReads.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
@@ -2143,6 +2144,92 @@ export const fieldsOf = (
 const listed = (names: ReadonlyArray<string>) =>
 	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
+/** Where in an input a schema found fault, as paths of keys. */
+const faultsIn = (
+	schema: Schema.Codec<unknown, unknown>,
+	input: unknown,
+): ReadonlyArray<ReadonlyArray<PropertyKey>> => {
+	// every fault, not the first: a null is found beside what else is wrong
+	const result = Schema.decodeUnknownResult(schema)(input, {
+		onExcessProperty: "error",
+		errors: "all",
+	})
+	return Result.isSuccess(result)
+		? []
+		: SchemaIssue.makeFormatterStandardSchemaV1()(result.failure.issue).issues.map(
+				(issue) => issue.path?.map((step) => (typeof step === "object" ? step.key : step)) ?? [],
+			)
+}
+
+/** The input with the key at `path` taken out, where it is there and null; the same input if not. */
+const withoutNullAt = (value: Schema.Json, path: ReadonlyArray<PropertyKey>): Schema.Json => {
+	const [key, ...rest] = path
+	if (key === undefined) {
+		return value
+	}
+	if (isList(value)) {
+		const at = Number(key)
+		const child = value[at]
+		// a null in a list is no field left out
+		if (child === undefined || rest.length === 0) {
+			return value
+		}
+		const next = withoutNullAt(child, rest)
+		return next === child ? value : value.map((each, place) => (place === at ? next : each))
+	}
+	if (!isRecord(value)) {
+		return value
+	}
+	const name = String(key)
+	const child = value[name]
+	if (child === undefined) {
+		return value
+	}
+	if (rest.length === 0) {
+		return child === null
+			? Object.fromEntries(Object.entries(value).filter(([each]) => each !== name))
+			: value
+	}
+	const next = withoutNullAt(child, rest)
+	return next === child
+		? value
+		: Object.fromEntries(
+				Object.entries(value).map(([each, was]) => [each, each === name ? next : was]),
+			)
+}
+
+/**
+ * The input with each null a schema refused taken out, where taking it out leaves nothing wrong at
+ * that place: null in an optional field means the field left out, for every command and at every
+ * depth, whatever words describe used. A null the schema accepts (a field that may be cleared) was
+ * never refused, so it stays; a null in a field that is needed stays too, and is refused as it was.
+ */
+export const withoutRefusedNulls = (
+	schema: Schema.Codec<unknown, unknown>,
+	input: Schema.Json,
+): Schema.Json => {
+	let current = input
+	for (let round = 0; round < NULL_ROUNDS; round += 1) {
+		let next = current
+		for (const path of faultsIn(schema, current)) {
+			const tried = withoutNullAt(next, path)
+			// only where the key's own fault is gone: a needed field is not made missing
+			if (tried !== next && !faultsIn(schema, tried).some((again) => samePath(again, path))) {
+				next = tried
+			}
+		}
+		if (next === current) {
+			return current
+		}
+		current = next
+	}
+	return current
+}
+/** Nulls are taken out a level at a time, as deep as a definition goes. */
+const NULL_ROUNDS = 8
+const samePath = (a: ReadonlyArray<PropertyKey>, b: ReadonlyArray<PropertyKey>) =>
+	a.length === b.length && a.every((step, at) => step === b[at])
+
 /** Each command by its input schema, to name it in a refusal. */
 let commandOf: ReadonlyMap<Schema.Top, string> | undefined
 
@@ -2161,7 +2248,10 @@ export const decode = <S extends Schema.Codec<unknown, unknown>>(
 	const unknown = SchemaAST.isObjects(schema.ast)
 		? given.filter((key) => !fields.some((field) => field.name === key))
 		: []
-	const result = Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error" })
+	const readable: unknown = Schema.is(Schema.Json)(input)
+		? withoutRefusedNulls(schema, input)
+		: input
+	const result = Schema.decodeUnknownResult(schema)(readable, { onExcessProperty: "error" })
 	if (Result.isSuccess(result) && unknown.length === 0) {
 		return result.success
 	}
