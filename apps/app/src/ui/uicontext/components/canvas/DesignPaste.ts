@@ -10,21 +10,22 @@ import { parsePathData } from "./Svg.ts"
 // groups, rectangles, ellipses, text, auto layout, fills, gradients, strokes, shadows and blurs come
 // across as layers; vectors and boolean shapes as paths from their outlines; an instance as the
 // component it shows. Pictures aren't on the clipboard, so a picture fill comes in gray. Loaded only
-// when a paste holds such an archive.
+// when a paste holds such an archive. The readings below are exported for a second way out of the same
+// archive, as HTML (design/LayersPaste.ts).
 
-type Rec = { readonly [key: string]: Value }
+export type Rec = { readonly [key: string]: Value }
 type Node = Rec
-type Matrix = readonly [number, number, number, number, number, number]
+export type Matrix = readonly [number, number, number, number, number, number]
 
-const rec = (v: Value | undefined): Rec | undefined =>
+export const rec = (v: Value | undefined): Rec | undefined =>
 	v !== null && typeof v === "object" && !ArrayBuffer.isView(v) && !Array.isArray(v) ? (v as Rec) : undefined
-const list = (v: Value | undefined): ReadonlyArray<Value> => (Array.isArray(v) ? (v as ReadonlyArray<Value>) : [])
+export const list = (v: Value | undefined): ReadonlyArray<Value> => (Array.isArray(v) ? (v as ReadonlyArray<Value>) : [])
 /** The records in a list, skipping anything else. */
-const recs = (v: Value | undefined): ReadonlyArray<Rec> => list(v).map(rec).filter((r): r is Rec => r !== undefined)
-const num = (v: Value | undefined, fallback = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fallback)
-const str = (v: Value | undefined, fallback = "") => (typeof v === "string" ? v : fallback)
-const r2 = (n: number) => Math.round(n * 100) / 100
-const guidOf = (v: Value | undefined) => {
+export const recs = (v: Value | undefined): ReadonlyArray<Rec> => list(v).map(rec).filter((r): r is Rec => r !== undefined)
+export const num = (v: Value | undefined, fallback = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fallback)
+export const str = (v: Value | undefined, fallback = "") => (typeof v === "string" ? v : fallback)
+export const r2 = (n: number) => Math.round(n * 100) / 100
+export const guidOf = (v: Value | undefined) => {
 	const g = rec(v)
 	return g === undefined ? "" : `${num(g["sessionID"])}:${num(g["localID"])}`
 }
@@ -69,12 +70,12 @@ export const readArchive = (bytes: Uint8Array): { readonly nodes: ReadonlyArray<
 
 const hex2 = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 255).toString(16).padStart(2, "0").toUpperCase()
 const hexOf = (c: Rec | undefined) => (c === undefined ? "#000000" : `#${hex2(num(c["r"]))}${hex2(num(c["g"]))}${hex2(num(c["b"]))}`)
-const hex8 = (c: Rec | undefined, opacity = 1) => {
+export const hex8 = (c: Rec | undefined, opacity = 1) => {
 	const a = num(c?.["a"], 1) * opacity
 	return a >= 0.999 ? hexOf(c) : `${hexOf(c)}${hex2(a)}`
 }
 
-const visible = (v: Value | undefined) => list(v).flatMap((p) => {
+export const visible = (v: Value | undefined) => list(v).flatMap((p) => {
 	const paint = rec(p)
 	return paint === undefined || paint["visible"] === false ? [] : [paint]
 })
@@ -123,7 +124,7 @@ const effectsOf = (n: Node, id: string): Array<ShapeEffect> =>
 		return [{ id: `${id}-e${i}`, kind, x: r2(num(offset?.["x"])), y: r2(num(offset?.["y"])), blur: r2(num(e["radius"])), spread: r2(num(e["spread"])), color: kind === "blur" ? "#000000" : hex8(rec(e["color"])) }]
 	})
 
-const weights: ReadonlyArray<readonly [RegExp, number]> = [
+export const weights: ReadonlyArray<readonly [RegExp, number]> = [
 	[/thin|hairline/u, 100], [/extra\s*light|ultra\s*light/u, 200], [/semi\s*bold|demi\s*bold/u, 600], [/extra\s*bold|ultra\s*bold/u, 800],
 	[/light/u, 300], [/medium/u, 500], [/black|heavy/u, 900], [/bold/u, 700],
 ]
@@ -170,7 +171,7 @@ const layoutOf = (n: Node): Layout | undefined => {
 	}
 }
 
-const hugs = (v: Value | undefined) => str(v).startsWith("RESIZE_TO_FIT")
+export const hugs = (v: Value | undefined) => str(v).startsWith("RESIZE_TO_FIT")
 
 /** How a layer sizes on each axis: in auto layout, around its children, or with its text. */
 const sizingOf = (n: Node, parent: Node | null): { sizingW?: Sizing; sizingH?: Sizing } => {
@@ -201,7 +202,7 @@ const times = (m: Matrix, n: Matrix): Matrix => [
 	m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
 ]
 const apply = (m: Matrix, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] })
-const matrixOf = (n: Node): Matrix => {
+export const matrixOf = (n: Node): Matrix => {
 	const t = rec(n["transform"])
 	return [num(t?.["m00"], 1), num(t?.["m10"]), num(t?.["m01"]), num(t?.["m11"], 1), num(t?.["m02"]), num(t?.["m12"])]
 }
@@ -231,7 +232,7 @@ const pathData = (blob: Uint8Array, m: Matrix): string => {
 type Counts = { pictures: number }
 
 /** Whether an ellipse is whole: not an arc, and with no hole. */
-const whole = (n: Node) => {
+export const whole = (n: Node) => {
 	const arc = rec(n["arcData"])
 	return arc === undefined || (Math.abs(num(arc["endingAngle"], Math.PI * 2) - num(arc["startingAngle"]) - Math.PI * 2) < 1e-3 && num(arc["innerRadius"]) === 0)
 }

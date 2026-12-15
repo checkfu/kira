@@ -1,5 +1,6 @@
 import { SpacingPull } from "./SpacingHandles.ts"
 import { Clipped } from "./ReadClipboard.ts"
+import { ReadAs } from "./ReadLayers.ts"
 import { ExportSetting, Format } from "./ExportSettings.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
@@ -87,6 +88,13 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	BroughtPictures: { brought: Schema.Array(Brought), spot: PictureSpot },
 	/** the pictures a pasted page shows from elsewhere were kept, or not: now it can be pasted */
 	BroughtForPaste: { html: Schema.String, home: CanvasHome, brought: Schema.Array(Brought) },
+	/** layers copied in another design app were read, for that home; `near` as they were pasted */
+	ReadLayers: {
+		html: Schema.String,
+		near: Schema.NullOr(Schema.String),
+		home: CanvasHome,
+		read: ReadAs,
+	},
 	Here: { people: Schema.Array(Schema.String) },
 	/** someone changed this design: the workspace says so, not what */
 	Nudged: {},
