@@ -120,6 +120,15 @@ export const makeMachines = (sql: Sql) => {
 			})
 		},
 
+		/** The person's own machine, to read or change how it is set up. Nobody else's, and not a revoked one. */
+		arranged: (id: string, actor: Actor): Machine => {
+			const machine = own(id, actor)
+			if (machine.revokedAt !== null) {
+				throw refusal("NotFound")
+			}
+			return machine
+		},
+
 		/** Revokes a machine: its line is refused from now on. Revoked again, nothing changes. */
 		revoke: (id: string, actor: Actor): Machine =>
 			sql.atomically(() => {

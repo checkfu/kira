@@ -9,6 +9,8 @@ import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
 import type { MergeOutcome, MergeWords, PushOutcome } from "@kira/wire/Machine"
 import type {
+	ArrangeAnswer,
+	Arranging,
 	LandAnswer,
 	MachineLine,
 	PageLine,
@@ -65,6 +67,9 @@ export const SAY_WAIT = "70 seconds"
 
 /** How long a machine is given to push or merge: longer than git and its hooks are given there. */
 export const LAND_WAIT = "150 seconds"
+
+/** How long a machine is given to read or change its setup: it asks git of each folder it keeps. */
+export const ARRANGE_WAIT = "15 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
@@ -262,6 +267,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<MergeOutcome> => ({ _tag: "Unanswered" }))),
+					),
+				/** Reads or changes how it is set up, for its owner. Nothing of it is kept here. */
+				arrange: (asked: Arranging): Effect.Effect<ArrangeAnswer> =>
+					Effect.callback<ArrangeAnswer>((resume) => {
+						const giveUp = relay.askArrange(asked, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): ArrangeAnswer => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 					Effect.sync(() => {

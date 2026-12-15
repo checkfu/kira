@@ -1,0 +1,79 @@
+import * as Schema from "effect/Schema"
+import { MachineTool } from "./MachineWords.ts"
+
+/**
+ * How a machine is set up: the folder each project's sessions start in, and the model each coding
+ * tool starts on. The machine keeps both in files of its own. Its owner reads and changes them from
+ * Kira, and Kira passes the words on and keeps none of them.
+ *
+ * Schemas only, as MachineWords is, so the connector takes them without taking the board.
+ */
+
+/** A folder on the machine: from its root, or from its owner's home with "~/". */
+export const FolderPath = Schema.String.check(
+	Schema.isMaxLength(1024),
+	// no control characters: it is shown, and kept in a file a person reads
+	Schema.isPattern(/^(?:\/|~$|~\/)[^\p{Cc}]*$/u),
+)
+
+/**
+ * A model's name as its tool takes it. It goes to the tool as an argument, so it never begins with
+ * "-": a name can't be one of the tool's options.
+ */
+export const ModelName = Schema.String.check(
+	Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,99}$/u),
+)
+
+/** Why a folder can't be used: it is not there (or is no folder), or it is in no git repository. */
+export const FolderFault = Schema.Literals(["missing", "no_repository"])
+export type FolderFault = typeof FolderFault.Type
+
+/** The folder kept for one project, and what is wrong with it now, if anything is. */
+export const ArrangedFolder = Schema.Struct({
+	project: Schema.Struct({ id: Schema.String, title: Schema.String }),
+	path: Schema.String,
+	fault: Schema.NullOr(FolderFault),
+})
+export type ArrangedFolder = typeof ArrangedFolder.Type
+
+export const ArrangedTool = Schema.Struct({
+	tool: MachineTool,
+	/** its program is on the machine */
+	installed: Schema.Boolean,
+	/** the model its owner set; null for none */
+	model: Schema.NullOr(Schema.String),
+	/** the model the connector was started with, used while none is set; null leaves it to the tool */
+	usual: Schema.NullOr(Schema.String),
+})
+export type ArrangedTool = typeof ArrangedTool.Type
+
+/** The most repositories a machine offers to pick from. */
+export const OFFERED_MOST = 100
+
+export const Arrangement = Schema.Struct({
+	/** where the sessions of every other project start */
+	start: Schema.String,
+	folders: Schema.Array(ArrangedFolder),
+	/** repositories to pick from: the ones in use, and those right inside `start`. Paths, nothing in them */
+	offered: Schema.Array(Schema.String).check(Schema.isMaxLength(OFFERED_MOST)),
+	tools: Schema.Array(ArrangedTool),
+})
+export type Arrangement = typeof Arrangement.Type
+
+/** One change to it, its owner's. Null takes the folder, or the model, away. */
+export const ArrangeChange = Schema.Union([
+	Schema.TaggedStruct("Folder", {
+		project: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+		path: Schema.NullOr(FolderPath),
+	}),
+	Schema.TaggedStruct("Model", { tool: MachineTool, model: Schema.NullOr(ModelName) }),
+])
+export type ArrangeChange = typeof ArrangeChange.Type
+
+/** What reading or changing it came to: how it stands now, or why nothing was changed. */
+export const Arranged = Schema.Union([
+	Schema.TaggedStruct("Stands", { arrangement: Arrangement }),
+	/** `not_kept`: the machine's own file could not be read or written */
+	Schema.TaggedStruct("Refused", { why: Schema.Union([FolderFault, Schema.Literal("not_kept")]) }),
+])
+export type Arranged = typeof Arranged.Type
