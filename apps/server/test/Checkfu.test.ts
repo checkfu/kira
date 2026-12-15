@@ -2165,3 +2165,69 @@ describe("the environment made for a project's cloud settings", () => {
 			}),
 	)
 })
+
+describe("a run's at-once branches, as the host is asked of them", () => {
+	it.effect(
+		"names the branch in each call, and finds a run's sessions among its automation's",
+		() =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const layer = Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request) =>
+						Effect.sync(() => {
+							const body =
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: ""
+							asked.push(
+								`${request.method} ${new URL(request.url).pathname} ${UrlParams.toString(request.urlParams)} ${body}`.trim(),
+							)
+							const answer = request.url.endsWith("/v1/sessions")
+								? page([
+										{ id: "s1", automation_run: { run_id: "r1", branch_id: "b1" } },
+										{ id: "s2", automation_run: { run_id: "r1" } },
+										{ id: "s3", automation_run: { run_id: "r0" } },
+										{ id: "s4" },
+									])
+								: request.url.endsWith("/signal_token")
+									? { token: "t1" }
+									: {
+											id: "r1",
+											status: "waiting",
+											branch_waits: [{ node: "n", kind: "signal", message: null, branch_id: "b1" }],
+											branch_steps: { branch_id: "b1", steps: [{ node: "m", exit: "out" }] },
+										}
+							return HttpClientResponse.fromWeb(request, Response.json(answer))
+						}),
+					),
+				)
+				const checkfu = yield* makeCheckfu(
+					{ url: "http://host.test", key: Redacted.make("k") },
+					layer,
+				)
+				const run = yield* checkfu.automationRun("r1", "b1")
+				assert.deepStrictEqual(run.branch_steps?.steps, [{ node: "m", exit: "out" }])
+				const at = { node: "n", visit: 2, branch: "b1" }
+				yield* checkfu.resolveApproval("r1", at, "approved")
+				yield* checkfu.signal("r1", at)
+				assert.deepStrictEqual(asked, [
+					"GET /v1/automation_runs/r1 branch_id=b1",
+					'POST /v1/automation_runs/r1/approval  {"node":"n","visit":2,"resolution":"approved","branch_id":"b1"}',
+					"GET /v1/automation_runs/r1/signal_token branch_id=b1",
+					'POST /v1/automation_runs/r1/resume  {"node":"n","visit":2,"token":"t1","branch_id":"b1"}',
+				])
+				assert.deepStrictEqual(
+					yield* checkfu.runSessions({
+						id: "r1",
+						automation_id: "a1",
+						created_at: "2026-12-15T01:00:00.000Z",
+					}),
+					[
+						{ id: "s1", branch: "b1" },
+						{ id: "s2", branch: null },
+					],
+				)
+			}),
+	)
+})
