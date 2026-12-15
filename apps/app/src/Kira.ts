@@ -142,7 +142,13 @@ export {
 	EditCode,
 	CodeData,
 } from "./kira/Code.ts"
-export { AddCodeComment, CodeNotesOf, EditCodeComment, SetCodeViewed } from "./kira/CodeNotes.ts"
+export {
+	AddCodeComment,
+	CodeNotesOf,
+	EditCodeComment,
+	PullCommentsOf,
+	SetCodeViewed,
+} from "./kira/CodeNotes.ts"
 export {
 	Channels,
 	ProjectChannels,

@@ -7,7 +7,7 @@ import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
 import type { PickerMessages, PickersAccess } from "./PropertyPickers.ts"
 import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
-import { ProjectStatus, vaultsOf } from "@kira/board/Projects"
+import { ProjectStatus, reviewBotsOf, vaultsOf } from "@kira/board/Projects"
 import type { ProjectChange } from "./Project.ts"
 import { PROJECT_STATUSES, projectRing, projectStatusLabel } from "./Project.ts"
 
@@ -18,6 +18,8 @@ export const ProjectPickerKey = Schema.Literals([
 	"environment",
 	"vaults",
 	"session_hours",
+	"review_tells",
+	"review_bots",
 ])
 export type ProjectPickerKey = typeof ProjectPickerKey.Type
 
@@ -87,15 +89,44 @@ export const sessionHoursField: Property = {
 	})),
 }
 
+/** What happens when a review asks for changes or checks fail, as a project's field: none picked asks. */
+export const reviewTellsField: Property = {
+	key: "review_tells",
+	label: "Reviews and failed checks",
+	kind: "select",
+	empty: "Ask me",
+	options: [
+		{ value: "ask", label: "Ask me" },
+		{ value: "agent", label: "Tell the agent" },
+	],
+}
+
+/** The bots a project listens to, as its field: one is added from what it wrote, and picked here to take it away. */
+export const reviewBotsField = (bots: ReadonlyArray<string>): Property => ({
+	key: "review_bots",
+	label: "Bots it listens to",
+	kind: "multiSelect",
+	empty: "None",
+	options: bots.map((bot) => ({ value: bot, label: bot })),
+})
+
 /**
  * A pick, as the change it makes. `vaults` is what the project holds now: a
- * vault picked is added to them, or taken away when it was there.
+ * vault picked is added to them, or taken away when it was there. `bots` is those it listens to.
  */
 export const pickedProjectChange = (
 	picking: ProjectPickerKey | null,
 	value: string,
 	vaults: string | null = null,
+	bots: string | null = null,
 ): ProjectChange | undefined => {
+	if (picking === "review_tells") {
+		return { review_tells: value === "agent" ? "agent" : null }
+	}
+	if (picking === "review_bots") {
+		const left = reviewBotsOf(bots).filter((each) => each !== value)
+		return { review_bots: left.length === 0 ? null : left.join(" ") }
+	}
 	if (picking === "environment") {
 		return { environment: value === NONE ? null : value }
 	}
@@ -152,6 +183,8 @@ export const ProjectPickers = <M>(
 			readonly vaults: string | null
 			/** how long a session may work before it is ended; null is the standard hour */
 			readonly sessionHours?: number | null
+			readonly reviewTells?: "agent" | null
+			readonly reviewBots?: string | null
 			readonly environments: ReadonlyArray<HostThing>
 			readonly vaultsToPick: ReadonlyArray<HostThing>
 		}
@@ -220,6 +253,29 @@ export const ProjectPickers = <M>(
 							tip: "How long a coding session of this project may work before it is ended",
 							unset: { _tag: "Icon", name: "clock" } as const,
 						},
+						{
+							key: "review_tells" as const,
+							field: reviewTellsField,
+							value: host.reviewTells ?? "ask",
+							empty: "ask me",
+							lead: "Reviews and failed checks",
+							tip: "When a review asks for changes or checks fail on a session's pull request",
+							unset: { _tag: "Icon", name: "branch" } as const,
+						},
+						...(reviewBotsOf(host.reviewBots).length === 0
+							? []
+							: [
+									{
+										key: "review_bots" as const,
+										field: reviewBotsField(reviewBotsOf(host.reviewBots)),
+										value: host.reviewBots ?? "",
+										values: reviewBotsOf(host.reviewBots),
+										empty: "none",
+										lead: "Bots it listens to",
+										tip: "Bots whose comments on a pull request are sent to the session's agent",
+										unset: { _tag: "Icon", name: "bot" } as const,
+									},
+								]),
 						{
 							key: "vaults" as const,
 							field: vaultsField(host.vaultsToPick),

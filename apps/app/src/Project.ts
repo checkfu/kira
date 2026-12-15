@@ -25,6 +25,8 @@ export interface ProjectChange {
 	readonly environment?: string | null
 	readonly vaults?: string | null
 	readonly session_hours?: number | null
+	readonly review_tells?: "agent" | null
+	readonly review_bots?: string | null
 }
 
 export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals
