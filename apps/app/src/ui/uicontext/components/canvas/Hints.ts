@@ -27,6 +27,7 @@ export const hintOf = (props: Pick<CanvasViewportProps, "tool" | "shapes" | "sel
 		case "diamond":
 			return "Hold Shift to keep proportions, Alt to draw from the middle"
 		case "pen": return "Click and drag, release when you're finished"
+		case "laser": return "Drag to point something out: everyone here sees the line, and it is not kept"
 		case "text": return "Tip: you can also add text by double-clicking anywhere with the selection tool"
 		case "select":
 			return props.selection.length > 0 ? "Hold Alt and drag to duplicate" : "To move the board, hold the mouse wheel or Space while dragging, or use the Hand tool"
