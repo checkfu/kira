@@ -125,6 +125,8 @@ export const panel = stylex.create({
 		cursor: "pointer",
 	},
 	current: { backgroundColor: color.selected },
+	// pointed at on the canvas: as the row looks when it is pointed at itself
+	hovered: { backgroundColor: color.hover },
 	// a layer's line is picked and pointed at as a whole, its marks included: as wide as a page's
 	// row above it, so the two lists select at one width
 	rowLine: {
@@ -178,6 +180,8 @@ interface SidePanelTo<M> {
 	readonly pageAdded: () => M
 	readonly pagePicked: (page: string) => M
 	readonly picked: (layer: string, shift: boolean) => M
+	/** a layer's row is pointed at, or no longer (null) */
+	readonly hovered: (layer: string | null) => M
 	/** ↑ or ↓ on a row: the row above or below it */
 	readonly stepped: (layer: string, shift: boolean) => M
 	/** a row's name is to be typed over; null when that is given up */
@@ -210,6 +214,8 @@ export const SidePanel = <M, R = never>(
 		readonly selected: string | null
 		/** the layers picked beside the selected one */
 		readonly also: ReadonlySet<string>
+		/** the layer pointed at on the canvas */
+		readonly hovered: string | null
 		/** the layer whose name is being typed over */
 		readonly renaming: string | null
 		readonly versions: ReadonlyArray<CanvasVersion>
@@ -265,10 +271,15 @@ export const SidePanel = <M, R = never>(
 				.attrs(
 					sx(
 						panel.rowLine,
+						layer.id === options.hovered && panel.hovered,
 						(layer.id === options.selected || also.has(layer.id)) && panel.current,
 						stylex.defaultMarker(),
 					),
 				)
+				.on("pointerenter", ({ pointerType }) =>
+					pointerType === "touch" ? undefined : to.hovered(layer.id),
+				)
+				.on("pointerleave", to.hovered(null))
 				.children(
 					options.renaming === layer.id
 						? Input(h, { style: panel.rename })

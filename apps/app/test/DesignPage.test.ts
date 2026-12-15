@@ -2697,6 +2697,60 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(zoomPivot(null, [box(100, 60)]), { x: 0, y: 0 })
 	})
 
+	it("outlines the layer pointed at on the canvas and its row, and a picked frame's texts", async () => {
+		const { layer } = seeded()
+		const drawnAs = (id: string) =>
+			Locator.inside(
+				HtmlLocator.role("application", { name: "Canvas" }),
+				Locator.attr("data-layer", id),
+			)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			const line = () => String(page.root.get(drawnAs("title")).attrs?.["style"])
+			assert.notInclude(line(), "outline")
+			yield* page.mounted(Track, { _tag: "Hovered", layer: "title" })
+			assert.match(line(), /outline:calc\(1px .*solid/u)
+			yield* page.mounted(Track, { _tag: "Hovered", layer: null })
+			assert.notInclude(line(), "outline")
+			yield* page.click(layerRow("Card"))
+			assert.match(line(), /outline:calc\(1px .*dotted/u)
+			// the layer picked has its own outline, and no second one for being pointed at
+			yield* page.click(layerRow("Hello there"))
+			yield* page.mounted(Track, { _tag: "Hovered", layer: "title" })
+			assert.notInclude(line(), "outline")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists every layer under the pointer, and picks the one chosen", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, { _tag: "Listed", layers: ["title", "card"] })
+			yield* page.fire(canvas, "contextmenu", { clientX: 40, clientY: 40, button: 2 })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Hello there" })).toExist()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Card" }))
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("picks the deepest layer always, once the File menu's choice says so", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(canvas).toHaveAttribute("data-deep", false)
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(
+				HtmlLocator.role("menuitemcheckbox", { name: "Click picks the deepest layer" }),
+			)
+			yield* page.expect(canvas).toHaveAttribute("data-deep", "")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// one zoom on every canvas: the kit's, whose level opens a menu; fitting is in it, not a button of its own
 	it("fits from the zoom level's menu, with no Fit button beside it", async () => {
 		const { layer } = seeded()
