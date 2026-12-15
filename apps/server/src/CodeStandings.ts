@@ -41,7 +41,10 @@ const every = (life: CodeLife): number =>
 export const makeCodeStandings = (
 	board: Board,
 	checkfu:
-		| Pick<Checkfu, "latest" | "wanted" | "interrupt" | "capRead" | "carryOn" | "message">
+		| Pick<
+				Checkfu,
+				"latest" | "wanted" | "interrupt" | "capRead" | "carryOn" | "message" | "answerPlans"
+		  >
 		| undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
