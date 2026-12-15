@@ -16,7 +16,7 @@ import {
 	served,
 } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
@@ -110,7 +110,10 @@ interface Armed {
 	wake?: Effect.Effect<void>
 }
 
-class ErrorsRefused extends Data.TaggedError("ErrorsRefused")<{ readonly cause: unknown }> {}
+class ErrorsRefused extends Schema.TaggedError<ErrorsRefused, { readonly brand: unique symbol }>()(
+	"ErrorsRefused",
+	{ cause: Schema.Unknown },
+) {}
 
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",

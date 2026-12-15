@@ -1,4 +1,4 @@
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import PostalMime from "postal-mime"
 import type { Mail } from "./AutomationMail.ts"
@@ -30,7 +30,9 @@ const wordsOfPage = (html: string): string =>
 		.trim()
 
 /** An email that is not one, or is broken past reading. */
-class Unread extends Data.TaggedError("Unread")<{ readonly cause: unknown }> {}
+class Unread extends Schema.TaggedError<Unread, { readonly brand: unique symbol }>()("Unread", {
+	cause: Schema.Unknown,
+}) {}
 
 /** An email's own bytes, read into what a run is given. Fails for one that cannot be read. */
 export const mailOf = (to: string, raw: Uint8Array) =>

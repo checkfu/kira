@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import type { NewFile } from "@kira/board/Files"
 import * as Clock from "effect/Clock"
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { askBoard } from "./Answered.ts"
 import type { Answered } from "./Answered.ts"
@@ -24,9 +24,10 @@ const decided = <A, R>(work: Effect.Effect<A, Answered, R>): Effect.Effect<Decid
 	})
 
 /** The workspace did not answer, or is from before it could be asked this. */
-export class GateUnanswered extends Data.TaggedError("GateUnanswered")<{
-	readonly cause: unknown
-}> {}
+export class GateUnanswered extends Schema.TaggedError<
+	GateUnanswered,
+	{ readonly brand: unique symbol }
+>()("GateUnanswered", { cause: Schema.Unknown }) {}
 
 /** A file as the board shows it. */
 type Shown = NonNullable<ReturnType<Board["files"]["get"]>>

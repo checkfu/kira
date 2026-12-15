@@ -8,7 +8,7 @@ import type { KeptBytes } from "./Zip.ts"
 
 // An upload an import reads, from the bucket: whole, or a stretch at a time.
 
-const unread = () => new UploadUnread()
+const unread = () => new UploadUnread({})
 
 /** What an import reads uploads with, by where each is kept. */
 export const uploadBytes = (

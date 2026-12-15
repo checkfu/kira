@@ -10,7 +10,7 @@ import { isRefused } from "@kira/board/Refused"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import type { LimitStop } from "@kira/board/SpendLimits"
 import type { Actor } from "@kira/board/Values"
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import { changesToReview } from "./CodeReviewing.ts"
@@ -348,7 +348,10 @@ export const attemptOf = (board: Board, session: string): string => {
  * reports through the session and never fails.
  */
 /** The project names an environment or vault the host no longer has. */
-class SettingsGone extends Data.TaggedError("SettingsGone") {}
+class SettingsGone extends Schema.TaggedError<SettingsGone, { readonly brand: unique symbol }>()(
+	"SettingsGone",
+	{},
+) {}
 
 /**
  * What a start that failed is kept as, by how it failed. The host saying no (a 4xx about the
@@ -523,7 +526,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				(environment !== null && !environments.some((each) => each.id === environment)) ||
 				vaults.some((vault) => !kept.some((each) => each.id === vault))
 			) {
-				return yield* new SettingsGone()
+				return yield* new SettingsGone({})
 			}
 			const review = works ? undefined : yield* changesToReview(board, checkfu, session)
 			if (review !== undefined) {

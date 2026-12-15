@@ -1,4 +1,4 @@
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 
 // Reading a zip file with what the platform gives: its central directory read by hand, each
@@ -9,7 +9,10 @@ import * as Effect from "effect/Effect"
 // that inflates to a huge one stops early.
 
 /** A zip that could not be read, said in fixed words. */
-export class ZipError extends Data.TaggedError("ZipError")<{ readonly why: string }> {}
+export class ZipError extends Schema.TaggedError<ZipError, { readonly brand: unique symbol }>()(
+	"ZipError",
+	{ why: Schema.String },
+) {}
 
 /** Bytes kept somewhere, read a stretch at a time. */
 export interface KeptBytes<E> {

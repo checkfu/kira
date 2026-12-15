@@ -924,7 +924,7 @@ describe("rows for a table, from the person's own upload", () => {
 					read: (blob) => {
 						if (down > 0) {
 							down -= 1
-							return Effect.fail(new UploadUnread())
+							return Effect.fail(new UploadUnread({}))
 						}
 						return Effect.succeed(uploads.get(blob) ?? null)
 					},
@@ -957,7 +957,7 @@ describe("rows for a table, from the person's own upload", () => {
 				const job = makeRowsImport(board, store, {
 					blobOf: (file) => board.imports.heldBlob(file),
 					read: (blob) =>
-						down ? Effect.fail(new UploadUnread()) : Effect.succeed(uploads.get(blob) ?? null),
+						down ? Effect.fail(new UploadUnread({})) : Effect.succeed(uploads.get(blob) ?? null),
 				})
 				assert.strictEqual((yield* job.step("i1", 100))._tag, "Now")
 				down = true
