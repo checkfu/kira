@@ -154,19 +154,15 @@ const styled = ({ styles, ...layer }: Layer) => ({
 })
 /** A canvas as it is compared: what was deleted is only that. */
 const seen = (canvas: Canvas) => {
-	const there = <A extends { readonly deleted: boolean }>(
-		parts: ReadonlyMap<string, A>,
-		as: (part: A) => unknown = (part) => part,
-	) =>
+	const there = <A extends { readonly deleted: boolean }>(parts: ReadonlyMap<string, A>) =>
 		Object.fromEntries(
 			[...parts]
 				.filter(([, part]) => !part.deleted)
-				.toSorted(([one], [other]) => one.localeCompare(other))
-				.map(([id, part]) => [id, as(part)]),
+				.toSorted(([one], [other]) => one.localeCompare(other)),
 		)
 	return {
 		pages: there(canvas.pages),
-		layers: there(canvas.layers, styled),
+		layers: there(new Map([...canvas.layers].map(([id, layer]) => [id, styled(layer)]))),
 		tokens: there(canvas.tokens),
 		textStyles: there(canvas.textStyles),
 	}
