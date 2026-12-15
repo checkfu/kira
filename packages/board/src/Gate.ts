@@ -225,6 +225,7 @@ export const REACH = {
 	BotTemplates: "read",
 	BotWatchAdd: { act: ["WatchAdd"] },
 	BotWatchPause: { person: "ChatWithBot" },
+	BotWatchRunsIn: { person: "ChatWithBot" },
 	BotWatchRemove: { act: ["WatchRemove"] },
 	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },

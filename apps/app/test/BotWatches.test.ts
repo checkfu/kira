@@ -7,7 +7,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { Watches } from "../src/bots/Watches.ts"
-import { AddBotWatch, PauseBotWatch, RemoveBotWatch } from "../src/Kira.ts"
+import { AddBotWatch, PauseBotWatch, RemoveBotWatch, SetWatchRunsIn } from "../src/Kira.ts"
 import { SCENE_ME } from "./scene.ts"
 
 // What a bot does when someone says something, on its page: set with a phrase and what to do.
@@ -115,6 +115,25 @@ describe("a bot's watches on its page", () => {
 						.click(HtmlLocator.role("button", { name: "Pause" }))
 						.expectExact(PauseBotWatch.make({ id: WATCH, paused: true }).pipe(asked))
 						.fail(PauseBotWatch, new Refused({ tag: "Unavailable", message: "Not now." }))
+						.expect(Locator.text("Not now."))
+						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("moves a watch set before into the conversation, and back, one press each", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("me", SCENE_ME)
+						.loaded("watches", [watch])
+						.expectMount(DialogFrame({}))
+						.expect(Locator.text("in chats of its own", { exact: false }))
+						.toExist()
+						.click(HtmlLocator.role("button", { name: "Run in your conversation: outage" }))
+						.expectExact(SetWatchRunsIn.make({ id: WATCH, runsIn: "conversation" }).pipe(asked))
+						.fail(SetWatchRunsIn, new Refused({ tag: "Unavailable", message: "Not now." }))
 						.expect(Locator.text("Not now."))
 						.toExist()
 				}),

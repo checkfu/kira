@@ -390,6 +390,7 @@ export {
 	BotWatches,
 	AddBotWatch,
 	PauseBotWatch,
+	SetWatchRunsIn,
 	SetHostedBot,
 	RemoveBotWatch,
 	BotTaskRuns,
