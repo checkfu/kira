@@ -361,11 +361,5 @@ export const stickyTextHeight = (shape: Pick<Shape, "w" | "font">, text: string)
 	return lines * size * (shape.font?.lineHeight ?? 1.35)
 }
 
-/** A connector's label: its lines, and the box they need, at `size`. */
-export const labelBox = (text: string, size: number) => {
-	const lines = text.split("\n")
-	return { lines, w: Math.max(...lines.map((l) => l.length)) * size * 0.56 + 12, h: lines.length * size * 1.25 + 6 }
-}
-
 /** How thick freehand ink draws for a stroke width: a pen's line, a little heavier than a shape's. */
 export const inkSize = (width: number) => width * 1.6 + 1
