@@ -58,7 +58,7 @@ import {
 	STOPS_AFTER,
 	WAITING_MOST,
 } from "@kira/board/Automations"
-import { localSafe } from "@kira/board/AutomationLocal"
+import { needsHostAt } from "@kira/board/AutomationLocal"
 import { EVENT_CATALOG, EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -1720,7 +1720,7 @@ export const AutomationPage = Html.component({
 				(version) => version.number === automation.live,
 			)
 			// a flow of steps Kira runs itself needs no agent service: a missing host is no news for it
-			const needsHost = latest === undefined || !localSafe(latest.definition)
+			const needsHost = latest === undefined ? null : (needsHostAt(latest.definition) ?? null)
 			// its own address, for a live version that has one: an email's only where the workspace has a mail address
 			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
 			const mailless = door !== undefined && door.mail === undefined

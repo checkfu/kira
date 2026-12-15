@@ -22,9 +22,21 @@ export const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
 	"approve",
 ])
 
+/**
+ * The first step Kira's own runner can't run, by its id, its kind and its place (the first is 1):
+ * the one that needs the agent service. None when every step is one Kira runs itself.
+ */
+export const needsHostAt = (
+	definition: Definition,
+): { readonly step: string; readonly kind: Step["kind"]; readonly number: number } | undefined => {
+	const steps = Object.entries(definition.steps)
+	const at = steps.findIndex(([, step]) => !LOCAL_STEPS.has(step.kind))
+	const found = steps[at]
+	return found === undefined ? undefined : { step: found[0], kind: found[1].kind, number: at + 1 }
+}
+
 /** Whether every step of a definition is one Kira runs itself: then its runs need no agent service. */
-export const localSafe = (definition: Definition): boolean =>
-	Object.values(definition.steps).every((step) => LOCAL_STEPS.has(step.kind))
+export const localSafe = (definition: Definition): boolean => needsHostAt(definition) === undefined
 
 /** What a step reads: the trigger's body, and what each step before it gave back. */
 export interface Scope {
