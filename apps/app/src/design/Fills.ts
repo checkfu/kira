@@ -288,7 +288,7 @@ export const carried = <A>(list: ReadonlyArray<A>, from: number, to: number): Re
 }
 
 /** The kinds a fill can be turned into; a picture is added as one. */
-export const FILL_KINDS = ["Solid", "Linear", "Radial", "Conic"] as const
+export const FILL_KINDS = ["Solid", "Linear", "Radial", "Circle", "Conic"] as const
 export type FillKind = (typeof FILL_KINDS)[number]
 
 /** Which of them a paint is; undefined for a picture and for CSS. */

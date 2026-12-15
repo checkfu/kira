@@ -3110,7 +3110,7 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isUndefined(card()["background-image"])
-		// one neither reads, such as a circle, is written as CSS
+		// one neither reads, such as one that repeats, is written as CSS
 		board.designs.edit(
 			"f",
 			0,
@@ -3120,7 +3120,7 @@ describe("a design file's page", () => {
 					_tag: "SetStyle",
 					layer: "card",
 					prop: "background-image",
-					value: "radial-gradient(circle, red, blue)",
+					value: "repeating-linear-gradient(red, blue 10%)",
 				},
 			],
 			person(BEA, 40),
@@ -3130,7 +3130,7 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page
 				.expect(HtmlLocator.label("Fill 1"))
-				.toHaveValue("radial-gradient(circle, red, blue)")
+				.toHaveValue("repeating-linear-gradient(red, blue 10%)")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

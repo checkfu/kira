@@ -92,6 +92,8 @@ export const quarterTurned = (gradient: Gradient): Gradient => {
 		shape:
 			shape._tag === "Radial"
 				? { ...shape, radius: { x: shape.radius.y, y: shape.radius.x } }
-				: { ...shape, angle: (((shape.angle + 90) % 360) + 360) % 360 },
+				: shape._tag === "Circle"
+					? shape
+					: { ...shape, angle: (((shape.angle + 90) % 360) + 360) % 360 },
 	}
 }

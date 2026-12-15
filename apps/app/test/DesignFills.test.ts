@@ -100,7 +100,7 @@ describe("a layer's fills", () => {
 	})
 
 	it("keeps CSS it does not show as it is written", () => {
-		const css = "radial-gradient(circle, red, blue)"
+		const css = "repeating-linear-gradient(red, blue 10%)"
 		const fills = readFills({ "background-image": `${css}, linear-gradient(red, red)` }, false)
 		assert.deepStrictEqual(
 			fills.map((fill) => fill.paint),

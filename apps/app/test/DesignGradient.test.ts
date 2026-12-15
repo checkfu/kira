@@ -34,8 +34,7 @@ describe("a layer's gradient", () => {
 	it("leaves anything else to the CSS field", () => {
 		assert.isUndefined(readGradient(""))
 		assert.isUndefined(readGradient("url(/files/a.png)"))
-		// a circle's reach depends on the layer's shape, and pixels on its size
-		assert.isUndefined(readGradient("radial-gradient(circle, red, blue)"))
+		// where a stop in pixels is depends on the layer's size
 		assert.isUndefined(readGradient("linear-gradient(red 20px, blue)"))
 		assert.isUndefined(readGradient("linear-gradient(red 0% 50%, blue)"))
 		assert.isUndefined(readGradient("linear-gradient(red, 30%, blue)"))
@@ -69,6 +68,38 @@ describe("a layer's gradient", () => {
 		assert.strictEqual(readGradient("linear-gradient(in oklab, red, blue)")?.space, "oklab")
 	})
 
+	it("reads a circle in each way one is written, and keeps it a circle when it is written back", () => {
+		const back = (css: string) => {
+			const read = readGradient(css)
+			return read === undefined ? undefined : writeGradient(read)
+		}
+		assert.strictEqual(
+			back("radial-gradient(circle, red, blue)"),
+			"radial-gradient(circle farthest-corner at 50% 50%, red 0%, blue 100%)",
+		)
+		assert.strictEqual(
+			back("radial-gradient(closest-side circle at 20% 30%, red, blue)"),
+			"radial-gradient(circle closest-side at 20% 30%, red 0%, blue 100%)",
+		)
+		assert.strictEqual(
+			back("radial-gradient(circle 120px at top left, red, blue)"),
+			"radial-gradient(circle 120px at 0% 0%, red 0%, blue 100%)",
+		)
+		// a length alone is a circle's
+		assert.strictEqual(
+			back("radial-gradient(80.5px at right, red, blue)"),
+			"radial-gradient(circle 80.5px at 100% 50%, red 0%, blue 100%)",
+		)
+		assert.strictEqual(
+			back("radial-gradient(circle at bottom in oklab, red, blue)"),
+			"radial-gradient(circle farthest-corner at 50% 100% in oklab, red 0%, blue 100%)",
+		)
+		// what a circle can't be, and a place that says nothing, stay as they are written
+		assert.isUndefined(readGradient("radial-gradient(circle 40%, red, blue)"))
+		assert.isUndefined(readGradient("radial-gradient(circle 4em, red, blue)"))
+		assert.isUndefined(readGradient("radial-gradient(circle at left left, red, blue)"))
+	})
+
 	it("spreads stops without a place between those beside them", () => {
 		assert.deepStrictEqual(
 			readGradient("linear-gradient(red 20%, lime, blue, white 80%)")?.stops.map((stop) => stop.at),
@@ -77,7 +108,7 @@ describe("a layer's gradient", () => {
 	})
 
 	it("runs the same colors another way, and reads back each way it writes", () => {
-		for (const kind of ["Linear", "Radial", "Conic"] as const) {
+		for (const kind of ["Linear", "Radial", "Circle", "Conic"] as const) {
 			for (const space of [null, "oklab", "oklch"]) {
 				const made = { ...runAs(FIRST_GRADIENT, kind), space }
 				assert.strictEqual(made.shape._tag, kind)

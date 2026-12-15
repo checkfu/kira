@@ -27,10 +27,22 @@ export type GradientShape =
 	| { readonly _tag: "Linear"; readonly angle: number }
 	/** out from a center, to an ellipse this far from it */
 	| { readonly _tag: "Radial"; readonly center: Percents; readonly radius: Percents }
+	/** out from a center, to a circle */
+	| { readonly _tag: "Circle"; readonly center: Percents; readonly reach: CircleReach }
 	/** around a center, starting at an angle */
 	| { readonly _tag: "Conic"; readonly angle: number; readonly center: Percents }
 
-export const GRADIENT_KINDS = ["Linear", "Radial", "Conic"] as const
+/** How far a circle reaches when it goes by the layer's shape, as CSS names it. */
+export const CIRCLE_SIZES = [
+	"farthest-corner",
+	"farthest-side",
+	"closest-corner",
+	"closest-side",
+] as const
+/** How far a circle reaches: by the layer's shape, or so many pixels. */
+export type CircleReach = (typeof CIRCLE_SIZES)[number] | number
+
+export const GRADIENT_KINDS = ["Linear", "Radial", "Circle", "Conic"] as const
 export type GradientKind = (typeof GRADIENT_KINDS)[number]
 
 const MIDDLE: Percents = { x: 50, y: 50 }
@@ -81,6 +93,7 @@ const SPACE =
 	/(?:^|\s)in\s+([a-z][a-z0-9-]*(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?)(?=\s|$)/u
 const ANGLE = /^(-?\d*\.?\d+)(deg|turn)$/u
 const RADIUS = /^(?:ellipse\s+)?(\d*\.?\d+)%\s+(\d*\.?\d+)%(?:\s+ellipse)?$/u
+const PIXELS = /^(\d*\.?\d+)px$/u
 const PLACE = /^(-?\d*\.?\d+)%\s+(-?\d*\.?\d+)%$/u
 /** A stop: a color, which may be a function with spaces in it, and where it is. */
 const STOP = /^([a-z-]+\(.*\)|[^\s()]+)(?:\s+(-?\d*\.?\d+)(%|deg))?$/iu
@@ -94,12 +107,49 @@ const angleOf = (words: string): number | undefined => {
 	return read === null ? undefined : tidied(Number(read[1]) * (read[2] === "turn" ? 360 : 1))
 }
 
+/** The places CSS has words for: one word, or one for each way in either order. */
+const PLACES = new Map<string, Percents>([
+	["", MIDDLE],
+	["center", MIDDLE],
+	["center center", MIDDLE],
+	...(["left", "right"] as const).flatMap((across) => {
+		const x = across === "left" ? 0 : 100
+		return (["top", "center", "bottom"] as const).flatMap(
+			(down): ReadonlyArray<readonly [string, Percents]> => {
+				const at = { x, y: down === "top" ? 0 : down === "bottom" ? 100 : 50 }
+				return [
+					[`${across} ${down}`, at],
+					[`${down} ${across}`, at],
+					...(down === "center" ? [[across, at] as const] : []),
+				]
+			},
+		)
+	}),
+	...(["top", "bottom"] as const).flatMap((down): ReadonlyArray<readonly [string, Percents]> => {
+		const at = { x: 50, y: down === "top" ? 0 : 100 }
+		return [
+			[down, at],
+			[`center ${down}`, at],
+			[`${down} center`, at],
+		]
+	}),
+])
+
 const placeOf = (words: string): Percents | undefined => {
-	if (words === "" || words === "center" || words === "center center") {
-		return MIDDLE
-	}
 	const read = PLACE.exec(words)
-	return read === null ? undefined : { x: Number(read[1]), y: Number(read[2]) }
+	return read === null ? PLACES.get(words) : { x: Number(read[1]), y: Number(read[2]) }
+}
+
+/** How far a circle reaches by the words that size it; undefined for an ellipse, or another unit. */
+const circleOf = (words: string): CircleReach | undefined => {
+	const round = /(?:^|\s)circle(?=\s|$)/u.test(words)
+	const sized = words.replace(/(?:^|\s)circle(?=\s|$)/u, "").trim()
+	const pixels = PIXELS.exec(sized)
+	if (pixels !== null) {
+		// a length alone is a circle's: an ellipse takes two
+		return Number(pixels[1])
+	}
+	return round ? CIRCLE_SIZES.find((size) => size === (sized || "farthest-corner")) : undefined
 }
 
 /** The words before "at" and those after it. */
@@ -127,6 +177,10 @@ const shapeOf = (kind: string, prelude: string): GradientShape | undefined => {
 		// with no size an ellipse reaches the farthest corner: √2 times the farthest sides
 		const reach = (at: number) => tidied(Math.SQRT2 * Math.max(Math.abs(at), Math.abs(100 - at)))
 		return { _tag: "Radial", center, radius: { x: reach(center.x), y: reach(center.y) } }
+	}
+	const reach = circleOf(before)
+	if (reach !== undefined) {
+		return { _tag: "Circle", center, reach }
 	}
 	const radius = RADIUS.exec(before)
 	return radius === null
@@ -202,6 +256,7 @@ const percents = (at: Percents) => `${at.x}% ${at.y}%`
 const FUNCTIONS = {
 	Linear: "linear-gradient",
 	Radial: "radial-gradient",
+	Circle: "radial-gradient",
 	Conic: "conic-gradient",
 } as const satisfies Record<GradientKind, string>
 
@@ -211,6 +266,8 @@ const preludeOf = (shape: GradientShape): string => {
 			return `${shape.angle}deg`
 		case "Radial":
 			return `${percents(shape.radius)} at ${percents(shape.center)}`
+		case "Circle":
+			return `circle ${typeof shape.reach === "number" ? `${shape.reach}px` : shape.reach} at ${percents(shape.center)}`
 		case "Conic":
 			return `from ${shape.angle}deg at ${percents(shape.center)}`
 	}
@@ -243,6 +300,8 @@ export const runAs = (gradient: Gradient, kind: GradientKind): Gradient => {
 			}
 		case "Radial":
 			return { ...gradient, shape: { _tag: "Radial", center, radius: MIDDLE } }
+		case "Circle":
+			return { ...gradient, shape: { _tag: "Circle", center, reach: "farthest-corner" } }
 		case "Conic":
 			return {
 				...gradient,
