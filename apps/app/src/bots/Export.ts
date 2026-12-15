@@ -12,7 +12,7 @@ import { saveFile } from "../Download.ts"
 
 /** The file's name: no separator in it, which a title may have. */
 export const exportName = (title: string): string =>
-	`${title.replace(/[/\\:]+/g, "-").trim() || "Conversation"}.md`
+	`${title.replaceAll(/[/\\:]+/gu, "-").trim() || "Conversation"}.md`
 
 /** A time as the file says it: to the minute, the same for whoever reads it. */
 const at = (iso: string): string => {
