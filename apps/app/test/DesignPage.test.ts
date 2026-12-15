@@ -17,6 +17,7 @@ import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { colourFault, NOT_COLOUR_DRAWN } from "../src/design/InspectorColor.ts"
 import type { Places } from "../src/design/ViewKept.ts"
+import type { Box as StageBox } from "../src/design/Stage.ts"
 import { boardBox, ReadPlaces, stillOnPage, withPlace } from "../src/design/ViewKept.ts"
 import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
@@ -3627,7 +3628,7 @@ describe("a design file's page", () => {
 
 	it("puts a page back where its person left it, in this browser, unless nothing of it is there", async () => {
 		const place = { x: 40, y: 60, zoom: 2 }
-		const camera = async (kept: Places, all: object, level: string) => {
+		const camera = async (kept: Places, all: StageBox, level: string) => {
 			const { layer } = seeded()
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(File, {})
