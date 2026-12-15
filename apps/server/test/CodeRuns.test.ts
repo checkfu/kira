@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { CantAsk, CheckfuError } from "../src/Checkfu.ts"
+import type { Checkfu } from "../src/Checkfu.ts"
 import {
 	attemptOf,
 	BRIEF_END,
