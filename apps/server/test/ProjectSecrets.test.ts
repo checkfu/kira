@@ -28,20 +28,12 @@ const TOKEN = "ghp-4d7a1c-never-shown"
 const SECRET = "npm-9e22-never-shown"
 const NEXT = "npm-7b31-the-one-after"
 
-/** What a credential's `auth` holds, as the agent service gives it back: never the token. */
-interface Auth {
-	type: string
-	name?: string
-	allowed_hosts?: Array<string>
-	scope?: { match: string; targets: Array<string> }
-}
-
 interface Credential {
 	id: string
 	created_at: string
 	archived_at: string | null
 	display_name: string
-	auth: Auth
+	auth: Record<string, unknown>
 	metadata: Record<string, string>
 }
 
@@ -185,7 +177,7 @@ describe("a project's repository access", () => {
 				assert.strictEqual(set.status, 200)
 				const [credential] = held.get("vlt_1") ?? []
 				// bound to the repository the project has, never one a form names; by name, not address
-				assert.deepStrictEqual(credential?.auth.scope, { match: "prefix", targets: [REPO] })
+				assert.deepStrictEqual(credential?.auth["scope"], { match: "prefix", targets: [REPO] })
 				assert.deepStrictEqual(credential?.metadata, {
 					kira_key: "repository",
 					kira_project: "pa",
@@ -246,7 +238,7 @@ describe("a project's repository access", () => {
 				assert.strictEqual(JSON.parse(set.said).repo, OTHER)
 				const live = (held.get("vlt_1") ?? []).filter((each) => each.archived_at === null)
 				assert.deepStrictEqual(
-					live.map((each) => each.auth.scope?.targets),
+					live.map((each) => (each.auth["scope"] as { targets: Array<string> }).targets),
 					[[OTHER]],
 				)
 			}),
@@ -288,9 +280,9 @@ describe("a project's secrets", () => {
 				const set = yield* call(ADA, "PUT", `${SECRETS}/NPM_TOKEN`, GIVEN)
 				assert.strictEqual(set.status, 200)
 				const [credential] = held.get("vlt_1") ?? []
-				assert.deepStrictEqual(credential?.auth.type, "environment_variable")
-				assert.deepStrictEqual(credential?.auth.name, "NPM_TOKEN")
-				assert.deepStrictEqual(credential?.auth.allowed_hosts, ["registry.npmjs.org"])
+				assert.deepStrictEqual(credential?.auth["type"], "environment_variable")
+				assert.deepStrictEqual(credential?.auth["name"], "NPM_TOKEN")
+				assert.deepStrictEqual(credential?.auth["allowed_hosts"], ["registry.npmjs.org"])
 				assert.deepStrictEqual(JSON.parse(set.said), {
 					secrets: [
 						{

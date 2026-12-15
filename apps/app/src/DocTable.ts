@@ -1,6 +1,7 @@
 import { cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataRow, TableField } from "@kira/board/DataTables"
-import { linkSaid, linkWord } from "./TableLinks.ts"
+import { linkSaid } from "@kira/board/RowsAsked"
+import { linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"

@@ -1,5 +1,6 @@
 import type { CellValue, DataRow, LinkPlace, RowFound, TableField } from "@kira/board/DataTables"
 import { namesAnIssueHere } from "@kira/board/Issues"
+import { linkSaid } from "@kira/board/RowsAsked"
 import { recordsNamed } from "./Naming.ts"
 import type { NamingReads } from "./Naming.ts"
 import { placeHref } from "./routes.ts"
@@ -40,28 +41,6 @@ export const linkRead = (text: string, prefix: string): Link | undefined => {
 	}
 	const key = /^[a-z]{1,5}-\d+(?=\s|$)/iu.exec(words)?.[0]
 	return key !== undefined && namesAnIssueHere(key, prefix) ? { type: "issue", id: key } : undefined
-}
-
-/** What each kind is called where its name isn't read yet. */
-const CALLED: Readonly<Record<Link["type"], string>> = {
-	issue: "An issue",
-	project: "A project",
-	doc: "A doc",
-	row: "A row",
-	table: "A table",
-}
-
-/** A link in words: an issue by its key and title, anything else by its title, or that it is gone. */
-export const linkSaid = (link: Link, places: ReadonlyArray<LinkPlace>, prefix: string): string => {
-	const place = places.find((each) => each.type === link.type && each.id === link.id)
-	if (place === undefined) {
-		return CALLED[link.type]
-	}
-	if (place.title === null) {
-		return `${CALLED[link.type]} that is gone`
-	}
-	const title = place.title.trim() === "" ? "Untitled" : place.title
-	return place.number === null ? title : `${prefix}-${place.number} ${title}`
 }
 
 /** A link's own page; undefined while its record isn't read, and once it is gone. */
