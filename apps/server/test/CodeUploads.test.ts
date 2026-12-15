@@ -6,7 +6,6 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -15,6 +14,7 @@ import { DatabaseSync } from "node:sqlite"
 import { TestClock } from "effect/testing"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
+import { answeredBy, builtOf } from "./CodeCalls.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER } from "../src/UploadedFiles.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
@@ -81,34 +81,30 @@ const setUp = () => {
 			}),
 		dropFile: (file: string) => Effect.sync(() => void dropped.push(file)),
 	}
-	const routes = makeCodeRoutes(board, checkfu)
+	const routes = builtOf(makeCodeRoutes(board, checkfu))
 	const send = (who: string, name: string, bytes: Uint8Array, type = "text/plain", id = NEW) =>
-		Option.match(routes(`/api/code/sessions/${id}/uploads`, "POST"), {
-			onNone: () => Effect.succeed({ status: 0, body: "" }),
-			onSome: (answered) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answered,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request("http://kira/uploads", {
-								method: "POST",
-								headers: {
-									[ACTOR_HEADER]: who,
-									[FILE_NAME_HEADER]: encodeURIComponent(name),
-									"content-type": type,
-								},
-								body: new Blob([bytes.slice()]),
-							}),
-						),
-					),
-					(response) =>
-						Effect.promise(async () => ({
-							status: response.status,
-							body: await HttpServerResponse.toWeb(response).text(),
-						})),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(
+				routes,
+				new Request(`http://kira/api/code/sessions/${id}/uploads`, {
+					method: "POST",
+					headers: {
+						[ACTOR_HEADER]: who,
+						[FILE_NAME_HEADER]: encodeURIComponent(name),
+						"content-type": type,
+					},
+					body: new Blob([bytes.slice()]),
+				}),
+			),
+			Option.match({
+				onNone: () => Effect.succeed({ status: 0, body: "" }),
+				onSome: (response) =>
+					Effect.promise(async () => ({
+						status: response.status,
+						body: await HttpServerResponse.toWeb(response).text(),
+					})),
+			}),
+		)
 	return { board, attached, dropped, checkfu, send }
 }
 

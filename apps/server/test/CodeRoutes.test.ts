@@ -12,7 +12,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -25,6 +24,7 @@ import { TURN_GOING } from "../src/HostWork.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../src/HostWork.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
+import { answeredBy, builtOf } from "./CodeCalls.ts"
 import { keepingEnd, makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
 /** What waits on a session's owner, as its page reads it: the calls, and the messages. */
@@ -142,7 +142,7 @@ const setUp = (
 		fails: false,
 		forks: true,
 	}
-	const routes = makeCodeRoutes(
+	const made = makeCodeRoutes(
 		board,
 		{
 			models: () => Effect.succeed(["m"]),
@@ -287,6 +287,7 @@ const setUp = (
 					: Effect.succeed(host.now),
 			),
 	)
+	const routes = builtOf(made)
 	/** The status a route answers a caller with. */
 	const ask = (
 		who: string | null,
@@ -295,65 +296,47 @@ const setUp = (
 		body?: unknown,
 		more: Readonly<Record<string, string>> = {},
 	) =>
-		Option.match(routes(path.split("?")[0] ?? "", method), {
-			onNone: () => Effect.succeed(0),
-			onSome: (answer) =>
-				Effect.map(
-					Effect.provideService(
-						answer,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, {
-								method,
-								headers: who === null ? {} : { [ACTOR_HEADER]: who, ...more },
-								...(body === undefined ? {} : { body: JSON.stringify(body) }),
-							}),
-						),
-					),
-					(response) => response.status,
-				),
-		})
+		Effect.map(
+			answeredBy(
+				routes,
+				new Request(`http://kira${path}`, {
+					method,
+					headers: who === null ? {} : { [ACTOR_HEADER]: who, ...more },
+					...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				}),
+			),
+			Option.match({ onNone: () => 0, onSome: (response) => response.status }),
+		)
 	/** What a route answers a caller with, read as JSON. */
 	const read = (who: string, path: string) =>
-		Option.match(routes(path.split("?")[0] ?? "", "GET"), {
-			onNone: () => Effect.die("no such route"),
-			onSome: (answer) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answer,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
-						),
-					),
-					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(routes, new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } })),
+			Option.match({
+				onNone: () => Effect.die("no such route"),
+				onSome: (response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
+			}),
+		)
 	/** What a route answers with, as JSON (null for no body). */
 	const call = (who: string, method: string, path: string, body?: unknown) =>
-		Option.match(routes(path, method), {
-			onNone: () => Effect.die("no such route"),
-			onSome: (answer) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answer,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, {
-								method,
-								headers: { [ACTOR_HEADER]: who },
-								...(body === undefined ? {} : { body: JSON.stringify(body) }),
-							}),
-						),
-					),
-					(response) =>
-						Effect.promise(async () => {
-							const web = HttpServerResponse.toWeb(response)
-							const text = await web.text()
-							return { status: web.status, body: text === "" ? null : JSON.parse(text) }
-						}),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(
+				routes,
+				new Request(`http://kira${path}`, {
+					method,
+					headers: { [ACTOR_HEADER]: who },
+					...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				}),
+			),
+			Option.match({
+				onNone: () => Effect.die("no such route"),
+				onSome: (response) =>
+					Effect.promise(async () => {
+						const web = HttpServerResponse.toWeb(response)
+						const text = await web.text()
+						return { status: web.status, body: text === "" ? null : JSON.parse(text) }
+					}),
+			}),
+		)
 	return {
 		board,
 		host,
@@ -1254,32 +1237,28 @@ describe("Code's routes", () => {
 				const messages = `/api/code/sessions/${SESSION}/messages`
 				const picture = { mediaType: "image/png", data: DOT }
 				const said = (body: unknown) =>
-					Option.match(routes(messages, "POST"), {
-						onNone: () => Effect.die("no such route"),
-						onSome: (answer) =>
-							Effect.flatMap(
-								Effect.provideService(
-									answer,
-									HttpServerRequest.HttpServerRequest,
-									HttpServerRequest.fromWeb(
-										new Request(`http://kira${messages}`, {
-											method: "POST",
-											headers: { [ACTOR_HEADER]: ADA },
-											body: JSON.stringify(body),
-										}),
+					Effect.flatMap(
+						answeredBy(
+							routes,
+							new Request(`http://kira${messages}`, {
+								method: "POST",
+								headers: { [ACTOR_HEADER]: ADA },
+								body: JSON.stringify(body),
+							}),
+						),
+						Option.match({
+							onNone: () => Effect.die("no such route"),
+							onSome: (response) => {
+								const web = HttpServerResponse.toWeb(response)
+								return Effect.promise(() => web.json()).pipe(
+									Effect.flatMap(
+										Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String })),
 									),
-								),
-								(response) => {
-									const web = HttpServerResponse.toWeb(response)
-									return Effect.promise(() => web.json()).pipe(
-										Effect.flatMap(
-											Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String })),
-										),
-										Effect.map(({ error }) => [web.status, error]),
-									)
-								},
-							),
-					})
+									Effect.map(({ error }) => [web.status, error]),
+								)
+							},
+						}),
+					)
 				assert.deepStrictEqual(
 					[
 						yield* said({
@@ -1393,20 +1372,13 @@ describe("Code's routes", () => {
 			)
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
 			const path = `/api/code/sessions/${SESSION}/feed`
-			yield* Option.match(routes(path, "GET"), {
-				onNone: () => Effect.die("no such route"),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: ADA } }),
-							),
-						),
-						(response) => Effect.promise(() => HttpServerResponse.toWeb(response).text()),
-					),
-			})
+			yield* Effect.flatMap(
+				answeredBy(routes, new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: ADA } })),
+				Option.match({
+					onNone: () => Effect.die("no such route"),
+					onSome: (response) => Effect.promise(() => HttpServerResponse.toWeb(response).text()),
+				}),
+			)
 			assert.deepStrictEqual(board.costs.of(SESSION), { _tag: "AtLeast", micros: 30_000 })
 		}),
 	)
@@ -1781,11 +1753,9 @@ describe("a call of the plan tool, as the feed sees it", () => {
 			const { board, routes, plansAnswered } = setUp(() => Stream.fromIterable(items))
 			planned = () => [board.code.get(SESSION)?.planDone, board.code.get(SESSION)?.planAll]
 			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
-			const answer = Option.getOrThrow(routes(feed, "GET"))
-			const response = yield* Effect.provideService(
-				answer,
-				HttpServerRequest.HttpServerRequest,
-				HttpServerRequest.fromWeb(
+			const response = Option.getOrThrow(
+				yield* answeredBy(
+					routes,
 					new Request(`http://kira${feed}`, { headers: { [ACTOR_HEADER]: ADA } }),
 				),
 			)
@@ -1850,28 +1820,24 @@ describe("a project's cloud environment", () => {
 	const CLOUD = { ...NO_CLOUD, apt: ["jq"], network: { _tag: "Default" } } as const
 	const path = "/api/code/projects/p1/cloud"
 	const put = (who: string | null, body: unknown, setUp_: ReturnType<typeof setUp>) =>
-		Option.match(setUp_.routes(path, "PUT"), {
-			onNone: () => Effect.succeed({ status: 0, body: "" }),
-			onSome: (answered) =>
-				Effect.flatMap(
-					Effect.provideService(
-						answered,
-						HttpServerRequest.HttpServerRequest,
-						HttpServerRequest.fromWeb(
-							new Request(`http://kira${path}`, {
-								method: "PUT",
-								headers: who === null ? {} : { [ACTOR_HEADER]: who },
-								body: JSON.stringify(body),
-							}),
-						),
-					),
-					(response) =>
-						Effect.promise(async () => ({
-							status: response.status,
-							body: await HttpServerResponse.toWeb(response).text(),
-						})),
-				),
-		})
+		Effect.flatMap(
+			answeredBy(
+				setUp_.routes,
+				new Request(`http://kira${path}`, {
+					method: "PUT",
+					headers: who === null ? {} : { [ACTOR_HEADER]: who },
+					body: JSON.stringify(body),
+				}),
+			),
+			Option.match({
+				onNone: () => Effect.succeed({ status: 0, body: "" }),
+				onSome: (response) =>
+					Effect.promise(async () => ({
+						status: response.status,
+						body: await HttpServerResponse.toWeb(response).text(),
+					})),
+			}),
+		)
 	const withProject = () => {
 		const made = setUp()
 		made.board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 2), "pk")

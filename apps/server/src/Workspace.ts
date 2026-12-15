@@ -242,7 +242,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const code =
 					checkfu === undefined
 						? undefined
-						: makeCodeRoutes(
+						: yield* makeCodeRoutes(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
@@ -648,9 +648,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(projectKept)) {
 							return yield* projectKept.value
 						}
-						const coded = code?.(path, request.method)
-						if (coded !== undefined && Option.isSome(coded)) {
-							return yield* coded.value
+						const coded = code === undefined ? Option.none() : yield* code
+						if (Option.isSome(coded)) {
+							return coded.value
 						}
 						// with no host there are no models: answered as none, so a screen can tell a
 						// workspace that has no host from a host that could not be reached
