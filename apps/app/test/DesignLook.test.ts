@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { cutOf, groundOf, lookPicture, scaleOf } from "../src/design/Look.ts"
+import { cutOf, groundOf, lookPicture, onPixels, scaleOf } from "../src/design/Look.ts"
 
 const LAYER = { x: 24, y: 100, width: 320, height: 200 }
 
@@ -33,5 +33,18 @@ describe("a layer drawn for an agent to see", () => {
 		assert.include(picture, 'width="320" height="200" viewBox="24 100 320 200"')
 		assert.include(picture, '<img src="data:,"/>')
 		assert.include(picture, "box-sizing: border-box")
+	})
+	it("shows one layer alone when asked, unfaded and uncut by what holds it", () => {
+		const ground = groundOf("<p></p>", new Map(), "layer-1")
+		assert.include(ground, "[data-ground] { visibility: hidden; }")
+		assert.include(ground, '[data-layer="layer-1"] { visibility: visible; }')
+		assert.include(ground, ':has([data-layer="layer-1"]) { opacity: 1 !important')
+		assert.notInclude(groundOf("<p></p>", new Map()), "visibility")
+	})
+
+	it("cuts whole pixels of its picture, from where the page drew the layer", () => {
+		const at = { x: 534.28, y: 246.39, width: 99.56, height: 21 }
+		assert.deepStrictEqual(onPixels(at, 1), { x: 534, y: 246, width: 100, height: 21 })
+		assert.deepStrictEqual(onPixels(at, 2), { x: 534.5, y: 246.5, width: 99.5, height: 21 })
 	})
 })

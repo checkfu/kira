@@ -15,9 +15,14 @@ const made = Effect.tryPromise({
 	catch: () => "undrawn" as const,
 })
 
-/** One layer to draw: its HTML at its drawn size. An SVG's is the drawing's own markup. */
+/**
+ * One layer to draw, at its drawn size. A picture's HTML is that of the whole top frame the layer is
+ * in, which gives the layer its place and its type; a page's is the layer's own, and an SVG's is the
+ * drawing's markup.
+ */
 const Drawn = Schema.Struct({
 	html: Schema.String,
+	layer: Schema.String,
 	width: Schema.Finite,
 	height: Schema.Finite,
 })
@@ -83,9 +88,7 @@ export const formatsMade = Effect.sync((): ReadonlyArray<Format> => {
  */
 export class CopyLayerPng extends AppCommand.Service<CopyLayerPng>()("kira/CopyLayerPng", {
 	args: {
-		html: Schema.String,
-		width: Schema.Finite,
-		height: Schema.Finite,
+		...Drawn.fields,
 		fonts: Schema.Array(FontSource),
 	},
 	success: PictureCopied,

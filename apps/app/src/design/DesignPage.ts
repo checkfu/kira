@@ -74,6 +74,7 @@ import { placeBetween } from "@kira/board/Body"
 import { NOT_A_COLOUR, notAColour } from "@kira/board/ColourText"
 import { copiedHtml } from "@kira/board/CopiedWords"
 import { ownerOf } from "@kira/board/Instances"
+import { framesOf } from "@kira/board/Looks"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
@@ -2201,12 +2202,15 @@ const DesignPageMade = Html.component({
 				Command.map((brought) => DesignPageMessage.BroughtFonts({ brought, texts })),
 			)
 		const htmlOf = (layer: string) => layerHtml(engineCanvas(canvas), layer, true)
+		// a picture is cut from the whole frame its layer is in, which gives it its place and type
+		const framesHtml = (layer: string) => framesOf(engineCanvas(canvas), [layer]).html
 		const takenPicture = () => {
 			const [first] = drawnNow()
 			return first === undefined
 				? undefined
 				: {
-						html: htmlOf(first.layer.id),
+						html: framesHtml(first.layer.id),
+						layer: first.layer.id,
 						width: first.width,
 						height: first.height,
 						fonts: carriedFonts(),
@@ -2236,7 +2240,9 @@ const DesignPageMade = Html.component({
 								const html =
 									setting.as === "svg"
 										? standing(layer.content, { width, height })
-										: htmlOf(layer.id)
+										: setting.as === "html"
+											? htmlOf(layer.id)
+											: framesHtml(layer.id)
 								return html === undefined || !formats.includes(setting.as)
 									? []
 									: [
@@ -2244,7 +2250,7 @@ const DesignPageMade = Html.component({
 												name: `${baseName(layer.name)}${setting.suffix}`,
 												as: setting.as,
 												scale: scaleOf(setting.size, { width, height }),
-												pages: [{ html, width, height }],
+												pages: [{ html, layer: layer.id, width, height }],
 											},
 										]
 							})
@@ -2310,7 +2316,8 @@ const DesignPageMade = Html.component({
 						as: "pdf",
 						scale: 2,
 						pages: frames.map(({ layer, width, height }) => ({
-							html: htmlOf(layer.id),
+							html: framesHtml(layer.id),
+							layer: layer.id,
 							width,
 							height,
 						})),

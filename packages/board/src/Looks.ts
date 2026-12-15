@@ -111,7 +111,9 @@ export const framesOf = (
 		}
 	}
 	return {
-		html: [...tops.values()].map((top) => layerHtml(canvas, top, { tokens: true })).join("\n"),
+		html: [...tops.values()]
+			.map((top) => layerHtml(canvas, top, { tokens: true, pictures: true }))
+			.join("\n"),
 		fonts: carried(canvas),
 	}
 }
@@ -148,7 +150,7 @@ export const lookedAt = (
 		throw refusal("NotFound", "The design has no layer with that id: its outline lists them.")
 	}
 	return {
-		html: layerHtml(canvas, top, { tokens: true }),
+		html: layerHtml(canvas, top, { tokens: true, pictures: true }),
 		layer: id,
 		name: layer.name,
 		fonts: carried(canvas),

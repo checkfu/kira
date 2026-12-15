@@ -64,29 +64,6 @@ export const appFacesIn = (html: string, faces: ReadonlyArray<Face>): ReadonlyAr
 	)
 }
 
-/**
- * A layer's HTML as one picture: an SVG of its size that holds the HTML as it is drawn. A
- * picture fetches nothing, so each stored picture in it is given as its bytes (`held`, by
- * address); one not given is left out. So is each font the design carries that it names:
- * given as its bytes (`fonts`), in a rule of the picture's own. The HTML is the board's own
- * writing: only its `img` needs closing to be read as XML.
- */
-export const pictureOf = (
-	html: string,
-	size: { readonly width: number; readonly height: number },
-	held: ReadonlyMap<string, string>,
-	fonts: ReadonlyArray<HeldFont> = [],
-): string => {
-	const width = Math.max(1, Math.round(size.width))
-	const height = Math.max(1, Math.round(size.height))
-	return (
-		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-		`<foreignObject width="100%" height="100%">` +
-		`<div xmlns="http://www.w3.org/1999/xhtml" style="width: ${width}px; height: ${height}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}"><style>${DRAWN_RULES}</style>${facesOf(fonts)}${filled(html, held)}</div>` +
-		`</foreignObject></svg>`
-	)
-}
-
 /** A layer's HTML as a picture holds it: its stored pictures as bytes, and its `img` closed for XML. */
 export const filled = (html: string, held: ReadonlyMap<string, string>): string =>
 	withHeld(html, held).replaceAll(/<img([^>]*)>/gu, "<img$1/>")

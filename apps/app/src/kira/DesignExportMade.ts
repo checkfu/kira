@@ -4,11 +4,12 @@ import { HttpClientResponse } from "effect/http"
 import type { HttpClient } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { zipSync } from "fflate"
-import { appFacesIn, heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
+import { appFacesIn, heldWithin, pageOf, storedIn } from "../design/Export.ts"
 import { picturesPdf } from "../design/ExportPdf.ts"
 import { MIME, pixelsOf } from "../design/ExportSettings.ts"
 import type { Pixels } from "../design/ExportSettings.ts"
 import { fontsIn } from "../design/Fonts.ts"
+import { groundOf, lookPicture, measured, onPixels } from "../design/Look.ts"
 import { facesHere } from "../PageFaces.ts"
 import { copyExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { copyFailed } from "./CopyFailed.ts"
@@ -123,29 +124,68 @@ const bytesOf = (blob: Blob) =>
 		catch: () => "undrawn" as const,
 	})
 
-/** A page drawn as a picture, with the pictures and fonts it names read first. */
+/** The ground some HTML is laid on, with what it draws read in, and its fonts ready. */
+export const groundFor = (
+	http: HttpClient.HttpClient,
+	asked: { readonly html: string; readonly fonts: ReadonlyArray<FontSource> },
+	alone?: string,
+) =>
+	Effect.gen(function* () {
+		const { files, faces } = yield* carriedBy(http, asked.html, asked.fonts)
+		// the words are measured in the fonts they are drawn in
+		yield* Effect.forEach(
+			fontsIn(asked.html, asked.fonts),
+			({ family, weight = "400", style = "normal" }) =>
+				// one that can't be loaded leaves the next in its stack
+				Effect.ignore(
+					Effect.tryPromise({
+						try: () => document.fonts.load(`${style} ${weight.split(" ").at(0)} 16px "${family}"`),
+						catch: () => "undrawn" as const,
+					}),
+				),
+			{ concurrency: "unbounded", discard: true },
+		)
+		return { ground: groundOf(asked.html, new Map(files), alone), faces }
+	})
+
+/** A layer as an SVG that holds it alone, cut from the frame it is in, and the size that is. */
+const alone = (
+	http: HttpClient.HttpClient,
+	fonts: ReadonlyArray<FontSource>,
+	{ html, layer }: Drawn,
+	scale: number,
+) =>
+	Effect.gen(function* () {
+		const { ground, faces } = yield* groundFor(http, { html, fonts }, layer)
+		const found = yield* Effect.tryPromise({
+			try: () => measured(ground, layer),
+			catch: () => "undrawn" as const,
+		})
+		if (found === undefined || found.width === 0 || found.height === 0) {
+			return yield* Effect.fail("undrawn" as const)
+		}
+		const cut = onPixels(found, scale)
+		return { svg: lookPicture(ground, cut, faces), width: cut.width, height: cut.height }
+	})
+
+/** A layer drawn as a picture, with the pictures and fonts it names read first. */
 const drawn = (
 	http: HttpClient.HttpClient,
-	fonts: Parameters<typeof carriedBy>[2],
+	fonts: ReadonlyArray<FontSource>,
 	page: Drawn,
 	scale: number,
 	type: string,
 ) =>
 	Effect.gen(function* () {
-		const carried = yield* carriedBy(http, page.html, fonts)
-		const picture = pictureOf(page.html, page, new Map(carried.files), carried.faces)
+		const { svg, ...size } = yield* alone(http, fonts, page, scale)
 		return yield* Effect.tryPromise({
-			try: () => asPicture(picture, page, scale, type),
+			try: () => asPicture(svg, size, scale, type),
 			catch: () => "undrawn" as const,
 		})
 	})
 
 /** One file asked for, as it is saved. */
-const written = (
-	http: HttpClient.HttpClient,
-	fonts: Parameters<typeof carriedBy>[2],
-	file: ExportFile,
-) =>
+const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, file: ExportFile) =>
 	Effect.gen(function* () {
 		const [first] = file.pages
 		if (first === undefined) {
@@ -215,15 +255,17 @@ export const saved = (
 		return true
 	}).pipe(Effect.orElseSucceed(() => false))
 
+/** How many times its drawn size a copied picture is. */
+const COPIED_SCALE = 2
+
 /** Puts a layer's picture on the clipboard, as `CopyLayerPng` says. */
 export const copied = (
 	http: HttpClient.HttpClient,
-	{ html, width, height, fonts }: Drawn & { readonly fonts: ReadonlyArray<FontSource> },
+	{ fonts, ...page }: Drawn & { readonly fonts: ReadonlyArray<FontSource> },
 ) =>
 	Effect.gen(function* () {
-		const { files, faces } = yield* carriedBy(http, html, fonts)
-		const svg = pictureOf(html, { width, height }, new Map(files), faces)
-		return yield* copyExport({ svg, w: width, h: height, scale: 2 }).pipe(
+		const { svg, width, height } = yield* alone(http, fonts, page, COPIED_SCALE)
+		return yield* copyExport({ svg, w: width, h: height, scale: COPIED_SCALE }).pipe(
 			Effect.match({
 				onSuccess: () => "copied" as const,
 				onFailure: copyFailed,
