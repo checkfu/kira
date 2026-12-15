@@ -10,7 +10,7 @@ import { Menu as KitMenu } from "effect/ui/kit"
 import { eventOf, itemsOf, Menu, type MenuEntry, menuPopupStyle, menuRows } from "./Menu.ts"
 import { motionStyles } from "./Motion.ts"
 import { type Style, sx, varName } from "./Sx.ts"
-import { toolbarFade } from "./editor.stylex.ts"
+import { menuFit, toolbarFade } from "./editor.stylex.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, density, elevation, font, leading, motion, space, stroke, tracking, weight, family } from "./tokens.stylex.ts"
 import {
@@ -482,9 +482,10 @@ const styles = stylex.create({
 		justifyContent: "center",
 		gap: space.xs,
 		flexShrink: 0,
-		minWidth: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		// a phone's buttons are a finger tall and narrower, so the row fits with Color and Comment in it
+		minWidth: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse) and (min-width: 481px)": density.control, [phone]: 34 },
 		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
-		paddingInline: space.sm,
+		paddingInline: { default: space.sm, [phone]: space.xs },
 		borderWidth: 0,
 		borderRadius: corner.tag,
 		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
@@ -505,7 +506,7 @@ const styles = stylex.create({
 	// the Color button's "A", in the selection's color, over its highlight when it has one
 	colorGlyph: { fontWeight: weight.semibold, paddingInline: space.xxs, borderRadius: `calc(${corner.tag} / 2)`, lineHeight: leading.label },
 	colorBehind: { backgroundColor: tint.fgSoft },
-	colorChevron: { width: 10, height: 10, color: color.faint, marginInlineStart: `calc(-1 * ${space.xxs})` },
+	colorChevron: { display: { default: null, [phone]: "none" }, width: 10, height: 10, color: color.faint, marginInlineStart: `calc(-1 * ${space.xxs})` },
 	toolAgent: { color: color.agent, fontWeight: weight.medium },
 	b: { fontWeight: weight.bold },
 	i: { fontStyle: "italic" },
@@ -578,7 +579,7 @@ const styles = stylex.create({
 	hidden: { display: "none" },
 	// the `/` menu: the list, a preview of the active block type beside it, and the keys below
 	// flex only while open: a closed popover stays hidden
-	menuFrame: { display: { default: "none", ":popover-open": "flex" }, flexDirection: "column", overflow: "hidden" },
+	menuFrame: { display: { default: "none", ":popover-open": "flex" }, flexDirection: "column", overflow: "hidden", maxHeight: menuFit.room },
 	menuColumns: { display: "flex", minHeight: 0 },
 	menuList: { width: 300, maxHeight: "min(360px, 42dvh)", overflowY: "auto", overscrollBehavior: "contain", padding: space.xs, flexShrink: 0, scrollPaddingBlock: space.xl },
 	preview: {

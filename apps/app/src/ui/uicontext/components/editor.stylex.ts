@@ -26,5 +26,8 @@ export const editor = stylex.defineVars({
 	marker: "1.625em",
 })
 
+/** How tall the `/` menu may be where it is, so it stays off the line being typed. @internal */
+export const menuFit = stylex.defineVars({ room: "100dvh" })
+
 /** How far the toolbar's edges fade, set while buttons are hidden past them. @internal */
 export const toolbarFade = stylex.defineVars({ start: "0px", end: "0px" })

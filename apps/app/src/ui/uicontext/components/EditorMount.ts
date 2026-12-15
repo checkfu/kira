@@ -2,6 +2,8 @@ import { Mount } from "effect/ui"
 import { Positioning } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
+import { menuFit } from "./editor.stylex.ts"
+import { varName } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, weight, font } from "./tokens.stylex.ts"
 import {
@@ -292,6 +294,24 @@ export interface Span {
 	readonly bottom: number
 }
 
+/** What is seen of the page, top to bottom: the window, less a phone's keyboard; all of it when zoomed into. */
+export const seenSpan = (
+	windowHeight: number,
+	seen: { readonly offsetTop: number; readonly height: number; readonly scale: number } | null,
+): Span =>
+	seen === null || Math.abs(seen.scale - 1) > 0.01
+		? { top: 0, bottom: windowHeight }
+		: { top: seen.offsetTop, bottom: seen.offsetTop + seen.height }
+
+const seenNow = () => seenSpan(innerHeight, window.visualViewport)
+
+/** The least height the `/` menu has: about two rows. */
+export const MENU_LEAST = 96
+
+/** How tall the `/` menu may be and stay off the line it is for: the larger of under and over it, less its gaps. */
+export const menuRoom = (line: Span, seen: Span): number =>
+	Math.max(MENU_LEAST, Math.floor(Math.max(seen.bottom - line.bottom, line.top - seen.top)) - 14)
+
 /**
  * Which side of a selection the selection toolbar goes, so it covers no words a person is about
  * to read or press. Above, only when the selection starts on the editor's first line and the
@@ -308,17 +328,19 @@ export const toolbarSide = (place: {
 	/** the top of the editor itself: its margin above the text is between this and `textTop` */
 	readonly editorTop: number
 	readonly height: number
-	/** the bottom of the screen */
+	/** the bottom of the screen, or of what a keyboard leaves of it */
 	readonly screenBottom: number
+	/** the top of what is seen: 0 unless a keyboard moved it */
+	readonly screenTop?: number
 }): "above" | "below" => {
 	const first = place.lines[0]
 	const last = place.lines.at(-1)
 	if (first === undefined || last === undefined) return "below"
 	const onFirstLine = first.top - place.textTop < (first.bottom - first.top) / 2
 	const above = first.top - TOOLBAR_GAP - place.height
-	if (onFirstLine && above >= Math.max(place.editorTop, 0)) return "above"
+	if (onFirstLine && above >= Math.max(place.editorTop, place.screenTop ?? 0)) return "above"
 	if (last.bottom + TOOLBAR_GAP + place.height <= place.screenBottom) return "below"
-	return above >= 0 ? "above" : "below"
+	return above >= (place.screenTop ?? 0) ? "above" : "below"
 }
 
 /**
@@ -2182,7 +2204,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const position = (node: HTMLElement, rect: DOMRect, side: "above" | "below", stretch: boolean) => {
 		const box = root.getBoundingClientRect()
 		const anchor = stretch ? { x: box.left, y: rect.top, width: box.width, height: rect.height } : { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
-		const viewport = { x: 0, y: 0, width: innerWidth, height: innerHeight }
+		const seen = seenNow()
+		const viewport = { x: 0, y: seen.top, width: innerWidth, height: seen.bottom - seen.top }
 		const at = Positioning.place({
 			anchor,
 			popup: { width: stretch ? box.width : node.offsetWidth, height: node.offsetHeight },
@@ -2212,7 +2235,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const menu = openPart(args.menuId)
 		if (menu !== null) {
 			const rect = caretRect(selection)
-			if (rect !== null) position(menu, rect, "below", false)
+			if (rect !== null) {
+				menu.style.setProperty(varName(menuFit.room), `${menuRoom(rect, seenNow())}px`)
+				position(menu, rect, "below", false)
+			}
 		}
 		const toolbar = openPart(args.toolbarId)
 		// the link form is placed by the words being linked, held while focus is in the form
@@ -2241,7 +2267,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 									textTop: (first === undefined ? root : (containerOf(first.block.id) ?? first.el)).getBoundingClientRect().top,
 									editorTop: root.getBoundingClientRect().top,
 									height: toolbar.offsetHeight,
-									screenBottom: innerHeight,
+									screenBottom: seenNow().bottom,
+									screenTop: seenNow().top,
 								})
 					position(toolbar, rect, side, false)
 				}
@@ -4307,6 +4334,11 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	on(window, "wheel", () => {}, { capture: true, passive: true })
 	on(window, "touchmove", () => {}, { capture: true, passive: true })
 	on(window, "resize", replace, { passive: true })
+	// a phone's keyboard coming up or going
+	if (window.visualViewport !== null) {
+		on(window.visualViewport, "resize", replace, { passive: true })
+		on(window.visualViewport, "scroll", replace, { passive: true })
+	}
 
 	// ---- the component's args ----
 
