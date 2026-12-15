@@ -1,5 +1,6 @@
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
 import type { Definition, Step, TraceStep } from "./Automations.ts"
+import { requestWords } from "./WebHeaders.ts"
 import { Option, Schema } from "effect"
 
 type Json = Schema.Json
@@ -45,11 +46,7 @@ export const writtenOf = (step: Step): string | null => {
 				`${step.connection ?? "(no app)"} · ${step.tool ?? "(no tool)"}\n${shownText(step.input)}`,
 			)
 		case "web":
-			return cut(
-				step.body === undefined
-					? `${step.method} ${step.url}`
-					: `${step.method} ${step.url}\n\n${step.body}`,
-			)
+			return cut(requestWords(step))
 		case "code":
 			return cut(step.script)
 		case "act":

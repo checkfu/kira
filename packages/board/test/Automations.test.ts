@@ -310,6 +310,32 @@ describe("automations", () => {
 		)
 	})
 
+	it("refuses a draft with a credential typed in a header, and keeps nothing of it", () => {
+		const made = board()
+		refused("BadInput", () =>
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					start: "post",
+					steps: {
+						post: {
+							kind: "web",
+							method: "POST",
+							url: "https://hooks.example.com/kira",
+							headers: { Authorization: "Bearer sk-1234" },
+							next: null,
+						},
+					},
+				},
+				ada(11),
+				"d1",
+			),
+		)
+		assert.strictEqual(made.automations.get("a1")?.latest, 0)
+	})
+
 	it("is turned on by a person, as the version they were shown, with a policy per outward step", () => {
 		const made = board()
 		const saved = made.automations.saveDraft("a1", 0, morning, claude(11), "d1")

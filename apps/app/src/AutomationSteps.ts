@@ -200,7 +200,7 @@ const textsOf = (step: Step): ReadonlyArray<string> => {
 		case "act":
 			return [JSON.stringify(step.input)]
 		case "web":
-			return [step.url, step.body ?? ""]
+			return [step.url, ...Object.values(step.headers ?? {}), step.body ?? ""]
 		case "code":
 			return [step.script]
 		case "if":
