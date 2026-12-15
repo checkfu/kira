@@ -1068,8 +1068,8 @@ export const Inspector = <M, R>(
 						],
 						INSPECTOR_SAYS.padding,
 						[
-							["Horizontal", "horizontal", ["padding-left", "padding-right"]],
-							["Vertical", "vertical", ["padding-top", "padding-bottom"]],
+							["↔", "horizontal", ["padding-left", "padding-right"]],
+							["↕", "vertical", ["padding-top", "padding-bottom"]],
 						],
 					),
 				layer.kind === "frame" &&

@@ -36,6 +36,7 @@ import {
 	typeOf,
 	earlierShown,
 	framedOnView,
+	openedOn,
 	Framing,
 	comingOf,
 	frameName,
@@ -2264,7 +2265,7 @@ const DesignPageMade = Html.component({
 			Viewed: (view) =>
 				$.evolve({
 					view,
-					...framedOnView($.model.camera, $.model.framing, view.all, view, FIRST_VIEW),
+					...framedOnView($.model.camera, $.model.framing, openedOn(view), view, FIRST_VIEW),
 				}),
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// "Custom" changes nothing: the sizes stay as they are, to be typed over

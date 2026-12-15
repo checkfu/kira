@@ -1,5 +1,7 @@
 import { BORDER_SIDES, borderProps } from "./InspectorBorder.ts"
 import { linesOf } from "./Clamp.ts"
+import { constraintOf, onlyCenters } from "./Constraints.ts"
+import type { Axis } from "./Constraints.ts"
 import { FILL_PROPS } from "./Fills.ts"
 import { isAbsolute } from "./Flow.ts"
 import { axesOf, featuresOf } from "./Fonts.ts"
@@ -40,6 +42,9 @@ const isFrame = (layer: Layer) => layer.kind === "frame"
 const isText = (layer: Layer) => layer.kind === "text"
 const isCut = (layer: Layer) => isText(layer) && linesOf(layer.styles) !== null
 
+const keepsFar = (layer: Layer, axis: Axis) =>
+	!["start", "center"].includes(constraintOf(layer.styles, axis))
+
 interface Owner {
 	readonly props: ReadonlyArray<string>
 	/** when its control is shown; always, when not said */
@@ -59,6 +64,11 @@ export const OWNERS: ReadonlyArray<Owner> = [
 		when: (layer) => isAbsolute(layer.styles) || layer.styles["position"] === "static",
 	},
 	{ props: ["left", "top"], when: (layer) => isAbsolute(layer.styles) },
+	// the far edge is shown while the layer keeps to it
+	{ props: ["right"], when: (layer) => isAbsolute(layer.styles) && keepsFar(layer, "x") },
+	{ props: ["bottom"], when: (layer) => isAbsolute(layer.styles) && keepsFar(layer, "y") },
+	// half its own size back is how a layer is kept to the middle: the constraint says so
+	{ props: ["translate"], when: (layer) => isAbsolute(layer.styles) && onlyCenters(layer.styles) },
 	{
 		props: ["grid-column-end", "grid-row-end"],
 		when: (_, parent) => parent !== undefined && isGrid(parent),

@@ -49,7 +49,7 @@ import type { AtWork } from "./AtWork.ts"
 import { heldKeys } from "./HeldKeys.ts"
 import { WordsHeard } from "./CursorChat.ts"
 import { distances } from "./Measure.ts"
-import { Edge, Found, pullsOf } from "./Resize.ts"
+import { boxAround, Edge, Found, pullsOf } from "./Resize.ts"
 import { turnOf } from "./Turn.ts"
 import { isHtml, lieOf } from "./LieOf.ts"
 import { isMac } from "../ui/uicontext/components/Kbd.ts"
@@ -178,7 +178,13 @@ export const stageMessages = {
 	/** a layer's pin was clicked: its first open comment is opened */
 	ClickedPin: { comment: Schema.String },
 	/** how large the stage is, and where everything drawn on it is, in the stage's own pixels */
-	Viewed: { width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) },
+	Viewed: {
+		width: Schema.Finite,
+		height: Schema.Finite,
+		all: Schema.NullOr(Box),
+		/** the page's first frame: what a phone opens on */
+		first: Schema.optional(Schema.NullOr(Box)),
+	},
 	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
 	MovedPointer: {
 		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
@@ -1751,19 +1757,27 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						lastPins = pinned
 						offer(StageMessage.Pinned({ pins }))
 					}
-					const plane = node.querySelector("[data-plane]")?.getBoundingClientRect()
+					// a frame put somewhere is out of the plane's own box, so each is measured by itself
+					const boards = [
+						...node.querySelectorAll("[data-plane] > * > [data-kind][data-layer]"),
+					].flatMap((each) => {
+						const { left, top, width, height } = each.getBoundingClientRect()
+						return width === 0
+							? []
+							: [
+									{
+										x: Math.round(left - stage.left),
+										y: Math.round(top - stage.top),
+										width: Math.round(width),
+										height: Math.round(height),
+									},
+								]
+					})
 					const viewed = {
 						width: Math.round(stage.width),
 						height: Math.round(stage.height),
-						all:
-							plane === undefined || plane.width === 0
-								? null
-								: {
-										x: Math.round(plane.left - stage.left),
-										y: Math.round(plane.top - stage.top),
-										width: Math.round(plane.width),
-										height: Math.round(plane.height),
-									},
+						all: boards.length === 0 ? null : boxAround(boards),
+						first: boards[0] ?? null,
 					}
 					const seen = JSON.stringify(viewed)
 					if (seen !== lastView) {
@@ -1775,6 +1789,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					if (measuring === 0) {
 						measuring = requestAnimationFrame(measure)
 					}
+				}
+				// the canvas hears its keys from the start, unless a field or a button has them
+				if (document.activeElement === null || document.activeElement === document.body) {
+					node.focus({ preventScroll: true })
 				}
 				const drawn = new MutationObserver(soon)
 				drawn.observe(node, {
@@ -2602,7 +2620,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 										),
 									// its left and top are its board's: on the frame too they would move it twice
 									// once it is made the origin of what is placed in it
-									draw(onCanvas(layer.styles)["left"] === undefined ? layer : unplaced(layer)),
+									draw(unplaced(layer)),
 								),
 						),
 					),
