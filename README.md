@@ -106,6 +106,16 @@ Runs get sender, subject, text, and attachment names (no files); emails over 10 
 
 Download a JSON backup in **Settings** (excludes private chats you aren't in; uploaded files stay in R2) and restore it on an empty workspace's setup screen to recover or migrate. To upgrade, back up first and deploy a newer commit; migrations run automatically.
 
+## When something fails
+
+Kira's **Errors** page shows what failed in the app and the door, and in any Worker of yours that names Kira's collector as a tail consumer. It does not show the server's own failures, where the board and the machines live. Those are in Cloudflare:
+
+1. Open **Workers & Pages**, then the Worker with `kiraserver` in its name, then **Observability**.
+2. Filter by `$workers.outcome` is not `ok` for calls that threw, ran out of time or ran out of memory.
+3. Filter by `$metadata.level` is `error` for what Kira caught and carried on from. The text says what it was doing.
+
+Save each as a query there to come back to it.
+
 ## Architecture
 
 - `packages/board`: SQLite workspace state, undoable `changes` log, `Api.ts`, and `Door.ts`

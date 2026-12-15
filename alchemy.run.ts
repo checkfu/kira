@@ -34,8 +34,10 @@ export default Alchemy.Stack(
 		// the host can call it. A deployment's door has its own address and needs none.
 		const doorUrl = yield* Config.String("KIRA_DOOR_URL").pipe(Config.withDefault(""))
 		const server = yield* KiraServer.pipe(Effect.provide(KiraServerLive))
-		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, Kira's
-		// own included, grouped on the board. A team's Worker names it in its own config.
+		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, grouped on
+		// the board. The app's and the door's do here; a team's Worker names it in its own config. The
+		// server can't: the collector binds it, so it is made first. The README says where its faults,
+		// and those of the workspace and the machines it holds, are found.
 		// A Tail Worker needs the paid Workers plan. Whoever deploys on the free plan sets
 		// KIRA_COLLECTOR=off: no collector is made and no Worker names one, and Errors and Deploys
 		// stay empty. Anything else, or nothing, keeps it: a deployment that has one is unchanged.
