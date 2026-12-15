@@ -423,6 +423,7 @@ describe("a design file's page", () => {
 				["Add frame", "F A", "F or A"],
 				["Add rectangle", "R", "R"],
 				["Add ellipse", "O", "O"],
+				["Add shader", "S", "S"],
 				["Pen", "P", "P"],
 				["Add text", "T", "T"],
 			] as const) {

@@ -1,4 +1,5 @@
 import type { FontSource } from "@kira/board/FontFile"
+import { shadersShot } from "../design/Shades.ts"
 import { Effect } from "effect"
 import { HttpClientResponse } from "effect/http"
 import type { HttpClient } from "effect/http"
@@ -145,7 +146,8 @@ export const groundFor = (
 				),
 			{ concurrency: "unbounded", discard: true },
 		)
-		return { ground: groundOf(asked.html, new Map(files), alone), faces }
+		// a shader is drawn as the still picture of it that is on this page now
+		return { ground: groundOf(shadersShot(asked.html), new Map(files), alone), faces }
 	})
 
 /** A layer as an SVG that holds it alone, cut from the frame it is in, and the size that is. */
@@ -198,7 +200,15 @@ const written = (http: HttpClient.HttpClient, fonts: ReadonlyArray<FontSource>, 
 				const carried = yield* carriedBy(http, first.html, fonts)
 				const title = file.name.replace(/\.html$/u, "")
 				return new Blob(
-					[pageOf(first.html, title, heldWithin(carried.files), carried.faces, location.origin)],
+					[
+						pageOf(
+							shadersShot(first.html),
+							title,
+							heldWithin(carried.files),
+							carried.faces,
+							location.origin,
+						),
+					],
 					{ type: MIME.html },
 				)
 			}
