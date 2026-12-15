@@ -1,12 +1,13 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
-import { startOf } from "../src/thread/ChannelRead.ts"
+import { asksFor, channelRead, startOf } from "../src/thread/ChannelRead.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { ObserveViewport } from "../src/ui/uicontext/components/ConversationViewport.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -98,6 +99,34 @@ const scroller = Effect.gen(function* () {
 /** The channel's own list, the open thread beside it left out. */
 const LIST = HtmlLocator.role("region", { name: "Messages in the channel" })
 const said = (n: number) => Locator.text(`Message ${n}`, { exact: true }).pipe(Locator.inside(LIST))
+
+describe("what is left to read of a channel", () => {
+	const page = {
+		items: [],
+		pages: [],
+		more: { _tag: "Available" as const },
+	}
+	it("is asked for neither way until both have an answer", () => {
+		const read = channelRead(
+			{ _tag: "Seen", at: 1 },
+			AsyncResult.success(page),
+			AsyncResult.initial(true),
+		)
+		assert.deepStrictEqual(
+			[read.settled, asksFor(read.older), asksFor(read.newer)],
+			[false, false, false],
+		)
+	})
+
+	it("is the older way alone from the newest", () => {
+		const read = channelRead(
+			{ _tag: "Newest" },
+			AsyncResult.success(page),
+			AsyncResult.initial(false),
+		)
+		assert.deepStrictEqual([read.settled, read.older, read.newer], [true, "Available", "End"])
+	})
+})
 
 describe("a channel with more messages than a page", () => {
 	it("opens on the newest, and reads older ones as its reader nears the top", async () => {

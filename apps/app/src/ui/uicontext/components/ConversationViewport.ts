@@ -267,8 +267,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		options.report(Message.FollowingChanged({ following: next }))
 	}
 
+	// a row of this view: the page may draw the same message elsewhere too, in the thread open beside it
 	const nodeOf = (id: string | undefined) =>
-		id === undefined ? null : viewport.ownerDocument.getElementById(id)
+		id === undefined ? null : viewport.querySelector(`#${CSS.escape(id)}`)
 	const unreadNode = () => nodeOf(unread)
 
 	const measureUnread = () => {
