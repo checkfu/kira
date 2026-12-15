@@ -1,4 +1,6 @@
 import type { View } from "effect/ui"
+import { isAbsolute, laysOut } from "./Flow.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
@@ -110,8 +112,8 @@ export const INSPECTOR_SAYS = {
 	minHeight: "It never gets shorter than this.",
 	maxWidth: "It never gets wider than this.",
 	maxHeight: "It never gets taller than this.",
-	position:
-		"Static and relative keep it in line with the other layers; absolute lets you place it anywhere in its frame.",
+	absolute:
+		"On, it stays where it is and can be placed anywhere in its frame. Off, its frame lays it out with the others.",
 	display:
 		"How it lays out what is inside it: flex in a row or a column, grid in a grid, and none hides it.",
 	direction: "Whether the layers inside it sit side by side (row) or one under another (column).",
@@ -236,6 +238,8 @@ export interface InspectorTo<M> {
 	readonly typed: (content: string) => M
 	/** the properties take the value; "" clears them */
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
+	/** every picked layer leaves its frame's flow where it is, or joins it again */
+	readonly absoluted: () => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
 	readonly restyled: (styles: ReadonlyArray<readonly [string, string]>) => M
 	/** every picked layer takes each property's value, in one edit; "" clears one */
@@ -875,7 +879,7 @@ export const Inspector = <M, R>(
 	const grid =
 		layer.kind === "frame" &&
 		(layer.styles.display === "grid" || layer.styles.display === "inline-grid")
-	const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
+	const placed = isAbsolute(layer.styles)
 	const inGrid =
 		options.parent?.styles.display === "grid" || options.parent?.styles.display === "inline-grid"
 	// how round its corners are: a slider for the four together in pixels, and the number or one for
@@ -1149,11 +1153,16 @@ export const Inspector = <M, R>(
 								),
 				// in its frame's flow, or placed by offsets from the frame's top left corner
 				options.parent !== undefined &&
-					choice(
-						"Position",
-						"position",
-						["static", "relative", "absolute"],
-						INSPECTOR_SAYS.position,
+					(laysOut(options.parent.styles) || !placed) &&
+					h.div.attrs({ title: INSPECTOR_SAYS.absolute, ...sx(styles.wide) }).children(
+						Switch(h, {
+							key: `${layer.id}:absolute`,
+							checked: placed,
+							disabled: locked,
+							size: "sm",
+							label: "Absolute position",
+							onToggle: () => to.absoluted(),
+						}),
 					),
 				choice("Align in its frame", "align-self", [
 					"auto",

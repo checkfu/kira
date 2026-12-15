@@ -120,6 +120,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Exported: { saved: Schema.Boolean },
 	/** copy the selected layer as HTML that stands alone where it is pasted */
 	ClickedCopyHtml: {},
+	/** what is picked leaves its frame's flow, staying where it is, or joins it again */
+	ToggledAbsolute: {},
 	/** the right-click menu's Copy and Paste: what their keys do */
 	ClickedCopy: {},
 	ClickedPaste: {},

@@ -10,6 +10,7 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { isAbsolute, laysOut } from "./Flow.ts"
 import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -176,6 +177,22 @@ export const panel = stylex.create({
 	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
+/** A layer placed by itself in a frame that lays the others out: a cross through a box's corner. */
+const AbsoluteMark = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({
+			width: "13",
+			height: "13",
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.65",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+		})
+		.children(h.path.attrs({ d: "M4 4h16v16H4zM9 4v5H4" }))
+
 const MENU_ROW = "menu-row:"
 
 /** The id a row's menu opens from, and the layer it is the row of; none for an id of another. */
@@ -279,7 +296,11 @@ export const SidePanel = <M, R = never>(
 			})
 			.on("click", to.flagged(layer.id, slot))
 			.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
-	const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<M>> => [
+	const rows = (
+		layer: Layer,
+		depth: number,
+		parent: Layer | null = null,
+	): ReadonlyArray<View.Content<M>> => [
 		h.li.key(layer.id).children(
 			options
 				.menuArea(h.div.attrs({ tabindex: "-1" }), menuRowId(layer.id))
@@ -340,6 +361,18 @@ export const SidePanel = <M, R = never>(
 												: "instance",
 									),
 									h.span.attrs(sx(side.name)).children(labelOf(layer)),
+									// out of the flow of the frame it is in: its order there is not where it is
+									parent !== null &&
+										laysOut(parent.styles) &&
+										isAbsolute(layer.styles) &&
+										h.span
+											.attrs({
+												role: "img",
+												"aria-label": "Absolute position",
+												title: "Absolute position",
+												...sx(panel.linked),
+											})
+											.children(AbsoluteMark(h)),
 									linkedTo(layer) !== undefined &&
 										h.span
 											.attrs({
@@ -366,7 +399,7 @@ export const SidePanel = <M, R = never>(
 					// the front layer first, as a stack is read
 					inside(layer.id)
 						.toReversed()
-						.flatMap((each) => rows(each, depth + 1)),
+						.flatMap((each) => rows(each, depth + 1, layer)),
 				),
 		),
 	]
