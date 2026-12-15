@@ -154,6 +154,24 @@ describe("the frame tool", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps a frame drawn in another at the size it was drawn, however little room there is", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, viewed)
+			yield* page.click(tool)
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 120, y: 90, width: 60, height: 30 },
+				over: "card",
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const drawn = board.designs
+			.edit("f", 0, [], person(BEA, 9))
+			.layers.find((each) => each.parent === "card" && each.styles["height"] === "30px")
+		assert.strictEqual(drawn?.styles["flex-shrink"], "0")
+	})
+
 	it("keeps a fixed height fixed when the frame is sized as another screen", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
