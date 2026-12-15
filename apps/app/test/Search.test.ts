@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { Search } from "../src/Search.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -46,6 +47,29 @@ const ThePalette = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				ToastProvider(h, { props: {}, view: () => Search(h, { key: "search", props: {} }) }),
+		}),
+})
+
+/** Search beside C's New issue, as the shell mounts them. */
+const BesideNewIssue = Html.component({
+	name: "BesideNewIssue",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				ToastProvider(h, {
+					props: {},
+					view: () =>
+						h.div.children(
+							Search(h, { key: "search", props: {} }),
+							NewIssueKey(h, { key: "new-issue-key", props: { project: null } }),
+						),
+				}),
 		}),
 })
 
@@ -420,7 +444,7 @@ describe("search", () => {
 			yield* TestHost.settle
 			// nothing typed: the commands, the first lit
 			const empty = titles()
-			yield* page.expect(option("New doc")).toHaveAttribute("aria-selected", "true")
+			yield* page.expect(option("New issue")).toHaveAttribute("aria-selected", "true")
 			// words naming a command: it first, the doc found below it, and Down reaches the doc
 			yield* page.type(box, "inbox")
 			yield* TestClock.adjust("200 millis")
@@ -442,7 +466,9 @@ describe("search", () => {
 			yield* TestHost.settle
 			return { empty, typed, byEnter, byClick: router.location().url }
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
-		assert.deepStrictEqual(seen.empty, [
+		// New issue shows its key, C, at its end
+		assert.match(seen.empty[0] ?? "", /^New issue\s*C/u)
+		assert.deepStrictEqual(seen.empty.slice(1), [
 			"New doc",
 			"New channel",
 			"Go to Issues",
@@ -497,6 +523,25 @@ describe("search", () => {
 		assert.match(seen.channel, new RegExp(`/chat/${made?.id}$`, "u"))
 		const docId = /\/doc\/([^/?#]+)$/u.exec(seen.doc)?.[1]
 		assert.strictEqual(board.docs.get(docId ?? "")?.title, "Untitled")
+	})
+
+	// SEEN by a tester against the reference: New issue was not in ⌘K. It opens the very New issue
+	// C opens, and what is written there is filed.
+	it("starts a new issue in the dialog C opens", async () => {
+		const { layer, board } = world()
+		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(BesideNewIssue, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "new issue")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			yield* page.expect(box).toBeAbsent()
+			yield* page.type(HtmlLocator.label("Issue title"), "Palette filed")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+		assert.strictEqual(board.issues.byNumber(1)?.title, "Palette filed")
 	})
 
 	it("elsewhere, offers no issue's commands", async () => {

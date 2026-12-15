@@ -61,6 +61,7 @@ import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { commandsMatching } from "./PaletteCommands.ts"
+import { AskNewIssue } from "./NewIssueAsked.ts"
 import type { ShellCommand } from "./PaletteCommands.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
@@ -806,6 +807,9 @@ const SearchShown = Html.component({
 					)
 				case "NewChannel":
 					return $.evolve({ step: "channel", query: "", active: 0 })
+				// the page's New issue opens and takes the focus
+				case "NewIssue":
+					return away.run(Command.asNoop(AskNewIssue.make({})))
 			}
 		}
 		/** the name typed in New channel's step: made, and opened once it is */
@@ -1043,6 +1047,10 @@ const SearchShown = Html.component({
 								.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
 								.children(FrameIcon(h, command.icon, 14)),
 							h.span.attrs(sx(styles.title)).children(command.label),
+							// the key that does it outside Search
+							command.key === undefined
+								? null
+								: h.span.attrs(sx(styles.context)).children(Kbd(h, command.key.toUpperCase())),
 						),
 				)
 		}
