@@ -62,7 +62,7 @@ const setUp = () => {
 	/** what each run's turns saved, by the run and the page asked for: one not here can't be read */
 	const history = new Map<
 		string,
-		{ readonly data: ReadonlyArray<SavedOutputs>; readonly next_page: string | null }
+		{ readonly data: Array<SavedOutputs>; readonly next_page: string | null }
 	>([["sesn_1", { data: [], next_page: null }]])
 	/** what the host was asked of its saved files: the run, and what of it */
 	const savedAsked: Array<string> = []
