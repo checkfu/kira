@@ -3,18 +3,19 @@ import { assert, describe, it } from "vitest"
 import type { Form, FormEdit } from "../src/AutomationForm.ts"
 import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
 
+const post = {
+	kind: "web",
+	method: "POST",
+	url: "https://a.example.com/y",
+	headers: { "Content-Type": "application/json", "X-From": "{{nodes.read.output.body}}" },
+	next: null,
+} as const
 const held: Definition = {
 	trigger: { kind: "manual" },
 	start: "read",
 	steps: {
 		read: { kind: "web", method: "GET", url: "https://a.example.com/x", next: "post" },
-		post: {
-			kind: "web",
-			method: "POST",
-			url: "https://a.example.com/y",
-			headers: { "Content-Type": "application/json", "X-From": "{{nodes.read.output.body}}" },
-			next: null,
-		},
+		post,
 	},
 	bot: "bot_1",
 	budget: 100,
@@ -52,7 +53,7 @@ describe("a web request's headers in the builder", () => {
 		)
 		const written = definitionOf(made)
 		assert.deepStrictEqual("definition" in written && written.definition.steps["post"], {
-			...held.steps["post"],
+			...post,
 			headers: { "X-From": "{{nodes.read.output.body}}", Accept: "text/plain" },
 		})
 	})
