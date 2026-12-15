@@ -2028,6 +2028,7 @@ export const DocBody = Html.component({
 										label: view.label,
 										href: view.href,
 										table: view.table,
+										view: view.tableView,
 									},
 								})
 							: DocView(h, {

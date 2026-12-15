@@ -123,8 +123,7 @@ import {
 	TableFilterMenu,
 } from "./table/Filters.ts"
 import type { Filtered, FilterStep } from "./table/Filters.ts"
-import { readingOf, readingWords, readsOn } from "./table/Reading.ts"
-import type { RowsRead } from "./table/Reading.ts"
+import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 import { ViewTabs, viewRoute } from "./table/ViewTabs.ts"
 import { arranged, columnChanges, propertiesMenu, shownView } from "./table/Columns.ts"
 
@@ -915,17 +914,6 @@ const findBar = (h: Html.H<typeof TablePageMessage.Type>, filter: RowFilter) => 
 			.children("Clear find"),
 	)
 }
-
-/** One list of rows as far as it has been read. */
-const rowsRead = (list: {
-	readonly items: ReadonlyArray<unknown>
-	readonly pages: ReadonlyArray<{ readonly total: number | null }>
-	readonly more: { readonly _tag: RowsRead["more"] }
-}): RowsRead => ({
-	read: list.items.length,
-	total: list.pages[0]?.total ?? null,
-	more: list.more._tag,
-})
 
 /**
  * Whether what the page shows is about the whole table: rows narrowed, sorted, grouped, or counted in
