@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { RowPage } from "../src/RowPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -85,7 +85,6 @@ describe("a row's page", () => {
 			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 
 			yield* page.click(HtmlLocator.role("button", { name: "Undo: changed Points from 3 to 5" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -161,12 +160,10 @@ describe("a row's page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive row" }))
-			yield* TestHost.settle
 			// the page says so, and the board has it archived
 			assert.strictEqual(board.tables.row("r1")?.archived, true)
 			yield* page.expect(Locator.text("This row is archived.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.archived, false)
 			yield* page.expect(Locator.text("This row is archived.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -179,11 +176,9 @@ describe("a row's page", () => {
 			const page = yield* HtmlPlay.make(TheRow, {})
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
-			yield* TestHost.settle
 			assert.isTrue(board.notices.following(BEA, "row", "r1"))
 			// a checkbox keeps the menu open: pressed again, it stops
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
-			yield* TestHost.settle
 			assert.isFalse(board.notices.following(BEA, "row", "r1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -198,11 +193,9 @@ describe("a row's page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive row" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.archived, true)
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Restore row" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.archived, false)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

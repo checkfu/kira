@@ -36,7 +36,6 @@ describe("the note that the server is being updated", () => {
 		await Effect.gen(function* () {
 			const waiting = yield* Effect.service(Waiting)
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(said).toBeAbsent()
 			waiting.began()
 			yield* TestHost.settle

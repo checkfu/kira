@@ -113,7 +113,6 @@ describe("New automation's plain words", () => {
 			const router = yield* Router.Router
 			yield* page.type(box, WORDS)
 			yield* page.click(draftIt)
-			yield* TestHost.settle
 			yield* rested
 			yield* page.expect(box).toHaveValue(WORDS)
 			assert.isTrue(kept.has(KEPT_AT), "asked of nobody: still kept")

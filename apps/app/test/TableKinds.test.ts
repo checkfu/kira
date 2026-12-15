@@ -65,7 +65,6 @@ describe("a checkbox column", () => {
 			yield* page.type(HtmlLocator.label("Column name"), "Paid")
 			yield* page.change(HtmlLocator.label("Type"), "checkbox")
 			yield* page.click(button("Add column"))
-			yield* TestHost.settle
 			assert.deepInclude(board.tables.get("t1")?.fields.at(-1), { name: "Paid", kind: "checkbox" })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -77,12 +76,10 @@ describe("a checkbox column", () => {
 			const boxes = HtmlLocator.role("checkbox", { name: "Done" })
 			yield* page.expect(boxes).toHaveCount(2)
 			yield* page.click(Locator.inside(HtmlLocator.role("row", { name: /Post/u }), boxes))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_done"], "Yes")
 			yield* page.click(HtmlLocator.role("rowheader", { name: /Demo/u }))
 			yield* page.press("ArrowRight")
 			yield* page.press(" ")
-			yield* TestHost.settle
 			assert.isUndefined(board.tables.row("r2")?.cells["f_done"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -133,7 +130,6 @@ describe("a column of several choices", () => {
 			yield* page.change(HtmlLocator.label("Type"), "multi")
 			yield* page.type(HtmlLocator.label("Choices"), "Web, Phone")
 			yield* page.click(button("Add column"))
-			yield* TestHost.settle
 			assert.deepInclude(board.tables.get("t1")?.fields.at(-1), {
 				kind: "multi",
 				choices: [{ name: "Web" }, { name: "Phone" }],
@@ -151,10 +147,8 @@ describe("a column of several choices", () => {
 			yield* page.press("Enter")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Phone" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_tags"], "Web\nPhone")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_tags"], "Phone")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -188,7 +182,6 @@ describe("a column of web addresses", () => {
 			const editor = HtmlLocator.label("Site")
 			yield* page.type(editor, "example.com/post")
 			yield* page.keydown(editor, "Enter")
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_site"], "https://example.com/post")
 			const link = HtmlLocator.role("link", { name: "example.com/post", hidden: true })
 			yield* page.expect(link).toHaveAttribute("href", "https://example.com/post")
@@ -207,7 +200,6 @@ describe("a column of web addresses", () => {
 			const editor = HtmlLocator.label("Site")
 			yield* page.type(editor, "javascript:alert(1)")
 			yield* page.keydown(editor, "Enter")
-			yield* TestHost.settle
 			assert.isUndefined(board.tables.row("r1")?.cells["f_site"])
 			yield* page.expect(Locator.text("Site takes a web address", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -261,14 +253,12 @@ describe("a link column", () => {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.click(HtmlLocator.role("gridcell", { name: /Plan/u }))
 			yield* page.press("Enter")
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Filter about"), "Bud")
 			yield* TestClock.adjust("300 millis")
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /Budget/u })).toExist()
 			// found after the typing, so no key has highlighted it: Enter picks it still
 			yield* page.keydown(HtmlLocator.label("Filter about"), "Enter")
-			yield* TestHost.settle
 			assert.deepStrictEqual(board.tables.row("r1")?.cells["f_about"], { type: "doc", id: "doc_b" })
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
@@ -282,7 +272,6 @@ describe("a link column", () => {
 			yield* TestClock.adjust("300 millis")
 			yield* TestHost.settle
 			yield* page.keydown(HtmlLocator.label("Filter about"), "Enter")
-			yield* TestHost.settle
 			assert.deepStrictEqual(board.tables.row("r1")?.cells["f_about"], { type: "doc", id: "doc_a" })
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})

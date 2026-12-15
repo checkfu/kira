@@ -3,7 +3,7 @@ import { Refused } from "@kira/board/Refused"
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Html } from "effect/ui/html"
 import type { Board } from "@kira/board/Board"
@@ -112,9 +112,7 @@ describe("bots teammates offer as templates", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTemplates, {})
-			yield* TestHost.settle
 			yield* page.click(copy)
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const mine = held?.hosted.of(BEA) ?? []
 		assert.deepStrictEqual(

@@ -5,7 +5,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
@@ -221,7 +221,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheThreads, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load your threads")).toExist()
 			yield* page.expect(Locator.text("No threads yet")).toHaveCount(0)
 		}).pipe(
@@ -235,7 +234,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDocs, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the docs")).toExist()
 			yield* page.expect(Locator.text("No docs yet")).toHaveCount(0)
 		}).pipe(
@@ -249,7 +247,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChat, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the channels")).toExist()
 			yield* page.expect(Locator.text("No channels yet")).toHaveCount(0)
 		}).pipe(
@@ -263,7 +260,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the messages")).toExist()
 			yield* page.expect(Locator.text("Nobody has written here yet.")).toHaveCount(0)
 		}).pipe(
@@ -277,7 +273,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the rows")).toExist()
 			yield* page.expect(Locator.text("No rows yet")).toHaveCount(0)
 		}).pipe(
@@ -291,7 +286,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDocsSidebar, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the docs")).toExist()
 			yield* page.expect(Locator.text("No docs yet.")).toHaveCount(0)
 		}).pipe(
@@ -305,7 +299,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheMembers, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the people")).toExist()
 			yield* page.expect(Locator.text("No one has joined yet.")).toHaveCount(0)
 		}).pipe(
@@ -319,9 +312,7 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChatSidebar, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Couldn't load the people")).toExist()
 			yield* page.expect(Locator.text("Nobody by that name")).toHaveCount(0)
 		}).pipe(
@@ -335,7 +326,6 @@ describe("a read that failed", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheThreads, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No threads yet")).toExist()
 			yield* page.expect(Locator.text("Couldn't load your threads")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

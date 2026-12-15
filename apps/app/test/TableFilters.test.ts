@@ -129,9 +129,7 @@ const filterBy = <Model, Msg, Events, Props>(
 ) =>
 	Effect.gen(function* () {
 		yield* page.click(button("Filter"))
-		yield* TestHost.settle
 		yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: column }))
-		yield* TestHost.settle
 	})
 /** Another way of asking, from a pill's own menu. */
 const ask = <Model, Msg, Events, Props>(
@@ -142,9 +140,7 @@ const ask = <Model, Msg, Events, Props>(
 ) =>
 	Effect.gen(function* () {
 		yield* page.click(Locator.inside(pill(column), button(from)))
-		yield* TestHost.settle
 		yield* page.click(HtmlLocator.role("menuitemradio", { name: to }))
-		yield* TestHost.settle
 	})
 
 describe("a table's filters", () => {
@@ -154,16 +150,13 @@ describe("a table's filters", () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* filterBy(page, "Size")
 			const field = HtmlLocator.role("textbox", { name: "Size is" })
 			yield* page.type(field, "1")
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("1")
 			// nothing is saved until the field is left
 			assert.deepStrictEqual(board.tables.get("t1")?.views[0].filters, [])
 			yield* page.change(field, "10")
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("10")
 			assert.deepStrictEqual(shownRows(page.root.container), [RECORD])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -180,7 +173,6 @@ describe("a table's filters", () => {
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
 			assert.deepStrictEqual(kept(), [], "a filter with nothing to look for is not the table's")
 			yield* page.change(HtmlLocator.role("textbox", { name: "Name contains" }), "the R")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [BOOK])
 			assert.deepStrictEqual(kept(), [
 				{ id: "f_name.1", field: "f_name", op: "contains", value: "the R" },
@@ -189,7 +181,6 @@ describe("a table's filters", () => {
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
 			yield* page.expect(Locator.text("2 of 3 rows")).toExist()
 			yield* page.click(button("Remove the name filter"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
 			assert.deepStrictEqual(kept(), [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -203,24 +194,19 @@ describe("a table's filters", () => {
 			yield* TestHost.settle
 			yield* filterBy(page, "Stage")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Doing" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE])
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Idea" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE, BOOK])
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.inside(pill("Stage"), button("Change the stage filter: Doing, Idea")))
 				.toExist()
 			yield* filterBy(page, "Owner")
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE, BOOK], "nobody chosen yet")
 			yield* ask(page, "Owner", "is", "is empty")
 			assert.deepStrictEqual(shownRows(root), [BOOK], "both filters hold")
 			yield* page.click(button("Clear"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -245,13 +231,11 @@ describe("a table's filters", () => {
 				.expect(Locator.inside(pill("Due"), button(/Due is before: .*Dec 2|10/u)))
 				.toExist()
 			yield* page.change(HtmlLocator.role("textbox", { name: "Size is more than" }), "twenty")
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.tables.get("t1")?.views[0].filters.map(({ id }) => id),
 				["b"],
 			)
 			yield* page.change(HtmlLocator.role("textbox", { name: "Size is more than" }), "10")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [])
 			yield* page.expect(Locator.text("No rows match")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -280,15 +264,11 @@ describe("a table's filters", () => {
 			yield* ask(page, "Ready", "is checked", "is not checked")
 			assert.deepStrictEqual(shownRows(root), [RECORD, BOOK])
 			yield* page.click(button("Clear"))
-			yield* TestHost.settle
 			yield* filterBy(page, "Channels")
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Mail" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD])
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Web" }))
-			yield* TestHost.settle
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
-			yield* TestHost.settle
 			yield* ask(page, "Channels", "has any of", "has all of")
 			assert.deepStrictEqual(shownRows(root), [WRITE])
 			yield* ask(page, "Channels", "has all of", "has none of")
@@ -310,7 +290,6 @@ describe("a table's filters", () => {
 			yield* page.expect(Locator.inside(pill("Stage"), why)).toExist()
 			assert.lengthOf(board.tables.get("t1")?.views[0].filters ?? [], 1)
 			yield* page.click(button("Restore Stage"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE])
 			yield* page.expect(why).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -323,22 +302,17 @@ describe("a table's filters", () => {
 			const root = page.root.container
 			yield* TestHost.settle
 			yield* page.press("f")
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Size" }))
-			yield* TestHost.settle
 			yield* page.change(HtmlLocator.role("textbox", { name: "Size is" }), "10")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [RECORD])
 			yield* page.click(HtmlLocator.role("gridcell", { name: /^10$/u }))
 			yield* page.press("Enter")
 			const editor = Locator.inside(HtmlLocator.role("grid"), HtmlLocator.role("textbox"))
 			yield* page.type(editor, "7")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r2")?.cells["f_size"], 7)
 			assert.deepStrictEqual(shownRows(root), [RECORD])
 			yield* page.change(HtmlLocator.role("textbox", { name: "Size is" }), "3")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

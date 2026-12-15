@@ -194,7 +194,6 @@ describe("setting a shape's link", () => {
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Link on Rectangle" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Show a" }))
 			yield* page.press("k", MOD_K)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Link on Rectangle" })).toExist()
 			// what is not a web address is told so, and cannot be saved
 			yield* page.type(HtmlLocator.label("Link"), "javascript:alert(1)")
@@ -204,14 +203,11 @@ describe("setting a shape's link", () => {
 				.toHaveAttribute("disabled", "")
 			yield* page.type(HtmlLocator.label("Link"), "https://example.com/plan")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 			yield* page.expect(mark("Rectangle")).toHaveAttribute("href", "https://example.com/plan")
 			// again: the field holds it, and Remove takes it off
 			yield* page.press("k", MOD_K)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Link")).toHaveValue("https://example.com/plan")
 			yield* page.click(HtmlLocator.role("button", { name: "Remove link" }))
-			yield* TestHost.settle
 			yield* page.expect(mark("Rectangle")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

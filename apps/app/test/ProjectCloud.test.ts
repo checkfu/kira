@@ -3,7 +3,7 @@ import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ProjectCloud, SaveCloud } from "../src/ProjectCloud.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -52,12 +52,10 @@ describe("a project's cloud environment, in its page", () => {
 	it("is a row that says what it holds, and the form opens on it", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(STORED), {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Cloud environment: standard-2 · 1 package" }))
 				.toExist()
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Apt packages")).toHaveValue("jq")
 			yield* page
 				.expect(Locator.text("Don't put secrets in the script", { exact: false }))
@@ -72,9 +70,7 @@ describe("a project's cloud environment, in its page", () => {
 		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(null), {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Apt packages"), "ripgrep")
 			yield* page.type(
 				HtmlLocator.label("Setup script (bash, up to 16,384 characters)"),
@@ -83,7 +79,6 @@ describe("a project's cloud environment, in its page", () => {
 			yield* page.change(HtmlLocator.label("Network"), "listed")
 			yield* page.type(HtmlLocator.label("Allowed hosts (one a line, exact names)"), "github.com")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [
 			{
@@ -102,9 +97,7 @@ describe("a project's cloud environment, in its page", () => {
 		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(null), {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			const browser = HtmlLocator.role("checkbox", { name: "A browser on the machine" })
 			yield* page.expect(browser).toExist()
 			yield* page
@@ -118,7 +111,6 @@ describe("a project's cloud environment, in its page", () => {
 			yield* page.expect(Locator.text("words from outside", { exact: false })).toExist()
 			yield* page.click(browser)
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: true }, was: null }])
 	})
@@ -128,16 +120,13 @@ describe("a project's cloud environment, in its page", () => {
 		const withBrowser = JSON.stringify({ cloud: { ...NO_CLOUD, browser: true }, env: "env_1" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(withBrowser), {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Cloud environment: standard-1 · browser" }))
 				.toExist()
 			yield* page.click(open)
-			yield* TestHost.settle
 			const browser = HtmlLocator.role("checkbox", { name: "A browser on the machine" })
 			yield* page.click(browser)
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: false }, was: withBrowser }])
 	})
@@ -146,9 +135,7 @@ describe("a project's cloud environment, in its page", () => {
 		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(null), {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Apt packages"), "--allow-unauthenticated")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 			yield* page
@@ -161,11 +148,8 @@ describe("a project's cloud environment, in its page", () => {
 	it("says the server's words when it will not, and stays open to try again", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage(STORED), {})
-			yield* TestHost.settle
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 			yield* page
 				.expect(
 					Locator.text("Only this project's lead sets where its sessions run", { exact: false }),
@@ -188,12 +172,10 @@ describe("a project's cloud environment, in its page", () => {
 		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage('{"v":2}'), {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Cloud environment: Could not be read" }))
 				.toExist()
 			yield* page.click(open)
-			yield* TestHost.settle
 			yield* page
 				.expect(
 					Locator.text("could not be read, so sessions of this project do not start", {
@@ -202,7 +184,6 @@ describe("a project's cloud environment, in its page", () => {
 				)
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Take it away" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
 		assert.deepStrictEqual(sent, [{ cloud: null, was: '{"v":2}' }])
 	})

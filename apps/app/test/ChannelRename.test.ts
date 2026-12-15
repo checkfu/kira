@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -49,11 +48,9 @@ describe("a channel's More menu", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channel, {})
-			yield* TestHost.settle
 			yield* page.click(more)
 			yield* page.expect(rename).toExist()
 			yield* page.click(rename)
-			yield* TestHost.settle
 			yield* page.expect(name).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -65,7 +62,6 @@ describe("a channel's More menu", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Channel, {})
-			yield* TestHost.settle
 			yield* page.click(more)
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Restore" })).toExist()
 			yield* page.expect(rename).toBeAbsent()

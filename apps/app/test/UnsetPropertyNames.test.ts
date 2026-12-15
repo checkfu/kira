@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -34,7 +33,6 @@ describe("the New issue form's unset properties", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.press("c")
-			yield* TestHost.settle
 			for (const name of ["Priority: No priority", "Assign", "Add label", "Project: No project"]) {
 				yield* page.expect(HtmlLocator.role("button", { name })).toExist()
 			}

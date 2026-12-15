@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Look } from "../src/bots/Look.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -60,7 +59,6 @@ describe("changing a bot's name and face", () => {
 			yield* page.type(nameField, "Maxine")
 			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 			yield* page.expect(look).toBeAbsent()
 			const bot = board.hosted.of(BEA).find((each) => each.id === MAX)
 			assert.strictEqual(bot?.name, "Maxine")
@@ -83,7 +81,6 @@ describe("changing a bot's name and face", () => {
 			const page = yield* HtmlPlay.make(TheLook, {})
 			yield* page.click(button("Edit"))
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
-			yield* TestHost.settle
 			yield* page.expect(look).toBeAbsent()
 			assert.isFalse(board.hosted.of(BEA).find((each) => each.id === MAX)?.behind)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

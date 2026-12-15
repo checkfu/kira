@@ -6,7 +6,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotChatFiles, ChatFeed, SendToBot } from "../src/bots/Chat.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
@@ -170,7 +170,6 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 			const page = yield* HtmlPlay.make(stage(kind), {})
 			yield* page.type(field, "and the docs")
 			yield* page.click(button("Take back"))
-			yield* TestHost.settle
 			yield* page.expect(button("Take back")).toBeAbsent()
 			yield* page.expect(field).toHaveValue("then add a test\n\nand the docs")
 			yield* page.expect(Locator.text("unexpected", { exact: false })).toBeAbsent()
@@ -183,7 +182,6 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(kind), {})
 			yield* page.click(button("Delete"))
-			yield* TestHost.settle
 			yield* page.expect(button("Delete")).toBeAbsent()
 			yield* page.expect(field).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -195,7 +193,6 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(kind), {})
 			yield* page.click(button("Send again"))
-			yield* TestHost.settle
 			yield* page.expect(button("Send again")).toBeAbsent()
 			yield* page.expect(Locator.text("unexpected", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

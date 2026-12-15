@@ -133,7 +133,6 @@ const sortBy = <Model, Msg, Events, Props>(
 	Effect.gen(function* () {
 		yield* page.click(HtmlLocator.role("button", { name: `${column} column menu` }))
 		yield* page.click(Locator.inside(header(column), HtmlLocator.role("button", { name: item })))
-		yield* TestHost.settle
 	})
 
 /** The column, its order up, and its order down: empties last both ways. */
@@ -188,15 +187,11 @@ describe("a table's rows, narrowed by words", () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
-			yield* TestHost.settle
 			yield* page.type(findBox, "no row has these words")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No rows match")).toExist()
 			yield* page.expect(Locator.text("No rows yet")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Clear find" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("No rows match")).toBeAbsent()
 			assert.deepStrictEqual(shownRows(page.root.container), [WRITE, RECORD, BOOK])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -209,26 +204,20 @@ describe("a table's rows, narrowed by words", () => {
 			const root = page.root.container
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
-			yield* TestHost.settle
 			yield* page.expect(findBox).toBeFocused()
 			// words in a title
 			yield* page.type(findBox, "the r")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [BOOK])
 			yield* page.expect(Locator.text("1 of 3 rows")).toExist()
 			// a choice, a person's name: any cell, whatever its case
 			yield* page.type(findBox, "doing")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE])
 			yield* page.type(findBox, "bea")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [RECORD])
 			yield* page.type(findBox, "nowhere")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [])
 			yield* page.expect(Locator.text("0 of 3 rows")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Clear find" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
 			yield* page.expect(findBox).toBeAbsent()
 			yield* page.expect(Locator.text("of 3 rows", { exact: false })).toBeAbsent()
@@ -246,11 +235,9 @@ describe("a sorted, filtered table acts on the rows it means", () => {
 			yield* sortBy(page, "Size", "Sort descending")
 			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
 			yield* page.type(findBox, " the ")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [RECORD, WRITE, BOOK])
 			// Doing, Done and demo: the two rows with "do" in a cell, the larger first
 			yield* page.type(findBox, "do")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [RECORD, WRITE])
 			// the size cell of Record the demo, second in the table as made and first here
 			yield* page.click(HtmlLocator.role("gridcell", { name: /^10$/u }))
@@ -258,7 +245,6 @@ describe("a sorted, filtered table acts on the rows it means", () => {
 			const editor = HtmlLocator.role("textbox", { name: /Size/u })
 			yield* page.type(editor, "7")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r2")?.cells["f_size"], 7)
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
 			assert.strictEqual(board.tables.row("r3")?.cells["f_size"], undefined)
@@ -275,11 +261,9 @@ describe("a sorted, filtered table acts on the rows it means", () => {
 			yield* page.click(HtmlLocator.role("checkbox", { name: `Select ${RECORD}` }))
 			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
 			yield* page.type(findBox, "post")
-			yield* TestHost.settle
 			assert.deepStrictEqual(shownRows(root), [WRITE])
 			const bar = HtmlLocator.role("toolbar", { name: "Launch tasks: selected rows" })
 			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
-			yield* TestHost.settle
 			assert.isTrue(board.tables.row("r1")?.archived)
 			assert.isFalse(board.tables.row("r2")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -293,9 +277,7 @@ describe("a sorted, filtered table acts on the rows it means", () => {
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
 			yield* page.type(findBox, "post")
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
-			yield* TestHost.settle
 			const made = board.tables
 				.rows("t1", { take: 50 })
 				.rows.filter((row) => !["r1", "r2", "r3"].includes(row.id))
@@ -333,11 +315,8 @@ describe("a new filter on a column of words or numbers", () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /Size/u }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Size is" })).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

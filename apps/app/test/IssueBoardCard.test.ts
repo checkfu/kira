@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { automateHref } from "../src/AutomateLink.ts"
 import { comesTo } from "../src/AutomateView.ts"
@@ -56,7 +56,6 @@ const image = (name: string) => HtmlLocator.role("img", { name })
 const drawn = (hidden: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(boardOf(hidden), {})
-		yield* TestHost.settle
 		return page
 	})
 

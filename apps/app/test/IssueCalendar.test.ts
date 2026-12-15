@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { dayOf } from "../src/FilterWhen.ts"
 import { weeksOf } from "../src/IssueCalendar.ts"
@@ -98,10 +98,8 @@ describe("the calendar layout", () => {
 			const page = yield* HtmlPlay.make(TheCalendar, {})
 			yield* page.expect(Locator.text("This month's", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Later month" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("This month's", { exact: false })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Today" }))
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("This month's", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

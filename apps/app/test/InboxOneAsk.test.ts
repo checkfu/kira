@@ -135,7 +135,6 @@ for (const width of [390, 1440]) {
 				yield* app.expect(Locator.text("Issue 14.10", { exact: false })).toExist()
 				yield* app.expect(press("Approve")).toHaveCount(14)
 				yield* app.click(press("Approve all"))
-				yield* TestHost.settle
 				yield* app.expect(Locator.text("87 filed, 1 refused", { exact: false })).toExist()
 				yield* app.expect(together).toBeAbsent()
 				yield* app.expect(press("Approve all")).toBeAbsent()
@@ -161,14 +160,12 @@ for (const width of [390, 1440]) {
 				yield* app.expect(together).toHaveAttribute("aria-current", "page")
 				const first = HtmlLocator.role("region", { name: /^Approval: File 6 issues: Issue 1\.1/u })
 				yield* app.click(Locator.inside(first, press("Approve")))
-				yield* TestHost.settle
 				assert.lengthOf(open(board), 14)
 				// the page stays on those left
 				yield* app
 					.expect(HtmlLocator.role("region", { name: "File 82 issues in Alpha Launch" }))
 					.toExist()
 				yield* app.click(press("Deny all"))
-				yield* TestHost.settle
 				yield* app.expect(Locator.text("82 denied.")).toExist()
 				assert.lengthOf(open(board), 1)
 			}).pipe(Effect.scoped, Effect.provide(layerAt(at, board)), Effect.runPromise)

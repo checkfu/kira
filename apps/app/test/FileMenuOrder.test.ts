@@ -42,7 +42,6 @@ const rowsOf = (stage: ReturnType<typeof menu>) =>
 	Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(stage, {})
 		yield* page.click(HtmlLocator.role("button", { name: "File" }))
-		yield* TestHost.settle
 		return page.root.all(HtmlLocator.role("menuitem")).map((row) => Locator.textOf(row).trim())
 	}).pipe(Effect.scoped, Effect.provide(Layer.merge(TestHost.layer(), world(() => {}).layer)))
 

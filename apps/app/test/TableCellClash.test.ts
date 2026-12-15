@@ -90,7 +90,6 @@ describe("a cell two people write", () => {
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			// theirs is kept, this person is told, and the cell shows theirs
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
 			// with the words that were not kept: the editor is shut and the cell shows theirs
@@ -120,7 +119,6 @@ describe("a cell two people write", () => {
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 5)
 			assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Post")
 			yield* page.expect(Locator.text(OVERTAKEN)).toBeAbsent()

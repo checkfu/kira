@@ -74,14 +74,11 @@ describe("a table of more rows than one page", () => {
 		const { layer } = long()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("200 of 450 rows")).toExist()
 			const more = HtmlLocator.role("button", { name: "Show more rows" })
 			yield* page.click(more)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("400 of 450 rows")).toExist()
 			yield* page.click(more)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("450 rows")).toExist()
 			yield* page.expect(Locator.text("of 450", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -93,7 +90,6 @@ describe("a table of more rows than one page", () => {
 		board.tables.changeView("t1", { _tag: "Filtered", view: "first", filter }, bea(900), "v")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			assert.deepStrictEqual(rows(page.root.container), ["Row 3", "Row 449"])
 			yield* page.expect(Locator.text("2 of 450 rows")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Show more rows" })).toBeAbsent()
@@ -104,18 +100,15 @@ describe("a table of more rows than one page", () => {
 		const { board, layer } = long()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Show more rows" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
 			yield* page.type(HtmlLocator.role("searchbox", { name: "Find rows" }), "overdue")
-			yield* TestHost.settle
 			assert.deepStrictEqual(rows(page.root.container), ["Row 3", "Row 449"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const sort = [{ field: "size", direction: "asc" as const }]
 		board.tables.changeView("t1", { _tag: "Sorted", view: "first", sort }, bea(901), "s")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			assert.strictEqual(rows(page.root.container)[0], "Row 449", "the smallest of all 450")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -136,7 +129,6 @@ describe("a page open while someone else changes the table", () => {
 		board.tables.changeView("t1", { _tag: "Filtered", view: "first", filter }, bea(900), "v")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			assert.deepStrictEqual(rows(page.root.container), ["Row 3", "Row 449"])
 			change(board)
 			yield* pulse

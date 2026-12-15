@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { hintOf } from "../src/ui/uicontext/components/canvas/Hints.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
@@ -100,11 +100,9 @@ describe("the line under the tools", () => {
 			const rectangle = HtmlLocator.role("button", { name: "Rectangle, 2 or R" })
 			yield* page.expect(Locator.inside(rectangle, Locator.text("2"))).toExist()
 			yield* page.click(rectangle)
-			yield* TestHost.settle
 			const line = Locator.text("Hold Shift to keep proportions, Alt to draw from the middle")
 			yield* page.expect(line).toExist()
 			yield* page.mounted(ReadChoices, { ...FIRST, hints: false })
-			yield* TestHost.settle
 			yield* page.expect(line).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

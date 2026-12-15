@@ -68,7 +68,6 @@ const line = (id: string, words = ""): Block => ({
 const pick = (page: Effect.Success<ReturnType<typeof begun>>, name: string) =>
 	Effect.gen(function* () {
 		yield* page.mounted(AttachEditor, { _tag: "Live" })
-		yield* TestHost.settle
 		yield* page.mounted(AttachEditor, {
 			_tag: "Edited",
 			blocks: [line("one", "Before."), line("two", `/${name}`)],

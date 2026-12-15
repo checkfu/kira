@@ -5,7 +5,7 @@ import type { DoorCall } from "@kira/board/DoorSchemas"
 import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { Made } from "@kira/board/ChatMade"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
@@ -174,7 +174,6 @@ describe("what a bot makes in Kira, in its chat", () => {
 			// a task keeps no history: its card is a link alone
 			yield* page.expect(HtmlLocator.role("button", { name: /^Undo/u })).toHaveCount(1)
 			yield* page.click(HtmlLocator.role("button", { name: "Undo what was done to KIR-1" }))
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.list({}, { take: 5 }).entries.length, 0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [after] = madeOf(call)

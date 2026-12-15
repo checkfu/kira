@@ -97,7 +97,6 @@ describe("dictation in the composer", () => {
 				const page = yield* HtmlPlay.make(stage(true), {})
 				yield* page.type(field, "Plan the")
 				yield* page.click(mic)
-				yield* TestHost.settle
 				yield* page.expect(stop).toHaveAttribute("aria-pressed", "true")
 				yield* page.expect(Locator.text("Listening…")).toExist()
 				// words still being heard stand, and the next replace them
@@ -111,7 +110,6 @@ describe("dictation in the composer", () => {
 				yield* TestHost.settle
 				yield* page.expect(field).toHaveValue("Plan the week ahead please")
 				yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-				yield* TestHost.settle
 				yield* page.expect(HtmlLocator.label("Sent")).toHaveText("Plan the week ahead please")
 				yield* page.expect(mic).toHaveAttribute("aria-pressed", "false")
 				// the microphone was let go of
@@ -126,13 +124,10 @@ describe("dictation in the composer", () => {
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(stage(true), {})
 				yield* page.click(mic)
-				yield* TestHost.settle
 				yield* page.click(stop)
-				yield* TestHost.settle
 				yield* page.expect(mic).toHaveAttribute("aria-pressed", "false")
 				assert.strictEqual(Hearing.now, null)
 				yield* page.click(mic)
-				yield* TestHost.settle
 				Hearing.now?.onerror?.({ error: "not-allowed" })
 				yield* TestHost.settle
 				yield* page

@@ -3,7 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -56,11 +56,8 @@ describe("a picture added to an issue's description", () => {
 		const { board, layer } = issue()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* TestHost.settle
 			yield* page.click(Locator.attr("title", "Edit description"))
-			yield* TestHost.settle
 			yield* page.change(addFiles, { files: [shot()] })
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("The words as they were")
 		}).pipe(
 			Effect.scoped,

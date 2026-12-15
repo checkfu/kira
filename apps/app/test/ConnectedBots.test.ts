@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { person } from "@kira/board/Values"
 import { describe, it } from "vitest"
 import { CHOICE_HINTS } from "../src/bots/parts.ts"
@@ -100,7 +100,6 @@ describe("connected bots", () => {
 				.expect(Locator.text("Only you and Claude read these notes", { exact: false }))
 				.toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Claude's memory" }))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Only you and Claude read these notes", { exact: false }))
 				.toExist()

@@ -147,7 +147,6 @@ describe("a picture on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.fire(HtmlLocator.label("Open a whiteboard"), "change", { files: [file] })
-			yield* TestHost.settle
 			yield* page
 				.expect(
 					Locator.text(
@@ -160,12 +159,10 @@ describe("a picture on a whiteboard", () => {
 			// the view opens on the words there are: the two together stand in its middle, over them
 			assert.deepStrictEqual(middleOf(kept), [0, 50])
 			yield* page.click(undo)
-			yield* TestHost.settle
 			assert.deepStrictEqual(picturesOn(board), [])
 			assert.strictEqual(board.whiteboards.read("w").shapes.length, 1)
 			const not = new Blob(["hello"])
 			yield* page.fire(HtmlLocator.label("Open a whiteboard"), "change", { files: [not] })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("That file isn't a whiteboard")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
 	})
@@ -175,7 +172,6 @@ describe("a picture on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.mounted(Track, picture(null))
-			yield* TestHost.settle
 			const held = picturesOn(board)
 			// 2400 by 1200 brought down to a third of 1200 wide: 400 by 200, its shape kept
 			assert.strictEqual(held.length, 1)
@@ -186,7 +182,6 @@ describe("a picture on a whiteboard", () => {
 			assert.strictEqual(one?.src, fileSrc(KEPT))
 			// its middle is the view's middle: where one dropped there lands
 			yield* page.mounted(Track, picture({ x: VIEW.w / 2, y: VIEW.h / 2 }))
-			yield* TestHost.settle
 			const [, dropped] = picturesOn(board)
 			assert.deepStrictEqual(middleOf(one), middleOf(dropped))
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, keeps)), Effect.runPromise)
@@ -197,12 +192,10 @@ describe("a picture on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.mounted(Track, picture({ x: VIEW.w / 2, y: VIEW.h / 2 }))
-			yield* TestHost.settle
 			assert.strictEqual(picturesOn(board).length, 1)
 			// dropped 300 left of the view's middle and 200 above it, at zoom 1: it lands that far
 			// from the one dropped in the middle
 			yield* page.mounted(Track, picture({ x: VIEW.w / 2 - 300, y: VIEW.h / 2 - 200 }))
-			yield* TestHost.settle
 			const held = picturesOn(board)
 			assert.strictEqual(held.length, 2)
 			const [mx, my] = middleOf(held[0]) ?? [0, 0]
@@ -215,7 +208,6 @@ describe("a picture on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.mounted(Track, picture({ x: 300, y: 250 }))
-			yield* TestHost.settle
 			const [one] = picturesOn(board)
 			// it is picked as it lands: its bottom right corner is pulled right, a little down
 			const corner = { x: (one?.x ?? 0) + (one?.w ?? 0), y: (one?.y ?? 0) + (one?.h ?? 0) }
@@ -257,13 +249,10 @@ describe("a picture on a whiteboard", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened
 			yield* page.mounted(Track, picture(null))
-			yield* TestHost.settle
 			assert.strictEqual(picturesOn(board).length, 1)
 			yield* page.click(undo)
-			yield* TestHost.settle
 			assert.strictEqual(picturesOn(board).length, 0)
 			yield* page.click(redo)
-			yield* TestHost.settle
 			assert.strictEqual(picturesOn(board).length, 1)
 			// another window, or this one reloaded, reads it from the board and draws it
 			const second = yield* HtmlPlay.make(File, {})

@@ -108,15 +108,12 @@ describe("a hosted session's files", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(entry("src, folder")).toExist()
 			yield* page.expect(entry("README.md, 2 KB")).toExist()
 			yield* page.click(entry("src, folder"))
-			yield* TestHost.settle
 			yield* page.expect(entry("app.ts, 12 B")).toExist()
 			yield* page.expect(entry("README.md")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Up one folder" }))
-			yield* TestHost.settle
 			yield* page.expect(entry("README.md, 2 KB")).toExist()
 			// a folder with nothing saved says so
 			yield* page.click(entry("src, folder"))
@@ -128,7 +125,6 @@ describe("a hosted session's files", () => {
 		const { layer } = host({})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Nothing is saved yet: its agent has not run a command."))
 				.toExist()
@@ -142,13 +138,11 @@ describe("a hosted session's files", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("2 files are not shown: their names look like a secret."))
 				.toExist()
 			yield* page.expect(entry("z.txt")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Show more" }))
-			yield* TestHost.settle
 			yield* page.expect(entry("z.txt, 10 B")).toExist()
 			yield* page.expect(entry("a.txt, 10 B")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Show more" })).toBeAbsent()
@@ -167,13 +161,10 @@ describe("a hosted session's files", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.click(entry("a.txt"))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("The text of /a.txt")).toHaveText("hi")
 			yield* page.click(HtmlLocator.role("button", { name: "Back to the folder" }))
 			yield* page.click(entry("big.log"))
-			yield* TestHost.settle
 			yield* page
 				.expect(
 					Locator.text(
@@ -183,7 +174,6 @@ describe("a hosted session's files", () => {
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Back to the folder" }))
 			yield* page.click(entry("logo.png"))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("It is not text (4 KB), so there is nothing to show."))
 				.toExist()
@@ -198,10 +188,8 @@ describe("a hosted session's files", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.type(HtmlLocator.label("Search for text in the files"), "token")
 			yield* page.click(HtmlLocator.role("button", { name: "Search" }))
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "/src/app.ts, line 4: const token = 1" }))
 				.toExist()
@@ -235,12 +223,10 @@ describe("a hosted session's files", () => {
 		const why = "The agent service answered 503: starting up"
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text(`Couldn't read this folder just now. ${why}`)).toExist()
 			yield* page.expect(none).toBeAbsent()
 			yield* page.type(search, "token")
 			yield* page.click(HtmlLocator.role("button", { name: "Search" }))
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text(`Couldn't read the files to search them just now. ${why}`))
 				.toExist()
@@ -251,7 +237,6 @@ describe("a hosted session's files", () => {
 	it("offers no search where the agent service is too old to have one, and says so once", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text(`Couldn't read this folder just now. ${OLDER_HOST}`))
 				.toExist()

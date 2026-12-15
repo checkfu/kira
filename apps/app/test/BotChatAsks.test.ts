@@ -127,7 +127,6 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAsks, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Deny" }))
-			yield* TestHost.settle
 			const now = yield* Clock.currentTimeMillis
 			assert.strictEqual(
 				board.approvals.list(now, 10).find((each) => each.id === "appr_mine")?.state,
@@ -235,7 +234,6 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheAsks, {})
 				yield* page.click(press("Approve all"))
-				yield* TestHost.settle
 				assert.lengthOf(filesOpen(board), 0)
 				assert.lengthOf(told, 1)
 				assert.match(told[0] ?? "", /^I approved all 14 requests \(File 14 issues\)\. .*14 /u)
@@ -269,7 +267,6 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				yield* page.click(press("Answer each request"))
 				const third = HtmlLocator.role("region", { name: /^Approval: .*Issue 3$/u })
 				yield* page.click(Locator.inside(third, press("Deny")))
-				yield* TestHost.settle
 				assert.lengthOf(filesOpen(board), 13)
 				assert.lengthOf(told, 1)
 				yield* page

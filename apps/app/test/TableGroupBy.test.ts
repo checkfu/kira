@@ -129,7 +129,6 @@ describe("a table's rows, grouped by a column", () => {
 			assert.deepStrictEqual(groupsShown(root), [], "not grouped at first")
 			yield* page.click(columnMenu("Stage"))
 			yield* page.click(inMenu("Stage", "Group by this column"))
-			yield* TestHost.settle
 			// a group for each choice a row holds, in the choices' own order, each with its count
 			assert.deepStrictEqual(groupsShown(root), [
 				"Stage: Idea, 1 row",
@@ -140,7 +139,6 @@ describe("a table's rows, grouped by a column", () => {
 			assert.strictEqual(board.tables.row("r1")?.cells["f_stage"], "Doing")
 			yield* page.click(columnMenu("Stage"))
 			yield* page.click(inMenu("Stage", "Ungroup"))
-			yield* TestHost.settle
 			assert.deepStrictEqual(groupsShown(root), [], "ungrouped")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -149,7 +147,6 @@ describe("a table's rows, grouped by a column", () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* TestHost.settle
 			yield* page.click(columnMenu("Owner"))
 			yield* page.expect(inMenu("Owner", "Group by this column")).toExist()
 			for (const column of ["Name", "Size", "Due"]) {

@@ -2,7 +2,7 @@ import type { BotLibrary } from "@kira/board/BotLibrary"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { BotLibraryOf, LibraryPanel } from "../src/bots/Library.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -76,13 +76,11 @@ describe("a bot's Library", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))
 				.toHaveAttribute("href", `/api/bots/chats/${HERE}/files/file_1`)
 			yield* page.expect(HtmlLocator.role("link", { name: "this conversation" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Show earlier conversations" }))
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Download plan.md, 12 B" }))
 				.toHaveAttribute("href", `/api/bots/chats/${EARLIER}/files/file_2`)
@@ -105,14 +103,12 @@ describe("a bot's Library", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("could be listed. starting up", { exact: false })).toExist()
 			yield* page.expect(Locator.text("film.mov")).toExist()
 			yield* page.expect(nothing).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(part), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Couldn't read the library just now. The server answered 502."))
 				.toExist()
@@ -124,7 +120,6 @@ describe("a bot's Library", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
-			yield* TestHost.settle
 			yield* page.expect(nothing).toExist()
 		}).pipe(Effect.scoped, Effect.provide(answering(() => Effect.succeed(NONE))), Effect.runPromise)
 	})

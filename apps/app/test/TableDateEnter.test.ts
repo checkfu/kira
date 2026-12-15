@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -79,7 +78,6 @@ describe("a table's date cell", () => {
 			const editor = HtmlLocator.label("Start")
 			yield* page.type(editor, "2026-12-20")
 			yield* page.keydown(editor, "Enter")
-			yield* TestHost.settle
 			assert.isDefined(board.tables.row("r1")?.cells["f_start"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

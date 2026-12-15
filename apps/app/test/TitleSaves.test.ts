@@ -125,7 +125,6 @@ describe("a record's title typed in and never left", () => {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.expect(title).toHaveValue("Fix the login")
 			yield* page.type(title, "Fix the sign-in ")
-			yield* TestHost.settle
 			assert.deepStrictEqual(titlesOf(board, "issue", "issue_a"), [])
 			yield* paused
 			assert.deepStrictEqual(titlesOf(board, "issue", "issue_a"), ["Fix the sign-in"])

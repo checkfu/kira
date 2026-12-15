@@ -74,7 +74,6 @@ describe("a doc's comments, with words chosen", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Chosen, {})
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("one click from Settings")).toExist()
 			const { host } = yield* TestHost.TestHost
 			assert.deepInclude(

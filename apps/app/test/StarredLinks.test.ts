@@ -108,7 +108,6 @@ describe("the sidebar's Favorites, in this browser", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(StarredLinks, { current: null, visiting: null })
-			yield* TestHost.settle
 			yield* page.expect(fold).toHaveAttribute("aria-expanded", "false")
 			yield* page.expect(plan).toBeAbsent()
 			yield* page.click(fold)

@@ -77,7 +77,6 @@ describe("Discarded. Undo, after the editor's Discard", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* discarded(page)
 			yield* page.change(HtmlLocator.label("Title"), "Weekday summary")
-			yield* TestHost.settle
 			assert.strictEqual(board.automations.get("a1")?.title, "Weekday summary")
 			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 			yield* page.expect(undo).toBeAbsent()
@@ -90,7 +89,6 @@ describe("Discarded. Undo, after the editor's Discard", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* discarded(page)
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
-			yield* TestHost.settle
 			assert.isTrue(board.automations.get("a1")?.on)
 			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 			yield* page.expect(undo).toBeAbsent()

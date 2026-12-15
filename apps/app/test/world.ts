@@ -49,6 +49,10 @@ export type Seeded = Board
  * `LiveIssues`, which is what listens, and the screens read a moment after a pulse, so the
  * test runs on `TestClock`: `yield* pulse`, `yield* TestHost.settle`, then
  * `yield* TestClock.adjust("2 seconds")`. See IssuesPage.test.ts.
+ *
+ * A page's own steps (`click`, `type`, `expect`, and its making) settle before and after, so an
+ * explicit `TestHost.settle` is for what is not one: a pulse, a clock moved, a message sent to
+ * `page.root`, or a board changed or read directly after any of those.
  */
 export const world = (
 	seed: (board: Board) => void = () => {},

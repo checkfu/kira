@@ -189,7 +189,6 @@ describe("search", () => {
 				.expect(option("the rollout plan is here"))
 				.toHaveAttribute("href", "/issue/KIR-1/fix-the-login#message-m1")
 			yield* page.submit(box)
-			yield* TestHost.settle
 			const router = yield* Effect.service(Router.Router)
 			assert.strictEqual(router.location().hash, "#message-m1")
 			assert.deepStrictEqual(
@@ -219,7 +218,6 @@ describe("search", () => {
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page.submit(box)
-			yield* TestHost.settle
 			const first = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(
 				first,
@@ -232,7 +230,6 @@ describe("search", () => {
 			yield* TestHost.settle
 			yield* page.type(box, "KIR-1")
 			yield* page.submit(box)
-			yield* TestHost.settle
 			const second = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(second, AppRoute.IssueByKey({ params: { key: "KIR-1" } }))
 			// Cmd+Enter and Ctrl+Enter in the field open it too: the dialog's own keys are heard there
@@ -245,7 +242,6 @@ describe("search", () => {
 				yield* TestClock.adjust("200 millis")
 				yield* TestHost.settle
 				yield* page.keydown(box, "Enter", held)
-				yield* TestHost.settle
 				const opened = yield* Router.currentRoute(AppRoute)
 				assert.deepStrictEqual(opened, AppRoute.Issue({ params: { key, slug } }))
 			}
@@ -288,7 +284,6 @@ describe("search", () => {
 			yield* page.keydown(box, "End")
 			yield* page.expect(option("Fix the login")).toHaveAttribute("aria-selected", "true")
 			yield* page.submit(box)
-			yield* TestHost.settle
 			const opened = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(
 				opened,
@@ -490,7 +485,6 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(onIssue(1), {})
 			yield* page.press("k", { meta: true })
-			yield* TestHost.settle
 			const commands = HtmlLocator.role("group", { name: "Commands for KIR-1" })
 			yield* page
 				.expect(Locator.inside(commands, HtmlLocator.role("option", { name: /Change status…/ })))
@@ -499,7 +493,6 @@ describe("search", () => {
 			yield* page.click(HtmlLocator.role("option", { name: /Change status…/ }))
 			yield* page.expect(HtmlLocator.role("combobox", { name: "Change status…" })).toExist()
 			yield* page.click(HtmlLocator.role("option", { name: "In Progress" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("combobox")).toBeAbsent()
 			// picked by words and Enter: the priority step, then High
 			yield* page.press("k", { meta: true })
@@ -570,7 +563,6 @@ describe("search", () => {
 			// a click does it too
 			yield* page.press("k", { meta: true })
 			yield* page.type(box, "settings")
-			yield* TestHost.settle
 			yield* page.click(option("Go to Settings"))
 			yield* TestHost.settle
 			return { empty, typed, byEnter, byClick: router.location().url }
@@ -624,7 +616,6 @@ describe("search", () => {
 			yield* page.expect(naming).toExist()
 			yield* page.type(naming, "palette-room")
 			yield* page.submit(naming)
-			yield* TestHost.settle
 			yield* page.expect(naming).toBeAbsent()
 			return { doc, channel: router.location().url }
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
@@ -645,7 +636,6 @@ describe("search", () => {
 			yield* page.press("k", { meta: true })
 			yield* page.type(box, "new issue")
 			yield* page.submit(box)
-			yield* TestHost.settle
 			yield* page.expect(box).toBeAbsent()
 			yield* page.type(HtmlLocator.label("Issue title"), "Palette filed")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
@@ -661,7 +651,6 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(onIssue(null), {})
 			yield* page.press("k", { meta: true })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("option", { name: /Change status…/ })).toBeAbsent()
 			yield* page.expect(Locator.text("No issues yet.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
@@ -677,22 +666,17 @@ describe("search", () => {
 		const seen = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(onIssue(1), {})
 			yield* page.press("k", { meta: true })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("option", { name: /^Add label…/ }))
-			yield* TestHost.settle
 			yield* page.expect(bug).toHaveAttribute("aria-checked", "false")
 			yield* page.click(bug)
-			yield* TestHost.settle
 			const on = yield* labels
 			// still open on the labels, the one picked now pressed: picking it again takes it off
 			yield* page.expect(bug).toHaveAttribute("aria-checked", "true")
 			yield* page.click(bug)
-			yield* TestHost.settle
 			const off = yield* labels
 			// Backspace with nothing typed goes back to the commands
 			yield* page.keydown(HtmlLocator.role("combobox", { name: "Add label…" }), "Backspace")
 			yield* page.click(HtmlLocator.role("option", { name: /^Archive issue/ }))
-			yield* TestHost.settle
 			return { on, off }
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		assert.deepStrictEqual(

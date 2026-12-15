@@ -82,7 +82,6 @@ describe("a whiteboard's background", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-			yield* TestHost.settle
 			const picked = (label: string) =>
 				page
 					.expect(HtmlLocator.role("menuitemradio", { name: label }))
@@ -94,7 +93,6 @@ describe("a whiteboard's background", () => {
 			yield* TestHost.settle
 			yield* picked("Plain")
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Blue" }))
-			yield* TestHost.settle
 			const said = page.root.model()?.said ?? []
 			assert.deepStrictEqual(
 				yield* Schema.decodeUnknownEffect(Schema.Array(WhiteboardChange))(said),
@@ -102,11 +100,9 @@ describe("a whiteboard's background", () => {
 			)
 			yield* picked("Blue")
 			yield* page.click(button("Read"))
-			yield* TestHost.settle
 			yield* picked("Rose")
 			// a name from a newer build is drawn as the plain sheet
 			yield* page.click(button("Newer"))
-			yield* TestHost.settle
 			yield* picked("Plain")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

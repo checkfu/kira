@@ -127,7 +127,6 @@ describe("the app for someone who has not joined", () => {
 		await Effect.gen(function* () {
 			const page = yield* opened("/")
 			yield* page.click(HtmlLocator.role("button", { name: "Join" }))
-			yield* TestHost.settle
 			yield* page.expect(home).toExist()
 			yield* page.expect(HtmlLocator.role("form", { name: "Join" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

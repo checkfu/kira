@@ -78,7 +78,6 @@ describe("an issue's labels on its page", () => {
 			// an archived label is offered nowhere
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Old" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Bug" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
@@ -109,7 +108,6 @@ describe("an issue's labels on its page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Old" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Labels: Old" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Old" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Add label" })).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -128,7 +126,6 @@ describe("an issue's labels on its page", () => {
 			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("Perf")
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" })).toBeAbsent()
 			yield* page.click(newLabelRow)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
 			// kept: the search is empty again, for the next
 			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("")
@@ -156,7 +153,6 @@ describe("an issue's labels on its page", () => {
 			yield* page.expect(row).toHaveCount(1)
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /^New label\s*Perf$/u })).toExist()
 			yield* page.click(row)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -212,7 +208,6 @@ describe("an issue's labels on its page", () => {
 			board.labels.create({ id: "l_theirs", name: "Perf" }, person(BEA, 5), "l9")
 			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
 			yield* page.click(newLabelRow)
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("alert")).toExist()
 			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("Perf")
 		}).pipe(

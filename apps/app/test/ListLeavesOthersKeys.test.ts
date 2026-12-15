@@ -79,14 +79,11 @@ const searchFrom = (grid: boolean) =>
 		const page = yield* HtmlPlay.make(Stage, { grid })
 		yield* page.focus(FOCUSED)
 		yield* page.press("k", { meta: true })
-		yield* TestHost.settle
 		yield* page.expect(Locator.text("searched: 1")).toExist()
 		yield* page.press("k", { ctrl: true })
-		yield* TestHost.settle
 		yield* page.expect(Locator.text("searched: 2")).toExist()
 		// K by itself is the view's own (previous): it is not the page's search
 		yield* page.press("k")
-		yield* TestHost.settle
 		yield* page.expect(Locator.text("searched: 2")).toExist()
 	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 

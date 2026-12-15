@@ -76,7 +76,6 @@ describe("finding words on a board", () => {
 				prefix: "t",
 			})
 			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-			yield* TestHost.settle
 			const field = HtmlLocator.role("textbox", { name: "Find on this board" })
 			const here = Locator.attr("data-mark", "here")
 			const found = Locator.attr("data-mark", "found")
@@ -87,24 +86,19 @@ describe("finding words on a board", () => {
 			yield* TestHost.settle
 			yield* page.expect(field).toBeAbsent()
 			yield* page.press("f", { meta: true })
-			yield* TestHost.settle
 			// in a field of the board's own it picks what is there, to type over
 			const asked = page.root.model()?.finding.ask ?? 0
 			const board = Locator.attr("data-canvas-keys", "")
 			yield* page.keydown(board, "f", { meta: true, editable: true })
-			yield* TestHost.settle
 			assert.strictEqual(page.root.model()?.finding.ask, asked + 1)
 			yield* page.type(field, "login")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("1 of 3")).toExist()
 			yield* page.expect(here).toHaveCount(1)
 			yield* page.expect(found).toHaveCount(2)
 			yield* page.fire(field, "keydown", { key: "Enter" })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("2 of 3")).toExist()
 			yield* page.fire(field, "keydown", { key: "Enter", shift: true })
 			yield* page.fire(field, "keydown", { key: "Enter", shift: true })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("3 of 3")).toExist()
 			yield* page.type(field, "nothing like it")
 			yield* page.expect(Locator.text("No matches")).toExist()

@@ -5,7 +5,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ApprovalCards } from "../src/ApprovalCards.ts"
 import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
@@ -143,7 +143,6 @@ describe("the inbox's approval cards", () => {
 			const details = HtmlLocator.role("button", { name: "Details" })
 			yield* page.expect(details).toHaveAttribute("aria-expanded", "false")
 			yield* page.click(details)
-			yield* TestHost.settle
 			yield* page.expect(details).toHaveAttribute("aria-expanded", "true")
 			yield* page.expect(Locator.text("title: Fix the login page", { exact: false })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

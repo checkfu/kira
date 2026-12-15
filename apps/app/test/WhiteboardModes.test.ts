@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
@@ -41,7 +41,6 @@ const opened = (locked = false) =>
 			prefix: "t",
 		})
 		yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 900, h: 600 })
-		yield* TestHost.settle
 		return page
 	})
 
@@ -78,7 +77,6 @@ describe("a board's modes", () => {
 				label: false,
 			})
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at })
-			yield* TestHost.settle
 			assert.deepStrictEqual(page.root.model()?.canvas.selection, ["a"])
 			yield* page.press("Ω", { alt: true, code: "KeyZ" })
 			yield* page.expect(alone).toExist()
@@ -86,7 +84,6 @@ describe("a board's modes", () => {
 			yield* page.expectIgnored()
 			yield* page.expect(alone).toExist()
 			yield* page.mounted(Track, { _tag: "PressedKey", key: "Escape", repeat: false, ...held })
-			yield* TestHost.settle
 			yield* page.press("Escape")
 			yield* page.expect(alone).toBeAbsent()
 			yield* page.expect(steps).toExist()
@@ -110,7 +107,6 @@ describe("a board's modes", () => {
 			yield* page.mounted(Track, { _tag: "MovedPointer", ...at, x: 60, pressed: true })
 			yield* page.mounted(Track, { _tag: "ReleasedPointer", ...at, x: 60 })
 			yield* page.mounted(Track, { _tag: "PressedKey", key: "Delete", repeat: false, ...held })
-			yield* TestHost.settle
 			const canvas = page.root.model()?.canvas
 			assert.deepStrictEqual(
 				canvas?.shapes.map((each) => [each.id, each.x]),

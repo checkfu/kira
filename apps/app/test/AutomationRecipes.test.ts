@@ -3,7 +3,6 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { definitionOf, formOf } from "../src/AutomationForm.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
@@ -137,7 +136,6 @@ describe("the recipes a new automation can start from", () => {
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Assign an issue by its label")
 			yield* page.expect(use).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
 		const saved = board.automations.version(made?.id ?? "", 1)

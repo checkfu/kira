@@ -418,7 +418,6 @@ describe("a doc's page", () => {
 			yield* page.expect(body).toExist()
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive doc" }))
-			yield* TestHost.settle
 			assert.isTrue(board.docs.get("doc_a")?.archived)
 			// the page stays, says so, and takes no typing
 			yield* page.expect(Locator.text("This doc is archived.")).toExist()
@@ -428,7 +427,6 @@ describe("a doc's page", () => {
 			yield* page.expect(title).toHaveAttribute("readonly", "")
 			const after = router.location().url
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
-			yield* TestHost.settle
 			assert.isFalse(board.docs.get("doc_a")?.archived)
 			yield* page.expect(Locator.text("This doc is archived.")).toBeAbsent()
 			yield* page.expect(body).toExist()
@@ -537,7 +535,6 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Download as markdown" }))
-			yield* TestHost.settle
 			const files = yield* TestFiles.downloads
 			assert.lengthOf(files, 1)
 			const file = files[0]
@@ -791,7 +788,6 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("Plan B")).toExist()
 			yield* page.mounted(AttachEditor, { _tag: "OpenedLink", href: "/doc/doc_b" })
-			yield* TestHost.settle
 			return (yield* Router.Router).location().url
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(went, "/doc/doc_b")
@@ -805,7 +801,6 @@ describe("a doc's page", () => {
 		const went = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
-			yield* TestHost.settle
 			const router = yield* Router.Router
 			yield* router.navigate("/docs")
 			yield* TestHost.settle
@@ -822,7 +817,6 @@ describe("a doc's page", () => {
 		const went = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
-			yield* TestHost.settle
 			// Cy opened it, and left again before Bea did
 			yield* here("doc_a", [BEA, CY])
 			yield* TestHost.settle
@@ -844,7 +838,6 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("A start.")).toExist()
-			yield* TestHost.settle
 			yield* (yield* Router.Router).navigate("/docs")
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -904,7 +897,6 @@ describe("a doc's page", () => {
 				.expect(Locator.inside(inside, HtmlLocator.role("link", { name: "Elsewhere" })))
 				.toBeAbsent()
 			yield* page.click(Locator.inside(inside, HtmlLocator.role("button", { name: "New doc" })))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(
 			board.docs.list({ kind: "doc" }).filter((doc) => doc.home === "doc:doc_a").length,
@@ -928,7 +920,6 @@ describe("a doc's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("region", { name: "Docs" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -958,13 +949,11 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Star" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				board.stars.of(BEA).map((star) => [star.type, star.id, star.title]),
 				[["doc", "doc_a", "Plan"]],
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Unstar" }))
-			yield* TestHost.settle
 			assert.deepStrictEqual(board.stars.of(BEA), [])
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -1013,7 +1002,6 @@ describe("a doc's page", () => {
 			// the live editor's report of its selection is what the page passes on
 			yield* page.mounted(AttachEditor, { _tag: "Selected", selection })
 			yield* page.mounted(AttachEditor, { _tag: "Selected", selection: null })
-			yield* TestHost.settle
 			assert.deepStrictEqual(sent, [
 				{ here: "doc_a", at: selection },
 				{ here: "doc_a", at: null },
@@ -1040,7 +1028,6 @@ describe("a doc's page", () => {
 			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
 			// the lists are drawn over the live editor
 			yield* page.mounted(AttachEditor, { _tag: "Live" })
-			yield* TestHost.settle
 			const todo = HtmlLocator.role("region", { name: "Still to do" })
 			yield* page
 				.expect(Locator.inside(todo, HtmlLocator.role("link", { name: /Fix the list/u })))
@@ -1090,7 +1077,6 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.mounted(AttachEditor, { _tag: "Live" })
-			yield* TestHost.settle
 			// headed by the table's own title, its rows under its fields
 			const tasks = HtmlLocator.role("region", { name: "Launch tasks" })
 			yield* page
@@ -1132,7 +1118,6 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.mounted(AttachEditor, { _tag: "Live" })
-			yield* TestHost.settle
 			const open = HtmlLocator.role("region", { name: "Open work" })
 			yield* page
 				.expect(Locator.inside(open, HtmlLocator.role("link", { name: /Fix the list/u })))

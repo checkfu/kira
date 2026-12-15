@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChannelSearch, hitWords } from "../src/ChannelSearch.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -52,7 +52,6 @@ describe("search in a channel", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Search this conversation" }))
 			yield* page.type(HtmlLocator.label("Search general"), "lunch")
-			yield* TestHost.settle
 			const hits = HtmlLocator.role("list", { name: "Found messages" })
 			yield* page.expect(Locator.inside(hits, Locator.text("Lunch at noon?"))).toExist()
 			yield* page.expect(Locator.text("Lunch is on me")).toBeAbsent()
@@ -60,7 +59,6 @@ describe("search in a channel", () => {
 				.expect(Locator.inside(hits, HtmlLocator.role("link")))
 				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
 			yield* page.type(HtmlLocator.label("Search general"), "zebra")
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Nothing said here has those words.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -74,7 +72,6 @@ describe("opening the search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Search this conversation" }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Search general")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

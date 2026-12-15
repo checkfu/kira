@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -53,7 +53,6 @@ describe("a channel's header", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			yield* TestHost.settle
 			yield* page.expect(inHeader("Details")).toExist()
 			// the search, the files, Details and More: what was said and sent here is found from the header
 			yield* page.expect(inHeader("Search this conversation")).toExist()
@@ -66,11 +65,9 @@ describe("a channel's header", () => {
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Automate…" })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Details" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Mute" }))
-			yield* TestHost.settle
 			yield* page.click(inHeader("More"))
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Unmute" })).toExist()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
-			yield* TestHost.settle
 			assert.isTrue(board.channels.get("c1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

@@ -118,7 +118,6 @@ describe("Chat on a workspace's first day", () => {
 			assert.notStrictEqual((yield* Router.currentRoute(AppRoute))._tag, "Channel")
 			// the person's own Enter opens the conversation with the first person offered
 			yield* page.keydown(who, "Enter")
-			yield* TestHost.settle
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Channel")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -252,7 +251,6 @@ describe("direct conversations in Chat's sidebar", () => {
 			// SEEN: a press only ticked the person, the conversation waited behind a second button,
 			// and the words typed meanwhile went to the channel still open. One press opens it.
 			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
-			yield* TestHost.settle
 			yield* page.expect(who).toBeAbsent()
 			const opened = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(opened._tag, "Channel")
@@ -261,7 +259,6 @@ describe("direct conversations in Chat's sidebar", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
 			yield* page.type(who, "cy")
 			yield* page.keydown(who, "Enter")
-			yield* TestHost.settle
 			const started = yield* Router.currentRoute(AppRoute)
 			const id = started._tag === "Channel" ? started.params.id : ""
 			assert.notStrictEqual(id, THEIRS)
@@ -397,7 +394,6 @@ describe("Chat's own page on a phone", () => {
 			const name = HtmlLocator.role("textbox", { name: "New channel's name" })
 			yield* page.type(name, "plans")
 			yield* page.submit(name)
-			yield* TestHost.settle
 			assert.isTrue(board.channels.list(BEA).some((each) => each.title === "plans"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -422,7 +418,6 @@ describe("Chat's own page on a phone", () => {
 			const name = HtmlLocator.role("textbox", { name: "New channel's name" })
 			yield* page.type(name, "plans")
 			yield* page.submit(name)
-			yield* TestHost.settle
 			assert.isTrue(board.channels.list(BEA).some((each) => each.title === "plans"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -545,7 +540,6 @@ describe("a group conversation", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Sam" })).toExist()
 			yield* page.expect(open).toHaveText("Message Sam and Cy")
 			yield* page.click(open)
-			yield* TestHost.settle
 			const started = yield* Router.currentRoute(AppRoute)
 			const id = started._tag === "Channel" ? started.params.id : ""
 			assert.deepStrictEqual(
@@ -563,7 +557,6 @@ describe("a group conversation", () => {
 			yield* page.fire(HtmlLocator.role("button", { name: "Cy" }), "click", { shift: true })
 			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
 			yield* page.click(open)
-			yield* TestHost.settle
 			const again = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(again._tag === "Channel" ? again.params.id : "", id)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

@@ -604,10 +604,8 @@ describe("a design file's page", () => {
 			const file = HtmlLocator.role("button", { name: "File" })
 			yield* page.click(file)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 1x" }))
-			yield* TestHost.settle
 			yield* page.click(file)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 2x" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
 		assert.deepStrictEqual(asked, [
 			{ as: "png", scale: 1 },
@@ -645,7 +643,6 @@ describe("a design file's page", () => {
 			})
 			yield* page.click(file)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 1x" }))
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
 		assert.deepStrictEqual(asked, [{ name: "Card", width: 320, height: 200 }])
 	})
@@ -678,7 +675,6 @@ describe("a design file's page", () => {
 				lie: { width: 320, height: 200, turn: 0 },
 			})
 			yield* page.click(save)
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Add an export setting" }))
 			yield* page.change(HtmlLocator.role("combobox", { name: "Format 2" }), "jpg")
 			yield* page.change(HtmlLocator.role("combobox", { name: "Size 2" }), "width")
@@ -688,7 +684,6 @@ describe("a design file's page", () => {
 				"-small",
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Export 2 files" }))
-			yield* TestHost.settle
 			// another layer is saved as the first way until it is changed, and this one keeps its own
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.expect(HtmlLocator.role("combobox", { name: "Format 2" })).toBeAbsent()
@@ -729,10 +724,8 @@ describe("a design file's page", () => {
 				lie: { width: 320, height: 200, turn: 0 },
 			})
 			yield* page.click(copy)
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Copied as PNG")).toExist()
 			yield* page.click(copy)
-			yield* TestHost.settle
 			yield* page
 				.expect(Locator.text("Couldn't copy: the browser didn't allow the clipboard"))
 				.toExist()
@@ -1413,12 +1406,10 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.change(HtmlLocator.label("Selection color 1", { exact: true }), "#0000ff")
-			yield* TestHost.settle
 			assert.deepStrictEqual(colors(), ["#0000ff", "#0000ff"])
 			yield* page.change(HtmlLocator.label("Selection color 1", { exact: true }), "banana")
 			yield* page.expect(Locator.text("That value can't be used there.")).toExist()
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(colors(), ["#ff0000", "red"])
 	})
@@ -1643,11 +1634,9 @@ describe("a design file's page", () => {
 			yield* page.expect(width).toHaveAttribute("placeholder", "90")
 			// the keys size it both ways at once
 			yield* page.keydown(canvas, "Ï", { code: "KeyF", meta: true, alt: true, shift: true })
-			yield* TestHost.settle
 			assert.deepInclude(title()?.styles, { "flex-grow": "1", "align-self": "stretch" })
 			// a percentage typed is a share of its frame, and it no longer fills it
 			yield* page.change(width, "50%")
-			yield* TestHost.settle
 			assert.strictEqual(title()?.styles["width"], "50%")
 			assert.isUndefined(title()?.styles["flex-grow"])
 			yield* page
@@ -1660,10 +1649,8 @@ describe("a design file's page", () => {
 				.toHaveAttribute("selected", "")
 			yield* page.expect(width).toHaveValue("50")
 			yield* page.change(width, "40")
-			yield* TestHost.settle
 			assert.strictEqual(title()?.styles["width"], "40%")
 			yield* page.keydown(canvas, "‰", { code: "KeyR", meta: true, alt: true, shift: true })
-			yield* TestHost.settle
 			assert.deepInclude(title()?.styles, { width: "fit-content", height: "fit-content" })
 			assert.isUndefined(title()?.styles["align-self"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -2125,7 +2112,6 @@ describe("a design file's page", () => {
 			yield* page.expect(layerRow("Hello there")).toBeAbsent()
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(layerRow("Hello there")).toExist()
-			yield* TestHost.settle
 			// no toast: a screen reader hears it from the page's status instead
 			const status = HtmlLocator.role("status")
 			yield* page.expect(Locator.inside(status, Locator.text("Undone"))).toExist()
@@ -2133,7 +2119,6 @@ describe("a design file's page", () => {
 			assert.include(shown(), "Hello there")
 			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 			yield* page.expect(layerRow("Hello there")).toBeAbsent()
-			yield* TestHost.settle
 			yield* page.expect(Locator.inside(status, Locator.text("Redone"))).toExist()
 			yield* page.expect(Locator.text("Redone")).toHaveCount(1)
 			assert.notInclude(shown(), "Hello there")
@@ -2144,7 +2129,6 @@ describe("a design file's page", () => {
 			// a change of the page's own leaves nothing to redo
 			yield* page.click(layerRow("Card"))
 			yield* page.keydown(layerRow("Card"), "d", { code: "KeyD", meta: true })
-			yield* TestHost.settle
 			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 			yield* page.expect(Locator.text("Nothing to redo")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -2158,7 +2142,6 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Hello there"))
 			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
-			yield* TestHost.settle
 			for (const shift of [false, true]) {
 				yield* page.focus(HtmlLocator.label("Words"))
 				yield* page.press("z", { code: "KeyZ", meta: true, shift })
@@ -2182,7 +2165,6 @@ describe("a design file's page", () => {
 			board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, now), "k-title")
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(layerRow("Hello there")).toExist()
-			yield* TestHost.settle
 			// nothing of theirs is left here: it says so, and the other change stays
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(Locator.text("Nothing of yours to undo here.")).toExist()
@@ -2223,7 +2205,6 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Hello there"))
 			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
-			yield* TestHost.settle
 			yield* page.click(layerRow("Card"))
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(layerRow("Hello there")).toExist()
@@ -2453,7 +2434,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 60, y: 40, frame })
 			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
 			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
-			yield* TestHost.settle
 			// what is drawn is selected, as anything added is
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Path")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -2471,17 +2451,14 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Hello there"))
 			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
-			yield* TestHost.settle
 			yield* page.click(layerRow("Card"))
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
 			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 500, y: 300, frame: null })
 			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
 			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 560, y: 340, frame: null })
 			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
 			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
-			yield* TestHost.settle
 			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 			yield* page.expect(Locator.text("Nothing to redo")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -2601,12 +2578,10 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "PressedStageKey", ...ENTER })
 			// the corner in the middle made smooth, then one side of it pulled down alone
 			yield* page.mounted(PointTrack, { _tag: "PointTurned", index: 1 })
-			yield* TestHost.settle
 			assert.strictEqual(d(), "M2 2 C2 2 14 2 20 2 C26 2 38 2 38 2")
 			yield* page.mounted(PointTrack, { _tag: "HandlePressed", side: "out" })
 			yield* page.mounted(PointTrack, { _tag: "PointDragged", dx: 0, dy: 6, alt: true })
 			yield* page.mounted(PointTrack, { _tag: "PointReleased" })
-			yield* TestHost.settle
 			assert.include(d() ?? "", "C2 2 14 2 20 2 C26 ")
 			yield* page.mounted(PointTrack, { _tag: "PointsDone" })
 			// the pen on its last point goes on from there, in the same drawing
@@ -2623,7 +2598,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 138, y: 150, frame: null })
 			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
 			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
-			yield* TestHost.settle
 			assert.lengthOf(read(board), before)
 			assert.match(d() ?? "", / L38 \d+$/u)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -2851,12 +2825,10 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.mounted(Track, { _tag: "CutLayer" })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toBeAbsent()
 			// the frame it was in is selected: its name is in the inspector
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Card")
 			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Hello there</p>", near: null })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const back = read(board).find((each) => each.content === "Hello there")
 		assert.strictEqual(back?.parent, "card")
@@ -2870,7 +2842,6 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Pasted words</p>", near: "card" })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.content === "Pasted words")?.parent, "card")
 	})
@@ -2884,7 +2855,6 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Loose words</p>", near: null })
-			yield* TestHost.settle
 			yield* page.expect(Locator.text("Add a frame first, then paste into it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).length, before)
@@ -2913,7 +2883,6 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 			yield* page.expect(width).toHaveValue("260")
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 			yield* page.expect(width).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isUndefined(read(board).find((each) => each.id === "card")?.styles["width"])
@@ -2933,13 +2902,10 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("200 × 100")).toExist()
 			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.keydown(canvas, "ArrowRight", { code: "ArrowRight", meta: true, shift: true })
-			yield* TestHost.settle
 			assert.strictEqual(held("width"), "208px")
 			yield* page.mounted(Track, { _tag: "FittedHandle", edge: "bottom-right", fill: false })
-			yield* TestHost.settle
 			assert.deepStrictEqual([held("width"), held("height")], ["fit-content", "fit-content"])
 			yield* page.mounted(Track, { _tag: "FittedHandle", edge: "left", fill: true })
-			yield* TestHost.settle
 			assert.deepStrictEqual([held("width"), held("height")], ["100%", "fit-content"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -2952,7 +2918,6 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
 			yield* page.change(HtmlLocator.label("Min height"), "300")
-			yield* TestHost.settle
 			yield* page.change(
 				Locator.inside(HtmlLocator.role("region", { name: "Layout" }), HtmlLocator.label("Height")),
 				"200",
@@ -2971,7 +2936,6 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
 			yield* page.change(HtmlLocator.label("Min height"), "300")
-			yield* TestHost.settle
 			yield* page.mounted(Track, {
 				_tag: "Measured",
 				box: { x: 10, y: 10, width: 200, height: 300 },
@@ -3402,7 +3366,6 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.mounted(Track, { _tag: "Listed", layers: ["title", "card"] })
 			yield* page.fire(canvas, "contextmenu", { clientX: 40, clientY: 40, button: 2 })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Hello there" })).toExist()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Card" }))
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
@@ -3419,26 +3382,21 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.mounted(Track, { _tag: "AskedMenu", layer: "title" })
 			yield* page.fire(canvas, "contextmenu", at)
-			yield* TestHost.settle
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
 			// a text cannot be ungrouped, and nothing was copied to paste a look from
 			yield* page.expect(item(/^Ungroup/u)).toHaveAttribute("aria-disabled", "true")
 			yield* page.expect(item(/^Paste styles/u)).toHaveAttribute("aria-disabled", "true")
 			yield* page.click(item(/^Hide/u))
-			yield* TestHost.settle
 			assert.isTrue(title()?.hidden)
 			// its row in the list has the same menu, of that layer
 			yield* page.click(layerRow("Card"))
 			yield* page.fire(layerRow("Hello there"), "contextmenu", at)
-			yield* TestHost.settle
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
 			yield* page.click(item(/^Delete/u))
-			yield* TestHost.settle
 			assert.isTrue(title() === undefined || title()?.deleted === true)
 			// nothing there: what is done to the canvas
 			yield* page.mounted(Track, { _tag: "AskedMenu", layer: null })
 			yield* page.fire(canvas, "contextmenu", at)
-			yield* TestHost.settle
 			yield* page.expect(item(/^Delete/u)).toBeAbsent()
 			yield* page.click(item(/^Select all/u))
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
@@ -3525,7 +3483,6 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(row("Page 1")).toHaveAttribute("aria-current", "page")
 			yield* page.fire(row("Page 1"), "contextmenu", at)
-			yield* TestHost.settle
 			// the only page stays
 			yield* page.expect(pageItem("Delete")).toHaveAttribute("aria-disabled", "true")
 			yield* page.click(pageItem("Duplicate"))
@@ -3547,7 +3504,6 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(names(), ["Drafts", "Page 1"])
 			yield* page.fire(row("Drafts"), "contextmenu", at)
-			yield* TestHost.settle
 			yield* page.click(pageItem("Delete"))
 			yield* page.expect(row("Page 1")).toHaveAttribute("aria-current", "page")
 			yield* page.expect(row("Drafts")).toBeAbsent()
@@ -3565,7 +3521,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "Marqueed", layers: [], adds: true })
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
 			yield* page.mounted(Track, { _tag: "Marqueed", layers: [], adds: false })
-			yield* TestHost.settle
 			assert.isUndefined(page.root.get(canvas).attrs?.["data-selected"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -4013,11 +3968,9 @@ describe("a design file's page", () => {
 			const html = stage.attrs["data-html"] ?? ""
 			assert.match(html, /Hello there[\s\S]*Under it/u)
 			yield* page.mounted(Track, { _tag: "CutLayer" })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Under it" })).toBeAbsent()
 			yield* page.mounted(Track, { _tag: "Pasted", html, near: null })
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Under it" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4123,13 +4076,11 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: /^Hello there/ }))
 			yield* page.keydown(canvas, "A", { shift: true, code: "KeyA" })
-			yield* TestHost.settle
 			const around = read(board).find((each) => each.id === title()?.parent)
 			assert.deepStrictEqual([around?.name, around?.parent], ["Frame", "card"])
 			assert.strictEqual(around?.styles["display"], "flex")
 			// the new frame is what is picked
 			yield* page.keydown(canvas, "G", { meta: true, shift: true, code: "KeyG" })
-			yield* TestHost.settle
 			assert.strictEqual(title()?.parent, "card")
 			assert.ok(!read(board).some((each) => each.id === around?.id && each.deleted !== true))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4143,7 +4094,6 @@ describe("a design file's page", () => {
 			yield* page.click(layerRow("Card"))
 			yield* page.click(HtmlLocator.role("radio", { name: "↓" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Bottom center" }))
-			yield* TestHost.settle
 			assert.deepInclude(card(), {
 				"flex-direction": "column",
 				"justify-content": "flex-end",
@@ -4155,7 +4105,6 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Space between" }))
 			yield* page.click(HtmlLocator.role("switch", { name: "Wrap" }))
 			yield* page.click(HtmlLocator.role("switch", { name: "Clip content" }))
-			yield* TestHost.settle
 			assert.deepInclude(card(), {
 				"justify-content": "space-between",
 				"flex-wrap": "wrap",
@@ -4170,7 +4119,6 @@ describe("a design file's page", () => {
 			assert.isUndefined(card()["overflow-x"])
 			// and it can stop laying them out
 			yield* page.click(HtmlLocator.role("radio", { name: "Freeform" }))
-			yield* TestHost.settle
 			assert.strictEqual(card()["display"], "block")
 			yield* page.expect(HtmlLocator.role("button", { name: "Bottom center" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4196,11 +4144,9 @@ describe("a design file's page", () => {
 				},
 			})
 			yield* page.keydown(canvas, "Å", { shift: true, alt: true, code: "KeyA" })
-			yield* TestHost.settle
 			assert.strictEqual(styles("card")["display"], "block")
 			assert.deepInclude(styles("title"), { position: "absolute", left: "16px", top: "24px" })
 			yield* page.keydown(canvas, "A", { shift: true, code: "KeyA" })
-			yield* TestHost.settle
 			assert.deepInclude(styles("card"), {
 				display: "flex",
 				"padding-left": "16px",
@@ -4682,10 +4628,8 @@ describe("a design file's page", () => {
 			yield* page.type(HtmlLocator.label("Find a font…"), "lob")
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Roboto/ })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Lobster Two/ }))
-			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Font: Lobster Two" })).toExist()
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide([layer, google, brings]), Effect.runPromise)
 		assert.isUndefined(title())
 		assert.deepStrictEqual(
@@ -5082,13 +5026,11 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
 			// what an emptied field says it holds
 			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "\n" })
-			yield* TestHost.settle
 			// gone from the page, as a deleted layer is
 			assert.isUndefined(title())
 			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toBeAbsent()
 			// back with its words: the layer was taken away, not blanked
 			yield* page.press("z", { meta: true })
-			yield* TestHost.settle
 			assert.strictEqual(title()?.content, "Hello there")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -5116,7 +5058,6 @@ describe("a design file's page", () => {
 			// the text tool is taken in hand, then pressed again to add it at once
 			yield* page.press("t")
 			yield* page.press("t")
-			yield* TestHost.settle
 			const fresh =
 				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
 			// the new text is the one being typed in: its words come back when it is left
@@ -5140,7 +5081,6 @@ describe("a design file's page", () => {
 				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
 				state.on = true
 				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "Goodbye" })
-				yield* TestHost.settle
 				// the board has not taken them yet; the canvas draws them all the same
 				assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
 				yield* page.expect(canvasText("Goodbye")).toExist()
@@ -5160,7 +5100,6 @@ describe("a design file's page", () => {
 				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
 				state.on = true
 				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "Goodbye" })
-				yield* TestHost.settle
 				yield* page.expect(canvasText("Goodbye")).toExist()
 				// someone archives the design meanwhile: the board takes no change to it
 				board.docs.edit("f", "archived", false, true, person(BEA, 20), "gone")
@@ -5286,7 +5225,6 @@ describe("a design file's page", () => {
 				yield* TestHost.settle
 				assert.deepStrictEqual(runs(), bold)
 				yield* page.press("z", { code: "KeyZ", meta: true })
-				yield* TestHost.settle
 				assert.isUndefined(runs())
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		})
@@ -5299,7 +5237,6 @@ describe("a design file's page", () => {
 				const page = yield* HtmlPlay.make(File, {})
 				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
 				yield* page.mounted(TypeWords, { _tag: "TypedText", layer: "title", content: "Hidden" })
-				yield* TestHost.settle
 				assert.strictEqual(title(), "Hello there")
 				yield* TestHost.setVisible(false)
 				yield* TestHost.settle
@@ -5496,7 +5433,6 @@ describe("a design file's page", () => {
 					yield* page.click(HtmlLocator.role("button", { name: label }))
 					// a tool is taken in hand, then pressed again to add it at once
 					yield* page.click(HtmlLocator.role("button", { name: label }))
-					yield* TestHost.settle
 					assert.deepStrictEqual(read(board), [])
 					// SEEN: nothing showed until the board answered. It is drawn at once
 					yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
@@ -5523,7 +5459,6 @@ describe("a design file's page", () => {
 				})
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
-				yield* TestHost.settle
 				yield* letGo
 				yield* TestHost.settle
 				yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
@@ -5546,7 +5481,6 @@ describe("a design file's page", () => {
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
-				yield* TestHost.settle
 				yield* letGo
 				yield* TestHost.settle
 				yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
@@ -5569,7 +5503,6 @@ describe("a design file's page", () => {
 				yield* one.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
-				yield* TestHost.settle
 				yield* letGo
 				yield* TestHost.settle
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -5763,7 +5696,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, carried("move", false))
 			yield* page.expect(drawn).toHaveCount(1)
 			yield* page.mounted(Track, carried("end", true))
-			yield* TestHost.settle
 			assert.deepStrictEqual(
 				frames().map((each) => [each.styles["left"], each.styles["top"]]),
 				[
@@ -5778,7 +5710,6 @@ describe("a design file's page", () => {
 				"Hello there",
 			)
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 			assert.strictEqual(read(board).filter((each) => !each.deleted).length, before)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -5825,7 +5756,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "Marquee", box })
 			yield* page.mounted(Track, { _tag: "Marquee", box: null })
 			yield* page.mounted(Track, { _tag: "Drew", box, over: null })
-			yield* TestHost.settle
 			const [first] = shapes()
 			assert.deepStrictEqual([first?.styles["width"], first?.styles["height"]], ["200px", "150px"])
 			// and the tool is put down
@@ -6093,7 +6023,6 @@ describe("a design file's page", () => {
 				spots: [{ ...spot, wide: true, slot: { beside: null, where: "after" } }],
 			})
 			yield* page.keydown(canvas, "π", { code: "KeyP", alt: true })
-			yield* TestHost.settle
 			// its frame gave it its width, so it keeps that as its own
 			assert.deepInclude(title()?.styles, {
 				position: "absolute",
@@ -6116,7 +6045,6 @@ describe("a design file's page", () => {
 				)
 				.toExist()
 			yield* page.keydown(canvas, "π", { code: "KeyP", alt: true })
-			yield* TestHost.settle
 			assert.isUndefined(title()?.styles["position"])
 			assert.isUndefined(title()?.styles["left"])
 			assert.strictEqual(title()?.parent, was?.parent)
@@ -6131,9 +6059,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			const before = texts()
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
-			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
-			yield* TestHost.settle
 			assert.strictEqual(texts(), before + 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -6152,7 +6078,6 @@ describe("a design file's page", () => {
 			})
 			// Escape while dragging: the stage gives the box up and says nothing was drawn
 			yield* page.mounted(Track, { _tag: "Marquee", box: null })
-			yield* TestHost.settle
 			assert.strictEqual(count(), before)
 			// the tool is still in hand; Escape again puts it down
 			yield* page.expect(hint).toExist()
@@ -6176,7 +6101,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
-			yield* TestHost.settle
 			const around = read(board).find((each) => each.kind === "frame" && each.id !== "card")
 			assert.isDefined(around)
 			assert.match(around?.styles["left"] ?? "", /^-?\d+px$/)
@@ -6196,7 +6120,6 @@ describe("a design file's page", () => {
 			yield* page.expect(zoomLevel("100%")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
-			yield* TestHost.settle
 			yield* page.expect(zoomLevel("100%")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		await Effect.gen(function* () {
@@ -6204,7 +6127,6 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 1400, all: null })
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
-			yield* TestHost.settle
 			yield* page.expect(zoomLevel("100%")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -6317,19 +6239,16 @@ describe("a design file's page", () => {
 				spots: [{ ...spot, left: 150, top: 10, room }],
 			})
 			yield* page.change(HtmlLocator.label("Horizontal constraint"), "end")
-			yield* TestHost.settle
 			assert.deepInclude(badge(), { right: "10px", width: "40px", top: "10px" })
 			assert.isUndefined(badge()["left"])
 			yield* page.expect(HtmlLocator.label("Right", { exact: true })).toHaveValue("10")
 			// the arrows and a carry move it by the edge it keeps to
 			yield* page.keydown(canvas, "ArrowLeft", { code: "ArrowLeft" })
-			yield* TestHost.settle
 			assert.strictEqual(badge()["right"], "11px")
 			const carried = { _tag: "MovedLayer", layer: "badge", dy: 5 } as const
 			const from = { x: 149, y: 10 }
 			yield* page.mounted(Track, { ...carried, phase: "start", dx: 0, from })
 			yield* page.mounted(Track, { ...carried, phase: "end", dx: -20, from })
-			yield* TestHost.settle
 			assert.deepInclude(badge(), { right: "31px", top: "15px" })
 			assert.isUndefined(badge()["left"])
 			// and in the middle, down
@@ -6338,10 +6257,8 @@ describe("a design file's page", () => {
 				spots: [{ ...spot, left: 129, top: 15, room }],
 			})
 			yield* page.change(HtmlLocator.label("Vertical constraint"), "center")
-			yield* TestHost.settle
 			assert.deepInclude(badge(), { top: "calc(50% - 25px)", translate: "0 -50%" })
 			yield* page.change(HtmlLocator.label("Down from the center"), "4")
-			yield* TestHost.settle
 			assert.strictEqual(badge()["top"], "calc(50% + 4px)")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -6396,18 +6313,15 @@ describe("a design file's page", () => {
 			// nothing is kept until it is let go
 			assert.isUndefined(card()["padding-left"])
 			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "end", dx: 32 })
-			yield* TestHost.settle
 			assert.deepInclude(card(), { "padding-left": "32px", "padding-right": "32px" })
 			yield* page.expect(Locator.text("Left padding 32")).toBeAbsent()
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* TestHost.settle
 			assert.isUndefined(card()["padding-left"])
 			assert.isUndefined(card()["padding-right"])
 			// one given up keeps nothing
 			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "start", dx: 0 })
 			yield* page.mounted(SPACING_PULLS.left, { ...pulled, phase: "move", dx: 24 })
 			yield* page.mounted(SPACING_PULLS.left, { _tag: "GaveUp" })
-			yield* TestHost.settle
 			assert.isUndefined(card()["padding-left"])
 			assert.notInclude(gesture(), "24px")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -6462,7 +6376,6 @@ describe("a design file's page", () => {
 			// the others are shown it where it is carried
 			assert.include(gesture(), "90px")
 			yield* page.mounted(Track, { _tag: "GaveUp" })
-			yield* TestHost.settle
 			// and then that it is not carried at all; the board holds what it held
 			assert.notInclude(gesture(), "90px")
 			assert.deepStrictEqual(badge(), {
@@ -6490,7 +6403,6 @@ describe("a design file's page", () => {
 				)
 				.toHaveValue("100")
 			yield* page.mounted(Track, { _tag: "GaveUp" })
-			yield* TestHost.settle
 			assert.notInclude(gesture(), "100px")
 			assert.strictEqual(badge()?.["width"], "40px")
 			// let go after that, the handle says nothing more: there is no resize left to end
@@ -6508,7 +6420,6 @@ describe("a design file's page", () => {
 			}
 			assert.include(gesture(), "rotate")
 			yield* page.mounted(Track, { _tag: "GaveUp" })
-			yield* TestHost.settle
 			assert.notInclude(gesture(), "rotate")
 			assert.isUndefined(badge()?.["rotate"])
 			// the same carry let go is kept: the giving up, not the carry, is what kept nothing

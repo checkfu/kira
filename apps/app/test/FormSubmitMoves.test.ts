@@ -3,7 +3,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Yours } from "../src/bots/Yours.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -57,7 +57,6 @@ describe("a form's own submit", () => {
 				"Keep the board tidy.",
 			)
 			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Make bot" })))
-			yield* TestHost.settle
 			yield* page.expect(leave).toBeAbsent()
 			const router = yield* Router.Router
 			return router.location().url

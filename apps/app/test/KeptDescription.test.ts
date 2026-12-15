@@ -107,10 +107,8 @@ describe("a description whose save failed", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New words")
 			yield* page.blur(field)
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("alert"))
 				.toHaveText(new RegExp(`^${descriptionFailed(WHY)}`, "u"))
@@ -130,17 +128,14 @@ describe("a description whose save failed", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New words")
 			yield* page.blur(field)
-			yield* TestHost.settle
 			yield* page.expect(field).toBeAbsent()
 			yield* page.expect(read).toHaveText(/New words/u)
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
 			assert.strictEqual(board.issues.get("issue_a")?.description, "New words")
 			// and it opens again, over the words now kept
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("New words")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -157,10 +152,8 @@ describe("a description whose save failed", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New words")
 			yield* page.blur(field)
-			yield* TestHost.settle
 			yield* page
 				.expect(HtmlLocator.role("alert"))
 				.toHaveText(new RegExp(`^${descriptionFailed(WHY)}`, "u"))
@@ -182,9 +175,7 @@ describe("a description typed in and never left", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New words")
-			yield* TestHost.settle
 			assert.strictEqual(board.issues.get("issue_a")?.description, "Old words")
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
@@ -215,7 +206,6 @@ describe("a description typed in and never left", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.click(read)
-			yield* TestHost.settle
 			yield* page.type(field, "New words")
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle

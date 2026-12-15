@@ -84,13 +84,11 @@ describe("a cell written twice while the first write is on its way", () => {
 			yield* page.press("Enter")
 			yield* page.type(editor, "One")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			// the first is still on its way: the cell shows it, and the board does not hold it yet
 			yield* page.click(HtmlLocator.role("gridcell", { name: /^One$/u }))
 			yield* page.press("Enter")
 			yield* page.type(editor, "Two")
 			yield* page.submit(editor)
-			yield* TestHost.settle
 			yield* Deferred.succeed(gate, undefined)
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_notes"], "Two")
