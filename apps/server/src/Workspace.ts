@@ -258,7 +258,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.suspend(() => tell),
 							)
 				// where a person gives an automation's secret, which goes on to the agent service
-				const secretRoutes = makeAutomationSecretRoutes(board, checkfu)
+				const secretRoutes = yield* makeAutomationSecretRoutes(board, checkfu)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = makeConnectionKeyRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
@@ -626,9 +626,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (chatted !== undefined && Option.isSome(chatted)) {
 							return yield* chatted.value
 						}
-						const keptSecret = secretRoutes(path, request.method)
+						// open pages are told only of a secret that was kept
+						const keptSecret = yield* Effect.tap(secretRoutes, (kept) =>
+							Option.isSome(kept) ? settled : Effect.void,
+						)
 						if (Option.isSome(keptSecret)) {
-							return yield* Effect.ensuring(keptSecret.value, settled)
+							return keptSecret.value
 						}
 						const keyed = keyRoutes(path, request.method)
 						if (Option.isSome(keyed)) {
