@@ -12,6 +12,7 @@ import { MilestoneField, MilestoneListed, Milestone, NewMilestone } from "./Mile
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
+import { Made, MadeAsked } from "./ChatMade.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { Effect, Schema } from "effect"
@@ -324,6 +325,13 @@ export class BotChatsMine extends Rpc.make("BotChatsMine", {
 export class BotChatGet extends Rpc.make("BotChatGet", {
 	payload: { id: ChatId },
 	success: BotChat,
+	error: Refused,
+}) {}
+
+/** What its bot made or changed in Kira from one of the caller's chats, as its cards show it. */
+export class BotChatMade extends Rpc.make("BotChatMade", {
+	payload: { id: ChatId, asked: MadeAsked },
+	success: Schema.Array(Made),
 	error: Refused,
 }) {}
 
@@ -2383,6 +2391,7 @@ export const Api = RpcGroup.make(
 	BotChats,
 	BotChatsMine,
 	BotChatGet,
+	BotChatMade,
 	BotChatStart,
 	BotChatEdit,
 	BotChatRetry,
