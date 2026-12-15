@@ -60,6 +60,14 @@ const followed = (number: number, title: string) =>
 		yield* TestHost.settle
 	})
 
+/** Whether an issue opened at this address has the steps to the next and the one before. */
+const shows = (url: string, there: boolean) =>
+	Effect.gen(function* () {
+		const page = yield* opened
+		yield* page.expect(HtmlLocator.label("Title")).toExist()
+		yield* there ? page.expect(steps).toExist() : page.expect(steps).toBeAbsent()
+	}).pipe(Effect.scoped, Effect.provide(Layer.fresh(appLayer(url, { board: three() }))))
+
 describe("an issue opened from a list", () => {
 	it("says its place, and goes on by button and by key; back is the list", async () => {
 		await Effect.gen(function* () {
@@ -99,12 +107,6 @@ describe("an issue opened from a list", () => {
 				more: false,
 			}),
 		)
-		const shows = (url: string, there: boolean) =>
-			Effect.gen(function* () {
-				const page = yield* opened
-				yield* page.expect(HtmlLocator.label("Title")).toExist()
-				yield* there ? page.expect(steps).toExist() : page.expect(steps).toBeAbsent()
-			}).pipe(Effect.scoped, Effect.provide(Layer.fresh(appLayer(url, { board: three() }))))
 		await Effect.runPromise(shows("/issue/KIR-2/second", true))
 		await Effect.runPromise(shows("/issue/KIR-1/first", false))
 	}, 30_000)
