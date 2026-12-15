@@ -1,0 +1,69 @@
+import { CONSENT_PATH, readWaiting, writeWaiting } from "@kira/door/Waiting"
+import type { WaitingStore } from "@kira/door/Waiting"
+import { assert, describe, it } from "vitest"
+import { handleConsent } from "../Consent.ts"
+
+const APP = "https://kira.test"
+const ID = "a".repeat(64)
+
+/** One app waiting on the sign-in page, and the page's own form, answered as a browser would. */
+const setUp = async () => {
+	const kept = new Map<string, string>()
+	const kv: WaitingStore = {
+		get: async (key) => kept.get(key) ?? null,
+		put: async (key, value) => void kept.set(key, value),
+		delete: async (key) => void kept.delete(key),
+	}
+	await writeWaiting(kv, ID, {
+		handle: "handle",
+		door: "https://door.test",
+		client: { name: "Some app", domain: null, redirectHost: "localhost", loopback: true },
+		scope: ["mcp"],
+	})
+	const shown = await handleConsent(
+		new Request(`${APP}${CONSENT_PATH}?sign-in=${ID}`),
+		kv,
+		"bea@example.com",
+	)
+	const html = await shown.text()
+	/** The boxes the page starts with ticked. */
+	const ticked = [...html.matchAll(/<input type="checkbox" name="([^"]+)" checked>/gu)].flatMap(
+		([, name]) => (name === undefined ? [] : [name]),
+	)
+	const allow = async (boxes: ReadonlyArray<string>) => {
+		const body = new URLSearchParams({ "sign-in": ID, answer: "allow" })
+		for (const box of boxes) {
+			body.set(box, "on")
+		}
+		await handleConsent(
+			new Request(`${APP}${CONSENT_PATH}`, { method: "POST", headers: { Origin: APP }, body }),
+			kv,
+			"bea@example.com",
+		)
+		return (await readWaiting(kv, ID))?.answer
+	}
+	return { ticked, allow }
+}
+
+describe("the page that lets an app use Kira as a person", () => {
+	// the board trusts one its person connects, but the page sent "don't" for the box left as it was
+	it("trusts the app, and lets it change things, when its boxes are left as they were", async () => {
+		const { ticked, allow } = await setUp()
+		assert.deepStrictEqual(await allow(ticked), {
+			approved: true,
+			person: "bea@example.com",
+			mayWrite: true,
+			trusted: true,
+		})
+	})
+
+	it("keeps a person's no to either", async () => {
+		const { allow } = await setUp()
+		assert.deepStrictEqual(await allow([]), {
+			approved: true,
+			person: "bea@example.com",
+			mayWrite: false,
+			trusted: false,
+		})
+	})
+})
