@@ -28,8 +28,13 @@ export const serverNameOf = (connection: Pick<Connection, "id">): string =>
 export const isAppServer = (name: string | null | undefined): boolean =>
 	name !== null && name !== undefined && /^app_[0-9a-z]{12}$/u.test(name)
 
-/** How many connections an agent holds at once, not counting disconnected ones. */
-export const CONNECTIONS_MOST = 20
+/**
+ * How many connections an agent holds at once, not counting disconnected ones: the agent service takes twenty servers on
+ * an agent, and the door is one of them, so a twentieth connection would have the whole update refused.
+ */
+export const CONNECTIONS_MOST = 19
+/** How many of one server's tools may be confirmed: the agent service takes a policy for 128 of them on one server. */
+export const TOOLS_MOST = 128
 /** How long a check may run before it counts as failed. */
 export const CHECK_LASTS = 10 * 60 * 1000
 /** Who owns a bridge's connection: the workspace, not an agent. */
@@ -502,6 +507,12 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							throw refusal("Changed", "The server's tools changed since you looked: look again.")
 						}
 						const picked = new Set(names)
+						if (picked.size > TOOLS_MOST) {
+							throw refusal(
+								"BadInput",
+								`Confirm at most ${TOOLS_MOST} tools of one server: the agent service holds no more.`,
+							)
+						}
 						if (![...picked].every((name) => found.some((tool) => tool.name === name))) {
 							throw refusal("BadInput", "Confirm only tools the check found.")
 						}
