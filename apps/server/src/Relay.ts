@@ -1,5 +1,12 @@
 import { MAX_KEYS, packView, readFromMachine, readFromPage, unpackView } from "@kira/wire/Machine"
-import type { FromMachine, Size, StopOutcome, ToMachine, ToPage } from "@kira/wire/Machine"
+import type {
+	FromMachine,
+	SayOutcome,
+	Size,
+	StopOutcome,
+	ToMachine,
+	ToPage,
+} from "@kira/wire/Machine"
 import type { FilePatch } from "@kira/wire/MachineApi"
 
 /**
@@ -66,6 +73,11 @@ export type PatchAnswer =
 /** How asking a machine to stop an agent came out. */
 export type StopAnswer =
 	| { readonly _tag: "Answered"; readonly outcome: StopOutcome }
+	| { readonly _tag: "Offline" }
+
+/** How saying something to an agent on a machine came out. */
+export type SayAnswer =
+	| { readonly _tag: "Answered"; readonly outcome: SayOutcome }
 	| { readonly _tag: "Offline" }
 
 /** A machine's answer to something asked of it under a number. */
@@ -148,7 +160,7 @@ export const makeRelay = (lines: Lines) => {
 			if (words === undefined) {
 				return
 			}
-			if (words._tag === "patched" || words._tag === "stopped") {
+			if (words._tag === "patched" || words._tag === "stopped" || words._tag === "said") {
 				settle(words.ask, words)
 				return
 			}
@@ -238,6 +250,18 @@ export const makeRelay = (lines: Lines) => {
 					if (reply === null) {
 						answer({ _tag: "Offline" })
 					} else if (reply._tag === "stopped") {
+						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			),
+		/** Has the machine say something to a session's agent (see `put`). Nothing of it is kept. */
+		askSay: (session: string, text: string, answer: (answer: SayAnswer) => void) =>
+			put(
+				(ask) => ({ _tag: "say", ask, session, text }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Offline" })
+					} else if (reply._tag === "said") {
 						answer({ _tag: "Answered", outcome: reply.outcome })
 					}
 				},

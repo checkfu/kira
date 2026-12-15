@@ -51,6 +51,9 @@ const View = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff
 /** The number Kira gives one question to a machine, so its answer is known for it. */
 const Ask = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
 
+/** The most one message to an agent may hold, in characters. */
+export const SAID_MOST = 100_000
+
 /** Kira to a machine. */
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
@@ -80,6 +83,15 @@ export const ToMachine = Schema.Union([
 	 * is on the session as its machine reads it, so one that was away reads it too.
 	 */
 	Schema.TaggedStruct("stop", { ask: Ask, session: Schema.String.check(Schema.isMaxLength(200)) }),
+	/**
+	 * A session's owner says something to its agent: typed into its terminal at once when it rests,
+	 * and when it next does while it works. A machine built before this answers nothing.
+	 */
+	Schema.TaggedStruct("say", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(SAID_MOST)),
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -97,6 +109,21 @@ export const StopOutcome = Schema.Literals([
 ])
 export type StopOutcome = typeof StopOutcome.Type
 
+/**
+ * What saying something to an agent came to: it was typed in; it is held on the machine until the
+ * agent comes to rest; the agent waits on an answer, which a message must not give by accident; too
+ * many are held already; the session has no terminal there; or it could not be typed.
+ */
+export const SayOutcome = Schema.Literals([
+	"sent",
+	"queued",
+	"asks",
+	"full",
+	"no_terminal",
+	"failed",
+])
+export type SayOutcome = typeof SayOutcome.Type
+
 /** A machine to Kira. */
 export const FromMachine = Schema.Union([
 	/** The terminal's own size, so a page that only watches can draw it as it is. */
@@ -107,6 +134,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
 	/** What a `stop` came to. */
 	Schema.TaggedStruct("stopped", { ask: Ask, outcome: StopOutcome }),
+	/** What a `say` came to. */
+	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
 ])
 export type FromMachine = typeof FromMachine.Type
 

@@ -7,7 +7,7 @@ import type {
 	StartFailed,
 } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
-import type { FromMachine, StopOutcome } from "@kira/wire/Machine"
+import type { FromMachine, SayOutcome, StopOutcome } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
@@ -19,6 +19,7 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import type { Places } from "./Places.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
+import { makeSaying } from "./Saying.ts"
 import { standingOf } from "./Standing.ts"
 
 /**
@@ -323,12 +324,19 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				}
 			})
 
+		/** A session's terminal, while it lives. */
+		const terminalOf = (session: string) =>
+			Effect.map(core.list, (terminals) =>
+				terminals.find(
+					(each) => each.labels?.[SESSION_LABEL] === session && stateOf(each) !== "ended",
+				),
+			)
+		const saying = makeSaying(core, terminalOf, log)
+
 		/** Stops what a session's agent is doing, and says what came of it. */
 		const stop = (session: string) =>
 			Effect.gen(function* () {
-				const found = (yield* core.list).find(
-					(each) => each.labels?.[SESSION_LABEL] === session && stateOf(each) !== "ended",
-				)
+				const found = yield* terminalOf(session)
 				return found === undefined
 					? ("no_terminal" as const)
 					: yield* core.interrupt(found.address, STOP_SECONDS)
@@ -544,6 +552,15 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				const fibers = yield* FiberMap.make<number>()
 				const views = new Map<number, View>()
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
+				/** Reads how the sessions stand, then types what waited for one of them to come to rest. */
+				const look = Effect.andThen(
+					reconcile,
+					Effect.forkScoped(
+						Effect.catch(saying.drain, (error: CoreError) =>
+							log(`Could not type what was held: ${error.message}`),
+						),
+					),
+				)
 
 				const show = (
 					view: number,
@@ -590,13 +607,13 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						yield* changes.pipe(
 							Stream.filter((change) => TELLING.has(change.type)),
 							Stream.debounce(SETTLE),
-							Stream.runForEach(() => reconcile),
+							Stream.runForEach(() => look),
 						)
 					}).pipe(
 						Effect.catch((error: CoreError) => log(`Could not watch terminals: ${error.message}`)),
 					),
 				)
-				yield* Effect.forkScoped(Effect.repeat(reconcile, Schedule.spaced(READ_EVERY)))
+				yield* Effect.forkScoped(Effect.repeat(look, Schedule.spaced(READ_EVERY)))
 				yield* Stream.runForEach(line.incoming, (message) => {
 					if (typeof message !== "string") {
 						const unpacked = unpackView(message)
@@ -630,13 +647,29 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							return FiberMap.remove(fibers, words.view)
 						}
 						case "poke": {
-							return Effect.forkScoped(reconcile)
+							return Effect.forkScoped(look)
 						}
 						case "stop": {
 							// watched apart from the line, as a patch is read
 							return Effect.forkScoped(
 								Effect.flatMap(stop(words.session), (outcome) =>
 									say({ _tag: "stopped", ask: words.ask, outcome }),
+								),
+							)
+						}
+						case "say": {
+							// typed apart from the line: the core may wait for its person to finish typing
+							return Effect.forkScoped(
+								saying.say(words.session, words.text).pipe(
+									Effect.catch((error: CoreError) =>
+										Effect.as(
+											log(`Could not type to ${words.session}: ${error.message}`),
+											"failed" as const,
+										),
+									),
+									Effect.flatMap((outcome: SayOutcome) =>
+										say({ _tag: "said", ask: words.ask, outcome }),
+									),
 								),
 							)
 						}

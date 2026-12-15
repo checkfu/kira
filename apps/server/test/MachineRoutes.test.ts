@@ -13,7 +13,7 @@ import { DatabaseSync } from "node:sqlite"
 import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
-import type { PatchAsked, StopAsked } from "../src/Machine.ts"
+import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
 import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -838,8 +838,9 @@ const sending = (gate: ReturnType<typeof makeMachineRoutes<string, never, never>
 
 describe("a session on a machine, stopped and ended from Kira", () => {
 	const STOPPED: StopAsked = { _tag: "Answered", outcome: "stopped" }
+	const SAID: SayAsked = { _tag: "Answered", outcome: "sent" }
 	/** Ada's working session on her machine, which answers a stop as `answer` says. */
-	const working = (answer: StopAsked = STOPPED) => {
+	const working = (answer: StopAsked = STOPPED, said: SayAsked = SAID) => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.people.invite(BEN, person(ADA, 1))
@@ -850,6 +851,11 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				Effect.sync(() => {
 					heard.push(`stop ${machine} ${session}`)
 					return answer
+				}),
+			say: (machine, session, text) =>
+				Effect.sync(() => {
+					heard.push(`say ${machine} ${session} ${text}`)
+					return said
 				}),
 			poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 		})
@@ -863,13 +869,17 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			board.code.placed("s1", "t1", person(ADA, 4), "k2")
 			board.code.told("s1", "working", person(ADA, 5), 5)
 		}
-		const route = (action: string, as: string, id = "s1") => {
+		const route = (action: string, as: string, id = "s1", body?: object) => {
 			const path = `/api/code/sessions/${id}/${action}`
 			return Option.getOrThrow(gate.act(path, "POST")).pipe(
 				Effect.provideService(
 					HttpServerRequest.HttpServerRequest,
 					HttpServerRequest.fromWeb(
-						new Request(`http://kira${path}`, { method: "POST", headers: { [ACTOR_HEADER]: as } }),
+						new Request(`http://kira${path}`, {
+							method: "POST",
+							headers: { [ACTOR_HEADER]: as },
+							...(body === undefined ? {} : { body: JSON.stringify(body) }),
+						}),
 					),
 				),
 				Effect.flatMap((response) => {
@@ -912,7 +922,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			placed()
 			// a session that is not on a machine, and every other path, is left to the others
 			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s2/end", "POST")))
-			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/messages", "POST")))
+			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/asks", "POST")))
 			assert.strictEqual((yield* route("interrupt", BEN)).status, 403)
 			assert.strictEqual((yield* route("interrupt", "eve@example.com")).status, 403)
 			assert.deepStrictEqual(heard, [])
@@ -926,6 +936,49 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			// its machine says the same a moment later: still nothing to tell
 			board.code.told("s1", "idle", person(ADA, 9), 9)
 			assert.strictEqual(board.notices.inbox(ADA).entries.length, 0)
+		}),
+	)
+
+	it.effect("is spoken to by its owner alone, once it has a terminal and until it ends", () =>
+		Effect.gen(function* () {
+			const { board, heard, placed, route } = working()
+			const say = (as: string, body?: object) => route("messages", as, "s1", body)
+			const early = yield* say(ADA, { text: "fix it" })
+			assert.deepStrictEqual([early.status, early.said.includes("not open yet")], [409, true])
+			placed()
+			assert.strictEqual((yield* say(BEN, { text: "fix it" })).status, 403)
+			assert.strictEqual((yield* say("eve@example.com", { text: "fix it" })).status, 403)
+			for (const body of [{}, { text: "  " }, { text: "a".repeat(100_001) }]) {
+				assert.strictEqual((yield* say(ADA, body)).status, 400)
+			}
+			assert.strictEqual((yield* say(ADA, { text: "look", pictures: [{}] })).status, 400)
+			assert.deepStrictEqual(heard, [])
+			const sent = yield* say(ADA, { text: " fix it " })
+			assert.deepStrictEqual([sent.status, sent.said], [200, '{"outcome":"sent"}'])
+			assert.deepStrictEqual(heard, [`say ${MINI} s1 fix it`])
+			// what was said is kept nowhere
+			assert.notInclude(JSON.stringify(board.backup()), "fix it")
+			board.code.told("s1", "ended", person(ADA, 9), 9)
+			assert.strictEqual((yield* say(ADA, { text: "more" })).status, 409)
+		}),
+	)
+
+	it.effect("says why a message did not reach its agent", () =>
+		Effect.gen(function* () {
+			for (const [answer, words] of [
+				[{ _tag: "Offline" }, "not connected"],
+				[{ _tag: "Unanswered" }, "update the connector"],
+				[{ _tag: "Answered", outcome: "asks" }, "Answer in the terminal first"],
+				[{ _tag: "Answered", outcome: "full" }, "Too many"],
+				[{ _tag: "Answered", outcome: "failed" }, "Look there"],
+				[{ _tag: "Answered", outcome: "no_terminal" }, "no longer there"],
+			] as const) {
+				const { placed, route } = working(STOPPED, answer)
+				placed()
+				const { status, said } = yield* route("messages", ADA, "s1", { text: "fix it" })
+				assert.strictEqual(status, 409)
+				assert.include(said, words)
+			}
 		}),
 	)
 

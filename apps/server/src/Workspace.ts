@@ -42,7 +42,7 @@ import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
-import type { PatchAsked, StopAsked } from "./Machine.ts"
+import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
@@ -145,6 +145,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.stop(session)
 								.pipe(Effect.orElseSucceed((): StopAsked => ({ _tag: "Offline" }))),
+						say: (machine, session, text) =>
+							machines
+								.getByName(machine)
+								.say(session, text)
+								.pipe(Effect.orElseSucceed((): SayAsked => ({ _tag: "Offline" }))),
 						// one that could not be told looks by itself, or when it is back
 						poke: (machine) =>
 							machines
@@ -540,7 +545,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(patched)) {
 							return yield* patched.value
 						}
-						// a session on a machine, stopped or ended by its owner; open pages are told
+						// a session on a machine, spoken to, stopped or ended by its owner; open pages are told
 						const acted = gate.act(path, request.method)
 						if (Option.isSome(acted)) {
 							return yield* Effect.ensuring(acted.value, settled)
