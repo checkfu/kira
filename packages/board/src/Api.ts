@@ -7,6 +7,7 @@ import {
 	NewCodeComment,
 	ViewedMark,
 } from "./CodeComments.ts"
+import { SessionTerminal } from "./CodeTerminals.ts"
 import { MilestoneField, MilestoneListed, Milestone, NewMilestone } from "./Milestones.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
@@ -840,6 +841,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		work: Schema.NullOr(SessionWork).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** What is kept of what its terminal on a machine showed: how much, and when; null when nothing is. */
 		shown: Schema.NullOr(SessionShown).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** The terminals it has on its machine besides its agent's; left out by a Kira before them. */
+		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** Its fields stamped outside: "created" when what it was started with held words from outside. */

@@ -69,7 +69,9 @@ export default KiraServer.make(
 					if (caller === undefined) {
 						return refused(401, "Signed out")
 					}
-					const reach = yield* board().reach(session, caller).pipe(Effect.orDie)
+					// one of its other terminals, by its id; left out, its agent's
+					const terminal = new URL(request.url, "http://kira").searchParams.get("terminal")
+					const reach = yield* board().reach(session, caller, terminal).pipe(Effect.orDie)
 					if (!reach.ok) {
 						return refused(reach.status, reach.error)
 					}
