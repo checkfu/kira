@@ -240,8 +240,7 @@ const IssueCalendarShown = Html.component({
 						),
 					),
 				hasMoreIssues(h.queries.issues) &&
-					Button(h, { size: "sm", emphasis: "outline" })
-						.attrs(sx(styles.more))
+					Button(h, { size: "sm", emphasis: "outline", style: styles.more })
 						.on("click", IssueCalendarMessage.RequestedMore())
 						.children("Load more issues this month"),
 			),
