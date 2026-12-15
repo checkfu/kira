@@ -627,7 +627,7 @@ export const app = createApp({
 							{
 								href: AppRoute.print(AppRoute.Triage()),
 								current: route._tag === "Triage",
-								icon: "inbox",
+								icon: "funnel",
 								label: "Triage",
 							},
 							TriageCount(h, { key: "triage-count" }),
@@ -645,7 +645,7 @@ export const app = createApp({
 								route._tag === "Project" ||
 								route._tag === "ProjectIssues" ||
 								route._tag === "ProjectUpdates",
-							icon: "target",
+							icon: "cube",
 							label: "Projects",
 						}),
 						sidebarLink(h, {

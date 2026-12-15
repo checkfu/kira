@@ -975,7 +975,7 @@ export const CodeSessionPage = Html.component({
 						project !== undefined &&
 							h.a
 								.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
-								.children(FrameIcon(h, "target", 12), project.title),
+								.children(FrameIcon(h, "cube", 12), project.title),
 						where !== null &&
 							h.a
 								.attrs({

@@ -289,7 +289,7 @@ export const IssuePickers = <M>(
 			field: projectField(options.projects),
 			value: options.project ?? "",
 			empty: "Project",
-			unset: { _tag: "Icon", name: "target" },
+			unset: { _tag: "Icon", name: "cube" },
 		},
 		related && {
 			key: "parent",
