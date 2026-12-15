@@ -183,6 +183,12 @@ export interface DialogOptions<M, C extends View.Input<M, any>, F extends View.I
 	 * from the keyboard, such as a command menu.
 	 */
 	readonly instant?: boolean | undefined
+	/**
+	 * Where focus goes as it closes: `"trigger"` (the default) back to the button that opens it, or
+	 * `"stay"` where the close found it, for a dialog that closes by going to another page, whose
+	 * trigger would otherwise take the focus from that page.
+	 */
+	readonly focusOnClose?: "trigger" | "stay" | undefined
 }
 
 /**
@@ -330,7 +336,11 @@ export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, 
 	}
 	// kept in the page while closed, hidden, as a closed <dialog> is. An alertdialog waits for an
 	// answer: a press on the page doesn't dismiss it, Escape still does
-	const props = { open: options.open, keepMounted: true }
+	const props = {
+		open: options.open,
+		keepMounted: true,
+		...(options.focusOnClose === "stay" ? { finalFocus: false } : {}),
+	}
 	return options.alert === true
 		? AlertDialogRoot(h, { ...(key === undefined ? {} : { key }), props, onEmit, view })
 		: DialogRoot(h, { ...(key === undefined ? {} : { key }), props, onEmit, view })

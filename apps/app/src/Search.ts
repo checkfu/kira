@@ -634,6 +634,11 @@ const ActiveInView = Mount.make(
 /** Search's field: focused as Search opens (`focusOpened`). */
 const SearchField = Html.ref("Search.field", "input")
 
+/** How the palette closes: back where it was opened from, or away to a page a hit opened. */
+const Leaving = Schema.Literals(["back", "away"]).pipe(
+	Schema.withDecodingDefaultKey(Effect.succeed("back" as const)),
+)
+
 const SearchShown = Html.component({
 	name: "Search",
 	// the pieces' words: Kira's, from the shell
@@ -644,6 +649,11 @@ const SearchShown = Html.component({
 		query: Schema.String,
 		step: PaletteStep,
 		active: Schema.Int,
+		/**
+		 * Where focus goes as it closes: back to the rail's button, or left on the page a hit opened,
+		 * so the button does not take it from there. A page kept by an earlier build: back.
+		 */
+		leaving: Leaving,
 	}),
 	// the issue whose page is open, by its number: its commands come first
 	props: Schema.Struct({ issue: Schema.optionalKey(Schema.NullOr(Schema.Int)) }),
@@ -681,7 +691,13 @@ const SearchShown = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ open: false, query: "", step: "commands" as const, active: 0 }),
+	init: () => ({
+		open: false,
+		query: "",
+		step: "commands" as const,
+		active: 0,
+		leaving: "back" as const,
+	}),
 	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
 	subscriptions: () => [
 		HtmlSubscription.shortcuts([
@@ -717,7 +733,7 @@ const SearchShown = Html.component({
 		}
 		return SearchMessage.match(message, {
 			ChangedOpen: ({ open }) => {
-				const next = $.evolve({ open, query: "", step: "commands", active: 0 })
+				const next = $.evolve({ open, query: "", step: "commands", active: 0, leaving: "back" })
 				// opened, the field has focus in this same turn, so the letters typed after ⌘K land there
 				return open && !$.model.open ? next.run(focusOpened(SearchField)) : next
 			},
@@ -781,8 +797,8 @@ const SearchShown = Html.component({
 				if (href === undefined) {
 					return $.model
 				}
-				// followed as its link is, #message and all
-				return $.evolve({ open: false, query: "", active: 0 }).run(
+				// followed as its link is, #message and all; the page it opens keeps the focus
+				return $.evolve({ open: false, query: "", active: 0, leaving: "away" }).run(
 					FollowLink.make({ href }).pipe(Command.as(SearchMessage.Navigated())),
 				)
 			},
@@ -929,6 +945,7 @@ const SearchShown = Html.component({
 					)
 					.children(FrameIcon(h, "search", 16)),
 			onSubmit: SearchMessage.Submitted(),
+			focusOnClose: model.leaving === "away" ? "stay" : "trigger",
 			children: h.div
 				.attrs(sx(styles.keys))
 				// Backspace with nothing typed goes back from a step to the commands, from the field or
