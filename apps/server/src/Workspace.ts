@@ -375,8 +375,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				})
 				// an agent's look at a design is drawn by a page that has it open
 				const looks = makeLooks(board, room.ask)
-				const fonts = makeFontRoutes(board)
-				const pageTitles = makePageTitleRoutes(board)
+				const lookCalls = yield* looks.calls
+				const fonts = yield* makeFontRoutes(board)
+				const pageTitles = yield* makePageTitleRoutes(board)
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
@@ -756,17 +757,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (code === undefined && path === "/api/code/models" && request.method === "GET") {
 							return HttpServerResponse.jsonUnsafe({ models: [] })
 						}
-						const seen = looks.route(path, request.method)
+						const seen = yield* lookCalls
 						if (Option.isSome(seen)) {
-							return yield* seen.value
+							return seen.value
 						}
-						const lettered = fonts.route(path, request.method)
+						const lettered = yield* fonts
 						if (Option.isSome(lettered)) {
-							return yield* lettered.value
+							return lettered.value
 						}
-						const titled = pageTitles.route(path, request.method)
+						const titled = yield* pageTitles
 						if (Option.isSome(titled)) {
-							return yield* titled.value
+							return titled.value
 						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
