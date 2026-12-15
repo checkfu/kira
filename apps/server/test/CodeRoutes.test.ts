@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
+import { ASK_INPUT_SHOWN, askInput, CheckfuError, failureOf, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
 import { SourceError } from "../src/ImportJob.ts"
@@ -56,13 +56,13 @@ const memory = (): Sql => {
 
 /** Ada's session with a run attached, Ben a member too, and a Checkfu that keeps what it was sent. */
 /** The host's answer for a call its release does not have: `cf_old` is a run on such a host. */
-const noRoute = new CheckfuError({
-	status: 404,
-	message: JSON.stringify({
+const noRoute = failureOf(
+	404,
+	JSON.stringify({
 		type: "error",
 		error: { type: "not_found_error", message: "Route GET /v1/sessions/cf_old not found." },
 	}),
-})
+)
 
 /** What its first turn cost, as the host says it. */
 const FIRST_TURN = { turn: 1, micros: 30_000, unpriced: 1, at: 5 }
@@ -183,10 +183,9 @@ const setUp = (
 							})
 						: waiting.length > 0
 							? Effect.fail(
-									new CheckfuError({
-										status: 409,
-										// the host's envelope, as its API schema gives every error
-										message: JSON.stringify({
+									failureOf(
+										409,
+										JSON.stringify({
 											type: "error",
 											error: {
 												type: "conflict_error",
@@ -195,7 +194,7 @@ const setUp = (
 											},
 											request_id: "req_1",
 										}),
-									}),
+									),
 								)
 							: Effect.sync(() => {
 									takenOnce(run, text, once)

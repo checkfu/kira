@@ -17,6 +17,7 @@ import {
 	askOnlyTools,
 	changeOf,
 	CheckfuError,
+	failureOf,
 	covers,
 	hostSaid,
 	passedOn,
@@ -26,6 +27,7 @@ import {
 	PLAN_APPROVED,
 	readOnlyTools,
 } from "../src/Checkfu.ts"
+import { faultOf } from "../src/HostWhy.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
@@ -145,10 +147,7 @@ const said = (
 	error: string | { readonly type: string; readonly message: string; readonly code?: string },
 ) =>
 	hostSaid(
-		new CheckfuError({
-			status,
-			message: typeof error === "string" ? error : JSON.stringify({ type: "error", error }),
-		}),
+		failureOf(status, typeof error === "string" ? error : JSON.stringify({ type: "error", error })),
 	)
 
 describe("a credential for a repository", () => {
@@ -1454,27 +1453,19 @@ describe("a host that does not answer", () => {
 			["Vault", "vlt_"],
 		] as const) {
 			assert.deepStrictEqual(
-				hostSaid(
-					new CheckfuError({ status: 404, message: recorded(`${kind} ${prefix}${id} not found.`) }),
-				),
+				hostSaid(failureOf(404, recorded(`${kind} ${prefix}${id} not found.`))),
 				{ _tag: "Forgot", id: `${prefix}${id}` },
 			)
 		}
 		// and its answer for a call its release doesn't have, which names nothing Kira made
 		assert.deepStrictEqual(
-			hostSaid(
-				new CheckfuError({
-					status: 404,
-					message: recorded("Route GET /v1/nothing_here not found."),
-				}),
-			),
+			hostSaid(failureOf(404, recorded("Route GET /v1/nothing_here not found."))),
 			{ _tag: "NoRoute" },
 		)
 	})
 
 	it("passes a call the host doesn't have on as that, apart from a true not found", () => {
-		const passed = (message: string) =>
-			passedOn(new CheckfuError({ status: 404, message: recorded(message) }))
+		const passed = (message: string) => passedOn(failureOf(404, recorded(message)))
 		assert.deepStrictEqual(passed("Route GET /v1/sessions/sesn_1/runs/run_1/diff not found."), {
 			status: 501,
 			body: { error: OLDER_HOST },
@@ -1490,11 +1481,10 @@ describe("a host that does not answer", () => {
 	it("says a failed answer in the host's own message, never its envelope", () => {
 		assert.strictEqual(
 			hostWords(
-				new CheckfuError({
-					status: 400,
-					message:
-						'{"type":"error","error":{"type":"invalid_request_error","message":"post_reply: nothing leads to this node."},"request_id":"req_0000000000000000000000aa"}',
-				}),
+				failureOf(
+					400,
+					'{"type":"error","error":{"type":"invalid_request_error","message":"post_reply: nothing leads to this node."},"request_id":"req_0000000000000000000000aa"}',
+				),
 			),
 			"post_reply: nothing leads to this node.",
 		)
@@ -1541,6 +1531,34 @@ describe("a host that does not answer", () => {
 			assert.deepStrictEqual(other, { _tag: "Other" })
 		}
 	})
+
+	it.effect("reads a long answer whole, and keeps the host's name for the request", () =>
+		Effect.gen(function* () {
+			const long = `tools.0: ${"not a tool the agent knows; ".repeat(80)}`
+			const answers = [
+				{ status: 400, error: { type: "invalid_request_error", message: long } },
+				{
+					status: 409,
+					error: { type: "conflict_error", message: long, code: "session_awaiting_action" },
+				},
+			]
+			const checkfu = yield* client(
+				slow(() => {
+					const { status, error } = answers.shift() ?? { status: 500, error: {} }
+					return Effect.succeed(
+						Response.json({ type: "error", error, request_id: "req_7" }, { status }),
+					)
+				}),
+			)
+			const bad = yield* Effect.flip(checkfu.message("sesn_1", "Go"))
+			assert.strictEqual(hostWords(bad), long)
+			assert.deepStrictEqual(faultOf(bad), { why: long, request: "req_7" })
+			const waits = yield* Effect.flip(checkfu.message("sesn_1", "Go"))
+			assert.deepStrictEqual(hostSaid(waits), { _tag: "AwaitsAction" })
+			// one that is no answer of the host's has no such name
+			assert.deepStrictEqual(faultOf(failureOf(502, "down")), { why: "down" })
+		}),
+	)
 
 	it.effect("stops following a list whose host always names a next page", () =>
 		Effect.gen(function* () {

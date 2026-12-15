@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { BOT_DOOR_PATH, CheckfuError, botSystem, makeCheckfu } from "../src/Checkfu.ts"
+import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "../src/Checkfu.ts"
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
 import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
@@ -445,14 +445,14 @@ describe("tending a bot its person shares", () => {
 
 /** What a replaced host answers for an agent it never made, as the host words it. */
 const unknown = (agent: string) =>
-	new CheckfuError({
-		status: 404,
-		message: JSON.stringify({
+	failureOf(
+		404,
+		JSON.stringify({
 			type: "error",
 			error: { type: "not_found_error", message: `Agent ${agent} not found.` },
 			request_id: "req_1",
 		}),
-	})
+	)
 /** A host whose every bot made is new: agent_host_1, then agent_host_2, and so on. */
 const madeAnew = () => {
 	let made = 0
