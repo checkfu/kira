@@ -108,7 +108,7 @@ export class BeginSignIn extends AppCommand.Service<BeginSignIn>()("kira/BeginSi
 const styles = stylex.create({
 	box: { display: "flex", flexDirection: "column", gap: space.sm, marginBlockStart: space.sm },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
-	note: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
+	note: { margin: 0, fontSize: font.base, color: color.muted, overflowWrap: "anywhere" },
 })
 
 /** What the line says before any sign-in: what pressing does. */

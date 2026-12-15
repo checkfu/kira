@@ -84,6 +84,8 @@ export class CatalogEntryOf extends Query.Service<CatalogEntryOf>()("kira/Catalo
 }
 
 const styles = stylex.create({
+	// the button, with room before what follows it
+	root: { marginBlockEnd: 12 },
 	body: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 	list: {
@@ -435,8 +437,8 @@ export const ConnectApp = Html.component({
 					),
 		)
 
-		return h.div.children(
-			Button(h, { size: "sm", emphasis: "ghost" })
+		return h.div.attrs(sx(styles.root)).children(
+			Button(h, { size: "sm", emphasis: "outline" })
 				.on("click", Message.ChangedOpen({ open: true }))
 				.children("Connect an app"),
 			Sheet(h, {
