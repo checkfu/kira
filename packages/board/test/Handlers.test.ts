@@ -34,9 +34,7 @@ const joined = () => {
 /** The same, on a workspace with an agents' host: there a session can start. */
 const hostedClientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(
-			served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
-		),
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true })))),
 	)
 
 const clientOf = (board: Board) =>
@@ -489,9 +487,11 @@ describe("the server's answers", () => {
 					Effect.provide(
 						served(
 							Effect.sync(() =>
-								handlers(board, PLAIN_HEADERS, undefined, (ids) => {
-									asked.push(ids)
-									return Effect.succeed(new Set([up]))
+								handlers(board, PLAIN_HEADERS, {
+									linesUp: (ids) => {
+										asked.push(ids)
+										return Effect.succeed(new Set([up]))
+									},
 								}),
 							),
 						),
@@ -568,19 +568,14 @@ describe("the server's answers", () => {
 					Effect.provide(
 						served(
 							Effect.sync(() =>
-								handlers(
-									board,
-									PLAIN_HEADERS,
-									undefined,
-									undefined,
-									true,
-									undefined,
-									(connection, tool) =>
+								handlers(board, PLAIN_HEADERS, {
+									hosted: true,
+									checkTool: (connection, tool) =>
 										Effect.sync(() => {
 											asked.push(`${connection.id} ${tool}`)
 											return says
 										}),
-								),
+								}),
 							),
 						),
 					),
@@ -867,7 +862,7 @@ describe("the server's answers", () => {
 				const ada = person("ada@example.com", 4)
 				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 					Effect.provide(
-						served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+						served(Effect.sync(() => handlers(board, PLAIN_HEADERS, { hosted: true }))),
 					),
 				)
 				board.channels.create({ id: "c1", title: "general" }, ada, "c1")
