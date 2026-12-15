@@ -70,7 +70,9 @@ describe("an issue list's words", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("counts a row's sub-issues in words where it shows a percent", async () => {
+	// SEEN on a phone: a row's sub-issues read as a bare "0%", a percent of nothing named. The row
+	// counts them in the words the issue's own page uses: "0 of 1 done".
+	it("counts a row's sub-issues in words, as the issue's page does", async () => {
 		const { layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Launch" }, person(BEA, 2), "k1")
 			board.issues.file(
@@ -82,9 +84,8 @@ describe("an issue list's words", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, { list: "all" })
 			yield* page.expect(Locator.text("Launch")).toExist()
-			yield* page
-				.expect(Locator.text("0 of 1 sub-issues done · Worked out from its sub-issues"))
-				.toExist()
+			yield* page.expect(Locator.text("0 of 1 done")).toExist()
+			yield* page.expect(Locator.text("0%")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
