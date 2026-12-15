@@ -55,11 +55,11 @@ export const editedHeaders = (
 
 /** The rows that say something, each name as it is sent. */
 const said = (rows: ReadonlyArray<HeaderRow>) =>
-	rows
-		.values()
-		.map((row) => ({ name: row.name.trim(), value: row.value.trim() }))
-		.filter((row) => row.name !== "" || row.value !== "")
-		.toArray()
+	rows.flatMap((row) => {
+		const name = row.name.trim()
+		const value = row.value.trim()
+		return name === "" && value === "" ? [] : [{ name, value }]
+	})
 
 // yes or no, not a guard: a refused name is still text, to be said back
 const isName: (text: string) => boolean = Schema.is(HeaderName)

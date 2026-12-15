@@ -549,7 +549,7 @@ const dryActOf = (step: Extract<Step, { readonly kind: "act" }>) =>
 		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { command: ${JSON.stringify(step.command)}, input } };`,
 	}) satisfies Node
 
-const webOf = (step: Web, key?: string): Node => {
+const webOf = (step: Web, key?: string) => {
 	const own = step.headers ?? {}
 	const keyed = Object.keys(own).some((name) => name.toLowerCase() === "idempotency-key")
 	const headers = key === undefined || keyed ? own : { ...own, "Idempotency-Key": key }
@@ -560,7 +560,7 @@ const webOf = (step: Web, key?: string): Node => {
 		...(Object.keys(headers).length === 0 ? {} : { headers }),
 		...(step.body === undefined ? {} : { body: step.body }),
 		...(step.method === "GET" ? retryOf(step.retries) : {}),
-	}
+	} satisfies Node
 }
 
 /** A request's retries as the agent service takes them: attempts in all, and the pause between. */
