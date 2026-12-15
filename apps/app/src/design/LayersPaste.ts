@@ -1016,7 +1016,8 @@ export const copiedLayers = (bytes: Uint8Array, spot: CopySpot): CopiedLayers =>
 	}
 	const html = tops.flatMap(({ node, left, top }): ReadonlyArray<string> => {
 		if (spot._tag === "Into") {
-			return draw(node, { _tag: "Page" }, [], new Set())?.html ?? []
+			const made = draw(node, { _tag: "Page" }, [], new Set())
+			return made === undefined ? [] : [made.html]
 		}
 		const at: Styles =
 			spot.middle === null

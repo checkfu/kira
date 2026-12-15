@@ -61,7 +61,7 @@ export const OnPage = Schema.Struct({
 
 export const ReadLayers = Command.make(
 	"design/ReadLayers",
-	{ html: Schema.String, page: Schema.NullOr(OnPage) },
+	{ args: { html: Schema.String, page: Schema.NullOr(OnPage) } },
 	({ html, page }) =>
 		Effect.gen(function* () {
 			const { designArchive } = yield* Effect.tryPromise(

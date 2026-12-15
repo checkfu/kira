@@ -466,7 +466,10 @@ describe("the canvas engine", () => {
 		const refused = set(painted.canvas, "c", "red; position: fixed")
 		assert.strictEqual(refused.outcome, "BadValue")
 		assert.strictEqual(refused.canvas.pages.get("p")?.background, "#112233")
-		assert.strictEqual(set(painted.canvas, "d", 'url("https://elsewhere.example/x.png")').outcome, "BadValue")
+		assert.strictEqual(
+			set(painted.canvas, "d", 'url("https://elsewhere.example/x.png")').outcome,
+			"BadValue",
+		)
 		// nothing clears it: the page is drawn as it was before
 		const cleared = set(painted.canvas, "e", "")
 		assert.strictEqual(cleared.outcome, "applied")
