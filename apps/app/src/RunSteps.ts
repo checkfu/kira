@@ -155,8 +155,11 @@ const KIRA_SAYS = [
 	"The agent service no longer has this run.",
 ]
 
-/** What a failed run says when its line names no step of it. */
-export const NO_STEP_FAILED = "The run failed before a step finished."
+/**
+ * What a failed run says when its line names no step of it. It claims nothing of its steps: one may
+ * have failed all the same, and its steps, opened, name it.
+ */
+export const NO_STEP_FAILED = "The run failed."
 
 /** The step a host's line opens with: "write_summary: …", as the runner writes a step's failure. */
 const STEP_OPENING = /^([a-z][a-z0-9_]*): /u
