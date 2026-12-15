@@ -68,16 +68,24 @@ const linkTo = (title: string, href: string) => `[${title.replaceAll(/[[\]]/gu, 
 const answers = (key: string, issue: IssueListed, query: string) =>
 	`${key} ${issue.title}`.toLowerCase().includes(query.toLowerCase())
 
+/** A record the letters typed name, as a picker of records shows it. */
+export interface RecordNamed {
+	readonly type: "issue" | "doc" | "project"
+	readonly id: string
+	/** an issue's key; what words that link to it say */
+	readonly key: string
+	readonly label: string
+	readonly archived: boolean
+}
+
 /**
  * The issues, docs and projects the letters typed name, those not archived first. None until the
  * issues are in, so nothing is put above what the reader is about to take.
  */
-export const thingsNamed = (
+export const recordsNamed = (
 	reads: NamingReads,
 	query: string | null,
-	/** how an issue goes in: as a link, or as its key where keys are drawn as links */
-	issuesAs: "link" | "key",
-): ReadonlyArray<NameOffered> => {
+): ReadonlyArray<RecordNamed> => {
 	if (query === null || AsyncResult.isInitial(reads.mentioned)) {
 		return []
 	}
@@ -88,39 +96,75 @@ export const thingsNamed = (
 		.filter(({ key, issue }) => !waiting || answers(key, issue, query))
 		.toSorted((a, b) => Number(a.issue.archived) - Number(b.issue.archived))
 		.slice(0, OFFERED)
-		.map(({ key, issue }): NameOffered => ({
-			id: key,
-			group: "Issues",
+		.map(({ key, issue }): RecordNamed => ({
+			type: "issue",
+			id: issue.id,
+			key,
 			label: `${key} ${issue.title}`,
-			...(issue.archived ? { detail: "Archived" } : {}),
-			figure: { _tag: "Icon", name: "issues" },
-			text: issuesAs === "key" ? key : linkTo(key, `/issue/${key}`),
+			archived: issue.archived,
 		}))
 	const docs = valueOr(reads.docs, [], (all) => all)
 		.filter((doc) => doc.kind === "doc" && !doc.archived && startsIn(doc.title, query))
 		.slice(0, OFFERED)
-		.map((doc): NameOffered => {
+		.map((doc): RecordNamed => {
 			const title = doc.title.trim() === "" ? "Untitled" : doc.title
 			return {
+				type: "doc",
 				id: doc.id,
-				group: "Docs",
+				key: title,
 				label: withIcon(doc.icon, title),
-				figure: { _tag: "Icon", name: "doc" },
-				text: linkTo(title, docHref(doc.id)),
+				archived: false,
 			}
 		})
 	const projects = valueOr(reads.projects, [], (all) => all)
 		.filter((project) => !project.archived && startsIn(project.title, query))
 		.slice(0, OFFERED)
-		.map((project): NameOffered => ({
+		.map((project): RecordNamed => ({
+			type: "project",
 			id: project.id,
-			group: "Projects",
+			key: project.title,
 			label: project.title,
-			figure: { _tag: "Icon", name: "cube" },
-			text: linkTo(project.title, projectHref(project.id)),
+			archived: false,
 		}))
 	return [...issues, ...docs, ...projects]
 }
+
+/** The same, as "@" and "#" offer them where words are typed. */
+export const thingsNamed = (
+	reads: NamingReads,
+	query: string | null,
+	/** how an issue goes in: as a link, or as its key where keys are drawn as links */
+	issuesAs: "link" | "key",
+): ReadonlyArray<NameOffered> =>
+	recordsNamed(reads, query).map(({ type, id, key, label, archived }): NameOffered => {
+		switch (type) {
+			case "issue":
+				return {
+					id: key,
+					group: "Issues",
+					label,
+					...(archived ? { detail: "Archived" } : {}),
+					figure: { _tag: "Icon", name: "issues" },
+					text: issuesAs === "key" ? key : linkTo(key, `/issue/${key}`),
+				}
+			case "doc":
+				return {
+					id,
+					group: "Docs",
+					label,
+					figure: { _tag: "Icon", name: "doc" },
+					text: linkTo(key, docHref(id)),
+				}
+			case "project":
+				return {
+					id,
+					group: "Projects",
+					label,
+					figure: { _tag: "Icon", name: "cube" },
+					text: linkTo(key, projectHref(id)),
+				}
+		}
+	})
 
 /** All that a description offers for what is being named in it: none when nothing is. */
 export const offeredIn = (

@@ -4,6 +4,7 @@ import { makeBoard } from "../src/Board.ts"
 import {
 	CHECKED,
 	choicesIn,
+	DataRow,
 	DataTable,
 	linkedCell,
 	linkedHref,
@@ -172,5 +173,66 @@ describe("a column of web addresses, emails or phone numbers", () => {
 		assert.isUndefined(linkedCell("url", "javascript:alert(1)"))
 		assert.isUndefined(linkedCell("url", "later"))
 		assert.strictEqual(linkedHref("phone", "+1 (555) 010-0100"), "tel:+15550100100")
+	})
+})
+
+describe("a link column", () => {
+	const linked = () => {
+		const board = made()
+		board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, ada(6), "k-d1")
+		board.issues.file({ id: "issue_a", title: "Fix the door" }, ada(7), "k-i1")
+		board.tables.addField("t1", { id: "f_about", name: "About", kind: "link" }, ada(8), "k-l")
+		return board
+	}
+
+	it("keeps an issue named by its key by its id, and answers its number and title as they are now", () => {
+		const board = linked()
+		const number = board.issues.get("issue_a")?.number ?? null
+		board.tables.setCells(
+			"r1",
+			{},
+			{ f_about: { type: "issue", id: `KIR-${number}` } },
+			ada(9),
+			"k-c",
+		)
+		const row = board.tables.row("r1")
+		assert.deepStrictEqual(row?.cells["f_about"], { type: "issue", id: "issue_a" })
+		assert.deepStrictEqual(row?.links, [
+			{ type: "issue", id: "issue_a", title: "Fix the door", number },
+		])
+		assert.deepStrictEqual(
+			board.tables.rows("t1", { take: 10 }).rows.map((each) => each.links),
+			[row?.links],
+		)
+	})
+
+	it("names a row by its first words, and a doc with what kind it is", () => {
+		const board = linked()
+		board.tables.addRow(
+			{ id: "r2", table: "t1", cells: { f_about: { type: "row", id: "r1" } } },
+			ada(9),
+			"k-r2",
+		)
+		board.tables.setCells("r1", {}, { f_about: { type: "doc", id: "doc_a" } }, ada(10), "k-c")
+		assert.deepStrictEqual(board.tables.row("r2")?.links, [
+			{ type: "row", id: "r1", title: "Post", number: null },
+		])
+		assert.deepStrictEqual(board.tables.row("r1")?.links, [
+			{ type: "doc", id: "doc_a", title: "Plan", number: null, kind: "doc" },
+		])
+	})
+
+	it("refuses an issue that is not there", () => {
+		const board = linked()
+		const said = why(() =>
+			board.tables.setCells("r1", {}, { f_about: { type: "issue", id: "KIR-999" } }, ada(9), "k"),
+		)
+		assert.notStrictEqual(said, "taken")
+		assert.isUndefined(board.tables.row("r1")?.cells["f_about"])
+	})
+
+	it("is read with no names from a board from before they were answered", () => {
+		const { links: _, ...before } = linked().tables.row("r1") ?? { links: [] }
+		assert.deepStrictEqual(Schema.decodeUnknownSync(DataRow)(before).links, [])
 	})
 })

@@ -1,4 +1,4 @@
-import { Schema, SchemaTransformation } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
 import { batchKeys } from "./Imports.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -161,6 +161,21 @@ export type TableField = typeof TableField.Type
 export const LinkType = Schema.Literals(["issue", "project", "doc", "row", "table"])
 export const Link = Schema.Struct({ type: LinkType, id: Id })
 
+type Link = typeof Link.Type
+
+/**
+ * What a row's links point at, as they are called now, read with the row: an issue by its number
+ * too, a doc by its kind. Its title is null once the record is gone.
+ */
+export const LinkPlace = Schema.Struct({
+	type: LinkType,
+	id: Id,
+	title: Schema.NullOr(Schema.String),
+	number: Schema.NullOr(Schema.Int),
+	kind: Schema.optionalKey(Schema.String),
+})
+export type LinkPlace = typeof LinkPlace.Type
+
 /** One cell's value: words, a number, a link, or nothing. */
 export const CellValue = Schema.Union([
 	Schema.String.check(Schema.isMaxLength(CELL_TEXT)),
@@ -260,6 +275,8 @@ export const DataRow = Schema.Struct({
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
+	/** what its links point at; none from a board from before they were named */
+	links: Schema.Array(LinkPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type DataRow = typeof DataRow.Type
 
@@ -392,6 +409,7 @@ const shownRow = (row: typeof RowRow.Type, fields: ReadonlyArray<TableField>): D
 		...row,
 		cells: Object.fromEntries(Object.entries(cellsOf(row.cells)).filter(([id]) => ids.has(id))),
 		archived: row.archived === 1,
+		links: [],
 	}
 }
 
@@ -402,6 +420,36 @@ const LINKED: Readonly<Record<typeof LinkType.Type, string>> = {
 	doc: "docs",
 	row: "data_rows",
 	table: "data_tables",
+}
+
+/** An issue's key, where a link names it by that. */
+const KEY = /^[a-z]{1,5}-(\d{1,9})$/iu
+
+/** Cells with each link to an issue by its key ("KIR-12") as one to its id, which never changes. */
+const linksById = (sql: Sql, cells: Cells): Cells =>
+	Object.fromEntries(
+		Object.entries(cells).map(([field, value]): readonly [string, CellValue] => {
+			const number =
+				typeof value === "object" && value?.type === "issue" ? KEY.exec(value.id)?.[1] : undefined
+			const [found] =
+				number === undefined
+					? []
+					: rows(
+							sql,
+							Schema.Struct({ id: Schema.String }),
+							"SELECT id FROM issues WHERE number = ?",
+							Number(number),
+						)
+			return [field, found === undefined ? value : { type: "issue", id: found.id }]
+		}),
+	)
+
+/** Where each kind of record's title is, and what else says where it opens. */
+const PLACES: Readonly<Record<Exclude<Link["type"], "row">, string>> = {
+	issue: "SELECT id, title, number, NULL AS kind FROM issues",
+	project: "SELECT id, title, NULL AS number, NULL AS kind FROM projects",
+	doc: "SELECT id, title, NULL AS number, kind FROM docs",
+	table: "SELECT id, title, NULL AS number, NULL AS kind FROM data_tables",
 }
 
 /** Why a value can't be a field's cell, or undefined when it can. */
@@ -685,9 +733,63 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		}
 		return found
 	}
+	/** What these cells' links point at, each once, as it is called now. */
+	const linksIn = (all: ReadonlyArray<Cells>): ReadonlyArray<LinkPlace> => {
+		const ids = new Map<Link["type"], Set<string>>()
+		for (const value of all.flatMap((cells) => Object.values(cells))) {
+			if (typeof value === "object" && value !== null) {
+				ids.set(value.type, (ids.get(value.type) ?? new Set()).add(value.id))
+			}
+		}
+		return [...ids].flatMap(([type, asked]) => {
+			const named = JSON.stringify([...asked])
+			const found = new Map(
+				type === "row"
+					? rows(
+							sql,
+							Schema.Struct({ id: Id, cells: Schema.String, fields: Schema.String }),
+							`SELECT r.id, r.cells, t.fields FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
+							WHERE r.id IN (SELECT value FROM json_each(?))`,
+							named,
+						).map((each) => {
+							const field = fieldsOf(each.fields).find((one) => one.kind === "text" && !one.retired)
+							const name = field === undefined ? undefined : cellsOf(each.cells)[field.id]
+							return [
+								each.id,
+								{ title: typeof name === "string" ? name : "", number: null, kind: null },
+							] as const
+						})
+					: rows(
+							sql,
+							Schema.Struct({
+								id: Id,
+								title: Schema.String,
+								number: Schema.NullOr(Schema.Int),
+								kind: Schema.NullOr(Schema.String),
+							}),
+							`${PLACES[type]} WHERE id IN (SELECT value FROM json_each(?))`,
+							named,
+						).map(({ id, ...place }) => [id, place] as const),
+			)
+			return [...asked].map((id): LinkPlace => {
+				const place = found.get(id)
+				return {
+					type,
+					id,
+					title: place?.title ?? null,
+					number: place?.number ?? null,
+					...(place === undefined || place.kind === null ? {} : { kind: place.kind }),
+				}
+			})
+		})
+	}
 	const readRow = (id: string): DataRow | undefined => {
 		const [row] = rows(sql, RowRow, `SELECT ${ROW_COLUMNS} FROM data_rows WHERE id = ?`, id)
-		return row === undefined ? undefined : shownRow(row, readTable(row.table)?.fields ?? [])
+		if (row === undefined) {
+			return undefined
+		}
+		const shown = shownRow(row, readTable(row.table)?.fields ?? [])
+		return { ...shown, links: linksIn([shown.cells]) }
 	}
 	const row = (id: string): DataRow => {
 		const found = readRow(id)
@@ -726,6 +828,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 	const made = {
 		get: readTable,
 		row: readRow,
+		linksIn,
 
 		/**
 		 * The tables at the top of the workspace, or of one project, newest first: archived ones left
@@ -958,8 +1061,9 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 							`A table has at most ${ROWS_A_TABLE.toLocaleString("en")} rows.`,
 						)
 					}
-					checkCells(sql, home.fields, {}, made.cells)
-					const cells = cellsText(made.cells)
+					const given = linksById(sql, made.cells)
+					checkCells(sql, home.fields, {}, given)
+					const cells = cellsText(given)
 					if (cells.length > CELLS_A_ROW) {
 						throw refusal("BadInput", "That row holds too much.")
 					}
@@ -983,12 +1087,13 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		 * Writes some cells of a row, each as its writer saw it (`was`). Refused as Changed only
 		 * when one of those cells has moved since; the row's other cells are as they are.
 		 */
-		setCells: (id: string, was: Cells, now: Cells, actor: Actor, key: string): DataRow =>
+		setCells: (id: string, was: Cells, to: Cells, actor: Actor, key: string): DataRow =>
 			row(
 				records.once(key, () => {
-					if (!Schema.is(Cells)(was) || !Schema.is(Cells)(now)) {
+					if (!Schema.is(Cells)(was) || !Schema.is(Cells)(to)) {
 						throw refusal("BadInput", "Those aren't a row's cells.")
 					}
+					const now = linksById(sql, to)
 					const written = Object.keys(now)
 					if (written.length === 0 || written.length > CELLS_A_WRITE) {
 						throw refusal("BadInput", `A write sets 1 to ${CELLS_A_WRITE} cells.`)
@@ -1190,8 +1295,21 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			).map((each) => shownRow(each, fields))
 			const shown = found.slice(0, take)
 			const last = shown.at(-1)
+			const places = new Map(
+				linksIn(shown.map((each) => each.cells)).map((place) => [
+					`${place.type} ${place.id}`,
+					place,
+				]),
+			)
 			return {
-				rows: shown,
+				rows: shown.map((each) => ({
+					...each,
+					links: Object.values(each.cells).flatMap((value) =>
+						typeof value === "object" && value !== null
+							? (places.get(`${value.type} ${value.id}`) ?? [])
+							: [],
+					),
+				})),
 				next: found.length > take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
 			}
 		},
@@ -1230,7 +1348,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					throw refusal("BadInput", `${row} isn't a row of cells.`)
 				}
 				try {
-					checkCells(sql, home.fields, {}, cells)
+					checkCells(sql, home.fields, {}, linksById(sql, cells))
 				} catch (error) {
 					throw isRefused(error) ? refusal("BadInput", `${row}: ${error.message}`) : error
 				}

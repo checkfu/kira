@@ -1,10 +1,21 @@
 import { cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataRow, TableField } from "@kira/board/DataTables"
+import { linkSaid, linkWord } from "./TableLinks.ts"
+import type { LinkWords } from "./TableLinks.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { People, peopleOf, readFailed, refusedAs, RowsOf, TableOf } from "./Kira.ts"
+import {
+	GetMe,
+	People,
+	peopleOf,
+	prefixShown,
+	readFailed,
+	refusedAs,
+	RowsOf,
+	TableOf,
+} from "./Kira.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -79,11 +90,12 @@ const words = (
 	value: CellValue | undefined,
 	field: TableField,
 	names: ReadonlyMap<string, string>,
+	links: LinkWords = linkWord,
 ) =>
 	value === undefined || value === null
 		? ""
 		: typeof value === "object"
-			? `${value.type} ${value.id}`
+			? links(value)
 			: field.kind === "person" && typeof value === "string"
 				? (names.get(value) ?? value)
 				: cellSaid(value, field.kind)
@@ -105,6 +117,7 @@ export const DocTable = Html.component({
 		table: { query: TableOf, args: ({ props }) => ({ id: props.table }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.table }) },
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -160,7 +173,11 @@ export const DocTable = Html.component({
 														h.td
 															.key(field.id)
 															.attrs(sx(styles.td, field.kind === "number" && styles.number))
-															.children(words(row.cells[field.id], field, names)),
+															.children(
+																words(row.cells[field.id], field, names, (link) =>
+																	linkSaid(link, row.links, prefixShown(h.queries.me)),
+																),
+															),
 													),
 												),
 											),

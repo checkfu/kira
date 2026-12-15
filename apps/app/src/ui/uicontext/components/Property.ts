@@ -189,7 +189,7 @@ const styles = stylex.create({
 	stars: { display: "inline-flex", alignItems: "center", gap: 1, fontSize: font.sm, lineHeight: 1, letterSpacing: 0 },
 	star: { color: color.lineStrong },
 	starOn: { color: color.caution },
-	record: { maxWidth: 180, color: color.fg },
+	record: { maxWidth: 180, color: color.fg, textDecoration: "none" },
 	recordMark: { color: color.faint, fontSize: font.xxs },
 	file: { maxWidth: 160, minBlockSize: { default: null, "@media (pointer: coarse)": density.control }, textDecoration: "none", color: color.fg, borderRadius: corner.tag },
 	fileMark: {
@@ -467,9 +467,13 @@ export const ValueView = <M>(
 		case "relation":
 			return h.span.attrs(sx(styles.chips)).children(
 				...listOf(value).map((id) =>
-					h.span
+					(optionOf(property, id)?.href === undefined ? h.span : h.a)
 						.key(id)
-						.attrs({ title: optionOf(property, id)?.label ?? id, ...sx(styles.chip, styles.record) })
+						.attrs({
+							title: optionOf(property, id)?.label ?? id,
+							...(optionOf(property, id)?.href === undefined ? {} : { href: optionOf(property, id)?.href, tabindex: "-1" }),
+							...sx(styles.chip, styles.record),
+						})
 						.children(
 							h.span.attrs({ "aria-hidden": "true", ...sx(styles.recordMark) }).children("↗"),
 							h.span.attrs(sx(styles.label)).children(optionOf(property, id)?.label ?? id),
