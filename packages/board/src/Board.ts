@@ -591,6 +591,7 @@ export const makeBoard = (
 					},
 				},
 			),
+		notices.waitingPast,
 	)
 	const secrets = makeAutomationSecrets(sql, records, (person) => automations.secretsMoved(person))
 	const secretAsks = makeSecretAsks(sql, hosted, (id) => connections.get(id))

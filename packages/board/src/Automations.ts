@@ -62,6 +62,7 @@ import { RUN_ORDER, runCursor, runsAfter, runsWhere, waitsForYesOf } from "./Run
 import type { RunFilter } from "./RunList.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
+import { waitingKey } from "./Notices.ts"
 import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { cellFields, cellsMoved, cellsNamed, columnIn, columnsInWords } from "./RowEvents.ts"
@@ -1873,7 +1874,7 @@ export const makeAutomations = (
 	sql: Sql,
 	records: Records,
 	approvals: Approvals,
-	notices: Pick<Notices, "fromAutomation">,
+	notices: Pick<Notices, "fromAutomation" | "automationPast" | "waitingPast">,
 	botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null,
 	whose: Whose,
 	messages: {
@@ -2296,13 +2297,13 @@ export const makeAutomations = (
 			if (before.includes(id)) {
 				return drop("Its own automation is among the runs before it.")
 			}
-			/** Drops it, and tells the person it runs as, once a day. */
+			/** Drops it, and tells the person it runs as, once a day, and anew once it was turned off or on. */
 			const dropTold = (why: string): Admitted => {
 				told(
 					id,
 					"triggers_dropped",
 					`It is dropping triggers: ${why}`,
-					`dropped:${id}:${dayOf(at)}`,
+					`dropped:${id}:${dayOf(at)}:${turnedAt(id)}`,
 					at,
 				)
 				return drop(why)
@@ -2359,6 +2360,9 @@ export const makeAutomations = (
 				at,
 			)
 			sql.run("UPDATE automations SET runs = ?, waiting = waiting + 1 WHERE id = ?", number, id)
+			// it lets one in, so what it said on a day before of dropping them is over; one day's stays its
+			// day, as a busy automation lets in some and drops others
+			notices.automationPast(id, ["triggers_dropped"], { before: Date.parse(dayOf(at)) })
 			sql.run(
 				"INSERT INTO automation_triggers (automation, key, outcome, run, at) VALUES (?, ?, 'admitted', ?, ?)",
 				id,
@@ -2444,6 +2448,41 @@ export const makeAutomations = (
 			{ person: runsAsPerson(automation), automation: id, reason, why, key },
 			at,
 		)
+	}
+	/**
+	 * Turns an automation on or off, every time through here. Off, it drops nothing; on, it did not
+	 * turn itself off, so what told its person either is withdrawn.
+	 */
+	const turned = (id: string, on: boolean, actor: Actor, key: string): void => {
+		records.set("automation", id, "turned_on", on, actor, key)
+		notices.automationPast(id, on ? ["automation_off", "triggers_dropped"] : ["triggers_dropped"])
+	}
+	/** Where in the workspace's history it last turned on or off, or another version went on. */
+	const turnedAt = (id: string): number =>
+		rows(
+			sql,
+			Schema.Struct({ seq: Schema.Int }),
+			`SELECT COALESCE(MAX(seq), 0) AS seq FROM changes
+			WHERE type = 'automation' AND record = ? AND field IN ('turned_on', 'live')`,
+			id,
+		)[0]?.seq ?? 0
+	/** The run a person had this one from, by a retry or by running it again; undefined for one of its own. */
+	const hadFrom = (run: AutomationRun): string | undefined => {
+		const key = run.triggerKey
+		return key.startsWith(RETRY)
+			? key.slice(RETRY.length)
+			: key.startsWith(AGAIN)
+				? key.slice(AGAIN.length).split(":")[0]
+				: undefined
+	}
+	/** A run is done: that the runs a person had it from failed is put right, and withdrawn. */
+	const putRight = (run: AutomationRun): void => {
+		let from = hadFrom(run)
+		while (from !== undefined) {
+			notices.automationPast(from, ["run_failed", "run_over_budget"])
+			const before = runOf(from)
+			from = before === undefined ? undefined : hadFrom(before)
+		}
 	}
 	/** Whether a channel stands and everyone reads it: never a direct conversation. */
 	const channelOpen = (id: string): boolean =>
@@ -3363,9 +3402,13 @@ export const makeAutomations = (
 				run,
 				"run_waiting_long",
 				`Run ${run.number} still waits for your yes at ${node.replace(/__ask$/u, "")}. With no answer within a day of asking, it fails.`,
-				`waiting:${approval}`,
+				waitingKey(approval),
 				at,
 			)
+		}
+		if (state !== undefined && state !== "asked") {
+			// answered, it was withdrawn as it was settled (Approvals.ts); expired, nobody settled it
+			notices.waitingPast(approval)
 		}
 		return state === undefined || state === "asked"
 			? undefined
@@ -3437,6 +3480,7 @@ export const makeAutomations = (
 		)) {
 			approvals.settle(id, "withdrawn", null, actor.at, "Its run ended first.")
 		}
+		notices.automationPast(run, ["run_waiting_long"])
 		records.set("automation_run", run, "ended_how", how, actor, keys.how)
 		records.set("automation_run", run, "state", "ended", actor, keys.state)
 	}
@@ -3647,6 +3691,10 @@ export const makeAutomations = (
 			existing(
 				records.once(key, () => {
 					records.edit("automation", id, field, was, to, actor, key)
+					if (field === "archived" && to === true) {
+						// put away, there is nothing to turn on again or to take over
+						notices.automationPast(id, ["automation_off", "triggers_dropped", "automation_offered"])
+					}
 					return id
 				}),
 			),
@@ -3783,13 +3831,21 @@ export const makeAutomations = (
 						)
 					}
 					records.set("automation", id, "live", shown.number, actor, key)
+					notices.automationPast(id, ["triggers_dropped"])
 					if (automation.live === null) {
 						// a draft that runs this one waited for it to be turned on once
 						checkAgain(`"automation":${JSON.stringify(id)}`)
 					}
 					if (!automation.on) {
-						records.set("automation", id, "turned_on", true, actor, `${key}:on`)
+						turned(id, true, actor, `${key}:on`)
 					}
+					// whoever it was offered to: it is theirs now, or another's
+					notices.automationPast(
+						id,
+						["automation_offered"],
+						automation.on && before === me ? { person: me } : {},
+					)
+					notices.automationPast(id, ["automation_taken"], { person: me })
 					if (automation.live !== null && before !== me) {
 						notices.fromAutomation(
 							{
@@ -4877,7 +4933,7 @@ export const makeAutomations = (
 			existing(
 				records.once(key, () => {
 					if (existing(id).on) {
-						records.set("automation", id, "turned_on", false, actor, key)
+						turned(id, false, actor, key)
 					}
 					return id
 				}),
@@ -4932,7 +4988,7 @@ export const makeAutomations = (
 					continue
 				}
 				const { name } = gone
-				records.set("automation", id, "turned_on", false, actor, `${key}:automation:${id}`)
+				turned(id, false, actor, `${key}:automation:${id}`)
 				stopQueued(id, `${name}, whom it ran as, was removed.`, actor.at)
 				if (to !== null) {
 					offered(
@@ -5557,14 +5613,7 @@ export const makeAutomations = (
 				if (!existing(id).on) {
 					return
 				}
-				records.set(
-					"automation",
-					id,
-					"turned_on",
-					false,
-					automationsActor(at),
-					`unsendable:${id}:${at}`,
-				)
+				turned(id, false, automationsActor(at), `unsendable:${id}:${at}`)
 				const why = `The agent service cannot run it: ${problems.map(({ step, why: said }) => (step === null || step === "" ? said : `${step}: ${said}`)).join(" ")}`
 				stopQueued(id, why, at)
 				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
@@ -5729,6 +5778,9 @@ export const makeAutomations = (
 					endTold(known, how, why?.slice(0, 500) ?? null, at)
 				}
 				const failed = how === "failed" || how === "over_budget"
+				if (!failed) {
+					putRight(known)
+				}
 				sql.run(
 					`UPDATE automations SET errors_in_row = ${failed ? "errors_in_row + 1" : "0"} WHERE id = ?`,
 					known.automation,
@@ -5740,7 +5792,7 @@ export const makeAutomations = (
 					known.automation,
 				)[0]
 				if (failed && count !== undefined && count.on === 1 && count.errors >= count.limit) {
-					records.set("automation", known.automation, "turned_on", false, actor, `end:${run}:off`)
+					turned(known.automation, false, actor, `end:${run}:off`)
 					// SEEN: "1 runs in a row failed." when it turns off after one
 					const why =
 						count.errors === 1 ? "Its run failed." : `${count.errors} runs in a row failed.`
