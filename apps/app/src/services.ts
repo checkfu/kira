@@ -36,6 +36,7 @@ import { BotClient } from "./BotClient.ts"
 import { CatalogClient } from "./CatalogClient.ts"
 import { ChatAppClient, ProjectChatAppClient } from "./ChatAppClient.ts"
 import { ConnectionClient } from "./ConnectionClient.ts"
+import { ConnectionSignInClient } from "./ConnectionSignInClient.ts"
 import { GroupClient } from "./GroupClient.ts"
 import { ProjectClient } from "./ProjectClient.ts"
 import { CodeClient } from "./CodeClient.ts"
@@ -153,7 +154,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 			Layer.provide(ChatAppClient.layer),
 			Layer.provide(ProjectChatAppClient.layer),
 		),
-		SignInOf.layer,
+		SignInOf.layer.pipe(Layer.provide(ConnectionSignInClient.layer)),
 		BeginSignIn.layer,
 		ChatAppsOf.layer.pipe(Layer.provide(ChatAppClient.layer)),
 		LinkChatApp.layer,
