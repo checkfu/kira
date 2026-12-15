@@ -13,6 +13,8 @@ import { AppRoute } from "./routes.ts"
  */
 export type ShellDoes =
 	| { readonly _tag: "Go"; readonly href: string }
+	/** opens the New issue C opens on the page (NewIssueAsked) */
+	| { readonly _tag: "NewIssue" }
 	| { readonly _tag: "NewDoc" }
 	| { readonly _tag: "NewChannel" }
 
@@ -20,6 +22,8 @@ export interface ShellCommand {
 	readonly id: string
 	readonly label: string
 	readonly icon: FrameIconName
+	/** the key that does the same outside Search, shown at the row's end */
+	readonly key?: string
 	readonly does: ShellDoes
 }
 
@@ -42,6 +46,7 @@ const go = (id: string, label: string, icon: FrameIconName, href: string): Shell
 
 /** Every command Search offers anywhere, in the order it lists them. */
 export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
+	{ id: "new:issue", label: "New issue", icon: "issues", key: "c", does: { _tag: "NewIssue" } },
 	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
 	{ id: "new:channel", label: "New channel", icon: "chat", does: { _tag: "NewChannel" } },
 	go("issues", "Issues", "issues", AppRoute.print(AppRoute.Issues())),
