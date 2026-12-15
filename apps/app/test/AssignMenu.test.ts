@@ -43,14 +43,17 @@ const Stage = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () =>
-								h.props.place === "page"
-									? IssuePage(h, { key: "page", props: { number: 1 } })
-									: h.props.place === "new"
-										? NewIssueKey(h, { key: "new", props: { project: null } })
-										: IssuesPage(h, {
-												key: "list",
-												props: { project: null, list: "all", layout: h.props.place },
-											}),
+								// beside each other, not one or another: each part asks for services of its own
+								h.div.children(
+									h.props.place === "page" && IssuePage(h, { key: "page", props: { number: 1 } }),
+									h.props.place === "new" &&
+										NewIssueKey(h, { key: "new", props: { project: null } }),
+									(h.props.place === "list" || h.props.place === "board") &&
+										IssuesPage(h, {
+											key: "list",
+											props: { project: null, list: "all", layout: h.props.place },
+										}),
+								),
 						}),
 				}),
 		}),
