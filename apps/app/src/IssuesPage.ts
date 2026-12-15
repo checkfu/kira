@@ -46,6 +46,8 @@ import {
 	labelAnswered,
 	makeLabel,
 	filedToast,
+	onOpenFiled,
+	openFiled,
 	labelsMissed,
 	putPickedLabels,
 	closedDraft,
@@ -139,6 +141,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	FailedCreateIssue: { reason: Schema.String },
 	/** the rows just filed have stood out long enough: they look as the others do again */
 	FreshFaded: {},
+	/** Open on a filed issue's notice: its key */
+	OpenedFiled: { key: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
 	ClosedPalette: {},
@@ -424,6 +428,8 @@ const IssuesPageShown = Html.component({
 							message: IssuesPageMessage.OpenedFilter(),
 						})),
 					]),
+					// Open on a filed issue's notice, heard where this list files them, as C is
+					onOpenFiled((key) => IssuesPageMessage.OpenedFiled({ key })),
 				]
 			: []),
 		// the row just filed is tinted, then let go: the list fades it back
@@ -485,6 +491,7 @@ const IssuesPageShown = Html.component({
 			Went: () => $.model,
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			FreshFaded: () => $.evolve({ fresh: [] }),
+			OpenedFiled: ({ key }) => $.run(openFiled(key)),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
 			TypedFilter: ({ query }) =>

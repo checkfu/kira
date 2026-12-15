@@ -159,6 +159,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String },
 	ToggledGroup: { group: Schema.String },
 	NearedEnd: {},
+	/** the newest of `fresh` is on the list now: the view goes to it, in its group */
+	FreshLanded: { item: Schema.String },
 	ActivatedRow: { item: Schema.String },
 	CommittedEdit: { item: Schema.String, key: Schema.String, value: Value },
 	UpdatedDraft: { text: Schema.String },
@@ -1145,6 +1147,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		peek: null,
 		rowMenu: contextMenuClosed,
 	}),
+	// a row the app just added is gone to once it is on the list: it may land in a group far down,
+	// out of view, and is often filed before the list has read it
+	onPropsChange: (props, previous) => {
+		const newest = props.fresh?.at(-1)
+		const landed = (p: typeof props) =>
+			newest !== undefined && p.fresh?.includes(newest) === true && p.records.some((record) => record.id === newest)
+		return newest !== undefined && landed(props) && !landed(previous) ? RecordListMessage.FreshLanded({ item: newest }) : undefined
+	},
 	subscriptions: ($) => [
 		ListAgent($),
 		// pressed inside the list, its own keydown takes these and cancels them, so this never hears them
@@ -1558,6 +1568,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				// a folded group can leave the list too short to scroll: ask for more now
 				}).emit(...(props.more === true ? [RecordListEvents.RequestedMore()] : [])),
 			NearedEnd: () => (props.more === true ? $.emit(RecordListEvents.RequestedMore()) : $.model),
+			// a row in a folded group, or filtered out, has no place to go to: the view stays
+			FreshLanded: ({ item }) => {
+				const index = layout.at.get(item)
+				return index === undefined ? $.model : $.evolve({ scroll: scrollTo(index), seq: model.seq + 1 })
+			},
 			ActivatedRow: ({ item }) => (layout.byId.has(item) ? opened(item) : $.model),
 			CommittedEdit: ({ item, key, value }) => commitMany(key, [item], () => value, false),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
