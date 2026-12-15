@@ -248,7 +248,7 @@ describe("a half-written chat message", () => {
 					key: "thread:i1",
 					props: { homeType: "issue", home: "i1", archived: false },
 				}),
-			HtmlLocator.role("combobox", { name: "Write in the thread" }),
+			HtmlLocator.role("combobox", { name: "Leave a comment" }),
 		)
 	})
 })

@@ -156,7 +156,7 @@ describe("a doc's page", () => {
 			yield* page.expect(comments).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
 			yield* page.expect(comments).toExist()
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
@@ -184,14 +184,14 @@ describe("a doc's page", () => {
 					.map((m) => revealOf(m.mount.args))
 					.at(-1)
 			})
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 			// the doc has a comment, so the part is there; nobody asked yet, and nothing is taken
 			assert.isUndefined(yield* revealed)
 			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
 			assert.strictEqual(yield* revealed, "asked:1|0")
 			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
 			assert.strictEqual(yield* revealed, "asked:2|0")
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

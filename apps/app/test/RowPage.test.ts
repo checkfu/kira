@@ -82,7 +82,7 @@ describe("a row's page", () => {
 			yield* page.expect(Locator.text("set Note (retired) to draft")).toExist()
 
 			// a thread to write in, as any record's
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 
 			yield* page.click(HtmlLocator.role("button", { name: "Undo: changed Points from 3 to 5" }))
 			yield* TestHost.settle
@@ -150,9 +150,7 @@ describe("a row's page", () => {
 			yield* page.expect(Locator.text("This row is archived.")).toExist()
 			yield* page.expect(Locator.text("Ship it Friday")).toExist()
 			// the composer is there, shut, and says why
-			yield* page
-				.expect(HtmlLocator.role("combobox", { name: "Write in the thread" }))
-				.toBeDisabled()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Leave a comment" })).toBeDisabled()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
