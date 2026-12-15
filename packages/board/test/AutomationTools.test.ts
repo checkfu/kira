@@ -39,10 +39,16 @@ const setUp = () => {
 	return board
 }
 
-const problemsOf = (definition: Definition, board = setUp()) =>
-	board.automations
+const problemsOf = (
+	definition: Definition,
+	before: (board: ReturnType<typeof setUp>) => void = () => {},
+) => {
+	const board = setUp()
+	before(board)
+	return board.automations
 		.saveDraft("a1", 0, definition, person(ADA, 14), "d1")
 		.problems.map((each) => each.why)
+}
 
 describe("the address a credential is for", () => {
 	it("is compared as an address: scheme, host and port first, then the path on a boundary", () => {

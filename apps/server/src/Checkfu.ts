@@ -157,24 +157,6 @@ const Metadata = Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Sche
 
 const AgentVersion = Schema.Struct({ version: Schema.Int })
 
-/**
- * A credential in a vault, as far as Kira reads it: its id, whether it is archived, and the
- * addresses it is for. Never a secret: the host sends none.
- */
-const VaultCredential = Schema.Struct({
-	id: Schema.String,
-	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
-	auth: Schema.Struct({
-		type: Schema.String,
-		mcp_server_url: Schema.optional(Schema.String),
-		scope: Schema.optional(
-			Schema.Struct({
-				match: Schema.Literals(["exact", "prefix"]),
-				targets: Schema.Array(Schema.String),
-			}),
-		),
-	}),
-})
 /** What the host says of a graph's tool nodes: how many it checked, and what is wrong at which. */
 const ToolReadiness = Schema.Struct({
 	checked: Schema.Int,
@@ -217,6 +199,8 @@ const VaultCredential = Schema.Struct({
 	id: Schema.String,
 	auth: Schema.Struct({
 		type: Schema.String,
+		/** an app's own sign-in names its server */
+		mcp_server_url: Schema.optional(Schema.String),
 		scope: Schema.optional(
 			Schema.Struct({ match: Schema.String, targets: Schema.Array(Schema.String) }),
 		),

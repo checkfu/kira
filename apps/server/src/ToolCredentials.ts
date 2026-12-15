@@ -14,15 +14,13 @@ interface Host {
 			readonly auth: {
 				readonly mcp_server_url?: string | undefined
 				readonly scope?:
-					| { readonly match: "exact" | "prefix"; readonly targets: ReadonlyArray<string> }
+					| { readonly match: string; readonly targets: ReadonlyArray<string> }
 					| undefined
 			}
 		}>,
 		CheckfuError
 	>
-	readonly testTools: (
-		graph: Graph,
-	) => Effect.Effect<
+	readonly testTools: (graph: Graph) => Effect.Effect<
 		{
 			readonly checked: number
 			readonly problems: ReadonlyArray<{ readonly node: string; readonly problem: string }>
@@ -51,15 +49,15 @@ export const hasTools = (graph: Graph): boolean =>
 const credentialCovers = (
 	auth: {
 		readonly mcp_server_url?: string | undefined
-		readonly scope?:
-			| { readonly match: "exact" | "prefix"; readonly targets: ReadonlyArray<string> }
-			| undefined
+		readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> } | undefined
 	},
 	server: string,
 ): boolean =>
 	(auth.mcp_server_url !== undefined && covers(auth.mcp_server_url, server, "exact")) ||
 	(auth.scope !== undefined &&
-		auth.scope.targets.some((target) => covers(target, server, auth.scope?.match ?? "exact")))
+		auth.scope.targets.some((target) =>
+			covers(target, server, auth.scope?.match === "prefix" ? "prefix" : "exact"),
+		))
 
 /**
  * The graph with each tool node given the credential the host holds for its connection's server,
