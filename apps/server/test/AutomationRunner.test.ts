@@ -1,5 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
-import { startingPolicies } from "@kira/board/Automations"
+import { startingPolicies, TRY_KEPT } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Sql } from "@kira/board/Sql"
 import { makeDoor } from "@kira/board/Door"
@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite"
 import {
 	filteredWhy,
 	FOLLOW_EVERY,
+	FULL,
 	makeAutomationRunner,
 	traceOf,
 } from "../src/AutomationRunner.ts"
@@ -94,6 +95,8 @@ const setUp = () => {
 	/** Ids a 404 answers for that is not the host's own "not found": a route missing, a proxy. */
 	const bare = new Set<string>()
 	let twins = 0
+	/** the host holds as many automations as it takes */
+	let full = false
 	let down = false
 	/** What happens on the board while the host is being asked to start a run, before it answers. */
 	let onStart: ((run: string) => void) | null = null
@@ -133,21 +136,39 @@ const setUp = () => {
 		}) =>
 			options.as !== null && forgotten.has(options.as.agent)
 				? Effect.fail(notFound("Agent", options.as.agent))
-				: Effect.sync(() => {
-						sent.set(options.kiraId, options.graph)
-						asked.push(
-							`twin ${options.kiraId} ${options.checkfuId ?? "new"}${options.as === null ? "" : ` as ${options.as.agent} ${options.as.vault}`}`,
+				: full
+					? Effect.fail(
+							failureOf(
+								429,
+								JSON.stringify({
+									type: "error",
+									error: {
+										type: "rate_limit_error",
+										code: "automation_capacity_reached",
+										message: "This workspace has 100 live automations.",
+									},
+								}),
+							),
 						)
-						// aut_1, as ever; once the host forgot a copy, each one made is new: aut_2, aut_3
-						if (
-							forgotten.size === 0 ||
-							(options.checkfuId !== null && !forgotten.has(options.checkfuId))
-						) {
-							return "aut_1"
-						}
-						twins += 1
-						return `aut_${twins + 1}`
-					}),
+					: Effect.sync(() => {
+							sent.set(options.kiraId, options.graph)
+							asked.push(
+								`twin ${options.kiraId} ${options.checkfuId ?? "new"}${options.as === null ? "" : ` as ${options.as.agent} ${options.as.vault}`}`,
+							)
+							// aut_1, as ever; once the host forgot a copy, each one made is new: aut_2, aut_3
+							if (
+								forgotten.size === 0 ||
+								(options.checkfuId !== null && !forgotten.has(options.checkfuId))
+							) {
+								return "aut_1"
+							}
+							twins += 1
+							return `aut_${twins + 1}`
+						}),
+		archiveAutomation: (checkfuId: string) =>
+			Effect.sync(() => {
+				asked.push(`archive ${checkfuId}`)
+			}),
 		runAutomation: (checkfuId: string, run: string, input: unknown) =>
 			forgotten.has(checkfuId)
 				? Effect.fail(notFound("Automation", checkfuId))
@@ -243,6 +264,7 @@ const setUp = () => {
 		sessions,
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
+		fills: (to: boolean) => void (full = to),
 		/** The host forgets a run: it answers 404 for it from now on. */
 		forgets: (checkfuRun: string) => void gone.add(checkfuRun),
 		/** A replaced host: it answers 404 for this copy of an automation, or this bot's agent. */
@@ -1349,6 +1371,77 @@ describe("running automations on Checkfu", () => {
 				assert.ok(asked.includes("signal cr_a1.1 child 1"))
 				assert.strictEqual(asked.filter((each) => each.startsWith("run aut_1 a2.")).length, 1)
 			}),
+	)
+
+	// The host holds a hundred automations at once: what nothing needs is archived there.
+	it.effect("archives both its copies on the host once it is archived, and asks no more", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked, runs } = setUp()
+			yield* runner.pass
+			board.automations.runNow("a1", person(ADA, 10), "k1", { dry: true })
+			yield* runner.pass
+			board.automations.drySent("a1", "aut_dry", "d")
+			board.automations.edit("a1", "archived", false, true, person(ADA, 20), "x1")
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "cancelled", steps: [] })
+			yield* runner.pass
+			yield* runner.pass
+			yield* runner.pass
+			assert.deepStrictEqual(asked.filter((line) => line.startsWith("archive")).toSorted(), [
+				"archive aut_1",
+				"archive aut_dry",
+			])
+			assert.deepStrictEqual(board.automations.copiesOver(100), [])
+		}),
+	)
+
+	it.effect(
+		"archives a try's copy once the try is done, and keeps a failed one's for its retry",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const { board, runner, asked, runs } = setUp()
+				board.automations.runNow("a1", person(ADA, 10), "k1", { dry: true })
+				yield* runner.pass
+				runs.set("cr_a1.1", {
+					id: "cr_a1.1",
+					status: "failed",
+					steps: [{ node: "summarize", error: { message: "It broke." } }],
+				})
+				yield* runner.pass
+				yield* runner.pass
+				assert.notInclude(asked, "archive aut_1")
+				yield* TestClock.adjust(TRY_KEPT + 1)
+				yield* runner.pass
+				assert.strictEqual(asked.filter((line) => line === "archive aut_1").length, 1)
+				// the next try is sent as new, and said to be another copy
+				board.automations.runNow("a1", person(ADA, 30), "k2", { dry: true })
+				assert.deepStrictEqual(
+					board.automations.work().drySend.map((each) => [each.checkfuId, each.copiesGone]),
+					[[null, 1]],
+				)
+			}),
+	)
+
+	it.effect("turns one off in words, once, when the host holds as many as it takes", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, fills } = setUp()
+			fills(true)
+			yield* runner.pass
+			assert.strictEqual(board.automations.get("a1")?.on, false)
+			assert.strictEqual(
+				board.automations.offWhy("a1"),
+				`It turned itself off. The agent service cannot run it: ${FULL}`,
+			)
+			assert.isNull(runner.nextDue(200))
+			// room made, a person turns it on again, and it is sent
+			fills(false)
+			const digest = board.automations.version("a1", 1)?.digest ?? ""
+			board.automations.turnOn("a1", 1, digest, {}, person(ADA, 30), "on-again")
+			yield* runner.pass
+			assert.deepStrictEqual(board.automations.work().send, [])
+		}),
 	)
 
 	// The host runs each at-once branch apart, and says what a branch waits at and did apart too.

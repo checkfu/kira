@@ -24,7 +24,7 @@ const ok = flow({
 
 describe("an at-once step", () => {
 	it("is handed to the agent service as its parallel node, each branch from its first step", () => {
-		const made = graphOf(ok, () => undefined)
+		const made = graphOf(ok, () => false)
 		assert.deepStrictEqual("graph" in made ? made.graph.nodes["fork"] : made, {
 			type: "parallel",
 			branches: {

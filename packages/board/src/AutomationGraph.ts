@@ -55,12 +55,12 @@ export type Translated = { readonly graph: Graph } | { readonly problems: Readon
 const ANSWER = /^[a-z][a-z0-9_]*$/u
 
 /**
- * `checkfuOf` gives the Checkfu id of another automation, for a step that runs one; undefined
- * while that one has never been sent to Checkfu.
+ * `turnedOnOnce` says whether another automation has ever been turned on, for a step that runs one:
+ * it has a version to run.
  */
 export const graphOf = (
 	definition: Definition,
-	checkfuOf: (automation: string) => string | undefined,
+	turnedOnOnce: (automation: string) => boolean,
 	policies: Policies = {},
 	how: { readonly dry?: boolean; readonly secretOf?: SecretOf } = {},
 ): Translated => {
@@ -78,7 +78,7 @@ export const graphOf = (
 		if (inline.has(id)) {
 			continue
 		}
-		const node = nodeOf(id, step, definition, checkfuOf, secretOf)
+		const node = nodeOf(id, step, definition, turnedOnOnce, secretOf)
 		if ("why" in node) {
 			problems.push({ step: id, why: node.why })
 		} else {
@@ -349,7 +349,7 @@ const nodeOf = (
 	id: string,
 	step: Step,
 	definition: Definition,
-	checkfuOf: (automation: string) => string | undefined,
+	turnedOnOnce: (automation: string) => boolean,
 	secretOf: SecretOf | undefined,
 ): Made => {
 	switch (step.kind) {
@@ -469,7 +469,7 @@ const nodeOf = (
 		case "sub":
 			// Kira runs the other automation itself, through its own admitting, and wakes this run
 			// when that one is done; a run that never wakes is given up after SUB_WAIT
-			return checkfuOf(step.automation) === undefined
+			return !turnedOnOnce(step.automation)
 				? { why: `It runs ${step.automation}, which has not been turned on yet.` }
 				: {
 						node: {

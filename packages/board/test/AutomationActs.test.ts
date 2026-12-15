@@ -142,7 +142,7 @@ describe("saving a draft with an act step", () => {
 
 describe("an act step as the agent service runs it", () => {
 	it("is a request to Kira's door: the run and step in headers, the proof in one, nothing of the command in the body", () => {
-		const translated = graphOf(issuing, () => undefined)
+		const translated = graphOf(issuing, () => false)
 		assert.isTrue("graph" in translated)
 		const node = "graph" in translated ? translated.graph.nodes["file"] : undefined
 		assert.strictEqual(node?.["type"], "http")
@@ -162,7 +162,7 @@ describe("an act step as the agent service runs it", () => {
 	})
 
 	it("says what it would do in a dry run, and the request to the door is not in it", () => {
-		const translated = graphOf(issuing, () => undefined, {}, { dry: true })
+		const translated = graphOf(issuing, () => false, {}, { dry: true })
 		const node = "graph" in translated ? translated.graph.nodes["file"] : undefined
 		assert.strictEqual(node?.["type"], "code")
 		const script = String(node?.["script"])
@@ -188,7 +188,7 @@ describe("an act step as the agent service runs it", () => {
 
 describe("an act step in a loop", () => {
 	it("is keyed by run, step and item, and is the loop's own request for each item", () => {
-		const translated = graphOf(looping, () => undefined)
+		const translated = graphOf(looping, () => false)
 		const graph = "graph" in translated ? translated.graph : undefined
 		// the body is not a node of its own
 		assert.deepStrictEqual(Object.keys(graph?.nodes ?? {}), ["each"])
@@ -214,7 +214,7 @@ describe("an act step in a loop", () => {
 	})
 
 	it("says what it would do for each item in a dry run, with no request to the door", () => {
-		const translated = graphOf(looping, () => undefined, {}, { dry: true })
+		const translated = graphOf(looping, () => false, {}, { dry: true })
 		const node = "graph" in translated ? translated.graph.nodes["each"] : undefined
 		assert.strictEqual(node?.["type"], "each")
 		const body = Schema.decodeUnknownSync(
@@ -273,12 +273,12 @@ describe("a request that is tried again", () => {
 			},
 			start: "file",
 		}
-		const translated = graphOf(get, () => undefined)
+		const translated = graphOf(get, () => false)
 		const nodes = "graph" in translated ? translated.graph.nodes : {}
 		// attempts in all: the first and the retries
 		assert.deepStrictEqual(nodes["file"]?.["retry"], { max_attempts: 3, backoff_seconds: 5 })
 		// the host refuses a graph that retries anything but a GET: none is sent for any other
-		const other = graphOf(retried, () => undefined)
+		const other = graphOf(retried, () => false)
 		const sent = "graph" in other ? other.graph.nodes : {}
 		assert.isUndefined(sent["file"]?.["retry"])
 		assert.isUndefined(sent["post"]?.["retry"])
@@ -315,7 +315,7 @@ describe("an agent step done by another bot", () => {
 	}
 
 	it("names its bot's agent and vault by placeholders in its node alone", () => {
-		const translated = graphOf(two, () => undefined)
+		const translated = graphOf(two, () => false)
 		const nodes = "graph" in translated ? translated.graph.nodes : {}
 		assert.isUndefined(nodes["first"]?.["agent"])
 		assert.deepStrictEqual(nodes["second"]?.["vault_ids"], [

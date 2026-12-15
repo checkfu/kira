@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema"
 import { NOTHING, spentBy } from "./AutomationSpend.ts"
 import { receiptsIn } from "./RunReceipts.ts"
 import type { Spend } from "./AutomationSpend.ts"
-import { forgets, hostWords } from "./Checkfu.ts"
+import { forgets, hostSaid, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 import { isGone } from "./CodeRuns.ts"
@@ -32,6 +32,9 @@ import { isGone } from "./CodeRuns.ts"
 
 /** How often a run that is going is read again. */
 export const FOLLOW_EVERY = 15_000
+
+/** The most copies archived on the host in one pass: the rest wait for the next. */
+const ARCHIVES_A_PASS = 10
 
 /** The longest between two asks to stop a run the host will not stop. */
 const STOP_EVERY_MOST = 60 * 60_000
@@ -81,13 +84,25 @@ const problemsWords = (
 const NO_ACT_DOOR =
 	"A Kira action step reaches Kira through its bot's own address, and this one has none here. Make the bot from the deployed app."
 
-/** Refused outright: asking again will not change the answer. */
-const refused = (error: CheckfuError) =>
-	error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
+/** What a person is told when the agent service takes no more automations: waiting does not help. */
+export const FULL =
+	"The agent service holds as many automations as it takes. Archive ones you no longer need, then try again."
+
+/**
+ * Why the agent service will not have it, when asking again will not change the answer; undefined
+ * when it might. A 429 says to wait, but for one: it is full, and only archiving makes room.
+ */
+const refusedWhy = (error: CheckfuError): string | undefined =>
+	hostSaid(error)._tag === "Full"
+		? FULL
+		: error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
+			? `The agent service refused it: ${hostWords(error)}`
+			: undefined
 
 type Calls = Pick<
 	Checkfu,
 	| "twin"
+	| "archiveAutomation"
 	| "runAutomation"
 	| "rerun"
 	| "signal"
@@ -181,7 +196,7 @@ export const makeAutomationRunner = (
 			return at
 		}
 		const dues = work.unstopped.map((left) => stopDue(left, at))
-		if (work.follow.length > 0) {
+		if (work.follow.length > 0 || board.automations.copiesOver(at).length > 0) {
 			dues.push(passedAt + FOLLOW_EVERY)
 		}
 		return dues.length === 0 ? null : Math.min(...dues)
@@ -193,6 +208,20 @@ export const makeAutomationRunner = (
 		}
 		passedAt = yield* Clock.currentTimeMillis
 		board.automations.tidy(passedAt)
+		// first, so there is room for what is sent next
+		for (const { id, checkfuId } of board.automations
+			.copiesOver(passedAt)
+			.slice(0, ARCHIVES_A_PASS)) {
+			const archived = yield* Effect.result(checkfu.archiveAutomation(checkfuId))
+			if (archived._tag === "Success") {
+				board.automations.copyArchived(id, checkfuId)
+			} else {
+				yield* Effect.logWarning("automations: a copy nothing needs could not be archived", {
+					automation: id,
+					...faultOf(archived.failure),
+				})
+			}
+		}
 		for (const each of board.automations.work().send) {
 			if ("problems" in each.translated) {
 				board.automations.unsendable(
@@ -267,6 +296,7 @@ export const makeAutomationRunner = (
 					title: each.title,
 					digest: each.digest,
 					checkfuId: each.checkfuId,
+					copiesGone: each.copiesGone,
 					graph,
 					as,
 				}),
@@ -286,10 +316,11 @@ export const makeAutomationRunner = (
 					run: each.id,
 					...faultOf(sent.failure),
 				})
-				if (refused(sent.failure)) {
+				const why = refusedWhy(sent.failure)
+				if (why !== undefined) {
 					board.automations.unsendable(
 						each.id,
-						[{ step: "", why: `The agent service refused it: ${hostWords(sent.failure)}` }],
+						[{ step: null, why }],
 						yield* Clock.currentTimeMillis,
 					)
 				}
@@ -330,6 +361,7 @@ export const makeAutomationRunner = (
 					title: `${each.title} (dry)`,
 					digest: each.digest,
 					checkfuId: each.checkfuId,
+					copiesGone: each.copiesGone,
 					graph: stepped.success.graph,
 					as,
 				}),
@@ -339,21 +371,24 @@ export const makeAutomationRunner = (
 			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
 				// as above: its bot is made again, and the try waits for it
 				board.hosted.hostLost(each.bot, as.agent, yield* Clock.currentTimeMillis)
-			} else if (refused(sent.failure)) {
-				board.automations.ended(
-					each.run,
-					"failed",
-					0,
-					yield* Clock.currentTimeMillis,
-					undefined,
-					undefined,
-					`The agent service refused it: ${hostWords(sent.failure)}`,
-				)
 			} else {
-				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
-					run: each.id,
-					...faultOf(sent.failure),
-				})
+				const why = refusedWhy(sent.failure)
+				if (why === undefined) {
+					yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
+						run: each.id,
+						...faultOf(sent.failure),
+					})
+				} else {
+					board.automations.ended(
+						each.run,
+						"failed",
+						0,
+						yield* Clock.currentTimeMillis,
+						undefined,
+						undefined,
+						why,
+					)
+				}
 			}
 		}
 		/**
@@ -425,7 +460,11 @@ export const makeAutomationRunner = (
 				retrying === null
 					? checkfu.runAutomation(checkfuId, run.id, input)
 					: Effect.flatMap(checkfu.automationRun(retrying), (failed) =>
-							checkfu.rerun(retrying, run.id, failedStep(failed)),
+							// the copy it ran on was let go since, so there is nothing to go on from: it runs from
+							// its start, on the copy made in its place
+							failed.automation_id !== undefined && failed.automation_id !== checkfuId
+								? checkfu.runAutomation(checkfuId, run.id, input)
+								: checkfu.rerun(retrying, run.id, failedStep(failed)),
 						),
 			)
 			if (queued._tag === "Success") {
@@ -450,7 +489,7 @@ export const makeAutomationRunner = (
 					"automations: an automation's copy is unknown to the host; it is made again",
 					{ automation: run.automation },
 				)
-			} else if (refused(queued.failure)) {
+			} else if (refusedWhy(queued.failure) !== undefined) {
 				// it never started: counted as a failure, so a run that can never start turns it off
 				board.automations.ended(
 					run.id,
