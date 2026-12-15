@@ -3,11 +3,10 @@ import * as Option from "effect/Option"
 import * as Layer from "effect/Layer"
 import type { Board as TheBoard } from "@kira/board/Board"
 import { CheckfuError } from "../src/Checkfu.ts"
-import type { Checkfu } from "../src/Checkfu.ts"
 import { makeCodeStandings } from "../src/CodeStandings.ts"
 import { Board, Host } from "../src/Services.ts"
 import type { TurnCost } from "@kira/board/Costs"
-import type { HostTurn, StoredEvent } from "../src/Checkfu.ts"
+import type { Checkfu, HostTurn, StoredEvent } from "../src/Checkfu.ts"
 import type { HostRunDiff } from "../src/HostWork.ts"
 
 /** For a host in a test that reads no changes and forks nothing: a session of it changed nothing. */
