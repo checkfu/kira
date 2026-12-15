@@ -522,10 +522,16 @@ const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 	}
 }
 
-/** A URL's host, when it is named outright: https, and nothing filled in before the path. */
+/**
+ * A URL's host, when it is named outright: https, a plain host (letters, digits, dots, dashes) with
+ * a port if it has one, then a path, a query, a fragment or nothing, and nothing filled in before
+ * that. A sign-in written before the host, a backslash or a host that runs on is not named: the
+ * address would read as one host and go to another.
+ */
 const hostOf = (url: string): string | null => {
-	const found = /^https:\/\/([^/{}\s]+)(?:\/|$)/u.exec(url)
-	return found?.[1] ?? null
+	const found = /^https:\/\/([\p{L}\p{N}.-]+(?::\d{1,5})?)(?:[/?#]|$)/u.exec(url)
+	const port = found?.[1]?.split(":")[1]
+	return found === null || (port !== undefined && Number(port) > 65535) ? null : (found[1] ?? null)
 }
 
 /** What the board knows that a definition is checked against. */
