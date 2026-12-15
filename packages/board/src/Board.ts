@@ -8,6 +8,7 @@ import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeReviews } from "./CodeReviews.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
+import { makeRunSpends } from "./RunSpends.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
@@ -452,6 +453,7 @@ export const makeBoard = (
 			: { owner: chat.person, archived: chat.archived === true }
 	})
 	const costs = makeCosts(sql, () => records.beat())
+	const runSpends = makeRunSpends(sql)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	/** The first channel of a workspace, made as it is claimed. */
@@ -1216,6 +1218,7 @@ export const makeBoard = (
 		pullComments,
 		codeWaiting,
 		costs,
+		runSpends,
 		codeTerminals,
 		codeScriptRuns,
 		codeCarry,
