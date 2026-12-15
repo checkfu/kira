@@ -65,6 +65,9 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ToggledComment: {},
 	/** the place picked to comment on is commented on, or let go */
 	LeftPlace: {},
+	/** the panels around the canvas put away, or shown again: see Panels.ts */
+	AskedPanels: { panels: Schema.Literals(["hidden", "minimal"]) },
+	ShowedPanels: {},
 	/** someone else here is followed, or no longer: their page and what they see of it */
 	PressedPerson: { person: Schema.String },
 	StoppedFollowing: {},
