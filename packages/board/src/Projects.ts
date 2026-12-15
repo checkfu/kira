@@ -290,6 +290,25 @@ export const makeProjects = (sql: Sql, records: Records) => {
 	}
 
 	return {
+		/**
+		 * Whether an actor may change a field of a project, asked before work that would be wasted if
+		 * they may not (the host's environment is made before the field is set). Throws Refused.
+		 */
+		mayEdit: (id: string, field: typeof ProjectField.Type, actor: Actor): void => {
+			const project = existing(id)
+			type.mayChange?.(
+				{
+					id: project.id,
+					lead: project.lead,
+					environment: project.environment,
+					vaults: project.vaults,
+					cloud: project.cloud ?? null,
+				},
+				actor,
+				field,
+			)
+		},
+
 		create: (project: NewProject, actor: Actor, key: string): Project =>
 			existing(
 				records.once(key, () => {

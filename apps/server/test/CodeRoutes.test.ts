@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { cloudOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
@@ -79,6 +80,9 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 	let hostSearch: HostSearch = { matches: [], truncated: false }
 	/** the pages and searches the host was asked for, to see that nothing but what was asked goes */
 	const hostAsked: Array<string> = []
+	/** the environments the host was asked to make for a project's cloud settings, and whether it refuses */
+	const hostEnvironments: Array<{ project: string; config: string; id: string }> = []
+	let cloudFails = false
 	/** each run whose plan-tool calls were answered */
 	const plansAnswered: Array<string> = []
 	const routes = makeCodeRoutes(board, {
@@ -88,6 +92,14 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		follow,
 		liveView: (run) =>
 			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+		cloudEnvironment: (project, config) =>
+			cloudFails
+				? Effect.fail(new CheckfuError({ status: 500, message: "boom" }))
+				: Effect.sync(() => {
+						const id = `env_${hostEnvironments.length + 1}`
+						hostEnvironments.push({ project, config: JSON.stringify(config), id })
+						return id
+					}),
 		answerPlans: (run) =>
 			Effect.sync(() => {
 				plansAnswered.push(run)
@@ -245,6 +257,10 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		hostFolders,
 		hostAsked,
 		plansAnswered,
+		hostEnvironments,
+		failCloud: (to: boolean) => {
+			cloudFails = to
+		},
 		setSearch: (found: HostSearch) => {
 			hostSearch = found
 		},
@@ -1277,5 +1293,124 @@ describe("a session's browser", () => {
 				// a method that is not a post is not the route
 				assert.strictEqual(yield* ask(ADA, "GET", browser), 0)
 			}),
+	)
+})
+
+describe("a project's cloud environment", () => {
+	const CLOUD = { ...NO_CLOUD, apt: ["jq"], network: { _tag: "Default" } } as const
+	const path = "/api/code/projects/p1/cloud"
+	const put = (who: string | null, body: unknown, setUp_: ReturnType<typeof setUp>) =>
+		Option.match(setUp_.routes(path, "PUT"), {
+			onNone: () => Effect.succeed({ status: 0, body: "" }),
+			onSome: (answered) =>
+				Effect.flatMap(
+					Effect.provideService(
+						answered,
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}`, {
+								method: "PUT",
+								headers: who === null ? {} : { [ACTOR_HEADER]: who },
+								body: JSON.stringify(body),
+							}),
+						),
+					),
+					(response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							body: await HttpServerResponse.toWeb(response).text(),
+						})),
+				),
+		})
+	const withProject = () => {
+		const made = setUp()
+		made.board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 2), "pk")
+		return made
+	}
+
+	it.effect(
+		"is set by who may: the host's environment is made first, the field set after, in one change",
+		() =>
+			Effect.gen(function* () {
+				const made = withProject()
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: CLOUD, was: null, key: "c1" }, made)).status,
+					204,
+				)
+				assert.deepStrictEqual(
+					made.hostEnvironments.map((each) => [each.project, each.id]),
+					[["p1", "env_1"]],
+				)
+				const held = cloudOf(made.board.projects.get("p1")?.cloud)
+				assert.strictEqual(held._tag === "Set" ? held.stored.env : "none", "env_1")
+				// the same settings again make no new environment
+				const text = made.board.projects.get("p1")?.cloud ?? null
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: CLOUD, was: text, key: "c2" }, made)).status,
+					204,
+				)
+				assert.strictEqual(made.hostEnvironments.length, 1)
+				// other settings make a new one: sessions running keep theirs
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: { ...CLOUD, apt: ["jq", "git"] }, was: text, key: "c3" }, made))
+						.status,
+					204,
+				)
+				assert.strictEqual(made.hostEnvironments.length, 2)
+				// taken away: none, and the host is not asked
+				const now = made.board.projects.get("p1")?.cloud ?? null
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: null, was: now, key: "c4" }, made)).status,
+					204,
+				)
+				assert.isNull(made.board.projects.get("p1")?.cloud ?? null)
+				assert.strictEqual(made.hostEnvironments.length, 2)
+			}),
+	)
+
+	it.effect(
+		"is refused to who may not, before the host is asked for anything, and over what another changed first",
+		() =>
+			Effect.gen(function* () {
+				const made = withProject()
+				// no one signed in; a member who is not the project's maker
+				assert.strictEqual(
+					(yield* put(null, { cloud: CLOUD, was: null, key: "x1" }, made)).status,
+					401,
+				)
+				assert.strictEqual(
+					(yield* put(BEN, { cloud: CLOUD, was: null, key: "x2" }, made)).status,
+					403,
+				)
+				assert.strictEqual(made.hostEnvironments.length, 0)
+				// the page read none, but it has been set since: not written over
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: CLOUD, was: null, key: "x3" }, made)).status,
+					204,
+				)
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: CLOUD, was: null, key: "x4" }, made)).status,
+					409,
+				)
+				assert.strictEqual(made.hostEnvironments.length, 1)
+				// a value past the service's limits is not taken
+				assert.strictEqual(
+					(yield* put(ADA, { cloud: { ...CLOUD, idleMinutes: 99 }, was: null, key: "x5" }, made))
+						.status,
+					400,
+				)
+				assert.strictEqual((yield* put(ADA, { cloud: CLOUD, was: null }, made)).status, 400)
+			}),
+	)
+
+	it.effect("says so when the host will not make it, and the project keeps the one it had", () =>
+		Effect.gen(function* () {
+			const made = withProject()
+			made.failCloud(true)
+			const refused = yield* put(ADA, { cloud: CLOUD, was: null, key: "f1" }, made)
+			assert.strictEqual(refused.status, 502)
+			assert.include(refused.body, "keeps the one it had")
+			assert.isNull(made.board.projects.get("p1")?.cloud ?? null)
+		}),
 	)
 })
