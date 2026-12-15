@@ -1,5 +1,6 @@
 import { Result } from "effect"
 import type { DoorShape, DoorShapeEdit } from "../src/WhiteboardDoor.ts"
+import type { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { Acts, COMMANDS, fieldsOf } from "../src/DoorSchemas.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -87,8 +88,6 @@ const batch = (from: number, count: number) => ({
 		...(i % 2 === 0 ? { key: `b${from + i}` } : {}),
 	})),
 })
-
-const why = (work: () => unknown) => refusedBy(work)
 
 describe("the door", () => {
 	// A bot that lives in Kira sent its person to the inbox with an id and a link, for a yes its chat
@@ -1820,8 +1819,11 @@ describe("the door", () => {
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
 		const id =
 			act({ command: "DesignCreate", input: { title: "Screens" }, key: "c" }, call).doc?.id ?? ""
-		const run = (command: Parameters<typeof act>[0]["command"], input: object, key: string) =>
-			act({ command, input: { design: id, ...input }, key }, call)
+		const run = (
+			command: Parameters<typeof act>[0]["command"],
+			input: Readonly<Record<string, Schema.Json>>,
+			key: string,
+		) => act({ command, input: { design: id, ...input }, key }, call)
 		const layers = () => board.designs.edit(id, 0, [], person(ADA, 9)).layers
 		const named = (name: string) => layers().find((layer) => layer.name === name)?.id ?? ""
 
@@ -1843,7 +1845,7 @@ describe("the door", () => {
 			{ layer: last, styles: { color: null }, hidden: true },
 		]
 		// one of them can't be changed: none is, and the answer names it
-		const refused = why(() => run("DesignChange", { changes: changes("nope") }, "x1"))
+		const refused = refusedBy(() => run("DesignChange", { changes: changes("nope") }, "x1"))
 		assert.strictEqual(refused?.tag, "BadInput")
 		assert.include(refused?.message ?? "", "nope")
 		assert.strictEqual(layers().find((layer) => layer.id === one)?.content, "One")
@@ -1860,7 +1862,7 @@ describe("the door", () => {
 			{ changes: changes(two), text: "lost" },
 			{ changes: changes(one) },
 		]) {
-			assert.strictEqual(why(() => run("DesignChange", input, "x3"))?.tag, "BadInput")
+			assert.strictEqual(refusedBy(() => run("DesignChange", input, "x3"))?.tag, "BadInput")
 		}
 
 		// a copy goes right after its layer, with what it holds; both calls that run acts name the copies
@@ -1885,7 +1887,7 @@ describe("the door", () => {
 		)
 		assert.strictEqual(layers().filter((layer) => layer.parent === copies[card]).length, 2)
 		assert.strictEqual(
-			why(() => run("DesignDraw", { html: "<p>New</p>", replace: true }, "r2"))?.tag,
+			refusedBy(() => run("DesignDraw", { html: "<p>New</p>", replace: true }, "r2"))?.tag,
 			"BadInput",
 		)
 
@@ -1900,8 +1902,14 @@ describe("the door", () => {
 		run("DesignRemovePage", { page: "Page 1" }, "p5")
 		run("DesignRemovePage", { page: "B" }, "p6")
 		assert.deepStrictEqual(pages(), ["C"])
-		assert.strictEqual(why(() => run("DesignRemovePage", { page: "C" }, "p7"))?.tag, "BadInput")
-		assert.strictEqual(why(() => run("DesignRemovePage", { page: "B" }, "p8"))?.tag, "NotFound")
+		assert.strictEqual(
+			refusedBy(() => run("DesignRemovePage", { page: "C" }, "p7"))?.tag,
+			"BadInput",
+		)
+		assert.strictEqual(
+			refusedBy(() => run("DesignRemovePage", { page: "B" }, "p8"))?.tag,
+			"NotFound",
+		)
 	})
 
 	it("designs: what a bot does is told to the pages on the design once, and that it is done", () => {

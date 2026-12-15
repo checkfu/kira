@@ -11,6 +11,16 @@ const next = (line: string, zone: string, after: string) => {
 	return slot === undefined ? undefined : new Date(slot).toISOString()
 }
 
+const days = (line: string, zone: string, from: string) => {
+	const found: Array<string> = []
+	let after = from
+	for (let slot = 0; slot < 4; slot += 1) {
+		after = next(line, zone, after) ?? after
+		found.push(after.slice(0, 10))
+	}
+	return found
+}
+
 describe("cron", () => {
 	it("reads the five fields, and refuses what isn't a line", () => {
 		assert.isDefined(parseCron("*/15 9-17 * * 1-5"))
@@ -42,15 +52,6 @@ describe("cron", () => {
 	})
 
 	it("falls on the last day of a month too short for the day it names", () => {
-		const days = (line: string, zone: string, from: string) => {
-			const found: Array<string> = []
-			let after = from
-			for (let slot = 0; slot < 4; slot += 1) {
-				after = next(line, zone, after) ?? after
-				found.push(after.slice(0, 10))
-			}
-			return found
-		}
 		const from = "2027-01-15T00:00:00Z"
 		assert.deepStrictEqual(days("0 9 31L * *", "UTC", from), [
 			"2027-01-31",

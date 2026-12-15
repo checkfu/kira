@@ -9,6 +9,7 @@ import { isRefused } from "../src/Refused.ts"
 import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { ranScript } from "./scripts.ts"
 
 // A run's page reads what started it and each step filled in, and runs it again with the same
 // delivery or a changed one.
@@ -85,7 +86,7 @@ const words = (made: Board, run: string, who = ada(20)) => {
 	const { started } = made.automations.runRead(run, who)
 	return started.kind === "input" ? started.words : started.kind
 }
-const refused = (run: () => unknown): string => {
+const refused = (run: () => void): string => {
 	try {
 		run()
 	} catch (error) {
@@ -119,10 +120,9 @@ describe("a step filled in as Kira reads it", () => {
 		const script = made.graph.nodes["file"]?.["script"]
 		assert.ok(typeof script === "string")
 		// the script Checkfu runs for a try, run here: what Kira fills must be what it would send
-		const run = new Function("trigger", "nodes", script)
 		const sent = Schema.decodeUnknownSync(
 			Schema.Struct({ would_send: Schema.Struct({ url: Schema.String, body: Schema.String }) }),
-		)(run({ body: trigger }, { read: { output: read } })).would_send
+		)(ranScript(script, { body: trigger }, { read: { output: read } })).would_send
 		const [, filed] = withWritten(
 			triage,
 			[ranStep({ step: "read", output: read }), ranStep({ step: "file" })],

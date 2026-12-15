@@ -2183,15 +2183,15 @@ const issueTrigger = (conditions: ReadonlyArray<EventCondition>, when?: EventWhe
 	trigger: { kind: "event", on: "issue", ...(when === undefined ? {} : { when }), conditions },
 })
 
+const problemsOfTrigger = (conditions: ReadonlyArray<EventCondition>) =>
+	board()
+		.automations.saveDraft("a1", 0, issueTrigger(conditions), ada(11), "d1")
+		.problems.map((problem) => problem.why)
+
 // KIR-325: an event trigger's conditions with the wider set of operators, what it was before the
 // change (was.<field>) and who made it (by, by_kind): the engine reads them as the unit tests of
 // Conditions.ts do, and the save-time check names what can never match.
 describe("an event trigger's conditions, wider", () => {
-	const problemsOfTrigger = (conditions: ReadonlyArray<EventCondition>) =>
-		board()
-			.automations.saveDraft("a1", 0, issueTrigger(conditions), ada(11), "d1")
-			.problems.map((problem) => problem.why)
-
 	it("starts on a change from one value to another, by a person: the one run, not the others", () => {
 		const trigger: Trig = {
 			kind: "event",
@@ -2330,7 +2330,7 @@ describe("a filter step", () => {
 		const saved = made.automations.saveDraft("a1", 0, filtering, ada(11), "d1")
 		assert.deepStrictEqual(saved.problems, [])
 		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
-		manual(made as ReturnType<typeof on>, "k1", 20)
+		manual(made, "k1", 20)
 		const sent = made.automations.work().send[0]?.translated
 		const nodes = sent !== undefined && "graph" in sent ? sent.graph.nodes : {}
 		assert.deepStrictEqual(nodes["only_big__filtered"], { type: "end", result: "Filtered out" })
@@ -2367,9 +2367,8 @@ describe("a filter step", () => {
 		const made = board()
 		const saved = made.automations.saveDraft("a1", 0, filtering, ada(11), "d1")
 		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
-		const live = made as ReturnType<typeof on>
-		manual(live, "k1", 20)
-		manual(live, "k2", 21)
+		manual(made, "k1", 20)
+		manual(made, "k2", 21)
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 		made.automations.work()
 		made.automations.started("a1.1", "run_1", 30)
@@ -2380,12 +2379,12 @@ describe("a filter step", () => {
 			[filtered?.endedHow, filteredAt(filtered?.why ?? null)],
 			["done", "only_big"],
 		)
-		assert.strictEqual(toldAda(live).length, 0, "nothing told of a filtered run")
+		assert.strictEqual(toldAda(made).length, 0, "nothing told of a filtered run")
 		made.automations.work()
 		made.automations.started("a1.2", "run_2", 41)
 		made.automations.ended("a1.2", "done", 0, 50)
 		assert.strictEqual(made.automations.run("a1.2")?.why ?? null, null)
-		assert.strictEqual(toldAda(live).length, 1, "an ordinary done run is told as asked")
+		assert.strictEqual(toldAda(made).length, 1, "an ordinary done run is told as asked")
 		// neither is a failure: the count of failures in a row stays at none
 		assert.strictEqual(made.automations.get("a1")?.on, true)
 	})

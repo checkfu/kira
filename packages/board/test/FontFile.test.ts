@@ -8,7 +8,7 @@ const bytesOf = (...parts: ReadonlyArray<readonly [size: 1 | 2 | 4, value: numbe
 	new Uint8Array(
 		parts.flatMap((part) =>
 			typeof part === "string"
-				? [...part].map((letter) => letter.codePointAt(0) ?? 0)
+				? Array.from(part, (letter) => letter.codePointAt(0) ?? 0)
 				: Array.from({ length: part[0] }, (_, at) => (part[1] >>> (8 * (part[0] - 1 - at))) & 255),
 		),
 	)
@@ -19,12 +19,12 @@ const fixed = (value: number) => [4, value * 65_536] as const
 const nameTable = (names: ReadonlyArray<readonly [id: number, words: string]>) => {
 	let at = 0
 	const records = names.map(([id, words]) => {
-		const record = bytesOf([2, 3], [2, 1], [2, 0x0409], [2, id], [2, words.length * 2], [2, at])
+		const record = bytesOf([2, 3], [2, 1], [2, 0x04_09], [2, id], [2, words.length * 2], [2, at])
 		at += words.length * 2
 		return record
 	})
 	const letters = names.map(([, words]) =>
-		bytesOf(...[...words].map((letter) => [2, letter.codePointAt(0) ?? 0] as const)),
+		bytesOf(...Array.from(words, (letter) => [2, letter.codePointAt(0) ?? 0] as const)),
 	)
 	return joined([
 		bytesOf([2, 0], [2, names.length], [2, 6 + names.length * 12]),
@@ -63,7 +63,7 @@ const ttf = (tables: ReadonlyArray<Table>) => {
 		return record
 	})
 	return joined([
-		bytesOf([4, 0x00010000], [2, tables.length], [2, 0], [2, 0], [2, 0]),
+		bytesOf([4, 0x00_01_00_00], [2, tables.length], [2, 0], [2, 0], [2, 0]),
 		...records,
 		...tables.map(([, bytes]) => bytes),
 	])
@@ -84,7 +84,7 @@ const woff = async (tables: ReadonlyArray<Table>, said = 0) => {
 		return record
 	})
 	const head = new Uint8Array(44)
-	head.set(bytesOf("wOFF", [4, 0x00010000], [4, 0], [2, tables.length]))
+	head.set(bytesOf("wOFF", [4, 0x00_01_00_00], [4, 0], [2, tables.length]))
 	return joined([head, ...records, ...packed])
 }
 

@@ -27,6 +27,8 @@ const nodeOf = (definition: Definition) => {
 	return "graph" in made ? made.graph.nodes["post"] : undefined
 }
 
+const at = (url: string) => credentialWritten({ post: { kind: "web", url } })
+
 describe("a web request's headers", () => {
 	it("are sent with it, beside Kira's own key, which one it names itself takes the place of", () => {
 		assert.deepStrictEqual(nodeOf(saved({ "Content-Type": "application/json" }))?.["headers"], {
@@ -92,7 +94,6 @@ describe("a web request's headers", () => {
 	})
 
 	it("are not the only place a secret is typed: an address's query is refused the same way", () => {
-		const at = (url: string) => credentialWritten({ post: { kind: "web", url } })
 		assert.deepStrictEqual(at("https://api.example.com/x?api_key=abc123"), {
 			step: "post",
 			header: "api_key",

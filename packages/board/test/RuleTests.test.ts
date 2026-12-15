@@ -101,7 +101,7 @@ describe("an If rule's comparison", () => {
 		assert.throws(() =>
 			Schema.decodeUnknownSync(RuleTest)({ all: [{ value: "a", op: "matches", to: "x" }] }),
 		)
-		assert.throws(() => Schema.decodeUnknownSync(RuleTest)({ all: [] }))
+		assert.throws(() => Schema.decodeSync(RuleTest)({ all: [] }))
 	})
 
 	it("is checked as the draft is saved: the problem names the step, and a good one saves clean", () => {
