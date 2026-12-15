@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { draggedSize, sizedAs, sizingOf } from "../src/design/Layers.ts"
+import { draggedSize } from "../src/design/Resize.ts"
+import { sizedAs, sizingOf } from "../src/design/Layers.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // How a layer is sized along an axis, read from its CSS and written back: fixed at a size,

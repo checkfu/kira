@@ -29,8 +29,8 @@ describe("snapping a carried layer", () => {
 	})
 
 	it("snaps a resized layer by the edges its handle moves, and no others", () => {
-		const right = { right: true, bottom: false }
-		const corner = { right: true, bottom: true }
+		const right = { x: 1, y: 0 } as const
+		const corner = { x: 1, y: 1 } as const
 		// its right edge, at 197, meets the frame's at 200
 		assert.deepStrictEqual(
 			edgesSnapped({ x: 167, y: 210, width: 30, height: 30 }, right, targets, frame),
@@ -57,6 +57,11 @@ describe("snapping a carried layer", () => {
 		assert.deepStrictEqual(
 			edgesSnapped({ x: 98, y: 210, width: 10, height: 10 }, right, targets, frame).guides,
 			[],
+		)
+		// pulled by its left handle it is the left edge that meets the middle, and not the right
+		assert.deepStrictEqual(
+			edgesSnapped({ x: 98, y: 210, width: 99, height: 10 }, { x: -1, y: 0 }, targets, frame),
+			{ dx: 2, dy: 0, guides: [{ x1: 100, y1: 0, x2: 100, y2: 400 }] },
 		)
 	})
 })

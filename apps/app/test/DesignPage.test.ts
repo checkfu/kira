@@ -2390,6 +2390,31 @@ describe("a design file's page", () => {
 		assert.isUndefined(read(board).find((each) => each.id === "card")?.styles["width"])
 	})
 
+	it("fits a layer by its handle pressed twice, fills with alt, and sizes it by the keys", async () => {
+		const { board, layer } = seeded()
+		const held = (prop: string) => read(board).find((each) => each.id === "card")?.styles[prop]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 10, y: 10, width: 200, height: 100 },
+				lie: { width: 200, height: 100, turn: 0 },
+			})
+			yield* page.expect(Locator.text("200 × 100")).toExist()
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.keydown(canvas, "ArrowRight", { code: "ArrowRight", meta: true, shift: true })
+			yield* TestHost.settle
+			assert.strictEqual(held("width"), "210px")
+			yield* page.mounted(Track, { _tag: "FittedHandle", edge: "bottom-right", fill: false })
+			yield* TestHost.settle
+			assert.deepStrictEqual([held("width"), held("height")], ["fit-content", "fit-content"])
+			yield* page.mounted(Track, { _tag: "FittedHandle", edge: "left", fill: true })
+			yield* TestHost.settle
+			assert.deepStrictEqual([held("width"), held("height")], ["100%", "fit-content"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// The same by the field: a Height typed under the layer's least height changed nothing drawn.
 	it("types a size past the layer's own least size: the least size goes with it", async () => {
 		const { board, layer } = seeded()
