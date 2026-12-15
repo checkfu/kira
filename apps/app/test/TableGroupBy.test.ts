@@ -103,7 +103,6 @@ const launch = () =>
 		)
 	})
 
-
 // A table's rows grouped by a column with choices (a choice, a status, a person), on the page
 // alone: nothing is sent to the board. A column of words, numbers or dates offers no grouping.
 
