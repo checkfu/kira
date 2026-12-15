@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeBotGroupRoutes } from "../src/BotGroupRoutes.ts"
 
