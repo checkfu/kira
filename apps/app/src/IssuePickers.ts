@@ -1,7 +1,12 @@
 import type { Html } from "effect/ui/html"
 import { Schema } from "effect"
-import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
-import type { PickerMessages as Messages, PickerRow, PickersAccess } from "./PropertyPickers.ts"
+import { dayPicker, NONE, PropertyFact, PropertyPickers } from "./PropertyPickers.ts"
+import type {
+	Fact,
+	PickerMessages as Messages,
+	PickerRow,
+	PickersAccess,
+} from "./PropertyPickers.ts"
 import { Status } from "@kira/board/Issues"
 import type { Estimate } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
@@ -214,6 +219,8 @@ export const IssuePickers = <M>(
 			readonly standing: DueStanding
 			readonly picked: (day: Day | null) => M
 		}
+		/** What it shows but takes no change to, after the due day: the time its SLA leaves it. */
+		readonly facts?: ReadonlyArray<Fact>
 		/**
 		 * Where the page offers labels: the ones it carries, and the workspace's. A name typed that no
 		 * label has is offered as a new label (`labelPick` says what picking it does).
@@ -363,8 +370,8 @@ export const IssuePickers = <M>(
 		look: options.look,
 		...(options.access === undefined ? {} : { access: options.access }),
 		add: "add",
-		after:
-			options.due === undefined
+		after: [
+			...(options.due === undefined
 				? []
 				: [
 						dayPicker(h, {
@@ -378,6 +385,8 @@ export const IssuePickers = <M>(
 							tone: options.due.standing === "overdue" ? "danger" : "plain",
 							...(options.access === undefined ? {} : { access: options.access }),
 						}),
-					],
+					]),
+			...(options.facts ?? []).map((fact) => PropertyFact(h, fact, options.look)),
+		],
 	})
 }
