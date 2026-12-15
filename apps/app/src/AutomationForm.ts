@@ -3,7 +3,8 @@ import { FieldKind } from "@kira/board/DataTables"
 import type { ColumnWords } from "@kira/board/RowEvents"
 import { pickInChat } from "./AutomationChatPick.ts"
 import { pickTable } from "./AutomationRowPick.ts"
-import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
+import { conditionWith, newCondition, waitsFor } from "./AutomationConditionForm.ts"
+import { subjectWords } from "@kira/board/FieldWords"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import { RunOn } from "@kira/board/AutomationHere"
@@ -615,6 +616,20 @@ const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } 
 	}
 }
 
+/** Why a start isn't written yet: a condition with nothing picked would never hold, or always. */
+const unpickedIn = (trigger: FormTrigger): string | undefined => {
+	if (trigger.kind !== "event" && trigger.kind !== "date") {
+		return undefined
+	}
+	for (const condition of [...trigger.conditions, ...trigger.any]) {
+		const waits = waitsFor(trigger.on, condition)
+		if (waits !== undefined) {
+			return `What starts it asks about ${subjectWords(trigger.on, condition.field)} and compares it with nothing: ${waits}, or take the condition out.`
+		}
+	}
+	return undefined
+}
+
 /** A thing typed that the definition can't take: where, and why. */
 export interface Unwritten {
 	readonly step: string | null
@@ -851,6 +866,10 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	const undated = form.trigger.kind === "date" ? dateUnwritten(form.trigger.date) : null
 	if (undated !== null) {
 		return { step: null, why: undated }
+	}
+	const unasked = unpickedIn(form.trigger)
+	if (unasked !== undefined) {
+		return { step: null, why: unasked }
 	}
 	const trigger = writeTrigger(form.trigger)
 	if ("why" in trigger) {

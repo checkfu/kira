@@ -2,7 +2,8 @@ import type { EventOn } from "@kira/board/AutomationEvents"
 import { OPERATORS, takesValue } from "@kira/board/Conditions"
 import type { ConditionValue, Operator } from "@kira/board/Conditions"
 import { fieldAsked, FIELDS, operatorsFor } from "@kira/board/FieldWords"
-import type { Holds } from "@kira/board/FieldWords"
+import type { FieldWords, Holds } from "@kira/board/FieldWords"
+import { stillToGive } from "@kira/board/UnpickedConditions"
 import type { FieldKind } from "@kira/board/DataTables"
 import { cellHolds } from "@kira/board/RowEvents"
 import type { FormCondition } from "./AutomationForm.ts"
@@ -17,6 +18,15 @@ export const pickedIn = (value: ConditionValue): ReadonlyArray<string> =>
 	String(value ?? "")
 		.split(",")
 		.flatMap((part) => (part.trim() === "" ? [] : [part.trim()]))
+
+/** What a condition still waits for ("pick a person"), as the board asks it; undefined once given. */
+export const waitsFor = (
+	on: EventOn,
+	{ field, op, value }: FormCondition,
+	/** a table's columns, where the page knows them */
+	columns: ReadonlyArray<FieldWords> = [],
+): string | undefined =>
+	stillToGive(fieldAsked(on, field, columns).words.holds, op, op === "in" ? pickedIn(value) : value)
 
 /** What a control gives back for a field, as the board keeps it. */
 const valueRead = (holds: Holds, text: string): ConditionValue => {

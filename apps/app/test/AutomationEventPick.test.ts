@@ -4,6 +4,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { eventPicked, fieldChoices } from "../src/AutomationEventPick.ts"
 import type { Form, FormEdit } from "../src/AutomationForm.ts"
@@ -268,6 +269,40 @@ describe("what starts an automation, picked by name", () => {
 				project: "p9",
 				when: { kind: "created" },
 			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says on its line that nobody is picked, and saves only once somebody is", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Named" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const save = HtmlLocator.role("button", { name: "Save draft" })
+			const waits = Locator.text("Pick somebody, or it can't be turned on.")
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which app"), "chat")
+			yield* page.change(HtmlLocator.label("Which event"), "message.created")
+			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
+			yield* page.change(HtmlLocator.label("Field for condition 1"), "mentions")
+			yield* page.expect(waits).toExist()
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Answer."),
+			)
+			yield* page.click(save)
+			yield* page
+				.expect(Locator.text("compares it with nothing: pick somebody", { exact: false }))
+				.toExist()
+			assert.lengthOf(board.automations.versions("a1"), 0)
+			yield* page.change(HtmlLocator.label("Value for condition 1"), BEA)
+			yield* page.expect(waits).toBeAbsent()
+			yield* page.click(save)
+			yield* page.expect(save).toBeAbsent()
+			assert.deepStrictEqual(board.automations.versions("a1")[0]?.problems, [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
