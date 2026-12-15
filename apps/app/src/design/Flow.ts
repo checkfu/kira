@@ -131,7 +131,7 @@ const stretches = (own: string, frame: string) =>
 	["normal", "stretch"].includes(own === "auto" ? frame : own)
 
 /** Where a layer is in the frame that holds it; null for one on the page itself. */
-export const spotOf = (layer: HTMLElement): Spot | null => {
+export const spotOf = (layer: HTMLElement, joins = true): Spot | null => {
 	const frame = layer.parentElement?.closest<HTMLElement>("[data-kind][data-layer]") ?? null
 	if (frame === null) {
 		return null
@@ -158,9 +158,40 @@ export const spotOf = (layer: HTMLElement): Spot | null => {
 		height: layer.offsetHeight,
 		wide: grid ? across : row ? grows : column ? along : own.display !== "inline",
 		tall: grid ? along : row ? along : column && grows,
-		slot: slotIn(frame, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, layer),
+		slot: joins
+			? slotIn(frame, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, layer)
+			: null,
 	}
 }
+
+/**
+ * What a picked frame holds, for it to start or stop laying its layers out: its size, with its
+ * border and without, and where each layer is in it.
+ */
+export const Holding = Schema.Struct({
+	frame: Schema.String,
+	width: Schema.Finite,
+	height: Schema.Finite,
+	inner: Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
+	spots: Schema.Array(Spot),
+})
+export type Holding = typeof Holding.Type
+
+export const holdingOf = (frame: HTMLElement): Holding => ({
+	frame: frame.getAttribute("data-layer") ?? "",
+	width: frame.offsetWidth,
+	height: frame.offsetHeight,
+	inner: { width: frame.clientWidth, height: frame.clientHeight },
+	spots: [...frame.querySelectorAll<HTMLElement>("[data-kind][data-layer]")].flatMap((each) => {
+		const id = each.getAttribute("data-layer") ?? ""
+		const own =
+			id === ownerOf(id) &&
+			each.parentElement?.closest("[data-layer]") === frame &&
+			"offsetWidth" in each
+		const spot = own ? spotOf(each, false) : null
+		return spot === null ? [] : [spot]
+	}),
+})
 
 /** The corner a frame's absolute layers are placed from, and how large a pixel of it is drawn. */
 const cornerOf = (frame: HTMLElement) => {
@@ -278,6 +309,30 @@ const set = (layer: string, prop: string, value: string | null): Change => ({
 const kept = (own: string | undefined, given: boolean, size: number) =>
 	(own ?? "").endsWith("%") || (given && !/^[\d.]/u.test(own ?? "")) ? `${size}px` : null
 
+/** The sizes a layer had from its frame, as its own. */
+export const sized = (
+	styles: Styles,
+	size: {
+		readonly width: number
+		readonly height: number
+		readonly wide?: boolean
+		readonly tall?: boolean
+	},
+): Readonly<Record<string, string>> => {
+	const width = kept(styles["width"], size.wide ?? true, size.width)
+	const height = kept(styles["height"], size.tall ?? true, size.height)
+	return { ...(width === null ? {} : { width }), ...(height === null ? {} : { height }) }
+}
+
+/** A layer at an absolute position, as large as it is now. */
+export const placedAt = (layer: Layer, spot: Spot): ReadonlyArray<Change> =>
+	Object.entries({
+		position: "absolute",
+		left: `${Math.round(spot.left)}px`,
+		top: `${Math.round(spot.top)}px`,
+		...sized(layer.styles, spot),
+	}).map(([prop, value]) => set(layer.id, prop, value))
+
 /** The layers leave their frames' flow, each staying where it is and as large as it is. */
 export const outOfFlow = (
 	layers: ReadonlyArray<Layer>,
@@ -285,27 +340,15 @@ export const outOfFlow = (
 ): ReadonlyArray<Change> =>
 	layers.flatMap((layer) => {
 		const spot = spots.find((each) => each.layer === layer.id)
-		if (layer.locked || isAbsolute(layer.styles)) {
-			return []
-		}
-		const position = set(layer.id, "position", "absolute")
-		if (spot === undefined) {
-			return [position]
-		}
-		const sizes = [
-			["width", kept(layer.styles["width"], spot.wide, spot.width)],
-			["height", kept(layer.styles["height"], spot.tall, spot.height)],
-		] as const
-		return [
-			position,
-			set(layer.id, "left", `${Math.round(spot.left)}px`),
-			set(layer.id, "top", `${Math.round(spot.top)}px`),
-			...sizes.flatMap(([prop, value]) => (value === null ? [] : [set(layer.id, prop, value)])),
-		]
+		return layer.locked || isAbsolute(layer.styles)
+			? []
+			: spot === undefined
+				? [set(layer.id, "position", "absolute")]
+				: placedAt(layer, spot)
 	})
 
 /** What placed a layer absolutely, taken off it. */
-const unplaced = (layer: Layer): ReadonlyArray<Change> =>
+export const unplaced = (layer: Layer): ReadonlyArray<Change> =>
 	["position", "left", "top", "right", "bottom"].flatMap((prop) =>
 		layer.styles[prop] === undefined ? [] : [set(layer.id, prop, null)],
 	)
