@@ -1382,6 +1382,7 @@ export const makeBoard = (
 					botBudgets.kept(whose, said, at)
 					if (botBudgets.stopped(whose.bot, at)) {
 						codeWaiting.holdAtLimit(whose.bot)
+						botMentions.holdAtLimit(whose.bot, at)
 					} else {
 						codeWaiting.letGo(whose.bot, monthOf(at).from)
 					}

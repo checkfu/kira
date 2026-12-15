@@ -166,7 +166,7 @@ export const makeBotMentions = (
 				for (const bot of before) {
 					if (!now.has(bot)) {
 						sql.run(
-							"DELETE FROM bot_mentions WHERE bot = ? AND message = ? AND held_at IS NOT NULL AND seen_at IS NULL",
+							"DELETE FROM bot_mentions WHERE bot = ? AND message = ? AND seen_at IS NULL",
 							bot,
 							line.record,
 						)
@@ -179,6 +179,18 @@ export const makeBotMentions = (
 					"name",
 				)
 			}
+		},
+
+		/**
+		 * A bot reached its limit: what named it before and is not read yet is held as what names it now is,
+		 * and its thread is told so, and a month that turns before it is lifted starts nothing.
+		 */
+		holdAtLimit: (bot: string, at: number): void => {
+			sql.run(
+				"UPDATE bot_mentions SET held_at = ? WHERE bot = ? AND seen_at IS NULL AND held_at IS NULL",
+				at,
+				bot,
+			)
 		},
 
 		/** What named a bot at its limit and whose thread is not told yet, oldest first. */
