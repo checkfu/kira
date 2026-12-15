@@ -3735,7 +3735,7 @@ export const tsvRows = (text: string): ReadonlyArray<ReadonlyArray<string>> | nu
 	return rows
 }
 
-/** Plain text (one line per paragraph) into blocks; reads it as Markdown when it looks like it, and tab-separated rows as a table. */
+/** Plain text into blocks: read as Markdown when it has a sign of it, and tab-separated rows as a table. */
 export const fromText = (text: string, makeId: MakeId = newBlockId): ReadonlyArray<Block> => {
 	const tsv = fromTsv(text)
 	return tsv !== null
@@ -3747,16 +3747,92 @@ export const fromText = (text: string, makeId: MakeId = newBlockId): ReadonlyArr
 					table: { rows: tsv.map((r) => r.map((c) => (c === "" ? [] : [{ text: c }]))) },
 				},
 			]
-		: fromPlainOrMarkdown(text, makeId)
+		: MARKDOWN_SIGNS.some((sign) => sign.test(text))
+			? fromMarkdown(asOurs(text), makeId)
+			: paragraphsOf(text).map((words) => paragraph(makeId(), words))
 }
 
-const fromPlainOrMarkdown = (text: string, makeId: MakeId): ReadonlyArray<Block> =>
-	/(?:^|\n)\s*(?:#{1,3}\s|[-*+]\s|\d+[.)]\s|>|```)|\*\*|\[[^\]]+\]\(/u.test(text)
-		? fromMarkdown(text, makeId)
-		: text
-				.replaceAll("\r\n", "\n")
-				.split(/\n/u)
-				.map((lineText) => paragraph(makeId(), lineText))
+/** What only Markdown has: any one of these, and a pasted text is read as it. */
+const MARKDOWN_SIGNS: ReadonlyArray<RegExp> = [
+	// a doc's own note on one of its blocks
+	NOTE,
+	// a heading, a list item, a quote, a fence of code
+	/^[ \t]*(?:#{1,6}[ \t]|[-*+][ \t]+\S|\d+[.)][ \t]|>|```|~~~)/mu,
+	// a rule on a line of its own
+	/^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/mu,
+	// the row under a table's head
+	/^[ \t]*\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$/mu,
+	// bold, a link or a picture, code, words struck out, words in italics
+	/\*\*|\[[^\]]*\]\(/u,
+	/`[^`\n]+`/u,
+	/~~[^~\s][^~\n]*~~/u,
+	/(?:^|[\s(])\*[^\s*](?:[^*\n]*[^\s*])?\*(?=[\s).,:;!?]|$)/mu,
+]
+
+/** A list item's line: how far it is set in, its sign, then its words. */
+const LIST_LINE = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+\S/u
+
+/**
+ * Markdown written elsewhere, as `fromMarkdown` reads a doc's own: each step of a nested list set in
+ * by two spaces, however many it had, and an item's words broken over lines put back on one.
+ */
+const asOurs = (text: string): string => {
+	const out: Array<string> = []
+	// how far each list the line is in was set in, outermost first
+	let depths: ReadonlyArray<number> = []
+	let fence: string | null = null
+	let inItem = false
+	for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
+		const mark = /^\s*(`{3,}|~{3,})/u.exec(line)?.[1]
+		if (fence !== null || mark !== undefined) {
+			fence = fence === null ? mark! : mark?.startsWith(fence) === true ? null : fence
+			inItem = false
+			out.push(line)
+			continue
+		}
+		const item = LIST_LINE.exec(line)
+		if (item !== null) {
+			const setIn = item[1]!.replaceAll("\t", "    ").length
+			depths = [...depths.filter((depth) => depth < setIn), setIn]
+			inItem = true
+			out.push(`${"  ".repeat(depths.length - 1)}${line.trimStart()}`)
+			continue
+		}
+		if (inItem && /^(?: {2}|\t)\s*(?!!\[)[^\s>#|]/u.test(line)) {
+			const before = out.pop() ?? ""
+			// a line break asked for: two spaces at the end of a line, or a backslash
+			const breaks = / {2,}$|(?<!\\)(?:\\\\)*\\$/u.test(before)
+			const words = before.trimEnd()
+			out.push(
+				...(breaks
+					? [words.endsWith("\\") ? words : `${words}\\`, line]
+					: [`${words} ${line.trim()}`]),
+			)
+			continue
+		}
+		inItem = false
+		// words at the margin end the list; a blank line may only part its items
+		if (/^\S/u.test(line)) {
+			depths = []
+		}
+		out.push(line)
+	}
+	return out.join("\n")
+}
+
+/**
+ * The paragraphs of a text with no Markdown in it. Where blank lines part them, a line that only
+ * ends is a line of its paragraph; where there are none, each line is its own.
+ */
+const paragraphsOf = (text: string): ReadonlyArray<string> => {
+	const lines = text
+		.replaceAll("\r\n", "\n")
+		.split("\n")
+		.map((line) => line.trimEnd())
+		.join("\n")
+		.replaceAll(/^\n+|\n+$/gu, "")
+	return lines.split(/\n{2,}/u).length > 1 ? lines.split(/\n{2,}/u) : lines.split("\n")
+}
 
 /**
  * How an embed names the line it is drawn from: an app that draws a line holding only a link as a
