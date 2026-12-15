@@ -112,6 +112,8 @@ describe("the connections screen", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Check and confirm" }))
 			yield* page.expect(Locator.text("Tools can't be checked here", { exact: false })).toExist()
 			assert.deepStrictEqual(board.connections.get("c1")?.tools, [])
+			// a check that did not pass leaves the name where it was typed, to be tried again or changed
+			yield* page.expect(HtmlLocator.label("A tool's name")).toHaveValue("search")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
