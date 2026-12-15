@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { AskId } from "@kira/board/SecretAsks"
 import { NewSecret, SecretName, SecretValue } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -18,6 +19,8 @@ import { answeringFault } from "./Recover.ts"
  *
  *   POST /api/automations/secrets          { name, site, header, before, value }: adds one
  *   POST /api/automations/secrets/:name    { value }: replaces its value
+ *   POST /api/automations/secrets/asked/:id { value }: gives what a bot asked for, by its ask's id.
+ *       What is kept is what the ask named (its name, site and header), never what is sent here
  *
  * The value goes straight to the agent service and is kept nowhere here. No answer and no log line
  * holds it, nor what the service said of a request that carried it: a refusal there can repeat
@@ -101,6 +104,20 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			return shown(yield* askBoard(() => board.secrets.replaced(name, held, actor)))
 		})
 
+	/** What a bot asked its person for, kept: the ask's own words decide where it goes. */
+	const give = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const value = Redacted.make((yield* bodyOf(Replaced)).value)
+			const service = yield* host
+			const asked = yield* askBoard(() => board.secretAsks.toSave(id, actor))
+			const secret = yield* askBoard(() => board.secrets.mayAdd(asked, actor))
+			const held = yield* Effect.mapError(service.makeSecret(secret, value), unkept)
+			const kept = yield* askBoard(() => board.secrets.added(secret, held, actor))
+			yield* askBoard(() => board.secretAsks.saved(id, actor))
+			return shown(kept)
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
 		if (method !== "POST") {
 			return undefined
@@ -108,8 +125,12 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 		if (path === SECRETS_PATH) {
 			return add
 		}
-		const name = path.startsWith(`${SECRETS_PATH}/`) ? path.slice(SECRETS_PATH.length + 1) : ""
-		return Schema.is(SecretName)(name) ? replace(name) : undefined
+		const rest = path.startsWith(`${SECRETS_PATH}/`) ? path.slice(SECRETS_PATH.length + 1) : ""
+		if (rest.startsWith("asked/")) {
+			const id = rest.slice("asked/".length)
+			return Schema.is(AskId)(id) ? give(id) : undefined
+		}
+		return Schema.is(SecretName)(rest) ? replace(rest) : undefined
 	}
 
 	/** Answers a secret's route, or None when the path is not one. */

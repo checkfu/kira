@@ -344,7 +344,14 @@ export {
 	AutomationsData,
 	RefreshRunSteps,
 } from "./kira/Automations.ts"
-export { AutomationSecretsOf, KeepSecret, RemoveSecret } from "./kira/AutomationSecrets.ts"
+export {
+	AutomationSecretsOf,
+	DeclineAsked,
+	GiveAsked,
+	KeepSecret,
+	RemoveSecret,
+	SecretAsksOf,
+} from "./kira/AutomationSecrets.ts"
 
 export {
 	HostedBots,

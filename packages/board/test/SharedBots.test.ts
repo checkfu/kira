@@ -447,6 +447,15 @@ const ROWS = {
 	TaskRemove: { input: () => ({ task: "task_1" }), expect: "NotYours" },
 	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
+	SecretAsk: {
+		input: () => ({
+			name: "KEY_A",
+			site: "https://api.example.com",
+			header: "Authorization",
+			why: "To read it",
+		}),
+		expect: "NotYours",
+	},
 	AutomationCreate: { input: () => ({ title: "Ben's automation" }), expect: "NotYours" },
 	AutomationSaveDraft: {
 		input: () => ({ automation: "auto_1", was: 0, definition: {} }),

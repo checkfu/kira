@@ -96,6 +96,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	TaskRemove: ["Removing a task", "Removed a task"],
 	WatchAdd: ["Adding a watch", "Added a watch"],
 	WatchRemove: ["Removing a watch", "Removed a watch"],
+	SecretAsk: ["Asking for a secret", "Asked for a secret"],
 }
 
 /** The door's own tools, by name: act and act_many are said by what they run. */

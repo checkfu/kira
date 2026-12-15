@@ -70,6 +70,7 @@ import {
 import { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
 import { Repeat, Repeating } from "./Repeats.ts"
 import { AutomationSecret, SecretName } from "./SecretRefs.ts"
+import { AskId, SecretAskShown } from "./SecretAsks.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
 import {
@@ -1773,6 +1774,20 @@ export class AutomationSecretList extends Rpc.make("AutomationSecretList", {
 }) {}
 
 /** Takes a secret away, and its value with it on the agent service. An automation that is on and names it turns off. */
+/** What a bot of the caller's has asked them for and they have not answered: the words, never a value. */
+export class SecretAsks extends Rpc.make("SecretAsks", {
+	payload: { bot: BotId },
+	success: Schema.Array(SecretAskShown),
+	error: Refused,
+}) {}
+
+/** The caller says no to a bot's ask for a secret. People only. */
+export class SecretAskDecline extends Rpc.make("SecretAskDecline", {
+	payload: { id: AskId },
+	success: SecretAskShown,
+	error: Refused,
+}) {}
+
 export class AutomationSecretRemove extends Rpc.make("AutomationSecretRemove", {
 	payload: { name: SecretName },
 	success: Schema.Struct({ name: SecretName }),
@@ -2439,6 +2454,8 @@ export const Api = RpcGroup.make(
 	IssueRepeat,
 	AutomationHookMake,
 	AutomationSecretList,
+	SecretAsks,
+	SecretAskDecline,
 	AutomationSecretRemove,
 	AutomationsPaused,
 	AutomationsPause,
