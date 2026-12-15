@@ -120,7 +120,7 @@ describe("files given to a session before it begins", () => {
 			// kept on the host in no session, and held for the session's start
 			assert.strictEqual(attached[0]?.run, null)
 			assert.deepStrictEqual(
-				board.code.heldFiles(NEW, ADA).map((held) => held.name),
+				board.code.heldFiles(NEW, ADA, "host").map((held) => held.name),
 				["notes.txt"],
 			)
 			// a path in the name is dropped, and a name that is only dots is no name
@@ -130,7 +130,7 @@ describe("files given to a session before it begins", () => {
 			assert.strictEqual(attached[2]?.name, "id_rsa")
 			assert.strictEqual((yield* send(ADA, "...", PNG)).status, 400)
 			assert.strictEqual((yield* send(ADA, "a/b/", PNG)).status, 400)
-			for (const held of board.code.heldFiles(NEW, ADA)) {
+			for (const held of board.code.heldFiles(NEW, ADA, "host")) {
 				assert.notInclude(held.path, "..")
 				assert.strictEqual(held.path.split("/").length, 2)
 			}
@@ -173,9 +173,9 @@ describe("files given to a session before it begins", () => {
 				// another id: Ben's files are Ben's, and Ada's start of an id Ben chose uses none of them
 				const OTHER = `code_${"c".repeat(32)}`
 				assert.strictEqual((yield* send(BEN, "ben.txt", PNG, "text/plain", OTHER)).status, 200)
-				assert.deepStrictEqual(board.code.heldFiles(OTHER, ADA), [])
+				assert.deepStrictEqual(board.code.heldFiles(OTHER, ADA, "host"), [])
 				assert.deepStrictEqual(
-					board.code.heldFiles(OTHER, BEN).map((held) => held.name),
+					board.code.heldFiles(OTHER, BEN, "host").map((held) => held.name),
 					["ben.txt"],
 				)
 				// one the board would not hold (too many) is not left on the host
@@ -231,6 +231,11 @@ describe("files given to a session before it begins", () => {
 			yield* TestClock.setTime(1_800_000_000_000)
 			const { board, dropped, checkfu, send } = setUp()
 			yield* send(ADA, "lost.txt", PNG)
+			const erased: Array<string> = []
+			board.code.holdFile(
+				{ session: NEW, file: "start/x/1", path: "a.txt", name: "a.txt", kept: "kira" },
+				person(ADA, 1_800_000_000_000),
+			)
 			const kept: Array<number> = []
 			const alarm: Alarm = { at: null }
 			const storage: ClockStorage = {
@@ -261,6 +266,7 @@ describe("files given to a session before it begins", () => {
 				storage,
 				checkfu,
 				runner,
+				erase: (key) => Effect.sync(() => erased.push(key) > 0),
 				tell: Effect.void,
 				settle: Effect.void,
 				other: Effect.succeed(null),
@@ -270,8 +276,10 @@ describe("files given to a session before it begins", () => {
 			yield* TestClock.setTime(1_800_000_000_000 + START_FILES_KEPT + 1000)
 			alarm.at = null
 			yield* scheduler.ring
-			assert.deepStrictEqual(dropped, ["file_1"])
-			assert.deepStrictEqual(board.code.heldFiles(NEW, ADA), [])
+			// each from where it was kept
+			assert.deepStrictEqual([dropped, erased], [["file_1"], ["start/x/1"]])
+			assert.deepStrictEqual(board.code.heldFiles(NEW, ADA, "host"), [])
+			assert.deepStrictEqual(board.code.heldFiles(NEW, ADA, "kira"), [])
 		}),
 	)
 })

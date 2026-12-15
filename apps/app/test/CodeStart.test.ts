@@ -354,6 +354,7 @@ describe("starting a session", () => {
 		const held = Command.match({
 			onSuccess: (_: {
 				readonly id: string
+				readonly machine: string | null
 				readonly text: string
 				readonly failed: ReadonlyArray<{ readonly name: string; readonly why: string }>
 			}) => "held",
@@ -378,10 +379,15 @@ describe("starting a session", () => {
 					queued: false,
 					files: [attached],
 				})
-				.expectExact(HoldForNewSession.make({ text: "Read the spec", files: [file] }).pipe(held))
+				.expectExact(
+					HoldForNewSession.make({ text: "Read the spec", files: [file], machine: null }).pipe(
+						held,
+					),
+				)
 				// one of two files did not go: the session is told only of the one it has
 				.resolve(HoldForNewSession, {
 					id: "code_chosen",
+					machine: null,
 					text: "Read the spec\n\nAttached:\n- /mnt/session/uploads/a/spec.pdf",
 					failed: [
 						{ name: "big.zip", why: "big.zip is too big: a session takes files up to 20 MB." },
@@ -408,6 +414,51 @@ describe("starting a session", () => {
 						timeout: 12_000,
 					}),
 				)
+				.emitted(StartSessionEvents.Started({ id: "code_chosen" }))
+		})
+	})
+
+	it("on a machine, gives the files to it first, then starts there under that id, its words as they were", () => {
+		const file = new File(["spec"], "spec.pdf", { type: "application/pdf" })
+		const attached = { id: "f1", name: "spec.pdf", type: "application/pdf", size: 4, preview: null }
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loaded("setup", SET_UP)
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.childEmit(Composer, "start", {
+					_tag: "Attached",
+					names: ["spec.pdf"],
+					files: [attached],
+					added: [{ id: "f1", file }],
+				})
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Read the spec",
+					mode: null,
+					queued: false,
+					files: [attached],
+				})
+				// where each is, only the machine knows: it says so in the first words itself
+				.resolve(HoldForNewSession, {
+					id: "code_chosen",
+					machine: STUDIO,
+					text: "Read the spec",
+					failed: [],
+				})
+				.expectExact(
+					StartCode.make({
+						id: "code_chosen",
+						prompt: "Read the spec",
+						project: null,
+						machine: STUDIO,
+						harness: "claude-code",
+						askedIn: null,
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_chosen" })
 				.emitted(StartSessionEvents.Started({ id: "code_chosen" }))
 		})
 	})

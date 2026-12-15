@@ -42,7 +42,7 @@ const setUp = Effect.gen(function* () {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	/** What the bucket holds, by key. */
-	const kept = new Map<string, string>()
+	const kept = new Map<string, string | Uint8Array>()
 	const calls = yield* makeMachineRoutes<never, never, never>(board, {
 		put: (key, text) => Effect.sync(() => void kept.set(key, text)),
 		get: () => Effect.succeed(null),

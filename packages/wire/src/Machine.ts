@@ -281,6 +281,12 @@ export const RUNS = "runs"
 export const CARRIES = "carries"
 
 /**
+ * What a connector says it can do: fetch the files a person gave a session before it began, and say
+ * where each is in its first words. Files are taken only for a machine that says so.
+ */
+export const TAKES_FILES = "takes_files"
+
+/**
  * Why a session's work did not land: it has no worktree here with work in it; that repository has no
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
