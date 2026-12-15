@@ -1236,6 +1236,16 @@ describe("an automation's page", () => {
 			// the web step's path is filled in at run time: it starts on ask
 			const policy = HtmlLocator.label("Post: each run")
 			yield* page.expect(policy).toHaveValue("ask")
+			// the step's words stand over its select, and a long name falls back to its title
+			yield* page
+				.expect(
+					Locator.make("the step's words", (root) =>
+						Locator.elements(root).filter((node) =>
+							/^Step \d+, Post · web$/u.test(node.attrs?.["title"] ?? ""),
+						),
+					),
+				)
+				.toHaveCount(1)
 			yield* page.expect(HtmlLocator.role("option", { name: "Allow unless marked" })).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Ask every time" })).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Off" })).toExist()
