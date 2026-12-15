@@ -33,6 +33,30 @@ export type SavedKind = typeof SavedKind.Type
 const savedAt = (kind: SavedKind, id: string): string =>
 	kind === "code" ? `/api/code/sessions/${id}/files` : `/api/bots/chats/${id}/saved`
 
+/**
+ * What the agents' host can answer, as its release says: a page offers Files only where they can be
+ * read. Not known yet, or not answered, is not offered; asked again now and then, so they appear by
+ * themselves once the host is upgraded.
+ */
+export class HostOffers extends Query.Service<HostOffers>()("kira/HostOffers", {
+	args: {},
+	success: Schema.Struct({ savedFiles: Schema.Boolean }),
+	error: Schema.String,
+	staleTime: "5 minutes",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () =>
+				call(
+					http,
+					HttpClientRequest.get("/api/code/offers"),
+					Schema.Struct({ savedFiles: Schema.Boolean }),
+				),
+		),
+	)
+}
+
 /** One page of a folder of a session's saved files. */
 export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 	args: {
@@ -162,6 +186,8 @@ const styles = stylex.create({
 	title: { margin: 0, fontSize: font.base, fontWeight: 600 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
 	search: { display: "flex", gap: space.sm, alignItems: "center" },
+	// takes no room in its row while there is nothing to offer
+	offered: { display: "contents" },
 	grow: { flex: 1, minWidth: 0 },
 	list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
 	row: {
@@ -575,5 +601,36 @@ export const FilesPanel = Html.component({
 	},
 })
 
+const ButtonMessage = UiSchema.TaggedEnum({ Pressed: {} })
+
+/**
+ * Opens the Files panel, or closes it: there only where the agents' host can show what was saved.
+ * An older host can't, and a panel that could only say so is not offered.
+ */
+export const FilesButton = Html.component({
+	name: "FilesButton",
+	props: Schema.Struct({ open: Schema.Boolean }),
+	model: Schema.Struct({}),
+	message: ButtonMessage,
+	events: ButtonMessage,
+	queries: { offers: { query: HostOffers, args: () => ({}) } },
+}).make({
+	init: () => ({}),
+	update: ($, message) => $.emit(message),
+	view: (h) =>
+		h.span.attrs(sx(styles.offered)).children(
+			Option.getOrUndefined(AsyncResult.value(h.queries.offers))?.savedFiles === true &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ "aria-pressed": h.props.open ? "true" : "false" })
+					.on("click", ButtonMessage.Pressed())
+					.children("Files"),
+		),
+})
+
 /** The reads the Files panel makes, wired once with the app's other Code services. */
-export const CodeFilesReads = Layer.mergeAll(FolderOf.layer, FileOf.layer, FoundIn.layer)
+export const CodeFilesReads = Layer.mergeAll(
+	HostOffers.layer,
+	FolderOf.layer,
+	FileOf.layer,
+	FoundIn.layer,
+)

@@ -5,7 +5,8 @@ import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { BotChatPage, BROWSER_NOTE, lacksWords } from "../src/bots/ChatPage.ts"
+import { FilesButton } from "../src/CodeFiles.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
 
@@ -32,6 +33,15 @@ const event = (seq: number, tool: string | null): CodeEvent => ({
 	isError: false,
 	tokens: 0,
 	change: null,
+})
+
+/** What came back of the call `event(seq, …)` made: it went through, or failed with these words. */
+const back = (seq: number, failed: string | null = null): CodeEvent => ({
+	...event(seq + 100, null),
+	type: "agent.tool_result",
+	text: failed ?? "Opened.",
+	toolId: `e${seq}`,
+	isError: failed !== null,
 })
 
 const chatOf = () => {
@@ -116,9 +126,34 @@ describe("the browser a chat's bot drives", () => {
 						.toBeAbsent()
 						.subscription(FEED, { _tag: "GotEvent", event: event(2, "browser") })
 						.expect(watch)
+						.toBeAbsent()
+						.subscription(FEED, { _tag: "GotEvent", event: back(2) })
+						.expect(watch)
 						.toExist()
 						.expect(watch)
 						.toHaveAttribute("aria-pressed", "false")
+				}),
+			),
+		)
+	})
+
+	// SEEN: on an agent service with no browser, the page offered to watch one that never opened
+	it("is not offered where the agent service has none, and the page says what it lacks", () => {
+		const none = "This deployment has no browser. Tell the user."
+		const pages = "This deployment has no Workers AI binding, so web_fetch is not available."
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(), (s) => {
+					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
+						.subscription(FEED, { _tag: "GotEvent", event: back(1, none) })
+						.subscription(FEED, { _tag: "GotEvent", event: event(2, "web_fetch") })
+						.subscription(FEED, { _tag: "GotEvent", event: back(2, pages) })
+						.expect(watch)
+						.toBeAbsent()
+						.expect(Locator.text(BROWSER_NOTE, { exact: false }))
+						.toBeAbsent()
+						.expect(Locator.text(lacksWords({ browser: true, pages: true }) ?? ""))
+						.toExist()
 				}),
 			),
 		)
@@ -129,6 +164,7 @@ describe("the browser a chat's bot drives", () => {
 			Effect.scoped(
 				Effect.map(page(), (s) => {
 					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
+						.subscription(FEED, { _tag: "GotEvent", event: back(1) })
 						.click(watch)
 						.expect(hide)
 						.toHaveAttribute("aria-pressed", "true")
@@ -171,7 +207,6 @@ describe("the browser a chat's bot drives", () => {
 })
 
 describe("the files and commands beside a chat", () => {
-	const files = HtmlLocator.role("button", { name: "Files" })
 	const commands = HtmlLocator.role("button", { name: "Commands" })
 	const panel = (name: string) => HtmlLocator.role("complementary", { name })
 
@@ -180,9 +215,7 @@ describe("the files and commands beside a chat", () => {
 			Effect.scoped(
 				Effect.map(page(), (s) => {
 					s.subscription(FEED, { _tag: "GotEvent", event: event(1, null) })
-						.expect(files)
-						.toHaveAttribute("aria-pressed", "false")
-						.click(files)
+						.childEmit(FilesButton, "files-button", { _tag: "Pressed" })
 						.expect(panel("Files"))
 						.toExist()
 						.click(commands)

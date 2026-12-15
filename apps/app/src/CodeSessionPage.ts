@@ -124,7 +124,7 @@ import {
 	workTotal,
 } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
-import { FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
+import { FilesButton, FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
 import { filesNamed, folderNamed, wordsNamed } from "./CodeNames.ts"
 import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
@@ -1894,10 +1894,11 @@ export const CodeSessionPage = Html.component({
 									.children("Shell"),
 							card !== undefined &&
 								!onMachine &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": filesOpen ? "true" : "false" })
-									.on("click", CodeSessionMessage.ToggledFiles())
-									.children("Files"),
+								FilesButton(h, {
+									key: "files-button",
+									props: { open: filesOpen },
+									onEmit: () => CodeSessionMessage.ToggledFiles(),
+								}),
 							changesOffered &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
