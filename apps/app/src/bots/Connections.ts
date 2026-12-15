@@ -1,5 +1,6 @@
 import { ConnectApp } from "./ConnectApp.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
+import { ConnectionSignIn } from "./ConnectionSignIn.ts"
 import { unseenWritten } from "@kira/board/Approvals"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
@@ -350,6 +351,10 @@ export const Connections = Html.component({
 					connection.owner === "workspace"
 						? h.div.attrs({ hidden: "" })
 						: ConnectionKey(h, { key: `key:${connection.id}`, props: { id: connection.id } }),
+					// or an account: signed in at the app's own page, and back here with the app connected
+					connection.owner === "workspace"
+						? h.div.attrs({ hidden: "" })
+						: ConnectionSignIn(h, { key: `signin:${connection.id}`, props: { id: connection.id } }),
 					// a passing check waits for a person to read what it found and confirm it
 					connection.foundDigest === null || theirs
 						? h.div.attrs({ hidden: "" })

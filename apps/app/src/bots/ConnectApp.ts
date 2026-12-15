@@ -17,6 +17,7 @@ import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { Bots, failureText, GetMe, StartConnection } from "../Kira.ts"
+import { BeginSignIn } from "./ConnectionSignIn.ts"
 import type { Failure } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -122,6 +123,10 @@ const styles = stylex.create({
 export const APP_WRITES_NOTE =
 	"What an app can do is read from the app itself once it is connected, and each tool then says whether it only reads. A tool that sends, posts, changes or deletes asks you first, until you let it run."
 
+/** What an app that signs in with an account asks of the person: nothing but a sign-in at its own page. */
+export const SIGN_IN_WORDS =
+	"It signs in with an account. Press Connect, sign in at the app's own page, and you come back here with it connected. Kira never sees your password, and no token is shown or kept in Kira."
+
 /** What a key app asks of the person after it is connected. */
 export const keyWords = (header: string | null): string =>
 	`It signs in with a key. Once it is connected and its tools are checked, give its key on its card: it goes straight to the agent service's vault for this bot, for this app's address alone, and Kira keeps none of it. The key goes in ${header === null ? "the Authorization header, as a bearer" : `the ${header} header`}.`
@@ -137,6 +142,8 @@ const Message = UiSchema.TaggedEnum({
 	PickedOwner: { value: Schema.String },
 	TypedSetting: { id: Schema.String, value: Schema.String },
 	ClickedConnect: { owner: Schema.String },
+	/** the connection is made: one that signs in with an account goes on to the app's own page */
+	Made: { id: Schema.String, signIn: Schema.Boolean },
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -241,13 +248,19 @@ export const ConnectApp = Html.component({
 						ownAccount: null,
 					}).pipe(
 						Command.match({
-							onSuccess: () => Message.Settled({ error: null }),
+							onSuccess: (id: string) => Message.Made({ id, signIn: found.how === "sign_in" }),
 							onFailure: (failure: typeof Failure.Type) =>
 								Message.Settled({ error: failureText(failure) }),
 						}),
 					),
 				)
 			},
+			Made: ({ id, signIn }) =>
+				signIn
+					? $.evolve({ asked: BUSY }).run(
+							BeginSignIn.make({ id }).pipe(Command.map(({ error }) => Message.Settled({ error }))),
+						)
+					: $.evolve({ open: false, chosen: "", settings: {}, asked: IDLE }),
 			Settled: ({ error }) =>
 				error === null
 					? $.evolve({ open: false, chosen: "", settings: {}, asked: IDLE })
@@ -400,6 +413,7 @@ export const ConnectApp = Html.component({
 									),
 									detail.how === "key" &&
 										h.p.attrs(sx(styles.note)).children(keyWords(detail.header)),
+									detail.how === "sign_in" && h.p.attrs(sx(styles.note)).children(SIGN_IN_WORDS),
 									detail.permissions !== null &&
 										h.p
 											.attrs(sx(styles.note))

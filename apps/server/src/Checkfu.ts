@@ -2955,6 +2955,59 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.map(({ id }) => id))
 
+		/**
+		 * Keeps the tokens of an account sign-in at an app's server in its bot's own vault, bound to that
+		 * server's address, with what the service needs to refresh them. The tokens are in this one request
+		 * and nowhere else; what the service answers of a refusal is not repeated. Answers the credential.
+		 */
+		const addOAuthCredential = (
+			vault: string,
+			grant: {
+				readonly server: string
+				readonly by: string
+				/** one for each sign-in: sent again after a lost answer, it is the same credential, never a second */
+				readonly attempt: string
+				readonly clientId: string
+				readonly tokenEndpoint: string
+				readonly scope: string | null
+				readonly resource: string | null
+				/** when the access token ends, if the app said */
+				readonly expiresAt: string | null
+			},
+			tokens: {
+				readonly access: Redacted.Redacted
+				readonly refresh: Redacted.Redacted | undefined
+			},
+		) =>
+			json(
+				Created,
+				HttpClientRequest.post(`/v1/vaults/${vault}/credentials`).pipe(
+					HttpClientRequest.setHeader("idempotency-key", grant.attempt),
+					HttpClientRequest.bodyJsonUnsafe({
+						display_name: `Sign-in for ${grant.server}`.slice(0, 200),
+						metadata: { kira_key: "oauth", kira_set_by: grant.by.slice(0, 100) },
+						auth: {
+							type: "mcp_oauth",
+							mcp_server_url: grant.server,
+							access_token: Redacted.value(tokens.access),
+							expires_at: grant.expiresAt,
+							...(tokens.refresh === undefined
+								? {}
+								: {
+										refresh: {
+											refresh_token: Redacted.value(tokens.refresh),
+											token_endpoint: grant.tokenEndpoint,
+											client_id: grant.clientId,
+											token_endpoint_auth: "none",
+											scope: grant.scope,
+											resource: grant.resource,
+										},
+									}),
+						},
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
+
 		/** Takes a key away: archived on the host, which then holds nothing of it. One already gone is done. */
 		const removeKey = (vault: string, credential: string) =>
 			send(HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`)).pipe(
@@ -3331,6 +3384,7 @@ export const makeCheckfu = (
 			memberVault,
 			sessionOwner,
 			addCatalogCredential,
+			addOAuthCredential,
 			revokeChannel,
 			channelConversations,
 			updateBot,
