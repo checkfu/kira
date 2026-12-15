@@ -98,8 +98,10 @@ const NARROW = "@media (max-width: 639px)"
 
 export const panel = stylex.create({
 	// a phone has no room for it beside the canvas: the canvas is what is shown there
+	// as wide on every tab, as the inspector across from it: a token is a name and a value side by
+	// side, and the canvas does not move when the tab does
 	side: {
-		width: 232,
+		width: 280,
 		flexShrink: 0,
 		display: { default: "flex", [NARROW]: "none" },
 		flexDirection: "column",
@@ -112,8 +114,6 @@ export const panel = stylex.create({
 		borderInlineEndStyle: "solid",
 		borderInlineEndColor: color.line,
 	},
-	// a token is a name and a value side by side: as wide as the inspector across from it
-	wide: { width: 280 },
 	versions: { marginBlockStart: "auto" },
 	versionsList: { minWidth: 240 },
 	count: { marginInlineStart: 6, color: color.muted, fontVariantNumeric: "tabular-nums" },
@@ -466,7 +466,7 @@ export const SidePanel = <M, R = never>(
 	// one side with either in it, so the tab just pressed keeps the focus
 	if (options.tab === "theme") {
 		return h.aside
-			.attrs({ "aria-label": "Theme", ...sx(panel.side, panel.wide) })
+			.attrs({ "aria-label": "Theme", ...sx(panel.side) })
 			.children(tabs, ...options.theme)
 	}
 	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(

@@ -44,6 +44,7 @@ const MORE = {
 	pin: "pin",
 	unpin: "unpin",
 	unseen: "unseen",
+	retract: "retract",
 } as const
 
 /** A pointer that can hover: a message's actions may wait to be wanted. */
@@ -556,13 +557,17 @@ export const messageView = (
 										}),
 									)
 									.children("Edit"),
+							// a retracted message is brought back with a button of its own: nothing else is
+							// offered on it, so there is no menu. Retracting waits behind More, so the row
+							// of actions does not wrap in a narrow thread
 							mine &&
+								message.archived &&
 								Button(h, ghost)
 									.on(
 										"click",
 										ThreadMessage.ClickedRetract({ id: message.id, archived: message.archived }),
 									)
-									.children(message.archived ? "Restore" : "Retract"),
+									.children("Restore"),
 							// what is not done every minute, last, behind More: starting a session spends
 							// model time, so it is not one slip of the pointer away
 							!message.archived &&
@@ -603,6 +608,16 @@ export const messageView = (
 												label: "Copy link",
 												description: "An address that lands on this message",
 											},
+											...(mine
+												? [
+														{
+															_tag: "Item" as const,
+															value: MORE.retract,
+															label: "Retract",
+															description: "Takes it off the thread; it can be brought back",
+														},
+													]
+												: []),
 											...(offersCode !== null && message.body.trim() !== ""
 												? [
 														{
@@ -624,9 +639,14 @@ export const messageView = (
 													? ThreadMessage.PickedCopyLink({ id: message.id })
 													: value === MORE.unseen
 														? ThreadMessage.PickedUnseen({ id: message.id })
-														: value === MORE.pin || value === MORE.unpin
-															? ThreadMessage.PickedPin({ id: message.id, on: value === MORE.pin })
-															: undefined,
+														: value === MORE.retract
+															? ThreadMessage.ClickedRetract({ id: message.id, archived: false })
+															: value === MORE.pin || value === MORE.unpin
+																? ThreadMessage.PickedPin({
+																		id: message.id,
+																		on: value === MORE.pin,
+																	})
+																: undefined,
 									}),
 								}),
 						),

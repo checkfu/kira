@@ -31,6 +31,7 @@ import { computedOf } from "../src/design/Computed.ts"
 import {
 	earlierShown,
 	framedOnView,
+	onAPhone,
 	openedOn,
 	holderFor,
 	homeFor,
@@ -40,6 +41,7 @@ import {
 	FIT_FOOT,
 	FIT_HEAD,
 	frameName,
+	wrapperName,
 	PHONE_LOOKS,
 } from "../src/design/DesignPageRead.ts"
 import { GradientBarTrack } from "../src/design/GradientBar.ts"
@@ -3786,6 +3788,10 @@ describe("a design file's page", () => {
 		const [all, first] = ["all", "first"]
 		assert.strictEqual(openedOn({ width: 1280, all, first }), "all")
 		assert.strictEqual(openedOn({ width: 390, all, first }), "first")
+		// the same measure tells a phone, which shows no handles on a layer: it changes nothing there
+		assert.isTrue(onAPhone({ width: 390 }))
+		assert.isFalse(onAPhone({ width: 1280 }))
+		assert.isFalse(onAPhone(null))
 		assert.strictEqual(openedOn({ width: 390, all }), "all")
 	})
 
@@ -5521,6 +5527,15 @@ describe("a design file's page", () => {
 			assert.strictEqual(frameName([{ name: "Frame 2" }]), "Frame 3")
 			assert.strictEqual(frameName([{ name: "Frame 3" }, { name: "Frame 2" }]), "Frame 4")
 		})
+
+		it("names the frame made around a shape Frame, then Frame 2 and on, the first free", () => {
+			assert.strictEqual(wrapperName([]), "Frame")
+			assert.strictEqual(wrapperName([{ name: "Rectangle" }]), "Frame")
+			assert.strictEqual(wrapperName([{ name: "Frame" }]), "Frame 2")
+			assert.strictEqual(wrapperName([{ name: "Frame" }, { name: "Frame 2" }]), "Frame 3")
+			// Frame was taken away: it is the one free again
+			assert.strictEqual(wrapperName([{ name: "Frame 2" }]), "Frame")
+		})
 	})
 
 	it("makes a text, a rectangle or an ellipse on empty canvas in a frame of its own, and shows their tools with nothing picked", async () => {
@@ -5542,6 +5557,9 @@ describe("a design file's page", () => {
 		assert.strictEqual(around?.parent, null)
 		assert.strictEqual(around?.kind, "frame")
 		assert.strictEqual(around?.styles["width"], "fit-content")
+		// SEEN: a rectangle drawn on empty canvas made a frame and a rectangle both named Rectangle
+		assert.strictEqual(around?.name, "Frame")
+		assert.notStrictEqual(made?.name, around?.name)
 	})
 
 	it("says which frame a new layer goes in", () => {
