@@ -97,6 +97,7 @@ import { Details } from "./Details.ts"
 import { docHead } from "../docHead.stylex.ts"
 import { DocCover, DocMark } from "./Look.ts"
 import { withIcon } from "./Icon.ts"
+import { foldedIn, KeepFolds, ReadFolds, refolded } from "./Folds.ts"
 import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
@@ -346,6 +347,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** whether this person keeps the details open, read as the page opens */
 	ReadDetails: { open: Schema.Boolean },
 	ToggledDetails: {},
+	/** the toggles this person left folded, by their items, read as the page opens */
+	ReadFolds: { items: Schema.Array(Schema.String) },
 	/** a block's link copied from its menu, or not */
 	CopiedBlockLink: { copied: Schema.Boolean },
 	OpenedHistory: {},
@@ -596,6 +599,8 @@ export const DocBody = Html.component({
 		agreed: Schema.Record(Schema.String, Schema.String),
 		/** every digest this page has had: the board showing another means someone else edited */
 		known: Schema.Array(Schema.String),
+		/** the items whose toggles this person has folded, as this browser keeps them; null until read */
+		folded: Schema.NullOr(Schema.Array(Schema.String)),
 		/** the board's edit count the last read was asked at: one that failed is not asked again for it */
 		asked: Schema.Int,
 		/** Move to… is open, in place of the "…" it was picked from */
@@ -723,6 +728,7 @@ export const DocBody = Html.component({
 			owners: {},
 			agreed: {},
 			known: [$.props.body],
+			folded: null,
 			asked: 0,
 			met: false,
 			sync: CLEAN,
@@ -946,8 +952,8 @@ export const DocBody = Html.component({
 			// a card is drawn, never kept: the model holds the line it was drawn from
 			// (nor is the link that stands in for a picture this doc does not hold)
 			QueriedMention: ({ query }) => $.evolve({ mentionQuery: query }),
-			ChangedBlocks: ({ blocks }) =>
-				$.evolve({
+			ChangedBlocks: ({ blocks }) => {
+				const typed = $.evolve({
 					blocks: ownPaths(
 						withoutCards(withoutLinks(blocks, $.model.blocks)),
 						$.model.blocks,
@@ -957,6 +963,21 @@ export const DocBody = Html.component({
 					wait: SAVE_AFTER,
 					stopped: false,
 					tick: (tick) => tick + 1,
+				})
+				const items = foldedIn(blocks, $.model.owners)
+				const before = $.model.folded
+				// nothing is kept until what was kept is read: it would be written over
+				return before === null || items.join(" ") === before.join(" ")
+					? typed
+					: typed
+							.evolve({ folded: items })
+							.run(KeepFolds.make({ id: $.props.id, items }).pipe(Command.asNoop))
+			},
+			ReadFolds: ({ items }) =>
+				$.evolve({
+					folded: items,
+					blocks: (blocks) =>
+						$.model.held === null ? blocks : refolded(blocks, $.model.owners, items),
 				}),
 			Here: ({ people }) => {
 				const mine = meOf($.queries.me)?.email
@@ -1183,10 +1204,15 @@ export const DocBody = Html.component({
 				)
 				// (an empty doc is typed in before its first read: those words are no item's yet, and
 				// stay, first, with whatever the board has)
-				const page =
+				const read =
 					$.model.held === null && !unsent($.model.sync)
 						? drawn(now.items)
 						: redrawn($.model.blocks, $.model.owners, agreed, now)
+				// as this person left its toggles, when the items are first here to fold
+				const page =
+					$.model.held === null
+						? { ...read, blocks: refolded(read.blocks, read.owners, $.model.folded ?? []) }
+						: read
 				// a block the reader changed that someone else changed too: neither's words are
 				// written over the other's until the reader chooses
 				const clash =
@@ -1685,6 +1711,13 @@ export const DocBody = Html.component({
 				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
 			visitNoted(h, props.id),
+			h.span
+				.attrs({ hidden: "" })
+				.onMount(
+					ReadFolds({ id: props.id }).pipe(
+						Mount.map((items) => DocBodyMessage.ReadFolds({ items })),
+					),
+				),
 			DocBacklinks(h, { key: `backlinks:${props.id}`, props: { id: props.id } }),
 			clashing &&
 				h.div
