@@ -238,6 +238,7 @@ describe("a whiteboard's page", () => {
 				"Save as SVG",
 				"Copy as picture",
 				"Copy as picture, no background",
+				"Copy as SVG",
 			]) {
 				yield* page
 					.expect(

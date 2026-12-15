@@ -57,8 +57,8 @@ export const MeasurePicture = Command.make(
 		}),
 )
 
-/** Where a picture goes: a PNG file, an SVG file, or the clipboard, as a PNG. */
-type PictureTo = "png" | "svg" | "clipboard"
+/** Where a picture goes: a PNG file, an SVG file, or the clipboard, as a PNG or as an SVG's text. */
+type PictureTo = "png" | "svg" | "clipboard" | "clipboard-svg"
 
 /**
  * Each way to ask for a picture of the board: its words, where it goes, and what is behind its
@@ -75,6 +75,7 @@ export const PICTURE_WAYS: Readonly<
 	svg: { label: "Save as SVG", to: "svg", background: "#FFFFFF" },
 	copied: { label: "Copy as picture", to: "clipboard", background: "#FFFFFF" },
 	"copied-clear": { label: "Copy as picture, no background", to: "clipboard", background: null },
+	"copied-svg": { label: "Copy as SVG", to: "clipboard-svg", background: "#FFFFFF" },
 }
 
 /**
@@ -120,6 +121,19 @@ export const CopyPicture = Command.make(
 	{ args: Snapshot, mode: "switch" },
 	(args) =>
 		copyExport(args).pipe(
+			Effect.match({
+				onSuccess: () => BoardMessage.Pictured({ how: "copied", ok: true }),
+				onFailure: () => BoardMessage.Pictured({ how: "copied", ok: false }),
+			}),
+		),
+)
+
+/** Puts the drawing on the clipboard as an SVG's text, which drawing apps and editors paste. */
+export const CopySvg = Command.make(
+	"whiteboard/CopySvg",
+	{ args: { svg: Schema.String }, mode: "switch" },
+	({ svg }) =>
+		Effect.tryPromise(() => navigator.clipboard.writeText(svg)).pipe(
 			Effect.match({
 				onSuccess: () => BoardMessage.Pictured({ how: "copied", ok: true }),
 				onFailure: () => BoardMessage.Pictured({ how: "copied", ok: false }),
