@@ -1720,6 +1720,9 @@ const recordFields = (on: EventOn) =>
 		"link",
 	].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
 
+/** The events that say which SLA an issue is held to, in words. */
+const SLA_EVENTS: ReadonlySet<string> = new Set(["sla_soon", "sla_breached"])
+
 /**
  * What a step can take from what started its run, by name: an event's record field by field (an
  * issue's key and labels too), an email's parts, a webhook's whole delivery; the record one run by
@@ -1733,7 +1736,12 @@ export const startedFields = (
 	switch (trigger.kind) {
 		case "event":
 		case "date":
-			return recordFields(trigger.on).concat(
+			return [
+				...(trigger.kind === "event" && SLA_EVENTS.has(trigger.whenField)
+					? [{ text: "{{trigger.body.sla}}", words: "Its SLA" }]
+					: []),
+				...recordFields(trigger.on),
+			].concat(
 				columns.map(({ path, label }) => ({
 					text: `{{trigger.body.${path}}}`,
 					words: `Its ${label}`,

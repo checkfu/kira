@@ -1,6 +1,6 @@
 import { conditionWords } from "@kira/board/FieldWords"
 import type { NameOf } from "@kira/board/FieldWords"
-import { SLA_CONDITIONS_MOST, SLA_HOURS_MOST, SlaTarget } from "@kira/board/Slas"
+import { SLA_CONDITIONS_MOST, SLA_HOURS_MOST, slaSays, SlaTarget } from "@kira/board/Slas"
 import type { NewSla, Sla } from "@kira/board/Slas"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -106,14 +106,12 @@ export const slaWritten = (
 
 /** How a rule reads: "Issues in Web reach In Progress within 4 hours, if its priority is Urgent". */
 export const slaWords = (sla: Omit<NewSla, "id">, nameBy: NameOf): string => {
-	const { amount, unit } = slaForm({ ...sla, id: "", by: "", from: 0 })
-	const long = `${amount} ${amount === "1" ? unit.slice(0, -1) : unit}`
 	const where = sla.project === null ? "" : ` in ${nameBy("project", sla.project) ?? "a project"}`
 	const asked =
 		sla.conditions.length === 0
 			? ""
 			: `, if ${listed(sla.conditions.map((condition) => conditionWords("issue", condition, nameBy)))}`
-	return `An issue${where} reaches ${statusLabel[sla.to]} within ${long}${asked}`
+	return `An issue${where} reaches ${slaSays(sla)}${asked}`
 }
 
 const SlaMessage = UiSchema.TaggedEnum({

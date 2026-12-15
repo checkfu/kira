@@ -1,7 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { WINDOW } from "@kira/board/Errors"
 import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
 import { digestOf } from "@kira/board/HookSecret"
@@ -52,21 +51,16 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
-import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import { checkTool } from "./ToolCredentials.ts"
-import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
+import { traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
-import { makeBotClocks } from "./BotClocks.ts"
-import { makeCodeDeadlines } from "./CodeDeadlines.ts"
-import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeRunTending } from "./RunTending.ts"
-import { makeScheduler } from "./Scheduler.ts"
-import type { Clock as Timed } from "./Scheduler.ts"
+import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
 import { recovering } from "./Recover.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
@@ -92,16 +86,10 @@ export const pathOf = (url: string) =>
  * holds reads its lists again. The sockets sleep with the object.
  */
 /** The board would not take a collector's hand-over: nothing of it was kept. */
-/** Just after the ten minutes now in ends, so its counts are whole. */
-const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW + 5000
-
 /** The scheduler's wake, once the scheduler is made: for what is made before it. */
 interface Armed {
 	wake?: Effect.Effect<void>
 }
-
-/** ERRORS_DUE: where the object's storage keeps when the errors clock next runs. */
-const ERRORS_DUE = "clock:errors"
 
 class ErrorsRefused extends Data.TaggedError("ErrorsRefused")<{ readonly cause: unknown }> {}
 
@@ -315,129 +303,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					Effect.andThen(tendMachines, Effect.andThen(tendRuns, tendBots)),
 				)
 				const storage = state.raw.storage
-				const errorsDue = Effect.promise(() => storage.get<number>(ERRORS_DUE))
-				/**
-				 * The errors clock, every ten minutes while any error group stands: spikes are marked
-				 * and filed, and old counts and samples go. Nothing wakes it while none does.
-				 */
-				const errorsClock: Timed = {
-					name: "errors",
-					// with groups standing and no time kept (an object armed before the scheduler), now
-					nextDue: (now) =>
-						Effect.map(errorsDue, (due) => due ?? (board.errors.any() ? now : null)),
-					tend: (now) =>
-						Effect.gen(function* () {
-							const tended = board.errors.tend(now)
-							if (tended.failed > 0) {
-								yield* Effect.logError(`errors: ${tended.failed} spiked groups could not be filed`)
-							}
-							yield* tell
-							yield* board.errors.any()
-								? Effect.promise(() => storage.put(ERRORS_DUE, afterWindow(now)))
-								: Effect.promise(() => storage.delete(ERRORS_DUE))
-						}),
-				}
-				/** Automations on a schedule: each slot as it comes, the latest one only after a sleep. */
-				const schedulesClock: Timed = {
-					name: "schedules",
-					nextDue: () => Effect.sync(() => board.automations.nextScheduled()),
-					tend: (now) =>
-						Effect.andThen(
-							Effect.sync(() => board.automations.tendSchedules(now)),
-							tell,
-						),
-				}
-				/** Automations by a record's date: each record's moment as it comes, once a minute at most. */
-				const datesClock: Timed = {
-					name: "dates",
-					nextDue: (now) => Effect.sync(() => board.automations.nextDate(now)),
-					tend: (now) =>
-						Effect.andThen(
-							Effect.sync(() => board.automations.tendDates(now)),
-							tell,
-						),
-				}
-				/** A bot's asks for a yes that nobody answers: each told once it has waited long enough. */
-				const waitingClock: Timed = {
-					name: "asks waiting",
-					nextDue: (now) => Effect.sync(() => board.automations.nextWaiting(now)),
-					tend: (now) =>
-						Effect.andThen(
-							Effect.sync(() => board.automations.tendWaiting(now)),
-							tell,
-						),
-				}
-				/** Queues: asked at most once a minute after a change they name, each new match once. */
-				const queuesClock: Timed = {
-					name: "queues",
-					nextDue: () => Effect.sync(() => board.automations.nextQueue()),
-					tend: (now) =>
-						Effect.andThen(
-							Effect.sync(() => board.automations.tendQueues(now)),
-							tell,
-						),
-				}
-				/** The built-in rules for issues nobody touches: once a day, or sooner while there are more. */
-				const staleClock: Timed = {
-					name: "stale issues",
-					nextDue: (now) => Effect.sync(() => board.stale.nextDue(now)),
-					tend: (now) =>
-						Effect.andThen(
-							Effect.sync(() => board.stale.tend(now)),
-							tell,
-						),
-				}
-				/** Issues nearly past the time a rule gives them, or past it: told of as each comes. */
-				const slaClock: Timed = {
-					name: "SLAs",
-					nextDue: () => Effect.sync(() => board.slas.nextDue()),
-					tend: (now) =>
-						Effect.andThen(
-							Effect.sync(() => board.slas.tend(now)),
-							tell,
-						),
-				}
-				/** Automations' runs on Checkfu: sent, started and followed while any is going. */
-				const runner = makeAutomationRunner(board, checkfu, Date.now, actKey)
-				const runsClock: Timed = {
-					name: "automation runs",
-					nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
-					tend: () => Effect.andThen(runner.pass, tell),
-				}
-				/** Runs of flows that need no agent service: Kira's own, with or without one. */
-				const local = makeLocalRunner(board, Date.now)
-				const localClock: Timed = {
-					name: "local automation runs",
-					nextDue: (now) => Effect.sync(() => local.nextDue(now)),
-					tend: () => Effect.andThen(local.pass, tell),
-				}
-				// the one alarm: whichever clock is due first sets it
-				const scheduler = makeScheduler(
-					{
-						get: Effect.promise(() => storage.getAlarm()),
-						set: (at) => Effect.promise(() => storage.setAlarm(at)),
-						clear: Effect.promise(() => storage.deleteAlarm()),
-					},
-					[
-						errorsClock,
-						schedulesClock,
-						datesClock,
-						waitingClock,
-						queuesClock,
-						staleClock,
-						slaClock,
-						runsClock,
-						localClock,
-						...makeBotClocks(board, checkfu, settle),
-						...makeCodeDeadlines(board, checkfu, settle),
-						...makeCodeStandings(board, checkfu, settle),
-					],
+				// everything that runs on time, on the one alarm
+				const { scheduler, wakeForErrors } = makeWorkspaceClocks({
+					board,
+					storage,
+					checkfu,
+					actKey,
+					tell,
+					settle,
 					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as
 					// they read it themselves. Their tables are made at their first schedule.
 					// (If their own pass fails on a ring, this object's alarm handler is not run on
 					// that ring: the alarm stands as they left it until the runtime rings it again,
 					// and the scheduler's ring follows then.)
-					Effect.sync(() => {
+					other: Effect.sync(() => {
 						const tables = storage.sql
 							.exec<{ name: string }>(
 								"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alchemy_alarm_callbacks', 'alchemy_scheduled_events')",
@@ -456,18 +335,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.filter((at) => at !== null)
 						return earliest.length === 0 ? null : Math.min(...earliest)
 					}),
-				)
+				})
 				armed.wake = scheduler.wake
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
-				/** Errors came in: the clock runs after this window, unless it is due already. */
-				const wakeForErrors = Effect.gen(function* () {
-					if ((yield* errorsDue) === undefined) {
-						const now = yield* Clock.currentTimeMillis
-						yield* Effect.promise(() => storage.put(ERRORS_DUE, afterWindow(now)))
-					}
-					yield* scheduler.wake
-				})
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
