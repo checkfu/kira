@@ -265,7 +265,7 @@ const KEY_CODES = new Map([
 /** Enter on the canvas, as the stage tells of it: its own, not a button's over it. */
 const ENTER = { key: "Enter", code: "Enter", mod: false, shift: false, alt: false }
 
-/** A tool's button in the floating bar of tools, by its name. */
+/** A tool's button in the strip of tools, by its name. */
 const toolInBar = (name: string) =>
 	Locator.inside(
 		HtmlLocator.role("toolbar", { name: "Tools" }),
@@ -356,32 +356,34 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// the tools float over the canvas in the bar every canvas here has: the pointer or the pen in
-	// hand, and each add named alone, its letter given as its key
-	it("keeps its tools in one floating bar, the pointer or the pen in hand", async () => {
+	// the tools stand in a strip beside the canvas, in the order people know: the pointer or the tool
+	// in hand, and each named alone, its letters given as its keys
+	it("keeps its tools in one strip beside the canvas, the pointer or the pen in hand", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const tools = HtmlLocator.role("toolbar", { name: "Tools" })
 			const tool = (name: string) => Locator.inside(tools, HtmlLocator.role("button", { name }))
-			for (const [name, key] of [
-				["Add frame", "F"],
-				["Add text", "T"],
-				["Add rectangle", "R"],
-				["Add ellipse", "O"],
+			for (const [name, keys, shown] of [
+				["Move", "V", "V"],
+				["Add frame", "F A", "F or A"],
+				["Add rectangle", "R", "R"],
+				["Add ellipse", "O", "O"],
+				["Pen", "P", "P"],
+				["Add text", "T", "T"],
 			] as const) {
-				yield* page.expect(tool(name)).toHaveAttribute("aria-keyshortcuts", key)
+				yield* page.expect(tool(name)).toHaveAttribute("aria-keyshortcuts", keys)
 				// its name no longer says it: the tooltip shows the key to a sighted person
-				yield* page.expect(tool(name)).toHaveAttribute("title", `${name} — ${key}`)
+				yield* page.expect(tool(name)).toHaveAttribute("title", `${name} — ${shown}`)
 			}
-			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool("Move")).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "false")
 			yield* page.click(tool("Pen"))
 			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "true")
-			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(tool("Move")).toHaveAttribute("aria-pressed", "false")
 			// the pointer back puts the pen away
-			yield* page.click(tool("Select"))
-			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "true")
+			yield* page.click(tool("Move"))
+			yield* page.expect(tool("Move")).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "false")
 			// one bar of tools on the page: none left in the header
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toHaveCount(1)
@@ -397,7 +399,7 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Click to start a path.")).toExist()
 			yield* page.press("v")
 			yield* page.expect(Locator.text("Click to start a path.")).toBeAbsent()
-			yield* page.expect(toolInBar("Select")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(toolInBar("Move")).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(toolInBar("Pen")).toHaveAttribute("aria-pressed", "false")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -478,32 +480,18 @@ describe("a design file's page", () => {
 		})
 	})
 
-	it("offers the selected layer as a page of HTML beside its pictures, once it is drawn", async () => {
+	it("offers the selected layer as a page of HTML beside its pictures, and no SVG of a text", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
-			// not drawn yet: there is no size to save it at
-			yield* page
-				.expect(HtmlLocator.role("menuitem", { name: "Save as HTML" }))
-				.toHaveAttribute("aria-disabled", "true")
-			yield* page.mounted(Track, {
-				_tag: "Measured",
-				box: { x: 0, y: 0, width: 120, height: 40 },
-				lie: { width: 120, height: 40, turn: 0 },
-			})
-			// a text in an SVG would show in a browser and nowhere else: it is not offered
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as SVG" })).toBeAbsent()
-			yield* page
-				.expect(
-					Locator.and(
-						HtmlLocator.role("menuitem", { name: "Save as HTML" }),
-						Locator.attr("aria-disabled", "true"),
-					),
-				)
-				.toBeAbsent()
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as HTML" })).toExist()
+			const format = HtmlLocator.role("combobox", { name: "Format" })
+			const offered = (name: string) => Locator.inside(format, HtmlLocator.role("option", { name }))
+			for (const name of ["PNG", "JPG", "PDF", "HTML"]) {
+				yield* page.expect(offered(name)).toExist()
+			}
+			// a text in an SVG would show in a browser and nowhere else
+			yield* page.expect(offered("SVG")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -557,8 +545,7 @@ describe("a design file's page", () => {
 			yield* page.click(file)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 1x" }))
 			yield* TestHost.settle
-			// the layer's own actions offer the same two
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			yield* page.click(file)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 2x" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
@@ -668,22 +655,17 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			const actions = HtmlLocator.role("button", { name: "Layer actions" })
-			const copy = HtmlLocator.role("menuitem", { name: "Copy as PNG" })
-			yield* page.click(actions)
+			const copy = HtmlLocator.role("button", { name: "Copy as PNG" })
 			// not drawn yet: there is no size to draw it at
-			yield* page.expect(copy).toHaveAttribute("aria-disabled", "true")
-			yield* page.click(actions)
+			yield* page.expect(copy).toBeDisabled()
 			yield* page.mounted(Track, {
 				_tag: "Measured",
 				box: { x: 0, y: 0, width: 320, height: 200 },
 				lie: { width: 320, height: 200, turn: 0 },
 			})
-			yield* page.click(actions)
 			yield* page.click(copy)
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Copied as PNG")).toExist()
-			yield* page.click(actions)
 			yield* page.click(copy)
 			yield* TestHost.settle
 			yield* page
@@ -694,20 +676,15 @@ describe("a design file's page", () => {
 		assert.match(asked[0]?.html ?? "", /Hello there/u)
 	})
 
-	it("copies the selected layer as a React component from its actions", async () => {
+	it("offers the selected layer as code, and as an SVG only when it is a drawing", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
-			// what it copies is the board's layerReact, tested there; the menu closes on the pick
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Copy as React" }))
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as React" })).toBeAbsent()
-			// a frame is no drawing: it is not offered as an SVG, and Tailwind is
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as SVG" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Copy as Tailwind" }))
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as Tailwind" })).toBeAbsent()
+			// what each copies is the board's layerReact and layerTailwind, tested there
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy as React" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy as Tailwind" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy as SVG" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -1448,8 +1425,7 @@ describe("a design file's page", () => {
 			yield* page.expect(canvasText("Hi again")).toExist()
 			yield* page.expect(canvasText("Hello there")).toHaveCount(1)
 			// duplicated, it is another instance with the same words
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: /Duplicate/u }))
+			yield* page.mounted(Track, { _tag: "PressedDuplicate" })
 			yield* page.expect(canvasText("Hi again")).toHaveCount(2)
 			// and another from the instance itself, with no going back to the component for it
 			yield* page.click(HtmlLocator.role("button", { name: "Create another" }))
@@ -1672,8 +1648,17 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: /Send back/u }))
+			// its words are closed: the canvas's keys are its own again
+			const fresh = read(board).find((each) => each.content === "Text")?.id ?? ""
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				key: "[",
+				code: "BracketLeft",
+				mod: false,
+				shift: false,
+				alt: false,
+			})
 			yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
 			// the new page is shown, and it is empty
 			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toExist()
@@ -2521,8 +2506,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: /Duplicate/u }))
+			yield* page.mounted(Track, { _tag: "PressedDuplicate" })
 			// what a copy or a cut puts on the clipboard: the selected layer as HTML
 			yield* page
 				.expect(HtmlLocator.role("application", { name: "Canvas" }))
@@ -4498,17 +4482,14 @@ describe("a design file's page", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const actions = HtmlLocator.role("button", { name: "Layer actions" })
 			const copy = HtmlLocator.role("button", { name: "Copy HTML" })
 			// nothing picked: there, and off
-			yield* page.expect(actions).toBeDisabled()
 			yield* page.expect(copy).toBeDisabled()
 			// a picture goes on empty canvas in a frame of its own, as a shape does
 			yield* page.expect(HtmlLocator.label("Add a picture")).toBeDisabled(false)
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			// picked: they answer
-			yield* page.click(actions)
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist()
+			// picked: it answers
+			yield* page.expect(copy).toBeDisabled(false)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -407,8 +407,8 @@ export const centredOn = (
 /** Room left on each side when a design is brought in to a page's width, in the page's pixels. */
 const FIT_MARGIN = 16
 
-/** Room kept at the foot of the stage for the tools that float there, in the page's pixels. */
-export const FIT_FOOT = 72
+/** Room kept at the foot of the stage for the zoom and the hints there, in the page's pixels. */
+export const FIT_FOOT = 56
 
 /** Room kept above a screen brought in whole, for the frame's name over it. */
 export const FIT_HEAD = 32
@@ -420,7 +420,7 @@ const LONG = 2
  * The camera that brings what is drawn (`all`, in the stage's pixels under `camera`) in to the
  * page when it runs past it: centred side to side, its top where it starts. In to the page's width;
  * and, given the stage's `height`, whole when it is a screen (up to `LONG` stages tall), so its foot
- * is not under the tools: a long page comes in to its width alone. As it is when it fits already.
+ * is not under what stands there: a long page comes in to its width alone. As it is when it fits already.
  * Never zoomed up.
  */
 export const widthFitted = (
@@ -432,7 +432,7 @@ export const widthFitted = (
 	const room = height === undefined ? undefined : height - FIT_HEAD - FIT_FOOT
 	const tall = all.height === undefined ? undefined : all.height / camera.zoom
 	const screen = room !== undefined && tall !== undefined && tall <= (LONG * room) / camera.zoom
-	// it fits when it is clear of both edges by the margin, and a screen's foot clear of the tools
+	// it fits when it is clear of both edges by the margin, and a screen's foot clear of the zoom
 	const across = all.x >= FIT_MARGIN && all.x + all.width <= width - FIT_MARGIN
 	const down = !screen || all.y + (all.height ?? 0) <= (height ?? 0) - FIT_FOOT
 	if (across && down) {

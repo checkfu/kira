@@ -329,6 +329,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyF",
 	},
 	{
+		keys: "a",
+		label: "Add a frame, as F does",
+		action: "addFrame",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyA",
+	},
+	{
 		keys: "t",
 		label: "Add a text in the selected frame",
 		action: "addText",
@@ -347,7 +353,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyO",
 	},
 	{ keys: "p", label: "Draw a path with the pen" },
-	{ keys: "v", label: "Select: put the pen away" },
+	{ keys: "v", label: "Move: put the tool in hand away" },
 	{
 		keys: "i",
 		label: "Pick a color off the screen for what is selected, or copy it with nothing selected",
@@ -576,7 +582,7 @@ export const actionOf = (pressed: Pressed): DesignAction | undefined =>
  * The tools' keys (those that add a layer, the pen's and the pointer's), and those that move around
  * the canvas: the rest act on layers.
  */
-const ADDING: ReadonlySet<string> = new Set(["f", "t", "r", "o", "p", "v", "mod+shift+k"])
+const ADDING: ReadonlySet<string> = new Set(["f", "a", "t", "r", "o", "p", "v", "mod+shift+k"])
 const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
 	"zoomIn",
 	"zoomOut",
