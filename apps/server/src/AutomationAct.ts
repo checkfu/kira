@@ -83,8 +83,11 @@ const isRecord = (value: unknown): value is { readonly [key: string]: Json } =>
 /** Whether a node is an act step's request, still holding its placeholders. */
 const isAct = (node: Node) => node["type"] === "http" && node["url"] === ACT_ADDRESS_AT
 
-/** Whether a graph holds an act step. */
-export const hasActs = (nodes: Graph["nodes"]) => Object.values(nodes).some(isAct)
+/** Whether a node's own request, or the one a loop runs for each item, is an act step's. */
+const holdsAct = (node: Node) => isAct(node) || (isRecord(node["do"]) && isAct(node["do"]))
+
+/** Whether a graph holds an act step, on its own or in a loop. */
+export const hasActs = (nodes: Graph["nodes"]) => Object.values(nodes).some(holdsAct)
 
 /**
  * The graph with each act step's request given what it needs to reach the route: the address, the
@@ -93,29 +96,33 @@ export const hasActs = (nodes: Graph["nodes"]) => Object.values(nodes).some(isAc
 export const withActs = (
 	graph: Graph,
 	given: { readonly address: string; readonly proof: string; readonly boundary: string },
-): Graph => ({
-	...graph,
-	nodes: Object.fromEntries(
-		Object.entries(graph.nodes).map(([id, node]) => {
-			const body = node["body"]
-			return [
+): Graph => {
+	const filled = (node: Node): Node => {
+		const body = node["body"]
+		return {
+			...node,
+			url: given.address,
+			headers: {
+				...(isRecord(node["headers"]) ? node["headers"] : {}),
+				[ACT_SECRET_HEADER]: given.proof,
+			},
+			body: typeof body === "string" ? body.replaceAll(ACT_BOUNDARY_AT, given.boundary) : body,
+		}
+	}
+	return {
+		...graph,
+		nodes: Object.fromEntries(
+			Object.entries(graph.nodes).map(([id, node]) => [
 				id,
 				isAct(node)
-					? {
-							...node,
-							url: given.address,
-							headers: {
-								...(isRecord(node["headers"]) ? node["headers"] : {}),
-								[ACT_SECRET_HEADER]: given.proof,
-							},
-							body:
-								typeof body === "string" ? body.replaceAll(ACT_BOUNDARY_AT, given.boundary) : body,
-						}
-					: node,
-			]
-		}),
-	),
-})
+					? filled(node)
+					: isRecord(node["do"]) && isAct(node["do"])
+						? { ...node, do: filled(node["do"]) }
+						: node,
+			]),
+		),
+	}
+}
 
 /** Where the route is, from the door's address. */
 export const actAddressOf = (door: string, automation: string) =>
@@ -213,8 +220,16 @@ export const makeAutomationAct = (board: Board, actKey: string) => {
 				return json(422, { refused: `${acting.command} is not something an automation can do.` })
 			}
 			const done = answering(() => door.act({ command, input, key }, made.success))
-			return Result.isFailure(done)
-				? json(422, { refused: done.failure.refused, reason: done.failure.reason })
-				: json(200, JSON.parse(JSON.stringify(done.success)))
+			if (Result.isFailure(done)) {
+				// held for a person's yes: it runs when they answer, so the step says it waits and the run
+				// goes on, rather than failing a step whose command may still be done
+				return done.failure.refused === "NeedsApproval"
+					? json(200, {
+							held: true,
+							done: `Waiting for a person's yes in their inbox, then it runs. ${done.failure.reason}`,
+						})
+					: json(422, { refused: done.failure.refused, reason: done.failure.reason })
+			}
+			return json(200, JSON.parse(JSON.stringify(done.success)))
 		})
 }

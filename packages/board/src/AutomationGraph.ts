@@ -4,6 +4,7 @@ import {
 	ACT_ADDRESS_AT,
 	ACT_BODY_MOST,
 	ACT_BOUNDARY_AT,
+	ACT_BOUNDARY_LENGTH,
 	ACT_RUN_HEADER,
 	ACT_SECRET_AT,
 	ACT_SECRET_HEADER,
@@ -86,12 +87,16 @@ export const graphOf = (
 				nodes: Object.fromEntries(
 					Object.entries(nodes).map(([id, node]) => {
 						const step = definition.steps[id]
+						// the action a loop runs for each item, when it is one
+						const body = step?.kind === "loop" ? definition.steps[step.each] : undefined
 						// an action says what it would do, and the node that would reach Kira is never in a dry run
 						return [
 							id,
 							step?.kind === "act"
 								? { ...dryActOf(step), then: node["then"] ?? null }
-								: dryOf(node),
+								: step?.kind === "loop" && body?.kind === "act"
+									? { ...node, do: dryActOf(body) }
+									: dryOf(node),
 						]
 					}),
 				),
@@ -369,6 +374,23 @@ const nodeOf = (
 			if (each === undefined) {
 				return { why: `It runs ${step.each} for each item, and there is no such step.` }
 			}
+			// An action in a loop is keyed by run, step and item (`trigger.index`, the zero-based place
+			// the host gives each item), so each item acts once and a retry after one fails repeats none
+			// of those before it
+			if (each.kind === "act") {
+				const request = actRequestOf(each, step.each, true)
+				return "why" in request
+					? request
+					: {
+							node: {
+								type: "each",
+								items: step.items,
+								max_items: step.max,
+								do: request.node,
+								then: { out: step.next, error: null },
+							},
+						}
+			}
 			// A web request in a loop carries no idempotency key: Checkfu offers no value per item to
 			// key it by, and one key for every item would let a receiver drop all but the first. A
 			// retry may send such a request again (KIR-179).
@@ -432,9 +454,15 @@ type Web = Extract<Step, { readonly kind: "web" }>
  * the address, the secret and the boundary go it holds a placeholder: the runner puts them in when
  * it sends. One change key for the run and the step, so a retry acts once.
  */
-const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made => {
+const actRequestOf = (
+	step: Extract<Step, { readonly kind: "act" }>,
+	id: string,
+	/** in a loop: the change key names the item too, so a retry after item 6 repeats none of 1 to 5 */
+	forEachItem = false,
+): Made => {
 	const templated = templatedIn(step.input)
-	if (!bodyFits(templated, ACT_BOUNDARY_AT.length)) {
+	// the boundary is made when the twin is sent, 32 long: measure with that, not the placeholder
+	if (!bodyFits(templated, ACT_BOUNDARY_LENGTH)) {
 		return {
 			why: `Its input is too long for an action: the request is at most ${ACT_BODY_MOST} characters with what it fills in left out.`,
 		}
@@ -448,12 +476,21 @@ const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made 
 				[ACT_SECRET_HEADER]: ACT_SECRET_AT,
 				[ACT_RUN_HEADER]: "{{trigger.body.run}}",
 				[ACT_STEP_HEADER]: id,
-				"Idempotency-Key": `kira-{{trigger.body.run}}-${id}`,
+				"Idempotency-Key": forEachItem
+					? `kira-{{trigger.body.run}}-${id}-{{trigger.index}}`
+					: `kira-{{trigger.body.run}}-${id}`,
 			},
 			body: bodyOf(ACT_BOUNDARY_AT, templated),
-			then: { out: step.next, error: step.failed ?? null },
 		},
 	}
+}
+
+/** An act step on its own: its request, and where it goes next or when it fails. */
+const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made => {
+	const request = actRequestOf(step, id)
+	return "why" in request
+		? request
+		: { node: { ...request.node, then: { out: step.next, error: step.failed ?? null } } }
 }
 
 /** What a dry run says of an act step: what it would do, with its texts filled; nothing is sent. */

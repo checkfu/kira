@@ -26,6 +26,23 @@ const issuing: Definition = {
 	budget: 100,
 }
 
+/** A loop that files an issue for each item of what the trigger sent. */
+const looping: Definition = {
+	trigger: { kind: "webhook" },
+	start: "each",
+	steps: {
+		each: { kind: "loop", items: "{{trigger.body.items}}", max: 10, each: "file", next: null },
+		file: {
+			kind: "act",
+			command: "IssueFile",
+			input: { title: "{{trigger.item.title}}" },
+			next: null,
+		},
+	},
+	bot: `agent_${"c".repeat(32)}`,
+	budget: 100,
+}
+
 const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
 
@@ -164,5 +181,56 @@ describe("an act step as the agent service runs it", () => {
 			assert.isTrue(ACTS_EXCLUDED.has(command), command)
 			assert.isUndefined(actOf(command), command)
 		}
+	})
+})
+
+describe("an act step in a loop", () => {
+	it("is keyed by run, step and item, and is the loop's own request for each item", () => {
+		const translated = graphOf(looping, () => undefined)
+		const graph = "graph" in translated ? translated.graph : undefined
+		// the body is not a node of its own
+		assert.deepStrictEqual(Object.keys(graph?.nodes ?? {}), ["each"])
+		const node = graph?.nodes["each"]
+		assert.strictEqual(node?.["type"], "each")
+		assert.strictEqual(node?.["max_items"], 10)
+		const request = Schema.decodeUnknownSync(
+			Schema.Struct({
+				type: Schema.Literal("http"),
+				url: Schema.String,
+				headers: Schema.Record(Schema.String, Schema.String),
+				body: Schema.String,
+			}),
+		)(node?.["do"])
+		assert.strictEqual(request.url, ACT_ADDRESS_AT)
+		assert.strictEqual(
+			request.headers["Idempotency-Key"],
+			"kira-{{trigger.body.run}}-file-{{trigger.index}}",
+		)
+		assert.strictEqual(request.headers["X-Kira-Act-Step"], "file")
+		assert.include(request.body, "{{trigger.item.title}}")
+		assert.notInclude(request.body, "IssueFile")
+	})
+
+	it("says what it would do for each item in a dry run, with no request to the door", () => {
+		const translated = graphOf(looping, () => undefined, {}, { dry: true })
+		const node = "graph" in translated ? translated.graph.nodes["each"] : undefined
+		assert.strictEqual(node?.["type"], "each")
+		const body = Schema.decodeUnknownSync(
+			Schema.Struct({ type: Schema.Literal("code"), script: Schema.String }),
+		)(node?.["do"])
+		assert.include(body.script, "would_do")
+		assert.notInclude(body.script, ACT_ADDRESS_AT)
+		assert.notInclude(body.script, ACT_SECRET_AT)
+	})
+
+	it("is turned on as any loop is, once it reads as the command's own", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.bots.connect(BOT, "Claude", person(ADA, 2))
+		made.automations.create({ id: "a1", title: "Loops" }, person(ADA, 3), "a1")
+		assert.deepStrictEqual(
+			made.automations.saveDraft("a1", 0, looping, person(ADA, 4), "d1").problems,
+			[],
+		)
 	})
 })

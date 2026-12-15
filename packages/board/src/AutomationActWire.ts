@@ -11,13 +11,15 @@ const TEMPLATE = /\{\{[^}]*\}\}/u
 // therefore only ever a value: quotes, braces and newlines in it change nothing, and it cannot add
 // a field or end the piece it is in without the boundary, which only Kira's own graph knows.
 
-/** The request header that carries the secret: `<version>.<proof>`. Its name says it is a credential. */
+/** The request header that carries the proof (`sha256=<hex>`). Its name says it is a credential. */
 export const ACT_SECRET_HEADER = "X-Kira-Act-Secret"
 /** The run and the step the request is for, as headers: the body carries nothing but values. */
 export const ACT_RUN_HEADER = "X-Kira-Act-Run"
 export const ACT_STEP_HEADER = "X-Kira-Act-Step"
 /** The most a request body may weigh at the agent service. */
 export const ACT_BODY_MOST = 4096
+/** How long the boundary is once the runner has made it: 32 hex digits. */
+export const ACT_BOUNDARY_LENGTH = 32
 
 /** What the graph holds where the runner puts the address, the secret and the boundary when it sends. */
 export const ACT_ADDRESS_AT = "kira-act:"
