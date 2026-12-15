@@ -333,7 +333,7 @@ const asPng = (picture: string, width: number, height: number, scale: number) =>
  * nothing: the stored files it shows, and those of the design's fonts it names. A stored file
  * that cannot be read is left out.
  */
-const carriedBy = (
+export const carriedBy = (
 	http: HttpClient.HttpClient,
 	html: string,
 	fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>,

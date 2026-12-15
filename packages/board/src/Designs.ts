@@ -30,6 +30,7 @@ import {
 } from "./CanvasStore.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
+import { lookedAt } from "./Looks.ts"
 import type { Records } from "./Records.ts"
 import { withWords } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
@@ -686,6 +687,14 @@ export const makeDesigns = (
 			}
 			const words = held.content.replaceAll(/\s+/gu, " ").trim()
 			return held.name !== "" ? held.name : held.kind === "text" && words !== "" ? words : held.kind
+		},
+
+		/** A layer with what draws it, for an agent to see (Looks.ts). */
+		looked: (id: string, layer: string) => {
+			if (docs.get(id)?.kind !== "design") {
+				throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+			}
+			return lookedAt(canvasOf(sql, id), layer)
 		},
 
 		/** A design file's pages, each as HTML: what an agent reads. */

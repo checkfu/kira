@@ -23,6 +23,7 @@ import type {
 	DoorCall,
 	Done,
 	HostReading,
+	PictureAsked,
 	WhereItIs,
 } from "./DoorSchemas.ts"
 import {
@@ -747,6 +748,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly doc?: string | undefined
 				readonly code?: string | undefined
 				readonly automation?: string | undefined
+				readonly picture?: PictureAsked | undefined
 			},
 			call: DoorCall,
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */

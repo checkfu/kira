@@ -60,7 +60,8 @@ const write = (
 		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
 		// a component, and an instance with the component it is drawn as
-		(layer.component ? " data-component" : "") +
+		// (every attribute is given a value, so the HTML is XML too: a picture of it is an SVG)
+		(layer.component ? ' data-component=""' : "") +
 		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
 		// a text's style by name; its type is in its style too, so the HTML stands alone
 		(layer.textStyle === null ? "" : ` data-text-style="${escapeAttr(layer.textStyle)}"`) +
@@ -69,7 +70,7 @@ const write = (
 			? ""
 			: ` data-link="${escapeAttr(layer.link ?? "")}"`) +
 		// a hidden layer is written, and a page drawing it does not show it
-		(layer.hidden ? " hidden" : "") +
+		(layer.hidden ? ' hidden=""' : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
 		">"
 	if (layer.kind === "image") {

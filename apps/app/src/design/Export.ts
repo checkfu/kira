@@ -18,6 +18,14 @@ export interface HeldFont {
 }
 
 /**
+ * What the stage's page gives every layer, so a picture or a page of one is the size it is on the
+ * stage: a box holds its padding and border within its size, and a hidden layer is not drawn
+ * whatever its display is.
+ */
+export const DRAWN_RULES =
+	"*, *::before, *::after { box-sizing: border-box; } [hidden] { display: none !important; }"
+
+/**
  * A layer's HTML as one picture: an SVG of its size that holds the HTML as it is drawn. A
  * picture fetches nothing, so each stored picture in it is given as its bytes (`held`, by
  * address); one not given is left out. So is each font the design carries that it names:
@@ -32,14 +40,17 @@ export const pictureOf = (
 ): string => {
 	const width = Math.max(1, Math.round(size.width))
 	const height = Math.max(1, Math.round(size.height))
-	const body = withHeld(html, held).replaceAll(/<img([^>]*)>/gu, "<img$1/>")
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
 		`<foreignObject width="100%" height="100%">` +
-		`<div xmlns="http://www.w3.org/1999/xhtml" style="width: ${width}px; height: ${height}px; display: flex; align-items: flex-start">${faces(fonts)}${body}</div>` +
+		`<div xmlns="http://www.w3.org/1999/xhtml" style="width: ${width}px; height: ${height}px; display: flex; align-items: flex-start"><style>${DRAWN_RULES}</style>${facesOf(fonts)}${filled(html, held)}</div>` +
 		`</foreignObject></svg>`
 	)
 }
+
+/** A layer's HTML as a picture holds it: its stored pictures as bytes, and its `img` closed for XML. */
+export const filled = (html: string, held: ReadonlyMap<string, string>): string =>
+	withHeld(html, held).replaceAll(/<img([^>]*)>/gu, "<img$1/>")
 
 /**
  * A layer's HTML with each stored picture given as its bytes (`held`, by address); one not
@@ -99,8 +110,8 @@ export const pageOf = (
 	return (
 		`<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
-		`<title>${escaped(name)}</title>\n<style>body { margin: 0; display: flex; align-items: flex-start; }</style>\n` +
-		`${faces(fonts)}\n</head>\n<body>\n${note}${withHeld(html, held, from)}\n</body>\n</html>\n`
+		`<title>${escaped(name)}</title>\n<style>${DRAWN_RULES} body { margin: 0; display: flex; align-items: flex-start; }</style>\n` +
+		`${facesOf(fonts)}\n</head>\n<body>\n${note}${withHeld(html, held, from)}\n</body>\n</html>\n`
 	)
 }
 
@@ -108,7 +119,7 @@ export const pageOf = (
  * The rules that give a picture its fonts. A family is a plain name (the board's checkFamily),
  * and the data is base64 of the font's bytes, so neither needs escaping in the rule.
  */
-const faces = (fonts: ReadonlyArray<HeldFont>): string =>
+export const facesOf = (fonts: ReadonlyArray<HeldFont>): string =>
 	fonts.length === 0
 		? ""
 		: `<style>${fonts

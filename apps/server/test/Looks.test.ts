@@ -1,0 +1,189 @@
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { LOOK_BYTES, LOOK_PATH } from "@kira/board/Looks"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Stream from "effect/Stream"
+import { TestClock } from "effect/testing"
+import { DatabaseSync } from "node:sqlite"
+import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
+import { makeLooks, pngSizeOf } from "../src/Looks.ts"
+import type { Seat } from "../src/Room.ts"
+
+const ADA = "ada@example.com"
+const EVE = "eve@example.com"
+const AGENT = `agent_${"c".repeat(32)}`
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+/** The start of a PNG of this size: what the server reads of one. */
+const png = (width: number, height: number) => {
+	const bytes = new Uint8Array(32)
+	bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+	const view = new DataView(bytes.buffer)
+	view.setUint32(16, width)
+	view.setUint32(20, height)
+	return bytes
+}
+
+/** A board with one design of one frame holding one text, and the pages that have it open. */
+const setUp = (seats: ReadonlyArray<string>) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(EVE, person(ADA, 1), "i")
+	board.people.join(EVE, "Eve", person(EVE, 1))
+	board.bots.connect(AGENT, "Claude", person(ADA, 2))
+	board.docs.create({ id: "d1", title: "Screens", kind: "design" }, person(ADA, 3), "d1")
+	const page = board.designs.html("d1")[0]?.id ?? ""
+	board.designs.paste(
+		"d1",
+		{ page },
+		'<div style="width: 390px; padding: 16px"><p>Hello</p></div>',
+		person(ADA, 4),
+		"p1",
+	)
+	const frame = board.designs
+		.edit("d1", 0, [], person(ADA, 5))
+		.layers.find((layer) => layer.kind === "frame")
+	const asked: Array<{ readonly seat: Seat; readonly look: string }> = []
+	const looks = makeLooks(board, (here, said, passed) => {
+		const at = seats.findIndex((_, tab) => !passed.has(tab))
+		const who = seats[at]
+		if (who === undefined) {
+			return undefined
+		}
+		const seat = { person: who, here, tab: at }
+		asked.push({ seat, look: JSON.parse(said).look })
+		return seat
+	})
+	const send = (method: string, path: string, as: string, body?: Uint8Array<ArrayBuffer>) =>
+		Option.getOrThrow(looks.route(new URL(path, "http://kira").pathname, method)).pipe(
+			Effect.provideService(
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request(`http://kira${path}`, {
+						method,
+						headers: { [ACTOR_HEADER]: as },
+						...(body === undefined ? {} : { body }),
+					}),
+				),
+			),
+		)
+	const see = Effect.gen(function* () {
+		const tools = yield* DoorTools.pipe(
+			Effect.provide(doorHandlers(board, PLAIN_HEADERS, false, undefined, undefined, looks)),
+		)
+		const results = yield* tools
+			.handle("get", { doc: "d1", picture: { layer: frame?.id ?? "", scale: 2 } })
+			.pipe(
+				Effect.flatMap(Stream.runCollect),
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request("http://kira/mcp", {
+							headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+						}),
+					),
+				),
+			)
+		return [...results].at(-1)
+	})
+	return { asked, send, see, frame: frame?.id ?? "" }
+}
+
+/** Lets the agent's call run until it waits for a page. */
+const settle = Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow, { discard: true })
+
+describe("an agent's look at a design", () => {
+	it("reads a PNG's size from its header, and takes nothing else for one", () => {
+		assert.deepStrictEqual(pngSizeOf(png(780, 1688)), { width: 780, height: 1688 })
+		assert.isUndefined(pngSizeOf(new Uint8Array(40)))
+		assert.isUndefined(pngSizeOf(png(1, 1).slice(0, 12)))
+	})
+
+	it.effect(
+		"is drawn by a page that has it open: the agent is shown the picture and its size",
+		() =>
+			Effect.gen(function* () {
+				const { asked, send, see, frame } = setUp([ADA])
+				const seeing = yield* Effect.forkChild(see)
+				yield* settle
+				const path = `${LOOK_PATH}${asked[0]?.look}`
+				const told = yield* send("GET", path, ADA)
+				const wanted = JSON.parse(
+					yield* Effect.promise(() => HttpServerResponse.toWeb(told).text()),
+				)
+				assert.strictEqual(wanted.layer, frame)
+				assert.strictEqual(wanted.scale, 2)
+				assert.include(wanted.html, "Hello")
+				// nobody else's page may read it or answer for it
+				assert.strictEqual((yield* send("GET", path, EVE)).status, 404)
+				assert.strictEqual((yield* send("PUT", `${path}?scale=2`, EVE, png(1, 1))).status, 404)
+				// what is not a picture, or is too much of one, is refused, and the look still waits
+				assert.strictEqual(
+					(yield* send("PUT", `${path}?scale=2`, ADA, new Uint8Array(40))).status,
+					400,
+				)
+				assert.strictEqual(
+					(yield* send("PUT", `${path}?scale=2`, ADA, new Uint8Array(LOOK_BYTES + 1))).status,
+					413,
+				)
+				assert.strictEqual((yield* send("PUT", `${path}?scale=2`, ADA, png(780, 200))).status, 204)
+				const answer = yield* Fiber.join(seeing)
+				assert.isFalse(answer?.isFailure)
+				const [words, shown] = answer?.modelOutput ?? []
+				assert.strictEqual(shown?.type === "file" ? shown.mediaType : undefined, "image/png")
+				assert.deepStrictEqual(JSON.parse(words?.type === "text" ? words.text : "{}").picture, {
+					design: "d1",
+					layer: frame,
+					name: "",
+					width: 780,
+					height: 200,
+					scale: 2,
+				})
+				// answered: nothing waits for it any more
+				assert.strictEqual((yield* send("GET", path, ADA)).status, 404)
+			}),
+	)
+
+	it.effect("asks the next page when one can't draw it or doesn't answer, then says so", () =>
+		Effect.gen(function* () {
+			const { asked, send, see } = setUp([ADA, EVE])
+			const seeing = yield* Effect.forkChild(see)
+			yield* settle
+			assert.strictEqual((yield* send("DELETE", `${LOOK_PATH}${asked[0]?.look}`, ADA)).status, 204)
+			yield* settle
+			assert.deepStrictEqual(
+				asked.map(({ seat }) => seat.person),
+				[ADA, EVE],
+			)
+			yield* TestClock.adjust("10 seconds")
+			const answer = yield* Fiber.join(seeing)
+			assert.isTrue(answer?.isFailure)
+			assert.include(JSON.stringify(answer?.result), "couldn't draw it")
+		}),
+	)
+
+	it.effect("says a person must open the design when nobody has it open", () =>
+		Effect.gen(function* () {
+			const answer = yield* setUp([]).see
+			assert.isTrue(answer?.isFailure)
+			assert.include(JSON.stringify(answer?.result), "Nobody has this design open")
+		}),
+	)
+})

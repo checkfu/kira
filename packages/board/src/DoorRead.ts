@@ -25,6 +25,7 @@ import type {
 	CodeInFull,
 	PullRequestLine,
 	ReviewsRead,
+	PictureAsked,
 } from "./DoorSchemas.ts"
 import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import { linksWhole } from "./DocLinks.ts"
@@ -530,9 +531,28 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			readonly doc?: string | undefined
 			readonly code?: string | undefined
 			readonly automation?: string | undefined
+			readonly picture?: PictureAsked | undefined
 		},
 		call: DoorCall,
 	) => {
+		if (given.picture !== undefined) {
+			if (given.doc === undefined) {
+				throw refusal("BadInput", "picture is of a design's layer: send the design's id as doc.")
+			}
+			const doc = findDoc(given.doc)
+			if (doc.archived || doc.hidden) {
+				throw refusal("Archived", "This design is archived: a person restores it to open it.")
+			}
+			const { name } = board.designs.looked(doc.id, given.picture.layer)
+			return {
+				picture: {
+					design: doc.id,
+					layer: given.picture.layer,
+					name,
+					...outsideOf("doc", doc.id, call.actor.by),
+				},
+			}
+		}
 		if (given.automation !== undefined) {
 			const automation = board.automations.get(given.automation)
 			if (automation === undefined) {

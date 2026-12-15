@@ -22,13 +22,17 @@ import {
 	IssueInFull,
 	ActLine,
 	IssueSummary,
+	PictureAsked,
+	PictureShown,
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
+import type { LookDrawn, Looks } from "./Looks.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { isRefused, refusal } from "@kira/board/Refused"
+import type { Refused } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
 import type { CallerHeaders } from "@kira/board/Handlers"
@@ -196,7 +200,7 @@ export const PICTURE_BYTES_SHOWN = 3_000_000
 
 const Get = Tool.make("get", {
 	description:
-		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with reviews: true, the open pull requests waiting on a person. A doc (by its id): its text as markdown, and the base DocWrite takes. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, issues, activity, links, newest updates and thread.",
+		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with reviews: true, the open pull requests waiting on a person. A doc (by its id): its text as markdown, and the base DocWrite takes. A design (a doc too): its pages as html, or with picture what a layer looks like, to check what you drew. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, issues, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
@@ -239,6 +243,12 @@ const Get = Tool.make("get", {
 				description: "An automation's id: whether it is on, and its newest version's definition",
 			}),
 		),
+		picture: Schema.optional(
+			PictureAsked.annotate({
+				description:
+					"With doc, a design's id: a picture of one of its layers as it is drawn, usually a top frame, instead of its html. A page that has the design open draws it, so a person must have it open",
+			}),
+		),
 	}),
 	success: Schema.Struct({
 		issue: Schema.optional(IssueInFull),
@@ -249,6 +259,7 @@ const Get = Tool.make("get", {
 		automation: Schema.optional(AutomationInFull),
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
+		picture: Schema.optional(PictureShown),
 		waiting: Waiting,
 	}),
 	failure: DoorRefused,
@@ -413,6 +424,7 @@ export const doorHandlers = (
 	hosted = false,
 	host?: Pick<Checkfu, "latest" | "calls">,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
+	looks?: Pick<Looks, "look">,
 ) => {
 	const door = makeDoor(board, hosted)
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
@@ -562,6 +574,30 @@ export const doorHandlers = (
 			return pictures
 		})
 
+	/** A design's layer as a picture a page drew, with its bytes as data; or why there is none. */
+	const lookAt = (design: string, asked: PictureAsked) =>
+		Effect.gen(function* () {
+			const { name: _, ...layer } = yield* Effect.fromResult(
+				answering(() => board.designs.looked(design, asked.layer)),
+			)
+			const refused = (why: Refused) =>
+				Effect.fromResult(
+					answering((): LookDrawn => {
+						throw why
+					}),
+				)
+			return yield* looks === undefined
+				? refused(refusal("Unavailable"))
+				: Effect.catch(
+						looks.look(design, {
+							...layer,
+							scale: asked.scale ?? 1,
+							region: asked.region ?? null,
+						}),
+						refused,
+					)
+		})
+
 	const handlers = DoorTools.toLayer({
 		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),
 		search: (given) => answerRead("search", (caller) => told(caller, door.search(given, caller))),
@@ -572,6 +608,20 @@ export const doorHandlers = (
 					answer: told(asking, door.get(given, asking, reading)),
 					caller: asking,
 				}))
+				if (answer.picture !== undefined && given.picture !== undefined) {
+					const { bytes, ...size } = yield* lookAt(answer.picture.design, given.picture)
+					const shown = { ...answer, picture: { ...answer.picture, ...size } }
+					const said = yield* Schema.encodeEffect(Get.successSchema)(shown).pipe(Effect.orDie)
+					yield* modelOutput([
+						Prompt.makePart("text", { text: JSON.stringify(said) }),
+						Prompt.makePart("file", {
+							mediaType: "image/png",
+							fileName: "layer.png",
+							data: Base64.encode(bytes),
+						}),
+					])
+					return shown
+				}
 				const pictures = yield* picturesOf(answer.issue?.key, caller)
 				if (pictures.length > 0) {
 					// beside the answer, never in it: base64 among the words would bury them
@@ -598,8 +648,9 @@ export const doorMcp = (
 	hosted = false,
 	host?: Pick<Checkfu, "latest" | "calls">,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
+	looks?: Pick<Looks, "look">,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf)
+	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(
