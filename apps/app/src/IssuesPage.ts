@@ -38,6 +38,9 @@ import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
 import {
 	afterFiled,
+	askRepeat,
+	repeatsNext,
+	Then,
 	closeDraft,
 	discardDraft,
 	openDraft,
@@ -145,7 +148,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	SubmittedNewIssue: {},
-	ToggledCreateMore: { on: Schema.Boolean },
+	PickedThen: { then: Then },
 	Discarded: {},
 	CreatedIssue: {
 		id: Schema.String,
@@ -712,8 +715,8 @@ const IssuesPageShown = Html.component({
 					: drafted
 			},
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
-			ToggledCreateMore: ({ on }) =>
-				$.evolve({ draft: (d) => (d._tag === "Writing" ? { ...d, more: on } : d) }),
+			PickedThen: ({ then }) =>
+				$.evolve({ draft: (d) => (d._tag === "Writing" ? { ...d, then } : d) }),
 			SubmittedNewIssue: () => {
 				const d = fileable($.model.draft)
 				if (d === undefined) {
@@ -726,10 +729,11 @@ const IssuesPageShown = Html.component({
 				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
 				// the row stays marked, as a new project's does, so it can be found once the toast is
 				// gone; only the newest
-				const filed = $.evolve({ draft: afterFiled, fresh: [id] }).send(
+				const told = $.evolve({ draft: afterFiled, fresh: [id] }).send(
 					ToastProvider,
 					filedToast(id, key, title),
 				)
+				const filed = repeatsNext($.model.draft) ? told.run(askRepeat(id, title)) : told
 				// filed without the labels picked: they go on now, or it says so
 				return labelsMissed(picked, labels)
 					? filed.run(
@@ -986,7 +990,7 @@ const IssuesPageShown = Html.component({
 							typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
 							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
 							submitted: IssuesPageMessage.SubmittedNewIssue(),
-							toggledMore: (on) => IssuesPageMessage.ToggledCreateMore({ on }),
+							pickedThen: (then) => IssuesPageMessage.PickedThen({ then }),
 							discarded: IssuesPageMessage.Discarded(),
 						},
 						(dialog) =>

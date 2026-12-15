@@ -1882,4 +1882,10 @@ CREATE TRIGGER IF NOT EXISTS automation_step_outputs_with_run AFTER DELETE ON au
 	DELETE FROM automation_step_outputs WHERE run = old.id;
 END;
 `,
+	// the automation that files an issue again and again: on the issue it was made from and on each
+	// one it files (Repeats.ts). Null for an issue that doesn't repeat.
+	`
+ALTER TABLE issues ADD COLUMN repeats TEXT;
+CREATE INDEX issues_repeats ON issues (repeats, number) WHERE repeats IS NOT NULL;
+`,
 ]

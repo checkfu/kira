@@ -344,6 +344,18 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		switch (command) {
 			case "IssueFile": {
 				const given = decode(Acts.IssueFile.input, input)
+				const again =
+					given.again === undefined
+						? undefined
+						: board.repeats.filing(call.inRun, given.again, call.actor.at)
+				if (again !== undefined && again.inTheWay._tag !== "Nothing") {
+					return {
+						done:
+							again.inTheWay._tag === "StillOpen"
+								? `Filed nothing: ${keyOf(again.inTheWay.number)}, the last one, is still open`
+								: `Filed nothing: ${keyOf(again.inTheWay.number)}, the last one, was filed too recently`,
+					}
+				}
 				const filed = board.issues.file(
 					{
 						id: call.newId("issue"),
@@ -356,11 +368,25 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 							? { project: projectOrNone(given.project) }
 							: { parent: findIssue(given.parent).id }),
 						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
-						...(given.due === undefined ? {} : { due: dayOf(given.due) }),
+						...(given.due !== undefined
+							? { due: dayOf(given.due) }
+							: given.dueIn === undefined
+								? {}
+								: {
+										due: board.repeats.dueIn(
+											call.inRun,
+											given.again?.timezone ?? "UTC",
+											given.dueIn,
+											call.actor.at,
+										),
+									}),
 					},
 					call.actor,
 					key,
 				)
+				if (again !== undefined) {
+					board.repeats.filed(filed.id, again.automation)
+				}
 				return issue(filed.number, "Filed")
 			}
 			case "IssueRename": {

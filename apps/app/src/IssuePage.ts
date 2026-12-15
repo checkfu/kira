@@ -8,6 +8,7 @@ import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
+import type { Repeating } from "@kira/board/Repeats"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -85,7 +86,15 @@ import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { activityLines } from "./ActivityFeed.ts"
-import { AppRoute, issueBranchName, issueHref, issueRoute, projectIssuesHref } from "./routes.ts"
+import { repeatsWords } from "./RepeatForm.ts"
+import {
+	AppRoute,
+	automationHref,
+	issueBranchName,
+	issueHref,
+	issueRoute,
+	projectIssuesHref,
+} from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -650,7 +659,12 @@ export const IssuePage = Html.component({
 					contained: true,
 					...(Option.isSome(issue)
 						? (() => {
-								const [star, copy, more] = issueActions(h, prefix, issue.value)
+								const [star, copy, more] = issueActions(
+									h,
+									prefix,
+									issue.value,
+									linksOf(h.queries.detail).repeats,
+								)
 								// the star and the "…" beside the breadcrumb, the link at the end of the bar
 								return {
 									beside: recordActions(h, "Issue", [star, more]),
@@ -752,6 +766,8 @@ interface Links {
 	readonly links: ReadonlyArray<LinkShown>
 	/** the pull requests that say they fix it */
 	readonly pullRequests: ReadonlyArray<PullRequest>
+	/** the automation that files it again */
+	readonly repeats: Repeating | null
 }
 const NO_LINKS: Links = {
 	original: null,
@@ -760,6 +776,7 @@ const NO_LINKS: Links = {
 	subIssues: [],
 	links: [],
 	pullRequests: [],
+	repeats: null,
 }
 const linksOf = (detail: Detail) =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
@@ -774,7 +791,13 @@ const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
  * What the bar of an issue's page offers, at every width: its star, Copy issue link, and More,
  * which names the rest (follow, copy its key or branch, archive).
  */
-const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => {
+const issueActions = (
+	h: Html.H<IssuePageMessage>,
+	prefix: string,
+	issue: DetailedIssue,
+	/** what files it again, where it repeats */
+	repeats: Repeating | null,
+) => {
 	const key = issueKey(prefix, issue)
 	return [
 		StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
@@ -807,7 +830,13 @@ const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: Detail
 						}),
 					},
 				],
-				issue.archived ? [] : [{ runsOn: { on: "issue", record: issue.id } }],
+				issue.archived
+					? []
+					: [
+							{ runsOn: { on: "issue", record: issue.id } },
+							// one that repeats already says so in its details, with the way to change how
+							...(repeats?.on === true ? [] : [{ repeats: { id: issue.id, title: issue.title } }]),
+						],
 				[
 					{
 						value: "archive",
@@ -1022,6 +1051,21 @@ const issueView = (
 				look: "rows",
 				access: issue.archived ? "reads" : "changes",
 			}),
+			links.repeats !== null &&
+				h.div
+					.key("repeats")
+					.attrs(sx(styles.related))
+					.children(
+						h.h2.attrs(sx(record.sideLabel)).children("Repeats"),
+						h.a
+							.attrs({
+								href: automationHref(links.repeats.automation),
+								...sx(styles.link, styles.inset),
+							})
+							.children(
+								`${repeatsWords(links.repeats.trigger, links.repeats.apart)}${links.repeats.on ? "" : " (off)"}`,
+							),
+					),
 			links.duplicates.length > 0 &&
 				h.div
 					.attrs(sx(styles.related))

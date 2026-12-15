@@ -43,6 +43,7 @@ import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
 import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
+import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
@@ -763,6 +764,8 @@ export const app = createApp({
 											}),
 											// a record's automations, asked for from its menu or from Search
 											AutomationsOnRecord(h, { key: "automations-on-record" }),
+											// Repeat…, from an issue's menu or a new one's dialog
+											RepeatDialog(h, { key: "repeat" }),
 											// ? lists the keys the open page takes
 											KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
 											// a phone's bar: the sections it has no room for, Settings and the account

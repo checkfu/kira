@@ -21,6 +21,7 @@ import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
 import { AutomationsData } from "./kira/Automations.ts"
 import { TriageData } from "./kira/Triage.ts"
+import { RepeatsData } from "./kira/Repeats.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
 
@@ -364,6 +365,8 @@ export {
 } from "./kira/Labels.ts"
 export type { Label } from "./kira/Labels.ts"
 
+export { RepeatIssue } from "./kira/Repeats.ts"
+
 const everything = pipe(
 	WorkspaceData,
 	and(IssuesData),
@@ -380,7 +383,7 @@ const everything = pipe(
 	and(TablesData),
 	and(ErrorsData),
 	and(DashboardsData),
-	and(pipe(AutomationsData, and(TriageData))),
+	and(pipe(AutomationsData, and(TriageData), and(RepeatsData))),
 	and(HostedBotsData),
 	and(ConnectionsData),
 	and(LabelsData),

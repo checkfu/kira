@@ -89,6 +89,7 @@ import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { any, migrate, rows } from "./Sql.ts"
 import { makeTriageRules } from "./TriageRules.ts"
+import { makeRepeats } from "./Repeats.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
@@ -804,7 +805,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		NotYours: "it isn't yours to change",
 	}
 
+	const repeats = makeRepeats(sql, automations, issues.get, (id) => labels.get(id)?.name)
+
 	return {
+		/** Issues that are filed again and again; see Repeats.ts. */
+		repeats,
 		issues: {
 			...issues,
 			/**
