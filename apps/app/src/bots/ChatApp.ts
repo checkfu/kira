@@ -1,13 +1,16 @@
 import { SecretValue, SigningSecret, WRONG_SIGNING } from "@kira/board/SecretRefs"
+import { ChatAppApi } from "@kira/wire/ChatAppApi"
+import type { LinkState } from "@kira/wire/ChatAppApi"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { HttpApiClientError } from "effect/http-api"
+import { Command, Query, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { call } from "../CodeRun.ts"
+import { ChatAppClient, ProjectChatAppClient } from "../ChatAppClient.ts"
 import { problemOf } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
@@ -22,58 +25,48 @@ import { space } from "../ui/uicontext/components/tokens.stylex.ts"
 // nothing of them is saved for Back or a reload. The app itself is made once by whoever runs the
 // team's workspace in it; a group conversation in the app is not linked.
 
-const LinkState = Schema.Struct({
-	link: Schema.NullOr(
-		Schema.Struct({
-			type: Schema.String,
-			space: Schema.String,
-			path: Schema.String,
-			at: Schema.Int,
-		}),
-	),
-	/** when messages last came in by the app, newest first as the service gives them */
-	conversations: Schema.Array(Schema.Struct({ at: Schema.String })),
-	groups: Schema.Boolean,
-})
-export type LinkState = typeof LinkState.Type
-
-/** The chat apps the agent service can bind: by its catalogue's id, and its name. */
-export const ChatApps = Schema.Struct({
-	apps: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-})
+export type { LinkState }
 
 /** Which chat apps a conversation can be linked from. */
-export class ChatAppsOf extends Query.Service<ChatAppsOf>()("kira/ChatApps", {
-	args: {},
-	success: ChatApps,
-	error: Schema.String,
+export class ChatAppsOf extends UiHttpApi.QueryService<ChatAppsOf>()("kira/ChatApps", {
+	api: ChatAppApi,
+	client: ChatAppClient,
+	group: "chatApps",
+	endpoint: "list",
 	staleTime: "1 hour",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () => call(http, HttpClientRequest.get("/api/chat-apps"), ChatApps),
-		),
-	)
-}
+}) {}
 
 /** Where a link is kept: a bot's, or a project's (a base path the server gave the card). */
 const PATH = (where: string) => `${where}/chat-app`
 
+const linkSchemas = UiHttpApi.schemas({ api: ChatAppApi, group: "chatApps", endpoint: "bot" })
+
+/** The base path of a link is a bot's or a project's: the one it is, and its id. */
+const whereOf = (where: string) => {
+	const [, , kind, id] = where.split("/")
+	return { kind: kind === "projects" ? "project" : "bot", id: id ?? "" } as const
+}
+
 /** A member's link of the chat app to a bot or a project, if they have one. */
 export class ChatAppOf extends Query.Service<ChatAppOf>()("kira/ChatApp", {
 	args: { where: Schema.String },
-	success: LinkState,
-	error: Schema.String,
+	success: linkSchemas.success,
+	error: linkSchemas.error,
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ where }) =>
-					call(http, HttpClientRequest.get(PATH(where)), LinkState),
-		),
+		Effect.gen(function* () {
+			const bots = yield* ChatAppClient
+			const projects = yield* ProjectChatAppClient
+			return ({ where }) => {
+				const { kind, id } = whereOf(where)
+				return HttpApiClientError.wrap(
+					kind === "project"
+						? projects.projectChatApp.project({ params: { id } })
+						: bots.chatApps.bot({ params: { bot: id } }),
+				)
+			}
+		}),
 	)
 }
 
