@@ -3,11 +3,12 @@ import { type Box, mainCluster, union } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
 import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidden, type Paint, type SceneIndex, type Shape } from "./Scene.ts"
+import { headedLine } from "./Heads.ts"
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
 import { textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
-import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
+import { BOARD_FRAME, dashArray, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
 // the canvas. A board's hand-drawn or clean paths, or a design's frames and boxes with their stacked
@@ -153,10 +154,9 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 	if (isConnector(s)) {
 		const [a, b] = connectorEnds(index, s)
 		const via = connectorVia(s)
-		const path = routePath(a, b, s.route, via)
+		const { path, heads: ends, ink: drawn } = headedLine(s, a, b, via, width)
 		const color = ink ?? ctx.tone(defaultInk)
-		const heads = [headPath(s.startHead ?? "none", path.after, a, width), headPath(s.endHead ?? (s.kind === "arrow" ? "arrow" : "none"), path.before, b, width)]
-			.filter((h) => h.d !== "")
+		const heads = ends
 			.map((h) => `<path d="${h.d}" fill="${h.filled ? color : "none"}" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"/>`).join("")
 		const text = s.text ?? ""
 		const size = s.font?.size ?? 16
@@ -173,7 +173,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			const clip = `wb-clip-${ctx.clips++}`
 			return `<clipPath id="${clip}"><path d="${path.d}"/></clipPath><g clip-path="url(#${clip})"><path d="${hatch}" transform="translate(${n(s.x)} ${n(s.y)})" fill="none" stroke="${fill}" stroke-width="${n(Math.max(1, Math.min(2, width / 2 + 0.5)))}" stroke-linecap="round"/></g>`
 		})()
-		return `<g${opacity}>${inside}<path d="${o.sketch ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
+		return `<g${opacity}>${inside}<path d="${o.sketch ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
 	}
 	if (o.look === "design" && isBox(s)) return designBox(index, s, o, ctx, kids)
 	switch (s.kind) {

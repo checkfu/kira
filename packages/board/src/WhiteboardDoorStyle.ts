@@ -18,7 +18,24 @@ const FONTS = {
 	code: '"Comic Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
 } as const
 
-const Head = Schema.Literals(["none", "arrow", "triangle", "dot", "bar"])
+/** What an arrow can end in: `dot` is a filled circle, and from `one` on they say how many. */
+const Head = Schema.Literals([
+	"none",
+	"arrow",
+	"triangle",
+	"triangle-outline",
+	"dot",
+	"circle-outline",
+	"diamond",
+	"diamond-outline",
+	"bar",
+	"one",
+	"many",
+	"one-or-many",
+	"exactly-one",
+	"zero-or-one",
+	"zero-or-many",
+])
 
 /** The looks an agent may give a shape. */
 export const look = {
@@ -48,7 +65,12 @@ export const look = {
 			description: "How a line or an arrow runs between its places. An elbow turns only squarely",
 		}),
 	),
-	startHead: Schema.optional(Head.annotate({ description: "An arrow's start. none when new" })),
+	startHead: Schema.optional(
+		Head.annotate({
+			description:
+				"An arrow's start. none when new. dot is a filled circle; one to zero-or-many say how many, between tables",
+		}),
+	),
 	endHead: Schema.optional(Head.annotate({ description: "An arrow's end. arrow when new" })),
 	font: Schema.optional(
 		Schema.Literals(["hand", "normal", "code"]).annotate({

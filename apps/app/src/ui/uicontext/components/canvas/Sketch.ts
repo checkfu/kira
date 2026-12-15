@@ -269,30 +269,6 @@ export const sketchRoute = (id: string, a: Point, b: Point, route: Shape["route"
 	return sketchLine(a, b, rand, roughness)
 }
 
-/**
- * The head at `tip`, arriving from `from`: an open arrow, a filled triangle, a dot or a bar. Filled
- * heads report `filled` so the renderer fills them with the stroke color.
- */
-export const headPath = (head: ArrowHead, from: Point, tip: Point, width: number): { readonly d: string; readonly filled: boolean } => {
-	if (head === "none") return { d: "", filled: false }
-	const angle = Math.atan2(tip.y - from.y, tip.x - from.x)
-	const size = 8 + width * 2.2
-	const at = (a: number, s = size) => ({ x: tip.x - s * Math.cos(angle + a), y: tip.y - s * Math.sin(angle + a) })
-	switch (head) {
-		case "arrow":
-			return { d: `M${pt(at(-Math.PI / 7))} L${pt(tip)} L${pt(at(Math.PI / 7))}`, filled: false }
-		case "triangle":
-			return { d: `M${pt(at(-Math.PI / 8))} L${pt(tip)} L${pt(at(Math.PI / 8))} Z`, filled: true }
-		case "dot": {
-			const r = 2.5 + width
-			const c = { x: tip.x - r * Math.cos(angle), y: tip.y - r * Math.sin(angle) }
-			return { d: `M${r2(c.x - r)} ${r2(c.y)} a${r2(r)} ${r2(r)} 0 1 0 ${r2(r * 2)} 0 a${r2(r)} ${r2(r)} 0 1 0 ${r2(-r * 2)} 0 Z`, filled: true }
-		}
-		case "bar":
-			return { d: `M${pt(at(-Math.PI / 2, size * 0.6))} L${pt(at(Math.PI / 2, size * 0.6))}`, filled: false }
-	}
-}
-
 // --- freehand ink -------------------------------------------------------------------------------
 
 /**

@@ -139,7 +139,11 @@ export const FillStyle = /* @__PURE__ */ Schema.Literals(["solid", "hachure", "c
 export type FillStyle = typeof FillStyle.Type
 
 /** What a line or arrow ends in. */
-export const ArrowHead = /* @__PURE__ */ Schema.Literals(["none", "arrow", "triangle", "dot", "bar"])
+export const ArrowHead = /* @__PURE__ */ Schema.Literals([
+	// "dot" is a filled circle: what it was called when the first boards were drawn
+	"none", "arrow", "triangle", "triangle-outline", "dot", "circle-outline", "diamond", "diamond-outline", "bar",
+	"one", "many", "one-or-many", "exactly-one", "zero-or-one", "zero-or-many",
+])
 export type ArrowHead = typeof ArrowHead.Type
 
 const shapeFields = {
