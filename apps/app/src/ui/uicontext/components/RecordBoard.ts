@@ -19,7 +19,7 @@ import { BOARD_MOVE_KEYS, BOARD_OPEN_KEY, boardBeside, boardMoveOf, boardShortcu
 import type { BoardDirection } from "./RecordBoard.core.ts"
 import { NONE, pickerItems } from "./RecordList.ts"
 import { sx } from "./Sx.ts"
-import { color, space, stroke } from "./tokens.stylex.ts"
+import { color, font, space, stroke, weight } from "./tokens.stylex.ts"
 
 // Records as cards in columns, one column per value of a field (a status, a stage). The owner sorts
 // each column and decides what a move does: dragging a card to another column asks for the field to
@@ -176,8 +176,8 @@ const styles = stylex.create({
 		backgroundColor: { default: color.app, ":is([data-drag-over])": color.hover },
 	},
 	// the head keeps its height when the cards overflow: only the cards give way
-	head: { display: "flex", alignItems: "center", gap: 8, margin: 0, paddingInline: 6, height: 28, flexShrink: 0, fontSize: "inherit", fontWeight: 500 },
-	count: { color: color.muted, fontWeight: 400 },
+	head: { display: "flex", alignItems: "center", gap: 8, margin: 0, paddingInline: 6, height: 28, flexShrink: 0, fontSize: font.sm, fontWeight: weight.medium },
+	count: { color: color.muted, fontWeight: weight.regular },
 	cards: { display: "flex", flexDirection: "column", gap: 6, overflowY: "auto", minHeight: 40 },
 	card: {
 		display: "flex",
@@ -200,10 +200,11 @@ const styles = stylex.create({
 	anchor: { position: "absolute", width: 0, height: 0, padding: 0, margin: 0, borderWidth: 0, overflow: "hidden", opacity: 0 },
 	// the browser's popover box, reset: the popup inside carries the look
 	positioner: { margin: 0, padding: 0, borderWidth: 0, backgroundColor: "transparent", outline: { default: "none", ":focus": "2px solid transparent" } },
-	top: { display: "flex", alignItems: "center", gap: 6, color: color.muted },
+	// a card reads as a list's row does: its title leads, and what stands around it is smaller and dim
+	top: { display: "flex", alignItems: "center", gap: 6, fontSize: font.meta, color: color.muted },
 	spacer: { flexGrow: 1 },
-	title: { overflowWrap: "anywhere" },
-	note: { color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	title: { fontSize: font.sm, fontWeight: weight.medium, overflowWrap: "anywhere" },
+	note: { fontSize: font.meta, color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	danger: { color: color.danger },
 	/** a column's status mark, in one box whatever it draws, so every column's name sits on one line */
 	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 },
@@ -215,10 +216,10 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: color.muted,
 		fontFamily: "inherit",
-		fontSize: "inherit",
+		fontSize: font.meta,
 		cursor: "pointer",
 	},
-	empty: { color: color.muted, paddingInline: 6, paddingBlock: 8 },
+	empty: { margin: 0, fontSize: font.meta, color: color.muted, paddingInline: 6, paddingBlock: 8 },
 })
 
 export const RecordBoard = /* @__PURE__ */ Html.component({
