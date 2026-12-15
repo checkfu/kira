@@ -27,8 +27,11 @@ export interface RecordType {
 	readonly key?: string
 	/** The fields a caller may change, each with what it accepts. */
 	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
-	/** A check that needs other rows (the project exists). Throws Refused. */
-	readonly check?: (field: string, value: Value) => void
+	/**
+	 * A check that needs other rows (the project exists). Throws Refused. `back` is true when an
+	 * undo puts back a value the record held: what was there may have been put away since.
+	 */
+	readonly check?: (field: string, value: Value, back?: boolean) => void
 	/** A check that needs the record as it is (a duplicate's status stays). Throws Refused. */
 	readonly checkChange?: (record: Row, field: string, to: Value) => void
 	/**
@@ -201,12 +204,12 @@ export const makeRecords = (
 		}
 		return found
 	}
-	const accepted = (type: RecordType, field: string, value: Value) => {
+	const accepted = (type: RecordType, field: string, value: Value, back = false) => {
 		const schema = field === "archived" ? Schema.Boolean : type.fields[field]
 		if (schema === undefined || !Schema.is(schema)(value)) {
 			throw refusal("BadInput", `That can't be the ${field} of a ${type.name}.`)
 		}
-		type.check?.(field, value)
+		type.check?.(field, value, back)
 	}
 	/** `putBack` is the change whose `was` this line brings back, if it does: its mark comes with it. */
 	const record = (
@@ -257,7 +260,7 @@ export const makeRecords = (
 		undoes: number | null,
 		putBack: number | null = undoes,
 	) => {
-		accepted(type, field, to)
+		accepted(type, field, to, undoes !== null)
 		const before = existing(type, id)
 		type.mayChange?.(before, actor, field)
 		if (before["archived"] === 1 && field !== "archived") {

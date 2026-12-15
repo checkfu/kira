@@ -100,6 +100,28 @@ describe("words put back", () => {
 	})
 })
 
+describe("an undo after its project was put away", () => {
+	it("puts an issue and a doc back in the archived project they were taken out of", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Launch" }, person(ADA, 3), "p")
+		made.issues.edit("t", "project", null, "p", person(ADA, 4), "in")
+		made.docs.create({ id: "d", title: "Plan", text: "", project: "p" }, person(ADA, 5), "d")
+		made.projects.edit("p", "archived", false, true, person(ADA, 6), "away")
+		made.issues.edit("t", "project", "p", null, person(ADA, 7), "out")
+		made.docs.edit("d", "project", "p", null, person(ADA, 8), "d-out")
+		// chosen afresh it is refused, as ever
+		assert.strictEqual(
+			tagOf(() => made.issues.edit("t", "project", null, "p", person(ADA, 9), "again")),
+			"NotFound",
+		)
+		const last = (type: "issue" | "doc", id: string) => made.history(type, id).at(-1)?.seq ?? 0
+		made.undo(last("issue", "t"), person(ADA, 10), "u1")
+		made.undo(last("doc", "d"), person(ADA, 11), "u2")
+		assert.strictEqual(made.issues.get("t")?.project, "p")
+		assert.strictEqual(made.docs.get("d")?.project, "p")
+	})
+})
+
 describe("Records.amend", () => {
 	it("folds a caller's run of changes to a field into one line, from before the run to now", () => {
 		const made = board()

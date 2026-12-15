@@ -724,7 +724,7 @@ export const issueType = (sql: Sql): RecordType => ({
 	name: "issue",
 	table: "issues",
 	fields: { ...IssueFields, labels: LabelIds },
-	check: (field, value) => {
+	check: (field, value, back = false) => {
 		// a duplicate always names its original: the status comes with marking one, never alone
 		if (field === "status" && value === "duplicate") {
 			throw refusal("BadInput", DUPLICATE_NEEDS_ORIGINAL)
@@ -737,7 +737,7 @@ export const issueType = (sql: Sql): RecordType => ({
 		}
 		if (
 			field === "project" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
+			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND (archived = 0 OR ?)", value, back ? 1 : 0)
 		) {
 			throw refusal("NotFound", "There is no project like that to put this in.")
 		}
