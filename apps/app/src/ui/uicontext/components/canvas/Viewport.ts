@@ -20,7 +20,8 @@ import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } fro
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
-import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
+import { isLoop } from "./Line.ts"
+import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
 	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
@@ -900,8 +901,18 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		].filter((head) => head.d !== "")
 		const text = editing === s.id ? "" : s.text ?? ""
 		const size = s.font?.size ?? 16
+		// a line that goes all the way round has an inside, filled as a box's is
+		const fill = isLoop(s) ? visiblePaints(s.fills)[0] : undefined
+		const fillCss = fill === undefined ? null : css(fill.color, fill.opacity ?? 1)
+		const hatch = fillCss === null ? "" : loopHatch(s, sketch === true, s.roughness ?? 1)
+		const clip = `clip-${s.id}`
 		const label = text === "" ? null : labelBox(text, size)
 		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
+			hatch !== "" && h.defs.children(h.clipPath.attrs({ id: clip }).children(h.path.attrs({ d: path.d }))),
+			fillCss !== null && h.path.attrs({ d: path.d, fill: hatch === "" ? fillCss : "transparent", stroke: "none", ...sx(styles.hitFill) }),
+			hatch !== "" && h.g.attrs({ "clip-path": `url(#${clip})` }).children(
+				h.path.attrs({ d: hatch, transform: `translate(${round(s.x - ox)} ${round(s.y - oy)})`, fill: "none", stroke: fillCss ?? "none", "stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))), "stroke-linecap": "round" }),
+			),
 			h.path.attrs({ d: path.d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 10)), ...sx(styles.hit) }),
 			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
 			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
@@ -1470,6 +1481,16 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const s = live.byId.get(gesture.onto)
 					return s !== undefined && h.g.key("ending").attrs(sx(overlayTone.selection)).children(
 						h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+					)
+				})(),
+				gesture._tag === "Pointing" && (() => {
+					const placed = [gesture.start, ...gesture.points].map((p) => toScreen(camera, p))
+					const next = toScreen(camera, gesture.current)
+					const bound = [gesture.from, gesture.to].flatMap((id) => { const s = id === null ? undefined : live.byId.get(id); return s === undefined ? [] : [s] })
+					return h.g.key("pointing").attrs(sx(overlayTone.selection)).children(
+						bound.map((s) => h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" })),
+						h.polyline.attrs({ points: polygon([...placed, next]), fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round" }),
+						placed.map((p, i) => h.circle.key(`p-${i}`).attrs({ cx: String(p.x), cy: String(p.y), r: i === 0 && gesture.current === gesture.start && gesture.points.length > 0 ? "6" : "4", fill: "white", stroke: "currentColor", "stroke-width": "1.5" })),
 					)
 				})(),
 				gesture._tag === "Creating" && (() => {

@@ -1,5 +1,6 @@
 import { heldBy, holdsLabel as outlined } from "../canvas/Labels.ts"
 import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch, type VerticalAlign } from "../canvas/Scene.ts"
+import { isLoop } from "../canvas/Line.ts"
 import { ROUND, SKETCH_LEADING, sketchFonts } from "../canvas/Sketch.ts"
 import type { DrawStyle } from "../canvas/Viewport.core.ts"
 
@@ -87,9 +88,9 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 			if (s.kind === "text") return { fills: [{ id: `${s.id}-f`, color: pick.color }] }
 			return s.kind === "sticky" || s.kind === "image" ? null : { strokes: [{ id: `${s.id}-s`, color: pick.color }] }
 		case "background":
-			return outlined(s) ? { fills: pick.color === null ? [] : [{ id: `${s.id}-f`, color: pick.color }] } : null
+			return outlined(s) || isLoop(s) ? { fills: pick.color === null ? [] : [{ id: `${s.id}-f`, color: pick.color }] } : null
 		case "fillStyle":
-			return outlined(s) ? { fillStyle: pick.fillStyle } : null
+			return outlined(s) || isLoop(s) ? { fillStyle: pick.fillStyle } : null
 		case "strokeWidth":
 			return outlined(s) || isConnector(s) || s.kind === "draw" ? { strokeWidth: pick.width } : null
 		case "dash":
@@ -145,8 +146,8 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 	return {
 		...style,
 		stroke: stroke ?? style.stroke,
-		fill: outlined(s) ? s.fills?.[0]?.color ?? null : style.fill,
-		fillStyle: outlined(s) ? s.fillStyle ?? "solid" : style.fillStyle,
+		fill: outlined(s) || isLoop(s) ? s.fills?.[0]?.color ?? null : style.fill,
+		fillStyle: outlined(s) || isLoop(s) ? s.fillStyle ?? "solid" : style.fillStyle,
 		strokeWidth: s.strokeWidth ?? style.strokeWidth,
 		dash: s.dash ?? (outlined(s) || isConnector(s) ? "solid" : style.dash),
 		font: s.font?.family ?? style.font,
@@ -179,7 +180,8 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 	const has = (...k: ReadonlyArray<string>) => k.some((x) => (kinds as ReadonlySet<string>).has(x))
 	return {
 		stroke: has("rect", "ellipse", "diamond", "arrow", "line", "draw", "text"),
-		background: has("rect", "ellipse", "diamond"),
+		// a line has an inside once it goes all the way round, as one about to be drawn may
+		background: has("rect", "ellipse", "diamond") || (selected.length === 0 ? tool === "line" : selected.some(isLoop)),
 		strokeWidth: has("rect", "ellipse", "diamond", "arrow", "line", "draw"),
 		dash: has("rect", "ellipse", "diamond", "arrow", "line"),
 		font: has("text", "sticky", "arrow", "line"),
