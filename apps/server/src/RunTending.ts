@@ -35,7 +35,7 @@ export const makeRunTending = (
 		| (Pick<Checkfu, "start" | "end" | "models" | "environments" | "vaults" | "message"> &
 				ChangesHost)
 		| undefined,
-	later: (start: Effect.Effect<void>) => void,
+	later: (start: Effect.Effect<void>) => Effect.Effect<void>,
 	after: Effect.Effect<void> = Effect.void,
 ) => {
 	if (checkfu === undefined) {
@@ -78,7 +78,7 @@ export const makeRunTending = (
 		const now = yield* Clock.currentTimeMillis
 		for (const say of board.code.unsaid(STARTS_A_TEND).filter((each) => !saying.has(each.id))) {
 			saying.add(say.id)
-			later(
+			yield* later(
 				send(say, now).pipe(
 					Effect.ensuring(Effect.sync(() => saying.delete(say.id))),
 					Effect.andThen(after),
@@ -96,7 +96,7 @@ export const makeRunTending = (
 		const at = yield* Clock.currentTimeMillis
 		for (const session of waiting) {
 			flying.add(session.id)
-			later(
+			yield* later(
 				// recorded as its owner's: the session is theirs, whoever asked for it
 				startRun(board, checkfu, session, person(session.owner, at)).pipe(
 					Effect.ensuring(Effect.sync(() => flying.delete(session.id))),

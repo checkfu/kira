@@ -134,10 +134,8 @@ const setUp = (
 		},
 		dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
 	}
-	const tend = makeBotTending(
-		options.given?.(board) ?? board,
-		checkfu,
-		(work) => void held.push(work),
+	const tend = makeBotTending(options.given?.(board) ?? board, checkfu, (work) =>
+		Effect.sync(() => void held.push(work)),
 	)
 	/** Runs the work held so far, and whatever it held in turn. */
 	const land: Effect.Effect<void> = Effect.suspend(() =>

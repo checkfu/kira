@@ -73,7 +73,7 @@ export const makeBotTending = (
 				"makeBot" | "updateBot" | "startChat" | "makeTeammateKey" | "dropVault" | "credentials"
 		  >
 		| undefined,
-	later: (work: Effect.Effect<void>) => void,
+	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
 	after: Effect.Effect<void> = Effect.void,
 ) => {
 	if (checkfu === undefined) {
@@ -319,7 +319,7 @@ export const makeBotTending = (
 			}),
 		)
 
-	const tend: Effect.Effect<void> = Effect.sync(() => {
+	const tend: Effect.Effect<void> = Effect.gen(function* () {
 		const jobs = [
 			...board.hosted.work().map((work) => [`bot:${work.bot.id}`, tendBot(work)] as const),
 			...board.hosted
@@ -345,7 +345,7 @@ export const makeBotTending = (
 			.slice(0, Math.max(0, BOTS_A_TEND - busy.size))
 		for (const [key, job] of jobs) {
 			busy.add(key)
-			later(
+			yield* later(
 				job.pipe(
 					Effect.ensuring(Effect.sync(() => busy.delete(key))),
 					// a bot made is chats that can start: look again, with nothing else changed. Not
