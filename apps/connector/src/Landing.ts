@@ -1,4 +1,11 @@
-import type { MergeOutcome, MergeWords, NotLanded, PushOutcome } from "@kira/wire/Machine"
+import type {
+	MergeOutcome,
+	MergeWords,
+	NotLanded,
+	PullPushOutcome,
+	PushOutcome,
+} from "@kira/wire/Machine"
+import { isRefName } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import { execFile } from "node:child_process"
 import type { Places } from "./Places.ts"
@@ -189,6 +196,68 @@ export const makeLanding = (places: Pick<Places, "landing">, run: Run = runHere)
 				return made.code === 0
 					? (opened(made.out) ?? refused("pull_failed", saidBy(made)))
 					: refused("pull_failed", saidBy(made))
+			}),
+
+		/**
+		 * Pushes a session's commits onto the branch of the pull request it started from: its own
+		 * pull request, in this repository, so a fork's is never pushed to. Checked here against how
+		 * the session began, whatever Kira says: that pull request's number and branch alone, a name
+		 * git takes for a branch, never the default branch, never with force (a branch that moved on
+		 * is left as it is), and only what the session committed.
+		 */
+		pushTo: (session: string, number: number, branch: string): Effect.Effect<PullPushOutcome> =>
+			Effect.gen(function* () {
+				const at = yield* places.landing(session)
+				if (at === undefined) {
+					return refused("no_worktree")
+				}
+				const { pull } = at
+				if (
+					pull === undefined ||
+					pull.fork ||
+					pull.number !== number ||
+					pull.branch !== branch ||
+					!isRefName(branch)
+				) {
+					return refused("not_its_pull")
+				}
+				const git = (...args: ReadonlyArray<string>) => run("git", at.path, args)
+				if ((yield* git("remote", "get-url", "origin")).code !== 0) {
+					return refused("no_remote")
+				}
+				const head = yield* git("ls-remote", "--symref", "origin", "HEAD")
+				if (head.code !== 0) {
+					return refused("push_failed", saidBy(head))
+				}
+				const target = defaultIn(head.out)
+				if (target === undefined) {
+					return refused("default_unknown")
+				}
+				if (target === branch) {
+					return refused("default_branch")
+				}
+				const own = yield* git("rev-list", "--count", `${at.base}..refs/heads/${at.branch}`)
+				if (own.code !== 0) {
+					return refused("push_failed", saidBy(own))
+				}
+				if (Number(own.out.trim()) === 0) {
+					return refused("nothing_committed")
+				}
+				// no `+` and no --force: git itself refuses what is not a step forward of that branch
+				const pushed = yield* git(
+					"push",
+					"--no-follow-tags",
+					"origin",
+					`refs/heads/${at.branch}:refs/heads/${branch}`,
+				)
+				if (pushed.code !== 0) {
+					return refused("push_failed", saidBy(pushed))
+				}
+				const status = yield* git("status", "--porcelain")
+				return {
+					_tag: "Pushed",
+					left: status.out.split("\n").filter((line) => line !== "").length,
+				} as const
 			}),
 
 		/** Merges a session's pull request at the commit its owner was shown, and at no other. */

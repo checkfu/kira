@@ -1,5 +1,6 @@
 import { FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
+import { RefName } from "@kira/board/SessionBase"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
@@ -138,6 +139,17 @@ export const ToMachine = Schema.Union([
 		/** the key of the issue it works on, for the description to name */
 		fixes: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z]+-\d+$/u))),
 	}),
+	/**
+	 * A session's owner pressed to have its work pushed onto the branch of the pull request it
+	 * started from, which is in the repository itself and not a fork's. Sent only to a machine that
+	 * has said it `lands_pull`, and checked there again against the session's own start.
+	 */
+	Schema.TaggedStruct("pushTo", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		number: Schema.Int,
+		branch: RefName,
+	}),
 	/** A session's owner pressed to have its pull request merged. */
 	Schema.TaggedStruct("merge", {
 		ask: Ask,
@@ -189,6 +201,12 @@ export const CHECKS_PROGRAM = "checks_program"
 export const LANDS = "lands"
 
 /**
+ * What a connector says it can do: push a session's work onto the branch of the pull request it
+ * started from. One that cannot is never asked, so its press is refused in Kira in words.
+ */
+export const LANDS_PULL = "lands_pull"
+
+/**
  * Why a session's work did not land: it has no worktree here with work in it; that repository has no
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;
  * nothing is committed on the branch; `gh` is not on the machine, or not signed in; or git, or `gh`
@@ -225,6 +243,13 @@ export const PushOutcome = Schema.Union([
 ])
 export type PushOutcome = typeof PushOutcome.Type
 
+/** What a `pushTo` came to. `left`: how many files in its worktree are changed and not committed. */
+export const PullPushOutcome = Schema.Union([
+	Schema.TaggedStruct("Pushed", { left: Schema.Int }),
+	Refused,
+])
+export type PullPushOutcome = typeof PullPushOutcome.Type
+
 /** What a `merge` came to. `Taken`: the code host took it; its own queue may still hold it. */
 export const MergeOutcome = Schema.Union([Schema.TaggedStruct("Taken", {}), Refused])
 export type MergeOutcome = typeof MergeOutcome.Type
@@ -248,6 +273,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("said", { ask: Ask, outcome: SayOutcome }),
 	/** What a `push` came to. */
 	Schema.TaggedStruct("pushed", { ask: Ask, outcome: PushOutcome }),
+	/** What a `pushTo` came to. */
+	Schema.TaggedStruct("pushedTo", { ask: Ask, outcome: PullPushOutcome }),
 	/** What a `merge` came to. */
 	Schema.TaggedStruct("merged", { ask: Ask, outcome: MergeOutcome }),
 ])
