@@ -12,7 +12,10 @@ describe("the line under a message that says how many replies it has", () => {
 		const panel = readFileSync(new URL("../src/ThreadPanel.ts", import.meta.url), "utf8")
 		const row = /\tthreadRow: \{[\s\S]*?\n\t\},/u.exec(panel)?.[0] ?? ""
 		assert.match(row, /fontSize: font\.base,/u)
-		const sizes = readFileSync(new URL("../src/ui/uicontext/components/tokens.stylex.ts", import.meta.url), "utf8")
+		const sizes = readFileSync(
+			new URL("../src/ui/uicontext/components/tokens.stylex.ts", import.meta.url),
+			"utf8",
+		)
 		assert.isBelow(px(sizes, "base"), px(sizes, "prose"))
 	})
 })

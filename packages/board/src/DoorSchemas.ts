@@ -1236,7 +1236,9 @@ export const Acts = {
 		input: Schema.Struct({
 			design: DocId,
 			page: Schema.String,
-			color: Schema.optional(Schema.String.annotate({ description: "A CSS color, or var(--token)" })),
+			color: Schema.optional(
+				Schema.String.annotate({ description: "A CSS color, or var(--token)" }),
+			),
 		}),
 	},
 	DesignMovePage: {
