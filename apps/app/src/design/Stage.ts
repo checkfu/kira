@@ -982,6 +982,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// typed it is the browser's own
 				(mod && event.code === "KeyA" && !event.altKey && !typing) ||
 				((event.key === "PageDown" || event.key === "PageUp") && !typing) ||
+				// mod+R names the selected layer; with none it is the browser's, which loads the page again
+				(mod &&
+					event.code === "KeyR" &&
+					!event.altKey &&
+					!event.shiftKey &&
+					!typing &&
+					node.hasAttribute("data-selected")) ||
 				// an arrow moves the selected layer, or the view with none; never the page around it
 				(event.key.startsWith("Arrow") && !typing) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||

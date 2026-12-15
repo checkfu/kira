@@ -9,6 +9,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { givenUp, LeaveOnEscape, leftBy } from "../src/design/LeaveField.ts"
 import { assert, describe, it } from "vitest"
+import { ShowPicked } from "../src/design/Folds.ts"
 import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
@@ -3143,6 +3144,41 @@ describe("a design file's page", () => {
 			yield* page.expect(item(/^Delete/u)).toBeAbsent()
 			yield* page.click(item(/^Select all/u))
 			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("folds a frame's layers away in the list, and opens it for a layer picked or named", async () => {
+		const { layer } = seeded()
+		const collapse = HtmlLocator.role("button", { name: "Collapse Card" })
+		const expand = HtmlLocator.role("button", { name: "Expand Card" })
+		const key = { mod: false, shift: false, alt: false }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(layerRow("Hello there")).toExist()
+			yield* page.click(collapse)
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.expect(expand).toHaveAttribute("aria-expanded", "false")
+			// picked on the canvas, its row is there to be seen
+			yield* page.mounted(ShowPicked, "title")
+			yield* page.expect(layerRow("Hello there")).toExist()
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...key,
+				key: "¬",
+				code: "KeyL",
+				alt: true,
+			})
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "title", shift: false })
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				...key,
+				key: "r",
+				code: "KeyR",
+				mod: true,
+			})
+			yield* page.expect(HtmlLocator.label("Layer name")).toExist()
+			yield* page.expect(collapse).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
