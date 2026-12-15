@@ -1,4 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
+import { OPERATOR_WORDS, OPERATORS, OPERATORS_FOR, takesValue } from "@kira/board/Conditions"
+import type { Operator } from "@kira/board/Conditions"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import type { EventOn } from "@kira/board/AutomationEvents"
 import { EVENT_FIELDS } from "@kira/board/Automations"
@@ -170,11 +172,20 @@ const TRIGGER_WORDS = [
 	["email", "When its address gets an email"],
 ] as const
 
-const OP_WORDS = [
-	["is", "is"],
-	["has", "has"],
-	["hasNot", "hasn't"],
-] as const
+/**
+ * The operators offered for a field, in words: a list (an issue's labels) has or hasn't a value or is
+ * empty; any other field is a value, or words, or a number to compare.
+ */
+const opsFor = (field: string, picked: Operator): ReadonlyArray<readonly [string, string]> => {
+	const fits: ReadonlyArray<Operator> =
+		field === "labels"
+			? OPERATORS_FOR.list
+			: OPERATORS.filter((op) => op !== "has" && op !== "hasNot")
+	// one already written that the field's kind would not offer stays shown, so the page says what it is
+	return (fits.includes(picked) ? fits : [...fits, picked]).map(
+		(op) => [op, OPERATOR_WORDS[op]] as const,
+	)
+}
 
 /** The fields of a type of record a condition may name: an issue's labels too. */
 const fieldsOf = (on: EventOn): ReadonlyArray<string> => [
@@ -202,7 +213,11 @@ const conditionValue = <M>(
 ): View.Content<M> => {
 	const set = (value: string) =>
 		options_.edit({ _tag: "SetCondition", index: at, field: "value", value })
-	if (condition.field === "labels" && condition.op !== "is") {
+	if (!takesValue(condition.op)) {
+		// "is empty" compares with nothing: no value to type
+		return h.span.attrs({ hidden: "" })
+	}
+	if (condition.field === "labels" && (condition.op === "has" || condition.op === "hasNot")) {
 		const picked = String(condition.value ?? "")
 		const known = options_.labels.filter((label) => !label.archived || label.id === picked)
 		return Select(h, { style: styles.fit })
@@ -238,7 +253,7 @@ const conditionValue = <M>(
 	return Input(h, { style: styles.grow })
 		.attrs({
 			"aria-label": `Value for condition ${at + 1}`,
-			placeholder: "empty",
+			placeholder: condition.op === "in" ? "one, two, three" : "empty",
 		})
 		.value(condition.value === null ? "" : String(condition.value))
 		.on("input", ({ value }) => set(value))
@@ -424,7 +439,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 								.on("change", ({ value }) =>
 									options_.edit({ _tag: "SetCondition", index: at, field: "op", value }),
 								)
-								.children(options(h, OP_WORDS, condition.op)),
+								.children(options(h, opsFor(condition.field, condition.op), condition.op)),
 							conditionValue(h, options_, condition, at),
 							iconButton(h, {
 								label: `Remove condition ${at + 1}`,

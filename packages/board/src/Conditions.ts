@@ -110,6 +110,50 @@ export const valueOf = (
 ): ConditionValue | ReadonlyArray<ConditionValue> | undefined =>
 	takesValue(operatorOf(condition)) ? Reflect.get(condition, operatorOf(condition)) : undefined
 
+/**
+ * A condition's value as one thing to type or pick, for a builder: what it is compared with, an
+ * "is one of" as its values joined by commas, an "is empty" as nothing.
+ */
+export const valueAsKept = (condition: Condition): ConditionValue => {
+	if ("is" in condition) {
+		return condition.is
+	}
+	if ("isNot" in condition) {
+		return condition.isNot
+	}
+	if ("has" in condition) {
+		return condition.has
+	}
+	if ("hasNot" in condition) {
+		return condition.hasNot
+	}
+	if ("contains" in condition) {
+		return condition.contains
+	}
+	if ("notContains" in condition) {
+		return condition.notContains
+	}
+	if ("startsWith" in condition) {
+		return condition.startsWith
+	}
+	if ("gt" in condition) {
+		return condition.gt
+	}
+	if ("gte" in condition) {
+		return condition.gte
+	}
+	if ("lt" in condition) {
+		return condition.lt
+	}
+	if ("lte" in condition) {
+		return condition.lte
+	}
+	if ("in" in condition) {
+		return condition.in.map((each) => String(each ?? "")).join(", ")
+	}
+	return ""
+}
+
 /** The fields that are about the change, not the record: who made it. */
 export const BY_FIELDS: ReadonlySet<string> = new Set(["by", "by_kind"])
 
