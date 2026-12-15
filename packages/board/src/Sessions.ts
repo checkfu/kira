@@ -119,6 +119,21 @@ export const UndoRun = Schema.Struct({
 })
 export type UndoRun = typeof UndoRun.Type
 
+/**
+ * A record's changes that still stand: neither undone nor an undo. One whose undo was itself undone
+ * stands again.
+ */
+const standingOf = (history: ReadonlyArray<Change>): ReadonlyArray<Change> => {
+	const undone = new Set<number>()
+	// the newest first: whether an undo stands is known before the line it undid is met
+	for (const line of history.toSorted((a, b) => b.seq - a.seq)) {
+		if (line.undoes !== null && !undone.has(line.seq)) {
+			undone.add(line.undoes)
+		}
+	}
+	return history.filter((line) => line.undoes === null && !undone.has(line.seq))
+}
+
 /** Puts back each of these lines on its own, in the order given, and says how each ended. */
 export const undoLines = (
 	records: Records,
@@ -134,9 +149,7 @@ export const undoLines = (
 			if (
 				line.type === "row" &&
 				line.field === "created" &&
-				records
-					.history("row", line.record)
-					.some((later) => later.seq > line.seq && later.undoes === null)
+				standingOf(records.history("row", line.record)).some((later) => later.seq > line.seq)
 			) {
 				throw refusal("Changed", "Changed since it was made, so it stays.")
 			}

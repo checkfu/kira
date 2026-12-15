@@ -557,8 +557,8 @@ export const TableSummary = Schema.Struct({
 			name: Schema.String.annotate({ description: "How a command or a filter names the column" }),
 			kind: FieldKind,
 			choices: Schema.optional(Schema.Array(Schema.String)),
-			filters: Schema.Array(FilterOp).annotate({
-				description: "What a filter can ask of this column",
+			filters: Schema.optional(Schema.Array(FilterOp)).annotate({
+				description: "From get: what a filter can ask of this column",
 			}),
 		}),
 	),
