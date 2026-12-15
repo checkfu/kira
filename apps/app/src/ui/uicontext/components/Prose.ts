@@ -11,7 +11,8 @@ import { color, font, motion, space, corner, elevation } from "./tokens.stylex.t
 // inject markup.
 
 const styles = stylex.create({
-	prose: { color: color.fg, fontSize: font.base, lineHeight: 1.6, overflowWrap: "anywhere" },
+	// isolated: what a link in it lifts over its neighbours for a finger stays inside the text
+	prose: { isolation: "isolate", color: color.fg, fontSize: font.base, lineHeight: 1.6, overflowWrap: "anywhere" },
 	plain: { whiteSpace: "pre-wrap" },
 	// the rhythm between blocks is a gap, not margins, so a page's own margin reset can't erase it
 	flow: { display: "flex", flexDirection: "column", gap: "0.7em" },

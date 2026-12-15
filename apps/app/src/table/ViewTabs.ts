@@ -37,8 +37,6 @@ const styles = stylex.create({
 			':is([data-drop-position="after"])': `2px 0 0 ${color.accent}`,
 		},
 	},
-	// many views scroll sideways in their own box, and what stands beside them stays
-	scroll: { minInlineSize: 0, overflowX: "auto", scrollbarWidth: "none" },
 })
 
 /** What a view's tab says. */
@@ -262,7 +260,8 @@ export const ViewTabs = Html.component({
 				onEmit: ({ from, to }) => Message.Dragged({ from, to }),
 				view: (sortable) =>
 					sortable
-						.list(h.nav.attrs({ "aria-label": "Views", ...sx(pillStyle.row, styles.scroll) }))
+						// many views scroll sideways in their own box, and what stands beside them stays
+						.list(h.nav.attrs({ "aria-label": "Views", ...sx(pillStyle.row, pillStyle.scroll) }))
 						.children(
 							...views.map((view) =>
 								sortable

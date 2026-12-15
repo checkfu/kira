@@ -6,6 +6,7 @@ import { EditDoc, failureText } from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { density } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // A design's or a whiteboard's name, last in its page's header, renamed where it stands: a click
 // on it, or File > Rename, makes it a field holding the name, picked. Enter or leaving the field
@@ -112,7 +113,8 @@ export const stepNaming = <M>(
 const styles = stylex.create({
 	// the name as the trail draws it, with a button's hover and ring around it
 	name: {
-		height: "auto",
+		// a finger gets the bar's height to tap, as the trail's links do
+		height: { default: "auto", "@media (pointer: coarse)": density.control },
 		paddingBlock: 2,
 		paddingInline: 4,
 		marginInline: -4,
