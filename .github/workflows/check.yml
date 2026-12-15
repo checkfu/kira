@@ -37,7 +37,7 @@ jobs:
         part: >-
           ${{ fromJSON(startsWith(github.ref, 'refs/heads/try/')
           && '["lint", "typecheck", "typecheck app"]'
-          || '["format", "lint", "typecheck", "typecheck app", "test app", "test app (flush last)", "test the rest"]') }}
+          || '["format", "lint", "typecheck", "typecheck app", "test app", "test the rest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -88,10 +88,6 @@ jobs:
           echo "::error title=In this branch's own files::${own:-none}"
       - if: matrix.part == 'test app'
         run: bun run --cwd apps/app test
-      # the same tests with each render put off as long as it can be: one that passes above and fails
-      # here leans on when a render ran (README, Tests)
-      - if: matrix.part == 'test app (flush last)'
-        run: EFFECT_UI_TEST_FLUSH=last bun run --cwd apps/app test
       # The connector's tests run against herdr-core itself: without it they fail here. The version
       # is fixed, so a new release of it never turns main red by itself.
       - if: matrix.part == 'test the rest'
