@@ -1,0 +1,152 @@
+import { isRefName } from "@kira/board/SessionBase"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { EditProject, ProjectGet, settledAs } from "./Kira.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// The branch a project's new sessions start from, on the project's page. None is the repository's
+// default branch. A session started from another branch or a pull request says so itself. It is a
+// field of the project, so a change of it is a line of its history and is undone like any.
+
+const Writing = Schema.Union([
+	Schema.TaggedStruct("Nothing", {}),
+	Schema.TaggedStruct("Writing", { text: Schema.String, saving: Schema.Boolean }),
+])
+const NOTHING: typeof Writing.Type = { _tag: "Nothing" }
+
+const ProjectBaseMessage = UiSchema.TaggedEnum({
+	ClickedEdit: {},
+	ClickedRemove: {},
+	ClickedCancel: {},
+	Typed: { text: Schema.String },
+	Submitted: {},
+	Saved: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	box: { display: "flex", flexDirection: "column", gap: 8, minWidth: 0 },
+	head: { display: "flex", alignItems: "center", gap: 8, minHeight: 32 },
+	label: { flexGrow: 1, fontSize: font.base, color: color.fg },
+	note: { margin: 0, fontSize: font.base, color: color.muted },
+	form: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" },
+})
+
+export const ProjectBase = Html.component({
+	name: "ProjectBase",
+	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
+	model: Schema.Struct({ writing: Writing, error: Schema.NullOr(Schema.String) }),
+	message: ProjectBaseMessage,
+	queries: { detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) } },
+}).make({
+	init: () => ({ writing: NOTHING, error: null }),
+	update: ($, message) => {
+		const project = Option.getOrNull(AsyncResult.value($.queries.detail))?.project
+		const { writing } = $.model
+		const set = (to: string | null) =>
+			EditProject.make({
+				id: $.props.project,
+				field: "base_branch",
+				was: project?.base_branch ?? null,
+				to,
+			}).pipe(settledAs((reason) => ProjectBaseMessage.Saved({ reason })))
+		return ProjectBaseMessage.match(message, {
+			ClickedEdit: () =>
+				$.evolve({
+					writing: { _tag: "Writing", text: project?.base_branch ?? "", saving: false },
+					error: null,
+				}),
+			ClickedRemove: () => $.evolve({ error: null }).run(set(null)),
+			ClickedCancel: () => $.evolve({ writing: NOTHING, error: null }),
+			Typed: ({ text }) =>
+				writing._tag === "Nothing" ? $.model : $.evolve({ writing: { ...writing, text } }),
+			Submitted: () => {
+				if (writing._tag === "Nothing" || writing.saving) {
+					return $.model
+				}
+				const name = writing.text.trim()
+				return name === "" || isRefName(name)
+					? $.evolve({ writing: { ...writing, saving: true }, error: null }).run(
+							set(name === "" ? null : name),
+						)
+					: $.evolve({ error: `"${name}" is not a branch name.` })
+			},
+			// refused, what was written stays to send again
+			Saved: ({ reason }) =>
+				reason === null || writing._tag === "Nothing"
+					? $.evolve({ writing: NOTHING, error: reason })
+					: $.evolve({ writing: { ...writing, saving: false }, error: reason }),
+		})
+	},
+	view: (h, model) => {
+		const detail = Option.getOrNull(AsyncResult.value(h.queries.detail))
+		if (detail === null) {
+			return h.div
+		}
+		const { archived } = h.props
+		const { writing } = model
+		const held = detail.project.base_branch ?? null
+		const wrong =
+			model.error === null ? null : InlineNotice(h, { tone: "danger", text: model.error })
+		if (writing._tag === "Writing") {
+			return h.form
+				.key("form")
+				.attrs(sx(styles.box))
+				.on("submit", ProjectBaseMessage.Submitted(), { preventDefault: true })
+				.children(
+					h.span.attrs(sx(styles.label)).children("Base branch"),
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							"New sessions start from it. Leave it empty for the repository's default branch.",
+						),
+					h.div.attrs(sx(styles.form)).children(
+						Input(h)
+							.attrs({
+								"aria-label": "Base branch",
+								placeholder: "main",
+								autocomplete: "off",
+								spellcheck: "false",
+							})
+							.value(writing.text)
+							.on("input", ({ value }) => ProjectBaseMessage.Typed({ text: value })),
+						Button(h, { size: "sm", tone: "accent", type: "submit" })
+							.disabled(writing.saving)
+							.children("Save"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", ProjectBaseMessage.ClickedCancel())
+							.children("Cancel"),
+					),
+					wrong,
+				)
+		}
+		return h.div
+			.key("row")
+			.attrs(sx(styles.box))
+			.children(
+				h.div.attrs(sx(styles.head)).children(
+					h.span
+						.attrs(sx(styles.label))
+						.children(`Base branch: ${held ?? "the repository's default"}`),
+					!archived &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attr("aria-label", held === null ? "Set base branch" : "Edit base branch")
+							.on("click", ProjectBaseMessage.ClickedEdit())
+							.children(held === null ? "Set" : "Edit"),
+					!archived &&
+						held !== null &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attr("aria-label", "Remove base branch")
+							.on("click", ProjectBaseMessage.ClickedRemove())
+							.children("Remove"),
+				),
+				wrong,
+			)
+	},
+})

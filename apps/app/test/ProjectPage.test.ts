@@ -161,6 +161,33 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("keeps the branch its new sessions start from, a git branch's name, and none is the repository's own", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const branch = HtmlLocator.role("textbox", { name: "Base branch" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(Locator.text("Base branch: the repository's default")).toExist()
+			yield* page.click(button("Set base branch"))
+			// what is no branch's name is not kept, and what was written stays to be mended
+			yield* page.type(branch, "--evil")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("is not a branch name")).toExist()
+			assert.isNull(board.projects.get("p1")?.base_branch ?? null)
+			yield* page.type(branch, "develop")
+			yield* page.click(button("Save"))
+			yield* page.expect(branch).toBeAbsent()
+			assert.strictEqual(board.projects.get("p1")?.base_branch, "develop")
+			yield* page.expect(Locator.text("Base branch: develop")).toExist()
+			yield* page.expect(Locator.text("changed the base branch")).toExist()
+			yield* page.click(button("Remove base branch"))
+			yield* page.expect(Locator.text("Base branch: the repository's default")).toExist()
+			assert.isNull(board.projects.get("p1")?.base_branch ?? null)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("says its status in its pills and its side column, and nowhere else", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

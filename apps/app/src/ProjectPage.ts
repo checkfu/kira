@@ -54,6 +54,7 @@ import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectMilestones } from "./ProjectMilestones.ts"
 import { ProjectPrompts } from "./ProjectPrompts.ts"
+import { ProjectBase } from "./ProjectBase.ts"
 import { ProjectSetup } from "./ProjectSetup.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectIssuesHref, issueHref, automationHref, channelHref } from "./routes.ts"
@@ -991,6 +992,10 @@ const projectView = (
 			ProjectMilestones(h, { key: `milestones:${project.id}`, props: { project: project.id } }),
 			ProjectPrompts(h, {
 				key: `prompts:${project.id}`,
+				props: { project: project.id, archived: project.archived },
+			}),
+			ProjectBase(h, {
+				key: `base:${project.id}`,
 				props: { project: project.id, archived: project.archived },
 			}),
 			ProjectSetup(h, {
