@@ -76,6 +76,8 @@ const NOT_MOVES = {
 	namedDue: "a read: when a bot that messages name may be woken",
 	waitingOnYes:
 		"a chat Kira woke its bot in waits for a yes: its person hears, the task is not touched",
+	waitsNoMore: "a chat waits on no yes now: its person is told so no more, the task is not touched",
+	goesOn: "a chat is set going again: nothing of a task",
 	wakeNamed: "a chat starts for a bot that messages name: nothing of a task",
 } as const
 type Unplaced = Exclude<keyof Board["tasks"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>

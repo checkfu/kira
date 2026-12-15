@@ -414,8 +414,11 @@ export const taskChatId = (task: string, slot: number) =>
 
 export const makeBotTasks = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "muted">,
-	notices: Pick<Notices, "fromBot" | "fromBotTask">,
+	hosted: Pick<HostedBots, "get" | "muted" | "stood">,
+	notices: Pick<
+		Notices,
+		"fromBot" | "fromBotTask" | "botWaits" | "botWaitsNoMore" | "botChatPast" | "botTaskPast"
+	>,
 	conversationRuns: ConversationRuns,
 	beat: () => void = () => undefined,
 	/** Tells automations how a time one of its tasks ran went. */
@@ -665,6 +668,9 @@ export const makeBotTasks = (
 					actor.at,
 					id,
 				)
+				if (life.paused === 0) {
+					notices.botTaskPast(id)
+				}
 				const after = task(id)
 				return after === undefined ? shownTask(before) : shownTask(after)
 			}),
@@ -777,10 +783,12 @@ export const makeBotTasks = (
 		},
 
 		/** Takes a task away. The chats it started stay. */
-		remove: (id: string, actor: Actor): void => {
-			ownTask(id, actor)
-			sql.run("DELETE FROM bot_tasks WHERE id = ?", id)
-		},
+		remove: (id: string, actor: Actor): void =>
+			sql.atomically(() => {
+				ownTask(id, actor)
+				sql.run("DELETE FROM bot_tasks WHERE id = ?", id)
+				notices.botTaskPast(id)
+			}),
 
 		/** A bot's tasks for its person, soonest first. */
 		of: (bot: string, person: string): ReadonlyArray<BotTask> =>
@@ -1025,8 +1033,9 @@ export const makeBotTasks = (
 			).map((row) => ({ ...row, paused: row.paused === 1 })),
 
 		/**
-		 * A chat Kira woke its bot in waits for its person's yes: they are told once for the run, in
-		 * their inbox, however many calls it holds. Nothing else changes; the run is still woken.
+		 * A chat Kira woke its bot in waits for its person's yes: they are told once each time it comes
+		 * to wait, in their inbox, however many calls it holds. Nothing else changes; the run is still
+		 * woken.
 		 */
 		waitingOnYes: (chat: string, what: string | null, count: number, at: number): void => {
 			const [found] = rows(
@@ -1041,7 +1050,7 @@ export const makeBotTasks = (
 				FROM code_sessions s JOIN hosted_bots h ON h.bot = s.bot WHERE s.id = ? AND s.woken_at IS NOT NULL`,
 				chat,
 			)
-			if (found === undefined) {
+			if (found === undefined || notices.botWaits(chat)) {
 				return
 			}
 			notices.fromBot(
@@ -1050,12 +1059,31 @@ export const makeBotTasks = (
 					bot: found.bot,
 					chat,
 					said: waitingWords(what, count, found.name),
-					key: `bot_chat_waits:${chat}:${found.wokenAt}`,
+					key: `bot_chat_waits:${chat}:${at}`,
 				},
 				at,
 			)
 			beat()
 		},
+
+		/** The host says a chat is at work: whatever yes it waited on was given or refused. */
+		waitsNoMore: (chat: string): void => {
+			if (notices.botWaits(chat)) {
+				notices.botWaitsNoMore(chat)
+				beat()
+			}
+		},
+
+		/**
+		 * A chat is set going again, by its person or by what they left to wait for it: its bot is at
+		 * work, and what said it waits on them or stopped short is withdrawn. Seeing it at work on its
+		 * page is not that (`hosted.stood`): an open page reads what came before it stopped too.
+		 */
+		goesOn: (chat: string, at: number): void =>
+			sql.atomically(() => {
+				notices.botChatPast(chat)
+				hosted.stood(chat, "working", at)
+			}),
 
 		/**
 		 * A chat Kira woke its bot in came to rest: its person hears of it, with how. Told once each
@@ -1095,6 +1123,10 @@ export const makeBotTasks = (
 					at,
 					chat,
 				)
+				// at rest, it waits on no yes
+				notices.botWaitsNoMore(chat)
+				// which of the two it told: what stopped short is withdrawn once it goes on, an answer stays
+				const told = `${stopped(heard) ? "bot_chat_stopped" : "bot_chat"}:${chat}:${found.wokenAt}`
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
 				const ran = conversationRuns.answered(
 					chat,
@@ -1165,7 +1197,7 @@ export const makeBotTasks = (
 							bot: found.bot,
 							chat,
 							said,
-							key: `bot_chat:${chat}:${found.wokenAt}`,
+							key: told,
 						},
 						at,
 					)
@@ -1195,7 +1227,7 @@ export const makeBotTasks = (
 								bot: found.bot,
 								chat,
 								said,
-								key: `bot_chat:${chat}:${found.wokenAt}:to:${by}`,
+								key: `${told}:to:${by}`,
 							},
 							at,
 						)

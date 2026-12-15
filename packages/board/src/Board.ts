@@ -1084,6 +1084,18 @@ export const makeBoard = (
 			tell(was, now, at, by)
 			return now
 		})
+	/** Who was told of what a bot's limit left waiting is told no more once none of it waits. */
+	const botLeftPast = (): void => {
+		if (notices.anyBotLeft()) {
+			notices.botLeftOnly({
+				chats: codeWaiting.heldBefore(Number.MAX_SAFE_INTEGER).map(({ chat }) => chat),
+				named: botMentions.heldBefore(Number.MAX_SAFE_INTEGER).flatMap(({ bot }) => {
+					const owner = botBudgets.ownerOf(bot)
+					return owner === undefined ? [] : [{ bot, owner }]
+				}),
+			})
+		}
+	}
 	const triage = makeTriageRules(sql, records, automations, labels, (person) =>
 		people.list().some((each) => each.email === person),
 	)
@@ -1367,7 +1379,26 @@ export const makeBoard = (
 		hookEvents,
 		codeReviews,
 		pullComments,
-		codeWaiting,
+		codeWaiting: {
+			...codeWaiting,
+			/** Sent, taken back or let go by hand: what a bot's limit left waiting may be dealt with. */
+			delivered: (id: string): void =>
+				sql.atomically(() => {
+					codeWaiting.delivered(id)
+					botLeftPast()
+				}),
+			remove: (id: string, actor: Actor): void =>
+				sql.atomically(() => {
+					codeWaiting.remove(id, actor)
+					botLeftPast()
+				}),
+			release: (id: string, actor: Actor): ReturnType<typeof codeWaiting.release> =>
+				sql.atomically(() => {
+					const released = codeWaiting.release(id, actor)
+					botLeftPast()
+					return released
+				}),
+		},
 		costs,
 		runSpends,
 		spendLimits: {
@@ -1408,7 +1439,8 @@ export const makeBoard = (
 					// raised, or a new month: that it stopped, or was near stopping, is no longer so
 					if (stands._tag === "Within") {
 						notices.botLimitPast(whose.bot, null)
-					} else if (stands._tag === "Near") {
+					} else if (stands._tag === "Near" || stands._tag === "Reached") {
+						// only how it stands now: not that it was near, nor that its limit could not be kept
 						notices.botLimitPast(whose.bot, keyOf(stands.limit, stands._tag))
 					}
 					const owner = botBudgets.ownerOf(whose.bot)
@@ -1522,7 +1554,16 @@ export const makeBoard = (
 		hostHook,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number) => ask(sql, question, now),
-		botMentions,
+		botMentions: {
+			...botMentions,
+			/** Read by the bot, what its limit left unanswered is dealt with. */
+			read: (actor: Actor): ReturnType<typeof botMentions.read> =>
+				sql.atomically(() => {
+					const read = botMentions.read(actor)
+					botLeftPast()
+					return read
+				}),
+		},
 		emoji,
 		machines,
 		refusals,
@@ -1737,6 +1778,10 @@ export const makeBoard = (
 				records.once(key, () => {
 					hosted.ownChat(id, actor)
 					records.edit("code_session", id, field, was, to, actor, key)
+					if (field === "archived" && to === true) {
+						notices.botChatPast(id)
+						botLeftPast()
+					}
 					return id
 				})
 				return hosted.ownChat(id, actor)

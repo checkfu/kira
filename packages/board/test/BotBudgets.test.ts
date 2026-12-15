@@ -125,7 +125,7 @@ describe("a bot's monthly limit", () => {
 		limited(FIVE, FIVE, NINE + 4)
 		assert.deepStrictEqual(told(), [
 			{
-				count: 2,
+				count: 1,
 				excerpt:
 					"It stopped: it reached its monthly limit of $5.00. Nothing it did is lost. Raise the limit on its page, or it goes on next month.",
 				path: `/bots/yours/${MAX}`,
@@ -314,6 +314,35 @@ describe("who writes to a bot at its monthly limit", () => {
 		// and the month turns with the other still held: it wakes nobody
 		limited(FIVE, FIVE, NINE + 6)
 		assert.deepStrictEqual(b.tasks.wakeNamed(NEXT_MONTH), [])
+	})
+
+	// SEEN: the messages were sent, and the inbox went on saying they waited
+	it("says no more that messages wait from last month once each is sent, taken back or read", () => {
+		const { b, limited, say, told } = withChannel()
+		const chat = "chat_00000001"
+		const left = () => told().filter((each) => each.excerpt?.startsWith("A new month") === true)
+		limited(FIVE, FIVE, NINE)
+		b.people.join(BOB, "Bob", person(BOB, 6))
+		b.hosted.startChat({ id: chat, bot: MAX, text: "Hi" }, ada(4))
+		for (const id of ["w1", "w2"]) {
+			b.codeWaiting.add({ id, session: chat, text: "Go", held: "limit" }, ada(NINE))
+		}
+		b.botBudgets.tellLeftOver(NEXT_MONTH)
+		b.codeWaiting.remove("w1", ada(NEXT_MONTH + 1))
+		assert.strictEqual(left().length, 1)
+		b.codeWaiting.release("w2", ada(NEXT_MONTH + 2))
+		assert.deepStrictEqual(left(), [])
+		b.codeWaiting.delivered("w2")
+		// the ones that named it, told with what waits in its conversation: until it has read them too
+		limited(FIVE, FIVE, NEXT_MONTH + 3)
+		say("m1", `@${MAX} what's due?`, NEXT_MONTH + 4)
+		b.codeWaiting.add({ id: "w3", session: chat, text: "Go", held: "limit" }, ada(NEXT_MONTH + 5))
+		const after = monthOf(NEXT_MONTH).to + 1
+		b.botBudgets.tellLeftOver(after)
+		b.codeWaiting.remove("w3", ada(after))
+		assert.strictEqual(left().length, 1)
+		b.botMentions.read(actorOf(ADA, MAX, "mcp", after + 1))
+		assert.deepStrictEqual(left(), [])
 	})
 
 	it("starts nothing as the month turns: what still waits is said, once", () => {
