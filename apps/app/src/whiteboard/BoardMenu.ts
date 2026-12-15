@@ -1,11 +1,11 @@
 import { indexScene, topmost } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { marqueeCandidates } from "../ui/uicontext/components/canvas/Hit.ts"
-import type { MarqueeTakes } from "../ui/uicontext/components/canvas/Hit.ts"
 import { alignKeys, commandKeys } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import type { FlatEntry, MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardMessage } from "./BoardMessages.ts"
+import type { Choices } from "./Choices.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import { LOOK_KEYS } from "./Look.ts"
 
@@ -21,9 +21,8 @@ export interface OnMenu {
 	readonly locked: boolean
 	/** a look was copied, to put on others */
 	readonly look: boolean
-	readonly grid: boolean
-	/** what a drag over the board selects */
-	readonly marquee: MarqueeTakes
+	/** what this person chose for every board */
+	readonly choices: Choices
 }
 
 type Message = typeof BoardMessage.Type
@@ -91,7 +90,11 @@ const paste = (locked: boolean): MenuItem => ({
 })
 
 /** The menu with nothing picked: what is done to the whole board. */
-const onBoard = ({ shapes, locked, grid, marquee }: OnMenu): ReadonlyArray<Part> => {
+const onBoard = ({
+	shapes,
+	locked,
+	choices: { grid, marquee, hints },
+}: OnMenu): ReadonlyArray<Part> => {
 	const all = marqueeCandidates(indexScene(shapes), null).map((shape) => shape.id)
 	return [
 		paste(locked),
@@ -122,17 +125,22 @@ const onBoard = ({ shapes, locked, grid, marquee }: OnMenu): ReadonlyArray<Part>
 			sends: canvas({ _tag: "RequestedGrid", shown: !grid }),
 		},
 		{
+			label: "Show hints",
+			checked: hints,
+			sends: BoardMessage.Chose({ more: { hints: !hints } }),
+		},
+		{
 			label: "Select on",
 			oneOf: [
 				{
 					label: "Wrap",
 					checked: marquee === "enclosed",
-					sends: BoardMessage.PickedMarquee({ takes: "enclosed" }),
+					sends: BoardMessage.Chose({ more: { marquee: "enclosed" } }),
 				},
 				{
 					label: "Overlap",
 					checked: marquee === "touched",
-					sends: BoardMessage.PickedMarquee({ takes: "touched" }),
+					sends: BoardMessage.Chose({ more: { marquee: "touched" } }),
 				},
 			],
 		},

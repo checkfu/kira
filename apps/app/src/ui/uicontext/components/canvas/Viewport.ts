@@ -18,6 +18,7 @@ import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } 
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
+import { hintOf } from "./Hints.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
@@ -738,6 +739,20 @@ const styles = stylex.create({
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: { maxWidth: 400, whiteSpace: "nowrap", fontFamily: "inherit", fontSize: font.xs, lineHeight: leading.body, color: color.fg, pointerEvents: "auto" },
 	editorTitleBoard: { fontSize: 14 },
+	// under the bar of tools, which the app floats over the canvas; a phone has neither the room nor the keys
+	hint: {
+		position: "absolute",
+		insetBlockStart: 62,
+		insetInline: 0,
+		margin: 0,
+		display: { default: "block", "@container (max-width: 639px)": "none" },
+		paddingInline: space.lg,
+		textAlign: "center",
+		fontSize: font.xs,
+		lineHeight: leading.body,
+		color: color.muted,
+		pointerEvents: "none",
+	},
 	editorHug: { whiteSpace: "pre", overflowWrap: "normal" },
 	editorSticky: { textAlign: "center", padding: space.xl, boxSizing: "border-box" },
 	chrome: {
@@ -1322,6 +1337,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const framesInView = top.filter((s) => (s.kind === "frame" || s.kind === "component") && s.hidden !== true && intersects(boundsOf(live, s), view))
 		const roomy = namedFrames(framesInView.map((f) => ({ id: f.id, ...boundsOf(live, f) })), camera.zoom, 12, props.selection)
 		const frameLabels = framesInView.filter((f) => roomy.has(f.id))
+		const hint = props.hints === true && edit ? hintOf(props, model) : null
 		const peers = props.peers ?? []
 		const generating = new Set(props.generating ?? [])
 		// what an agent proposed, waiting for Keep or Discard
@@ -1657,6 +1673,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					)
 				})()
 			),
+			hint !== null && h.p.key("hint").attrs(sx(styles.hint)).children(hint),
 			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.narrowZoom !== undefined && styles.chromeLow, props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
 				mini !== null && h.svg.key("minimap").attrs({ role: "img", "aria-label": t(h, "viewport.minimap"), "data-minimap": "", viewBox: `0 0 176 120`, ...sx(styles.minimap) })
 					.children(

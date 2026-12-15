@@ -5,7 +5,7 @@ import type { CanvasTool } from "../canvas/Viewport.ts"
 import { formatKeys, spokenKeys } from "../Kbd.ts"
 import { Menu } from "../Menu.ts"
 import { type Style, sx } from "../Sx.ts"
-import { font, space, weight } from "../tokens.stylex.ts"
+import { color, font, space, weight } from "../tokens.stylex.ts"
 import { chrome } from "./chrome.ts"
 import { Icon, type IconName } from "./icons.ts"
 
@@ -53,6 +53,16 @@ const styles = stylex.create({
 	bar: { maxWidth: "100%", overflowX: "auto", scrollbarWidth: "none" },
 	assistant: { display: "inline-flex", alignItems: "center", gap: space.xs, width: "auto", paddingInline: space.sm, fontSize: font.sm, fontWeight: weight.medium },
 	more: { flexShrink: 0 },
+	badge: {
+		position: "absolute",
+		insetBlockEnd: 2,
+		insetInlineEnd: 3,
+		display: { default: "block", "@media (pointer: coarse)": "none" },
+		fontSize: font.xxs,
+		lineHeight: 1,
+		color: color.muted,
+		pointerEvents: "none",
+	},
 })
 
 const name = (t: BoardTool) => [t.digit, t.key].filter((k): k is string => k !== undefined)
@@ -90,6 +100,8 @@ export interface ToolButtonOptions<M> {
 	 * as `aria-keyshortcuts`; in the name by default
 	 */
 	readonly keysInName?: boolean
+	/** its key as a tiny mark in the corner, for whoever has a keyboard */
+	readonly badge?: string
 	readonly message: M
 }
 
@@ -104,8 +116,9 @@ export const ToolButton = <M>(h: Html.H<M>, options: ToolButtonOptions<M>) => {
 		"data-tool": options.key,
 		...sx(chrome.icon, options.on === true && chrome.iconOn),
 	}).on("click", options.message).children(
-		// the keys live in the tooltip and the spoken name, not under every icon
+		// every key is in the tooltip and the spoken name; the mark is the one to learn
 		Icon(h, options.icon),
+		options.badge !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.badge) }).children(options.badge),
 	)
 }
 
@@ -120,9 +133,10 @@ export const ToolIsland = <M>(h: Html.H<M>, options: { readonly label?: string; 
 export const toolSeparator = <M>(h: Html.H<M>, key: string) => h.span.key(key).attrs({ "aria-hidden": "true", ...sx(chrome.sep) })
 
 export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
-	const button = (t: BoardTool) =>
-		ToolButton(h, { key: t.tool, label: t.label, icon: t.icon, keys: name(t), on: options.tool === t.tool, message: options.onToolChange(t.tool) })
 	const compact = options.layout === "phone"
+	const badge = (t: BoardTool) => { const key = t.digit ?? t.key; return compact || key === undefined ? {} : { badge: key.toUpperCase() } }
+	const button = (t: BoardTool) =>
+		ToolButton(h, { key: t.tool, label: t.label, icon: t.icon, keys: name(t), on: options.tool === t.tool, ...badge(t), message: options.onToolChange(t.tool) })
 	const offered = (t: BoardTool) => !(options.without ?? []).includes(t.tool)
 	const all = [...boardTools, ...extraTools].filter(offered)
 	const shown = compact ? all.filter((t) => phoneTools.has(t.tool)) : null
