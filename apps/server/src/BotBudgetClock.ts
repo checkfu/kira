@@ -13,6 +13,8 @@ import { Board, Host } from "./Services.ts"
 
 /** How many budgets one ring tells, drops and reads, of each. */
 export const BUDGETS_A_RING = 10
+/** How many conversations are read to find the ones to send to: more than a pass sends to, so ones that cannot be sent to do not hold the rest back. */
+const CHATS_LOOKED_AT = 200
 /** How long until a budget the host did not take, drop or read is asked about again: after the first failure; each next waits twice as long, to an hour. */
 export const BUDGET_AGAIN_AFTER = 60_000
 /** How long until a conversation with something to send, whose bot was not at rest, is asked about again. */
@@ -136,9 +138,23 @@ const botBudgetClockOf = (
 						),
 			),
 		)
-	/** when conversations were last looked at to send, and the month whose beginning was told of */
-	let sentAt = 0
+	/** the month whose beginning was told of */
 	let leftTold = 0
+	/** when each conversation was last asked about to send, and in how many tries in a row it was not sent to */
+	const sendTried = new Map<string, { readonly at: number; readonly failures: number }>()
+	const sendDueAt = (chat: string): number => {
+		const tried = sendTried.get(chat)
+		return tried === undefined ? 0 : tried.at + againAfter(SEND_AGAIN_AFTER, tried.failures)
+	}
+	/** The conversations a pass sends to: those due, the least recently tried first. */
+	const sendable = (now: number) =>
+		board.codeWaiting
+			.chatsToSend(CHATS_LOOKED_AT)
+			.filter(({ chat }) => sendDueAt(chat) <= now)
+			.toSorted(
+				(one, other) => (sendTried.get(one.chat)?.at ?? 0) - (sendTried.get(other.chat)?.at ?? 0),
+			)
+			.slice(0, BUDGETS_A_RING)
 	/** The oldest message of a chat goes if its bot is at rest by the host's word; the next, when that turn ends. */
 	const send = ({ chat, run }: { readonly chat: string; readonly run: string }, now: number) =>
 		checkfu.latest(run).pipe(
@@ -148,12 +164,22 @@ const botBudgetClockOf = (
 					: Effect.succeed(turn.turn === "working" ? ("sent" as const) : ("none" as const)),
 			),
 			Effect.flatMap((sending) =>
-				sending === "sent"
-					? Effect.sync(() => board.hosted.stood(chat, "working", now))
-					: Effect.void,
+				Effect.sync(() => {
+					if (sending === "sent") {
+						sendTried.delete(chat)
+						board.hosted.stood(chat, "working", now)
+					} else {
+						sendTried.set(chat, { at: now, failures: (sendTried.get(chat)?.failures ?? 0) + 1 })
+					}
+				}),
 			),
 			Effect.catch((error) =>
-				Effect.logWarning("bots: what waited could not be sent", { chat, ...faultOf(error) }),
+				Effect.andThen(
+					Effect.sync(() =>
+						sendTried.set(chat, { at: now, failures: (sendTried.get(chat)?.failures ?? 0) + 1 }),
+					),
+					Effect.logWarning("bots: what waited could not be sent", { chat, ...faultOf(error) }),
+				),
 			),
 		)
 	const { untold, unwanted, toLook, nextLook, anyStopped } = board.botBudgets
@@ -196,7 +222,7 @@ const botBudgetClockOf = (
 					const due = [
 						...(board.botMentions.heldUntold(1).length > 0 ? [0] : []),
 						...(leftTold !== monthOf(now).from && board.botBudgets.leftOver(now) ? [0] : []),
-						...(board.codeWaiting.chatsToSend(1).length > 0 ? [sentAt + SEND_AGAIN_AFTER] : []),
+						...board.codeWaiting.chatsToSend(CHATS_LOOKED_AT).map(({ chat }) => sendDueAt(chat)),
 					]
 					return due.length === 0 ? null : Math.min(...due)
 				}),
@@ -207,12 +233,15 @@ const botBudgetClockOf = (
 						leftTold = monthOf(now).from
 						board.botBudgets.tellLeftOver(now)
 					}
-					if (now < sentAt + SEND_AGAIN_AFTER) {
-						return told
-					}
-					const chats = board.codeWaiting.chatsToSend(BUDGETS_A_RING)
-					if (chats.length > 0) {
-						sentAt = now
+					const chats = sendable(now)
+					// what is no longer to be sent to is forgotten, with its tries
+					const listed = new Set(
+						board.codeWaiting.chatsToSend(CHATS_LOOKED_AT).map(({ chat }) => chat),
+					)
+					for (const chat of sendTried.keys()) {
+						if (!listed.has(chat)) {
+							sendTried.delete(chat)
+						}
 					}
 					return Effect.forEach(chats, (each) => send(each, now), {
 						discard: true,
