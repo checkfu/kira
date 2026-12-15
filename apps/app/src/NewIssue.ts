@@ -2,7 +2,8 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command, Router } from "effect/ui"
+import { Command, Mount, Router } from "effect/ui"
+import { PastePictures } from "./PastePictures.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -486,6 +487,8 @@ export const NewIssueDialog = <M>(
 				.attrs({ readonly: saving ? "" : undefined })
 				.value(form.description)
 				.on("input", ({ value }) => messages.typedDescription(value))
+				// a picture pasted is named at the caret at once, then is the picture
+				.onMount(PastePictures().pipe(Mount.map((words) => messages.typedDescription(words))))
 				// a name is picked with Enter or Tab while people are offered; this field's handler is
 				// the one that hears its keys, so Cmd/Ctrl+Enter that files is answered here too
 				.on(
