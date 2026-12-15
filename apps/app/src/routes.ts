@@ -208,6 +208,8 @@ export const AppRoute = Route.union(
 	},
 	// tables are listed with the docs: the address a person would guess goes there
 	Route.redirect("/tables", () => ({ _tag: "Docs" })),
+	// saved views of issues are listed as dashboards: the address a person would guess goes there
+	Route.redirect("/views", () => ({ _tag: "Dashboards" })),
 	// the list of issues is the first page: the address a person would guess goes to it
 	Route.redirect("/issues", () => ({ _tag: "Issues", search: {} })),
 	// links from when bots were called agents: each goes to the same page under /bots
