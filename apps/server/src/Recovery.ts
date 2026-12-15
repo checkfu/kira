@@ -1,5 +1,5 @@
 import { DATABASE_MOST, DATABASE_WARNS } from "@kira/board/WorkspaceSize"
-import { Clock, Data, Effect } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { recovering } from "./Recover.ts"
 
 // The platform keeps thirty days of a workspace's database, to the write: a bookmark names a
@@ -10,7 +10,10 @@ import { recovering } from "./Recover.ts"
 export const BOOKMARK_PREFIX = "bookmarks/"
 
 /** The platform gave no bookmark: in local development it never does. */
-class NoBookmark extends Data.TaggedError("NoBookmark")<{ readonly cause: unknown }> {}
+class NoBookmark extends Schema.TaggedError<NoBookmark, { readonly brand: unique symbol }>()(
+	"NoBookmark",
+	{ cause: Schema.Unknown },
+) {}
 
 /** How long an upgrade waits for its bookmark to be noted: a workspace opens late, never not at all. */
 const WAITED = "5 seconds"
