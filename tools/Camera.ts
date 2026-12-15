@@ -111,7 +111,8 @@ export const looked = (
 			)
 			await page.evaluate(() => document.fonts.ready.then(() => undefined))
 		})
-		yield* atRest(page, part)
+		// the whole page first: while it loads, the part wanted may yet be drawn anew
+		yield* atRest(page, undefined)
 		yield* tried("The script did not finish", () => act(page))
 		const picture = yield* atRest(page, part)
 		return { picture, said }
