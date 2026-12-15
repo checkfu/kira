@@ -686,7 +686,7 @@ describe("the door", () => {
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
-		assert.strictEqual(describe().commands.length, 79)
+		assert.strictEqual(describe().commands.length, 80)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1573,6 +1573,10 @@ describe("the door", () => {
 		)
 		assert.strictEqual(backgroundOf("Mobile"), "#112233")
 		assert.isUndefined(backgroundOf("Page 1"))
+		// read back with the page: left out for a page with none
+		const readPages = () => get({ doc: id }, call).doc?.pages ?? []
+		assert.strictEqual(readPages().find((each) => each.name === "Mobile")?.background, "#112233")
+		assert.notProperty(readPages().find((each) => each.name === "Page 1") ?? {}, "background")
 		assert.strictEqual(
 			refusedBy(() =>
 				act(
@@ -1592,6 +1596,7 @@ describe("the door", () => {
 			call,
 		)
 		assert.isUndefined(backgroundOf("Mobile"))
+		assert.notProperty(readPages().find((each) => each.name === "Mobile") ?? {}, "background")
 		// a token set, read on each page's frames, refused when misnamed, and deleted
 		act(
 			{

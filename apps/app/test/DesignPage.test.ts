@@ -4392,6 +4392,40 @@ describe("a design file's page", () => {
 		assert.include(presented("<div></div>"), "[data-link]{cursor:pointer}")
 	})
 
+	it("presents on the page's own color, with the file's tokens where the color names one", () => {
+		assert.include(presented("<div></div>"), "body{background:#0b0b0c;")
+		const colored = presented("<div></div>", "", { background: "#112233", tokens: [] })
+		assert.include(colored, "body{background:#112233;")
+		assert.notInclude(colored, "#0b0b0c")
+		const named = presented("<div></div>", "", {
+			background: "var(--paper)",
+			tokens: [
+				{ name: "paper", value: "#fafafa" },
+				{ name: "ink", value: "#111111" },
+			],
+		})
+		assert.include(
+			named,
+			":root{--paper:#fafafa;--ink:#111111}html,body{margin:0}body{background:var(--paper);",
+		)
+	})
+
+	it("presents a frame on the color its page is painted", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.change(HtmlLocator.label("Page background"), "#112233")
+			yield* page
+				.expect(HtmlLocator.role("application", { name: "Canvas" }))
+				.toHaveAttribute("data-background", "#112233")
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
+			yield* page
+				.expect(Locator.tag("iframe").pipe(Locator.and(Locator.attr("title", "Card"))))
+				.toHaveAttribute("srcdoc", /body\{background:#112233;/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("presents the page's frames one at a time, and Escape ends it", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

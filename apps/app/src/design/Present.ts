@@ -38,20 +38,35 @@ const FocusHere = Mount.make("Present.FocusHere", {}, (node: HTMLElement) =>
 	Effect.sync(() => node.focus({ preventScroll: true })).pipe(Effect.as(Component.noop)),
 )
 
+/** The page a frame is presented from: its own color, and the file's tokens that color may name. */
+export interface PresentedPage {
+	readonly background?: string | undefined
+	readonly tokens?: ReadonlyArray<{ readonly name: string; readonly value: string }> | undefined
+}
+
 /**
  * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
- * tokens, on a dark ground, with the rules that load the fonts the file carries (`faces`, as
+ * tokens, on the page's own color or else a dark ground, with the rules that load the fonts the file carries (`faces`, as
  * the engine writes them). Shown in a frame that may load this file's pictures and fonts but
  * runs no script, so what is drawn is only ever looked at.
  */
-export const presented = (html: string, faces = "") =>
-	`<!doctype html><html><head><meta charset="utf-8"><style>` +
-	`html,body{margin:0}body{background:#0b0b0c;display:flex;justify-content:center;` +
-	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
-	// what the canvas draws on: words with no font of their own read as they do there
-	`font-family:Inter,system-ui,sans-serif;color:#111111}` +
-	`[hidden]{display:none!important}[data-link]{cursor:pointer}${faces}` +
-	`</style></head><body>${html}</body></html>`
+export const presented = (html: string, faces = "", page: PresentedPage = {}) => {
+	const own = page.background ?? ""
+	const tokens = own === "" ? [] : (page.tokens ?? [])
+	return (
+		`<!doctype html><html><head><meta charset="utf-8"><style>` +
+		// a color that names a token needs the file's tokens, defined here for it
+		(tokens.length === 0
+			? ""
+			: `:root{${tokens.map((token) => `--${token.name}:${token.value}`).join(";")}}`) +
+		`html,body{margin:0}body{background:${own === "" ? "#0b0b0c" : own};display:flex;justify-content:center;` +
+		`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
+		// what the canvas draws on: words with no font of their own read as they do there
+		`font-family:Inter,system-ui,sans-serif;color:#111111}` +
+		`[hidden]{display:none!important}[data-link]{cursor:pointer}${faces}` +
+		`</style></head><body>${html}</body></html>`
+	)
+}
 
 /** What a person did inside the frame shown: pressed a linked layer, or a key. */
 export type Inside =
@@ -143,6 +158,8 @@ export const Present = <M>(
 		readonly html: string
 		/** the rules that load the file's fonts */
 		readonly faces: string
+		/** the page it is on: its own color behind the frame, as the stage draws it */
+		readonly page?: PresentedPage
 		readonly to: {
 			readonly stepped: (by: number) => M
 			readonly closed: () => M
@@ -194,7 +211,7 @@ export const Present = <M>(
 				.attrs({
 					title: options.frame.label,
 					sandbox: "allow-same-origin",
-					srcdoc: presented(options.html, options.faces),
+					srcdoc: presented(options.html, options.faces, options.page),
 					...sx(styles.frame),
 				})
 				.onMount(

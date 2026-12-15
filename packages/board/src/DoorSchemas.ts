@@ -407,6 +407,12 @@ export const DocInFull = Schema.Struct({
 							"The same layers as an outline, a line a layer, indented under the frame holding it: its kind, its name or a text's first words, and #id (its data-layer id). Three frames deep and at most 200 lines; a deeper frame says how many layers are inside, and a longer outline how many lines it left out. Read this to find a layer; read html for its styles",
 					}),
 				),
+				background: Schema.optional(
+					Schema.String.annotate({
+						description:
+							"The color behind the page's layers, a CSS color or var(--token); left out when the page has none and the canvas draws its own. Set with DesignSetPageBackground",
+					}),
+				),
 			}),
 		).annotate({ description: "A design's pages, in order" }),
 	),
