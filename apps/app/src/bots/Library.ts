@@ -1,5 +1,4 @@
-import { BotLibrary } from "@kira/board/BotLibrary"
-import { Effect, Option, Schema } from "effect"
+import { Option, Schema } from "effect"
 import { UiHttpApi, UiSchema } from "effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
