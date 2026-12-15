@@ -287,6 +287,8 @@ export interface HostAsk {
 	readonly id: string
 	readonly tool: string
 	readonly input: string
+	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
+	readonly server?: string
 }
 
 /** The most of a no's reason the feed carries. */
@@ -1349,7 +1351,16 @@ export const makeCheckfu = (
 						const call = data.find((event) => event.id === id)
 						return call === undefined || answered.has(id)
 							? []
-							: [{ id, tool: call.name ?? "a tool", input: askInput(call.input) }]
+							: [
+									{
+										id,
+										tool: call.name ?? "a tool",
+										input: askInput(call.input),
+										...(call.mcp_server_name === null || call.mcp_server_name === undefined
+											? {}
+											: { server: call.mcp_server_name }),
+									},
+								]
 					})
 				},
 			)

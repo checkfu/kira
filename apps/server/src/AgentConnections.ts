@@ -1,4 +1,7 @@
+import { serverNameOf } from "@kira/board/Connections"
 import type { Connection } from "@kira/board/Connections"
+
+export { isAppServer, serverNameOf } from "@kira/board/Connections"
 
 // What a bot's working connections are to its agent on the host: each a server it may call, with the
 // tools a person confirmed, and for each whether it runs without asking or waits for a yes. Only
@@ -13,17 +16,6 @@ export interface AgentConnection {
 	readonly url: string
 	readonly tools: ReadonlyArray<{ readonly name: string; readonly ask: boolean }>
 }
-
-/** The agent's name for a connection's server: letters, digits and underscores, from its id. */
-export const serverNameOf = (connection: Pick<Connection, "id">): string =>
-	`app_${connection.id
-		.replaceAll(/[^0-9a-z]/gu, "")
-		.slice(-12)
-		.padStart(12, "0")}`
-
-/** Whether a name is one of these, for a feed that says what server a call went to. */
-export const isAppServer = (name: string | null | undefined): boolean =>
-	name !== null && name !== undefined && /^app_[0-9a-z]{12}$/u.test(name)
 
 /**
  * The connections a bot's agent holds: the working ones that have a key on the host (`keyed`, by
