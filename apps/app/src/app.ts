@@ -435,7 +435,10 @@ export const app = createApp({
 			case "AutomationRuns":
 				return AutomationRunsPage(h, { key: "automation-runs", props: {} })
 			case "AutomationNew":
-				return AutomationNewPage(h, { key: "automation-new", props: {} })
+				return AutomationNewPage(h, {
+					key: "automation-new",
+					props: route.search.from === undefined ? {} : { from: route.search.from },
+				})
 			case "AutomationCopy":
 				return AutomationCopyPage(h, {
 					key: `automation-copy:${route.params.id}`,

@@ -92,7 +92,10 @@ export const AppRoute = Route.union(
 			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
 		}),
 		AutomationRuns: Route.make("/automations/runs"),
-		AutomationNew: Route.make("/automations/new"),
+		// `?from=<recipe>`: a recipe picked before the page opened, ready to fill in
+		AutomationNew: Route.make("/automations/new", {
+			search: { from: Schema.optional(Schema.String) },
+		}),
 		/** A new automation, begun as a copy of this one's newest draft. */
 		AutomationCopy: Route.make("/automations/copy/:id", { params: { id: Schema.String } }),
 		// `?drafting=<chat>`: just made by asking a bot to draft it, in that chat. The page says the
@@ -303,6 +306,9 @@ export const automationsArchivedHref = () =>
 	AppRoute.print(AppRoute.Automations({ search: { state: "archived" } }))
 export const automationRunsHref = () => AppRoute.print(AppRoute.AutomationRuns())
 export const automationNewHref = () => AppRoute.print(AppRoute.AutomationNew())
+/** A new automation begun from a recipe, by its id. */
+export const automationFromHref = (recipe: string) =>
+	AppRoute.print(AppRoute.AutomationNew({ search: { from: recipe } }))
 export const automationCopyHref = (id: string) =>
 	AppRoute.print(AppRoute.AutomationCopy({ params: { id } }))
 export const automationHref = (id: string) =>
