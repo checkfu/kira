@@ -75,7 +75,9 @@ export const namesFrom = (read: {
  * other start.
  */
 export const docsNamed = (
-	trigger: (Pick<Trigger, "kind"> & { readonly on?: string | undefined }) | undefined,
+	trigger:
+		| { readonly kind: Trigger["kind"]; readonly on?: string | ReadonlyArray<string> | undefined }
+		| undefined,
 ): { readonly filter: DocFilter } | undefined =>
 	trigger?.kind === "event" &&
 	(trigger.on === "doc" || trigger.on === "design" || trigger.on === "whiteboard")
