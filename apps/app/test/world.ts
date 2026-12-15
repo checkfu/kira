@@ -17,6 +17,7 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
+import { BotLibraryOf } from "../src/bots/Library.ts"
 import { BrowserLink } from "../src/BrowserPane.ts"
 import { CodeFilesReads } from "../src/CodeFiles.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
@@ -288,7 +289,13 @@ export const world = (
 		// as the app's own services.ts gives them, asked of a server there is none of here: files sent
 		// ahead of a new session, a project's cloud environment, a session's files and its browser
 		Layer.provideMerge(
-			Layer.mergeAll(HoldForNewSession.layer, SaveCloud.layer, BrowserLink.layer, CodeFilesReads),
+			Layer.mergeAll(
+				HoldForNewSession.layer,
+				SaveCloud.layer,
+				BrowserLink.layer,
+				CodeFilesReads,
+				BotLibraryOf.layer,
+			),
 		),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line, telling a session) has no server
