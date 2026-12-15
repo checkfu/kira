@@ -1,0 +1,121 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { NowProvider } from "../src/Now.ts"
+import { READ_AT_ONCE, readingOf, readingWords } from "../src/table/Reading.ts"
+import { TablePage } from "../src/TablePage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// SEEN: a filter on a table of over 200 rows looked through the first 200 alone, and said "3 of 200
+// rows" as if those were all. What answers about a table reads all of it, and says so until it has.
+
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [TablePage(h, { key: "page", props: { id: "t1", layout: null } })],
+						}),
+				}),
+		}),
+})
+
+const bea = (at: number) => person(BEA, at)
+
+/** 450 rows, three pages: row 3 and row 449 are Overdue, the rest Fine, each smaller than the one before. */
+const long = () =>
+	world((board) => {
+		board.tables.create({ id: "t1", title: "Invoices" }, bea(3), "k-t1")
+		board.tables.addField("t1", { id: "name", name: "Name", kind: "text" }, bea(4), "k-f0")
+		board.tables.addField("t1", { id: "state", name: "State", kind: "text" }, bea(5), "k-f1")
+		board.tables.addField("t1", { id: "size", name: "Size", kind: "number" }, bea(6), "k-f2")
+		for (let n = 0; n < 450; n++) {
+			const state = n === 3 || n === 449 ? "Overdue" : "Fine"
+			board.tables.addRow(
+				{ id: `r${n}`, table: "t1", cells: { name: `Row ${n}`, state, size: 450 - n } },
+				bea(10 + n),
+				`k-r${n}`,
+			)
+		}
+	})
+
+const rows = (root: TestHost.TestElement) =>
+	Locator.all(root, HtmlLocator.role("checkbox", { name: /^Select(?! all rows$)/u })).map((pick) =>
+		(HtmlLocator.nameOf(root, pick) ?? "").replace(/^Select ?/u, ""),
+	)
+
+describe("a table of more rows than one page", () => {
+	it("a filter finds the match on the last page, and counts every row", async () => {
+		const { board, layer } = long()
+		const filter = { id: "f", field: "state", op: "is" as const, value: "Overdue" }
+		board.tables.changeView("t1", { _tag: "Filtered", view: "first", filter }, bea(900), "v")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			assert.deepStrictEqual(rows(page.root.container), ["Row 3", "Row 449"])
+			yield* page.expect(Locator.text("2 of 450 rows")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Show more rows" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a plain grid reads a page; Find, and a sort, read the rest", async () => {
+		const { board, layer } = long()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Show more rows" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Find" }))
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Find rows" }), "overdue")
+			yield* TestHost.settle
+			assert.deepStrictEqual(rows(page.root.container), ["Row 3", "Row 449"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const sort = [{ field: "size", direction: "asc" as const }]
+		board.tables.changeView("t1", { _tag: "Sorted", view: "first", sort }, bea(901), "s")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			assert.strictEqual(rows(page.root.container)[0], "Row 449", "the smallest of all 450")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("what is said of a table's reading", () => {
+	const said = (
+		read: number,
+		total: number | null,
+		more: "End" | "Available" | "Loading" | "Failed",
+	) => readingWords(readingOf([{ read, total, more }]), 3)
+	it("says how far it is until every row is read, and how far it got when it stops short", () => {
+		assert.strictEqual(said(200, 1240, "Available"), "Looking through 200 of 1,240 rows")
+		assert.strictEqual(said(400, 1240, "Loading"), "Looking through 400 of 1,240 rows")
+		assert.strictEqual(said(1240, 1240, "End"), "3 of 1,240 rows")
+		assert.strictEqual(said(READ_AT_ONCE, 12_000, "Available"), "3 found in 5,000 of 12,000 rows")
+		assert.strictEqual(
+			said(400, 1240, "Failed"),
+			"3 found in 400 of 1,240 rows: the rest couldn't be read",
+		)
+		assert.strictEqual(said(200, null, "Available"), "Looking through the first 200 rows")
+	})
+	it("sorted or grouped alone, says so only while rows are missing", () => {
+		const words = (more: "End" | "Available", read: number) =>
+			readingWords(readingOf([{ read, total: 12_000, more }]), null)
+		assert.isNull(words("End", 450))
+		assert.strictEqual(words("Available", READ_AT_ONCE), "Shows 5,000 of 12,000 rows")
+	})
+})

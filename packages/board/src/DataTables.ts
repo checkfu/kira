@@ -717,6 +717,15 @@ export const rowType = (sql: Sql): RecordType => {
 }
 
 export const makeDataTables = (sql: Sql, records: Records) => {
+	/** How many rows a table has: its live ones, or its archived ones. */
+	const countOf = (table: string, archived: boolean): number =>
+		rows(
+			sql,
+			Schema.Struct({ count: Schema.Int }),
+			"SELECT COUNT(*) AS count FROM data_rows WHERE table_id = ? AND archived = ?",
+			table,
+			archived ? 1 : 0,
+		)[0]?.count ?? 0
 	const readTable = (id: string): DataTable | undefined => {
 		const [row] = rows(
 			sql,
@@ -1311,6 +1320,13 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					),
 				})),
 				next: found.length > take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
+				// how many there are, said once: with the first page
+				total:
+					page.after === undefined
+						? found.length > take
+							? countOf(tableId, page.archived === true)
+							: shown.length
+						: null,
 			}
 		},
 

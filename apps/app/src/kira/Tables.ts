@@ -1,4 +1,4 @@
-import { Api } from "@kira/board/Api"
+import { Api, RowPage } from "@kira/board/Api"
 import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
@@ -52,8 +52,6 @@ export class RowOf extends UiRpc.QueryService<RowOf>()("kira/Row", {
 	tag: "RowGet",
 	staleTime: "30 seconds",
 }) {}
-
-const RowPage = Schema.Struct({ rows: Schema.Array(DataRow), next: Schema.NullOr(Schema.String) })
 
 /** A table's rows, a page at a time, in the order they were added: more as the reader scrolls. */
 export class RowsOf extends Query.InfiniteService<RowsOf>()("kira/Rows", {
