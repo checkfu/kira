@@ -148,7 +148,10 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		columnGap: space.md,
-		height: density.header,
+		// on a phone its buttons go on to a second row, so each can be reached
+		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
+		minHeight: density.header,
+		paddingBlock: { default: 0, [NARROW_SHELL]: space.xs },
 		paddingInline: space.xl,
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",
@@ -171,6 +174,8 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		fontWeight: 500,
 		textOverflow: "ellipsis",
+		overflow: "hidden",
+		whiteSpace: "nowrap",
 	},
 	viewport: {
 		gridColumn: "1",
