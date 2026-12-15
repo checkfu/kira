@@ -144,7 +144,7 @@ import {
 	wordsKept,
 	wordsTyped,
 } from "./Mode.ts"
-import type { Points } from "./Mode.ts"
+import type { Pen, Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
 import {
@@ -249,6 +249,8 @@ import type { FrameSize } from "./FramePresets.ts"
 import { covering, cropChanges, cropOf, cutShown, recropped, scaledWith } from "./Crop.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
+import { pulled, reachOf, squared, turnedPoint } from "./PathHandles.ts"
+import { drawnPoints, endUnder } from "./PenOn.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
@@ -478,6 +480,16 @@ const changesOf = (sized: ReadonlyArray<Sized>) =>
 			value === was[prop] ? [] : [{ _tag: "SetStyle" as const, layer, prop, value }],
 		),
 	)
+
+/** Where the pen's next point goes: where it is pressed, or with shift at an eighth of a turn. */
+const penTo = (pen: Pen, at: { readonly x: number; readonly y: number }, shift: boolean) => {
+	const last = pen.points.at(-1)
+	if (last === undefined || !shift) {
+		return at
+	}
+	const by = squared({ x: at.x - last.x, y: at.y - last.y })
+	return { x: last.x + by.x, y: last.y + by.y }
+}
 
 const DesignPageMade = Html.component({
 	name: "DesignPage",
@@ -1453,6 +1465,21 @@ const DesignPageMade = Html.component({
 			const pen = penOf($.model.mode)
 			if (pen === null || pen.points.length < 2) {
 				return $.evolve({ mode: penAway })
+			}
+			if (pen.onto !== undefined) {
+				const { onto } = pen
+				const layer = layers.find((each) => each.id === onto.layer)
+				const read = layer === undefined ? undefined : pathIn(layer.content)
+				if (layer === undefined || read === undefined) {
+					return $.evolve({ mode: penAway })
+				}
+				const points = drawnPoints(pen.points, read.box, onto)
+				const shaped = reshaped(layer.content, points, closed)
+				const changes = refitted(layer, shaped.content, shaped.box)
+				return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
+					selected: layer.id,
+					mode: penAway,
+				})
 			}
 			if (pen.frame === null) {
 				const page = shownPage()
@@ -2441,6 +2468,33 @@ const DesignPageMade = Html.component({
 			},
 			// a text drawn straight in an instance's component is typed as the instance's own words
 			OpenedPath: ({ layer }) => openPoints(layer),
+			// a corner made smooth or a smooth point a corner, and written at once
+			PointTurned: ({ index }) => {
+				const editing = pointsOf($.model.mode)
+				const layer = layers.find((each) => each.id === editing?.layer)
+				const point =
+					editing === null ? undefined : turnedPoint(editing.points, editing.closed, index)
+				return editing === null || layer === undefined || point === undefined
+					? $.model
+					: writePoints(
+							{
+								...editing,
+								points: editing.points.map((each, at) => (at === index ? point : each)),
+								current: index,
+							},
+							layer,
+						)
+			},
+			HandlePressed: ({ side }) => {
+				const editing = pointsOf($.model.mode)
+				const index = editing?.current ?? null
+				const from = index === null ? undefined : editing?.points[index]
+				return editing === null || index === null || from === undefined
+					? $.model
+					: $.evolve({
+							mode: Mode.Editing({ points: { ...editing, held: { index, from, side } } }),
+						})
+			},
 			PointPressed: ({ index }) => {
 				const editing = pointsOf($.model.mode)
 				const from = editing?.points[index]
@@ -2493,7 +2547,7 @@ const DesignPageMade = Html.component({
 					: writePoints({ ...editing, points: [...fewer], current: null }, layer)
 			},
 			// carried in the drawing's own units: the stage's pixels over how big it is drawn
-			PointDragged: ({ dx, dy }) => {
+			PointDragged: ({ dx, dy, shift, alt }) => {
 				const editing = pointsOf($.model.mode)
 				const layer = layers.find((each) => each.id === editing?.layer)
 				const read = layer === undefined ? undefined : pathIn(layer.content)
@@ -2508,14 +2562,19 @@ const DesignPageMade = Html.component({
 				) {
 					return $.model
 				}
-				const { index, from } = editing.held
+				const { index, from, side } = editing.held
 				// along the drawing's own sides, however it or its frames are turned
 				const by = along(lie, dx, dy)
-				const point = {
-					...from,
-					x: from.x + (by.dx * read.box.width) / lie.width,
-					y: from.y + (by.dy * read.box.height) / lie.height,
+				const go = {
+					x: (by.dx * read.box.width) / lie.width,
+					y: (by.dy * read.box.height) / lie.height,
 				}
+				const reach = side === undefined ? go : reachOf(from, side)
+				const to = { x: reach.x + go.x, y: reach.y + go.y }
+				const point =
+					side === undefined
+						? { ...from, x: from.x + go.x, y: from.y + go.y }
+						: pulled(from, side, shift === true ? squared(to) : to, alt === true)
 				return $.evolve({
 					mode: Mode.Editing({
 						points: {
@@ -3327,7 +3386,7 @@ const DesignPageMade = Html.component({
 					: readFile($.queries)?.archived === true
 						? $.model
 						: enter(Mode.Drawing({ pen: NEW_PEN })),
-			PenPressed: ({ x, y, frame }) => {
+			PenPressed: ({ x, y, frame, shift, drawings }) => {
 				const pen = penOf($.model.mode)
 				if (pen === null) {
 					return $.model
@@ -3345,6 +3404,38 @@ const DesignPageMade = Html.component({
 				) {
 					return endPen(true).run(backToCanvas())
 				}
+				// an end of a path already drawn: the pen goes on with that path, from there
+				const place = { x: x / camera.zoom + camera.x, y: y / camera.zoom + camera.y }
+				const onto =
+					first !== undefined || pen.onto !== undefined
+						? undefined
+						: endUnder(
+								place,
+								(drawings ?? []).map(({ layer, box, lie }) => ({
+									layer,
+									box: {
+										x: box.x / camera.zoom + camera.x,
+										y: box.y / camera.zoom + camera.y,
+										width: box.width / camera.zoom,
+										height: box.height / camera.zoom,
+									},
+									lie: {
+										width: lie.width / camera.zoom,
+										height: lie.height / camera.zoom,
+										turn: lie.turn,
+									},
+								})),
+								(id) => layers.find((each) => each.id === id)?.content,
+								camera.zoom,
+							)
+				if (onto !== undefined) {
+					return $.evolve({
+						error: null,
+						mode: Mode.Drawing({
+							pen: { ...pen, points: [...onto.points], onto: onto.drawing, held: false },
+						}),
+					})
+				}
 				// a path begun where no frame was keeps to a frame of its own
 				const into =
 					pen.points.length > 0
@@ -3356,7 +3447,7 @@ const DesignPageMade = Html.component({
 									x: (frame.left + frame.borderLeft * camera.zoom) / camera.zoom + camera.x,
 									y: (frame.top + frame.borderTop * camera.zoom) / camera.zoom + camera.y,
 								}
-				const point = { x: x / camera.zoom + camera.x, y: y / camera.zoom + camera.y, hx: 0, hy: 0 }
+				const point = { ...penTo(pen, place, shift === true), hx: 0, hy: 0 }
 				return $.evolve({
 					error: null,
 					mode: Mode.Drawing({
@@ -3364,31 +3455,46 @@ const DesignPageMade = Html.component({
 					}),
 				})
 			},
-			PenDragged: ({ x, y }) => {
+			PenDragged: ({ x, y, shift, alt }) => {
 				const pen = penOf($.model.mode)
 				const last = pen?.points.at(-1)
 				if (pen === null || last === undefined || !pen.held) {
 					return $.model
 				}
 				const camera = $.model.camera
-				const handle = {
-					hx: x / camera.zoom + camera.x - last.x,
-					hy: y / camera.zoom + camera.y - last.y,
+				const to = {
+					x: x / camera.zoom + camera.x - last.x,
+					y: y / camera.zoom + camera.y - last.y,
 				}
+				const point = pulled(last, "out", shift === true ? squared(to) : to, alt === true)
 				return $.evolve({
-					mode: Mode.Drawing({
-						pen: { ...pen, points: [...pen.points.slice(0, -1), { ...last, ...handle }] },
-					}),
+					mode: Mode.Drawing({ pen: { ...pen, points: [...pen.points.slice(0, -1), point] } }),
 				})
 			},
 			PenReleased: () =>
 				$.model.mode._tag === "Drawing"
 					? $.evolve({ mode: Mode.Drawing({ pen: { ...$.model.mode.pen, held: false } }) })
 					: $.model,
-			PenHovered: ({ at }) =>
-				$.model.mode._tag === "Drawing"
-					? $.evolve({ mode: Mode.Drawing({ pen: { ...$.model.mode.pen, at } }) })
-					: $.model,
+			// with shift the line drawn on to the pointer is the one a press would make
+			PenHovered: ({ at, shift }) => {
+				const pen = penOf($.model.mode)
+				if (pen === null) {
+					return $.model
+				}
+				const { x, y, zoom } = $.model.camera
+				const to =
+					at === null
+						? null
+						: penTo(pen, { x: at.x / zoom + x, y: at.y / zoom + y }, shift === true)
+				return $.evolve({
+					mode: Mode.Drawing({
+						pen: {
+							...pen,
+							at: to === null ? null : { x: (to.x - x) * zoom, y: (to.y - y) * zoom },
+						},
+					}),
+				})
+			},
 			PenKey: ({ key }) => {
 				const pen = penOf($.model.mode)
 				if (pen === null) {
@@ -3398,7 +3504,8 @@ const DesignPageMade = Html.component({
 					const points = pen.points.slice(0, -1)
 					return $.evolve({
 						mode: Mode.Drawing({
-							pen: { ...pen, points, frame: points.length === 0 ? null : pen.frame },
+							// with none left it is a pen freshly taken up
+							pen: points.length === 0 ? { ...NEW_PEN, at: pen.at } : { ...pen, points },
 						}),
 					})
 				}
@@ -4351,7 +4458,7 @@ const DesignPageMade = Html.component({
 													.attrs({ role: "status", ...sx(styles.hint) })
 													.children(
 														pen.points.length === 0
-															? "Click to start a path."
+															? "Click to start a path, or the end of one to go on with it."
 															: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
 													),
 											model.mode._tag === "Commenting" &&
