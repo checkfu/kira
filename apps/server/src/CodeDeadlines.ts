@@ -1,12 +1,14 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { deadlineOf, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { isGone, look } from "./CodeRuns.ts"
 import type { LookedBy } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
+import { Board, Host } from "./Services.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many runs one ring asks the host about. */
@@ -23,8 +25,13 @@ export const DEADLINES_A_RING = 20
  * before it is ended, in case a message woke it meanwhile. `told` runs after
  * any of them changed, so open pages read their lists again.
  */
-export const makeCodeDeadlines = (
-	board: Board,
+export const makeCodeDeadlines = (told: Effect.Effect<void>) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		codeDeadlinesOf(board, Option.getOrUndefined(host), told),
+	)
+
+const codeDeadlinesOf = (
+	board: TheBoard,
 	checkfu: (LookedBy & Pick<Checkfu, "end">) | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {

@@ -12,7 +12,7 @@ import { RpcTest } from "effect/rpc"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
 import { makeRunTending } from "../src/RunTending.ts"
-import { Board, Pulse } from "../src/Services.ts"
+import { Board, Host, Pulse } from "../src/Services.ts"
 import { scriptedHost } from "./host.ts"
 
 // One story, end to end, on the server's own pieces and a scripted host: a person asks a bot for
@@ -52,10 +52,8 @@ describe("a coding session asked for in a channel", () => {
 						Layer.succeed(Pulse, { tell: Effect.sync(() => void told++) }),
 					]),
 				)
-				const [clock] = makeCodeDeadlines(
-					board,
-					host,
-					Effect.sync(() => void told++),
+				const [clock] = yield* makeCodeDeadlines(Effect.sync(() => void told++)).pipe(
+					Effect.provide([Layer.succeed(Board, board), Layer.mock(Host)(host)]),
 				)
 				if (clock === undefined) {
 					throw new Error("no clock")
