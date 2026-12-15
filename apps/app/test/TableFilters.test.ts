@@ -275,6 +275,26 @@ describe("a table's filters", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("a filter that can't be applied holds no row back, says why, and applies again once it can", async () => {
+		const { board, layer } = launch()
+		const stage = { id: "s", field: "f_stage", op: "is" as const, value: ["Doing"] }
+		board.tables.changeView("t1", { _tag: "Filtered", view: "first", filter: stage }, bea(20), "v")
+		board.tables.editField("t1", "f_stage", { retired: true }, bea(21), "r")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const root = page.root.container
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE, RECORD, BOOK])
+			const why = Locator.text("not applied: its column is retired")
+			yield* page.expect(Locator.inside(pill("Stage"), why)).toExist()
+			assert.lengthOf(board.tables.get("t1")?.views[0].filters ?? [], 1)
+			yield* page.click(button("Restore Stage"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shownRows(root), [WRITE])
+			yield* page.expect(why).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("F opens the menu, and a row edited out of a filter stays until the filters change", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

@@ -221,9 +221,9 @@ describe("how a table is shown", () => {
 			tagOf(() => change(filtered({ ...big, id: "over" }), 90)),
 			"BadInput",
 		)
-		// its column retired, a filter holds nothing back
+		// its column retired, a filter is still answered, for the page to say it is not applied
 		tables.editField("t1", "due", { retired: true }, person(ADA, 91), "r")
-		assert.isFalse(filters()?.some((filter) => filter.field === "due"))
+		assert.isTrue(filters()?.some((filter) => filter.field === "due"))
 	})
 
 	it("views are added, named, sorted, grouped and removed, each undone alone; the last one stays", () => {
@@ -298,6 +298,27 @@ describe("how a table is shown", () => {
 		const answer = { ...tables.get("t1"), views: [{ ...FIRST_VIEW, layout: "globe" }] }
 		const read = Schema.decodeUnknownSync(DataTable)(answer)
 		assert.deepStrictEqual([read.id, read.views], ["t1", [FIRST_VIEW]])
+	})
+
+	it("a filter this build can't read is kept and answered beside the rest, and can be taken off", () => {
+		const { tables, sql } = tasks()
+		const newer = { id: "n", field: "size", op: "soundsLike", value: { near: 2 } }
+		sql.run(
+			"UPDATE data_tables SET views = ? WHERE id = 't1'",
+			JSON.stringify([{ ...FIRST_VIEW, order: ["due"], filters: [newer] }]),
+		)
+		const view = () => tables.get("t1")?.views[0]
+		assert.deepStrictEqual(view(), { ...FIRST_VIEW, order: ["due"], filters: [newer] })
+		const change = (what: ViewChange, at: number) =>
+			tables.changeView("t1", what, person(ADA, at), `n${at}`)
+		change({ _tag: "Shown", view: "first", field: "size", shown: false }, 20)
+		assert.deepStrictEqual(view()?.filters, [newer], "another change leaves it as it is")
+		assert.strictEqual(
+			tagOf(() => change({ _tag: "Filtered", view: "first", filter: { ...newer, id: "m" } }, 21)),
+			"BadInput",
+		)
+		change({ _tag: "Unfiltered", view: "first", filter: "n" }, 22)
+		assert.deepStrictEqual(view()?.filters, [])
 	})
 
 	it("refuses a view or a field the table does not have, and a width past the grid's", () => {

@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect"
 import type { TableField } from "./DataTables.ts"
 import { refusal } from "./Refused.ts"
-import { filterFits, FILTERS_A_VIEW, ViewFilter } from "./TableFilters.ts"
+import { filterFits, FILTERS_A_VIEW, KeptFilter } from "./TableFilters.ts"
 
 // How a table is shown: its views, each a tab with its layout, its columns' order, widths and which
 // are hidden, the filters its rows pass, and how they are sorted and grouped. They are the table's,
@@ -49,9 +49,9 @@ const Shape = {
 		Schema.withDecodingDefaultKey(Effect.succeed<{ readonly [field: string]: number }>({})),
 	),
 	/** what its rows pass, every one of them */
-	filters: Schema.Array(ViewFilter)
+	filters: Schema.Array(KeptFilter)
 		.check(Schema.isMaxLength(FILTERS_A_VIEW))
-		.pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<ViewFilter>>([]))),
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<KeptFilter>>([]))),
 	/** none: the order the rows were added */
 	sort: Schema.Array(SortBy)
 		.check(Schema.isMaxLength(5))
@@ -113,20 +113,17 @@ export const viewsOf = (text: string | null): TableViews | undefined =>
 
 type Field = Pick<TableField, "id" | "kind" | "retired">
 
-/** A table's views as they are answered: only its live columns are named in them. */
+/**
+ * A table's views as they are answered: their columns, sort and group name live columns alone. A
+ * filter of a retired one stays, so whoever reads the view is told it is there and not applied.
+ */
 export const viewsFor = (text: string | null, fields: ReadonlyArray<Field>): TableViews => {
-	const live = new Map(
-		fields.flatMap((field) => (field.retired ? [] : [[field.id, field.kind] as const])),
-	)
+	const live = new Set(fields.flatMap((field) => (field.retired ? [] : [field.id])))
 	const each = (view: TableView): TableView => ({
 		...view,
 		order: view.order.filter((field) => live.has(field)),
 		hidden: view.hidden.filter((field) => live.has(field)),
 		widths: Object.fromEntries(Object.entries(view.widths).filter(([field]) => live.has(field))),
-		filters: view.filters.filter((filter) => {
-			const kind = live.get(filter.field)
-			return kind !== undefined && filterFits(kind, filter)
-		}),
 		sort: view.sort.filter(({ field }) => live.has(field)),
 		group: view.group !== null && live.has(view.group) ? view.group : null,
 	})
@@ -148,7 +145,7 @@ export const ViewChange = Schema.Union([
 	Schema.TaggedStruct("Ordered", { view: Schema.String, fields: Fields }),
 	Schema.TaggedStruct("Shown", { view: Schema.String, field: FieldId, shown: Schema.Boolean }),
 	/** a filter added, or the one of its id changed */
-	Schema.TaggedStruct("Filtered", { view: Schema.String, filter: ViewFilter }),
+	Schema.TaggedStruct("Filtered", { view: Schema.String, filter: KeptFilter }),
 	/** a filter taken off, by its id */
 	Schema.TaggedStruct("Unfiltered", { view: Schema.String, filter: Schema.String }),
 	Schema.TaggedStruct("Sorted", { view: Schema.String, sort: NewView.fields.sort }),
