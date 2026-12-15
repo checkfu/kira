@@ -7,6 +7,7 @@ import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { BoardMessage } from "./BoardMessages.ts"
 import type { PictureWay } from "./BoardMessages.ts"
 import { HeldFile } from "../kira/Messages.ts"
+import { withFonts } from "./BoardFonts.ts"
 
 // The work a whiteboard's editor sends out for pictures: one put on the board is kept with the
 // whiteboard and measured, and the board itself is saved or copied as a picture.
@@ -107,7 +108,8 @@ export const SavePicture = Command.make(
 		mode: "switch",
 	},
 	(args) =>
-		downloadExport(args).pipe(
+		withFonts(args.svg).pipe(
+			Effect.flatMap((svg) => downloadExport({ ...args, svg })),
 			Effect.match({
 				onSuccess: () => BoardMessage.Pictured({ how: "saved", ok: true }),
 				onFailure: () => BoardMessage.Pictured({ how: "saved", ok: false }),
@@ -120,7 +122,8 @@ export const CopyPicture = Command.make(
 	"whiteboard/CopyPicture",
 	{ args: Snapshot, mode: "switch" },
 	(args) =>
-		copyExport(args).pipe(
+		withFonts(args.svg).pipe(
+			Effect.flatMap((svg) => copyExport({ ...args, svg })),
 			Effect.match({
 				onSuccess: () => BoardMessage.Pictured({ how: "copied", ok: true }),
 				onFailure: () => BoardMessage.Pictured({ how: "copied", ok: false }),

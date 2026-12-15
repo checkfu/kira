@@ -1,0 +1,157 @@
+import { Effect, Queue, Stream } from "effect"
+import { forgetMeasures } from "../ui/uicontext/components/canvas/Measure.ts"
+import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { sketchFonts } from "../ui/uicontext/components/canvas/Sketch.ts"
+
+// The three fonts a whiteboard writes in come with the app (entry.ts), so a board looks the same
+// on every machine. Here: boards kept before they did, the moment a font arrives, and the fonts a
+// picture of the board takes with it.
+
+/** What "Normal" and "Code" were kept as before the app brought its own fonts for them. */
+const BEFORE: ReadonlyMap<string, string> = new Map([
+	["Inter, ui-sans-serif, system-ui, sans-serif", sketchFonts.sans],
+	['ui-monospace, "SF Mono", Menlo, Consolas, monospace', sketchFonts.mono],
+])
+
+/** The shapes with "Normal" and "Code" in the fonts they go by now. The same array when all were. */
+export const inBoardFonts = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
+	const old = shapes.some((shape) => BEFORE.has(shape.font?.family ?? ""))
+	return old
+		? shapes.map((shape) => {
+				const family = BEFORE.get(shape.font?.family ?? "")
+				return shape.font === undefined || family === undefined
+					? shape
+					: { ...shape, font: { ...shape.font, family } }
+			})
+		: shapes
+}
+
+/**
+ * Asks for the board's fonts, and says each time one has arrived. Words are measured in whatever
+ * stood in for a font until then, so what was measured is forgotten first.
+ */
+export const fontsArrive = Stream.callback<void>((queue) =>
+	Effect.acquireRelease(
+		Effect.sync(() => {
+			// a browser without the font list, and a test's page, draw in what they have
+			const fonts: FontFaceSet | undefined =
+				typeof document === "undefined" ? undefined : document.fonts
+			const arrived = () => {
+				forgetMeasures()
+				Queue.offerUnsafe(queue, undefined)
+			}
+			fonts?.addEventListener("loadingdone", arrived)
+			for (const family of Object.values(sketchFonts)) {
+				// one that can't be fetched leaves the next in its stack: nothing to say
+				void fonts?.load(`400 16px ${family}`).catch(() => undefined)
+			}
+			return { fonts, arrived }
+		}),
+		({ fonts, arrived }) => Effect.sync(() => fonts?.removeEventListener("loadingdone", arrived)),
+	),
+)
+
+/** One of the page's `@font-face` rules: the letters it has, and where its file is. */
+export interface Face {
+	readonly family: string
+	readonly style: string
+	readonly weight: string
+	/** its `unicode-range`; empty for every letter */
+	readonly range: string
+	readonly url: string
+}
+
+/** Whether a `unicode-range` covers any of these letters. */
+const covers = (range: string, letters: ReadonlySet<number>) =>
+	range.trim() === "" ||
+	range.split(",").some((part) => {
+		const [first = "", last = first] = part.trim().replace(/^u\+/iu, "").split("-")
+		const from = Number.parseInt(first.replaceAll("?", "0"), 16)
+		const to = Number.parseInt(last.replaceAll("?", "F"), 16)
+		return [...letters].some((letter) => letter >= from && letter <= to)
+	})
+
+/** The faces a drawing is written in: those of a font it names that have a letter it uses. */
+export const facesFor = (svg: string, faces: ReadonlyArray<Face>): ReadonlyArray<Face> => {
+	const letters = new Set(
+		[...svg.matchAll(/<tspan[^>]*>([^<]*)</gu)].flatMap(([, words = ""]) =>
+			[...words].map((letter) => letter.codePointAt(0) ?? 0),
+		),
+	)
+	const families = [...svg.matchAll(/font-family="([^"]*)"/gu)].map(([, stack = ""]) => stack)
+	return faces.filter(
+		(face) => families.some((stack) => stack.includes(face.family)) && covers(face.range, letters),
+	)
+}
+
+/** A drawing with its fonts in it: each face and its file, held as data. */
+export const withFaces = (
+	svg: string,
+	held: ReadonlyArray<{ readonly face: Face; readonly data: string }>,
+) => {
+	if (held.length === 0) {
+		return svg
+	}
+	const rules = held.map(
+		({ face, data }) =>
+			`@font-face{font-family:"${face.family}";font-style:${face.style};font-weight:${face.weight};src:url(${data}) format("woff2");${face.range === "" ? "" : `unicode-range:${face.range};`}}`,
+	)
+	return svg.replace(/^<svg[^>]*>/u, (open) => `${open}<style>${rules.join("")}</style>`)
+}
+
+/** The faces this page has, as its style sheets say them. */
+const facesHere = (): ReadonlyArray<Face> =>
+	[...document.styleSheets].flatMap((sheet) => {
+		try {
+			return [...sheet.cssRules].flatMap((rule) => {
+				if (!(rule instanceof CSSFontFaceRule)) {
+					return []
+				}
+				const said = (name: string) => rule.style.getPropertyValue(name)
+				const file = /url\(\s*["']?([^"')]+\.woff2[^"')]*)["']?\s*\)/u.exec(said("src"))?.[1]
+				return file === undefined
+					? []
+					: [
+							{
+								family: said("font-family").replaceAll(/["']/gu, ""),
+								style: said("font-style") || "normal",
+								weight: said("font-weight") || "400",
+								range: said("unicode-range"),
+								url: new URL(file, sheet.href ?? document.baseURI).href,
+							},
+						]
+			})
+		} catch {
+			// another site's sheet can't be read, and none of these fonts is in one
+			return []
+		}
+	})
+
+/** A font's file as data an SVG can hold. */
+const dataOf = (url: string) =>
+	Effect.tryPromise(async (signal) => {
+		const answer = await fetch(url, { signal })
+		if (!answer.ok) {
+			throw new Error(`no font at ${url}`)
+		}
+		const bytes = new Uint8Array(await answer.arrayBuffer())
+		return `data:font/woff2;base64,${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))}`
+	})
+
+/**
+ * A drawing that carries the fonts it is written in, so it looks the same wherever it is opened,
+ * and when it is drawn onto a PNG, which sees none of the page's. A font that can't be read is
+ * left out: the drawing falls back to the next in its stack.
+ */
+export const withFonts = (svg: string): Effect.Effect<string> =>
+	Effect.suspend(() =>
+		Effect.forEach(
+			facesFor(svg, facesHere()),
+			(face) =>
+				dataOf(face.url).pipe(
+					Effect.map((data) => [{ face, data }]),
+					Effect.orElseSucceed(() => []),
+				),
+			{ concurrency: 4 },
+		),
+	).pipe(Effect.map((held) => withFaces(svg, held.flat())))

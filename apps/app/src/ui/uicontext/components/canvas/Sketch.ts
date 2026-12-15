@@ -306,12 +306,18 @@ export const inkOutline = (points: ReadonlyArray<readonly [number, number]>, siz
 	return `M${pt(left[0]!)}${through(left)} A${r2(endR)} ${r2(endR)} 0 0 1 ${pt(right[n - 1]!)}${through([...right].reverse())} A${r2(startR)} ${r2(startR)} 0 0 1 ${pt(left[0]!)} Z`
 }
 
-/** Fonts a sketch can use, by name. The first is the hand-drawn one. */
+/**
+ * Fonts a sketch can use, by name. The first is the hand-drawn one. Each stack starts with the font
+ * the app brings (entry.ts) and goes on to what a machine may have.
+ */
 export const sketchFonts = {
 	hand: "\"Comic Neue\", \"Chalkboard SE\", \"Segoe Print\", \"Bradley Hand\", \"Comic Sans MS\", cursive",
-	sans: "Inter, ui-sans-serif, system-ui, sans-serif",
-	mono: "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
+	sans: "\"Nunito Variable\", Nunito, Inter, ui-sans-serif, system-ui, sans-serif",
+	mono: "\"Comic Mono\", ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
 } as const
+
+/** How far apart a sketch's lines of words sit, in every font: a multiple of the size. */
+export const SKETCH_LEADING = 1.25
 
 export type { ArrowHead, FillStyle }
 

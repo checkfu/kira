@@ -1,5 +1,9 @@
 import "./ui/uicontext/app-setup/webmcp.ts"
 import "@fontsource-variable/inter"
+// a whiteboard's three: Hand-drawn, Normal and Code. A browser fetches a file only once words use it
+import "@fontsource/comic-neue"
+import "@fontsource-variable/nunito"
+import "@fontsource/comic-mono"
 import "./base.css"
 import { app } from "./app.ts"
 import { Services } from "./services.ts"
