@@ -1259,6 +1259,26 @@ describe("messages", () => {
 		refused("Archived", () => messages.edit("m1", "body", "Before", "After", ada(), "k3"))
 	})
 
+	it("a message's home is looked up in its own table: one on a doc or a channel freezes with it", () => {
+		const { messages, issues, docs, channels, projects } = withIssue()
+		docs.create({ id: "h", title: "Notes", text: "" }, ada(), "c1")
+		channels.create({ id: "h", title: "general" }, ada(), "c2")
+		projects.create({ id: "h", title: "Launch" }, ada(), "c3")
+		issues.file({ id: "h", title: "Same id" }, ada(), "c4")
+		for (const homeType of ["issue", "project", "channel", "doc"] as const) {
+			messages.post({ id: `m-${homeType}`, homeType, home: "h", body: "Before" }, ada(), homeType)
+		}
+		docs.edit("h", "archived", false, true, ada(), "a1")
+		channels.edit("h", "archived", false, true, ada(), "a2")
+		const change = (homeType: string) => () =>
+			messages.edit(`m-${homeType}`, "body", "Before", "After", ada(), `e-${homeType}`)
+		refused("Archived", change("doc"))
+		refused("Archived", change("channel"))
+		change("issue")()
+		change("project")()
+		assert.strictEqual(messages.get("m-project")?.body, "After")
+	})
+
 	it("purging a project erases its thread: no rows, and no words left in history", () => {
 		const sql = memory()
 		const made = makeBoard(sql)

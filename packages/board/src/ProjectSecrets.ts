@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { SecretValue } from "./SecretRefs.ts"
+import { SecretValue, SentSecret } from "./SecretRefs.ts"
 
 // A project's secrets, and its repository's access, as a person gives them: the one time Kira sees a
 // value. Each goes straight to the agent service's vault; Kira keeps none of it, only what the
@@ -64,13 +64,13 @@ export const SecretHosts = Schema.Array(SecretHost).check(
 
 /** What a person gives for a secret. */
 export const GivenSecret = Schema.Struct({
-	value: SecretValue,
+	value: SentSecret,
 	hosts: SecretHosts,
 })
 export type GivenSecret = typeof GivenSecret.Type
 
 /** What a person gives for a repository's access: only the token. */
-export const GivenRepoAccess = Schema.Struct({ value: SecretValue })
+export const GivenRepoAccess = Schema.Struct({ value: SentSecret })
 
 /** A secret as a page shows it: never its value. */
 export const ProjectSecretShown = Schema.Struct({

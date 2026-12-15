@@ -18,6 +18,8 @@ export const SecretValue = Schema.String.check(
 	Schema.isMaxLength(16_384),
 	Schema.isPattern(/^[!-~]+$/u),
 )
+/** A value as a route takes one: wrapped as it is read, so it is never in a log, a fault or an answer. */
+export const SentSecret = Schema.RedactedFromValue(SecretValue)
 
 /** What a person gives for a secret, but for its value. */
 export const NewSecret = Schema.Struct({

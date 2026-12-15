@@ -12,7 +12,7 @@ import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
-import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
+import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { Picture, SavedOutputs } from "../src/Checkfu.ts"
 
@@ -405,14 +405,14 @@ describe("a chat's messages", () => {
 				assert.strictEqual(
 					yield* ask(ADA, {
 						text: "",
-						pictures: Array.from({ length: PICTURES_MOST + 1 }, () => picture),
+						pictures: Array.from({ length: SAID_PICTURES_MOST + 1 }, () => picture),
 					}),
 					400,
 				)
 				assert.strictEqual(
 					yield* ask(ADA, {
 						text: "",
-						pictures: [{ mediaType: "image/png", data: "A".repeat(PICTURE_BYTES_MOST + 4) }],
+						pictures: [{ mediaType: "image/png", data: "A".repeat(SAID_PICTURE_MOST + 4) }],
 					}),
 					413,
 				)
