@@ -1,9 +1,11 @@
 import { Api } from "@kira/board/Api"
 import { CodeComment, CodeCommentField, NewCodeComment, ViewedMark } from "@kira/board/CodeComments"
+import { CodeSession } from "@kira/board/CodeSessions"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
+import { CodeListed, CodeSessions, TeamCodeSessions } from "./Code.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // What people say of a session's changes, and which of its files the reader looked at. Sending the
@@ -46,6 +48,25 @@ export class AddCodeComment extends Command.Service<AddCodeComment>()("kira/AddC
 	)
 }
 
+/** Asks for a review of a session's changes: a second session, the caller's own, that only reads. */
+export class AskCodeReview extends Command.Service<AskCodeReview>()("kira/AskCodeReview", {
+	args: { session: Id },
+	success: CodeSession,
+	error: Failure,
+	invalidates: () => [CodeNotesOf, CodeSessions, TeamCodeSessions, CodeListed],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ session }) =>
+					Effect.gen(function* () {
+						const review = yield* newId("code")
+						return yield* UiRpc.wrap(keyed((key) => client.CodeReviewAsk({ session, review, key })))
+					}),
+		),
+	)
+}
+
 /** Changes a comment's words, deletes it, or brings it back, against what the page shows. */
 export class EditCodeComment extends Command.Service<EditCodeComment>()("kira/EditCodeComment", {
 	args: { id: Id, field: CodeCommentField, was: Value, to: Value },
@@ -80,6 +101,7 @@ export const CodeNotesData = together(
 	refreshed(PullCommentsOf),
 	// the rest: commands
 	held(AddCodeComment),
+	held(AskCodeReview),
 	held(EditCodeComment),
 	held(SetCodeViewed),
 )

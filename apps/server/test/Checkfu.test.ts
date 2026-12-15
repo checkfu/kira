@@ -556,6 +556,55 @@ describe("the agent a coding session runs as", () => {
 			}),
 	)
 
+	it.effect("for a review has these tools and no other, at the branch, and cannot push", () =>
+		Effect.gen(function* () {
+			const { agents, made, layer } = host([])
+			yield* start(REPO, layer, { review: true, branch: "kira/code_1" })
+			const Tools = Schema.Struct({
+				tools: Schema.Array(
+					Schema.Struct({
+						type: Schema.String,
+						name: Schema.optional(Schema.String),
+						default_config: Schema.optional(Schema.Struct({ enabled: Schema.Boolean })),
+						configs: Schema.optional(
+							Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
+						),
+					}),
+				),
+			})
+			const exactly = [
+				{
+					type: "agent_toolset",
+					// off unless named: a tool a later host adds is off too
+					default_config: { enabled: false },
+					configs: ["read", "ls", "find", "grep"].map((name) => ({ name, enabled: true })),
+				},
+				{ type: "custom", name: "report_review" },
+			]
+			const { tools } = Schema.decodeUnknownSync(Schema.fromJsonString(Tools))(agents[0])
+			assert.deepStrictEqual(tools, exactly)
+			// the session is started with the list too, whatever its agent was changed to since
+			const session = Schema.decodeUnknownSync(
+				Schema.fromJsonString(Schema.Struct({ agent: Schema.Struct({ overrides: Tools }) })),
+			)(asked(made))
+			assert.deepStrictEqual(session.agent.overrides.tools, exactly)
+			assert.include(agents[0] ?? "", '"kira_asks":"review"')
+			assert.include(
+				asked(made),
+				`{"type":"github_repository","url":"${REPO}","checkout":{"type":"branch","name":"kira/code_1"},"access":"read_only"}`,
+			)
+		}),
+	)
+
+	it.effect("for a review is made by no host that cannot: never one that could write", () =>
+		Effect.gen(function* () {
+			const { agents, made, layer } = host([], true)
+			const failed = yield* Effect.flip(start(REPO, layer, { review: true }))
+			assert.strictEqual(failed._tag, "CheckfuError")
+			assert.deepStrictEqual([agents.length, made.length], [0, 0])
+		}),
+	)
+
 	it.effect("that asks is made only when a session first chooses it", () =>
 		Effect.gen(function* () {
 			const { agents, layer } = host([])

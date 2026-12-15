@@ -11,6 +11,8 @@ import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
+import { changesToReview } from "./CodeReviewing.ts"
+import type { ChangesHost } from "./HostChanges.ts"
 import { CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 import { recovering } from "./Recover.ts"
@@ -224,7 +226,8 @@ export const PLAN_FIRST_BRIEF =
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
 	"start" | "end" | "models" | "environments" | "vaults"
->
+> &
+	ChangesHost
 
 /** A title from the first line of the prompt. */
 const titleOf = (prompt: string) => {
@@ -369,7 +372,13 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		const attempt = attemptOf(board, session.id)
 		// the project, then the issue it was started from, as the board stands now
 		const brief = [
-			briefOf(board, session.project, session.id, session.mode === "only_asks"),
+			briefOf(
+				board,
+				session.project,
+				// a review has no branch of its own to work on
+				session.reviews === null ? session.id : undefined,
+				session.mode === "only_asks",
+			),
 			session.issue === null
 				? ""
 				: (board.code.issueBrief(session.issue, session.owner)?.text ?? ""),
@@ -378,16 +387,23 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			.join("\n\n")
 		const project = session.project === null ? undefined : board.projects.get(session.project)
 		const repo = project?.repo ?? null
+		// a review is of another session's code: what that began from decides what this may be given
+		const works = session.reviews === null
+		const subject = session.reviews === null ? session : board.code.get(session.reviews)
 		// someone else's code (a fork's) is given nothing of the project: not its secrets, not its
 		// access, and no branch of the fork's naming. This is the one place that decides
-		const foreign = trustOf(session.base) === "foreign"
-		const onBranch = foreign ? undefined : branchOfStart(session, project?.base_branch ?? null)
+		const foreign = subject === undefined || trustOf(subject.base) === "foreign"
+		const onBranch =
+			foreign || !works ? undefined : branchOfStart(session, project?.base_branch ?? null)
 		const beginning = beginningOf(session, onBranch)
 		// the project's own environment id wins; else the one made from its cloud settings, and a
 		// setting that cannot be read is no guess to start on
 		const cloud = cloudOf(project?.cloud)
-		const environment = project?.environment ?? (cloud._tag === "Set" ? cloud.stored.env : null)
-		const vaults = foreign ? [] : vaultsOf(project?.vaults ?? null)
+		// a review runs nothing, so it gets none of what the project gives its sessions to work with
+		const environment = works
+			? (project?.environment ?? (cloud._tag === "Set" ? cloud.stored.env : null))
+			: null
+		const vaults = works && !foreign ? vaultsOf(project?.vaults ?? null) : []
 		const prompt = session.prompt
 		const held = board.code
 			.heldFiles(session.id, session.owner)
@@ -401,7 +417,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 					message: "The agent service lists no model to run on.",
 				})
 			}
-			if (cloud._tag === "Unreadable") {
+			if (works && cloud._tag === "Unreadable") {
 				return yield* new SettingsGone()
 			}
 			// what the project names must still be on the host: never another in its place
@@ -417,6 +433,14 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 					return yield* new SettingsGone()
 				}
 			}
+			const review = works ? undefined : yield* changesToReview(board, checkfu, session)
+			if (review !== undefined) {
+				board.codeReviews.give(session.id, review.given)
+			}
+			// where it begins and its project's brief, then what its person asked
+			const ahead = [beginning, brief].filter((part) => part !== "").join("\n\n")
+			const asked = ahead === "" ? prompt : `${ahead}${BRIEF_END}${prompt}`
+			const branch = review?.branch ?? onBranch
 			return yield* checkfu.start({
 				kiraId: session.id,
 				attempt,
@@ -425,7 +449,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(repo === null ? {} : { repo }),
 				...(project === undefined || foreign ? {} : { project: project.id }),
 				...(foreign ? { bare: true as const } : {}),
-				...(onBranch === undefined ? {} : { branch: onBranch }),
+				...(branch === undefined ? {} : { branch }),
 				...(environment === null ? {} : { environment }),
 				...(vaults.length === 0 ? {} : { vaults }),
 				...(session.asks === "never" ? {} : { asks: session.asks }),
@@ -436,11 +460,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				// plan first, on every start of it (a retry too) until its person approves the plan
 				...(session.mode === "plans_first" ? { plan: true } : {}),
 				...(session.mode === "only_asks" ? { askOnly: true } : {}),
-				text: `${session.mode === "only_asks" ? ASK_ONLY_BRIEF : session.mode === "plans_first" ? PLAN_FIRST_BRIEF : ""}${
-					brief === "" && beginning === ""
-						? prompt
-						: `${[beginning, brief].filter((part) => part !== "").join("\n\n")}${BRIEF_END}${prompt}`
-				}`,
+				...(review === undefined ? {} : { review: true as const }),
+				text: `${session.mode === "only_asks" ? ASK_ONLY_BRIEF : session.mode === "plans_first" ? PLAN_FIRST_BRIEF : ""}${asked}${review === undefined ? "" : `\n\n${review.text}`}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {

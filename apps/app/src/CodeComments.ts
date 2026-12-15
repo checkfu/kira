@@ -1,6 +1,8 @@
 import * as stylex from "@stylexjs/stylex"
 import { CodeComment, CommentSide, COMMENT_MOST, QUOTE_MOST } from "@kira/board/CodeComments"
 import type { ViewedFile } from "@kira/board/CodeComments"
+import { UNSEEN_WORDS } from "@kira/board/CodeReviews"
+import type { CodeReviewed } from "@kira/board/CodeReviews"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -59,8 +61,11 @@ const linesAt = (texts: Texts, { side, from, to }: Omit<Place, "path">): string 
 export const quotedAt = (texts: Texts, place: Omit<Place, "path">): string =>
 	linesAt(texts, place).slice(0, QUOTE_MOST + 1)
 
-/** The lines a comment is on still read as they did when it was written. */
+/** The lines a comment is on still read as they did when it was written; never so of one on a file. */
 export const stillThere = (comment: CodeComment, texts: Texts): boolean => {
+	if (comment.on === "file") {
+		return false
+	}
 	const now = linesAt(texts, comment)
 	return comment.cut ? now.startsWith(comment.quoted) : now === comment.quoted
 }
@@ -87,9 +92,58 @@ export const markersOf = (comments: ReadonlyArray<CodeComment>): ReadonlyArray<D
 			: []
 	})
 
+/** What a comment is on: "line 3", "lines 3 to 5, old version", or "the whole file". */
+export const onWords = (comment: CodeComment): string =>
+	comment.on === "file" ? "the whole file" : linesWords(comment)
+
 /** "line 3", "lines 3 to 5, old version". */
 export const linesWords = ({ side, from, to }: Omit<Place, "path">): string =>
 	`${from === to ? `line ${from}` : `lines ${from} to ${to}`}${side === "before" ? ", old version" : ""}`
+
+/** Who said it: a review's finding is the reviewer's, whoever asked for the review. */
+export const saidBy = (people: Parameters<typeof nameOf>[0], comment: CodeComment): string =>
+	comment.review === null ? nameOf(people, comment.by) : "Reviewer"
+
+/** What taking a comment off is called: a person's is deleted, a finding is dismissed. */
+export const removeWord = (comment: CodeComment): "Delete" | "Dismiss" =>
+	comment.review === null ? "Delete" : "Dismiss"
+
+/**
+ * How the newest review stands, as the page of the changes says it: null while there is none. Only
+ * one that is going keeps another from being asked for.
+ */
+export const reviewWords = (review: CodeReviewed | undefined): string | null => {
+	switch (review?.stands._tag) {
+		case undefined: {
+			return null
+		}
+		case "Working": {
+			return "A review is going. What it finds shows here as comments."
+		}
+		case "Found": {
+			const { count } = review.stands
+			return count === 0
+				? "The last review found nothing to change."
+				: `The last review found ${count} ${count === 1 ? "thing" : "things"}.`
+		}
+		case "NotStarted": {
+			return "The last review didn't start."
+		}
+		case "Silent": {
+			return "The last review stopped without saying what it found."
+		}
+	}
+}
+
+/** The changed files a review did not look at, each with why; null when it was given them all. */
+export const unseenWords = (review: CodeReviewed | undefined): string | null => {
+	const { files, more } = review?.unseen ?? { files: [], more: 0 }
+	const named = [
+		...files.map(({ path, why }) => `${path} (${UNSEEN_WORDS[why]})`),
+		...(more > 0 ? [`${more} more the code host does not name`] : []),
+	]
+	return named.length === 0 ? null : `The last review did not look at: ${named.join(", ")}.`
+}
 
 /** What became of a comment, in words; nothing for one that only waits to be sent. */
 export const stateWords = (comment: CodeComment): string | null => {
@@ -127,9 +181,22 @@ const styles = stylex.create({
 	},
 	who: { color: color.fg, fontWeight: 500 },
 	words: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: color.fg },
+	// an agent's words, so they are not read as a person's or Kira's
+	quote: {
+		paddingInlineStart: space.lg,
+		borderInlineStartWidth: 2,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
 	actions: { display: "flex", flexWrap: "wrap", gap: space.sm },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
+
+/** A comment's words: a person's as they are, a review's finding in a quote. */
+export const CommentWords = <M>(h: Html.H<M>, comment: CodeComment) =>
+	comment.review === null
+		? h.p.attrs(sx(styles.words)).children(comment.text)
+		: h.blockquote.attrs(sx(styles.words, styles.quote)).children(comment.text)
 
 const Box = Html.ref("CodeThread.box", "textarea")
 
@@ -143,6 +210,7 @@ const ThreadMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	ClickedEdit: { comment: CodeComment },
 	ClickedDelete: { id: Schema.String },
+	ClickedSend: { id: Schema.String },
 	ClickedSave: {},
 	ClickedCancel: {},
 	/** the comment is kept, or why it is not */
@@ -154,6 +222,8 @@ export const CodeThreadEvents = UiSchema.TaggedEnum({
 	/** the words of a new comment so far, kept by the page so that looking elsewhere loses none */
 	Wrote: { text: Schema.String },
 	Closed: {},
+	/** one comment, to the agent by itself */
+	AskedToSend: { id: Schema.String },
 })
 
 const saved = settledAs((reason) => ThreadMessage.Saved({ reason }))
@@ -173,6 +243,8 @@ export const CodeThread = Html.component({
 		/** what was written here before and not kept */
 		draft: Schema.String,
 		me: Schema.NullOr(Schema.String),
+		/** the reader may send these to the agent, and it can take them now */
+		sends: Schema.Boolean,
 	}),
 	model: Schema.Struct({ writing: Writing, text: Schema.String, asked: Asked }),
 	message: ThreadMessage,
@@ -200,6 +272,7 @@ export const CodeThread = Html.component({
 					: $.evolve({ asked: BUSY }).run(
 							EditCodeComment.make({ id, field: "archived", was: false, to: true }).pipe(deleted),
 						),
+			ClickedSend: ({ id }) => $.evolve({}).emit(CodeThreadEvents.AskedToSend({ id })),
 			ClickedSave: () => {
 				const { writing, asked } = $.model
 				const text = $.model.text.trim()
@@ -260,7 +333,7 @@ export const CodeThread = Html.component({
 							.filter((comment) => comment.id !== changing)
 							.map((comment) => {
 								const became = stateWords(comment)
-								const who = nameOf(people, comment.by)
+								const who = saidBy(people, comment)
 								return h.li.key(comment.id).children(
 									h.div.attrs(sx(styles.meta)).children(
 										h.span.attrs(sx(styles.who)).children(who),
@@ -272,13 +345,19 @@ export const CodeThread = Html.component({
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.on("click", ThreadMessage.ClickedEdit({ comment }))
 												.children("Edit"),
+										comment.review !== null &&
+											comment.state._tag === "Draft" &&
+											h.props.sends &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.on("click", ThreadMessage.ClickedSend({ id: comment.id }))
+												.children("Send to the agent"),
 										comment.state._tag !== "Sending" &&
 											Button(h, { size: "sm", emphasis: "ghost" })
-												.attr("aria-label", `Delete the comment by ${who}`)
+												.attr("aria-label", `${removeWord(comment)} the comment by ${who}`)
 												.on("click", ThreadMessage.ClickedDelete({ id: comment.id }))
-												.children("Delete"),
+												.children(removeWord(comment)),
 									),
-									h.p.attrs(sx(styles.words)).children(comment.text),
+									CommentWords(h, comment),
 								)
 							}),
 					),

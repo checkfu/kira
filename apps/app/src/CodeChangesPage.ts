@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { CodeComment, CodeNotes } from "@kira/board/CodeComments"
+import type { ReviewOffer } from "@kira/board/CodeReviews"
 import type { SessionWork } from "@kira/board/MachineWords"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -18,15 +19,20 @@ import {
 	byViewed,
 	isViewed,
 	CodeThread,
-	linesWords,
+	CommentWords,
 	markersOf,
+	onWords,
 	Place,
 	quotedAt,
+	removeWord,
+	reviewWords,
+	saidBy,
 	stateWords,
 	stillThere,
+	unseenWords,
 	unsent,
 } from "./CodeComments.ts"
-import { HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
+import { HostReview, HostWork, SendComments, SessionPatch } from "./CodeRun.ts"
 import {
 	hostedWorkNote,
 	openedOf,
@@ -41,11 +47,11 @@ import {
 } from "./CodeWork.ts"
 import type { Opened, WorkShown } from "./CodeWork.ts"
 import {
+	AskCodeReview,
 	CodeGet,
 	CodeNotesOf,
 	EditCodeComment,
 	GetMe,
-	nameOf,
 	People,
 	readFailed,
 	SetCodeViewed,
@@ -82,7 +88,8 @@ const Reading = Schema.Union([
 ])
 type Reading = typeof Reading.Type
 
-const NO_NOTES: CodeNotes = { comments: [], viewed: [] }
+const NOTHING: ReviewOffer = { _tag: "NothingYet" }
+const NO_NOTES: CodeNotes = { comments: [], viewed: [], reviews: [] }
 
 /** The file shown: the one opened while the session still changed it, else the first. */
 export const fileShown = (files: ReadonlyArray<File>, reading: Reading): File | undefined =>
@@ -143,6 +150,7 @@ const Message = UiSchema.TaggedEnum({
 	OpenedComment: { place: Place },
 	ClickedDelete: { id: Schema.String },
 	ClickedSend: { comments: Schema.Array(Schema.String) },
+	ClickedReview: {},
 	/** its owner looked whether what was sent without word arrived */
 	ClickedArrived: { arrived: Schema.Boolean },
 	/** what was asked of the board or the agent happened, or why it did not */
@@ -288,8 +296,11 @@ const styles = stylex.create({
 	},
 	commentHead: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	where: { minWidth: 0, marginInlineStart: `calc(-1 * ${space.md})`, overflowWrap: "anywhere" },
-	words: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	unlisted: { minWidth: 0, fontSize: font.sm, overflowWrap: "anywhere" },
+	// every file by name, however many: past a few lines they scroll
+	unseen: { flexBasis: "100%", maxBlockSize: "6em", overflowY: "auto", overflowWrap: "anywhere" },
 	said: { margin: 0, fontSize: font.sm, color: color.muted },
+	link: { color: color.fg },
 	path: { fontFamily: family.mono, fontSize: font.sm, color: color.fg, overflowWrap: "anywhere" },
 })
 
@@ -334,6 +345,18 @@ export const CodeChangesPage = Html.component({
 					),
 				),
 		},
+		// whether they can be reviewed: only of one on the host, and not of a review
+		offer: {
+			query: HostReview,
+			args: ({ props, queries }) =>
+				Option.getOrUndefined(
+					Option.flatMap(AsyncResult.value(queries.detail), ({ session }) =>
+						session.machine === null && session.reviews === null && !session.archived
+							? Option.some({ id: props.id, rests: session.updatedAt })
+							: Option.none(),
+					),
+				),
+		},
 		// the file being read: asked of the host, or of the machine of the person whose session it is
 		patch: {
 			query: SessionPatch,
@@ -373,9 +396,11 @@ export const CodeChangesPage = Html.component({
 		Message.match(message, {
 			// the caret goes with the file, so the arrows go on from it
 			OpenedFile: ({ path }) =>
-				$.evolve({ reading: { _tag: "File", path }, talk: { _tag: "Closed" } }).run(
-					HtmlCommand.focus(ShownRow, () => Component.noop),
-				),
+				$.evolve({
+					reading: { _tag: "File", path },
+					talk: { _tag: "Closed" },
+					listing: false,
+				}).run(HtmlCommand.focus(ShownRow, () => Component.noop)),
 			ClickedBack: () => $.evolve({ reading: { _tag: "Files" } }),
 			PickedLayout: ({ layout }) =>
 				$.evolve({ layout }).run(KeepDiffLayout.make({ layout }).pipe(Command.asNoop)),
@@ -410,6 +435,12 @@ export const CodeChangesPage = Html.component({
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							SendComments.make({ id: $.props.id, comments }).pipe(sent),
+						),
+			ClickedReview: () =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							AskCodeReview.make({ session: $.props.id }).pipe(settled),
 						),
 			ClickedArrived: ({ arrived }) =>
 				isBusy($.model.asked)
@@ -506,10 +537,13 @@ export const CodeChangesPage = Html.component({
 					h.ul.attrs(sx(styles.list)).children(inIt.map(row)),
 				)
 
+		const over =
+			session !== undefined && (session.life._tag === "Ended" || session.life._tag === "Closed")
+		const sends = mine && !over
 		/** One comment among all of them: where it is, who wrote what, and what became of it. */
 		const listed = (comment: CodeComment) => {
 			const { name } = pathParts(comment.path)
-			const where = `${name}, ${linesWords(comment)}`
+			const where = `${name}, ${onWords(comment)}`
 			const became = stateWords(comment)
 			const { path, side, from, to } = comment
 			return h.li
@@ -517,46 +551,74 @@ export const CodeChangesPage = Html.component({
 				.attrs(sx(styles.comment))
 				.children(
 					h.div.attrs(sx(styles.commentHead)).children(
-						Button(h, { size: "sm", emphasis: "ghost", style: styles.where })
-							.attrs({ title: path })
-							.on("click", Message.OpenedComment({ place: { path, side, from, to } }))
-							.children(where),
+						comment.on === "lines"
+							? Button(h, { size: "sm", emphasis: "ghost", style: styles.where })
+									.attrs({ title: path })
+									.on("click", Message.OpenedComment({ place: { path, side, from, to } }))
+									.children(where)
+							: files.some((file) => file.path === path)
+								? Button(h, { size: "sm", emphasis: "ghost", style: styles.where })
+										.attrs({ title: path })
+										.on("click", Message.OpenedFile({ path }))
+										.children(where)
+								: // a file these changes do not list has nothing to open
+									h.span.attrs({ title: path, ...sx(styles.unlisted) }).children(where),
 						comment.state._tag !== "Sending" &&
 							Button(h, { size: "sm", emphasis: "ghost" })
-								.attr("aria-label", `Delete the comment on ${where}`)
+								.attr("aria-label", `${removeWord(comment)} the comment on ${where}`)
 								.on("click", Message.ClickedDelete({ id: comment.id }))
-								.children("Delete"),
+								.children(removeWord(comment)),
 					),
-					h.p.attrs(sx(styles.words)).children(comment.text),
+					CommentWords(h, comment),
 					h.p
 						.attrs(sx(styles.said))
-						.children(
-							[nameOf(people, comment.by), ...(became === null ? [] : [became])].join(" · "),
+						.children([saidBy(people, comment), ...(became === null ? [] : [became])].join(" · ")),
+					comment.review !== null &&
+						comment.state._tag === "Draft" &&
+						sends &&
+						h.div.children(
+							Button(h, { size: "sm" })
+								.attr("aria-label", `Send the comment on ${where} to the agent`)
+								.disabled(busy)
+								.on("click", Message.ClickedSend({ comments: [comment.id] }))
+								.children("Send to the agent"),
 						),
 				)
 		}
 
 		/** Every comment on the session's changes, and for its owner the button that sends them. */
 		const unknown = waiting.filter((comment) => comment.state._tag === "Sending").length
+		const [review] = notes.reviews
+		// one on a person's machine is not reviewed here: its files are theirs alone to read
+		const offer =
+			hosted && session.reviews === null && !session.archived
+				? Option.getOrUndefined(AsyncResult.value(h.queries.offer))
+				: undefined
+		const reviewSaid = reviewWords(review)
+		const unseen = unseenWords(review)
 		const commentsBar =
-			notes.comments.length > 0 &&
+			(notes.comments.length > 0 ||
+				review !== undefined ||
+				(offer ?? NOTHING)._tag !== "NothingYet") &&
 			h.div.attrs(sx(styles.bar)).children(
-				PopoverTrigger(h, {
-					target: COMMENTS,
-					style: buttonStyle({ size: "sm", emphasis: "ghost" }),
-				}).children(
-					`${notes.comments.length} ${notes.comments.length === 1 ? "comment" : "comments"}`,
-				),
-				Popover(h, {
-					id: COMMENTS,
-					open: model.listing,
-					onToggle: (open) => Message.ToggledComments({ open }),
-					label: "Comments on these changes",
-					children: [h.ul.attrs(sx(styles.comments)).children(notes.comments.map(listed))],
-				}),
+				notes.comments.length > 0 && [
+					PopoverTrigger(h, {
+						target: COMMENTS,
+						style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+					}).children(
+						`${notes.comments.length} ${notes.comments.length === 1 ? "comment" : "comments"}`,
+					),
+					Popover(h, {
+						id: COMMENTS,
+						open: model.listing,
+						onToggle: (open) => Message.ToggledComments({ open }),
+						label: "Comments on these changes",
+						children: [h.ul.attrs(sx(styles.comments)).children(notes.comments.map(listed))],
+					}),
+				],
 				mine &&
 					waiting.length > 0 &&
-					(session.life._tag === "Ended" || session.life._tag === "Closed"
+					(over
 						? h.span
 								.attrs(sx(styles.said))
 								.children("The session ended, so its agent takes no comments.")
@@ -566,6 +628,27 @@ export const CodeChangesPage = Html.component({
 								.children(
 									`Send ${waiting.length} ${waiting.length === 1 ? "comment" : "comments"} to the agent`,
 								)),
+				offer?._tag === "Unreadable" && h.span.attrs(sx(styles.said)).children(offer.why),
+				offer?._tag === "Offered" &&
+					Button(h, { size: "sm" })
+						.attr(
+							"title",
+							"Another agent reads these changes and leaves comments. It changes nothing, and takes one of your runs.",
+						)
+						.disabled(busy || review?.stands._tag === "Working")
+						.on("click", Message.ClickedReview())
+						.children("Review"),
+				review !== undefined &&
+					reviewSaid !== null &&
+					h.span
+						.attrs({ role: "status", ...sx(styles.said) })
+						.children(
+							`${reviewSaid} `,
+							h.a
+								.attrs({ href: codeSessionHref(review.id), ...sx(styles.link) })
+								.children("Open it"),
+						),
+				unseen !== null && h.p.attrs(sx(styles.said, styles.unseen)).children(unseen),
 				// asked only once the answer did not come: while a press is on its way nobody is late
 				mine &&
 					unknown > 0 &&
@@ -614,7 +697,10 @@ export const CodeChangesPage = Html.component({
 				const here = notes.comments.filter((comment) => comment.path === file.path)
 				// on lines that still read as they did; the others are told apart below
 				const placed = here.filter((comment) => stillThere(comment, opened))
-				const moved = here.filter((comment) => !stillThere(comment, opened))
+				const onFile = here.filter((comment) => comment.on === "file")
+				const moved = here.filter(
+					(comment) => comment.on === "lines" && !stillThere(comment, opened),
+				)
 				const open =
 					model.talk._tag === "Open" && model.talk.place.path === file.path
 						? model.talk.place
@@ -673,14 +759,23 @@ export const CodeChangesPage = Html.component({
 												),
 												draft: model.drafts[placeKey(open)] ?? "",
 												me: me?.email ?? null,
+												sends,
 											},
 											onEmit: {
 												Wrote: ({ text }) => Message.Wrote({ place: open, text }),
 												Closed: () => Message.ClosedLines(),
+												AskedToSend: ({ id }) => Message.ClickedSend({ comments: [id] }),
 											},
 										}),
 						},
 					}),
+					onFile.length > 0 &&
+						h.section
+							.attrs({ "aria-label": "Comments on the whole file" })
+							.children(
+								h.h3.attrs(sx(styles.heading)).children("On the whole file"),
+								h.ul.attrs(sx(styles.list)).children(onFile.map(listed)),
+							),
 					moved.length > 0 &&
 						h.section
 							.attrs({ "aria-label": "Comments on code that changed since" })

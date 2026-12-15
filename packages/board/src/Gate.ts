@@ -374,6 +374,7 @@ export const REACH = {
 	AutomationNoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },
 
+	CodeReviewAsk: { notYet: "a review of a session's changes is asked for on its changes page" },
 	CodeCommentAdd: { notYet: "comments on a session's lines are written on its changes page" },
 	CodeCommentEdit: { notYet: "comments on a session's lines are changed on its changes page" },
 	CodeViewed: {

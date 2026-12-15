@@ -643,7 +643,17 @@ export const handlers = (
 				}
 			}),
 		CodeNotes: ({ session }, { headers }) =>
-			read("CodeNotes", headers, (actor) => board.codeComments.of(session, actor)),
+			read("CodeNotes", headers, (actor) => ({
+				...board.codeComments.of(session, actor),
+				reviews: board.codeReviews.of(session),
+			})),
+		CodeReviewAsk: ({ session, review, key }, { headers }) =>
+			Effect.andThen(
+				hosting(headers),
+				change("CodeReviewAsk", headers, (actor) =>
+					board.codeReviews.ask(session, review, actor, key),
+				),
+			),
 		CodePullComments: ({ session }, { headers }) =>
 			read("CodePullComments", headers, (actor) => board.pullComments.of(session, actor.at)),
 		CodeCommentAdd: ({ comment, key }, { headers }) =>

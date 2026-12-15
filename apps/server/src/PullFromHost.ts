@@ -1,4 +1,5 @@
 import { checkState } from "@kira/board/PullRequests"
+import type { WorkFile } from "@kira/board/MachineWords"
 import { PullNow } from "@kira/board/PullMerge"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
@@ -21,6 +22,30 @@ const Pull = Schema.Struct({
 	base: Schema.Struct({ ref: Schema.String }),
 	head: Schema.Struct({ sha: Schema.String }),
 })
+/** A pull request's two ends, and how many files it changes. */
+const Ends = Schema.Struct({
+	base: Schema.Struct({ sha: Schema.String }),
+	head: Schema.Struct({ sha: Schema.String }),
+	changed_files: Schema.Int,
+})
+/** What changed between two commits: 300 files at most, each with its change unless it is too large or not text. */
+const Compared = Schema.Struct({
+	files: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				filename: Schema.String,
+				status: Schema.String,
+				patch: Schema.optional(Schema.String),
+			}),
+		),
+	),
+})
+const KINDS: Readonly<Record<string, WorkFile["kind"]>> = {
+	added: "added",
+	copied: "added",
+	removed: "removed",
+	renamed: "renamed",
+}
 const Runs = Schema.Struct({
 	total_count: Schema.Int,
 	check_runs: Schema.Array(
@@ -111,3 +136,24 @@ export const pullFromHost = (repo: string, number: number): Effect.Effect<PullNo
 			() => new SourceError({ why: "GitHub answered in a shape it shouldn't." }),
 		)
 	})
+
+/** The two commits a pull request is between now, and how many files it changes. */
+export const pullEnds = (repo: string, number: number) =>
+	Effect.map(asked(`/repos/${repo}/pulls/${number}`, Ends), ({ base, head, changed_files }) => ({
+		base: base.sha,
+		head: head.sha,
+		files: changed_files,
+	}))
+
+/**
+ * What changed between two commits, as a pull request shows it: each file with its part of the diff,
+ * null where the code host gives none. The same two commits answer the same however it moved since.
+ */
+export const pullChanges = (repo: string, base: string, head: string) =>
+	Effect.map(asked(`/repos/${repo}/compare/${base}...${head}`, Compared), ({ files = [] }) =>
+		files.map(({ filename, status, patch }) => ({
+			path: filename,
+			kind: KINDS[status] ?? ("changed" as const),
+			patch: patch ?? null,
+		})),
+	)

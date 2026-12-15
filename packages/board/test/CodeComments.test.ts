@@ -201,6 +201,7 @@ describe("comments on a session's lines", () => {
 		const text = commentsMessage([
 			{
 				path: "a.md",
+				on: "lines",
 				side: "after",
 				from: 1,
 				to: 3,

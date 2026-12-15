@@ -1,5 +1,6 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { readable } from "./Channels.ts"
+import { CodeReviewed } from "./CodeReviews.ts"
 import type { CodeSession } from "./CodeSessions.ts"
 import { holdsSecret } from "./MachineWords.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -41,6 +42,11 @@ export const CommentText = Schema.String.check(
 /** The old text of a file, or the new. */
 export const CommentSide = Schema.Literals(["before", "after"])
 
+/** What a comment is on: some lines of a file, or the file. Only a review's finding is on a file. */
+export const CommentOn = Schema.Literals(["lines", "file"])
+/** FILE_LINE: how a comment on a file is kept where its lines would be: no line has this number. */
+const FILE_LINE = 0
+
 /**
  * Where a comment is on its way to the agent:
  *
@@ -59,6 +65,8 @@ export const CodeComment = Schema.Struct({
 	id: Id,
 	session: Id,
 	path: Schema.String,
+	/** the lines `from` to `to`, or the file as a whole: then those say nothing, nor does `quoted` */
+	on: CommentOn.pipe(Schema.withDecodingDefaultKey(Effect.succeed("lines" as const))),
 	side: CommentSide,
 	/** the first line it is on, and the last */
 	from: Schema.Int,
@@ -71,6 +79,8 @@ export const CodeComment = Schema.Struct({
 	by: Schema.String,
 	at: Schema.Int,
 	state: CommentState,
+	/** the review that found it (CodeReviews.ts): an agent's words, not a person's. Null for a person's. */
+	review: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type CodeComment = typeof CodeComment.Type
 
@@ -99,8 +109,27 @@ export const ViewedMark = Schema.String.check(Schema.isMinLength(1), Schema.isMa
 export const CodeNotes = Schema.Struct({
 	comments: Schema.Array(CodeComment),
 	viewed: Schema.Array(ViewedFile),
+	/** the newest reviews of these changes, the newest first */
+	reviews: Schema.Array(CodeReviewed).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type CodeNotes = typeof CodeNotes.Type
+
+/** Who a review's findings are by, in history: SYSTEM_NAMES says it in words. */
+const REVIEWER = "reviewer"
+
+/** What a review found, placed: on a line its reviewer was shown, with that code; or on the file. */
+export interface Found {
+	readonly path: string
+	readonly at:
+		| {
+				readonly _tag: "Line"
+				readonly side: typeof CommentSide.Type
+				readonly line: number
+				readonly quoted: string
+		  }
+		| { readonly _tag: "File" }
+	readonly text: string
+}
 
 const Row = Schema.Struct({
 	id: Id,
@@ -116,13 +145,15 @@ const Row = Schema.Struct({
 	at: Schema.Int,
 	batch: Schema.NullOr(Schema.String),
 	sentAt: Schema.NullOr(Schema.Int),
+	review: Schema.NullOr(Id),
 	archived: Flag,
 })
 const COLUMNS =
-	'id, session, path, side, from_line AS "from", to_line AS "to", quoted, cut, text, by, created_at AS at, batch, sent_at AS sentAt, archived'
+	'id, session, path, side, from_line AS "from", to_line AS "to", quoted, cut, text, by, created_at AS at, batch, sent_at AS sentAt, review, archived'
 
 const shaped = ({ archived: _, batch, sentAt, cut, ...row }: typeof Row.Type): CodeComment => ({
 	...row,
+	on: row.from === FILE_LINE ? "file" : "lines",
 	cut: cut === 1,
 	state:
 		sentAt !== null
@@ -138,11 +169,17 @@ const quoteKept = (quoted: string) =>
 		? { quoted: quoted.slice(0, QUOTE_MOST).replace(/[\uD800-\uDBFF]$/u, ""), cut: 1 }
 		: { quoted, cut: 0 }
 
-/** Where a comment is, in words: "src/a.ts, lines 3 to 5 of the old version". */
-export const commentPlace = (comment: Pick<CodeComment, "path" | "side" | "from" | "to">): string =>
-	`${comment.path}, ${
-		comment.from === comment.to ? `line ${comment.from}` : `lines ${comment.from} to ${comment.to}`
-	}${comment.side === "before" ? " of the old version" : ""}`
+/** Where a comment is, in words: "src/a.ts, lines 3 to 5 of the old version"; a file's, its path. */
+export const commentPlace = (
+	comment: Pick<CodeComment, "path" | "on" | "side" | "from" | "to">,
+): string =>
+	comment.on === "file"
+		? comment.path
+		: `${comment.path}, ${
+				comment.from === comment.to
+					? `line ${comment.from}`
+					: `lines ${comment.from} to ${comment.to}`
+			}${comment.side === "before" ? " of the old version" : ""}`
 
 /** Code in a fence no run of backticks inside it closes. */
 const fenced = (code: string): string => {
@@ -154,15 +191,17 @@ const fenced = (code: string): string => {
 /** The one message a batch of comments is sent as: each with its place, its code and what was said. */
 export const commentsMessage = (
 	comments: ReadonlyArray<
-		Pick<CodeComment, "path" | "side" | "from" | "to" | "quoted" | "cut" | "text">
+		Pick<CodeComment, "path" | "on" | "side" | "from" | "to" | "quoted" | "cut" | "text"> & {
+			readonly review?: string | null
+		}
 	>,
 ): string =>
 	[
 		comments.length === 1 ? "A comment on your changes:" : "Comments on your changes:",
 		...comments.map((comment, at) =>
 			[
-				`${at + 1}. ${commentPlace(comment)}${comment.cut ? " (only the start of the code is here)" : ""}`,
-				fenced(comment.quoted),
+				`${at + 1}. ${commentPlace(comment)}${comment.cut ? " (only the start of the code is here)" : ""}${(comment.review ?? null) === null ? "" : " (found by a review: check it before you act on it)"}`,
+				...(comment.on === "file" ? [] : [fenced(comment.quoted)]),
 				comment.text,
 			].join("\n"),
 		),
@@ -264,7 +303,7 @@ export const makeCodeComments = (
 		)
 	return {
 		/** A session's comments, oldest first, and the files this reader looked at. None where its changes are not theirs to read. */
-		of: (session: string, actor: Actor): CodeNotes => {
+		of: (session: string, actor: Actor): Omit<CodeNotes, "reviews"> => {
 			const found = sessionOf(session)
 			if (found === undefined) {
 				throw refusal("NotFound")
@@ -348,6 +387,95 @@ export const makeCodeComments = (
 					return comment.id
 				}),
 			),
+
+		/**
+		 * Keeps what a review found as comments on the session it is of, once for each `call` of its
+		 * agent, and counts them on the review. One on a file that holds a secret by its name, or past
+		 * what a session holds, is left out. How many were kept.
+		 */
+		found: (
+			review: string,
+			findings: ReadonlyArray<Found>,
+			call: string,
+			at: number,
+		): { readonly kept: number } => {
+			const session = sessionOf(review)?.reviews ?? null
+			if (session === null || sessionOf(session) === undefined) {
+				throw refusal("NotFound")
+			}
+			const actor: Actor = {
+				by: REVIEWER,
+				kind: "system",
+				for: null,
+				door: "system",
+				at,
+				outside: true,
+			}
+			const idOf = (place: number) =>
+				`comment_${call.toLowerCase().replaceAll(/[^0-9a-z]/gu, "")}_${place}`
+			records.once(`review:${review}:${call}`, () => {
+				const room = Math.max(0, COMMENTS_A_SESSION - live(session).length)
+				const kept = findings.filter(({ path }) => !holdsSecret(path)).slice(0, room)
+				for (const [place, finding] of kept.entries()) {
+					const id = idOf(place)
+					const text = finding.text.slice(0, COMMENT_MOST).trimEnd()
+					const {
+						side,
+						line,
+						quoted: code,
+					} = finding.at._tag === "Line"
+						? finding.at
+						: { side: "after", line: FILE_LINE, quoted: "" }
+					const { quoted, cut } = quoteKept(code)
+					sql.run(
+						`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, review, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						id,
+						session,
+						finding.path,
+						side,
+						line,
+						line,
+						quoted,
+						cut,
+						text,
+						actor.by,
+						review,
+						at,
+						at,
+					)
+					records.created(
+						"code_comment",
+						id,
+						{
+							session,
+							path: finding.path,
+							...(finding.at._tag === "Line" ? { line } : {}),
+							text,
+							review,
+						},
+						actor,
+						// the first carries the call's own key, so the same call again is known by it
+						place === 0 ? `review:${review}:${call}` : `review:${review}:${call}:${place}`,
+					)
+				}
+				sql.run(
+					"UPDATE code_sessions SET review_found = COALESCE(review_found, 0) + ? WHERE id = ?",
+					kept.length,
+					review,
+				)
+				records.beat()
+				return review
+			})
+			const kept = rows(
+				sql,
+				Schema.Struct({ id: Id }),
+				`SELECT id FROM code_comments WHERE review = ? AND id IN (${findings.map(() => "?").join(", ") || "NULL"})`,
+				review,
+				...findings.map((_, place) => idOf(place)),
+			).length
+			return { kept }
+		},
 
 		/** Changes a comment's words, deletes it (archives it), or brings it back. */
 		edit: (

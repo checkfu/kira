@@ -95,6 +95,8 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 					? "set branches to be deleted when their sessions are archived"
 					: "set branches to be kept when their sessions are archived",
 			]
+		case "review_looks":
+			return ["changed what to look for in review"]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()
