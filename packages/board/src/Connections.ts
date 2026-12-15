@@ -411,6 +411,16 @@ export const makeConnections = (sql: Sql, records: Records) => {
 			}),
 
 		/** Checks that ran past their time have failed. */
+		/** When the first connection still being checked runs out of time; null with none being checked. */
+		expiresAt: (): number | null => {
+			const [soonest] = rows(
+				sql,
+				Schema.Struct({ since: Schema.NullOr(Schema.Int) }),
+				"SELECT MIN(checking_since) AS since FROM connections WHERE state = 'checking' AND checking_since IS NOT NULL",
+			)
+			return soonest?.since === null || soonest === undefined ? null : soonest.since + CHECK_LASTS
+		},
+
 		expire: (at: number): void =>
 			sql.atomically(() => {
 				for (const { id, attempt } of rows(

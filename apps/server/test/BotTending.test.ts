@@ -12,6 +12,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BOT_DOOR_PATH, CheckfuError, botSystem, makeCheckfu } from "../src/Checkfu.ts"
+import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
 import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
 
@@ -96,13 +97,30 @@ const setUp = (
 	const held: Array<Effect.Effect<void>> = []
 	const teammates: Array<{ bot: string; life: string; key: string }> = []
 	const dropped: Array<string> = []
+	/** what the host's vault of the bot holds, and what its agent was told of connections */
+	const creds: Array<{
+		readonly id: string
+		readonly auth: {
+			readonly type: string
+			readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> }
+		}
+	}> = []
+	const apps: Array<
+		{ readonly door: string; readonly connections: ReadonlyArray<AgentConnection> } | undefined
+	> = []
 	const checkfu = {
+		credentials: () => Effect.succeed(creds),
 		makeBot: (_bot: BotOnHost, _door: string, key: string) => {
 			keys.push(key)
 			return options.make?.() ?? Effect.succeed({ agent: "agent_host_1", vault: "vlt_1" })
 		},
-		updateBot: (agent: string, bot: BotOnHost) => {
+		updateBot: (
+			agent: string,
+			bot: BotOnHost,
+			told?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
+		) => {
 			updated.push([agent, bot])
+			apps.push(told)
 			return options.update?.(agent) ?? Effect.void
 		},
 		startChat: (chat: Parameters<Checkfu["startChat"]>[0]) => {
@@ -130,7 +148,7 @@ const setUp = (
 					land,
 				),
 	)
-	return { board, keys, updated, started, teammates, dropped, tend, land }
+	return { board, keys, updated, started, teammates, dropped, tend, land, creds, apps }
 }
 
 describe("tending bots that live in Kira", () => {
@@ -776,4 +794,105 @@ describe("a bot on the host", () => {
 		assert.isTrue(system.startsWith("You are Max, a personal bot for Ada."))
 		assert.isTrue(system.endsWith("Ada's instructions for you:\nBe kind."))
 	})
+})
+
+describe("a bot's agent and its connections", () => {
+	const SERVER = "https://mcp.example.com/v1"
+	const SEARCH = { name: "search", description: "Looks things up", readOnly: true }
+	const SEND = { name: "send", description: "Sends a message", readOnly: false }
+	const KEY = {
+		id: "cred_1",
+		auth: { type: "static_secret", scope: { match: "exact", targets: [SERVER] } },
+	}
+	/** Max, made, with a working connection that has both tools confirmed. */
+	const connected = () =>
+		Effect.gen(function* () {
+			const made = setUp()
+			yield* made.tend
+			yield* made.land
+			made.board.connections.start(
+				{ id: "c1", owner: MAX, server: SERVER },
+				person(ADA, 10),
+				"k-start",
+			)
+			made.board.connections.checked("c1", { attempt: 1, ok: true, tools: [SEARCH, SEND] }, 11)
+			const was = made.board.connections.get("c1")?.foundDigest ?? ""
+			made.board.connections.confirm("c1", was, ["search", "send"], person(ADA, 12), "k-confirm")
+			return made
+		})
+
+	it.effect(
+		"holds a working connection only once a key stands for it, with a tool that sends asking first",
+		() =>
+			Effect.gen(function* () {
+				const { tend, land, apps, creds } = yield* connected()
+				// no key on the host for its address: the connection is left off the agent
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(apps, [])
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				assert.strictEqual(apps.length, 1)
+				const [held] = apps[0]?.connections ?? []
+				assert.strictEqual(held?.url, SERVER)
+				// reading runs; one that sends, posts or deletes waits for a yes
+				assert.deepStrictEqual(held?.tools, [
+					{ name: "search", ask: false },
+					{ name: "send", ask: true },
+				])
+				assert.strictEqual(apps[0]?.door, DOOR)
+				// told once: asked about again, nothing is sent again
+				yield* tend
+				yield* land
+				assert.strictEqual(apps.length, 1)
+			}),
+	)
+
+	it.effect(
+		"follows a tool's policy, drops the connection when it breaks, and tells the agent of both",
+		() =>
+			Effect.gen(function* () {
+				const { board, tend, land, apps, creds } = yield* connected()
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				// a person lets the sending tool run without asking, and turns the other off
+				board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 20), "p1")
+				board.connections.setPolicy("c1", "search", "ask", "off", person(ADA, 21), "p2")
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(apps.at(-1)?.connections[0]?.tools, [{ name: "send", ask: false }])
+				// broken, it is no longer on the agent
+				board.connections.broke("c1", "The sign-in lapsed.", 30)
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(apps.at(-1)?.connections, [])
+				assert.strictEqual(apps.length, 3)
+			}),
+	)
+
+	it.effect(
+		"starts a teammate's chat on the door alone, and the owner's on the agent as it is",
+		() =>
+			Effect.gen(function* () {
+				const BEN = "ben@example.com"
+				const { board, started, tend, land, creds } = yield* connected()
+				creds.push(KEY)
+				board.people.invite(BEN, person(ADA, 4))
+				board.people.join(BEN, "Ben", person(BEN, 4))
+				board.hosted.edit(MAX, { shared: true }, person(ADA, 5))
+				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 30))
+				board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hello" }, person(BEN, 31))
+				board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
+				yield* tend
+				yield* land
+				yield* tend
+				yield* land
+				const byId = (id: string) => started.find((each) => each.kiraId === id)
+				assert.isUndefined(byId("chat_00000001")?.teammate)
+				assert.deepStrictEqual(byId("chat_00000002")?.teammate, { door: DOOR })
+				assert.strictEqual(byId("chat_00000002")?.vault, "vlt_ben")
+			}),
+	)
 })

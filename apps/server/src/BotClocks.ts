@@ -395,5 +395,16 @@ export const makeBotClocks = (
 				).pipe(Effect.andThen(woken.length > 0 ? started : Effect.void))
 			}),
 	}
-	return [tasks, heard, code, named, said, rest, delegated]
+	// a connection being checked cannot stay "Checking" for ever: past its time it is broken, and says so
+	const checks: Clock = {
+		name: "connection checks",
+		nextDue: (now) =>
+			Effect.sync(() => {
+				const at = board.connections.expiresAt()
+				// a real time, never before now: the alarm refuses one of zero or less
+				return at === null ? null : Math.max(now, at)
+			}),
+		tend: (now) => Effect.sync(() => board.connections.expire(now)),
+	}
+	return [tasks, heard, code, named, said, rest, delegated, checks]
 }
