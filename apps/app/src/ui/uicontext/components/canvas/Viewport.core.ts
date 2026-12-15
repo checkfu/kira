@@ -592,6 +592,16 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 	return null
 }
 
+/**
+ * On a whiteboard, what a frame drawn at `area` takes in: the page's own shapes whose middle lies
+ * inside it, in paint order. Not another frame, and not a locked shape, which nothing moves.
+ */
+const framedBy = (index: SceneIndex, area: Box): ReadonlyArray<string> =>
+	(index.children.get(null) ?? []).filter((s) => !isBoard(s) && !isLocked(index, s) && containsPoint(area, center(boundsOf(index, s)))).map((s) => s.id)
+
+/** The eraser takes what's on a frame, never the frame under it: but a frame with nothing on it goes like any shape. */
+const erasable = (index: SceneIndex, s: Shape) => !isBoard(s) || (index.children.get(s.id) ?? []).length === 0
+
 const anchorOf = (b: Box, handle: string, fromCenter: boolean): Point => {
 	if (fromCenter) return center(b)
 	return {
@@ -701,6 +711,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 	const view = visibleBounds(m.camera, m.size)
 	/** The change that writes `text` into `shape`: none when it already says that. */
 	const written = (shape: Shape, text: string): ReadonlyArray<CanvasViewportEvents> => {
+		// a frame's words are its name, shown over it: never empty
+		if (shape.kind === "frame") {
+			const name = text.trim()
+			return name === "" || name === shape.name ? [] : [change([patch([{ id: shape.id, patch: { name } }])])]
+		}
 		if (text === (shape.text ?? "")) return []
 		// a connector's label; a note grows to hold its lines, and shrinks back while it was sized by them
 		if (isConnector(shape)) return [change([patch([{ id: shape.id, patch: { text: text.trim() } }])])]
@@ -871,7 +886,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			if (edit && (tool === "pen" || tool === "highlighter")) return out({ ...pre, gesture: { _tag: "Drawing", points: [[p.x, p.y]] } })
 			if (edit && tool === "eraser") {
 				const hit = pickTarget(index, message.target, null, true)
-				const top = hit === null ? undefined : [index.byId.get(hit)!, ...ancestorsOf(index, hit)].reverse().find((s) => !isBoard(s))
+				const top = hit === null ? undefined : [index.byId.get(hit)!, ...ancestorsOf(index, hit)].reverse().find((s) => erasable(index, s))
 				return out({ ...pre, gesture: { _tag: "Erasing", ids: top === undefined ? [] : [top.id] } })
 			}
 			if (edit && editTools.has(tool)) {
@@ -918,6 +933,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			if (message.clicks >= 2 && pick !== null) {
 				const shape = index.byId.get(pick)!
 				const labels = (index.children.get(pick) ?? []).filter((c) => c.kind === "text")
+				// on a whiteboard, double-clicking a frame's title types its name there
+				if (message.label && shape.kind === "frame" && props.sketch !== undefined && edit && !isLocked(index, shape)) {
+					return { model: { ...pre, editing: pick, draft: shape.name, gesture: idle }, events: [...preEvents, select([pick])], focusDraft: true }
+				}
 				if (shape.kind === "text" || shape.kind === "sticky" || (!isContainer(shape) && labels.length === 1) || (isConnector(shape) && props.sketch !== undefined)) return startEditing(pick)
 				if (shape.kind === "path" && editablePath(pick) !== undefined) return startPathEdit(pick)
 				// on a whiteboard, double-clicking a bare shape starts its label
@@ -1075,7 +1094,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const hit = pickTarget(index, message.target, null, true)
 					const root = hit === null ? null : topmost(index, [hit])[0] ?? hit
 					// the eraser takes what's on a section, never the section itself
-					const top = root === null ? null : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => !isBoard(s))?.id ?? null
+					const top = root === null ? null : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => erasable(index, s))?.id ?? null
 					return { model: { ...base, gesture: top === null || g.ids.includes(top) ? g : { ...g, ids: [...g.ids, top] } }, events: presence }
 				}
 				case "Ending": {
@@ -1210,6 +1229,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 						if (fill !== undefined && !isLight(fill)) shape = { ...shape, fills: [{ id: `${id}-f`, color: "#FFFFFF" }] }
 					}
 					const changes: Array<CanvasChange> = [create([board === null ? shape : { ...shape, parent: board }])]
+					// a whiteboard's frame lies behind what is on the board, and takes in what it is drawn around
+					if (kind === "frame" && props.sketch !== undefined) {
+						const behind = (index.children.get(null) ?? [])[0]
+						if (behind !== undefined) changes.push(reparent([id], null, behind.id))
+						const inside = framedBy(index, shape)
+						if (inside.length > 0) changes.push(reparent(inside, id))
+					}
 					const next = { ...done, counter: m.counter + 1 }
 					const events = [change(changes), select([id]), ...nextTool(props.tool)]
 					if (kind === "text" || kind === "sticky") return { model: { ...next, editing: id, draft: "" }, events, focusDraft: true }
@@ -1382,7 +1408,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			return { model: m, events: written(shape, message.text) }
 		}
 		case "PressedDraftKey": {
-			if (message.key === "Escape" || (message.key === "Enter" && message.mod)) return finishDraft()
+			// a frame's title is one line: Enter ends it
+			const titled = m.editing !== null && index.byId.get(m.editing)?.kind === "frame"
+			if (message.key === "Escape" || (message.key === "Enter" && (message.mod || titled))) return finishDraft()
 			const action = !message.mod ? undefined : ({ b: { _tag: "Bold" }, i: { _tag: "Italic" }, u: { _tag: "Underline" } } as const)[message.key.toLowerCase()]
 			return action === undefined ? none : reduce(props, m, CanvasViewportMessage.PickedTextFormat({ action }))
 		}
