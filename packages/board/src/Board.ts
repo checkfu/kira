@@ -30,6 +30,7 @@ import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
+import { makeDocShares } from "./DocShares.ts"
 import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -525,6 +526,7 @@ export const makeBoard = (
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
 	const botGroups = makeBotGroups(sql, records, hosted)
+	const shares = makeDocShares(sql, docs)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -1358,6 +1360,7 @@ export const makeBoard = (
 		projectChat,
 		handoffs,
 		botGroups,
+		shares,
 		timeline,
 		conversationRuns,
 

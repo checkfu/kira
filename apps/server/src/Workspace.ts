@@ -69,6 +69,7 @@ import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
+import { makeShareRoutes } from "./ShareRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
 import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
@@ -290,6 +291,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const hostCall = makeHostCall(board, checkfu, makeChatAppAdoption(board, checkfu))
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
+				// a link to one design or whiteboard that anyone with the address may open, to look
+				const shareRoutes = makeShareRoutes(board, { get: (key) => bucket.get(key) })
 				// a person's group conversations with several of their own bots
 				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
@@ -626,6 +629,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
+						}
+						// a link's address shows its one record to anyone; a member turns it on and off here too
+						const shared = shareRoutes(path, request.method)
+						if (Option.isSome(shared)) {
+							return yield* Effect.ensuring(shared.value, settled)
 						}
 						if (path.startsWith(ACT_PATH)) {
 							return automationAct === undefined

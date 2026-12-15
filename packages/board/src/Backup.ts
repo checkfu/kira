@@ -135,6 +135,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "sqlite_sequence", why: "the database's own counters" },
 	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
 	{ table: "approvals", why: "a held command waiting for a yes: not history" },
+	{
+		table: "doc_shares",
+		why: "the digests of public links: a restored backup never turns a link on again, and a person makes it again",
+	},
 	{ table: "refusals", why: "the gate's log of refused commands: not history" },
 	{ table: "beats", why: "a count of readings that moved, for open pages: it starts again" },
 	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },

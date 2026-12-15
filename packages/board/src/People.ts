@@ -109,6 +109,8 @@ export const PERSON_ONLY = [
 	"StopRun",
 	"RunDry",
 	"MakeBot",
+	// who may see the workspace's work from outside it is a person's to say
+	"ShareDoc",
 	"ChatWithBot",
 	"Connection",
 	"Standing",

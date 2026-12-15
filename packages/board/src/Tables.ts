@@ -2616,4 +2616,14 @@ CREATE TABLE chat_app_sessions (
 	at INTEGER NOT NULL
 ) STRICT;
 `,
+	// a link to one design or whiteboard that anyone with the address may open, to look at it (DocShares.ts):
+	// off until a member turns it on, one a record, and only the digest of its secret is kept
+	`
+CREATE TABLE doc_shares (
+	doc TEXT PRIMARY KEY,
+	digest TEXT NOT NULL UNIQUE,
+	by TEXT NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+`,
 ]
