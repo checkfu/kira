@@ -7,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
-import type { MachineLine, PageLine, PatchAnswer, StopAnswer } from "./Relay.ts"
+import type { MachineLine, PageLine, PatchAnswer, SayAnswer, StopAnswer } from "./Relay.ts"
 
 /** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
 export const TERMINAL_HEADER = "x-kira-terminal"
@@ -41,11 +41,14 @@ export const PATCH_WAIT = "8 seconds"
 /** What asking a machine for a file came to: its answer, its line not up, or no answer in time. */
 export type PatchAsked = PatchAnswer | { readonly _tag: "Unanswered" }
 
-/** How long a machine is given to stop an agent: longer than the machine itself watches for it. */
+/** How long a machine is given to stop an agent, or type to it: longer than it watches for either itself. */
 export const STOP_WAIT = "12 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
+
+/** What having a machine say something to an agent came to. */
+export type SayAsked = SayAnswer | { readonly _tag: "Unanswered" }
 
 const OPEN = 1
 /** The close code of a line dropped because access may have changed. */
@@ -201,6 +204,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(STOP_WAIT),
 						Effect.map(Option.getOrElse((): StopAsked => ({ _tag: "Unanswered" }))),
+					),
+				/** Says something to a session's agent, and answers what the machine made of it. */
+				say: (session: string, text: string): Effect.Effect<SayAsked> =>
+					Effect.callback<SayAnswer>((resume) => {
+						const giveUp = relay.askSay(session, text, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(STOP_WAIT),
+						Effect.map(Option.getOrElse((): SayAsked => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 					Effect.sync(() => {

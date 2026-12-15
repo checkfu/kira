@@ -13,9 +13,19 @@ export const fakeCore = () => {
 	/** what each terminal shows, finished or not, until it is removed */
 	const shows = new Map<string, string>()
 	const asked: Array<string> = []
-	const state: { stops: StopSeen; killFails: string | null; reads: Omit<Read, "text"> } = {
+	const state: {
+		stops: StopSeen
+		killFails: string | null
+		/** the kind of error a message is refused with */
+		sendFails: string | null
+		/** how long the core holds a message back, as it does while its person types */
+		typing: Effect.Effect<void>
+		reads: Omit<Read, "text">
+	} = {
 		stops: "stopped",
 		killFails: null,
+		sendFails: null,
+		typing: Effect.void,
 		reads: { complete: true, why: null },
 	}
 	const changes = Effect.runSync(Queue.unbounded<{ readonly seq: number; readonly type: string }>())
@@ -62,6 +72,16 @@ export const fakeCore = () => {
 			Effect.map(found(address), () => {
 				asked.push(`interrupt ${address}`)
 				return state.stops
+			}),
+		send: (address, said, { onlyIdle }) =>
+			Effect.flatMap(found(address), (terminal) => {
+				asked.push(`send ${address}${onlyIdle ? " if idle" : ""}: ${said}`)
+				if (state.sendFails !== null) {
+					return Effect.fail(new CoreError({ kind: state.sendFails, message: "Not typed" }))
+				}
+				// its program takes it up
+				terminals.set(address, { ...terminal, status: { state: "working" } })
+				return state.typing
 			}),
 		kill: (address) =>
 			Effect.flatMap(found(address), (terminal) => {

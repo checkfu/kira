@@ -1641,10 +1641,15 @@ export const makeCodeSessions = (
 		},
 
 		/**
-		 * A session on the caller's own machine, to stop or end: only the person who owns both. Its
-		 * terminal is running, or over; one still waiting for it has nothing to stop.
+		 * A session on the caller's own machine, to speak to, stop or end: only the person who owns
+		 * both. Its terminal is running, or over; one still waiting for it has nothing to stop.
 		 */
-		steered: (id: string, actor: Actor): { readonly machine: string; readonly over: boolean } => {
+		steered: (
+			id: string,
+			actor: Actor,
+			/** what is said of one that has no terminal yet */
+			unplaced = "This session has no terminal yet. Archive it instead.",
+		): { readonly machine: string; readonly over: boolean } => {
 			personOnly("Machine", actor)
 			const session = read(id)
 			if (session === undefined || session.machine === null || session.archived) {
@@ -1653,11 +1658,11 @@ export const makeCodeSessions = (
 			if (session.owner !== actor.by || !machines.open(session.machine, actor).steer) {
 				throw refusal(
 					"NotYours",
-					"Only the person whose session and machine this is stops or ends it.",
+					"Only the person whose session and machine this is speaks to it, stops it or ends it.",
 				)
 			}
 			if (session.life._tag !== "Terminal" && session.life._tag !== "Closed") {
-				throw refusal("Unavailable", "This session has no terminal yet. Archive it instead.")
+				throw refusal("Unavailable", unplaced)
 			}
 			return { machine: session.machine, over: isOver(session.life) }
 		},

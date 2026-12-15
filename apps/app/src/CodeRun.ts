@@ -195,6 +195,32 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
 	)
 }
 
+/**
+ * Say something to the agent of a session on your machine: typed into its terminal, at once when
+ * it rests (`sent`), or when it next does (`queued`).
+ */
+export class SayOnMachine extends Command.Service<SayOnMachine>()("kira/SayOnMachine", {
+	args: { id: Schema.String, text: Schema.String },
+	success: Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, text }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ text }),
+						),
+						Schema.Struct({ outcome: Schema.Literals(["sent", "queued"]) }),
+					),
+		),
+	)
+}
+
 /** End a session's run on the host, for good. */
 export class EndCode extends Command.Service<EndCode>()("kira/EndCode", {
 	args: { id: Schema.String },
@@ -433,6 +459,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
  */
 export const CodeCommands = Layer.mergeAll(
 	SendCode.layer,
+	SayOnMachine.layer,
 	EndCode.layer,
 	AnswerCodeAsk.layer,
 	ReadPatch.layer,

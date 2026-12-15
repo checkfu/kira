@@ -2,7 +2,7 @@ import { packView, readToMachine, readToPage, unpackView } from "@kira/wire/Mach
 import type { Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
-import type { PageLine, PatchAnswer, StopAnswer } from "../src/Relay.ts"
+import type { PageLine, PatchAnswer, SayAnswer, StopAnswer } from "../src/Relay.ts"
 
 const KEYS = new TextEncoder().encode("ls\r")
 const SIZE = JSON.stringify({ _tag: "size", cols: 80, rows: 24 })
@@ -235,6 +235,17 @@ describe("a changed file asked of a machine", () => {
 		setOnline(false)
 		relay.askStop("s1", (answer) => void stops.push(answer))
 		assert.deepStrictEqual(stops.at(-1), { _tag: "Offline" })
+	})
+
+	it("has it say something to an agent the same way", () => {
+		const { relay, words, setOnline } = setUp()
+		const heard: Array<SayAnswer> = []
+		relay.askSay("s1", "fix it", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "say", ask: 1, session: "s1", text: "fix it" }])
+		relay.machineSaid(JSON.stringify({ _tag: "said", ask: 1, outcome: "queued" }))
+		setOnline(false)
+		relay.askSay("s1", "and this", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [{ _tag: "Answered", outcome: "queued" }, { _tag: "Offline" }])
 	})
 
 	it("says at once that the line is not up, and tells whoever waits when it goes", () => {
