@@ -19,6 +19,7 @@ import {
 	SetSecret,
 } from "./ProjectSecrets.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import { TurnLayers } from "./CodeTurns.ts"
 import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
@@ -50,6 +51,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		WaitingLayers,
 		// making a new worktree ready on a person's machine, and its owner's yes to it
 		SetupLayers,
+		// the turns of a session on a person's machine, and putting its files back to before one
+		TurnLayers,
 		// sending to a session, ending it, starting it again: from its page or a thread
 		CodeCommands.pipe(Layer.provide(kira)),
 		// reading the files the agents' host saved of a session: a folder, a file, a search

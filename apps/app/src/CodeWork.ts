@@ -210,8 +210,13 @@ const styles = stylex.create({
  * The files a session's work changed, one to a row: its path, what became of it, its lines.
  * With `open`, each path is a button that opens the file: only its person is given one.
  */
-export const WorkFiles = <M>(h: Html.H<M>, work: SessionWork, open?: (path: string) => M) =>
-	h.ul.attrs({ "aria-label": "Files this session changed", ...sx(styles.list) }).children(
+export const WorkFiles = <M>(
+	h: Html.H<M>,
+	work: SessionWork,
+	open?: (path: string) => M,
+	label = "Files this session changed",
+) =>
+	h.ul.attrs({ "aria-label": label, ...sx(styles.list) }).children(
 		work.files.map((file) =>
 			h.li.attrs({ "aria-label": workFileWords(file), ...sx(styles.row) }).children(
 				open === undefined
