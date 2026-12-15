@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect"
+import { dayNumber } from "./AutomationDates.ts"
 import { Status } from "./Issues.ts"
 import { personOnly } from "./People.ts"
 import type { Records } from "./Records.ts"
@@ -68,7 +69,8 @@ export const staleIn = (
 export const STALE_AT_ONCE = 50
 /** How long until the next pass, when there may be more, and when there is not. */
 export const STALE_MORE_IN = 10 * 60_000
-export const STALE_EVERY = 24 * 60 * 60_000
+const DAY = 24 * 60 * 60_000
+export const STALE_EVERY = DAY
 
 /** So many calendar months before a moment; a day the earlier month lacks is its last one. */
 export const monthsBefore = (at: number, months: number): number => {
@@ -122,7 +124,8 @@ export const makeStaleRules = (
 	/**
 	 * What a rule's issues are, as a condition and its values: in one project, or for everywhere, in
 	 * none or in one with no answer of its own. One with a sub-issue still there is left until that
-	 * one is finished, or, to be archived, put away: archiving takes what is below with it.
+	 * one is finished, or, to be archived, put away: archiving takes what is below with it. One due
+	 * on a day still ahead is not closed, someone plans it; a day is over once it is everywhere.
 	 */
 	const where = (
 		set: ReadonlyArray<StaleSet>,
@@ -144,8 +147,15 @@ export const makeStaleRules = (
 				}
 				AND NOT EXISTS (SELECT 1 FROM messages WHERE home_type = 'issue' AND home = issues.id AND created_at > ?)
 				AND NOT EXISTS (SELECT 1 FROM issues AS below WHERE below.parent = issues.id AND below.archived = 0
-					${rule === "close_stale" ? "AND below.status NOT IN ('done', 'canceled', 'duplicate')" : ""})`,
-			binds: [JSON.stringify(does.statuses), before, project ?? JSON.stringify(own), before],
+					${rule === "close_stale" ? "AND below.status NOT IN ('done', 'canceled', 'duplicate')" : ""})
+				${rule === "close_stale" ? "AND (due IS NULL OR due < ?)" : ""}`,
+			binds: [
+				JSON.stringify(does.statuses),
+				before,
+				project ?? JSON.stringify(own),
+				before,
+				...(rule === "close_stale" ? [dayNumber(now - DAY)] : []),
+			],
 		}
 	}
 	const mayBe = (rule: StaleRule, does: StaleAfter): void => {

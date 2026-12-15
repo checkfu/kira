@@ -272,7 +272,7 @@ export const StaleRuleRows = Html.component({
 			...header(
 				h,
 				"Issues nobody touches",
-				"Untouched means no change and no message. A closed issue is moved to Canceled with a message that says why, and each one can be undone. One with a sub-issue still open is left. Looked at once a day, at most 50 at a time.",
+				"Untouched means no change and no message. A closed issue is moved to Canceled with a message that says why, and each one can be undone. One with a sub-issue still open, or due on a day still ahead, is not closed. Looked at once a day, at most 50 at a time.",
 			),
 			readFailed(h.queries.rules)
 				? NotLoaded(h, {
