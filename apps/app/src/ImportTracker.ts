@@ -1,4 +1,4 @@
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import {
 	Asked,
 	askedAtRest,
@@ -11,7 +11,7 @@ import {
 } from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema, Stream } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Import } from "@kira/board/Imports"
 import { failedWhy, waitingOn } from "@kira/board/Imports"
@@ -21,7 +21,7 @@ import {
 	ImportsOf,
 	People,
 	peopleOf,
-	RefreshImports,
+	isOpenImport,
 	StartExportImport,
 	StartImport,
 	StopImport,
@@ -44,9 +44,6 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // The key goes to the workspace in a request of its own and is kept only while the import runs.
 // An import can be stopped at any point; what came in can be undone as one.
 
-/** While this section is open, how often it reads the imports again. */
-const WATCH = "3 seconds"
-
 /** A person there, as a member here or kept as a contact (""). */
 const CONTACT = ""
 
@@ -64,8 +61,6 @@ const ImportTrackerMessage = UiSchema.TaggedEnum({
 	ClickedConfirm: { id: Schema.String },
 	ClickedStop: { id: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String) },
-	Watched: {},
-	Refreshed: {},
 })
 
 const styles = stylex.create({
@@ -93,9 +88,6 @@ const styles = stylex.create({
 	},
 	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
 })
-
-/** Whether an import can still move: started, and not yet ended. */
-const isOpen = (each: Import) => each.state === "uploaded" || each.state === "running"
 
 /** What came in, said: "12 issues, 3 projects". */
 const countsText = (counts: Import["counts"]) => {
@@ -157,11 +149,6 @@ export const ImportTracker = Html.component({
 		picks: {},
 		ticked: [],
 	}),
-	subscriptions: () => [
-		Subscription.make("watch", "imports", () =>
-			Stream.tick(WATCH).pipe(Stream.map(() => ImportTrackerMessage.Watched())),
-		),
-	],
 	update: ($, message) => {
 		const settled = Command.match({
 			onSuccess: () => ImportTrackerMessage.Settled({ error: null }),
@@ -226,15 +213,6 @@ export const ImportTracker = Html.component({
 			},
 			ClickedStop: ({ id }) => $.evolve({ asked: BUSY }).run(StopImport.make({ id }).pipe(settled)),
 			Settled: ({ error }) => $.evolve({ asked: ended(error) }),
-			Refreshed: () => $.model,
-			Watched: () => {
-				const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.some(isOpen)
-				return open === true
-					? $.set($.model).run(
-							RefreshImports.make({}).pipe(Command.as(ImportTrackerMessage.Refreshed())),
-						)
-					: $.model
-			},
 		})
 	},
 	view: (h, model) => {
@@ -242,8 +220,8 @@ export const ImportTracker = Html.component({
 		const failed = failureOf(model.asked)
 		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
 		const members = peopleOf(h.queries.people).filter((each) => each.state === "active")
-		const open = imports?.find(isOpen)
-		const past = (imports ?? []).filter((each) => !isOpen(each))
+		const open = imports?.find(isOpenImport)
+		const past = (imports ?? []).filter((each) => !isOpenImport(each))
 		const stop = (id: string) =>
 			Button(h, { size: "sm", emphasis: "ghost" })
 				.attrs({ disabled: busy ? "" : undefined })

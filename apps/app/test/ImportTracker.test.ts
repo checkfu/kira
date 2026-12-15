@@ -1,11 +1,14 @@
+import { Refused } from "@kira/board/Refused"
 import { readKey } from "@kira/board/GitHubKey"
+import type { Import } from "@kira/board/Imports"
 import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ImportTracker } from "../src/ImportTracker.ts"
-import { StartExportImport, StartImport } from "../src/Kira.ts"
+import { ImportsOf, StartExportImport, StartImport } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { person } from "@kira/board/Values"
@@ -149,5 +152,68 @@ describe("a past import", () => {
 			const page = yield* HtmlPlay.make(TheImport, {})
 			yield* page.expect(HtmlLocator.role("link", { name: "What it brought in" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** An import as the board answers it, in a state. */
+const importIn = (state: Import["state"]): Import => ({
+	id: "import_a",
+	source: "tracker",
+	by: BEA,
+	state,
+	done: 3,
+	total: 10,
+	offered: { people: [], private: [] },
+	people: {},
+	ticked: [],
+	counts: {},
+	why: null,
+	target: null,
+	startedAt: 1,
+	endedAt: state === "done" ? 2 : null,
+})
+
+describe("an import on its way", () => {
+	it("is read again every three seconds, through a read that failed and never in a hidden tab, until it has ended", async () => {
+		const { layer } = world()
+		let reads = 0
+		let state: Import["state"] = "running"
+		const imports = ImportsOf.toLayer(
+			Effect.succeed(() =>
+				Effect.suspend(() => {
+					reads += 1
+					return reads === 2
+						? Effect.fail(
+								new Refused({ tag: "Unavailable", message: "The workspace did not answer." }),
+							)
+						: Effect.succeed([importIn(state)])
+				}),
+			),
+		)
+		const threeSeconds = TestClock.adjust("3 seconds").pipe(Effect.andThen(TestHost.settle))
+		await Effect.gen(function* () {
+			yield* HtmlPlay.make(TheImport, {})
+			yield* TestHost.settle
+			assert.strictEqual(reads, 1)
+			yield* threeSeconds
+			assert.strictEqual(reads, 2)
+			// a tab behind another reads nothing, and catches up as it comes back
+			yield* TestHost.setVisible(false)
+			yield* threeSeconds
+			yield* threeSeconds
+			assert.strictEqual(reads, 2)
+			state = "done"
+			yield* TestHost.setVisible(true)
+			yield* TestHost.settle
+			assert.strictEqual(reads, 3)
+			// ended: nothing more to read
+			yield* threeSeconds
+			yield* threeSeconds
+			assert.strictEqual(reads, 3)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layer, imports, TestClock.layer())),
+			Effect.runPromise,
+		)
 	})
 })
