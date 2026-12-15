@@ -210,6 +210,8 @@ describe("a run's steps with what their version wrote", () => {
 			ada,
 			[...bea.slice(0, 5), "No."],
 		])
+		// a retry goes on at the item it failed at, and says so
+		assert.deepStrictEqual(rows([...took(1), said("Hi Bea")]), [loop(false), bea])
 		// no list: no item began
 		assert.deepStrictEqual(rows([ranStep({ step: "each__item", failed: "No list." })]), [
 			loop(true, "No list."),

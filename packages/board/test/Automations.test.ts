@@ -1520,10 +1520,28 @@ describe("retrying a failed run", () => {
 			[run?.cause, run?.triggerKey, run?.state],
 			[{ kind: "manual" }, "retry:a1.1", "queued"],
 		)
+		// its copy is sent again for this one run, with what the run it retries had done
+		assert.deepStrictEqual(made.automations.work().start, [])
+		const [sending] = made.automations.work().send
+		assert.deepStrictEqual(sending?.resumes, { run: retry, from: "cr_1" })
+		made.automations.sent("a1", "aut_1", sending?.digest ?? "")
 		assert.deepStrictEqual(
-			made.automations.work().start.map((each) => [each.run.id, each.retrying]),
-			[[retry, "cr_1"]],
+			[made.automations.work().send, made.automations.work().start.map((each) => each.run.id)],
+			[[], [retry]],
 		)
+		// and once more after it starts, as it was: no other run goes on from there
+		made.automations.started(retry, "cr_2", 31)
+		assert.deepStrictEqual(
+			made.automations.work().send.map((each) => each.resumes),
+			[null],
+		)
+	})
+
+	it("is refused for a retry that never started: it has nothing of its own to go on from", () => {
+		const made = failedRun()
+		const retry = made.automations.retry("a1.1", ada(30), "r1")
+		made.automations.ended(retry, "failed", 0, 31)
+		refused("NotAllowedHere", () => made.automations.retry(retry, ada(32), "r2"))
 	})
 
 	it("is refused for a bot, a run that did not fail, a second retry, a run going, or a pause", () => {

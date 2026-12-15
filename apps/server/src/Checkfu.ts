@@ -3648,22 +3648,6 @@ export const makeCheckfu = (
 				(queued) => queued.id,
 			)
 
-		/**
-		 * Queues a failed run again with the delivery it had, from the step that failed (or from its
-		 * start, when none did); the Kira run's id is the idempotency key, so a retry is one run.
-		 */
-		const rerun = (checkfuRun: string, run: string, start: string | undefined) =>
-			Effect.map(
-				json(
-					Created,
-					HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/rerun`).pipe(
-						HttpClientRequest.setUrlParams(start === undefined ? {} : { start }),
-						HttpClientRequest.setHeader("idempotency-key", `kira-run-${run}`),
-					),
-				),
-				(queued) => queued.id,
-			)
-
 		/** The credentials a vault holds, each with the addresses it is for. */
 		const credentials = (vault: string) =>
 			Effect.map(
@@ -3803,7 +3787,6 @@ export const makeCheckfu = (
 			twin,
 			archiveAutomation,
 			runAutomation,
-			rerun,
 			signal,
 			automationRun,
 			stepOutput,
