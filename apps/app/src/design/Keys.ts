@@ -24,12 +24,20 @@ export type DesignAction =
 	| "delete"
 	| "deselect"
 	| "selectAll"
+	| "selectOthers"
+	| "goOut"
+	| "nextBeside"
+	| "previousBeside"
+	| "nextFrame"
+	| "previousFrame"
+	| "nextPage"
+	| "previousPage"
 	| "zoomIn"
 	| "zoomOut"
 	| "zoomReset"
 	| "fitAll"
 	| "fitSelected"
-	| "editPoints"
+	| "goIn"
 	| "addFrame"
 	| "addText"
 	| "addBox"
@@ -310,9 +318,45 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "v", label: "Select: put the pen away" },
 	{
 		keys: "enter",
-		label: "Move the points of the selected drawing",
-		action: "editPoints",
+		label: "Select what is in the selected frame, or edit the selected text or drawing",
+		action: "goIn",
 		matches: (pressed) => plain(pressed) && pressed.key === "Enter",
+	},
+	{
+		keys: "shift+enter",
+		label: "Select the frame the layer is in",
+		action: "goOut",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.key === "Enter",
+	},
+	{
+		keys: "\\",
+		label: "Select the frame around the layer",
+		action: "goOut",
+		matches: (pressed) => plain(pressed) && pressed.code === "Backslash",
+	},
+	{
+		keys: "tab",
+		label: "Select the next layer beside the selected one",
+		action: "nextBeside",
+		matches: (pressed) => plain(pressed) && pressed.key === "Tab",
+	},
+	{
+		keys: "shift+tab",
+		label: "Select the layer before the selected one",
+		action: "previousBeside",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.key === "Tab",
+	},
+	{
+		keys: "n",
+		label: "Select the next frame on the page",
+		action: "nextFrame",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyN",
+	},
+	{
+		keys: "shift+n",
+		label: "Select the frame before it",
+		action: "previousFrame",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyN",
 	},
 	...(
 		[
@@ -356,10 +400,34 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "KeyA",
 	},
 	{
+		keys: "mod+shift+a",
+		label: "Select the layers beside it instead",
+		action: "selectOthers",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyA",
+	},
+	{
 		keys: "escape",
+		label: "Select the frame the layer is in, or nothing from a frame on the page",
+		action: "goOut",
+		matches: (pressed) => plain(pressed) && pressed.key === "Escape",
+	},
+	{
+		keys: "shift+escape",
 		label: "Select nothing",
 		action: "deselect",
-		matches: (pressed) => plain(pressed) && pressed.key === "Escape",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.key === "Escape",
+	},
+	{
+		keys: "pagedown",
+		label: "Go to the next page",
+		action: "nextPage",
+		matches: (pressed) => plain(pressed) && pressed.key === "PageDown",
+	},
+	{
+		keys: "pageup",
+		label: "Go to the page before",
+		action: "previousPage",
+		matches: (pressed) => plain(pressed) && pressed.key === "PageUp",
 	},
 	{
 		keys: "mod+=",
@@ -405,13 +473,21 @@ export const DESIGN_KEYS: ReadonlyArray<{ readonly keys: string; readonly label:
 /** The actions of the tools' letters: the page answers them, wherever focus is but a field. */
 const TOOL_ACTIONS: ReadonlySet<string> = new Set(["addFrame", "addText", "addBox", "addEllipse"])
 
+/** What these keys do in a list is the browser's: go to the next control, scroll the list. */
+const NOT_ON_ROWS: ReadonlySet<DesignAction> = new Set<DesignAction>([
+	"nextBeside",
+	"previousBeside",
+	"nextPage",
+	"previousPage",
+])
+
 /**
  * Whether a layer's row answers a key itself, as the canvas would: the tools' letters it leaves
  * to the page, since a key a row answers is kept from the page.
  */
 export const heardOnRow = (pressed: Pressed): boolean => {
 	const action = actionOf(pressed)
-	return action !== undefined && !TOOL_ACTIONS.has(action)
+	return action !== undefined && !TOOL_ACTIONS.has(action) && !NOT_ON_ROWS.has(action)
 }
 
 /** The key an action is bound to, as the keys sheet shows it: what a menu offering it says too. */
@@ -433,6 +509,8 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"zoomReset",
 	"fitAll",
 	"fitSelected",
+	"nextPage",
+	"previousPage",
 ])
 
 /** The design's keys as ? shows them, in parts, read from the same table the canvas acts on. */

@@ -254,7 +254,14 @@ const KEY_CODES = new Map([
 	["up", "ArrowUp"],
 	["down", "ArrowDown"],
 	["f2", "F2"],
+	["\\", "Backslash"],
+	["tab", "Tab"],
+	["pageup", "PageUp"],
+	["pagedown", "PageDown"],
 ])
+
+/** Enter on the canvas, as the stage tells of it: its own, not a button's over it. */
+const ENTER = { key: "Enter", code: "Enter", mod: false, shift: false, alt: false }
 
 /** A tool's button in the floating bar of tools, by its name. */
 const toolInBar = (name: string) =>
@@ -1959,7 +1966,7 @@ describe("a design file's page", () => {
 					box: { x: 100, y: 100, width: 20, height: 20 },
 					lie: { width: 20, height: 20, turn: 0 },
 				})
-				yield* page.keydown(canvas, "Enter")
+				yield* page.mounted(Track, { _tag: "PressedStageKey", ...ENTER })
 				yield* page.expect(points).toExist()
 			})
 			// points, then the pen: the points close and the pen is up
@@ -2107,7 +2114,7 @@ describe("a design file's page", () => {
 				box: { x: 100, y: 100, width: 20, height: 20 },
 				lie: { width: 20, height: 20, turn: 0 },
 			})
-			yield* page.keydown(canvas, "Enter")
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...ENTER })
 			const points = HtmlLocator.role("application", { name: "Points" })
 			yield* page.expect(points).toExist()
 			// a press on its first stretch, half way along: a point there, written when let go
@@ -2186,7 +2193,7 @@ describe("a design file's page", () => {
 				box: { x: 100, y: 100, width: 20, height: 20 },
 				lie: { width: 20, height: 20, turn: 0 },
 			})
-			yield* page.keydown(canvas, "Enter")
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...ENTER })
 			yield* page.expect(points).toExist()
 			yield* page.mounted(PointTrack, { _tag: "PointsDone" })
 			yield* page.expect(points).toBeAbsent()
@@ -3625,7 +3632,11 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
 			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
 			for (const each of pressable) {
-				yield* page.keydown(canvas, each.key, { code: each.code, shift: each.shift, alt: each.alt })
+				const { key, code, shift, alt } = each
+				// the stage tells of its own Enter and Tab: a button over the canvas has them too
+				yield* key === "Enter" || key === "Tab"
+					? page.mounted(Track, { _tag: "PressedStageKey", key, code, shift, alt, mod: false })
+					: page.keydown(canvas, key, { code, shift, alt })
 			}
 			// the tools' letters are the page's too, heard wherever focus is but a field
 			for (const { key } of TOOL_KEYS) {

@@ -16,6 +16,7 @@ import {
 } from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
 import { Track } from "../src/design/Stage.ts"
+import { inView } from "../src/design/Walk.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppShell } from "../src/ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -52,7 +53,7 @@ describe("a design's keys", () => {
 			// pressed together with "+", lower case, and never "++": the list splits on "+"
 			assert.match(
 				each,
-				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\].,]|backspace|escape|enter|left|right|up|down)$/u,
+				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\].,\\]|backspace|escape|enter|tab|pageup|pagedown|left|right|up|down)$/u,
 			)
 		}
 	})
@@ -70,6 +71,9 @@ describe("a design's keys", () => {
 		assert.isTrue(heardOnRow(press("A", "KeyA", { shift: true })))
 		assert.isTrue(heardOnRow(press("5", "Digit5")))
 		assert.isFalse(heardOnRow(press("q", "KeyQ")))
+		// in the list Tab goes to the next control, and Page Down scrolls
+		assert.isFalse(heardOnRow(press("Tab", "Tab")))
+		assert.isFalse(heardOnRow(press("PageDown", "PageDown")))
 	})
 
 	it("sets text styles by their keys, from what the layer keeps and what it is drawn with", () => {
@@ -279,5 +283,129 @@ describe("⌘B on a design", () => {
 			yield* page.expect(hide).toBeAbsent()
 			assert.deepStrictEqual([weight("plain"), weight("heavy")], ["700", "700"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** A page with two frames on it, the first holding two texts, and a second page. */
+const twoFrames = () =>
+	world((board) => {
+		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		const frame = (layer: string, place: string) => ({
+			id: `add-${layer}`,
+			_tag: "AddLayer" as const,
+			layer,
+			kind: "frame" as const,
+			home: { page: FIRST_PAGE },
+			place,
+			name: layer,
+		})
+		const inside = (layer: string, place: string) => ({
+			id: `add-${layer}`,
+			_tag: "AddLayer" as const,
+			layer,
+			kind: "text" as const,
+			home: { parent: "card" },
+			place,
+			content: layer,
+		})
+		board.designs.edit(
+			"f",
+			0,
+			[
+				frame("card", "i"),
+				frame("other", "p"),
+				inside("one", "i"),
+				inside("two", "p"),
+				{ id: "page", _tag: "AddPage", page: "second", name: "Second", place: "z" },
+			],
+			person(BEA, 4),
+		)
+	})
+
+describe("going through the layers by the keyboard", () => {
+	it("goes in, along, out, to the others, from frame to frame and from page to page", async () => {
+		const { layer } = twoFrames()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			const on = (key: string, code: string, held: Partial<Pressed> = {}) =>
+				page
+					.mounted(Track, { _tag: "PressedStageKey", ...press(key, code, held) })
+					.pipe(Effect.andThen(TestHost.settle))
+			const picked = (selected: string | false, also: string | false = false) =>
+				Effect.gen(function* () {
+					yield* page.expect(canvas).toHaveAttribute("data-selected", selected)
+					yield* page.expect(canvas).toHaveAttribute("data-also", also)
+				})
+			yield* on("n", "KeyN")
+			yield* picked("card")
+			yield* on("n", "KeyN")
+			yield* picked("other")
+			// around the end, and back
+			yield* on("n", "KeyN")
+			yield* picked("card")
+			yield* on("N", "KeyN", { shift: true })
+			yield* picked("other")
+			yield* on("Tab", "Tab")
+			yield* picked("card")
+			yield* on("Enter", "Enter")
+			yield* picked("one", "two")
+			yield* on("\\", "Backslash")
+			yield* picked("card")
+			yield* on("Enter", "Enter")
+			yield* on("Enter", "Enter", { shift: true })
+			yield* picked("card")
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
+			yield* on("Tab", "Tab")
+			yield* picked("two")
+			yield* on("Tab", "Tab", { shift: true })
+			yield* picked("one")
+			yield* on("A", "KeyA", { mod: true, shift: true })
+			yield* picked("two")
+			// Escape a level at a time; with shift, all the way
+			yield* on("Escape", "Escape")
+			yield* picked("card")
+			yield* on("Escape", "Escape")
+			yield* picked(false)
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
+			yield* on("Escape", "Escape", { shift: true })
+			yield* picked(false)
+			const current = (name: string) =>
+				HtmlLocator.role("button", { name }).pipe(Locator.and(Locator.attr("aria-current", "page")))
+			yield* on("PageDown", "PageDown")
+			yield* page.expect(current("Second")).toExist()
+			yield* on("PageDown", "PageDown")
+			yield* page.expect(current("Second")).toExist()
+			yield* on("PageUp", "PageUp")
+			yield* page.expect(current("Second")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens a text to be written in on Enter", async () => {
+		const { layer } = twoFrames()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Framed, {})
+			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
+			yield* page.mounted(Track, { _tag: "PressedStageKey", ...press("Enter", "Enter") })
+			yield* page.expect(Locator.attr("contenteditable", "plaintext-only")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("looks elsewhere only for what is not in view", () => {
+		const view = { width: 1000, height: 800 }
+		const camera = { x: 10, y: 20, zoom: 2 }
+		assert.deepStrictEqual(inView(camera, view, { x: 0, y: 0, width: 1000, height: 10 }), camera)
+		// off to the right: its middle in the middle, at the same zoom
+		assert.deepStrictEqual(inView(camera, view, { x: 1400, y: 0, width: 200, height: 10 }), {
+			x: 510,
+			y: 20,
+			zoom: 2,
+		})
+		// larger than the stage: its start at the edge
+		assert.deepStrictEqual(inView(camera, view, { x: 448, y: 0, width: 3000, height: 10 }), {
+			x: 210,
+			y: 20,
+			zoom: 2,
+		})
 	})
 })

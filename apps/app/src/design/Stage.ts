@@ -756,13 +756,29 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		const onKey = (event: KeyboardEvent) => {
 			const mod = event.metaKey || event.ctrlKey
 			const typing = isElement(event.target) && event.target.closest("[contenteditable]") !== null
-			if (mod && event.key.toLowerCase() === "d") {
+			if ((event.key === "Enter" || event.key === "Tab") && event.target === node) {
+				// on a button over the canvas they are the button's; here they go through the layers,
+				// and with none picked Tab leaves the canvas as it leaves any control
+				if (event.key === "Enter" || node.hasAttribute("data-selected")) {
+					event.preventDefault()
+					offer(
+						StageMessage.PressedStageKey({
+							key: event.key,
+							code: event.code,
+							mod,
+							shift: event.shiftKey,
+							alt: event.altKey,
+						}),
+					)
+				}
+			} else if (mod && event.key.toLowerCase() === "d") {
 				event.preventDefault()
 				offer(StageMessage.PressedDuplicate())
 			} else if (
 				// mod+A picks the layers (PressedStageKey), not every word on the page; in words being
 				// typed it is the browser's own
-				(mod && event.code === "KeyA" && !event.shiftKey && !event.altKey && !typing) ||
+				(mod && event.code === "KeyA" && !event.altKey && !typing) ||
+				((event.key === "PageDown" || event.key === "PageUp") && !typing) ||
 				// an arrow moves the selected layer, not the page around the canvas
 				(event.key.startsWith("Arrow") && node.hasAttribute("data-selected") && !typing) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
@@ -1997,212 +2013,223 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
 		}
 	}
-	return h.div
-		.ref(CanvasRef)
-		.attrs({
-			"data-armed": options.armed ? "" : undefined,
-			"data-deep": options.deep === true ? "" : undefined,
-			role: "application",
-			"aria-label": "Canvas",
-			tabindex: "0",
-			"data-selected": selected ?? undefined,
-			"data-also": [...options.also].join(" ") || undefined,
-			"data-lone": options.lone ?? undefined,
-			"data-zoom": String(camera.zoom),
-			"data-html": options.html ?? undefined,
-			"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
-			...sx(styles.stage),
-		})
-		.onMount(Track().pipe(Mount.map(options.to)))
-		.on("keydown", ({ key, code, meta, ctrl, shift, alt }) =>
-			options.to(StageMessage.PressedStageKey({ key, code, mod: meta || ctrl, shift, alt })),
-		)
-		.children(
-			h.div
-				.attrs({ "data-plane": "", ...sx(styles.plane) })
-				.onMount(CarryFonts({ fonts: options.fonts.map(({ family, file }) => ({ family, file })) }))
-				.style({
-					// the stage's own properties have an underscore, which no token's name has
-					...Object.fromEntries(options.tokens.map((token) => [`--${token.name}`, token.value])),
-					"--stage_zoom": String(camera.zoom),
-					transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
-				})
-				.children(
-					shown(options.tops).map((layer) =>
-						h.div
-							.key(layer.id)
-							.attrs(sx(styles.artboard))
-							// a frame that has been put somewhere is there; one never moved waits in the row
-							.style(onCanvas(layer.styles))
-							.children(
-								h.p
-									.attrs({
-										"data-layer": layer.id,
-										...sx(styles.label, layer.id === selected && styles.labelPicked),
-									})
-									.children(layer.name === "" ? "Frame" : layer.name),
-								// its left and top are its board's: on the frame too they would move it twice
-								// once it is made the origin of what is placed in it
-								draw(onCanvas(layer.styles)["left"] === undefined ? layer : unplaced(layer)),
-							),
-					),
-				),
-			// the selected layer's handles, over where it is drawn and turned as it is: its right
-			// edge, its foot, its corner, and above it the one that turns it
-			options.handles !== null &&
+	return (
+		h.div
+			.ref(CanvasRef)
+			.attrs({
+				"data-armed": options.armed ? "" : undefined,
+				"data-deep": options.deep === true ? "" : undefined,
+				role: "application",
+				"aria-label": "Canvas",
+				tabindex: "0",
+				"data-selected": selected ?? undefined,
+				"data-also": [...options.also].join(" ") || undefined,
+				"data-lone": options.lone ?? undefined,
+				"data-zoom": String(camera.zoom),
+				"data-html": options.html ?? undefined,
+				"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
+				...sx(styles.stage),
+			})
+			.onMount(Track().pipe(Mount.map(options.to)))
+			// Enter and Tab are told of by Track, which knows whether a button over the canvas has them
+			.on("keydown", ({ key, code, meta, ctrl, shift, alt }) =>
+				key === "Enter" || key === "Tab"
+					? undefined
+					: options.to(StageMessage.PressedStageKey({ key, code, mod: meta || ctrl, shift, alt })),
+			)
+			.children(
 				h.div
-					.key("handles")
-					.attrs(sx(styles.handles))
+					.attrs({ "data-plane": "", ...sx(styles.plane) })
+					.onMount(
+						CarryFonts({ fonts: options.fonts.map(({ family, file }) => ({ family, file })) }),
+					)
 					.style({
-						left: `${options.handles.x}px`,
-						top: `${options.handles.y}px`,
-						width: `${options.handles.width}px`,
-						height: `${options.handles.height}px`,
-						rotate: `${options.handles.turn}deg`,
+						// the stage's own properties have an underscore, which no token's name has
+						...Object.fromEntries(options.tokens.map((token) => [`--${token.name}`, token.value])),
+						"--stage_zoom": String(camera.zoom),
+						transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
 					})
 					.children(
-						h.div
-							.attrs({ "data-handle": "right", ...sx(styles.handle, styles.right) })
-							.onMount(DragRight().pipe(Mount.map(options.to))),
-						h.div
-							.attrs({ "data-handle": "bottom", ...sx(styles.handle, styles.bottom) })
-							.onMount(DragBottom().pipe(Mount.map(options.to))),
-						h.div
-							.attrs({
-								"data-handle": "corner",
-								// The corner and the turn handle are drawn 10px wide, which a pointer can hit
-								// and a finger cannot: a touch beside the corner carried the layer, or picked
-								// the frame behind it. Where the pointer is a finger they answer from a
-								// finger's width around their middle; drawn the same.
-								...sx(touch.target, styles.handle, styles.corner),
-							})
-							.onMount(DragCorner().pipe(Mount.map(options.to))),
-						h.div
-							.attrs({
-								"data-handle": "turn",
-								title: "Turn, or with shift by 15°",
-								...sx(touch.target, styles.handle, styles.turn),
-							})
-							.onMount(DragTurn().pipe(Mount.map(options.to))),
-					),
-			options.measures.length > 0 &&
-				h.svg
-					.key("measures")
-					.attrs({ "aria-hidden": "true", ...sx(styles.measures) })
-					.children(
-						options.measures.flatMap((line, at) => [
-							h.line.key(`line${at}`).attrs({
-								x1: String(line.x1),
-								y1: String(line.y1),
-								x2: String(line.x2),
-								y2: String(line.y2),
-							}),
-							h.svgText
-								.key(`label${at}`)
-								.attrs({
-									x: String((line.x1 + line.x2) / 2 + (line.x1 === line.x2 ? 4 : 0)),
-									y: String((line.y1 + line.y2) / 2 - (line.y1 === line.y2 ? 4 : 0)),
-									...sx(styles.measureLabel),
-								})
-								.children(line.label),
-						]),
-					),
-			options.guides.length > 0 &&
-				h.svg
-					.key("guides")
-					.attrs({ "aria-hidden": "true", ...sx(styles.guides) })
-					.children(
-						options.guides.map((line, at) =>
-							h.line.key(String(at)).attrs({
-								x1: String(line.x1),
-								y1: String(line.y1),
-								x2: String(line.x2),
-								y2: String(line.y2),
-							}),
+						shown(options.tops).map((layer) =>
+							h.div
+								.key(layer.id)
+								.attrs(sx(styles.artboard))
+								// a frame that has been put somewhere is there; one never moved waits in the row
+								.style(onCanvas(layer.styles))
+								.children(
+									h.p
+										.attrs({
+											"data-layer": layer.id,
+											...sx(styles.label, layer.id === selected && styles.labelPicked),
+										})
+										.children(layer.name === "" ? "Frame" : layer.name),
+									// its left and top are its board's: on the frame too they would move it twice
+									// once it is made the origin of what is placed in it
+									draw(onCanvas(layer.styles)["left"] === undefined ? layer : unplaced(layer)),
+								),
 						),
 					),
-			options.marquee !== null &&
-				h.div
-					.key("marquee")
-					.attrs(sx(styles.marquee))
-					.style({
-						left: `${options.marquee.x}px`,
-						top: `${options.marquee.y}px`,
-						width: `${options.marquee.width}px`,
-						height: `${options.marquee.height}px`,
-					}),
-			options.drop !== null &&
-				h.div
-					.key("drop")
-					.attrs(sx(styles.drop))
-					.style({
-						left: `${options.drop.x}px`,
-						top: `${options.drop.y}px`,
-						width: `${options.drop.width}px`,
-						height: `${options.drop.height}px`,
-					}),
-			// a pin on each layer talked about, at its top right corner: it opens what was said
-			options.talked.map((talk) => {
-				const pin = options.pins.find((each) => each.layer === talk.layer)
-				return (
-					pin !== undefined &&
+				// the selected layer's handles, over where it is drawn and turned as it is: its right
+				// edge, its foot, its corner, and above it the one that turns it
+				options.handles !== null &&
+					h.div
+						.key("handles")
+						.attrs(sx(styles.handles))
+						.style({
+							left: `${options.handles.x}px`,
+							top: `${options.handles.y}px`,
+							width: `${options.handles.width}px`,
+							height: `${options.handles.height}px`,
+							rotate: `${options.handles.turn}deg`,
+						})
+						.children(
+							h.div
+								.attrs({ "data-handle": "right", ...sx(styles.handle, styles.right) })
+								.onMount(DragRight().pipe(Mount.map(options.to))),
+							h.div
+								.attrs({ "data-handle": "bottom", ...sx(styles.handle, styles.bottom) })
+								.onMount(DragBottom().pipe(Mount.map(options.to))),
+							h.div
+								.attrs({
+									"data-handle": "corner",
+									// The corner and the turn handle are drawn 10px wide, which a pointer can hit
+									// and a finger cannot: a touch beside the corner carried the layer, or picked
+									// the frame behind it. Where the pointer is a finger they answer from a
+									// finger's width around their middle; drawn the same.
+									...sx(touch.target, styles.handle, styles.corner),
+								})
+								.onMount(DragCorner().pipe(Mount.map(options.to))),
+							h.div
+								.attrs({
+									"data-handle": "turn",
+									title: "Turn, or with shift by 15°",
+									...sx(touch.target, styles.handle, styles.turn),
+								})
+								.onMount(DragTurn().pipe(Mount.map(options.to))),
+						),
+				options.measures.length > 0 &&
+					h.svg
+						.key("measures")
+						.attrs({ "aria-hidden": "true", ...sx(styles.measures) })
+						.children(
+							options.measures.flatMap((line, at) => [
+								h.line.key(`line${at}`).attrs({
+									x1: String(line.x1),
+									y1: String(line.y1),
+									x2: String(line.x2),
+									y2: String(line.y2),
+								}),
+								h.svgText
+									.key(`label${at}`)
+									.attrs({
+										x: String((line.x1 + line.x2) / 2 + (line.x1 === line.x2 ? 4 : 0)),
+										y: String((line.y1 + line.y2) / 2 - (line.y1 === line.y2 ? 4 : 0)),
+										...sx(styles.measureLabel),
+									})
+									.children(line.label),
+							]),
+						),
+				options.guides.length > 0 &&
+					h.svg
+						.key("guides")
+						.attrs({ "aria-hidden": "true", ...sx(styles.guides) })
+						.children(
+							options.guides.map((line, at) =>
+								h.line.key(String(at)).attrs({
+									x1: String(line.x1),
+									y1: String(line.y1),
+									x2: String(line.x2),
+									y2: String(line.y2),
+								}),
+							),
+						),
+				options.marquee !== null &&
+					h.div
+						.key("marquee")
+						.attrs(sx(styles.marquee))
+						.style({
+							left: `${options.marquee.x}px`,
+							top: `${options.marquee.y}px`,
+							width: `${options.marquee.width}px`,
+							height: `${options.marquee.height}px`,
+						}),
+				options.drop !== null &&
+					h.div
+						.key("drop")
+						.attrs(sx(styles.drop))
+						.style({
+							left: `${options.drop.x}px`,
+							top: `${options.drop.y}px`,
+							width: `${options.drop.width}px`,
+							height: `${options.drop.height}px`,
+						}),
+				// a pin on each layer talked about, at its top right corner: it opens what was said
+				options.talked.map((talk) => {
+					const pin = options.pins.find((each) => each.layer === talk.layer)
+					return (
+						pin !== undefined &&
+						h.button
+							.key(`pin:${talk.layer}`)
+							.attrs({
+								type: "button",
+								"aria-label": `${talk.count} open comment${talk.count === 1 ? "" : "s"} on ${talk.label}`,
+								...sx(styles.pin),
+							})
+							.style({ left: `${pin.x}px`, top: `${pin.y}px` })
+							.on("click", options.to(StageMessage.ClickedPin({ comment: talk.comment })))
+							.children(String(talk.count))
+					)
+				}),
+				// a pin left where a comment was put, its layer since deleted: it still opens what was said
+				(options.strays ?? []).map((stray) =>
 					h.button
-						.key(`pin:${talk.layer}`)
+						.key(`stray:${stray.comment}`)
 						.attrs({
 							type: "button",
-							"aria-label": `${talk.count} open comment${talk.count === 1 ? "" : "s"} on ${talk.label}`,
-							...sx(styles.pin),
+							"aria-label": `Open comment on ${stray.label}, a layer since deleted`,
+							...sx(styles.pin, styles.strayPin),
 						})
-						.style({ left: `${pin.x}px`, top: `${pin.y}px` })
-						.on("click", options.to(StageMessage.ClickedPin({ comment: talk.comment })))
-						.children(String(talk.count))
-				)
-			}),
-			// a pin left where a comment was put, its layer since deleted: it still opens what was said
-			(options.strays ?? []).map((stray) =>
-				h.button
-					.key(`stray:${stray.comment}`)
-					.attrs({
-						type: "button",
-						"aria-label": `Open comment on ${stray.label}, a layer since deleted`,
-						...sx(styles.pin, styles.strayPin),
-					})
-					.style({ left: `${stray.x}px`, top: `${stray.y}px` })
-					.on("click", options.to(StageMessage.ClickedPin({ comment: stray.comment })))
-					.children("1"),
-			),
-			options.pointers.map((pointer) =>
-				h.div
-					.key(`pointer:${pointer.key}`)
-					.attrs({ role: "img", "aria-label": `${pointer.name}'s pointer`, ...sx(styles.pointer) })
-					.style({ left: `${pointer.x}px`, top: `${pointer.y}px` })
-					.children(
-						h.span.attrs(sx(styles.arrow)).style({ backgroundColor: pointer.color }),
-						h.span
-							.attrs(sx(styles.flag))
-							.style({ backgroundColor: pointer.color })
-							.children(pointer.name),
-					),
-			),
-			options.pen !== null &&
-				h.div
-					.key("pen")
-					.attrs({ role: "application", "aria-label": "Pen", tabindex: "0", ...sx(styles.pen) })
-					.onMount(PenTrack().pipe(Mount.map(options.to)))
-					.children(penLines(h, options.pen)),
-			options.points !== null &&
-				h.div
-					.key("points")
-					.attrs({
-						role: "application",
-						"aria-label": "Points",
-						tabindex: "0",
-						...sx(styles.points),
-					})
-					.onMount(PointTrack().pipe(Mount.map(options.to)))
-					.children(pointLines(h, options.points)),
-			...overlay,
-		)
+						.style({ left: `${stray.x}px`, top: `${stray.y}px` })
+						.on("click", options.to(StageMessage.ClickedPin({ comment: stray.comment })))
+						.children("1"),
+				),
+				options.pointers.map((pointer) =>
+					h.div
+						.key(`pointer:${pointer.key}`)
+						.attrs({
+							role: "img",
+							"aria-label": `${pointer.name}'s pointer`,
+							...sx(styles.pointer),
+						})
+						.style({ left: `${pointer.x}px`, top: `${pointer.y}px` })
+						.children(
+							h.span.attrs(sx(styles.arrow)).style({ backgroundColor: pointer.color }),
+							h.span
+								.attrs(sx(styles.flag))
+								.style({ backgroundColor: pointer.color })
+								.children(pointer.name),
+						),
+				),
+				options.pen !== null &&
+					h.div
+						.key("pen")
+						.attrs({ role: "application", "aria-label": "Pen", tabindex: "0", ...sx(styles.pen) })
+						.onMount(PenTrack().pipe(Mount.map(options.to)))
+						.children(penLines(h, options.pen)),
+				options.points !== null &&
+					h.div
+						.key("points")
+						.attrs({
+							role: "application",
+							"aria-label": "Points",
+							tabindex: "0",
+							...sx(styles.points),
+						})
+						.onMount(PointTrack().pipe(Mount.map(options.to)))
+						.children(pointLines(h, options.points)),
+				...overlay,
+			)
+	)
 }
 
 /** A drawing's path being reshaped, and its points, each a handle to carry. */

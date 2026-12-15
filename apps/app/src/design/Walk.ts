@@ -1,0 +1,92 @@
+import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
+import { allBeside } from "./Layers.ts"
+import { arranged } from "./Stage.ts"
+import type { Layer } from "./Stage.ts"
+
+// Going through the layers by the keyboard: into what is picked, out to what holds it, along to the
+// one beside it, and from frame to frame on the page. Each answers what is picked next. Layers
+// hidden or locked are passed by, as a press on the canvas passes them by.
+
+const standing = (layers: ReadonlyArray<Layer>) => layers.filter((each) => !each.deleted)
+const open = (layers: ReadonlyArray<Layer>) =>
+	layers.filter((each) => !each.hidden && !each.locked).map((each) => each.id)
+
+/** A layer and those that hold it, from it out to the one on the page. */
+export const around = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
+	const found: Array<Layer> = []
+	let each: Layer | undefined = layer
+	while (each !== undefined && !found.includes(each)) {
+		found.push(each)
+		const above: string | null = each.parent
+		each = layers.find((one) => one.id === above)
+	}
+	return found
+}
+
+/** One along from a place in a list, around its ends; the first (or last) when it has no place. */
+const along = (ids: ReadonlyArray<string>, at: number, way: 1 | -1): string | undefined =>
+	at === -1 ? ids.at(way === 1 ? 0 : -1) : ids[(at + way + ids.length) % ids.length]
+
+/** The layers straight inside those picked, in their order. */
+export const within = (
+	layers: ReadonlyArray<Layer>,
+	picked: ReadonlyArray<Layer>,
+): ReadonlyArray<string> =>
+	picked.flatMap((each) =>
+		each.deleted ? [] : open(arranged(standing(layers), each.page ?? undefined).inside(each.id)),
+	)
+
+/** The layer before or after the one picked, among those beside it. */
+export const beside = (
+	layers: ReadonlyArray<Layer>,
+	selected: Layer,
+	way: 1 | -1,
+): string | undefined => {
+	const all = allBeside(layers, selected, selected.page ?? undefined)
+	return along(all, all.indexOf(selected.id), way)
+}
+
+/** Those beside what is picked that are not picked themselves. */
+export const others = (
+	layers: ReadonlyArray<Layer>,
+	selected: Layer | undefined,
+	picked: ReadonlyArray<string>,
+	page: string | undefined,
+): ReadonlyArray<string> =>
+	allBeside(layers, selected, page).filter((each) => !picked.includes(each))
+
+/** The frame on the page before or after the one picked, or the one that holds what is picked. */
+export const nextFrame = (
+	layers: ReadonlyArray<Layer>,
+	selected: Layer | undefined,
+	page: string | undefined,
+	way: 1 | -1,
+): string | undefined => {
+	const frames = open(arranged(standing(layers), page).tops.filter((each) => each.kind === "frame"))
+	const top = selected === undefined ? undefined : around(layers, selected).at(-1)
+	return along(frames, top === undefined ? -1 : frames.indexOf(top.id), way)
+}
+
+/** The space kept between a layer brought into view and the stage's edge. */
+const EDGE = 48
+
+/**
+ * Where to look for a layer to be seen, at the same zoom: where it already is when all of it shows,
+ * else with its middle in the middle, or its start at the edge when it is larger than the stage.
+ * The box is where it is drawn, in the stage's own pixels.
+ */
+export const inView = (
+	camera: Camera,
+	view: { readonly width: number; readonly height: number },
+	box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): Camera => {
+	const shift = (start: number, size: number, room: number) =>
+		start >= 0 && start + size <= room
+			? 0
+			: size + EDGE * 2 > room
+				? start - EDGE
+				: start + size / 2 - room / 2
+	const dx = shift(box.x, box.width, view.width)
+	const dy = shift(box.y, box.height, view.height)
+	return { ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom }
+}

@@ -45,6 +45,8 @@ const NAMED: Readonly<Record<string, readonly [string, string, string, string]>>
 	escape: ["Esc", "Esc", "Escape", "Escape"],
 	esc: ["Esc", "Esc", "Escape", "Escape"],
 	tab: ["Tab", "Tab", "Tab", "Tab"],
+	pageup: ["PgUp", "PgUp", "Page up", "Page up"],
+	pagedown: ["PgDn", "PgDn", "Page down", "Page down"],
 	space: ["Space", "Space", "Space", "Space"],
 	backspace: ["⌫", "Backspace", "Delete", "Backspace"],
 	delete: ["⌦", "Del", "Forward delete", "Delete"],
