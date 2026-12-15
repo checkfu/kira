@@ -114,7 +114,8 @@ export const listHostNotice = (
 	if (count === 0) {
 		return null
 	}
-	const who = count === 1 ? "An automation that is on needs" : `${count} automations that are on need`
+	const who =
+		count === 1 ? "An automation that is on needs" : `${count} automations that are on need`
 	return AsyncResult.isFailure(models)
 		? `${who} the agent service, which didn't answer, so ${count === 1 ? "its" : "their"} runs will not start until it can. Reload to try again.`
 		: AsyncResult.isSuccess(models) && models.value.length === 0
