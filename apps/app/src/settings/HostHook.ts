@@ -101,6 +101,8 @@ export const HearFromHost = Html.component({
 		hook: { query: HostHookOf, args: () => ({}) },
 		door: { query: GetDoor, args: () => ({}) },
 	},
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, busy: false }),
 }).make({
 	init: () => ({ error: null, busy: false }),
 	update: ($, message) =>
