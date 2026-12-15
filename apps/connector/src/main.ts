@@ -109,14 +109,14 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 			}
 			const shell = yield* Effect.orElseSucceed(Config.String("SHELL"), () => "/bin/sh")
 			const arranging = yield* makeArranging({ start: cwd, usual })
-			const places = makePlaces()
+			const places = yield* makePlaces()
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
 				// as a new window of their own terminal starts it: with their profile read
 				shell: [shell, "-l"],
 				arranging,
 				places,
-				landing: makeLanding(places),
+				landing: yield* makeLanding(places),
 				agreed: {
 					is: (project, plan) => Effect.provideContext(isAgreed(project, plan), files),
 				},

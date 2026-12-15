@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { makeLanding, NOT_THERE, runHere, saidBy } from "../src/Landing.ts"
+import { NOT_THERE, saidBy } from "../src/Landing.ts"
 import type { Ran } from "../src/Landing.ts"
-import { makePlaces } from "../src/Places.ts"
+import { makeLanding, makePlaces, runHere } from "./here.ts"
 import { saying, setUpWith } from "./fakeBridge.ts"
 
 // git itself, against a bare repository beside it as the remote; only `gh`, which would reach the

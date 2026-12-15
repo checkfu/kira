@@ -16,7 +16,7 @@ import { delimiter, join, resolve } from "node:path"
 import { dropFolder, folderOf, keepFolder, keptFolders } from "./Folders.ts"
 import type { FoldersError } from "./Folders.ts"
 import { keepModel, keptModels, readModels } from "./Models.ts"
-import { git } from "./Places.ts"
+import { makeGit } from "./Places.ts"
 import type { Git } from "./Places.ts"
 
 /**
@@ -53,7 +53,7 @@ export interface ArrangingOptions {
 export const makeArranging = (options: ArrangingOptions) =>
 	Effect.gen(function* () {
 		const files = yield* FileSystem.FileSystem
-		const run = options.run ?? git
+		const run = options.run ?? (yield* makeGit)
 		/** one change at a time: each reads the file it writes */
 		const one = yield* Semaphore.make(1)
 		const here = <A, E>(work: Effect.Effect<A, E, FileSystem.FileSystem>) =>

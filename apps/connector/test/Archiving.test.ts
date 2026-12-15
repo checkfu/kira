@@ -19,8 +19,9 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { Stays } from "../src/Archiving.ts"
-import { git, makePlaces, worktreesPath } from "../src/Places.ts"
+import { worktreesPath } from "../src/Places.ts"
 import type { Git } from "../src/Places.ts"
+import { git, makePlaces } from "./here.ts"
 
 // Against git itself: a session's worktree is put away when it is archived and comes back as it was.
 // What is pinned is every file, what was staged, and that nothing goes that could not come back.
