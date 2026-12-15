@@ -1,11 +1,12 @@
 import { branchOf } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
+import { checksSentence } from "@kira/board/PullMerge"
+import type { MergeMethod, PullNow } from "@kira/board/PullMerge"
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { pullStanding } from "./IssuePullRequests.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -166,31 +167,79 @@ export const askToFixChecks = (pull: PullRequest, branch: string): string =>
 	`These checks are failing on your pull request #${pull.number}: ${failingChecks(pull).join(", ")}. Find out why, fix it on your branch ${branch}, and push.`
 
 /**
- * What its person can ask of its agent about landing, right now: nothing; the pull request; or
- * a fix for failing checks. Only its owner asks, only of an agent on the host that is there
- * and at rest: one at work is not interrupted with it, and one that is over hears nothing.
+ * The one next step for a session's owner, on its way to merged:
+ *
+ * - `Pull`, `Checks`: ask its agent for the pull request, or to fix the checks failing on it.
+ * - `Merge`: ask about merging it, which reads it from the code host first.
+ * - `End`: it is merged, and the session is still there.
+ * - `LookedOver`, `Archive`: it is merged and the session is over: its person says they looked it
+ *   over, then puts it away.
+ * - `None`: nothing to press now. Only its owner has a next step. What its agent does waits until
+ *   that agent is on the host, there and at rest: one at work is not interrupted with it.
  */
-export type LandingAsk =
+export type NextStep =
 	| { readonly _tag: "None" }
 	| { readonly _tag: "Pull"; readonly text: string }
 	| { readonly _tag: "Checks"; readonly text: string }
+	| { readonly _tag: "Merge"; readonly pull: PullRequest }
+	| { readonly _tag: "End" }
+	| { readonly _tag: "LookedOver" }
+	| { readonly _tag: "Archive" }
 
-export const landingAsk = (
-	landing: Landing,
-	can: { readonly owner: boolean; readonly listening: boolean; readonly id: string },
-	fixes: string | null,
-): LandingAsk => {
-	if (!can.owner || !can.listening) {
-		return { _tag: "None" }
-	}
-	if (landing._tag === "BranchOnly" && landing.at._tag === "Host") {
-		return { _tag: "Pull", text: askForPull(landing.branch, fixes) }
-	}
-	if (landing._tag === "Open" && failingChecks(landing.pull).length > 0) {
-		return { _tag: "Checks", text: askToFixChecks(landing.pull, branchOf(can.id)) }
-	}
-	return { _tag: "None" }
+const NO_STEP: NextStep = { _tag: "None" }
+
+export interface StepFacts {
+	readonly id: string
+	readonly owner: boolean
+	/** its agent is on the host, there and at rest */
+	readonly listening: boolean
+	readonly over: boolean
+	readonly reviewed: boolean
+	readonly archived: boolean
 }
+
+export const nextStep = (landing: Landing, is: StepFacts, fixes: string | null): NextStep => {
+	if (!is.owner || is.archived) {
+		return NO_STEP
+	}
+	switch (landing._tag) {
+		case "NoRepository":
+		case "NothingYet":
+		case "CannotPush":
+		case "Closed": {
+			return NO_STEP
+		}
+		case "BranchOnly": {
+			return is.listening && landing.at._tag === "Host"
+				? { _tag: "Pull", text: askForPull(landing.branch, fixes) }
+				: NO_STEP
+		}
+		case "Open": {
+			return !is.listening
+				? NO_STEP
+				: failingChecks(landing.pull).length > 0
+					? { _tag: "Checks", text: askToFixChecks(landing.pull, branchOf(is.id)) }
+					: { _tag: "Merge", pull: landing.pull }
+		}
+		case "Merged": {
+			return !is.over ? { _tag: "End" } : is.reviewed ? { _tag: "Archive" } : { _tag: "LookedOver" }
+		}
+	}
+}
+
+/** The question before merging: the pull request, and the branch the host says it goes into. */
+export const mergeQuestion = ({ number, into }: PullNow): string =>
+	`Merge pull request #${number} into ${into}?`
+
+const METHOD_WORDS = {
+	squash: "as one commit",
+	merge: "with a merge commit",
+	rebase: "by rebasing its commits",
+} as const satisfies Record<MergeMethod, string>
+
+/** What merging does, in words: at which commit, how its checks stand there, and how. */
+export const mergeWords = (now: PullNow, method: MergeMethod): string =>
+	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} Its agent merges it ${METHOD_WORDS[method]}, if GitHub's rules for the branch allow it. Kira can't undo a merge.`
 
 const styles = stylex.create({
 	line: {
@@ -241,17 +290,11 @@ const styles = stylex.create({
 
 /**
  * How the session's work lands, where the page says what its person can do next: the sentence,
- * the pull request when there is one, and the one thing to press when pressing can work.
+ * and the pull request when there is one. What to press is the header's (`nextStep`).
  * Nothing at all while there is nothing to say. `place` keys its copy buttons, since the
  * page says it in two places.
  */
-export const LandingLine = <M>(
-	h: Html.H<M>,
-	landing: Landing,
-	ask: LandingAsk,
-	place: string,
-	on: { readonly asked: (text: string) => M },
-) => {
+export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: string) => {
 	const words = landingWords(landing)
 	if (words === null) {
 		return false
@@ -268,12 +311,6 @@ export const LandingLine = <M>(
 				h.a
 					.attrs({ href: landing.pull.url, ...out, ...sx(styles.link) })
 					.children(`${landing.pull.repo} #${landing.pull.number}`),
-			ask._tag === "Pull" &&
-				Button(h, { size: "sm" }).on("click", on.asked(ask.text)).children("Open a pull request"),
-			ask._tag === "Checks" &&
-				Button(h, { size: "sm" })
-					.on("click", on.asked(ask.text))
-					.children("Ask it to fix the checks"),
 			// the code host's own page for it always works, once the branch is pushed
 			landing._tag === "BranchOnly" &&
 				landing.at._tag === "Host" &&

@@ -16,6 +16,8 @@ import {
 	ReadPatch,
 	RetryCode,
 	saidBy,
+	LookAtPull,
+	MergePull,
 	SendCode,
 	turnsOf,
 } from "../src/CodeRun.ts"
@@ -3071,7 +3073,7 @@ describe("How a hosted session's work lands", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(lands).toHaveText(/Pull request #7 is open, checks failing\./u)
 			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Ask it to fix the checks" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Fix the checks" }))
 			yield* TestHost.settle
 			assert.deepStrictEqual(
 				posted.map((each) => each.text),
@@ -3084,5 +3086,193 @@ describe("How a hosted session's work lands", () => {
 			Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
 			Effect.runPromise,
 		)
+	})
+
+	/** Its pull request, going into main, with one check as given. */
+	const opened = (check: "passed" | "running") => (board: Board) => {
+		inProject("vault_1")(board)
+		board.pullRequests.seen(
+			{
+				repo: "acme/web",
+				number: 7,
+				title: "Make login work",
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+				body: "",
+				branch: "kira/code_one",
+				head: LANDING_HEAD,
+			},
+			3,
+		)
+		board.pullRequests.checked(
+			{
+				repo: "acme/web",
+				sha: LANDING_HEAD,
+				name: "lint",
+				status: check === "passed" ? "completed" : "in_progress",
+				conclusion: check === "passed" ? "success" : null,
+				url: null,
+			},
+			4,
+		)
+	}
+	const NOW = {
+		repo: "acme/web",
+		number: 7,
+		stands: "open",
+		into: "release",
+		head: "e".repeat(40),
+		checks: "passing",
+	}
+	/** The page with its reads and presses of Merge caught: the code host says `now`, or can't be read. */
+	const merging = (now: object | null, pressed = new Response(null, { status: 204 })) => {
+		const { layer } = hosted(BEA, false, "running", opened("passed"))
+		const { client } = rested()
+		const bodies: Array<unknown> = []
+		const server = HttpClient.make((request) =>
+			Effect.sync(() => {
+				if (request.method === "GET") {
+					return HttpClientResponse.fromWeb(
+						request,
+						now === null
+							? Response.json(
+									{ error: "GitHub couldn't be read. It can't be merged from here." },
+									{ status: 502 },
+								)
+							: Response.json(now),
+					)
+				}
+				if (request.body._tag === "Uint8Array") {
+					bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+				}
+				return HttpClientResponse.fromWeb(request, pressed)
+			}),
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		const merges = Layer.fresh(Layer.merge(MergePull.layer, LookAtPull.layer)).pipe(
+			Layer.provide(Layer.succeed(HttpClient.HttpClient, server)),
+			Layer.provide(layer),
+		)
+		return {
+			bodies,
+			layers: [layer, merges, Layer.succeed(HttpClient.HttpClient, client)] as const,
+		}
+	}
+	const press = (name: string) => HtmlLocator.role("button", { name })
+	/** the button of that name in the open question, not the header's */
+	const answered = (name: string) =>
+		Locator.inside(HtmlLocator.role("dialog", { name: /^Merge/u }), press(name))
+
+	it("merges at the commit and into the branch the code host says at that moment", async () => {
+		const { bodies, layers } = merging(NOW)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Merge"))
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("dialog", { name: "Merge pull request #7 into release?" }))
+				.toHaveText(/acme\/web at commit eeeeeeeeee\. Its checks pass\./u)
+			assert.deepStrictEqual(bodies, [])
+			yield* page.click(answered("Merge"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(bodies, [{ pull: "acme/web#7", head: NOW.head, anyway: null }])
+			// asked, and not yet answered: nothing to press twice
+			yield* page.expect(press("Merge")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("asks once more when the host says its checks have not passed, whatever Kira had heard", async () => {
+		const { bodies, layers } = merging({ ...NOW, checks: "failing" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Merge"))
+			yield* TestHost.settle
+			yield* page.click(answered("Merge"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(bodies, [])
+			yield* page
+				.expect(HtmlLocator.role("dialog", { name: "Merge #7 anyway?" }))
+				.toHaveText(/Its checks are failing\./u)
+			yield* page.click(answered("Merge anyway"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(bodies, [{ pull: "acme/web#7", head: NOW.head, anyway: "failing" }])
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("has nothing that merges when it can't be read, or isn't ready: only a link to it", async () => {
+		for (const [now, words] of [
+			[null, /GitHub couldn't be read\. It can't be merged from here\./u],
+			[{ ...NOW, stands: "draft" }, /It is still a draft\./u],
+		] as const) {
+			const { bodies, layers } = merging(now)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.click(press("Merge"))
+				yield* TestHost.settle
+				const dialog = HtmlLocator.role("dialog", { name: "Merge pull request #7?" })
+				yield* page.expect(dialog).toHaveText(words)
+				yield* page.expect(answered("Merge")).toBeAbsent()
+				yield* page
+					.expect(Locator.inside(dialog, HtmlLocator.role("link", { name: "Open it on GitHub" })))
+					.toHaveAttribute("href", "https://github.com/acme/web/pull/7")
+				yield* page.click(answered("Close"))
+				yield* page.expect(dialog).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+			assert.deepStrictEqual(bodies, [])
+		}
+	})
+
+	it("says so when somebody pushed between the question and the press", async () => {
+		const { layers } = merging(
+			NOW,
+			Response.json(
+				{ error: "Somebody pushed to it since you looked, so it was not merged." },
+				{
+					status: 409,
+				},
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Merge"))
+			yield* TestHost.settle
+			yield* page.click(answered("Merge"))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Somebody pushed to it since you looked", { exact: false }))
+				.toExist()
+			yield* page.expect(press("Merge")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("once merged and over, is marked reviewed from its header, then archived", async () => {
+		const { board, layer } = hosted(BEA, false, "ended", (made) => {
+			opened("passed")(made)
+			made.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "merged",
+					body: "",
+					branch: "kira/code_one",
+				},
+				5,
+			)
+		})
+		const { client } = rested()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(press("Mark reviewed"))
+			yield* TestHost.settle
+			yield* page.click(press("Archive session"))
+			yield* TestHost.settle
+			yield* page.expect(press("Archive session")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepInclude(board.code.get("code_one"), { reviewed: true, archived: true })
 	})
 })

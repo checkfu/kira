@@ -15,9 +15,9 @@ import { readKey } from "@kira/board/GitHubKey"
 import { inTime, SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 
-// The one file that reads issues from GitHub for an import: its public REST API, and nothing
-// else. A public repository is read with no token. For a private one the person pastes a token
-// on the import screen; it goes only to api.github.com, over https, with redirects refused, and
+// The one file that asks GitHub's public REST API for anything: `getWith`, which PullFromHost.ts
+// reads a pull request with too. Here, issues are read for an import. A public repository is read
+// with no token. For a private one the person pastes a token on the import screen; it goes only to api.github.com, over https, with redirects refused, and
 // is kept only while the import runs, like any import's key.
 //
 // What comes in: each repository as a team (a private one only if ticked in), its issues with
@@ -118,6 +118,57 @@ const startOf = (after: string | null) => {
 	return { repo, page }
 }
 
+/** One read of the API, with a token or none: its body, not yet decoded. */
+export const getWith = (token: string | null) => (path: string) =>
+	Effect.gen(function* () {
+		const http = yield* HttpClient.HttpClient
+		const request = HttpClientRequest.get(`${API}${path}`).pipe(
+			HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
+			HttpClientRequest.setHeader("user-agent", "kira-import"),
+			HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
+			token === null
+				? (same) => same
+				: HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
+		)
+		const response = yield* http.execute(request)
+		if (response.status === 403 || response.status === 429) {
+			// out of reads for the hour: worth trying again later, unless the token itself was refused
+			const left = response.headers["x-ratelimit-remaining"]
+			return yield* new SourceError({
+				why:
+					left === "0"
+						? "GitHub has no more reads for now. A token gives more; or it goes on later."
+						: "GitHub refused the token.",
+				refused: left !== "0",
+			})
+		}
+		if (response.status === 401) {
+			return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
+		}
+		if (response.status === 404) {
+			return yield* new SourceError({
+				why: "GitHub has no such repository, or it is private and needs a token.",
+				refused: true,
+			})
+		}
+		if (response.status >= 300) {
+			return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+		}
+		return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
+	}).pipe(
+		Effect.provide(FetchHttpClient.layer),
+		// the token goes to this one host: a redirect is never followed. It comes back as its
+		// own 3xx answer, which is said above like any answer that is not the body asked for.
+		// ("error" would say the same, but the Workers runtime takes only "follow" and
+		// "manual", and throws on it before any request is made.)
+		Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+		// what failed is said in fixed words: an error's own text could hold the request
+		Effect.mapError((error) =>
+			error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
+		),
+		inTime("GitHub"),
+	)
+
 /** A source over GitHub with an import's key; none unless the key names repositories rightly. */
 export const githubApi = (key: string): TrackerSource | undefined => {
 	const read = readKey(key)
@@ -125,56 +176,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 		return undefined
 	}
 	const { repos, token } = read
-	/** One read of the API: its body, not yet decoded. */
-	const get = (path: string) =>
-		Effect.gen(function* () {
-			const http = yield* HttpClient.HttpClient
-			const request = HttpClientRequest.get(`${API}${path}`).pipe(
-				HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
-				HttpClientRequest.setHeader("user-agent", "kira-import"),
-				HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
-				token === null
-					? (same) => same
-					: HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
-			)
-			const response = yield* http.execute(request)
-			if (response.status === 403 || response.status === 429) {
-				// out of reads for the hour: worth trying again later, unless the token itself was refused
-				const left = response.headers["x-ratelimit-remaining"]
-				return yield* new SourceError({
-					why:
-						left === "0"
-							? "GitHub has no more reads for now. A token gives more; or it goes on later."
-							: "GitHub refused the token.",
-					refused: left !== "0",
-				})
-			}
-			if (response.status === 401) {
-				return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
-			}
-			if (response.status === 404) {
-				return yield* new SourceError({
-					why: "GitHub has no such repository, or it is private and needs a token.",
-					refused: true,
-				})
-			}
-			if (response.status >= 300) {
-				return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
-			}
-			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
-		}).pipe(
-			Effect.provide(FetchHttpClient.layer),
-			// the token goes to this one host: a redirect is never followed. It comes back as its
-			// own 3xx answer, which is said above like any answer that is not the body asked for.
-			// ("error" would say the same, but the Workers runtime takes only "follow" and
-			// "manual", and throws on it before any request is made.)
-			Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-			// what failed is said in fixed words: an error's own text could hold the request
-			Effect.mapError((error) =>
-				error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
-			),
-			inTime("GitHub"),
-		)
+	const get = getWith(token)
 
 	/** One page of a repository's issues or comments, and where the next starts. */
 	const pageOf = <A>(

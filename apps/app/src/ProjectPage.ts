@@ -28,6 +28,7 @@ import {
 	ProjectPickerKey,
 	ProjectPickers,
 	leadField,
+	mergeMethodField,
 	projectStatusField,
 	reviewTellsField,
 	sessionHoursField,
@@ -330,6 +331,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 	{ key: "repo", label: "Repository", kind: "url" },
 	sessionHoursField,
 	reviewTellsField,
+	mergeMethodField,
 ]
 
 export const ProjectPage = Html.component({
@@ -1002,6 +1004,7 @@ const projectView = (
 								sessionHours: project.session_hours ?? null,
 								reviewTells: project.review_tells ?? null,
 								reviewBots: project.review_bots ?? null,
+								mergeMethod: project.merge_method ?? null,
 								environments: host.environments,
 								vaultsToPick: host.vaults,
 							},

@@ -8,8 +8,11 @@ import type { PickerMessages, PickersAccess } from "./PropertyPickers.ts"
 import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
 import { ProjectStatus, reviewBotsOf, vaultsOf } from "@kira/board/Projects"
+import { MergeMethod, STANDARD_MERGE } from "@kira/board/PullMerge"
 import type { ProjectChange } from "./Project.ts"
 import { PROJECT_STATUSES, projectRing, projectStatusLabel } from "./Project.ts"
+
+const isMergeMethod = Schema.is(MergeMethod)
 
 export const ProjectPickerKey = Schema.Literals([
 	"status",
@@ -20,6 +23,7 @@ export const ProjectPickerKey = Schema.Literals([
 	"session_hours",
 	"review_tells",
 	"review_bots",
+	"merge_method",
 ])
 export type ProjectPickerKey = typeof ProjectPickerKey.Type
 
@@ -101,6 +105,19 @@ export const reviewTellsField: Property = {
 	],
 }
 
+/** How a project's pull requests are merged from Kira, as its field: none picked is squash. */
+export const mergeMethodField: Property = {
+	key: "merge_method",
+	label: "Merge method",
+	kind: "select",
+	empty: "Squash",
+	options: [
+		{ value: "squash", label: "Squash" },
+		{ value: "merge", label: "Merge commit" },
+		{ value: "rebase", label: "Rebase" },
+	],
+}
+
 /** The bots a project listens to, as its field: one is added from what it wrote, and picked here to take it away. */
 export const reviewBotsField = (bots: ReadonlyArray<string>): Property => ({
 	key: "review_bots",
@@ -122,6 +139,11 @@ export const pickedProjectChange = (
 ): ProjectChange | undefined => {
 	if (picking === "review_tells") {
 		return { review_tells: value === "agent" ? "agent" : null }
+	}
+	if (picking === "merge_method") {
+		return isMergeMethod(value)
+			? { merge_method: value === STANDARD_MERGE ? null : value }
+			: undefined
 	}
 	if (picking === "review_bots") {
 		const left = reviewBotsOf(bots).filter((each) => each !== value)
@@ -185,6 +207,7 @@ export const ProjectPickers = <M>(
 			readonly sessionHours?: number | null
 			readonly reviewTells?: "agent" | null
 			readonly reviewBots?: string | null
+			readonly mergeMethod?: MergeMethod | null
 			readonly environments: ReadonlyArray<HostThing>
 			readonly vaultsToPick: ReadonlyArray<HostThing>
 		}
@@ -260,6 +283,15 @@ export const ProjectPickers = <M>(
 							empty: "ask me",
 							lead: "Reviews and failed checks",
 							tip: "When a review asks for changes or checks fail on a session's pull request",
+							unset: { _tag: "Icon", name: "branch" } as const,
+						},
+						{
+							key: "merge_method" as const,
+							field: mergeMethodField,
+							value: host.mergeMethod ?? STANDARD_MERGE,
+							empty: "squash",
+							lead: "Merge method",
+							tip: "How a session's pull request is merged when its person presses Merge",
 							unset: { _tag: "Icon", name: "branch" } as const,
 						},
 						...(reviewBotsOf(host.reviewBots).length === 0

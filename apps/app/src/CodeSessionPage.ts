@@ -1,5 +1,5 @@
 import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
-import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
 import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
@@ -14,6 +14,15 @@ import {
 	startFailedWords,
 } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
+import {
+	checksSentence,
+	doubtOf,
+	PullNow,
+	STANDARD_MERGE,
+	unmergeable,
+} from "@kira/board/PullMerge"
+import type { MergeMethod } from "@kira/board/PullMerge"
+import type { PullRequest } from "@kira/board/PullRequests"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -34,6 +43,8 @@ import {
 	endOnMachineWords,
 	HostWork,
 	CodeAsks,
+	LookAtPull,
+	MergePull,
 	SendCode,
 	saidBy,
 	turnsOf,
@@ -102,8 +113,8 @@ import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
 import { onNarrow } from "./Narrow.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
-import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
-import type { Landing, LandingAsk } from "./CodeLanding.ts"
+import { LandingLine, landingOf, mergeQuestion, mergeWords, nextStep } from "./CodeLanding.ts"
+import type { Landing } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
 import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
@@ -163,6 +174,15 @@ const Action = Schema.Union([
 	Schema.TaggedStruct("Retrying", { from: Schema.Int }),
 	/** asking its owner whether to end it */
 	Schema.TaggedStruct("ConfirmingEnd", {}),
+	/** its owner pressed Merge, and the pull request is being read from the code host */
+	Schema.TaggedStruct("LookingToMerge", {}),
+	/** it could not be read, or there is nothing to merge: said, with a link and no button that merges */
+	Schema.TaggedStruct("CannotMerge", { reason: Schema.String }),
+	/**
+	 * asking its owner whether to merge it as the host says it stands; `again`: once more, since its
+	 * checks have not passed
+	 */
+	Schema.TaggedStruct("ConfirmingMerge", { now: PullNow, again: Schema.Boolean }),
 	/**
 	 * Its person pressed to ask its agent about landing (the pull request, a fix for its
 	 * checks), and nothing has come back yet: `heard` is how many events the page held then.
@@ -183,6 +203,12 @@ const Action = Schema.Union([
 type Action = typeof Action.Type
 
 const IDLE: Action = { _tag: "Idle" }
+
+/** The page is asking about merging, or getting ready to. */
+const isAboutMerge = (action: Action): boolean =>
+	action._tag === "LookingToMerge" ||
+	action._tag === "CannotMerge" ||
+	action._tag === "ConfirmingMerge"
 
 /**
  * How a retry asked for here stands, by the session as it is read now: none was asked; it is
@@ -620,6 +646,12 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** Its person says they have looked it over, or takes that back. */
 	ClickedReviewed: { to: Schema.Boolean },
 	CodeReviewed: { error: Schema.NullOr(Schema.String) },
+	ClickedMerge: { pull: Schema.String },
+	/** the pull request as the code host says it stands now, or why it can't be said */
+	LookedToMerge: { now: Schema.NullOr(PullNow), reason: Schema.String },
+	CanceledMerge: {},
+	ConfirmedMerge: { pull: Schema.String },
+	ClickedArchive: {},
 })
 
 /** A start that failed on the host names no tool and no machine. */
@@ -655,6 +687,68 @@ const rootIn = (
 	}
 	const repo = liveProjectsOf(projects).find((project) => project.id === card.project)?.repo
 	return repo === undefined || repo === null ? "/workspace" : cloneRoot(repo)
+}
+
+/**
+ * The question before merging, by what the code host says at this moment. Until it has, and when it
+ * can't, there is nothing to press that merges: only the pull request's own page.
+ */
+const mergeDialog = <M>(
+	h: Html.H<M>,
+	action: Action,
+	pull: PullRequest,
+	method: MergeMethod,
+	on: { readonly canceled: M; readonly confirmed: M },
+) => {
+	switch (action._tag) {
+		case "LookingToMerge":
+		case "CannotMerge": {
+			const looking = action._tag === "LookingToMerge"
+			return Dialog(h, {
+				key: "merge-look",
+				open: true,
+				size: "sm",
+				title: `Merge pull request #${pull.number}?`,
+				onOpenChange: (open) => (open ? undefined : on.canceled),
+				children: DialogBody(
+					h,
+					h.p
+						.attrs({ role: "status", ...sx(styles.note) })
+						.children(looking ? "Reading it from GitHub…" : action.reason),
+				),
+				footer: [
+					Button(h, { size: "sm" })
+						.on("click", on.canceled)
+						.children(looking ? "Cancel" : "Close"),
+					ButtonLink(h, pull.url, { size: "sm", emphasis: "outline" })
+						.attrs({ target: "_blank", rel: "noopener noreferrer", "data-outside": "" })
+						.children("Open it on GitHub"),
+				],
+			})
+		}
+		case "ConfirmingMerge": {
+			return ConfirmDialog(h, {
+				key: "merge",
+				open: true,
+				...(action.again
+					? {
+							title: `Merge #${action.now.number} anyway?`,
+							description: `${checksSentence(action.now.checks)} ${mergeQuestion(action.now)}`,
+							confirmLabel: "Merge anyway",
+						}
+					: {
+							title: mergeQuestion(action.now),
+							description: mergeWords(action.now, method),
+							confirmLabel: "Merge",
+						}),
+				onCancel: on.canceled,
+				onConfirm: on.confirmed,
+			})
+		}
+		default: {
+			return false
+		}
+	}
 }
 
 export const CodeSessionPage = Html.component({
@@ -920,6 +1014,61 @@ export const CodeSessionPage = Html.component({
 				ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
 				CanceledEnd: () =>
 					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
+				ClickedMerge: ({ pull }) =>
+					$.evolve({ error: null, action: { _tag: "LookingToMerge" } }).run(
+						LookAtPull.make({ id: $.props.id, pull }).pipe(
+							Command.match({
+								onSuccess: (now) => CodeSessionMessage.LookedToMerge({ now, reason: "" }),
+								onFailure: (reason: string) =>
+									CodeSessionMessage.LookedToMerge({ now: null, reason }),
+							}),
+						),
+					),
+				LookedToMerge: ({ now, reason }) => {
+					// closed before it was read: nothing is asked
+					if ($.model.action._tag !== "LookingToMerge") {
+						return $.model
+					}
+					const not = now === null ? reason : unmergeable(now)
+					return $.evolve({
+						action:
+							now === null || not !== null
+								? { _tag: "CannotMerge", reason: not ?? reason }
+								: { _tag: "ConfirmingMerge", now, again: false },
+					})
+				},
+				CanceledMerge: () => (isAboutMerge($.model.action) ? $.evolve({ action: IDLE }) : $.model),
+				ConfirmedMerge: ({ pull }) => {
+					const { action } = $.model
+					if (action._tag !== "ConfirmingMerge") {
+						return $.model
+					}
+					const doubt = doubtOf(action.now)
+					return doubt !== null && !action.again
+						? $.evolve({ action: { ...action, again: true } })
+						: $.evolve({
+								error: null,
+								latest: (sends) => String(Number(sends || "0") + 1),
+								action: { _tag: "Asking", heard: $.model.events.length },
+							}).run(
+								MergePull.make({
+									id: $.props.id,
+									pull,
+									head: action.now.head,
+									anyway: doubt,
+								}).pipe(sent),
+							)
+				},
+				ClickedArchive: () =>
+					$.evolve({ error: null }).run(
+						EditCode.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+							Command.match({
+								onSuccess: () => CodeSessionMessage.CodeReviewed({ error: null }),
+								onFailure: (failure) =>
+									CodeSessionMessage.CodeReviewed({ error: failureText(failure) }),
+							}),
+						),
+					),
 				// the panels share the room beside the conversation: one opens as another closes
 				ToggledChanges: () =>
 					$.evolve({ panel: (now) => (now === "changes" ? "none" : "changes") }),
@@ -1136,7 +1285,7 @@ export const CodeSessionPage = Html.component({
 				mineToAnswer && !onMachine ? handoffOf(model.events) : null,
 				model.holding,
 			)
-			// how its work lands, and the one thing its person can ask of its agent about that
+			// how its work lands, and its owner's one next step on the way to merged
 			const landing =
 				card === undefined
 					? ({ _tag: "NothingYet" } as const)
@@ -1162,10 +1311,11 @@ export const CodeSessionPage = Html.component({
 								: { project: project.id, bots: project.review_bots ?? null },
 					},
 				})
-			const ask = landingAsk(
+			const step = nextStep(
 				landing,
 				{
-					owner: card !== undefined && card.owner === me?.email,
+					id: h.props.id,
+					owner: mineToAnswer,
 					// an agent on the host that is there, at rest: one at work is left to it
 					listening:
 						card !== undefined &&
@@ -1178,11 +1328,12 @@ export const CodeSessionPage = Html.component({
 						!asking &&
 						// one it was just asked, and has not answered: nothing to press twice
 						!(model.action._tag === "Asking" && model.action.heard === model.events.length),
-					id: h.props.id,
+					over: ended,
+					reviewed: card?.reviewed === true,
+					archived: card?.archived === true,
 				},
 				worksOn === null ? null : issueKey(prefix, worksOn),
 			)
-			const asked = (text: string) => CodeSessionMessage.AskedAgent({ text })
 			// that there is no branch for its work is so for the whole session: said once, under the
 			// turn that first changed a file, not again under each answer after it
 			const noBranchAfter =
@@ -1205,10 +1356,36 @@ export const CodeSessionPage = Html.component({
 						h.div.attrs(sx(styles.titleLine)).children(
 							ShowSidebarButton(h),
 							h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+							// the one next step on its way to merged
+							step._tag === "Pull" &&
+								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
+									.children("Open a pull request"),
+							step._tag === "Checks" &&
+								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
+									.children("Fix the checks"),
+							step._tag === "Merge" &&
+								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+									.on("click", CodeSessionMessage.ClickedMerge({ pull: step.pull.id }))
+									.children("Merge"),
+							step._tag === "LookedOver" &&
+								Button(h, { size: "sm", emphasis: "solid", style: styles.end })
+									.on("click", CodeSessionMessage.ClickedReviewed({ to: true }))
+									.children("Mark reviewed"),
+							step._tag === "Archive" &&
+								Button(h, { size: "sm", style: styles.end })
+									.on("click", CodeSessionMessage.ClickedArchive())
+									.children("Archive session"),
 							// its owner ends it for good: its run on the host, or its terminal on their machine
 							card !== undefined &&
 								((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
-								Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
+								// once its work is merged, ending it is the next step
+								Button(h, {
+									size: "sm",
+									emphasis: step._tag === "End" ? "solid" : "ghost",
+									style: styles.end,
+								})
 									.on("click", CodeSessionMessage.ClickedEnd())
 									.children("End session"),
 						),
@@ -1338,6 +1515,11 @@ export const CodeSessionPage = Html.component({
 						onCancel: CodeSessionMessage.CanceledEnd(),
 						onConfirm: CodeSessionMessage.ConfirmedEnd(),
 					}),
+					landing._tag === "Open" &&
+						mergeDialog(h, model.action, landing.pull, project?.merge_method ?? STANDARD_MERGE, {
+							canceled: CodeSessionMessage.CanceledMerge(),
+							confirmed: CodeSessionMessage.ConfirmedMerge({ pull: landing.pull.id }),
+						}),
 					h.div.attrs(sx(styles.viewport)).children(
 						onMachine
 							? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
@@ -1445,7 +1627,7 @@ export const CodeSessionPage = Html.component({
 															: `Waiting for ${person}'s approval`
 														: undefined,
 													turn.id === noBranchAfter && turn.state !== "running"
-														? { landing, ask, asked }
+														? landing
 														: undefined,
 												)
 											}),
@@ -1500,7 +1682,7 @@ export const CodeSessionPage = Html.component({
 						work._tag !== "none" &&
 						h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
 							changesHead(h, CodeSessionMessage.ToggledChanges()),
-							LandingLine(h, landing, ask, "panel", { asked }),
+							LandingLine(h, landing, "panel"),
 							h.p
 								.attrs(sx(styles.note))
 								.children(
@@ -1534,7 +1716,7 @@ export const CodeSessionPage = Html.component({
 						work._tag === "none" &&
 						h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
 							changesHead(h, CodeSessionMessage.ToggledChanges()),
-							LandingLine(h, landing, ask, "panel", { asked }),
+							LandingLine(h, landing, "panel"),
 							h.p
 								.attrs(sx(styles.note))
 								.children(
@@ -1566,7 +1748,7 @@ export const CodeSessionPage = Html.component({
 							!changesOpen &&
 							!onMachine &&
 							landing._tag !== "NoRepository" &&
-							LandingLine(h, landing, ask, "dock", { asked }),
+							LandingLine(h, landing, "dock"),
 						// over for good: nothing more is said to it, and a new session is where to go on
 						ended &&
 							h.div
@@ -1599,9 +1781,11 @@ export const CodeSessionPage = Html.component({
 													: `Start another on ${issueKey(prefix, worksOn)}`,
 											),
 									),
-									// its person says they looked it over: the sidebar stops marking it
+									// its person says they looked it over: the sidebar stops marking it. One merged is
+									// looked over from the header, as its next step
 									card !== undefined &&
 										card.owner === me?.email &&
+										step._tag !== "LookedOver" &&
 										h.div.attrs(sx(styles.review)).children(
 											card.reviewed && h.span.attrs(sx(styles.reviewed)).children("Reviewed"),
 											Button(h, { size: "sm", emphasis: card.reviewed ? "ghost" : "outline" })
@@ -1845,11 +2029,7 @@ const turnView = <M>(
 	/** what it says in its footer's place while it rests on a yes not given yet: whose it is */
 	waits?: string,
 	/** how its session's work lands, said under it: once, under the turn it is first so of */
-	lands?: {
-		readonly landing: Landing
-		readonly ask: LandingAsk
-		readonly asked: (text: string) => M
-	},
+	lands?: Landing,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	// how long it worked: the time it rested on its person's yes is theirs, not its
@@ -1898,7 +2078,6 @@ const turnView = <M>(
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
 				}),
-			lands !== undefined &&
-				LandingLine(h, lands.landing, lands.ask, "transcript", { asked: lands.asked }),
+			lands !== undefined && LandingLine(h, lands, "transcript"),
 		)
 }

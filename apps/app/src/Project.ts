@@ -1,6 +1,7 @@
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import { PROJECT_STATUS_WORDS } from "@kira/board/FieldWords"
 import { ProjectStatus } from "@kira/board/Projects"
+import type { MergeMethod } from "@kira/board/PullMerge"
 import type { Project as BoardProject, ProjectListed } from "@kira/board/Projects"
 import type { Day, Priority } from "@kira/board/Values"
 import { color, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -27,6 +28,7 @@ export interface ProjectChange {
 	readonly session_hours?: number | null
 	readonly review_tells?: "agent" | null
 	readonly review_bots?: string | null
+	readonly merge_method?: MergeMethod | null
 }
 
 export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals
