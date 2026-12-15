@@ -114,8 +114,13 @@ export const failureOf = (status: number, text: string): CheckfuError =>
 
 /** What a failed answer was, as far as Kira acts on it. */
 export type HostSaid =
-	/** it knows no agent, vault or automation of this id: "Agent agent_… not found." */
+	/**
+	 * it knows no agent, vault or automation of this id: "Agent agent_… not found." An automation
+	 * archived there is said the same way: it runs no more, and one is made in its place
+	 */
 	| { readonly _tag: "Forgot"; readonly id: string }
+	/** it holds as many automations as it takes: only archiving one there makes room */
+	| { readonly _tag: "Full" }
 	/** the session's turn waits on a yes or no, so it takes no message */
 	| { readonly _tag: "AwaitsAction" }
 	/** the session is there and its save holds no such folder or file: "No saved directory at /src." */
@@ -127,6 +132,8 @@ export type HostSaid =
 
 /** The host names what it doesn't know as "<Kind> <id> not found."; a route is not one of those. */
 const FORGOT = /^(?:Agent|Vault|Automation|Session|Environment) (\S+) not found\.$/u
+/** The host's words for a change to, or a run of, an automation archived there. */
+const ARCHIVED = /^Automation (\S+) is archived\.$/u
 
 /** The host's words for a folder or a file its last save of a session does not hold. */
 const NOT_SAVED = /^No saved (?:directory|file) at /u
@@ -150,6 +157,13 @@ export const hostSaid = (error: {
 	}
 	if (error.status === 409 && note.code === "session_awaiting_action") {
 		return { _tag: "AwaitsAction" }
+	}
+	if (error.status === 429 && note.code === "automation_capacity_reached") {
+		return { _tag: "Full" }
+	}
+	const archived = error.status === 409 ? ARCHIVED.exec(message)?.[1] : undefined
+	if (archived !== undefined) {
+		return { _tag: "Forgot", id: archived }
 	}
 	if (error.status !== 404 || note.type !== "not_found_error") {
 		return { _tag: "Other" }
@@ -2768,6 +2782,8 @@ export const makeCheckfu = (
 			readonly title: string
 			readonly digest: string
 			readonly checkfuId: string | null
+			/** how many copies of it were let go before this one */
+			readonly copiesGone: number
 			readonly graph: Graph
 			/** the bot's own agent and vault on the host, when it lives in Kira */
 			readonly as: { readonly agent: string; readonly vault: string } | null
@@ -2820,12 +2836,11 @@ export const makeCheckfu = (
 							)
 				// SEEN: what is sent is told by its version, its policies and its bot's agent, which
 				// together run past the host's 128 characters for a key: its SHA-256 says the same
-				// made again after its copy was forgotten: a key of its own, so a host that kept the first
-				// key's answer can't hand back the copy it forgot
+				// made again after its copy was forgotten or archived: a key of its own, so a host that kept
+				// the first key's answer can't hand back the copy that is gone
+				const copy = options.copiesGone === 0 ? "" : `:copy:${options.copiesGone}`
 				const sent = yield* digestOf(
-					options.checkfuId === null
-						? options.digest
-						: `${options.digest}:again:${options.checkfuId}`,
+					`${options.digest}${copy}${options.checkfuId === null ? "" : `:again:${options.checkfuId}`}`,
 				)
 				const made = yield* json(
 					Created,
@@ -2847,6 +2862,16 @@ export const makeCheckfu = (
 				)
 				return made.id
 			})
+
+		/** Archives an automation's copy: it makes room there, and its runs stay readable. One gone is done. */
+		const archiveAutomation = (checkfuId: string) =>
+			send(HttpClientRequest.post(`/v1/automations/${checkfuId}/archive`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => forgets(error, [checkfuId]),
+					() => Effect.void,
+				),
+			)
 
 		/** Queues a run with this input; the Kira run's id is the idempotency key, so a retry is one run. */
 		const runAutomation = (checkfuId: string, run: string, input: unknown) =>
@@ -2994,6 +3019,7 @@ export const makeCheckfu = (
 			updateBot,
 			startChat,
 			twin,
+			archiveAutomation,
 			runAutomation,
 			rerun,
 			signal,

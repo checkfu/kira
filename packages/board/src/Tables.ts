@@ -2567,4 +2567,9 @@ ALTER TABLE code_sessions ADD COLUMN limit_stop TEXT;
 ALTER TABLE projects ADD COLUMN spend_limit INTEGER;
 ALTER TABLE projects ADD COLUMN effort TEXT;
 `,
+	// how many of an automation's copies on the agent service were let go: the next is asked for under
+	// a key of its own, so the service can't answer with the one archived
+	`
+ALTER TABLE automations ADD COLUMN copies_gone INTEGER NOT NULL DEFAULT 0;
+`,
 ]

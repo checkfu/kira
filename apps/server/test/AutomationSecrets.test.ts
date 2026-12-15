@@ -218,7 +218,7 @@ describe("an automation's secret", () => {
 			assert.notInclude(JSON.stringify(node), "secrets.")
 
 			// a dry run needs none and shows none
-			const dry = JSON.stringify(graphOf(SIGNED, () => undefined, {}, { dry: true }))
+			const dry = JSON.stringify(graphOf(SIGNED, () => false, {}, { dry: true }))
 			assert.include(dry, "‹secret›")
 			assert.notInclude(dry, "vlt_1")
 

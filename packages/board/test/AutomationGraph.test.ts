@@ -14,7 +14,7 @@ const definition = (
 	bot: "bot_1",
 	budget: 100,
 })
-const none = () => undefined
+const none = () => false
 
 describe("an automation as Checkfu's workflow", () => {
 	it("makes one node per step under its own id, texts as they are", () => {
@@ -145,7 +145,7 @@ describe("an automation as Checkfu's workflow", () => {
 				ping: { kind: "web", method: "POST", url: "{{trigger.item}}", body: "{}", next: null },
 				other: { kind: "sub", automation: "a2", next: null },
 			}),
-			(id) => (id === "a2" ? "aut_2" : undefined),
+			(id) => id === "a2",
 		)
 		assert.deepStrictEqual(made, {
 			graph: {

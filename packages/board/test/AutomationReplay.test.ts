@@ -115,7 +115,7 @@ describe("a step filled in as Kira reads it", () => {
 	})
 
 	it("fills a request as the host's own script does", () => {
-		const made = graphOf(triage, () => undefined, {}, { dry: true })
+		const made = graphOf(triage, () => false, {}, { dry: true })
 		assert.ok("graph" in made)
 		const script = made.graph.nodes["file"]?.["script"]
 		assert.ok(typeof script === "string")
