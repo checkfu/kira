@@ -5,6 +5,7 @@ import type { RpcMessage } from "effect/rpc"
 import { assert, describe, it } from "vitest"
 import { isRefused } from "@kira/board/Refused"
 import { patient, SERVER_FAILED, unknownCall } from "../src/kira/Client.ts"
+import { Waiting } from "../src/kira/Waiting.ts"
 
 // For a while after a deploy, a page meets a Durable Object still on the version before: a call
 // that object does not have is asked again until the new one answers, and nothing else is.
@@ -81,6 +82,27 @@ describe("a call the server on the version before does not have", () => {
 		const { asked, call } = server(2, NONE)
 		assert.deepStrictEqual(await Effect.runPromise(call), [])
 		assert.strictEqual(asked.count, 3)
+	})
+
+	// KIR: while a call is asked again the page said nothing for up to half a minute. The client
+	// says how many calls it is waiting out, once for each, and nothing for a call answered the first time
+	it("is counted while it is asked again, and not at all when answered the first time", async () => {
+		const cell = Effect.runSync(Effect.service(Waiting))
+		const counts: Array<number> = []
+		const stop = cell.listen((count) => counts.push(count))
+		try {
+			await Effect.runPromise(server(0, NONE).call)
+			assert.deepStrictEqual(counts, [], "answered the first time: never counted")
+			await Effect.runPromise(server(2, NONE).call)
+			// one call asked again twice is one wait: begun once, ended once
+			assert.deepStrictEqual(counts, [1, 0])
+			assert.strictEqual(cell.count(), 0)
+			// a call that fails some other way after being asked again is let go too
+			await Effect.runPromiseExit(server(1, died("Something broke")).call)
+			assert.deepStrictEqual(counts, [1, 0, 1, 0])
+		} finally {
+			stop()
+		}
 	})
 
 	it("is answered at once when it fails some other way, as a refusal and not a defect", async () => {

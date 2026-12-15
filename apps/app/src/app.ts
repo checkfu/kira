@@ -39,6 +39,7 @@ import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
 import { LiveIssues } from "./LiveIssues.ts"
+import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { chosenOf } from "./ListAddress.ts"
@@ -726,6 +727,8 @@ export const app = createApp({
 											// a phone's bar: the sections it has no room for, Settings and the account
 											RailMore(h, { key: "more", props: { current: section } }),
 											LiveIssues(h, { key: "live-issues" }),
+											// says so while a change waits out a server being updated
+											UpdatingNote(h, { key: "updating-note" }),
 											// C starts a new issue from any page; inside a project, in that project. The
 											// whiteboard and design canvases keep their single keys.
 											shellTakesC(route._tag) &&

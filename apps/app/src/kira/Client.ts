@@ -8,6 +8,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcClientError, RpcMessage } from "effect/rpc"
 import { UiRpc } from "effect/ui"
 import type { Query } from "effect/ui"
+import { Waiting } from "./Waiting.ts"
 
 /** What a server on the version before says of a call it does not have. */
 const UNKNOWN_CALL = "Unknown request tag"
@@ -72,6 +73,8 @@ export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 		RpcClient.Protocol,
 		Effect.gen(function* () {
 			const inner = yield* Layer.build(http).pipe(Effect.map(Context.get(RpcClient.Protocol)))
+			// said once for each call that has to be asked again, and once more when it has its answer
+			const waiting = yield* Effect.service(Waiting)
 			const sent = new Map<
 				string | number,
 				{ readonly client: number; readonly request: RpcMessage.RequestEncoded; tries: number }
@@ -82,6 +85,9 @@ export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 					if (request._tag === "Request") {
 						sent.set(request.id, { client, request, tries: 0 })
 					} else if (request._tag === "Interrupt") {
+						if ((sent.get(request.requestId)?.tries ?? 0) > 0) {
+							waiting.ended()
+						}
 						sent.delete(request.requestId)
 					}
 					return inner.send(client, request, transferables)
@@ -94,6 +100,9 @@ export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 						const held = sent.get(message.requestId)
 						if (held !== undefined && held.tries < TRIES && unknownCall(message.exit)) {
 							held.tries += 1
+							if (held.tries === 1) {
+								waiting.began()
+							}
 							// asked again later, without holding up the answers to other calls
 							return Effect.sleep(waitBefore(held.tries)).pipe(
 								Effect.andThen(inner.send(held.client, held.request)),
@@ -101,6 +110,9 @@ export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 								Effect.forkDetach,
 								Effect.asVoid,
 							)
+						}
+						if ((held?.tries ?? 0) > 0) {
+							waiting.ended()
 						}
 						sent.delete(message.requestId)
 						const exit = refusedInstead(message.exit)
