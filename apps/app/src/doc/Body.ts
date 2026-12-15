@@ -59,7 +59,7 @@ import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "../RecordPage.ts"
 import { AUTOMATE, changeOf, openAutomate } from "../AutomateLink.ts"
 import { AskAutomationsOn, RUN_AUTOMATION } from "../AutomationsOnAsked.ts"
-import { AppRoute, docHref, docsHref, tableHref } from "../routes.ts"
+import { AppRoute, docHref, docsHref, projectHref, tableHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { BodyEdited } from "@kira/board/Docs"
 import {
@@ -1816,9 +1816,10 @@ export const DocBody = Html.component({
 						titles,
 						issueTitles,
 						icons,
+						new Map(projects.map((project) => [project.id, project.title])),
 					),
 					// @ names a member: the text keeps their address, and the board tells them. @ and [[
-					// name another doc: the text keeps a link to it
+					// name another doc, and @ a project: the text keeps a link to it
 					mentions: !props.archived,
 					// while the issues for what was typed are on their way, the menu says so, not "No results"
 					mentionsLoading:
@@ -1858,6 +1859,15 @@ export const DocBody = Html.component({
 								href: docHref(doc.id),
 								...(doc.icon === null ? {} : { icon: doc.icon }),
 								detail: "Doc",
+							})),
+						...projects
+							.filter((project) => !project.archived)
+							.map((project) => ({
+								kind: "project",
+								id: project.id,
+								label: project.title,
+								href: projectHref(project.id),
+								detail: "Project",
 							})),
 					],
 					// a doc with words is not typed in until its items are here: a block must belong to one.

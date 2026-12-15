@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, Mount } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { CodeChip, SessionPullChip } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
 import type { Actor } from "../Issue.ts"
@@ -17,10 +17,14 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { FileList } from "../ui/uicontext/components/FileList.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { MentionMenu, namingField } from "../ui/uicontext/components/MentionMenu.ts"
+import type { NameOffered } from "../ui/uicontext/components/MentionMenu.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { ReactionPicker, Reactions } from "../ui/uicontext/components/Reactions.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, elevation, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { namingOf } from "./EditNaming.ts"
+import type { Editing } from "./EditNaming.ts"
 import { ThreadMessage } from "./Messages.ts"
 import { fileHref, picturesOf } from "./PictureViewer.ts"
 import { Said } from "./Said.ts"
@@ -197,7 +201,9 @@ export interface Shown {
 	/** the members and connected bots, for showing a mention by name */
 	readonly people: ReturnType<typeof namedIn>
 	readonly me: string | undefined
-	readonly editing: { readonly id: string; readonly body: string } | null
+	readonly editing: Editing | null
+	/** what "@" or "#" offers at the caret of the box it is rewritten in */
+	readonly offered: ReadonlyArray<NameOffered>
 	/** the workspace's key prefix, for links to issues named in a message */
 	readonly prefix: string
 	/** the message whose emoji picker is open */
@@ -281,6 +287,9 @@ const clockOf = (at: number) =>
 		.map((part) => part.value)
 		.join("")
 
+/** The box a message is rewritten in: one at a time in a thread. */
+export const EditBox = Html.ref("MessageView.edit", "textarea")
+
 /** The edit box takes focus as it opens, with the caret after the words. */
 const FocusEdit = /* @__PURE__ */ Mount.make(
 	"MessageView.FocusEdit",
@@ -292,10 +301,108 @@ const FocusEdit = /* @__PURE__ */ Mount.make(
 		}).pipe(Effect.as(Component.noop)),
 )
 
+/** The box a posted message is rewritten in, with the names "@" and "#" offer under its caret. */
+const editView = (
+	h: Html.H<ThreadMessage>,
+	message: Message,
+	editing: Editing,
+	offered: ReadonlyArray<NameOffered>,
+) => {
+	const field = `edit-${message.id}`
+	const list = `edit-names-${message.id}`
+	const naming = namingOf(editing)
+	const lit =
+		editing.menu._tag === "Offered" ? Math.min(editing.menu.active, offered.length - 1) : 0
+	return h.form
+		.attrs(sx(styles.content))
+		.on("submit", () => ThreadMessage.SavedEdit({ id: message.id, was: message.body }), {
+			preventDefault: true,
+		})
+		.children(
+			h.textarea
+				.ref(EditBox)
+				.attrs({
+					id: field,
+					"aria-label": "Message",
+					...namingField(list, offered.length, lit),
+					...sx(styles.edit),
+				})
+				// opened by Edit or by ↑ in the box below: the words are ready to change
+				.onMount(FocusEdit())
+				.value(editing.body)
+				.on("input", ({ value, selectionStart }) =>
+					ThreadMessage.TypedEdit({ body: value, caret: selectionStart }),
+				)
+				.on("selectionchange", ({ selectionStart }) =>
+					ThreadMessage.MovedEditCaret({ caret: selectionStart }),
+				)
+				// the names offered take the keys first. Then Enter saves, as sending does in the box
+				// below; Shift+Enter starts a new line; Escape leaves it as it was
+				.on(
+					"keydown",
+					({ key, shift, composing }) => {
+						if (composing) {
+							return undefined
+						}
+						if (offered.length > 0) {
+							if (key === "ArrowDown") {
+								return ThreadMessage.MovedEditName({ by: 1 })
+							}
+							if (key === "ArrowUp") {
+								return ThreadMessage.MovedEditName({ by: -1 })
+							}
+							if ((key === "Enter" && !shift) || key === "Tab") {
+								return ThreadMessage.PickedEditName({ index: lit })
+							}
+							if (key === "Escape") {
+								return ThreadMessage.DismissedEditNames()
+							}
+						}
+						return key === "Enter" && !shift
+							? ThreadMessage.SavedEdit({ id: message.id, was: message.body })
+							: key === "Escape"
+								? ThreadMessage.CanceledEdit()
+								: undefined
+					},
+					{ preventDefault: true },
+				),
+			naming !== null &&
+				offered.length > 0 &&
+				MentionMenu(h, {
+					id: list,
+					field,
+					from: naming.from,
+					items: offered,
+					active: lit,
+					pick: (index) => ThreadMessage.PickedEditName({ index }),
+				}),
+			h.div
+				.attrs(sx(styles.actions))
+				.children(
+					Button(h, { size: "sm", tone: "accent", type: "submit" }).children("Save"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", ThreadMessage.CanceledEdit())
+						.children("Cancel"),
+				),
+		)
+}
+
 export const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, people, me, editing, prefix, picking, now, offersCode, homeArchived, inChannel }: Shown,
+	{
+		actors,
+		people,
+		me,
+		editing,
+		offered,
+		prefix,
+		picking,
+		now,
+		offersCode,
+		homeArchived,
+		inChannel,
+	}: Shown,
 	isReply: boolean,
 	canReply: boolean,
 	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
@@ -352,42 +459,7 @@ export const messageView = (
 				message.archived
 					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was retracted.")
 					: editing?.id === message.id
-						? h.form
-								.attrs(sx(styles.content))
-								.on(
-									"submit",
-									() => ThreadMessage.SavedEdit({ id: message.id, was: message.body }),
-									{
-										preventDefault: true,
-									},
-								)
-								.children(
-									h.textarea
-										.attrs({ "aria-label": "Message", ...sx(styles.edit) })
-										// opened by Edit or by ↑ in the box below: the words are ready to change
-										.onMount(FocusEdit())
-										.value(editing.body)
-										.on("input", ({ value }) => ThreadMessage.TypedEdit({ body: value }))
-										// Enter saves, as sending does in the box below; Shift+Enter starts a new line; Escape leaves it as it was
-										.on(
-											"keydown",
-											({ key, shift, composing }) =>
-												composing
-													? undefined
-													: key === "Enter" && !shift
-														? ThreadMessage.SavedEdit({ id: message.id, was: message.body })
-														: key === "Escape"
-															? ThreadMessage.CanceledEdit()
-															: undefined,
-											{ preventDefault: true },
-										),
-									h.div
-										.attrs(sx(styles.actions))
-										.children(
-											Button(h, { size: "sm", tone: "accent", type: "submit" }).children("Save"),
-											Button(h, ghost).on("click", ThreadMessage.CanceledEdit()).children("Cancel"),
-										),
-								)
+						? editView(h, message, editing, offered)
 						: h.div
 								.attrs(sx(styles.body))
 								.children(Said(h, message.body, { people, key: message.id, prefix })),

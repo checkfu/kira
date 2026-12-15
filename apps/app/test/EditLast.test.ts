@@ -1,10 +1,11 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator, TestHost } from "effect/ui/testing"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import type { HomeType } from "@kira/board/Messages"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -91,5 +92,77 @@ describe("↑ in an empty message box", () => {
 			yield* page.expectIgnored()
 			yield* page.expect(HtmlLocator.label("Message")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the box a posted message is rewritten in", () => {
+	const edit = HtmlLocator.label("Message")
+	const box = HtmlLocator.role("combobox", { name: "Message the channel" })
+	/** What is offered is asked for a moment after the typing stops. */
+	const asked = Effect.gen(function* () {
+		yield* TestHost.settle
+		yield* TestClock.adjust("1 second")
+		yield* TestHost.settle
+	})
+
+	it("offers people and things at an @ or #, and Enter takes one before it saves", async () => {
+		const { board, layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+			made.issues.file({ id: "i1", title: "Launch checklist" }, person(BEA, 4), "i1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Mine" },
+				person(BEA, 10),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			yield* page.expect(Locator.text("Mine")).toExist()
+			yield* page.keydown(box, "ArrowUp")
+			yield* page.type(edit, "Ask @ad")
+			yield* asked
+			yield* page.expect(HtmlLocator.role("option")).toHaveCount(1)
+			yield* page.keydown(edit, "Enter")
+			yield* page.expect(edit).toHaveValue("Ask @Ada ")
+			yield* page.type(edit, "Ask @Ada about #laun")
+			yield* asked
+			yield* page.click(HtmlLocator.role("option", { name: "KIR-1 Launch checklist" }))
+			yield* page.expect(edit).toHaveValue("Ask @Ada about KIR-1 ")
+			yield* page.keydown(edit, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(edit).toBeAbsent()
+			assert.strictEqual(board.messages.get("m1")?.body, `Ask @${ADA} about KIR-1`)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("opens on words that end in a name with nothing offered, and Escape puts the names away first", async () => {
+		const { layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: `Ask @${ADA}` },
+				person(BEA, 10),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			yield* page.expect(Locator.text("@Ada")).toExist()
+			yield* page.keydown(box, "ArrowUp")
+			yield* asked
+			yield* page.expect(edit).toHaveValue("Ask @Ada")
+			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
+			yield* page.type(edit, "Ask @Ad")
+			yield* asked
+			yield* page.expect(HtmlLocator.role("option")).toHaveCount(1)
+			yield* page.keydown(edit, "Escape")
+			yield* page.expect(HtmlLocator.role("option")).toBeAbsent()
+			yield* page.expect(edit).toHaveValue("Ask @Ad")
+			yield* page.keydown(edit, "Escape")
+			yield* page.expect(edit).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

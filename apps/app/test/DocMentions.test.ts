@@ -110,6 +110,34 @@ describe("another doc named in a doc's text", () => {
 	})
 })
 
+describe("a project named in a doc's text", () => {
+	const said = "Part of [@Launch](/project/p1) now."
+
+	it("is kept as a link to it, read back as that project, and drawn by the name it has now", () => {
+		const blocks = readMentions(fromMarkdown(said))
+		const named = blocks[0]?.content.find((inline) => inline.mention !== undefined)
+		assert.deepStrictEqual(named?.mention, {
+			kind: "project",
+			id: "p1",
+			label: "Launch",
+			href: "/project/p1",
+		})
+		assert.strictEqual(toMarkdown(writtenMentions(blocks)).trim(), said)
+		const renamed = namedMentions(
+			blocks,
+			[],
+			new Map(),
+			new Map(),
+			new Map(),
+			new Map([["p1", "Liftoff"]]),
+		)
+		assert.strictEqual(
+			toMarkdown(writtenMentions(renamed)).trim(),
+			"Part of [@Liftoff](/project/p1) now.",
+		)
+	})
+})
+
 describe("an issue named in a doc's text", () => {
 	const ISSUES = new Map([["KIR-2", "Crash on export"]])
 

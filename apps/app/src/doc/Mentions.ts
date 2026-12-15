@@ -39,18 +39,26 @@ const split = (inline: Inline): ReadonlyArray<Inline> => {
 
 const DOC_ADDRESS = /^\/doc\/([A-Za-z0-9_-]+)$/u
 
-/** A link a doc wrote for a doc it names, as that mention; undefined for any other inline. */
-const docMention = (inline: Inline): Inline | undefined => {
+/** A link a doc wrote for a doc or a project it names, as that mention; undefined for any other inline. */
+const linkedMention = (
+	inline: Inline,
+	kind: "page" | "project",
+	address: RegExp,
+): Inline | undefined => {
 	const id =
 		inline.mention === undefined && inline.href !== undefined && inline.text.startsWith("@")
-			? DOC_ADDRESS.exec(inline.href)?.[1]
+			? address.exec(inline.href)?.[1]
 			: undefined
 	if (id === undefined || inline.href === undefined) {
 		return undefined
 	}
 	const label = inline.text.slice(1)
-	return { text: label, mention: { kind: "page", id, label, href: inline.href } }
+	return { text: label, mention: { kind, id, label, href: inline.href } }
 }
+
+// A project named in a doc's text is kept the same way, "[@Its name](/project/…)".
+
+const PROJECT_ADDRESS = /^\/project\/([A-Za-z0-9_-]+)$/u
 
 // An issue named in a doc's text. The doc keeps it as a link by its key, "[KIR-2](/issue/KIR-2)":
 // a path, so the doc means the same under any address, and the door answers it whole for a reader
@@ -79,7 +87,7 @@ const soleLinkLine = (block: Block) =>
 
 /**
  * Blocks read from a doc's markdown: each "@email" in its words is a person, each "[@Title](/doc/…)"
- * a doc, each "[KIR-2](/issue/KIR-2)" among other words an issue. Code stays as typed.
+ * a doc, each "[@Name](/project/…)" a project, each "[KIR-2](/issue/KIR-2)" among other words an issue. Code stays as typed.
  */
 export const readMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
 	blocks.map((block) =>
@@ -90,31 +98,34 @@ export const readMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block>
 					...block,
 					content: block.content.flatMap(
 						(inline) =>
-							docMention(inline) ??
+							linkedMention(inline, "page", DOC_ADDRESS) ??
+							linkedMention(inline, "project", PROJECT_ADDRESS) ??
 							(soleLinkLine(block) ? undefined : issueMention(inline)) ??
 							split(inline),
 					),
 				},
 	)
 
+/** A doc or a project named: kept as "@" and its name, linking to it. */
+const isLinked = ({ mention }: Inline): boolean =>
+	mention?.kind === "page" || mention?.kind === "project"
+
 /**
- * Blocks as a doc's markdown says them: a person's mention is "@email" again, a doc's and an
- * issue's their links.
+ * Blocks as a doc's markdown says them: a person's mention is "@email" again, a doc's, a
+ * project's and an issue's their links.
  */
 export const writtenMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
 	blocks.map((block) =>
 		block.content.some(
 			(inline) =>
-				inline.mention?.kind === "person" ||
-				inline.mention?.kind === "page" ||
-				inline.mention?.kind === "issue",
+				inline.mention?.kind === "person" || isLinked(inline) || inline.mention?.kind === "issue",
 		)
 			? {
 					...block,
 					content: block.content.map((inline): Inline =>
 						inline.mention?.kind === "person"
 							? { text: `@${inline.mention.id}` }
-							: inline.mention?.kind === "page" && inline.mention.href !== undefined
+							: isLinked(inline) && inline.mention?.href !== undefined
 								? { text: `@${inline.mention.label}`, href: inline.mention.href }
 								: inline.mention?.kind === "issue"
 									? { text: inline.mention.id, href: issuePath(inline.mention.id) }
@@ -134,6 +145,8 @@ export const namedMentions = (
 	issues: ReadonlyMap<string, string> = new Map(),
 	/** the icon of each doc that has one, by id: drawn before its name, and never in the text */
 	icons: ReadonlyMap<string, string> = new Map(),
+	/** each project's name as it is now, by id */
+	projects: ReadonlyMap<string, string> = new Map(),
 ): ReadonlyArray<Block> => {
 	const names = new Map(people.map((person) => [person.email, person.name]))
 	return blocks.map((block) =>
@@ -148,9 +161,11 @@ export const namedMentions = (
 								? names.get(inline.mention.id)
 								: inline.mention?.kind === "page"
 									? docs.get(inline.mention.id)
-									: title === undefined
-										? undefined
-										: `${inline.mention?.id ?? ""} ${title}`
+									: inline.mention?.kind === "project"
+										? projects.get(inline.mention.id)
+										: title === undefined
+											? undefined
+											: `${inline.mention?.id ?? ""} ${title}`
 						if (inline.mention === undefined || name === undefined) {
 							return inline
 						}

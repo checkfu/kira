@@ -54,7 +54,16 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	ClickedEdit: { id: Schema.String, body: Schema.String },
 	/** ↑ in an empty box: edit the last message I said there, at the top or in the thread open */
 	PressedEditLast: { parent: Schema.NullOr(Schema.String) },
-	TypedEdit: { body: Schema.String },
+	TypedEdit: { body: Schema.String, caret: Schema.NullOr(Schema.Int) },
+	MovedEditCaret: { caret: Schema.NullOr(Schema.Int) },
+	/** Down or Up in what an "@" or "#" offers in the edit box: the one lit moves by this much */
+	MovedEditName: { by: Schema.Int },
+	/** Enter, Tab or a press on one of them: it goes in where the mark was typed */
+	PickedEditName: { index: Schema.Int },
+	/** Escape: the names are put away until more is typed */
+	DismissedEditNames: {},
+	/** the edit box's caret is where a picked name left it */
+	PlacedEditCaret: {},
 	CanceledEdit: {},
 	SavedEdit: { id: Schema.String, was: Schema.String },
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },

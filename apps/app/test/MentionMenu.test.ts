@@ -117,6 +117,30 @@ describe("the @ menu in a doc", () => {
 	})
 })
 
+describe("a project in the @ menu", () => {
+	it("is offered by its name, and an archived one is not", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Liftoff" }, person(BEA, 2), "p1")
+			board.projects.create({ id: "p2", title: "Liftoff of old" }, person(BEA, 3), "p2")
+			board.projects.edit("p2", "archived", false, true, person(BEA, 4), "p2a")
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 8), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Words.")).toExist()
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* page.mounted(AttachEditor, typedAt("lift"))
+			yield* asked
+			yield* page.expect(HtmlLocator.role("option", { name: /Liftoff/u })).toHaveCount(1)
+			yield* page.expect(Locator.text("Liftoff of old")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("an archived issue in the @ menu", () => {
 	// SEEN: "@KIR-236" of an archived issue said "No results", and nothing said why
 	it("is offered by its key and its words, marked archived", async () => {
