@@ -423,9 +423,9 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 			press("Restore", main),
 		],
 	],
-	["a comment on an issue", "/issue/KIR-1", sendInThread("Write in the thread")],
-	["a comment on a project", "/project/p1", sendInThread("Write in the thread")],
-	["a comment on a row", "/row/r1", sendInThread("Write in the thread")],
+	["a comment on an issue", "/issue/KIR-1", sendInThread("Leave a comment")],
+	["a comment on a project", "/project/p1", sendInThread("Leave a comment")],
+	["a comment on a row", "/row/r1", sendInThread("Leave a comment")],
 	["a new design", "/designs", [press("New design", main)]],
 	["a new whiteboard", "/whiteboards", [press("New whiteboard", main)]],
 ]
@@ -772,19 +772,19 @@ const COMPOSER_KEEPS: ReadonlyArray<
 	[
 		"a comment sent with Send on an issue",
 		"/issue/KIR-1",
-		[...writeIn("Write in the thread"), press("Send", main)],
+		[...writeIn("Leave a comment"), press("Send", main)],
 		"cat",
 	],
 	[
 		"a comment sent with Send on a project",
 		"/project/p1",
-		[...writeIn("Write in the thread"), press("Send", main)],
+		[...writeIn("Leave a comment"), press("Send", main)],
 		"cat",
 	],
 	[
 		"a comment sent with Send on a row",
 		"/row/r1",
-		[...writeIn("Write in the thread"), press("Send", main)],
+		[...writeIn("Leave a comment"), press("Send", main)],
 		"cat",
 	],
 ]

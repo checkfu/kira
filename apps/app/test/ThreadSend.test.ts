@@ -52,11 +52,29 @@ const made = () =>
 		board.messages.post({ id: "m1", homeType: "project", home: "p1", body: "Ship it?" }, bea, "m1")
 	})
 
-const box = Locator.inside(HtmlLocator.label("Write in the thread"), Locator.tag("textarea"))
+const box = Locator.inside(HtmlLocator.label("Leave a comment"), Locator.tag("textarea"))
 const said = (board: ReturnType<typeof made>["board"]) =>
 	board.messages.thread("project", "p1").map((message) => message.body)
 
 describe("a message sent from a thread", () => {
+	// SEEN with a screen reader: an issue's comment box showed "Leave a comment…" and was heard as
+	// "Leave a comment". Its name is the words it shows
+	it("a record's comment box is named for what it shows", async () => {
+		const { layer } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("Ship it?")).toExist()
+			yield* page
+				.expect(
+					Locator.tag("textarea").pipe(
+						Locator.and(Locator.attr("placeholder", "Leave a comment…")),
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Leave a comment" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("refused, says why and keeps what was typed; sent again and taken, the why is gone", async () => {
 		const { board, layer } = made()
 		await Effect.gen(function* () {
@@ -92,7 +110,7 @@ describe("a message sent from a thread", () => {
 			yield* page.keydown(reply, "Enter")
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.label("Write a reply")).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			yield* page.expect(HtmlLocator.label("Leave a comment")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const replies = board.messages.thread("project", "p1").filter((m) => m.parent === "m1")
 		assert.deepStrictEqual(

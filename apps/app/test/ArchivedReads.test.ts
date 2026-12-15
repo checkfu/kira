@@ -48,7 +48,7 @@ const TheRecord = Html.component({
 
 const restore = HtmlLocator.role("button", { name: "Restore" })
 const properties = HtmlLocator.role("group", { name: "Properties" })
-const thread = HtmlLocator.role("combobox", { name: "Write in the thread" })
+const thread = HtmlLocator.role("combobox", { name: "Leave a comment" })
 
 const archivedProject = () =>
 	world((board) => {
