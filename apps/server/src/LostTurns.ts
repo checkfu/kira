@@ -84,7 +84,8 @@ const inLine = (text: string): string => text.replaceAll(/\s+/gu, " ").trim()
 /** What a script answers when it stops names each call it made: the same call many times over is counted. */
 const counted = (text: string): string =>
 	text.replaceAll(
-		/([\w.-]+ \(\w+\))(?:, \1)+/gu,
+		// from the start of a word: from each letter of a long one, it would take time by the square of it
+		/(?<![\w.-])([\w.-]+ \(\w+\))(?:, \1)+/gu,
 		(run, call: string) => `${call} x ${run.split(", ").length}`,
 	)
 
