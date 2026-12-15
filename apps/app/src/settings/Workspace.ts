@@ -13,6 +13,7 @@ import {
 } from "../Kira.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { HearFromHost } from "./HostHook.ts"
 import { failed, header, part, row } from "./parts.ts"
 
 /** Why the issue prefix is shown, not offered to change. */
@@ -100,6 +101,7 @@ export const Workspace = Html.component({
 				),
 			),
 			failed(h, model.error),
+			h.div.attrs(sx(part.card)).children(HearFromHost(h, { key: "hear-from-host" })),
 		)
 	},
 })

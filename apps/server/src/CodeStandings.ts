@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { liveRunIn, standingIn } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession } from "@kira/board/CodeSessions"
+import type { HookHearing } from "@kira/board/HostHook"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
 import { settleReview } from "./CodeReviewing.ts"
@@ -10,6 +11,20 @@ import { recovering } from "./Recover.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { keepCosts } from "./SessionCosts.ts"
 import type { Clock } from "./Scheduler.ts"
+
+/** What the host is asked for in a look and what follows it. */
+export type CodeLooks = Pick<
+	Checkfu,
+	| "latest"
+	| "wanted"
+	| "interrupt"
+	| "capRead"
+	| "carryOn"
+	| "message"
+	| "answerPlans"
+	| "turnCosts"
+> &
+	ReviewHost
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
 export const LOOK_AT_WORK_EVERY = 60_000
@@ -21,9 +36,70 @@ export const STANDINGS_A_RING = 20
 const LIVE_READ = 500
 
 // One that waits on a yes is looked at as often as one at rest: its person answers it on its page,
-// which moves its row, and a look only stops it once its time to be answered is up.
-const every = (life: CodeLife): number =>
-	life._tag === "Idle" || life._tag === "Waiting" ? LOOK_AT_REST_EVERY : LOOK_AT_WORK_EVERY
+// which moves its row, and a look only stops it once its time to be answered is up. While the agent
+// service's webhook is being heard (`HookHearing`), a signed call brings each look at once and the
+// timer only backs it up, as slowly as for one at rest; in any other state it is as it always was.
+const every = (life: CodeLife, hearing: HookHearing): number =>
+	hearing === "hearing" || life._tag === "Idle" || life._tag === "Waiting"
+		? LOOK_AT_REST_EVERY
+		: LOOK_AT_WORK_EVERY
+
+/**
+ * One look at one live session on the host, with what follows it: a review's answer is taken, what
+ * waits for its agent goes once it is found at rest, and what a turn cost is kept. "down": the host
+ * could not be asked; "moved": the session's row, its findings or its costs changed; "same": it
+ * stands as it did. The timer and a signed call from the host both come here.
+ */
+export const lookAtSession = (
+	board: Board,
+	checkfu: CodeLooks,
+	session: CodeSession,
+	now: number,
+): Effect.Effect<"down" | "moved" | "same"> => {
+	const run = liveRunIn(session.life)
+	if (run === null) {
+		return Effect.succeed("same")
+	}
+	const before = session.life._tag
+	// a review's answer is taken before its turn is looked at: taken, it does not rest on it
+	const taken =
+		session.reviews === null || session.life._tag === "Idle"
+			? Effect.succeed(false)
+			: settleReview(board, checkfu, session, run, now).pipe(
+					recovering("code: a review's findings could not be taken yet", false),
+					Effect.annotateLogs({ session: session.id }),
+				)
+	return Effect.zipWith(
+		taken,
+		look(board, checkfu, session, run, now).pipe(
+			// found at rest: what waits for its agent goes, the oldest, once
+			Effect.tap((looked) =>
+				looked._tag === "Stands" && looked.standing === "idle"
+					? sendNext(board, checkfu, session.id, run, now)
+					: Effect.void,
+			),
+			// a turn ended since the last look, or none was ever counted: what it cost is kept
+			Effect.flatMap((looked) =>
+				looked._tag === "Stands" &&
+				looked.standing !== "working" &&
+				(looked.standing !== standingIn(session.life) || board.costs.lastTurn(session.id) === null)
+					? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
+							looked,
+							counted,
+						}))
+					: Effect.succeed({ looked, counted: false }),
+			),
+			Effect.map(({ looked, counted }) =>
+				looked._tag === "Down"
+					? ("down" as const)
+					: counted || board.code.get(session.id)?.life._tag !== before
+						? ("moved" as const)
+						: ("same" as const),
+			),
+		),
+		(found, moved) => (moved === "down" ? moved : found ? ("moved" as const) : moved),
+	)
+}
 
 /**
  * The clock that keeps how each live session stands with nobody watching. A page that follows a
@@ -44,20 +120,7 @@ const every = (life: CodeLife): number =>
  */
 export const makeCodeStandings = (
 	board: Board,
-	checkfu:
-		| (Pick<
-				Checkfu,
-				| "latest"
-				| "wanted"
-				| "interrupt"
-				| "capRead"
-				| "carryOn"
-				| "message"
-				| "answerPlans"
-				| "turnCosts"
-		  > &
-				ReviewHost)
-		| undefined,
+	checkfu: CodeLooks | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -65,7 +128,8 @@ export const makeCodeStandings = (
 	}
 	const asked = new Map<string, number>()
 	const dueAt = (session: CodeSession): number =>
-		Math.max(asked.get(session.id) ?? 0, session.updatedAt) + every(session.life)
+		Math.max(asked.get(session.id) ?? 0, session.updatedAt) +
+		every(session.life, board.hostHook.hearing())
 	const live = () => {
 		const sessions = board.code.live(LIVE_READ)
 		// one that is over is forgotten
@@ -92,53 +156,22 @@ export const makeCodeStandings = (
 				live()
 					.filter((session) => dueAt(session) <= now)
 					.slice(0, STANDINGS_A_RING),
-				(session) => {
-					const run = liveRunIn(session.life)
-					if (run === null) {
-						return Effect.succeed(false)
-					}
-					const before = session.life._tag
-					// a review's answer is taken before its turn is looked at: taken, it does not rest on it
-					const taken =
-						session.reviews === null || session.life._tag === "Idle"
-							? Effect.succeed(false)
-							: settleReview(board, checkfu, session, run, now).pipe(
-									recovering("code: a review's findings could not be taken yet", false),
-									Effect.annotateLogs({ session: session.id }),
-								)
-					return Effect.zipWith(
-						taken,
-						look(board, checkfu, session, run, now).pipe(
-							// found at rest: what waits for its agent goes, the oldest, once
-							Effect.tap((looked) =>
-								looked._tag === "Stands" && looked.standing === "idle"
-									? sendNext(board, checkfu, session.id, run, now)
-									: Effect.void,
-							),
-							// a turn ended since the last look, or none was ever counted: what it cost is kept
-							Effect.flatMap((looked) =>
-								looked._tag === "Stands" &&
-								looked.standing !== "working" &&
-								(looked.standing !== standingIn(session.life) ||
-									board.costs.lastTurn(session.id) === null)
-									? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
-											looked,
-											counted,
-										}))
-									: Effect.succeed({ looked, counted: false }),
-							),
-							Effect.map(({ looked, counted }) => {
-								// a host that could not be asked is asked again when the clock next rings
-								if (looked._tag === "Down") {
-									return false
-								}
-								asked.set(session.id, now)
-								return counted || board.code.get(session.id)?.life._tag !== before
-							}),
-						),
-						(found, moved) => found || moved,
-					)
-				},
+				(session) =>
+					lookAtSession(board, checkfu, session, now).pipe(
+						Effect.map((looked) => {
+							// a host that could not be asked is asked again when the clock next rings
+							if (looked === "down") {
+								return false
+							}
+							asked.set(session.id, now)
+							// the timer found a session had moved with no call about it: calls are not to be
+							// leaned on until one comes again
+							if (looked === "moved" && board.hostHook.hearing() === "hearing") {
+								board.hostHook.missed(now)
+							}
+							return looked === "moved"
+						}),
+					),
 				{ concurrency: 4 },
 			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void))),
 	}

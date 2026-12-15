@@ -224,6 +224,38 @@ describe("a webhook from outside, at the door", () => {
 		}
 	})
 
+	it("hands on the agent service's signed call at the same address, with its own headers", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/api/code/github", {
+			method: "POST",
+			headers: {
+				"content-length": "2",
+				"webhook-id": "d1",
+				"webhook-timestamp": "1800000000",
+				"webhook-signature": "v1,abc",
+				[ACTOR_HEADER]: "ada@example.com",
+				cookie: "session=1",
+			},
+			body: "{}",
+		})
+		assert.strictEqual(await answer.text(), "the server answered")
+		const [forwarded] = sent
+		assert.strictEqual(new URL(forwarded?.url ?? "").pathname, "/api/code/github")
+		assert.strictEqual(forwarded?.headers.get("webhook-signature"), "v1,abc")
+		assert.strictEqual(forwarded?.headers.get("webhook-id"), "d1")
+		// no one is named on it
+		for (const name of [ACTOR_HEADER, "cookie"]) {
+			assert.isNull(forwarded?.headers.get(name), name)
+		}
+		// with no signature of either kind, the door turns it away itself
+		const bare = await ask("/api/code/github", {
+			method: "POST",
+			headers: { "content-length": "2" },
+			body: "{}",
+		})
+		assert.strictEqual(bare.status, 401)
+	})
+
 	it("hands on an automation's delivery at its address", async () => {
 		const { sent, ask } = setUp()
 		const path = `/api/hooks/automation/a1/${SECRET}`
