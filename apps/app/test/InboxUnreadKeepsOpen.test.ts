@@ -75,4 +75,20 @@ describe("the Unread view", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /general/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	// SEEN on the stage: with every notice read, Unread said "Nothing needs you. Mentions,
+	// assignments and replies on what you follow show here.", the words for an inbox with nothing in
+	// it, though Everything listed seven. Unread says that nothing is unread.
+	it("with nothing unread says so, not that the inbox is empty", async () => {
+		const { board, layer } = seeded()
+		for (const entry of board.notices.inbox(BEA).entries) {
+			board.notices.mark(entry.id, "read", person(BEA, 6))
+		}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox("none"), {})
+			yield* page.click(Locator.inside(views, HtmlLocator.role("radio", { name: /^Unread/u })))
+			yield* page.expect(Locator.text("Nothing unread.")).toExist()
+			yield* page.expect(Locator.text("Nothing needs you")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })
