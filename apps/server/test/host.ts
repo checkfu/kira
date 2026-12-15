@@ -1,6 +1,11 @@
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Layer from "effect/Layer"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { CheckfuError } from "../src/Checkfu.ts"
+import type { Checkfu } from "../src/Checkfu.ts"
+import { makeCodeStandings } from "../src/CodeStandings.ts"
+import { Board, Host } from "../src/Services.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import type { HostTurn, StoredEvent } from "../src/Checkfu.ts"
 import type { HostRunDiff } from "../src/HostWork.ts"
@@ -271,3 +276,18 @@ export const toldOf = (
 		  }
 		| undefined,
 ): string => [start?.about ?? "", start?.text ?? "", start?.given ?? ""].join("\n\n")
+
+/** The standings clock over a board and a scripted host, as the workspace makes it from its services. */
+export const standingsClocks = (
+	board: TheBoard,
+	host: Partial<Checkfu> | undefined,
+	told: Effect.Effect<void> = Effect.void,
+) =>
+	Effect.runSync(
+		makeCodeStandings(told).pipe(
+			Effect.provide([
+				Layer.succeed(Board, board),
+				host === undefined ? Layer.empty : Layer.mock(Host)(host),
+			]),
+		),
+	)

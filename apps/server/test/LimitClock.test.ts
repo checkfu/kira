@@ -5,10 +5,10 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { startRun } from "../src/CodeRuns.ts"
-import { LOOK_AT_WORK_EVERY, makeCodeStandings } from "../src/CodeStandings.ts"
+import { LOOK_AT_WORK_EVERY } from "../src/CodeStandings.ts"
 import { LIMIT_AGAIN_AFTER, makeLimitClock } from "../src/LimitClock.ts"
 import { Board, Host } from "../src/Services.ts"
-import { scriptedHost } from "./host.ts"
+import { scriptedHost, standingsClocks } from "./host.ts"
 
 // A session that stops at its spending limit, and its person raising or removing it: the service is
 // told, and what waited for the agent goes then, not before.
@@ -30,7 +30,7 @@ const setUp = Effect.gen(function* () {
 		"k1",
 	)
 	yield* startRun(board, host, session, ada(START))
-	const [standings] = makeCodeStandings(board, host, Effect.void)
+	const [standings] = standingsClocks(board, host)
 	const [limits] = yield* makeLimitClock(Effect.void).pipe(
 		Effect.provide([Layer.succeed(Board, board), Layer.mock(Host)(host)]),
 	)

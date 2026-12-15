@@ -1,14 +1,16 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { liveRunIn, standingIn } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession } from "@kira/board/CodeSessions"
 import type { HookHearing } from "@kira/board/HostHook"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
 import { settleReview } from "./CodeReviewing.ts"
 import type { ReviewHost } from "./CodeReviewing.ts"
 import { look } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
+import { Board, Host } from "./Services.ts"
 import { keepCosts } from "./SessionCosts.ts"
 import type { Clock } from "./Scheduler.ts"
 
@@ -56,7 +58,7 @@ const every = (life: CodeLife, hearing: HookHearing): number =>
  * stands as it did. The timer and a signed call from the host both come here.
  */
 export const lookAtSession = (
-	board: Board,
+	board: TheBoard,
 	checkfu: CodeLooks,
 	session: CodeSession,
 	now: number,
@@ -123,8 +125,13 @@ export const lookAtSession = (
  *
  * It never ends a run: deadlines are the deadline clock's. `told` runs after any of them changed.
  */
-export const makeCodeStandings = (
-	board: Board,
+export const makeCodeStandings = (told: Effect.Effect<void>) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		codeStandingsOf(board, Option.getOrUndefined(host), told),
+	)
+
+const codeStandingsOf = (
+	board: TheBoard,
 	checkfu: CodeLooks | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
