@@ -39,6 +39,21 @@ const starting: Definition = {
 	budget: 100,
 }
 
+const coding: Definition = {
+	trigger: { kind: "manual" },
+	start: "code",
+	steps: {
+		code: {
+			kind: "act",
+			command: "CodeStart",
+			input: { prompt: "{{trigger.body.prompt}}" },
+			next: null,
+		},
+	},
+	bot: BOT,
+	budget: 100,
+}
+
 const filing: Definition = {
 	trigger: { kind: "manual" },
 	start: "file",
@@ -234,5 +249,31 @@ describe("an automation's act step, called by the agent service", () => {
 				assert.isAbove(mine.length, 0)
 				assert.isTrue(mine.every((line) => !line.outside))
 			}),
+	)
+
+	it.effect("says a command held for a person's yes waits, and does not fail its step", () =>
+		Effect.gen(function* () {
+			const { asked } = yield* setUp(coding)
+			const answered = yield* asked(["Fix the bug"], "kira-run-code", { "x-kira-act-step": "code" })
+			// the step succeeds, saying it waits: the run goes on, and the command runs when they say yes
+			assert.strictEqual(answered.status, 200)
+			const text = yield* Effect.promise(() => HttpServerResponse.toWeb(answered).text())
+			assert.include(text, '"held":true')
+			assert.include(text, "Waiting for a person's yes")
+		}),
+	)
+
+	it.effect("acts once for each item of a loop, and not again for an item it did", () =>
+		Effect.gen(function* () {
+			const { board, asked } = yield* setUp()
+			assert.strictEqual((yield* asked(["First"], "kira-run-file-0")).status, 200)
+			assert.strictEqual((yield* asked(["Second"], "kira-run-file-1")).status, 200)
+			// a retry of item 0 after item 1 went does nothing again
+			assert.strictEqual((yield* asked(["First"], "kira-run-file-0")).status, 200)
+			assert.deepStrictEqual(
+				[1, 2, 3].map((number) => board.issues.byNumber(number)?.title),
+				["First", "Second", undefined],
+			)
+		}),
 	)
 })
