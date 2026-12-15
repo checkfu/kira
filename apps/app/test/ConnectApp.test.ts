@@ -198,19 +198,17 @@ describe("connecting an app from the list", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(
-				Layer.mergeAll(
-					serving(layer, LIST),
-					BeginSignIn.toLayer(
-						Effect.succeed(({ id }) =>
-							Effect.sync(() => {
-								went.push(id)
-								return { error: null }
-							}),
-						),
+			Effect.provide([
+				serving(layer, LIST),
+				BeginSignIn.toLayer(
+					Effect.succeed(({ id }) =>
+						Effect.sync(() => {
+							went.push(id)
+							return { error: null }
+						}),
 					),
 				),
-			),
+			]),
 			Effect.runPromise,
 		)
 		// the connection is made, and the sign-in begun for it: by its id, never its address or a token

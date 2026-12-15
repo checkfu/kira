@@ -8,8 +8,8 @@ import {
 	ConnectionSignIn,
 	SIGN_IN_ABOUT,
 	SignInOf,
+	SignInStand,
 } from "../src/bots/ConnectionSignIn.ts"
-import { SignInStand } from "../src/bots/ConnectionSignIn.ts"
 import { StageMessage, world } from "./world.ts"
 
 // Signing in to an app with an account, on a connection's card: what it says of how the last try went, in
