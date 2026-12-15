@@ -59,21 +59,6 @@ const styles = stylex.create({
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
-	name: {
-		flexGrow: 1,
-		minInlineSize: 0,
-		inlineSize: "auto",
-		fontSize: font.base,
-		fontWeight: weight.semibold,
-		// read as the card's title at rest, its words where the kind's above them start
-		// its words where the kind's above them start; its edge, when focused, clear of the tile
-		marginInlineStart: -5,
-		paddingInlineStart: 4,
-		backgroundColor: { default: "transparent", ":hover": color.panel, ":focus": color.panel },
-		borderColor: { default: "transparent", ":hover": color.line, ":focus": color.line },
-		boxShadow: { default: "none", ":focus": null },
-	},
-	tools: { display: "flex", flexShrink: 0, gap: space.xxs, marginInlineStart: "auto" },
 	up: { transform: "rotate(180deg)" },
 	/** a prompt grows with what is written in it */
 	prose: { fieldSizing: "content", minBlockSize: "3lh", maxBlockSize: "24lh", resize: "none" },
@@ -771,7 +756,7 @@ const stepPanel = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep,
 		),
 		h.label.attrs(sx(kit.label)).children(
 			`Step ${at + 1}'s name`,
-			Input(h, { size: "sm", style: styles.name })
+			Input(h, { size: "sm" })
 				.ref(StepName.at(step.id))
 				.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
 				.value(name)
