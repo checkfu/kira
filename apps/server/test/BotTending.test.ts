@@ -267,6 +267,30 @@ describe("tending bots that live in Kira", () => {
 		}),
 	)
 
+	it.effect(
+		"says of a conversation already begun what its bot changed since, as the host kept it",
+		() =>
+			Effect.gen(function* () {
+				const { board, tend, land } = yield* setUp()
+				yield* tend
+				yield* land
+				board.hosted.startChat(
+					{ id: "chat_00000002", bot: MAX, text: "Hi", main: true },
+					person(ADA, 6),
+				)
+				yield* tend
+				yield* land
+				const changed = () =>
+					board.hosted.chatsOf(ADA).find((chat) => chat.id === "chat_00000002")?.changed
+				assert.deepStrictEqual(changed(), [])
+				// the host's agent is changed for the next conversation: this one keeps what it began with
+				board.hosted.edit(MAX, { model: "kimi-k3" }, person(ADA, 7))
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(changed(), ["model"])
+			}),
+	)
+
 	it.effect("keeps what the host refused, and asks nothing more until its person tries again", () =>
 		Effect.gen(function* () {
 			const { board, keys, tend, land } = yield* setUp({
