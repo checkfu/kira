@@ -22,6 +22,7 @@ import { makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
+import { makePullComments } from "./PullComments.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { makeStaleRules } from "./StaleRules.ts"
 import { makeSlas } from "./Slas.ts"
@@ -823,6 +824,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
 		happened: (it) => hear(() => automations.happened(it)),
+		checked: (change, at) => pullComments.checked(change, at),
+	})
+	const pullComments = makePullComments(sql, {
+		sessionOf: code.get,
+		projectOf: (id) => projects.get(id),
+		checksOf: pullRequests.checksOf,
+		beat: () => records.beat(),
 	})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
@@ -1011,6 +1019,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		labels,
 		milestones,
 		codeComments,
+		pullComments,
 		codeWaiting,
 		codeTerminals,
 		pins,
