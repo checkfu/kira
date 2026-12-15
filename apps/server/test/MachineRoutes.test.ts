@@ -267,7 +267,7 @@ describe("a connector built before the calls were declared", () => {
 				{ status: 200, text: '{"state":"working"}' },
 			)
 			// what it waits on goes with it, for its owner; one said beside the wrong standing is refused
-			const detail = { kind: "question", since: 8, message: "Which one?" }
+			const detail = { kind: "question" as const, since: 8, message: "Which one?" }
 			const told = { session: "s1", state: "waiting", detail }
 			assert.strictEqual((yield* send("POST", "/machine/told", told)).status, 200)
 			const asks = board.code.get("s1")
@@ -1070,6 +1070,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						new Request(`http://kira${path}`, { method, headers: { [ACTOR_HEADER]: as } }),
 					),
 				),
+				Effect.provide(SecureRandom.layerWebCrypto),
 				Effect.flatMap((response) => {
 					const web = HttpServerResponse.toWeb(response)
 					return Effect.promise(async () => ({ status: web.status, said: await web.text() }))

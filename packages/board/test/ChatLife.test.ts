@@ -95,6 +95,10 @@ const NOT_MOVES = {
 	teammate: "a read: whether a person is a teammate of a bot",
 	doorOf: "a read: the bot's own door, for a step Kira sends as it",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
+	onTheHost:
+		"a read: the bots on the host whose agents' connections are kept as the board has them",
+	conversation: "a read: a person's one conversation with a bot",
+	nudge: "what the bot's agent should hold moved: nothing of a chat",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
