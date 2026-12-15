@@ -320,7 +320,14 @@ describe("bots that live in Kira", () => {
 		assert.deepStrictEqual(b.hosted.atWork(100), [])
 		b.hosted.attach("chat_00000005", "sess_5", 20)
 		assert.deepStrictEqual(b.hosted.atWork(100), [
-			{ chat: "chat_00000005", run: "sess_5", movedAt: 20 },
+			{
+				chat: "chat_00000005",
+				run: "sess_5",
+				movedAt: 20,
+				bot: MAX,
+				person: ADA,
+				paused: false,
+			},
 		])
 		// one that moved since then is someone's open page at work: left to it
 		assert.deepStrictEqual(b.hosted.atWork(19), [])

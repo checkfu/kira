@@ -1,6 +1,9 @@
 import type { Board } from "@kira/board/Board"
+import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
+import { cappedWords } from "@kira/board/BotTasks"
 import type { Heard } from "@kira/board/BotTasks"
 import * as Effect from "effect/Effect"
+import { carryOn } from "./CarryOnLook.ts"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
@@ -66,7 +69,9 @@ const heardOf = (said: string | null): Heard =>
 
 export const makeBotClocks = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt" | "used"> | undefined,
+	checkfu:
+		| Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt" | "used" | "capRead" | "carryOn">
+		| undefined,
 	started: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -99,11 +104,25 @@ export const makeBotClocks = (
 			board.tasks.unheard(),
 			(chat) =>
 				checkfu.latest(chat.run).pipe(
-					Effect.tap((turn) =>
-						// At rest on a yes: the host waits for someone to allow a tool. Nobody is in a
-						// chat Kira started to give one, so the turn would wait for ever. It is stopped on
-						// the host, and its person told it stopped to ask: never that it finished.
-						turn.turn === "ready" && turn.asks
+					// a turn the host ended at its cap is carried on, and is not its answer: the run answers
+					// when its last carried-on turn ends. A paused bot is not carried on.
+					Effect.flatMap((turn) =>
+						chat.paused
+							? Effect.succeed({ turn, carried: "not" as const })
+							: Effect.map(carryOn(checkfu, chat.run, turn, BOT_CARRY_ON_MOST), (carried) => ({
+									turn,
+									carried,
+								})),
+					),
+					Effect.tap(({ turn, carried }) =>
+						carried === "carried"
+							? Effect.void
+							: carried === "limit"
+								? Effect.sync(() => board.tasks.told(chat.chat, { _tag: "Capped" }, now))
+								: // At rest on a yes: the host waits for someone to allow a tool. Nobody is in a
+									// chat Kira started to give one, so the turn would wait for ever. It is stopped on
+									// the host, and its person told it stopped to ask: never that it finished.
+									turn.turn === "ready" && turn.asks
 							? Effect.gen(function* () {
 									// what it wanted the yes for, if the host can say: the telling does not wait on it
 									const what = yield* Effect.option(checkfu.wanted(chat.run))
@@ -125,7 +144,9 @@ export const makeBotClocks = (
 											: turn.at <= chat.startedAt
 									if (turn.turn !== "working" && !early) {
 										board.tasks.told(chat.chat, heardOf(turn.said), now)
-									} else if (now - chat.startedAt > GIVE_UP_AFTER) {
+									} else if (now - Math.max(chat.startedAt, turn.at ?? 0) > GIVE_UP_AFTER) {
+										// a run carried on turn after turn is not waited on from when it began, but
+										// from when its turn did
 										board.tasks.told(chat.chat, { _tag: "Silent" }, now)
 									}
 								}),
@@ -159,9 +180,23 @@ export const makeBotClocks = (
 					board.hosted.atWork(now - ASK_EVERY),
 					(chat) =>
 						checkfu.latest(chat.run).pipe(
-							Effect.tap((turn) =>
+							// a turn the host ended at its cap is carried on, unless its bot is paused
+							Effect.flatMap((turn) =>
+								chat.paused
+									? Effect.succeed({ turn, carried: "not" as const })
+									: Effect.map(carryOn(checkfu, chat.run, turn, BOT_CARRY_ON_MOST), (carried) => ({
+											turn,
+											carried,
+										})),
+							),
+							Effect.tap(({ turn, carried }) =>
 								Effect.sync(() => {
 									if (turn.turn === "working") {
+										return
+									}
+									// carried on: at work again, its turns' use counted as it goes
+									if (carried === "carried") {
+										board.hosted.stood(chat.chat, "working", now)
 										return
 									}
 									// when the host says the turn stopped, so the list keeps its order; never
@@ -170,6 +205,21 @@ export const makeBotClocks = (
 										turn.at !== undefined && Number.isFinite(turn.at)
 											? Math.max(turn.at, chat.movedAt)
 											: chat.movedAt
+									// carried on as often as it is: it needs its person, who is told in the inbox
+									if (carried === "limit") {
+										board.hosted.stood(chat.chat, "waiting", at)
+										board.notices.fromBot(
+											{
+												person: chat.person,
+												bot: chat.bot,
+												chat: chat.chat,
+												said: cappedWords,
+												key: `bot_capped:${chat.chat}:${turn.endedAt ?? at}`,
+											},
+											now,
+										)
+										return
+									}
 									// stopped to ask for a yes in its person's own chat: theirs to answer
 									board.hosted.stood(
 										chat.chat,
@@ -179,7 +229,7 @@ export const makeBotClocks = (
 								}),
 							),
 							// its turn is over: what the chat has used so far is counted
-							Effect.tap((turn) =>
+							Effect.tap(({ turn }) =>
 								turn.turn === "working" ? Effect.void : usedBy(checkfu, board, chat.chat, chat.run),
 							),
 							// a run the host no longer has is at work on nothing; a host that cannot be

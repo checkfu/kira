@@ -13,6 +13,7 @@ import {
 	GIVE_UP_AFTER,
 	makeBotClocks,
 } from "../src/BotClocks.ts"
+import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { makeDoor } from "@kira/board/Door"
 import { actorOf } from "@kira/board/Bots"
 import { CheckfuError } from "../src/Checkfu.ts"
@@ -38,6 +39,9 @@ type Turn = {
 	readonly at?: number
 	/** the turn stopped to ask for a yes: see HostTurn */
 	readonly asks?: boolean
+	/** how the host said the turn ended, and the event that ended it: see HostTurn */
+	readonly stopped?: string
+	readonly endedAt?: number
 }
 
 /** What the host says a session has used so far, in these tests. */
@@ -66,6 +70,9 @@ const setUp = (
 	const asked: Array<string> = []
 	const told: Array<{ run: string; text: string }> = []
 	const stopped: Array<string> = []
+	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
+	const cap = { read: { capped: false, carried: 0 } }
+	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
 	const [tasks, heard, code, named, said, rest] = makeBotClocks(
 		board,
 		{
@@ -75,6 +82,14 @@ const setUp = (
 			},
 			// the host's running total for every session: what the chat is found to have used
 			used: () => Effect.succeed(USED),
+			capRead: () => Effect.succeed(cap.read),
+			// the host takes one carry-on for each turn, however often it is sent
+			carryOn: (run: string, turn: number) =>
+				Effect.sync(() => {
+					if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
+						carriedOn.push({ run, turn })
+					}
+				}),
 			wanted: () => Effect.succeed("send_channel_message"),
 			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
 			message: (run: string, text: string) =>
@@ -106,6 +121,8 @@ const setUp = (
 		asked,
 		told,
 		stopped,
+		cap,
+		carriedOn,
 		starts: () => starts,
 	}
 }
@@ -537,5 +554,116 @@ describe("the clocks of bots that live in Kira", () => {
 				assert.strictEqual(yield* rest.nextDue(NINE + GIVE_UP_AFTER + ASK_EVERY), null)
 				assert.strictEqual(asked.length, 2)
 			}),
+	)
+})
+
+describe("a bot's turn that ended at the service's cap", () => {
+	const CAPPED: Turn = { turn: "ready", said: null, stopped: "retries_exhausted", endedAt: 7 }
+	const atWork = (board: ReturnType<typeof makeBoard>) => {
+		board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+		board.hosted.attach("chat_00000009", "sess_9", NINE)
+	}
+	const standing = (board: ReturnType<typeof makeBoard>) =>
+		board.hosted.chats(MAX, ADA)[0]?.standing
+
+	it.effect("is carried on once, however often it is seen, and the chat stays at work", () =>
+		Effect.gen(function* () {
+			const { board, rest, cap, carriedOn } = setUp(() => Effect.succeed(CAPPED))
+			atWork(board)
+			cap.read = { capped: true, carried: 0 }
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(carriedOn, [{ run: "sess_9", turn: 7 }])
+			assert.strictEqual(standing(board), "working")
+			yield* rest.tend(NINE + 3 * ASK_EVERY)
+			assert.deepStrictEqual(carriedOn, [{ run: "sess_9", turn: 7 }])
+		}),
+	)
+
+	it.effect(
+		"is not carried on when its person stopped it, it waits on a yes, or the bot is paused",
+		() =>
+			Effect.gen(function* () {
+				const stories: ReadonlyArray<Turn> = [
+					// Stop, and a finished turn, end `end_turn`
+					{ turn: "ready", said: "Done.", stopped: "end_turn", endedAt: 7 },
+					{ turn: "ready", said: null, asks: true, stopped: "requires_action", endedAt: 7 },
+				]
+				for (const story of stories) {
+					const { board, rest, cap, carriedOn } = setUp(() => Effect.succeed(story))
+					atWork(board)
+					cap.read = { capped: true, carried: 0 }
+					yield* rest.tend(NINE + 2 * ASK_EVERY)
+					assert.deepStrictEqual(carriedOn, [])
+				}
+				const paused = setUp(() => Effect.succeed(CAPPED))
+				atWork(paused.board)
+				paused.board.bots.set(MAX, "paused", true, person(ADA, NINE))
+				paused.cap.read = { capped: true, carried: 0 }
+				yield* paused.rest.tend(NINE + 2 * ASK_EVERY)
+				assert.deepStrictEqual(paused.carriedOn, [])
+				assert.strictEqual(standing(paused.board), "idle")
+			}),
+	)
+
+	it.effect("that was not the cap (repeated errors) rests the chat, never leaving it at work", () =>
+		Effect.gen(function* () {
+			const { board, rest, cap, carriedOn } = setUp(() => Effect.succeed(CAPPED))
+			atWork(board)
+			cap.read = { capped: false, carried: 0 }
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(carriedOn, [])
+			assert.strictEqual(standing(board), "idle")
+		}),
+	)
+
+	it.effect(
+		"is carried on 10 times in a row at most, then its person is told it needs them, once",
+		() =>
+			Effect.gen(function* () {
+				const { board, rest, cap, carriedOn } = setUp(() => Effect.succeed(CAPPED))
+				atWork(board)
+				cap.read = { capped: true, carried: BOT_CARRY_ON_MOST }
+				yield* rest.tend(NINE + 2 * ASK_EVERY)
+				assert.deepStrictEqual(carriedOn, [])
+				assert.strictEqual(standing(board), "waiting")
+				assert.strictEqual(toldOf(board).length, 1)
+				assert.include(toldOf(board)[0] ?? "", "service's limit")
+				yield* rest.tend(NINE + 3 * ASK_EVERY)
+				assert.strictEqual(toldOf(board).length, 1)
+				assert.include(toldOf(board)[0] ?? "", "service's limit")
+			}),
+	)
+
+	it.effect(
+		"in a task's run is not its answer: the run answers when its last carried-on turn ends",
+		() =>
+			Effect.gen(function* () {
+				let turn: Turn = CAPPED
+				const { board, tasks, heard, cap, carriedOn } = setUp(() => Effect.succeed(turn))
+				yield* tasks.tend(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				cap.read = { capped: true, carried: 0 }
+				yield* heard.tend(NINE + 5 * ASK_EVERY)
+				assert.deepStrictEqual(carriedOn, [{ run: "sesn_1", turn: 7 }])
+				assert.deepStrictEqual(toldOf(board), [])
+				// its last carried-on turn ended: that is the answer
+				turn = { turn: "ready", said: "All done.", stopped: "end_turn", endedAt: 12 }
+				yield* heard.tend(NINE + 6 * ASK_EVERY)
+				assert.deepStrictEqual(toldOf(board), ["All done."])
+			}),
+	)
+
+	it.effect("in a task's run that kept ending at the cap tells its person it needs them", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard, cap } = setUp(() => Effect.succeed(CAPPED))
+			yield* tasks.tend(NINE)
+			const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+			board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+			cap.read = { capped: true, carried: BOT_CARRY_ON_MOST }
+			yield* heard.tend(NINE + 5 * ASK_EVERY)
+			assert.strictEqual(toldOf(board).length, 1)
+			assert.include(toldOf(board)[0] ?? "", "service's limit")
+		}),
 	)
 })

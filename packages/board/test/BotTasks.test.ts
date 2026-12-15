@@ -414,7 +414,7 @@ describe("a bot following a coding session it started", () => {
 		b.tasks.codeHeard(waiting?.code ?? "", true, MONDAY_8 + 2 * HOUR)
 		assert.isFalse(b.tasks.following())
 		assert.deepStrictEqual(b.tasks.unheard(), [
-			{ chat: "chat_00000001", run: "sesn_chat", startedAt: MONDAY_8 + HOUR },
+			{ chat: "chat_00000001", run: "sesn_chat", startedAt: MONDAY_8 + HOUR, paused: false },
 		])
 		b.tasks.told(
 			"chat_00000001",
