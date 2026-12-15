@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { isCloudText } from "./CloudEnvironment.ts"
 import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
@@ -81,7 +82,15 @@ export const vaultsOf = (vaults: string | null): ReadonlyArray<string> =>
  * The fields that decide which secrets a project's sessions get: only its
  * lead, or whoever made it, sets them; and once either is set, the lead too.
  */
-export const HOST_FIELDS: ReadonlyArray<string> = ["environment", "vaults"]
+export const HOST_FIELDS: ReadonlyArray<string> = ["environment", "vaults", "cloud"]
+
+/**
+ * A project's `cloud` field: JSON text that reads as a CloudStored. A field is set only to such text,
+ * never to a guess; a stored value that no longer reads is said so (CloudEnvironment.ts), not set over.
+ */
+const CloudFieldText = Schema.String.check(
+	Schema.makeFilter((text: string) => isCloudText(text) || "That cloud environment can't be read."),
+)
 
 /** How many hours a coding session of a project may work before it is ended: one unless set. */
 export const SESSION_HOURS_DEFAULT = 1
@@ -104,6 +113,12 @@ export const ProjectFields = {
 	vaults: Schema.NullOr(HostVaults),
 	session_hours: Schema.NullOr(SessionHours),
 	prompts: Schema.NullOr(PromptsText),
+	/**
+	 * Its cloud environment: what its sessions' machines have installed and how they reach out, with
+	 * the host's environment made for it (CloudStored, as JSON text). One that cannot be read is not
+	 * set to a value by anyone: a field is set only to text that reads.
+	 */
+	cloud: Schema.NullOr(CloudFieldText),
 }
 
 export const ProjectField = Schema.Literals([
@@ -119,6 +134,7 @@ export const ProjectField = Schema.Literals([
 	"vaults",
 	"session_hours",
 	"prompts",
+	"cloud",
 	"archived",
 ])
 
@@ -132,6 +148,12 @@ export const Project = Schema.Struct({
 	 * be read must not take the project with it. Absent from a server from before them
 	 */
 	prompts: Schema.optional(Schema.NullOr(Schema.String)),
+	/**
+	 * its cloud environment as it is stored, readable or not (see CloudEnvironment.ts): a value that
+	 * can't be read must not take the project with it, and is said so, never taken for none. Absent
+	 * from a server from before it was a setting
+	 */
+	cloud: Schema.optional(Schema.NullOr(Schema.String)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -140,7 +162,8 @@ export type Project = typeof Project.Type
 
 /** A project as lists show it, with how far along its issues are: without its long words. */
 export const ProjectListed = Schema.Struct({
-	...Project.mapFields(({ description: _, prompts: __, ...fields }) => fields).fields,
+	// a project's script and packages, and its saved prompts, are read with the project, not with every row of a list
+	...Project.mapFields(({ description: _, prompts: __, cloud: ___, ...fields }) => fields).fields,
 	issues: Schema.Int,
 	done: Schema.Int,
 	/**
@@ -203,7 +226,8 @@ export const projectType = (sql: Sql): RecordType => ({
 	mayChange: (record, actor, field) => {
 		// once it gives its sessions anything, who leads it decides that too: nobody makes
 		// themselves its lead to get at its secrets
-		const gives = record["environment"] !== null || record["vaults"] !== null
+		const gives =
+			record["environment"] !== null || record["vaults"] !== null || record["cloud"] !== null
 		if (!HOST_FIELDS.includes(field) && !(field === "lead" && gives)) {
 			return
 		}
@@ -216,7 +240,7 @@ export const projectType = (sql: Sql): RecordType => ({
 			const what =
 				field === "lead"
 					? "changes the lead of a project whose sessions get an environment or secrets"
-					: "sets where its sessions run and the secrets they get"
+					: "sets where its sessions run, the secrets they get and what their machines hold"
 			throw refusal(
 				"NotYours",
 				lead === null
@@ -236,7 +260,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }

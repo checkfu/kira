@@ -4,6 +4,7 @@ import { PROMPT_TEXT_MOST, PROMPTS_MOST, promptsHeld, promptsText } from "../src
 import { backup, restore } from "../src/Backup.ts"
 import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Issues.ts"
 import { makeBoard } from "../src/Board.ts"
+import { cloudOf, CloudText, NO_CLOUD } from "../src/CloudEnvironment.ts"
 import { MOST_VAULTS, repoFrom, repoName, vaultsOf } from "../src/Projects.ts"
 import { migrate } from "../src/Sql.ts"
 import { StarredList } from "../src/Stars.ts"
@@ -279,6 +280,57 @@ describe("projects", () => {
 		assert.deepStrictEqual(promptsHeld(projects.get("p1")?.prompts), { _tag: "Unreadable" })
 		refused("Changed", () => projects.edit("p1", "prompts", null, one, ada(7), "e2"))
 		assert.strictEqual(projects.get("p1")?.prompts, '{"v":2}')
+	})
+
+	it("keeps a project's cloud environment under the same rule as its secrets: its lead's, a value that reads, undone as one", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		const { projects, people, history } = made
+		people.invite(BEN, ada(1))
+		people.join(BEN, "Ben", person(BEN, 2))
+		projects.create({ id: "p1", title: "Launch" }, ada(3), "k1")
+		const ben = (at: number) => person(BEN, at)
+		const stored = (env: string, apt: ReadonlyArray<string> = []) =>
+			Schema.encodeSync(CloudText)({ cloud: { ...NO_CLOUD, apt }, env })
+		assert.strictEqual(projects.get("p1")?.cloud, null)
+		// the maker sets it while it has no lead; a bot, never
+		refused("PeopleOnly", () =>
+			projects.edit("p1", "cloud", null, stored("env_1"), { ...claude, for: ADA }, "c0"),
+		)
+		assert.strictEqual(
+			projects.edit("p1", "cloud", null, stored("env_1", ["jq"]), ada(4), "c1").cloud,
+			stored("env_1", ["jq"]),
+		)
+		// it gives its sessions something now: the lead is the lead's to change, and then only the lead sets it
+		refused("NotYours", () => projects.edit("p1", "lead", null, BEN, ben(5), "c2"))
+		// text that does not read is no value of it
+		refused("BadInput", () =>
+			projects.edit("p1", "cloud", stored("env_1", ["jq"]), "not json", ada(6), "c3"),
+		)
+		refused("BadInput", () =>
+			projects.edit("p1", "cloud", stored("env_1", ["jq"]), '{"cloud":{},"env":"e"}', ada(6), "c4"),
+		)
+		// a change and its environment are one line of history, and undo puts back both
+		projects.edit(
+			"p1",
+			"cloud",
+			stored("env_1", ["jq"]),
+			stored("env_2", ["jq", "git"]),
+			ada(7),
+			"c5",
+		)
+		const lines = history("project", "p1").filter((each) => each.field === "cloud")
+		made.undo(lines.at(-1)?.seq ?? 0, ada(8), "c6")
+		assert.strictEqual(projects.get("p1")?.cloud, stored("env_1", ["jq"]))
+		// a list does not carry the script and packages; the project does
+		assert.notProperty(projects.list({}, { take: 10 }).entries[0] ?? {}, "cloud")
+		// a value this build can't read: the project still reads, it says so, and a save made by a
+		// page that saw none can't replace it
+		sql.run("UPDATE projects SET cloud = '{\"v\":2}' WHERE id = 'p1'")
+		assert.deepStrictEqual(cloudOf(projects.get("p1")?.cloud), { _tag: "Unreadable" })
+		refused("Changed", () => projects.edit("p1", "cloud", null, stored("env_9"), ada(9), "c7"))
+		assert.strictEqual(projects.get("p1")?.cloud, '{"v":2}')
 	})
 
 	it("says where its sessions run and the secrets they get: only its lead, or with none whoever made it", () => {
