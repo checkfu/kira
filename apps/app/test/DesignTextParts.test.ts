@@ -2,6 +2,7 @@ import type { Layer } from "../src/design/Stage.ts"
 import { assert, describe, it } from "vitest"
 import { Mode, partPicked, wordsTyped } from "../src/design/Mode.ts"
 import { divided, marked, shownAs, typedIn } from "../src/design/TextParts.ts"
+import { MARK_KEYS } from "../src/design/TextTyping.ts"
 
 // Type and color set on part of a text: where an edit goes, and what the inspector shows of it.
 
@@ -88,6 +89,10 @@ describe("type and color set while words of a text are picked", () => {
 })
 
 describe("bold, italic and underline on the words picked", () => {
+	it("have their keys while a text is typed in", () => {
+		assert.deepStrictEqual([...MARK_KEYS.keys()], ["b", "i", "u"])
+	})
+
 	it("are put on until every word has them, then taken off", () => {
 		const bold: Layer = {
 			...title,

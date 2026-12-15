@@ -18,8 +18,12 @@ export interface TypingTo {
 	readonly marked: (mark: TextMark) => void
 }
 
-/** The keys that mark the words picked; ⌘B is the page's, which hears it before the sidebar does. */
-const MARK_KEYS: ReadonlyMap<string, TextMark> = new Map([
+/**
+ * The keys that mark the words picked. The page's own ⌘B is for texts picked whole: it is not
+ * heard in a text being typed in. SEEN: ⌘B on a word picked did nothing, left to the page.
+ */
+export const MARK_KEYS: ReadonlyMap<string, TextMark> = new Map([
+	["b", "bold"],
 	["i", "italic"],
 	["u", "underline"],
 ])
