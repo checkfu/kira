@@ -7,7 +7,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { causeWords, money } from "./AutomationPage.ts"
+import { causeWords, money, runRing } from "./AutomationPage.ts"
 import { ago } from "./Dates.ts"
 import { LIST_ROW } from "./Density.ts"
 import { AutomationRunsOf, AutomationsOf, NOT_LOADED, readFailed } from "./Kira.ts"
@@ -31,10 +31,8 @@ import {
 import type { RunsView } from "./RunFilterBar.ts"
 import { runWhyWords } from "./RunSteps.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -46,31 +44,6 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
-
-/**
- * Where a run is as a mark, as an issue's status is: a full ring with a check when done, a cross
- * when it failed, half a ring while it runs, a quarter while it waits, an empty dashed ring while
- * queued, a slash when it was stopped or ran out of budget.
- */
-export const runMark = (run: RunListed, label: string): Glyph => {
-	if (run.state !== "ended") {
-		return run.state === "running"
-			? { _tag: "Ring", color: color.accent, progress: 0.5, label }
-			: run.state === "waiting"
-				? { _tag: "Ring", color: color.warning, progress: 0.25, label }
-				: { _tag: "Ring", color: color.faint, progress: 0, dashed: true, label }
-	}
-	switch (run.endedHow) {
-		case "done":
-			return { _tag: "Ring", color: color.success, progress: 1, mark: "check", label }
-		case "failed":
-			return { _tag: "Ring", color: color.danger, progress: 1, mark: "cross", label }
-		case "over_budget":
-			return { _tag: "Ring", color: color.danger, progress: 1, mark: "slash", label }
-		default:
-			return { _tag: "Ring", color: color.faint, progress: 1, mark: "slash", label }
-	}
-}
 
 /** What a run's state says, with a test's or a try's own word before it. */
 // SEEN in the bug bash: the column said a step by its id ("Test to draft_reply") and a failure in
@@ -90,7 +63,7 @@ const fieldsFor = (runs: ReadonlyArray<RunListed>): ReadonlyArray<Property> => [
 		kind: "select",
 		readOnly: "Where it is, or how it ended",
 		options: [...new Map(runs.map((run) => [stateWords(run), run])).entries()].map(
-			([words, run]) => ({ value: words, label: words, glyph: runMark(run, words) }),
+			([words, run]) => ({ value: words, label: words, glyph: runRing(run, words) }),
 		),
 	},
 	{ key: "cause", label: "Cause", kind: "text", readOnly: "What started it" },
