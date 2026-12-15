@@ -1,3 +1,4 @@
+import { withoutNote } from "@kira/board/Body"
 import type { Hunk, Suggestion } from "@kira/board/Suggestions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -70,6 +71,14 @@ const SuggestionsMessage = UiSchema.TaggedEnum({
 	ClickedReject: { suggestion: Schema.String, i: Schema.Int },
 	Settled: { trouble: Schema.NullOr(Trouble) },
 })
+
+/** A change's words without the notes of its block, unless those are all it changes. */
+const saidOf = (hunk: Hunk, words: string): string =>
+	hunk.was !== null &&
+	hunk.markdown !== null &&
+	withoutNote(hunk.was) === withoutNote(hunk.markdown)
+		? words
+		: withoutNote(words)
 
 const ACTIONS = { replace: "Rewrite", insert: "Add", delete: "Remove" } as const
 
@@ -158,8 +167,10 @@ export const Suggestions = Html.component({
 							hunk.state === "accepted" && " · Accepted",
 							hunk.state === "rejected" && " · Rejected",
 						),
-					hunk.was !== null && h.p.attrs(sx(styles.words, styles.was)).children(hunk.was),
-					hunk.markdown !== null && h.p.attrs(sx(styles.words)).children(hunk.markdown),
+					hunk.was !== null &&
+						h.p.attrs(sx(styles.words, styles.was)).children(saidOf(hunk, hunk.was)),
+					hunk.markdown !== null &&
+						h.p.attrs(sx(styles.words)).children(saidOf(hunk, hunk.markdown)),
 					trouble !== null &&
 						InlineNotice(h, {
 							tone: "danger",

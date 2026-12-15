@@ -154,6 +154,8 @@ export const Block = /* @__PURE__ */ Schema.Struct({
 	button: Schema.optional(BlockButton),
 	/** a table block's cells */
 	table: Schema.optional(BlockTable),
+	/** what its note in Markdown says that this editor doesn't know: written back as it was read */
+	note: Schema.optional(Schema.String),
 })
 export type Block = typeof Block.Type
 
@@ -1658,7 +1660,7 @@ const writeMarked = (pieces: ReadonlyArray<Piece>): string => {
 // What a block is that Markdown has no way to say (that it folds, how deep it sits, its column, its
 // color) is written after its words as a comment, `<!-- block: toggle column=1 -->`, which a Markdown
 // reader shows as nothing. Words never read as one: a `<` typed in them is written escaped.
-const NOTE = /[ \t]*(?<!\\)<!-- block: ([a-z0-9= ]+) -->/u
+const NOTE = /[ \t]*(?<!\\)<!-- block: ([^<>|\n]+) -->/u
 const NOTE_IN_TABLE = new RegExp(`^\\|${NOTE.source}`, "u")
 const NOTE_AT_END = new RegExp(`${NOTE.source}\\s*$`, "u")
 
@@ -1669,6 +1671,7 @@ const noteOf = (block: Block): string => {
 		...(indentOf(block) === 0 || isListLike(block.type) || block.type === "image" ? [] : [`indent=${indentOf(block)}`]),
 		...(block.column === undefined ? [] : [`column=${block.column}`]),
 		...(block.color === undefined ? [] : [`color=${block.color}`]),
+		...(block.note === undefined ? [] : [block.note]),
 	]
 	return says.length === 0 ? "" : `<!-- block: ${says.join(" ")} -->`
 }
@@ -1682,27 +1685,32 @@ const withNote = (written: string, block: Block): string => {
 	return written.trim() === "" ? note : `${written} ${note}`
 }
 
-/** What a note says, as the fields of the block it is on; a word it doesn't know is nothing. */
-const notedFields = (note: string | undefined): Partial<Block> => {
+/**
+ * What a note says, as the fields of the block it is on. A word that says nothing here (from a newer
+ * editor, or one that can't be so of this block) is kept in `note`, so a save writes it back.
+ */
+const notedFields = (note: string | undefined, mayFold: boolean): Partial<Block> => {
 	const fields: Draft<Partial<Block>> = {}
+	const unknown: Array<string> = []
 	for (const word of (note ?? "").split(" ")) {
 		const [name, value = ""] = word.split("=")
 		const count = /^\d{1,2}$/u.test(value) ? Number(value) : undefined
-		if (name === "toggle") fields.toggle = true
+		if (word === "toggle" && mayFold) fields.toggle = true
 		else if (name === "indent" && count !== undefined && count > 0) fields.indent = Math.min(MAX_INDENT, count)
 		else if (name === "column" && count !== undefined) fields.column = count
 		else if (name === "color" && isColor(value)) fields.color = value
+		else if (word !== "") unknown.push(word)
 	}
+	if (unknown.length > 0) fields.note = unknown.join(" ")
 	return fields
 }
 
 /** A block as read, with what its note says of it. A bullet that folds is a toggle; only a heading folds otherwise. */
 const noted = (block: Block, note: string | undefined): Block => {
-	const { toggle, ...fields } = notedFields(note)
+	const { toggle, ...fields } = notedFields(note, block.type === "bulleted" || isHeadingType(block.type))
 	const read: Block = { ...block, ...fields }
 	if (toggle !== true) return read
-	if (block.type === "bulleted") return { ...read, type: "toggle" }
-	return isHeadingType(block.type) ? { ...read, toggle: true } : read
+	return block.type === "bulleted" ? { ...read, type: "toggle" } : { ...read, toggle: true }
 }
 
 /**
@@ -2478,14 +2486,16 @@ const NAMED_BY_ID: ReadonlySet<string> = new Set(["person", "agent", "user", "pa
 
 /**
  * A block's words, as two people would compare them: not how it is drawn (a link's card and the
- * link alike, a mention by what it names), nor what markdown writes apart (a trailing space).
+ * link alike, a mention by what it names, whether it is folded), nor what markdown writes apart (a
+ * trailing space). Its column, depth and colors are part of what it says: changed by someone else,
+ * an undo here must not take them back.
  */
 const wordsIn = (block: Block): string => {
 	const line = asWritten(block)
 	const content = line.content.map((inline) =>
 		inline.mention === undefined || !NAMED_BY_ID.has(inline.mention.kind) ? inline : { ...inline, text: inline.mention.id, mention: { ...inline.mention, label: inline.mention.id } },
 	)
-	return `${line.type} ${toMarkdown([{ ...line, content }]).trimEnd()}`
+	return `${line.type} ${toMarkdown([{ ...line, content }], { lossless: true }).trimEnd()}`
 }
 
 /** Whether two documents say the same, line by line, whatever each line is drawn as. */
