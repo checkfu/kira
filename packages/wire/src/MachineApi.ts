@@ -155,6 +155,11 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				 * Kira built before it leaves it unread.
 				 */
 				detail: Schema.optional(StandingDetail),
+				/**
+				 * Another program runs in its terminal than the one last told of, or the machine can't say
+				 * that it is the same. What waits for the agent before it is its owner's to send.
+				 */
+				restarted: Schema.optional(Schema.Literal(true)),
 			}),
 			success: Schema.Struct({ state: Schema.NullOr(SessionState) }),
 			error: MachineRefused,

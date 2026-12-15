@@ -1,6 +1,7 @@
 import { ASKED_MOST } from "@kira/wire/MachineApi"
 import type { SessionState, StandingDetail } from "@kira/wire/MachineApi"
 import type { Status, Terminal } from "./Core.ts"
+import { isSilentOther } from "./Program.ts"
 
 // How a session's agent stands, in the board's words: what its program says of itself to
 // herdr-core, read here and nowhere else.
@@ -99,7 +100,9 @@ export const standingOf = (terminal: Terminal | undefined): Standing => {
 				state: "idle",
 				// a core that does not say whether the program reports is not read as one that does not
 				detail:
-					terminal.reported === false ? { kind: "unknown", since: null, message: null } : null,
+					terminal.reported === false || isSilentOther(terminal)
+						? { kind: "unknown", since: null, message: null }
+						: null,
 			}
 		}
 	}

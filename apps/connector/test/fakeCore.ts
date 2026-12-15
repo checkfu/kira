@@ -58,6 +58,7 @@ export const fakeCore = () => {
 				made += 1
 				const terminal: Terminal = {
 					address: `t${made}`,
+					pid: 100 + made,
 					argv: [...argv],
 					cwd,
 					state: "live",
@@ -88,6 +89,10 @@ export const fakeCore = () => {
 				// its program takes it up
 				terminals.set(address, { ...terminal, status: { state: "working" } })
 				return state.typing
+			}),
+		label: (address, labels) =>
+			Effect.map(found(address), (terminal) => {
+				terminals.set(address, { ...terminal, labels: { ...terminal.labels, ...labels } })
 			}),
 		kill: (address) =>
 			Effect.flatMap(found(address), (terminal) => {
@@ -131,6 +136,14 @@ export const fakeCore = () => {
 			const terminal = terminals.get(address)
 			if (terminal !== undefined) {
 				terminals.set(address, { ...terminal, state: "finished", reason, status: null })
+			}
+		},
+		/** A terminal that was lost is back in place with another program, which has said nothing yet. */
+		replaced: (address: string) => {
+			const terminal = terminals.get(address)
+			if (terminal !== undefined) {
+				made += 1
+				terminals.set(address, { ...terminal, pid: 100 + made, status: null })
 			}
 		},
 		/** The program in a terminal says how it stands. */

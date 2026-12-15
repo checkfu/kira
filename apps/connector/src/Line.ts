@@ -86,7 +86,7 @@ export const kiraOf = (
 			asking((calls) => calls.projects({ query: { name } })).pipe(
 				Effect.map(({ projects }) => projects),
 			),
-		told: (session, state, why, detail) =>
+		told: (session, state, why, detail, restarted) =>
 			Effect.asVoid(
 				asking((calls) =>
 					calls.told({
@@ -95,6 +95,7 @@ export const kiraOf = (
 							state,
 							...(why === undefined ? {} : { why }),
 							...(detail === undefined ? {} : { detail }),
+							...(restarted === undefined ? {} : { restarted }),
 						},
 					}),
 				),

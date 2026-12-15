@@ -89,6 +89,40 @@ describe("a message delivered to an agent on this machine", () => {
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
+	it.effect("goes by itself only to the agent it was written for", () =>
+		Effect.gen(function* () {
+			const { bridge, deliver, says, replaced, restarts, typed, core, details } = yield* delivering
+			const waited = { text: "next", mode: "rest", byItself: true } as const
+			says("t1", { state: "idle" })
+			yield* bridge.reconcile
+			assert.strictEqual(yield* deliver("s1", waited), "sent")
+			assert.deepStrictEqual(restarts, [])
+			// the machine started again: the same terminal, and the agent in it taken up again
+			replaced("t1")
+			says("t1", { state: "idle" })
+			assert.strictEqual(yield* deliver("s1", waited), "no_terminal")
+			yield* bridge.reconcile
+			yield* bridge.reconcile
+			assert.deepStrictEqual(restarts, ["s1"])
+			// its person sends it, or writes another now that this one is known
+			assert.strictEqual(yield* deliver("s1", { text: "next", mode: "rest" }), "sent")
+			says("t1", { state: "idle" })
+			assert.strictEqual(yield* deliver("s1", waited), "sent")
+			assert.strictEqual(typed().length, 3)
+			// only a shell came back: nothing is typed there, by anyone, also once it is known
+			replaced("t1")
+			assert.strictEqual(yield* deliver("s1", { text: "rm it", mode: "steer" }), "no_terminal")
+			yield* bridge.reconcile
+			assert.strictEqual(yield* deliver("s1", { text: "rm it", mode: "steer" }), "no_terminal")
+			assert.strictEqual(details.at(-1)?.kind, "unknown")
+			assert.strictEqual(typed().length, 3)
+			// one from before its program was written down: nobody can say
+			yield* core.label("t1", { "kira.program": "" })
+			says("t1", { state: "idle" })
+			assert.strictEqual(yield* deliver("s1", waited), "no_terminal")
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
 	it.effect("that was cut off while it went in is not typed again by itself", () =>
 		Effect.gen(function* () {
 			const { deliver, state, says, typed } = yield* delivering
