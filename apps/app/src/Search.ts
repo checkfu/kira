@@ -776,7 +776,8 @@ const SearchShown = Html.component({
 			return (
 				"label" in entry.does
 					? $.evolve({ query: "" })
-					: $.evolve({ open: false, query: "", step: "commands", active: 0 })
+					: // done on the page, which keeps the focus: not the rail's Search button it was opened from
+						$.evolve({ open: false, query: "", step: "commands", active: 0, leaving: "away" })
 			).run(...runs.map(({ run }) => run))
 		}
 		/** a command of every page: the palette closes and it is done */
