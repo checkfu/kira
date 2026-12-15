@@ -937,6 +937,10 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				: onlyWords(element, kind === "text")
 		if (text !== undefined && text.rich.content !== "") {
 			left.push(...text.left)
+			// a line break is kept as one in the words, which are drawn on one line without this
+			if (text.rich.content.includes("\n") && !styles.has("white-space")) {
+				styles.set("white-space", "pre-wrap")
+			}
 			const textStyle = element.attrs.get("data-text-style") ?? ""
 			return [
 				{

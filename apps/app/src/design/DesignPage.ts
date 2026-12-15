@@ -1,6 +1,6 @@
 import { reworded, Run, RUN_PROPS, sameRuns } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
-import { divided, DrawText, marked, shownAs, typedIn, wordsSet } from "./TextParts.ts"
+import { divided, DrawText, marked, shownAs, typedIn, wordsTypedIn } from "./TextParts.ts"
 import type { TextMark } from "./TextMarks.ts"
 import { whenHidden } from "../WhenHidden.ts"
 import {
@@ -3079,7 +3079,7 @@ const DesignPageMade = Html.component({
 					text === undefined ||
 					(content === ahead?.content && sameRuns(runs, ahead.runs))
 					? $.evolve({ mode: (mode) => typed(mode, layer), held: "" })
-					: edit([wordsSet(layer, { content, runs })]).evolve({
+					: edit(wordsTypedIn(text, { content, runs })).evolve({
 							mode: (mode) => typed(mode, layer),
 							held: "",
 							written: { layer, content, runs, was: text.content, wasRuns: text.runs },
@@ -3123,7 +3123,7 @@ const DesignPageMade = Html.component({
 						? $.evolve({ mode: kept })
 						: edit(changes).evolve({ mode: kept })
 				}
-				return edit([wordsSet(layer, { content: words, runs })]).evolve({
+				return edit(wordsTypedIn(text, { content: words, runs })).evolve({
 					mode: kept,
 					written: { layer, content: words, runs, was: text.content, wasRuns: text.runs },
 				})
@@ -3927,7 +3927,7 @@ const DesignPageMade = Html.component({
 			Wrote: ({ content }) =>
 				selected === undefined || content === selected.content
 					? $.evolve({ typing: null })
-					: edit([wordsSet(selected.id, reworded(selected, content))]).evolve({ typing: null }),
+					: edit(wordsTypedIn(selected, reworded(selected, content))).evolve({ typing: null }),
 			// The drawing grows by half the stroke's change on every side, and its layer with it,
 			// so the stroke isn't cut off and the drawing stays the same size and in the same place.
 			Stroked: ({ width }) => {
