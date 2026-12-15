@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { LOOK_BYTES, LOOK_PATH } from "@kira/board/Looks"
-import type { LookAsked } from "@kira/board/Looks"
+import { LOOK_BYTES, LOOK_PATH, LookTold } from "@kira/board/Looks"
+import type { LayerDrawn, LayoutLook, LookAsked, PictureLook } from "@kira/board/Looks"
 import { refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
@@ -12,18 +12,21 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { Answered } from "./Answered.ts"
 import { answeringFault } from "./Recover.ts"
 import type { Seat } from "./Room.ts"
 
 /**
  * Looks at a design, for agents. The server has no browser and starts none: it asks a page that
- * has the design open to draw the layer, and waits for its picture. The pages are asked one at a
- * time, so a tab that is asleep costs its wait and not the look.
+ * has the design open, and waits for its answer. For a picture or a measure the pages are asked
+ * one at a time, so a tab that is asleep costs its wait and not the look; what is selected is
+ * each page's own to say, so all are asked at once.
  *
- *   GET    /api/looks/:id          what to draw, to the person whose page was asked
- *   PUT    /api/looks/:id?scale=   the PNG it drew, and how many times its drawn size it is
- *   DELETE /api/looks/:id          the page could not draw it
+ *   GET    /api/looks/:id          what is asked, to the person whose page was asked
+ *   PUT    /api/looks/:id?scale=   a picture: the PNG, and how many times its drawn size it is
+ *   PUT    /api/looks/:id          anything else: what it found, as JSON
+ *   DELETE /api/looks/:id          the page has no answer
  *
  * Nothing of a look is kept: it lives while the agent's call waits.
  */
@@ -32,11 +35,14 @@ import type { Seat } from "./Room.ts"
 export const LOOK_WAITS = "10 seconds"
 /** How many pages are asked for one look. */
 export const PAGES_ASKED = 3
+/** How long a page has to say what is selected, and how many pages are asked it. */
+export const SELECTION_WAITS = "3 seconds"
+export const SELECTIONS_ASKED = 20
 
 const NOBODY =
-	"Nobody has this design open, and an open page is what draws the picture. Ask a person to open it, then try again, or read the design's html."
+	"Nobody has this design open, and an open page is what draws it. Ask a person to open it, then try again, or read the design's html."
 const UNDRAWN =
-	"The pages that have this design open couldn't draw it just now. Try again in a moment, or ask for a smaller part with region."
+	"The pages that have this design open couldn't draw it just now. Try again in a moment, or ask for less of it."
 
 /** A picture a page drew. */
 export interface LookDrawn {
@@ -49,6 +55,7 @@ export interface LookDrawn {
 /** How a page answered a look. */
 type LookAnswer = Data.TaggedEnum<{
 	Drawn: { readonly picture: LookDrawn }
+	Told: { readonly told: LookTold }
 	Undrawn: {}
 }>
 const LookAnswer = Data.taggedEnum<LookAnswer>()
@@ -75,6 +82,7 @@ export const pngSizeOf = (
 /** What a page is told on its live line: the design, and the look to read. Nothing of the design. */
 export const lookOf = (here: string, look: string): string => JSON.stringify({ here, look })
 
+const readTold = Schema.decodeUnknownOption(Schema.fromJsonString(LookTold))
 const ROUTE = new RegExp(`^${LOOK_PATH}([0-9a-z]{1,64})$`, "u")
 const GONE = new Answered({ status: 404, message: "Nobody waits for that picture any more." })
 
@@ -86,7 +94,12 @@ export const makeLooks = (
 	const waiting = new Map<string, Waiting>()
 
 	/** One page asked, and its answer: none to ask, or no answer in time, is said as such. */
-	const askOne = (design: string, asked: LookAsked, passed: Set<number>) =>
+	const askOne = (
+		design: string,
+		asked: LookAsked,
+		passed: Set<number>,
+		wait: typeof LOOK_WAITS | typeof SELECTION_WAITS = LOOK_WAITS,
+	) =>
 		Effect.gen(function* () {
 			const id = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
 			const answer = yield* Deferred.make<LookAnswer>()
@@ -96,15 +109,20 @@ export const makeLooks = (
 			}
 			passed.add(seat.tab)
 			waiting.set(id, { person: seat.person, asked, answer })
-			return yield* Deferred.await(answer).pipe(
-				Effect.timeoutOption(LOOK_WAITS),
+			const heard = yield* Deferred.await(answer).pipe(
+				Effect.timeoutOption(wait),
 				Effect.map(Option.getOrElse(() => LookAnswer.Undrawn())),
 				Effect.ensuring(Effect.sync(() => waiting.delete(id))),
 			)
+			return { person: seat.person, heard }
 		}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
 
-	/** A layer of a design as a picture, drawn by a page that has the design open. */
-	const look = (design: string, asked: LookAsked): Effect.Effect<LookDrawn, Refused> =>
+	/** The first answer a page gives that `take` takes, asking one page after another. */
+	const first = <A>(
+		design: string,
+		asked: LookAsked,
+		take: (heard: LookAnswer) => A | undefined,
+	): Effect.Effect<A, Refused> =>
 		Effect.gen(function* () {
 			const passed = new Set<number>()
 			while (passed.size < PAGES_ASKED) {
@@ -112,11 +130,52 @@ export const makeLooks = (
 				if (answer === undefined) {
 					break
 				}
-				if (answer._tag === "Drawn") {
-					return answer.picture
+				const taken = take(answer.heard)
+				if (taken !== undefined) {
+					return taken
 				}
 			}
 			return yield* Effect.fail(refusal("Unavailable", passed.size === 0 ? NOBODY : UNDRAWN))
+		})
+
+	/** A layer of a design as a picture. */
+	const look = (design: string, asked: PictureLook): Effect.Effect<LookDrawn, Refused> =>
+		first(design, asked, (heard) => (heard._tag === "Drawn" ? heard.picture : undefined))
+
+	/** Where layers of a design are drawn: those that are. */
+	const measure = (
+		design: string,
+		asked: LayoutLook,
+	): Effect.Effect<ReadonlyArray<LayerDrawn>, Refused> =>
+		first(design, asked, (heard) =>
+			heard._tag === "Told" && heard.told._tag === "Layout" ? heard.told.layers : undefined,
+		)
+
+	/** What each person with the design open has selected, in all their tabs; refused when nobody has. */
+	const selections = (design: string) =>
+		Effect.gen(function* () {
+			const passed = new Set<number>()
+			// a page is asked and marked as asked in one step, so none is asked twice
+			const answers = yield* Effect.forEach(
+				Array.from({ length: SELECTIONS_ASKED }),
+				() => askOne(design, { _tag: "Selection" }, passed, SELECTION_WAITS),
+				{ concurrency: "unbounded" },
+			)
+			if (passed.size === 0) {
+				return yield* Effect.fail(refusal("Unavailable", NOBODY))
+			}
+			const picked = new Map<string, ReadonlyArray<string>>()
+			for (const answer of answers) {
+				if (
+					answer !== undefined &&
+					answer.heard._tag === "Told" &&
+					answer.heard.told._tag === "Selection"
+				) {
+					const before = picked.get(answer.person) ?? []
+					picked.set(answer.person, [...new Set([...before, ...answer.heard.told.layers])])
+				}
+			}
+			return [...picked].map(([person, layers]) => ({ person, layers }))
 		})
 
 	/** The look named, when the caller is the person whose page was asked for it. */
@@ -135,25 +194,33 @@ export const makeLooks = (
 			HttpServerResponse.jsonUnsafe(found.asked, { headers: { "cache-control": "no-store" } }),
 		)
 
-	const drawn = (id: string) =>
+	const answered = (id: string) =>
 		Effect.gen(function* () {
 			const found = yield* asked(id)
 			const request = yield* HttpServerRequest
 			const size = Number(
 				Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0"),
 			)
-			const tooBig = new Answered({ status: 413, message: "That picture is too large." })
+			const tooBig = new Answered({ status: 413, message: "That is too large." })
 			if (size > LOOK_BYTES) {
 				return yield* tooBig
 			}
 			const bytes = new Uint8Array(
 				yield* Effect.mapError(
 					request.arrayBuffer,
-					() => new Answered({ status: 400, message: "The picture didn't arrive whole." }),
+					() => new Answered({ status: 400, message: "The answer didn't arrive whole." }),
 				),
 			)
 			if (bytes.length > LOOK_BYTES) {
 				return yield* tooBig
+			}
+			if (found.asked._tag !== "Picture") {
+				const told = readTold(new TextDecoder().decode(bytes))
+				if (Option.isNone(told) || told.value._tag !== found.asked._tag) {
+					return yield* new Answered({ status: 400, message: "That isn't what was asked." })
+				}
+				yield* Deferred.succeed(found.answer, LookAnswer.Told({ told: told.value }))
+				return HttpServerResponse.empty({ status: 204 })
 			}
 			const pixels = pngSizeOf(bytes)
 			const scale = Number(new URL(request.url, "http://kira").searchParams.get("scale"))
@@ -176,6 +243,8 @@ export const makeLooks = (
 
 	return {
 		look,
+		measure,
+		selections,
 		/** Answers a look's route, or None when the path is not one. */
 		route: (path: string, method: string) => {
 			const [, id] = ROUTE.exec(path) ?? []
@@ -185,7 +254,7 @@ export const makeLooks = (
 					: method === "GET"
 						? told(id)
 						: method === "PUT"
-							? drawn(id)
+							? answered(id)
 							: method === "DELETE"
 								? undrawn(id)
 								: undefined
@@ -196,7 +265,7 @@ export const makeLooks = (
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
 					),
-					answeringFault(`looks: ${method} failed`, "Kira couldn't take that picture."),
+					answeringFault(`looks: ${method} failed`, "Kira couldn't take that answer."),
 				),
 			)
 		},

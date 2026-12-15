@@ -1,5 +1,5 @@
 import { LOOK_SIDE } from "@kira/board/Looks"
-import type { LookRegion } from "@kira/board/Looks"
+import type { LayerDrawn, LookRegion } from "@kira/board/Looks"
 import { DRAWN_RULES, facesOf, filled } from "./Export.ts"
 import type { HeldFont } from "./Export.ts"
 
@@ -14,7 +14,7 @@ const GROUND = 10_000
 
 /** A frame on its ground, with what a page of a design gives its layers when they say nothing. */
 export const groundOf = (html: string, held: ReadonlyMap<string, string>): string =>
-	`<style>${DRAWN_RULES}</style>` +
+	`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }</style>` +
 	`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; font: 14px/1.5 Inter, system-ui, sans-serif; color: #111111; text-align: left">${filled(html, held)}</div>`
 
 /** A rectangle on the ground. */
@@ -45,8 +45,8 @@ export const lookPicture = (ground: string, cut: Rect, fonts: ReadonlyArray<Held
 	`<div xmlns="http://www.w3.org/1999/xhtml">${facesOf(fonts)}${ground}</div>` +
 	`</foreignObject></svg>`
 
-/** Where a layer is on its ground, laid out in this page out of sight; undefined when it is not drawn. */
-export const measured = async (ground: string, layer: string): Promise<Rect | undefined> => {
+/** Lays a ground out in this page, out of sight, for as long as `read` reads it. */
+const laidOut = async <A>(ground: string, read: (root: ShadowRoot) => A): Promise<A> => {
 	const host = document.createElement("div")
 	host.setAttribute("aria-hidden", "true")
 	host.style.cssText =
@@ -60,14 +60,74 @@ export const measured = async (ground: string, layer: string): Promise<Rect | un
 		await Promise.all(
 			[...root.querySelectorAll("img")].map((image) => image.decode().catch(() => undefined)),
 		)
-		const base = root.querySelector("[data-ground]")?.getBoundingClientRect()
-		const box = [...root.querySelectorAll("[data-layer]")]
-			.find((each) => each.getAttribute("data-layer") === layer)
-			?.getBoundingClientRect()
-		return base === undefined || box === undefined
-			? undefined
-			: { x: box.x - base.x, y: box.y - base.y, width: box.width, height: box.height }
+		return read(root)
 	} finally {
 		host.remove()
 	}
 }
+
+/** The layers laid out, by id. */
+const layersOn = (root: ShadowRoot): ReadonlyMap<string, Element> =>
+	new Map(
+		[...root.querySelectorAll("[data-layer]")].map((each) => [
+			each.getAttribute("data-layer") ?? "",
+			each,
+		]),
+	)
+
+/** Where an element is from another's top left corner. */
+const from = (base: Element, element: Element): Rect => {
+	const at = base.getBoundingClientRect()
+	const box = element.getBoundingClientRect()
+	return { x: box.x - at.x, y: box.y - at.y, width: box.width, height: box.height }
+}
+
+/** Where a layer is on its ground; undefined when it is not there. */
+export const measured = (ground: string, layer: string): Promise<Rect | undefined> =>
+	laidOut(ground, (root) => {
+		const base = root.querySelector("[data-ground]")
+		const element = layersOn(root).get(layer)
+		return base === null || element === undefined ? undefined : from(base, element)
+	})
+
+/** The top frame an element is in: itself, when it is one. */
+const topOf = (element: Element): Element => {
+	let at = element
+	for (
+		let above = at.parentElement?.closest("[data-layer]");
+		above !== null && above !== undefined;
+		above = at.parentElement?.closest("[data-layer]")
+	) {
+		at = above
+	}
+	return at
+}
+
+/**
+ * Where each of these layers is in its top frame, with these styles as computed: those that are
+ * drawn, so one that is hidden, or in one that is, is left out.
+ */
+export const layoutOf = (
+	ground: string,
+	layers: ReadonlyArray<string>,
+	styles: ReadonlyArray<string>,
+): Promise<ReadonlyArray<LayerDrawn>> =>
+	laidOut(ground, (root) => {
+		const laid = layersOn(root)
+		return layers.flatMap((id) => {
+			const element = laid.get(id)
+			if (element === undefined || element.getClientRects().length === 0) {
+				return []
+			}
+			const computed = getComputedStyle(element)
+			return [
+				{
+					id,
+					...from(topOf(element), element),
+					computed: Object.fromEntries(
+						styles.map((prop) => [prop, computed.getPropertyValue(prop)] as const),
+					),
+				},
+			]
+		})
+	})

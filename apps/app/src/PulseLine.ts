@@ -50,7 +50,7 @@ const nudgeIn = (data: unknown): string | undefined =>
 				found._tag === "Some" ? found.value.thread : undefined,
 			)
 		: undefined
-/** An agent asked to see a layer of a record open here: the look to read and draw (kira/Looks.ts). */
+/** An agent asked what only an open page knows of a record: the look to answer (kira/Looks.ts). */
 const Look = Schema.Struct({ here: Schema.String, look: Schema.String })
 const lookIn = (data: unknown): typeof Look.Type | undefined =>
 	typeof data === "string" && data.startsWith("{") && data.includes('"look"')
@@ -78,7 +78,7 @@ interface Line {
 	readonly paced: Paced
 	/** the homes whose threads the workspace says changed, as it says so */
 	readonly threads: PubSub.PubSub<string>
-	/** the looks this page is asked to draw, as the workspace asks */
+	/** the looks this page is asked to answer, as the workspace asks */
 	readonly looks: PubSub.PubSub<typeof Look.Type>
 }
 
@@ -303,7 +303,7 @@ export class Presence extends Context.Service<
 		 * read the thread again, never the message itself.
 		 */
 		readonly nudges: (id: string) => Stream.Stream<void>
-		/** Each look an agent asks of this page while it is on the record: the id to draw it by. */
+		/** Each look an agent asks of this page while it is on the record: the id to answer it by. */
 		readonly looks: (id: string) => Stream.Stream<string>
 	}
 >()("kira/Presence") {

@@ -79,6 +79,26 @@ export const outlineOf = (
 	for (const layer of layersIn(canvas, { page })) {
 		write(canvas, layer, 0, Math.max(1, depth), lines)
 	}
+	return cut(lines, most)
+}
+
+/** One layer and what is in it as an outline, as a page's is. */
+export const layerOutline = (
+	canvas: Canvas,
+	layer: Layer,
+	{
+		depth = OUTLINE_DEPTH,
+		most = OUTLINE_LINES,
+	}: { readonly depth?: number | undefined; readonly most?: number } = {},
+): string => {
+	const lines: Array<string> = []
+	// `depth` is of the frames inside it: the layer itself is one more
+	write(canvas, layer, 0, Math.max(1, depth) + 1, lines)
+	return cut(lines, most)
+}
+
+/** At most `most` lines, the rest said by how many they are. */
+const cut = (lines: ReadonlyArray<string>, most: number): string => {
 	const more = lines.length - most
 	return (
 		more > 0

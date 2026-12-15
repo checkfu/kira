@@ -1627,7 +1627,12 @@ const DesignPageMade = Html.component({
 				),
 			Reread: () => $.model,
 			AskedLook: ({ look }) =>
-				$.set($.model).run(DrawLook.make({ look }).pipe(Command.as(DesignPageMessage.LookDrawn()))),
+				$.set($.model).run(
+					DrawLook.make({
+						look,
+						selected: selected === undefined ? [] : [selected.id, ...alsoOf($.model)],
+					}).pipe(Command.as(DesignPageMessage.LookDrawn())),
+				),
 			LookDrawn: () => $.model,
 			PickedMint: ({ mint }) => $.evolve({ mint }),
 			Here: ({ people }) =>

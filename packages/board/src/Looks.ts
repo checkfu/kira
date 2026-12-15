@@ -6,12 +6,13 @@ import { drawnCanvas } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
 /**
- * A look at a design: an agent asks to see a layer, and a page that has the design open draws it.
+ * A look at a design: an agent asks what only a browser knows, and a page that has the design
+ * open answers: a layer's picture, where layers are drawn and how large, or what is selected.
  * The server has no browser, so it asks one that is there; the page is told only a look's id on
- * its live line, reads here what to draw, and sends back a PNG. This is what the two agree on.
+ * its live line, reads here what is asked, and sends back its answer. This is what they agree on.
  */
 
-/** Where a page reads what to draw (GET), sends its picture (PUT), or says it could not (DELETE). */
+/** Where a page reads what is asked (GET), sends its answer (PUT), or says it has none (DELETE). */
 export const LOOK_PATH = "/api/looks/"
 
 /** The most bytes one picture may have: what an agent is shown in one answer. */
@@ -34,15 +35,75 @@ export type LookRegion = typeof LookRegion.Type
 /** How many times its drawn size a look is. */
 export const LookScale = Schema.Finite.check(Schema.isBetween({ minimum: 0.5, maximum: 2 }))
 
-/** What a page draws for a look: the whole top frame, and the layer in it to show. */
-export const LookAsked = Schema.Struct({
-	html: Schema.String,
-	layer: Schema.String,
-	fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
-	scale: LookScale,
-	region: Schema.NullOr(LookRegion),
-})
+const Fonts = Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String }))
+
+/** What a page is asked. `html` is whole top frames: a layer's size comes from what holds it. */
+export const LookAsked = Schema.Union([
+	/** a PNG of one layer */
+	Schema.TaggedStruct("Picture", {
+		html: Schema.String,
+		layer: Schema.String,
+		fonts: Fonts,
+		scale: LookScale,
+		region: Schema.NullOr(LookRegion),
+	}),
+	/** where these layers are drawn, and these styles of each as computed */
+	Schema.TaggedStruct("Layout", {
+		html: Schema.String,
+		layers: Schema.Array(Schema.String),
+		styles: Schema.Array(Schema.String),
+		fonts: Fonts,
+	}),
+	/** what its person has selected */
+	Schema.TaggedStruct("Selection", {}),
+])
 export type LookAsked = typeof LookAsked.Type
+export type PictureLook = Extract<LookAsked, { _tag: "Picture" }>
+export type LayoutLook = Extract<LookAsked, { _tag: "Layout" }>
+
+/** A layer as a page drew it, in pixels from the top left corner of its top frame. */
+export const LayerDrawn = Schema.Struct({
+	id: Schema.String,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
+	computed: Schema.Record(Schema.String, Schema.String),
+})
+export type LayerDrawn = typeof LayerDrawn.Type
+
+/** What a page answers in words: a picture is answered as a PNG instead. */
+export const LookTold = Schema.Union([
+	Schema.TaggedStruct("Layout", { layers: Schema.Array(LayerDrawn) }),
+	Schema.TaggedStruct("Selection", { layers: Schema.Array(Schema.String) }),
+])
+export type LookTold = typeof LookTold.Type
+
+/** The fonts a design carries, as a look gives them. */
+const carried = (canvas: Canvas) => fontsOf(canvas).map(({ family, file }) => ({ family, file }))
+
+/** The whole top frames these layers of a drawn design are in, each once, and the design's fonts. */
+export const framesOf = (
+	canvas: Canvas,
+	ids: ReadonlyArray<string>,
+): Pick<LayoutLook, "html" | "fonts"> => {
+	const drawn = drawnCanvas(canvas)
+	const tops = new Map<string, Layer>()
+	for (const id of ids) {
+		let at = drawn.layers.get(id)
+		for (let steps = 0; at !== undefined && steps <= drawn.layers.size; steps += 1) {
+			if (at.parent === null) {
+				tops.set(at.id, at)
+				break
+			}
+			at = drawn.layers.get(at.parent)
+		}
+	}
+	return {
+		html: [...tops.values()].map((top) => layerHtml(canvas, top, { tokens: true })).join("\n"),
+		fonts: carried(canvas),
+	}
+}
 
 /**
  * A layer as it is looked at: with the top frame it is in, whole, since a layer's size and place
@@ -51,7 +112,7 @@ export type LookAsked = typeof LookAsked.Type
 export const lookedAt = (
 	canvas: Canvas,
 	id: string,
-): Pick<LookAsked, "html" | "layer" | "fonts"> & { readonly name: string } => {
+): Pick<PictureLook, "html" | "layer" | "fonts"> & { readonly name: string } => {
 	const drawn = drawnCanvas(canvas)
 	const layer = drawn.layers.get(id)
 	if (layer === undefined || layer.deleted) {
@@ -79,6 +140,6 @@ export const lookedAt = (
 		html: layerHtml(canvas, top, { tokens: true }),
 		layer: id,
 		name: layer.name,
-		fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
+		fonts: carried(canvas),
 	}
 }

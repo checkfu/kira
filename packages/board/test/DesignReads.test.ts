@@ -1,0 +1,178 @@
+import { assert, describe, it } from "vitest"
+import { apply, empty } from "../src/Canvas.ts"
+import type { Canvas, Op } from "../src/Canvas.ts"
+import { infoOf, READ_LAYERS, readDesign, unknownStyles } from "../src/DesignReads.ts"
+import { framesOf } from "../src/Looks.ts"
+import { isRefused } from "../src/Refused.ts"
+
+const made = (ops: ReadonlyArray<Op>): Canvas =>
+	ops.reduce((canvas, op) => apply(canvas, op, () => true).canvas, empty)
+
+const add = (
+	layer: string,
+	home: { readonly page: string } | { readonly parent: string },
+	styles: Readonly<Record<string, string>>,
+	more: { readonly name?: string; readonly content?: string } = {},
+): Op => ({
+	id: `add-${layer}`,
+	_tag: "AddLayer",
+	layer,
+	kind: more.content === undefined ? "frame" : "text",
+	home,
+	place: `p${layer}`,
+	styles,
+	...more,
+})
+
+/** Two pages: a screen with a card and its words, and a frame using a token whose name starts the same. */
+const CANVAS = made([
+	{ id: "1", _tag: "AddPage", page: "one", name: "Phone", place: "a" },
+	{ id: "2", _tag: "AddPage", page: "two", name: "Desk", place: "b" },
+	{ id: "3", _tag: "SetToken", token: "brand", value: "#3355ff" },
+	{ id: "4", _tag: "SetToken", token: "brand-soft", value: "#ddeeff" },
+	add("screen", { page: "one" }, { width: "390px", "min-height": "844px" }, { name: "Home" }),
+	add("card", { parent: "screen" }, { "background-color": "var(--brand)" }, { name: "Card" }),
+	add(
+		"words",
+		{ parent: "card" },
+		{ color: "#FFFFFF", "font-family": "Inter" },
+		{ content: "Sign in" },
+	),
+	add("wide", { page: "two" }, { "background-color": "var(--brand-soft)" }, { name: "Wide" }),
+	{ id: "5", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+])
+
+const find = (asked: {
+	readonly style?: string
+	readonly value?: string
+	readonly token?: string
+	readonly text?: string
+	readonly page?: string
+}) => {
+	const answer = readDesign(CANVAS, { what: "find", ...asked }, "")
+	return answer.what === "find" ? answer.layers.map((layer) => layer.id) : []
+}
+
+const refusedAs = (work: () => unknown) => {
+	try {
+		work()
+	} catch (error) {
+		return isRefused(error) ? error.tag : error
+	}
+	return "answered"
+}
+
+describe("narrow reads of a design", () => {
+	it("an overview lists pages, top frames, components, tokens and the fonts used", () => {
+		assert.deepStrictEqual(readDesign(CANVAS, { what: "overview" }, ""), {
+			what: "overview",
+			pages: [
+				{
+					name: "Phone",
+					frames: [{ id: "screen", name: "Home", width: "390px", height: "844px" }],
+				},
+				{ name: "Desk", frames: [{ id: "wide", name: "Wide" }] },
+			],
+			components: [{ id: "card", name: "Card" }],
+			tokens: [
+				{ name: "brand", value: "#3355ff" },
+				{ name: "brand-soft", value: "#ddeeff" },
+			],
+			textStyles: [],
+			fonts: { carried: [], used: ["Inter"] },
+		})
+	})
+
+	it("one layer comes as html, as an outline or as a component, without what is around it", () => {
+		const as = (form?: "html" | "outline" | "react") => {
+			const answer = readDesign(
+				CANVAS,
+				{ what: "layer", layer: "card", ...(form === undefined ? {} : { as: form }) },
+				"https://kira.example",
+			)
+			return answer.what === "layer" ? answer.text : ""
+		}
+		assert.isTrue(as().startsWith('<div data-layer="card"'))
+		assert.notInclude(as(), "screen")
+		assert.strictEqual(as("outline").split("\n").length, 2)
+		assert.include(as("react"), "export function Card()")
+		assert.strictEqual(
+			refusedAs(() => readDesign(CANVAS, { what: "layer", layer: "nowhere" }, "")),
+			"NotFound",
+		)
+	})
+
+	it("finds layers by a style, a value, a token or words, and by all of them together", () => {
+		assert.deepStrictEqual(find({ token: "brand" }), ["card"])
+		assert.deepStrictEqual(find({ token: "--brand-soft" }), ["wide"])
+		assert.deepStrictEqual(find({ value: "#ffffff" }), ["words"])
+		assert.deepStrictEqual(find({ style: "background-color" }), ["card", "wide"])
+		assert.deepStrictEqual(find({ style: "background-color", page: "Desk" }), ["wide"])
+		assert.deepStrictEqual(find({ text: "sign" }), ["words"])
+		assert.deepStrictEqual(find({ text: "card", token: "brand-soft" }), [])
+		assert.strictEqual(
+			refusedAs(() => find({})),
+			"BadInput",
+		)
+		assert.strictEqual(
+			refusedAs(() => find({ token: "a)(" })),
+			"BadInput",
+		)
+		assert.strictEqual(
+			refusedAs(() => find({ text: "a", page: "Nope" })),
+			"NotFound",
+		)
+	})
+
+	it("lists a search's first matches and says how many more there are", () => {
+		const many = Array.from({ length: READ_LAYERS + 5 }, (_, at) =>
+			add(`t${at}`, { parent: "wide" }, {}, { content: "row" }),
+		).reduce((canvas, op) => apply(canvas, op).canvas, CANVAS)
+		const answer = readDesign(many, { what: "find", text: "row" }, "")
+		assert.strictEqual(answer.what === "find" ? answer.layers.length : 0, READ_LAYERS)
+		assert.strictEqual(answer.what === "find" ? answer.more : 0, 5)
+	})
+
+	it("says what layers are, names the ids that are none's, and the styles that are none", () => {
+		const { layers, missing } = infoOf(CANVAS, ["words", "card", "nowhere", "words"])
+		assert.deepStrictEqual(layers, [
+			{
+				id: "words",
+				kind: "text",
+				name: "",
+				page: "Phone",
+				parent: "card",
+				children: [],
+				text: "Sign in",
+			},
+			{
+				id: "card",
+				kind: "frame",
+				name: "Card",
+				page: "Phone",
+				parent: "screen",
+				children: ["words"],
+				component: true,
+			},
+		])
+		assert.deepStrictEqual(missing, ["nowhere"])
+		assert.deepStrictEqual(unknownStyles(["font-size", "colour"]), ["colour"])
+	})
+
+	it("a layer under a deleted frame is none", () => {
+		const gone = apply(CANVAS, {
+			id: "9",
+			_tag: "SetLayer",
+			layer: "screen",
+			slot: "deleted",
+			value: "1",
+		}).canvas
+		assert.deepStrictEqual(infoOf(gone, ["words"]).missing, ["words"])
+	})
+
+	it("layers to measure come with their whole top frames, each once", () => {
+		const { html } = framesOf(CANVAS, ["words", "card", "wide"])
+		assert.strictEqual(html.split('data-layer="screen"').length, 2)
+		assert.strictEqual(html.split('data-layer="wide"').length, 2)
+	})
+})
