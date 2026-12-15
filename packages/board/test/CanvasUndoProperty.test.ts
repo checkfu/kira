@@ -235,6 +235,18 @@ describe("an edit of a canvas undone", () => {
 		RUNS,
 	)
 
+	it("puts a layer back in a frame that the same edit made an instance", () => {
+		// a frame that is an instance takes no layers: it is a plain frame again before its text comes home
+		const now = after(start, LEFT, "n", [
+			{ _tag: "Flag", layer: 2, slot: "component", value: "1" },
+			{ _tag: "Move", layer: 1, home: 2, place: "t" },
+			{ _tag: "Instance", layer: 0, of: 2 },
+		])
+		const undone = undoneOver(start, now, now, "u", loadsNothing)
+		assert.deepStrictEqual(seen(undone.canvas), seen(start))
+		assert.strictEqual(undone.leftAlone, 0)
+	})
+
 	it.prop(
 		"after an edit of other parts, leaves the canvas with that one alone",
 		{ before: changes(6), beside: changes(6), edit: Edit, since: changes(4) },
