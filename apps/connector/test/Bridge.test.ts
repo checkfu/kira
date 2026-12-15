@@ -27,6 +27,7 @@ import { connectCore } from "../src/Core.ts"
 import { git, makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
 import type {
+	CarryOutcome,
 	FilePatch,
 	RunState,
 	SessionPlace,
@@ -94,6 +95,8 @@ const setUp = (
 		const worked = new Map<string, SessionWork>()
 		/** What was said of the runs. */
 		const ran: Array<RunState> = []
+		/** What was said came of carrying sessions on. */
+		const carried: Array<CarryOutcome> = []
 		const bridge = yield* makeBridge(
 			core,
 			{
@@ -111,6 +114,20 @@ const setUp = (
 						}
 					}),
 				extra: () => Effect.void,
+				carried: (id, _, outcome) =>
+					Effect.sync(() => {
+						carried.push(outcome)
+						const at = sessions.findIndex((each) => each.id === id)
+						const session = sessions[at]
+						if (session !== undefined) {
+							const { carry: __, ...rest } = session
+							sessions[at] =
+								outcome._tag === "Started"
+									? { ...rest, terminal: outcome.terminal, state: null }
+									: rest
+						}
+						return true
+					}),
 				ran: (session, id, state) =>
 					Effect.sync(() => {
 						ran.push(state)
@@ -171,7 +188,8 @@ const setUp = (
 			},
 			{
 				cwd,
-				commands: { shell },
+				commands: { shell, "claude-code": shell },
+				continuesIn: "1 second",
 				// its owner allowed what these tests run, and no setup
 				agreed: { is: (_, text) => Effect.succeed(text._tag === "Run") },
 				log: (line) => Effect.sync(() => void logged.push(line)),
@@ -284,6 +302,7 @@ const setUp = (
 			answered,
 			turned,
 			ran,
+			carried,
 		}
 	})
 
@@ -401,6 +420,75 @@ describe.skipIf(!installed)("the bridge", () => {
 			// its agent's terminal goes on
 			expect((yield* core.list).map(({ labels }) => labels?.[SESSION_LABEL])).toContain(id)
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"carries a session on in its worktree: its conversation, or fresh where there is none",
+		() =>
+			Effect.gen(function* () {
+				const id = fresh()
+				const { repo, places } = repository()
+				// a tool that writes down what it was started with, and has no conversation to go on with at first
+				const tool = join(dirname(repo), "tool")
+				writeFileSync(
+					tool,
+					'#!/bin/sh\n[ "$1" = --continue ] && [ ! -e talked.txt ] && exit 1\necho "got $*" >> got.txt\nread -r line\n',
+					{ mode: 0o755 },
+				)
+				const { bridge, core, sessions, carried } = yield* setUp(
+					[id],
+					[tool],
+					repo,
+					undefined,
+					places,
+				)
+				const be = (to: Partial<MachineSession>) => {
+					const [session] = sessions
+					if (session !== undefined) {
+						sessions[0] = { ...session, ...to }
+					}
+				}
+				const its = Effect.map(core.list, (all) =>
+					all.filter(({ labels }) => labels?.[SESSION_LABEL] === id),
+				)
+				be({ harness: "claude-code" })
+				yield* bridge.reconcile
+				const [{ cwd = "" } = {}] = yield* its
+				const got = () =>
+					existsSync(join(cwd, "got.txt")) ? readFileSync(join(cwd, "got.txt"), "utf8") : ""
+				const wrote = (line: string) =>
+					Effect.sync(got).pipe(
+						Effect.repeat({
+							until: (said) => said.endsWith(`${line}\n`),
+							schedule: Schedule.spaced("50 millis"),
+						}),
+						Effect.timeout("15 seconds"),
+					)
+				yield* wrote("got ")
+				const over = Effect.gen(function* () {
+					for (const { address } of yield* its) {
+						yield* core.kill(address)
+					}
+					yield* bridge.reconcile
+					expect(sessions[0]?.state).toBe("ended")
+				})
+				yield* over
+				be({ carry: { id: "c1", how: { _tag: "Continue" } } })
+				yield* bridge.reconcile
+				yield* wrote("got \ngot ")
+				writeFileSync(join(cwd, "talked.txt"), "yes\n")
+				yield* over
+				be({ carry: { id: "c2", how: { _tag: "Continue" } } })
+				yield* bridge.reconcile
+				yield* wrote("got --continue")
+				yield* over
+				be({ carry: { id: "c3", how: { _tag: "Fresh", prompt: "now the tests" } } })
+				yield* bridge.reconcile
+				yield* wrote("got -- now the tests")
+				expect(carried.map(({ _tag }) => _tag)).toEqual(["Started", "Started", "Started"])
+				const now = yield* its
+				expect(now.map((each) => [each.address, each.cwd])).toEqual([[sessions[0]?.terminal, cwd]])
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
 	it.live("ends a session whose program cannot start here, once, and starts no terminal", () =>

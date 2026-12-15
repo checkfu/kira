@@ -646,6 +646,7 @@ export const handlers = (
 					shown: board.code.shown(id),
 					cost: board.costs.of(id),
 					terminals: board.codeTerminals.of(id),
+					...(session.machine === null ? {} : { carry: board.codeCarry.shown(id, actor) }),
 					asked: door.asked(session.askedIn),
 					discussed: board.messages.naming(`/code/${id}`, 20, board.readerOf(actor)),
 					issue:

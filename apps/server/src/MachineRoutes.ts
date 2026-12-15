@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { CarryWanted } from "@kira/board/CarryWords"
 import { NewRun } from "@kira/board/CodeScriptRuns"
 import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
@@ -79,6 +80,7 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
  *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
+ *   POST /machine/carried    { session, id, outcome }: what came of carrying it on where its agent left it
  *   POST /machine/run        { session, id, state }: how its run of its project's run script stands
  *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
@@ -109,6 +111,9 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
  *                                           the owner's shell (tool null), or another agent
  *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
+ *   POST /api/code/sessions/:id/carry       { id, how } starts its tool again where its agent left it,
+ *                                           in the same session; its owner's alone
+ *   DELETE /api/code/sessions/:id/carry     takes that back, while its machine has not answered
  *   GET /api/code/sessions/:id/run          { script, run, yours }: its project's run script, and how
  *                                           the session's run of it stands
  *   POST /api/code/sessions/:id/run         { id } runs it where the session works, its owner's alone
@@ -217,6 +222,8 @@ export interface MachineHand {
 	readonly outdated: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector can run a project's run script. */
 	readonly runs: (machine: string) => Effect.Effect<boolean>
+	/** Whether its line is up and its connector can carry on a session where its agent left it. */
+	readonly carries: (machine: string) => Effect.Effect<boolean>
 	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
 	readonly push: (
 		machine: string,
@@ -258,6 +265,7 @@ const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
 const RUN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/run(?:\/([0-9a-z_]{1,64}))?$/u
+const CARRY_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/carry$/u
 const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(push|push-to-pull|merge)$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
@@ -504,6 +512,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
 		runs: () => Effect.succeed(false),
+		carries: () => Effect.succeed(false),
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
@@ -590,6 +599,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			? {}
 			: { start: { base: session.base, baseBranch } }
 	}
+	/** That a session is to be carried on; nothing to say of one that is not. */
+	const carryOf = (session: string) => {
+		const carry = board.codeCarry.wanted(session)
+		return carry === null ? {} : { carry }
+	}
 	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
 	const own = (session: string, machine: string) => {
 		if (board.code.get(session)?.machine !== machine) {
@@ -620,6 +634,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											.of(session.id)
 											.map(({ title: _, ...terminal }) => terminal),
 										run: board.codeScriptRuns.wanted(session.id),
+										...carryOf(session.id),
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
@@ -683,11 +698,17 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						if (restarted === true) {
 							board.codeWaiting.holdAll(session, "offline")
 						}
-						return {
-							state: stateIn(
-								board.code.told(session, state, person(owner, at), at, why, "host", detail).life,
-							),
-						}
+						const { life } = board.code.told(
+							session,
+							state,
+							person(owner, at),
+							at,
+							why,
+							"host",
+							detail,
+						)
+						board.codeCarry.heard(session, state, detail, restarted === true)
+						return { state: stateIn(life) }
 					}).pipe(Effect.tap(() => Effect.sync(() => waiting.deliver(session)))),
 				),
 			extra: ({ payload: { session, id, terminal, state } }) =>
@@ -696,6 +717,19 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						own(session, machine)
 						board.codeTerminals.told(id, session, terminal, state, at)
 						return {}
+					}),
+				),
+			carried: ({ payload: { session, id, outcome } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						if (outcome._tag === "Started") {
+							return {
+								wanted: board.codeCarry.started(session, id, outcome.terminal, person(owner, at)),
+							}
+						}
+						board.codeCarry.failed(session, id, outcome.why)
+						return { wanted: true }
 					}),
 				),
 			run: ({ payload: { session, id, state } }) =>
@@ -931,6 +965,24 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.jsonUnsafe(shown, {
 				headers: { "cache-control": "private, no-store" },
 			})
+		})
+
+	/** Its owner has a session carried on where its agent left it, or takes that back. */
+	const carry = (id: string, change: "ask" | "take_back") =>
+		Effect.gen(function* () {
+			const { request, actor } = yield* asking
+			if (change === "take_back") {
+				yield* hand.poke(yield* askBoard(() => board.codeCarry.takeBack(id, actor())))
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			const wanted = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(CarryWanted)),
+				() => new Answered({ status: 400, message: "Say how to carry it on" }),
+			)
+			const on = board.code.get(id)?.machine ?? null
+			const can = on !== null && (yield* hand.carries(on))
+			yield* hand.poke(yield* askBoard(() => board.codeCarry.ask(id, wanted, actor(), can)))
+			return HttpServerResponse.empty({ status: 204 })
 		})
 
 	/** Its project's run script, and how the session's run of it stands. */
@@ -1349,6 +1401,21 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									: undefined,
 					),
 					(found) => answering({ method, path }, found, "Kira couldn't do that."),
+				)
+			}
+			const [, carryId] = CARRY_ROUTE.exec(path) ?? []
+			if (carryId !== undefined) {
+				const change =
+					method === "POST"
+						? ("ask" as const)
+						: method === "DELETE"
+							? ("take_back" as const)
+							: undefined
+				return Option.map(
+					Option.fromUndefinedOr(
+						isOnMachine(carryId) && change !== undefined ? carry(carryId, change) : undefined,
+					),
+					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
 				)
 			}
 			const [, runOf, run] = RUN_ROUTE.exec(path) ?? []

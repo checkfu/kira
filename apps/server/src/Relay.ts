@@ -1,6 +1,7 @@
 import {
 	ARRANGES,
 	CHECKS_PROGRAM,
+	CARRIES,
 	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
@@ -304,6 +305,8 @@ export const makeRelay = (lines: Lines) => {
 		},
 		/** Whether its line is up and its connector knows of runs. */
 		runs: (): boolean => lines.machine()?.can.includes(RUNS) === true,
+		/** Whether its line is up and its connector can carry a session on. */
+		carries: (): boolean => lines.machine()?.can.includes(CARRIES) === true,
 		/** The board has something new for the machine. */
 		poke: () => {
 			const machine = lines.machine()

@@ -249,6 +249,9 @@ export const KEEPS_TURNS = "keeps_turns"
 /** What a connector says it can do: run a project's run script in a session, and stop it. */
 export const RUNS = "runs"
 
+/** What a connector says it can do: carry on a session where its agent left it. */
+export const CARRIES = "carries"
+
 /**
  * Why a session's work did not land: it has no worktree here with work in it; that repository has no
  * `origin`; which branch is its default could not be told, or it is this one, which is never pushed;

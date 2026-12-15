@@ -20,6 +20,7 @@ import {
 	WORK_FILES_MOST,
 } from "@kira/board/MachineWords"
 import { SessionBase } from "@kira/board/SessionBase"
+import { CarryOutcome, CarryWanted } from "@kira/board/CarryWords"
 import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 
@@ -37,6 +38,7 @@ export * from "@kira/board/MachineArranging"
 export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
 export * from "@kira/board/RunWords"
+export * from "@kira/board/CarryWords"
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
@@ -108,6 +110,8 @@ export const MachineSession = Schema.Struct({
 	setup: Schema.optionalKey(SetupWanted),
 	/** The run of its project's run script it is to have; null for none. A Kira built before runs says nothing. */
 	run: Schema.optionalKey(Schema.NullOr(RunWanted)),
+	/** It is to be carried on where its agent left it, in another terminal; left out when it is not. */
+	carry: Schema.optionalKey(CarryWanted),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
 })
@@ -270,6 +274,19 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				state: ExtraState,
 			}),
 			success: Schema.Struct({}),
+			error: MachineRefused,
+		}),
+		/**
+		 * What came of carrying a session on, for the ask of that id: the terminal it is in now, or why it
+		 * is as it was. `wanted` false: the ask was taken back, and what was started for it is ended there.
+		 */
+		HttpApiEndpoint.post("carried", "/carried", {
+			payload: Schema.Struct({
+				session: Schema.String,
+				id: Schema.String,
+				outcome: CarryOutcome,
+			}),
+			success: Schema.Struct({ wanted: Schema.Boolean }),
 			error: MachineRefused,
 		}),
 		/** How a session's run of its project's run script stands. Said only of the one Kira named. */
