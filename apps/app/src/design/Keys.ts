@@ -428,6 +428,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyE",
 	},
 	{
+		keys: "mod+g",
+		label: "Group the selected layers: put them in a frame, each where it is",
+		action: "wrap",
+		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "KeyG",
+	},
+	{
 		keys: "mod+alt+g",
 		label: "Put the selected layers in a frame, each where it is",
 		action: "wrap",
