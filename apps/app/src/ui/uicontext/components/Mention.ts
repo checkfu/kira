@@ -14,13 +14,35 @@ export interface Naming {
 	readonly from: number
 }
 
-/** The "@query" or "#query" just before the caret (the end of the draft when there's no caret), or null. */
-export const namingAt = (draft: string, caret?: number | null): Naming | null => {
+/** The "@" the words before the caret end in, when those words have a space in them. */
+const NAMING_IN_WORDS = /(?:^|\s)@([^@\n]* [^@\n]*)$/u
+
+/**
+ * The "@query" or "#query" just before the caret (the end of the draft when there's no caret), or
+ * null. A space ends it, but for the space inside one of `names`: "@Ada Lo" still names Ada
+ * Lovelace. Where the first of those words is a whole name by itself, the space after it ends it.
+ */
+export const namingAt = (
+	draft: string,
+	caret?: number | null,
+	names: ReadonlyArray<string> = [],
+): Naming | null => {
 	const before = draft.slice(0, caret ?? draft.length)
 	const [, mark, query] = NAMING_BEFORE_CARET.exec(before) ?? []
-	return query === undefined || mark === undefined
-		? null
-		: { mark: mark === "#" ? "#" : "@", query, from: before.length - query.length - 1 }
+	if (query !== undefined && mark !== undefined) {
+		return { mark: mark === "#" ? "#" : "@", query, from: before.length - query.length - 1 }
+	}
+	const words = NAMING_IN_WORDS.exec(before)?.[1]
+	const typed = words?.toLowerCase()
+	if (
+		words === undefined ||
+		typed === undefined ||
+		!names.some((name) => name.toLowerCase().startsWith(typed)) ||
+		names.some((name) => typed.trimEnd() === name.toLowerCase() && typed.endsWith(" "))
+	) {
+		return null
+	}
+	return { mark: "@", query: words, from: before.length - words.length - 1 }
 }
 
 /**
@@ -29,7 +51,7 @@ export const namingAt = (draft: string, caret?: number | null): Naming | null =>
  */
 export const insertNamed = (draft: string, caret: number | null | undefined, text: string) => {
 	const at = Math.min(caret ?? draft.length, draft.length)
-	const naming = namingAt(draft, at)
+	const naming = namingAt(draft, at, text.startsWith("@") ? [text.slice(1)] : [])
 	const before = `${draft.slice(0, naming?.from ?? at)}${text}${text.endsWith("/") ? "" : " "}`
 	const after = draft.slice(at)
 	return { text: before + (after.startsWith(" ") ? after.slice(1) : after), caret: before.length }
@@ -112,10 +134,11 @@ export const mentionSegments = (
 	return out
 }
 
-/** The actors a text mentions by "@Name", each once, in the order of `actors`. */
-export const mentionsIn = (body: string, actors: ReadonlyArray<Actor>): ReadonlyArray<Actor> => {
-	const named = new Set(
-		mentionSegments(body, actors).flatMap((s) => (s._tag === "Mention" ? [s.actor.id] : [])),
-	)
-	return actors.filter((a) => named.has(a.id))
-}
+/** The actors a text mentions by "@Name", each once, in the order the text names them. */
+export const mentionsIn = (body: string, actors: ReadonlyArray<Actor>): ReadonlyArray<Actor> => [
+	...new Map(
+		mentionSegments(body, actors).flatMap((s) =>
+			s._tag === "Mention" ? [[s.actor.id, s.actor] as const] : [],
+		),
+	).values(),
+]
