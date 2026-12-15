@@ -1333,16 +1333,22 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * Ctrl+Z: puts back the person's own latest change made on a screen
 		 * since `since` (when their page opened) that nothing has put back.
 		 * Pressed again, it walks further back. If that change can't be put
-		 * back, the refusal names it, so they can look at it.
+		 * back, the refusal names it, so they can look at it. With `doc` it walks
+		 * that doc's, design's or whiteboard's own changes only.
 		 */
-		undoLast: (actor: Actor, since: number, key: string): ReturnType<typeof undo> => {
+		undoLast: (
+			actor: Actor,
+			since: number,
+			key: string,
+			doc?: string | undefined,
+		): ReturnType<typeof undo> => {
 			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
 				const before = records.ran(key)
 				if (before !== undefined) {
 					return withLine(before, key)
 				}
-				const line = records.lastOwn(actor.by, since)
+				const line = records.lastOwn(actor.by, since, doc)
 				if (line === undefined) {
 					throw refusal("NotFound", "Nothing of yours to undo here.")
 				}

@@ -194,7 +194,8 @@ export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGrou
 }
 
 export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
-	args: {},
+	/** `doc`: only the changes made to that doc, design or whiteboard */
+	args: { doc: Schema.optional(Id) },
 	success: Undone,
 	error: Failure,
 	invalidates: () => [
@@ -219,8 +220,17 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 		Effect.map(Clock.currentTimeMillis, (opened) =>
 			this.toLayer(
 				withClient(
-					(client, keyed) => () =>
-						UiRpc.wrap(keyed((key) => client.UndoLast({ since: Math.floor(opened), key }))),
+					(client, keyed) =>
+						({ doc }) =>
+							UiRpc.wrap(
+								keyed((key) =>
+									client.UndoLast({
+										since: Math.floor(opened),
+										...(doc === undefined ? {} : { doc }),
+										key,
+									}),
+								),
+							),
 				),
 			),
 		),

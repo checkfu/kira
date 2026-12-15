@@ -112,7 +112,7 @@ import {
 	NOTHING_TO_REDO,
 	redoToast,
 	undoChange,
-	undoLast,
+	undoLastIn,
 	undoToast,
 } from "../Kira.ts"
 import type { UndoSettled } from "../Kira.ts"
@@ -519,8 +519,8 @@ const steppedBy = (
 
 /**
  * What a step says, if anything. One that put back all it took on this design says nothing: the
- * canvas shows it. One refused, one that left parts as others made them, and an undo that reached
- * a change outside this design say so.
+ * canvas shows it. One refused and one that left parts as others made them say so, and so does an
+ * undo that reached outside this design, as a server from before the board kept it here may do.
  */
 export const stepToast = (
 	design: string,
@@ -4520,7 +4520,7 @@ const DesignPageMade = Html.component({
 				// a redo is taken back by its line, as the board's latest change walks past it
 				return step._tag === "Line"
 					? busy.run(undoChange(step.seq).pipe(heard))
-					: busy.run(undoLast().pipe(heard))
+					: busy.run(undoLastIn($.props.id).pipe(heard))
 			},
 			PressedRedo: () => {
 				const step = redoStep($.model.steps)

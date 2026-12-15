@@ -2148,21 +2148,26 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// as before the page had its own keys: with nothing of its own to take back, ⌘Z takes back
-	// the person's latest change made anywhere since the app opened
-	it("undoes the person's change made elsewhere when the design has none of its own", async () => {
+	// SEEN: with a design open, ⌘Z tried to take back an automation turned on in another tab, while
+	// nothing on the canvas moved
+	it("undoes the design's own change, not a later one made elsewhere", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			yield* page.expect(layerRow("Hello there")).toExist()
-			// on another page, after this one opened
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(layerRow("Hello there"), "Backspace")
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			// on another page, after it
 			const now = yield* Clock.currentTimeMillis
 			board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, now), "k-title")
 			yield* page.press("z", { code: "KeyZ", meta: true })
-			yield* page.expect(Locator.text("Undone")).toExist()
-			yield* page.expect(Locator.text("It was a change outside this design.")).toExist()
+			yield* page.expect(layerRow("Hello there")).toExist()
+			yield* TestHost.settle
+			// nothing of theirs is left here: it says so, and the other change stays
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("Nothing of yours to undo here.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
+		assert.strictEqual(board.docs.get("d")?.title, "Launch notes")
 	})
 
 	// someone else changed the same layer since: the redo says what it could not put back

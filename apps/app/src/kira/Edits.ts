@@ -51,6 +51,9 @@ export const undoChange = (seq: number) => UndoChange.make({ seq }).pipe(undone)
 /** Ctrl+Z: puts back your own latest change; the page says how it went in a toast. */
 export const undoLast = () => UndoLastChange.make({}).pipe(undone)
 
+/** ⌘Z inside a design: puts back your own latest change to it, never one made elsewhere. */
+export const undoLastIn = (doc: string) => UndoLastChange.make({ doc }).pipe(undone)
+
 /** What an undo of a doc's line left alone, in words; nothing when it put everything back. */
 export const leftWords = (left: number | undefined, part = "block") => {
 	if (left === undefined || left === 0) {

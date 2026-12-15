@@ -239,6 +239,7 @@ export {
 	UndoSettled,
 	undoChange,
 	undoLast,
+	undoLastIn,
 	undoToast,
 	redoToast,
 	NOTHING_TO_REDO,
