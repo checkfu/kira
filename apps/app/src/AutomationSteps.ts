@@ -1,3 +1,4 @@
+import { filteredAt } from "@kira/board/Automations"
 import type { Definition, Step } from "@kira/board/Automations"
 import { actWords } from "@kira/board/ActCatalog"
 import { comparisonsOf } from "@kira/board/RuleTests"
@@ -55,7 +56,7 @@ const waysOut = (
 		case "if":
 			return [
 				...step.rules.map((rule) => ({ to: rule.next, via: `If ${rule.when}` })),
-				{ to: step.otherwise, via: "Otherwise" },
+				{ to: step.otherwise, via: step.filter === true ? "Filtered out" : "Otherwise" },
 			]
 		case "decide":
 			return Object.entries(step.paths).map(([answer, to]) => ({ to, via: `“${answer}”` }))
@@ -280,6 +281,19 @@ export const stepTitle = (name: string, kind: string | null): string => {
 export const stepCalled = (definition: Definition, name: string): string => {
 	const at = stepsInOrder(definition).findIndex((placed) => placed.name === name)
 	return at === -1 ? nameWords(name) : `step ${at + 1}, ${nameWords(name)}`
+}
+
+/** What a run a filter stopped says: done, filtered out, and at which step; none for any other run. */
+export const filteredWords = (
+	definition: Definition | undefined,
+	why: string | null,
+): string | null => {
+	const step = filteredAt(why)
+	return step === null
+		? null
+		: definition === undefined
+			? "Filtered out"
+			: `Filtered out at ${stepCalled(definition, step)}`
 }
 
 /** What a step fills in at run time that can't be said from the definition, in words. */

@@ -156,6 +156,11 @@ export const Step = Schema.Union([
 		// `when` is the text a person reads; with a `test` the rule is that comparison, and `when` says it
 		rules: Schema.Array(Schema.Struct({ when: Text, next: Next, test: Schema.optional(RuleTest) })),
 		otherwise: Next,
+		/**
+		 * A filter, "only continue if": its one rule's test holds and the run goes on, or the run ends
+		 * as done, filtered out. It has no Otherwise.
+		 */
+		filter: Schema.optional(Schema.Literal(true)),
 	}),
 	/** Paths by a model's judgment: a question and a step for each answer. */
 	Schema.Struct({
@@ -443,6 +448,16 @@ const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
 		`${name} may only read, so it can't run this. Let it change things, or pick another under Runs as.`,
 }
 
+/**
+ * What a run that a filter stopped says of itself, in the reason kept with it: this and the step's
+ * name. It is a run that is done, not one that failed.
+ */
+export const FILTERED = "filtered:"
+
+/** The filter that stopped a run, from the reason kept with it; none for any other. */
+export const filteredAt = (why: string | null): string | null =>
+	why !== null && why.startsWith(FILTERED) ? why.slice(FILTERED.length) : null
+
 /** A step's places to go next. */
 const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 	switch (step.kind) {
@@ -661,6 +676,17 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		}
 		if (step.kind === "code" && step.tools.length > 0) {
 			problems.push({ step: name, why: `Its code calls tools in connected apps: ${NO_APPS}` })
+		}
+		if (step.kind === "if" && step.filter === true) {
+			if (step.rules.length !== 1 || step.rules[0]?.test === undefined) {
+				problems.push({ step: name, why: "A filter has one rule, and it is a comparison." })
+			}
+			if (step.otherwise !== null) {
+				problems.push({
+					step: name,
+					why: "A filter ends the run, filtered out, when its comparison does not hold: it has no Otherwise.",
+				})
+			}
 		}
 		if (step.kind === "if") {
 			for (const rule of step.rules) {
@@ -4312,7 +4338,11 @@ export const makeAutomations = (
 				if (known === undefined || life === undefined || life._tag === "Ended") {
 					return
 				}
-				if (how === "failed" && why !== undefined && why.trim() !== "") {
+				if (
+					(how === "failed" || (how === "done" && filteredAt(why ?? null) !== null)) &&
+					why !== undefined &&
+					why.trim() !== ""
+				) {
 					sql.run("UPDATE automation_runs SET why = ? WHERE id = ?", why.trim().slice(0, 500), run)
 				}
 				if (known.dry && result !== undefined) {
@@ -4340,7 +4370,10 @@ export const makeAutomations = (
 				if (how === "stopped" || known.dry) {
 					return
 				}
-				endTold(known, how, why?.slice(0, 500) ?? null, at)
+				// filtered out is no news: the run was never meant to go on
+				if (filteredAt(why ?? null) === null) {
+					endTold(known, how, why?.slice(0, 500) ?? null, at)
+				}
 				const failed = how === "failed" || how === "over_budget"
 				sql.run(
 					`UPDATE automations SET errors_in_row = ${failed ? "errors_in_row + 1" : "0"} WHERE id = ?`,

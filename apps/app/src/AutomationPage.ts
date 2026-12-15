@@ -99,6 +99,7 @@ import {
 	STEP_WORDS,
 	stepCalled,
 	stepSentenceParts,
+	filteredWords,
 	stepsInOrder,
 	wayWords,
 	stepTitle,
@@ -2427,6 +2428,22 @@ export const AutomationPage = Html.component({
 																					?.definition.steps,
 																			),
 																		),
+																	// a run a filter stopped is done: it says where
+																	run.endedHow === "done" &&
+																		filteredWords(
+																			versions.find((version) => version.number === run.version)
+																				?.definition,
+																			run.why,
+																		) !== null &&
+																		h.p
+																			.attrs(sx(styles.note))
+																			.children(
+																				filteredWords(
+																					versions.find((version) => version.number === run.version)
+																						?.definition,
+																					run.why,
+																				) ?? "",
+																			),
 																	// a retry refused, said by the run it was asked of
 																	model.refused?.run === run.id &&
 																		h.p

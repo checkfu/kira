@@ -10,6 +10,7 @@ import {
 	upTo,
 	WAITING_MOST,
 } from "../src/Automations.ts"
+import { FILTERED, filteredAt } from "../src/Automations.ts"
 import type { Definition, EventCondition, EventWhen, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -2295,5 +2296,96 @@ describe("an event trigger's conditions, wider", () => {
 			]),
 			[],
 		)
+	})
+})
+
+// KIR-334: a filter, "only continue if": its test holds and the run goes on, or the run ends as done,
+// filtered out: never a failure, never told as one, and it says which filter stopped it.
+describe("a filter step", () => {
+	const filtering: Definition = {
+		...morning,
+		trigger: { kind: "manual" },
+		start: "only_big",
+		steps: {
+			only_big: {
+				kind: "if",
+				rules: [
+					{
+						when: "{{trigger.body.amount}} is more than 100",
+						next: "say",
+						test: { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 100 }] },
+					},
+				],
+				otherwise: null,
+				filter: true,
+			},
+			say: { kind: "agent", prompt: "Say it is big.", next: null },
+		},
+		notify: { on: ["done", "failed"], to: { kind: "inbox" } },
+	}
+
+	it("sends the host a filter's own end, and checks it is one comparison with no Otherwise", () => {
+		const made = board()
+		const saved = made.automations.saveDraft("a1", 0, filtering, ada(11), "d1")
+		assert.deepStrictEqual(saved.problems, [])
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+		manual(made as ReturnType<typeof on>, "k1", 20)
+		const sent = made.automations.work().send[0]?.translated
+		const nodes = sent !== undefined && "graph" in sent ? sent.graph.nodes : {}
+		assert.deepStrictEqual(nodes["only_big__filtered"], { type: "end", result: "Filtered out" })
+		assert.strictEqual(nodes["only_big"]?.["else"], "only_big__filtered")
+		const other = board()
+		const bad = other.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...filtering,
+				steps: {
+					...filtering.steps,
+					only_big: {
+						kind: "if",
+						rules: [{ when: "x", next: "say" }],
+						otherwise: "say",
+						filter: true,
+					},
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(
+			bad.problems.map((problem) => problem.why),
+			[
+				"A filter has one rule, and it is a comparison.",
+				"A filter ends the run, filtered out, when its comparison does not hold: it has no Otherwise.",
+			],
+		)
+	})
+
+	it("ends a run it stopped as done, saying where, and tells nobody, though done is told", () => {
+		const made = board()
+		const saved = made.automations.saveDraft("a1", 0, filtering, ada(11), "d1")
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+		const live = made as ReturnType<typeof on>
+		manual(live, "k1", 20)
+		manual(live, "k2", 21)
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		made.automations.work()
+		made.automations.started("a1.1", "run_1", 30)
+		// the first was filtered out; the second ran on, and it is told
+		made.automations.ended("a1.1", "done", 0, 40, undefined, undefined, `${FILTERED}only_big`)
+		const filtered = made.automations.run("a1.1")
+		assert.deepStrictEqual(
+			[filtered?.endedHow, filteredAt(filtered?.why ?? null)],
+			["done", "only_big"],
+		)
+		assert.strictEqual(toldAda(live).length, 0, "nothing told of a filtered run")
+		made.automations.work()
+		made.automations.started("a1.2", "run_2", 41)
+		made.automations.ended("a1.2", "done", 0, 50)
+		assert.strictEqual(made.automations.run("a1.2")?.why ?? null, null)
+		assert.strictEqual(toldAda(live).length, 1, "an ordinary done run is told as asked")
+		// neither is a failure: the count of failures in a row stays at none
+		assert.strictEqual(made.automations.get("a1")?.on, true)
 	})
 })
