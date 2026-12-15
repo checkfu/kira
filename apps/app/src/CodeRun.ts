@@ -25,7 +25,7 @@ import { FilePatch, MachineTool } from "@kira/board/MachineWords"
 import { CodeApi, HostThing } from "@kira/wire/CodeApi"
 import { SecureRandom } from "effect/crypto"
 import { AppCommand } from "./AppCommand.ts"
-import { askedWords, CodeClient } from "./CodeClient.ts"
+import { CodeClient, refusalWords } from "./CodeClient.ts"
 import { HttpApiClientError } from "effect/http-api"
 import { WhileRunning } from "./EnterKept.ts"
 import { CodeStarted, titleOf } from "./Code.ts"
@@ -79,7 +79,7 @@ export class CodeHostSettings extends Query.Service<CodeHostSettings>()("kira/Co
 			(client) => () =>
 				HttpApiClientError.wrap(
 					Effect.all({ environments: client.host.environments(), vaults: client.host.vaults() }),
-				).pipe(Effect.mapError(askedWords)),
+				).pipe(Effect.mapError(refusalWords)),
 		),
 	)
 }
