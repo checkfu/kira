@@ -110,4 +110,50 @@ describe("checking a tool by its name", () => {
 				)
 			}),
 	)
+
+	it.effect(
+		"asks the server itself for its tools when no key is set, so one that needs none can be used",
+		() =>
+			Effect.gen(function* () {
+				const board = setUp()
+				const connection = board.connections.get("c1")
+				assert.isDefined(connection)
+				if (connection === undefined) {
+					return
+				}
+				const none = hostWith([])
+				const asked: Array<string> = []
+				const lists = (names: ReadonlyArray<string> | undefined) => (server: string) =>
+					Effect.sync(() => {
+						asked.push(server)
+						return names
+					})
+				// the server lists the tool: confirmed, with nothing asked of the agent service's vault
+				assert.isNull(
+					yield* checkTool(board, none.host, connection, "search", lists(["search", "fetch"])),
+				)
+				assert.deepStrictEqual([asked, none.asked], [[SERVER], []])
+				// it lists others: said, with the names it does list, never a pass
+				const missing = yield* checkTool(
+					board,
+					none.host,
+					connection,
+					"nope",
+					lists(["search", "fetch"]),
+				)
+				assert.include(missing ?? "", "nope")
+				assert.include(missing ?? "", "search, fetch")
+				// it can't be asked (it wants a key, or says nothing): the key is asked for, as before
+				assert.include(
+					(yield* checkTool(board, none.host, connection, "search", lists(undefined))) ?? "",
+					"No credential",
+				)
+				// a server with a key is checked by the agent service with that key, never asked here
+				const keyed = hostWith([{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
+				assert.isNull(
+					yield* checkTool(board, keyed.host, connection, "search", lists(["something-else"])),
+				)
+				assert.strictEqual(keyed.asked.length, 1)
+			}),
+	)
 })

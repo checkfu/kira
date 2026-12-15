@@ -70,7 +70,7 @@ const credentialFor = (
 	server: string,
 ): Effect.Effect<
 	| { readonly server: string; readonly vault: string; readonly credential: string }
-	| { readonly why: string },
+	| { readonly why: string; readonly keyless?: true },
 	CheckfuError
 > =>
 	Effect.gen(function* () {
@@ -84,12 +84,14 @@ const credentialFor = (
 			credentialCovers(credential.auth, server),
 		)
 		if (credentials.length !== 1) {
-			return {
-				why:
-					credentials.length === 0
-						? `No credential in the bot's vault on the agent service is for ${server}. Add one there, then try again.`
-						: `${credentials.length} credentials in the bot's vault on the agent service are for ${server}: keep one, so a call can't be signed with the wrong one.`,
-			}
+			return credentials.length === 0
+				? {
+						why: `No credential in the bot's vault on the agent service is for ${server}. Add one there, then try again.`,
+						keyless: true as const,
+					}
+				: {
+						why: `${credentials.length} credentials in the bot's vault on the agent service are for ${server}: keep one, so a call can't be signed with the wrong one.`,
+					}
 		}
 		return { server, vault: on.vault, credential: credentials[0]?.id ?? "" }
 	})
@@ -104,10 +106,23 @@ export const checkTool = (
 	host: Host,
 	connection: Connection,
 	tool: string,
+	/**
+	 * The tools a server lists when asked with no key (McpTools.ts), or undefined where it won't say: for a
+	 * server that needs no key, so none is set. Asked only when the vault holds no credential for it.
+	 */
+	ask?: (server: string) => Effect.Effect<ReadonlyArray<string> | undefined>,
 ): Effect.Effect<string | null> =>
 	Effect.gen(function* () {
 		const given = yield* credentialFor(board, host, connection.owner, connection.server)
 		if ("why" in given) {
+			if (given.keyless === true && ask !== undefined) {
+				const listed = yield* ask(connection.server)
+				if (listed !== undefined) {
+					return listed.includes(tool)
+						? null
+						: `${connection.server} lists no tool called ${tool}. It lists: ${listed.slice(0, 20).join(", ")}${listed.length > 20 ? ", …" : ""}.`
+				}
+			}
 			return given.why
 		}
 		const asked = yield* host.testTools({
