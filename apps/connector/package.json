@@ -10,11 +10,12 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@effect/platform-node": "catalog:",
+		"@effect/platform-bun": "catalog:",
 		"@kira/wire": "workspace:*",
 		"effect": "catalog:"
 	},
 	"devDependencies": {
+		"@effect/platform-node": "catalog:",
 		"@effect/vitest": "catalog:",
 		"@kira/board": "workspace:*",
 		"@kira/server": "workspace:*",

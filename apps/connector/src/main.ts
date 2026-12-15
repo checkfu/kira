@@ -1,12 +1,14 @@
-#!/usr/bin/env node
-import { NodeRuntime, NodeServices } from "@effect/platform-node"
+#!/usr/bin/env bun
+import { BunRuntime, BunServices } from "@effect/platform-bun"
 import * as Clock from "effect/Clock"
+import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
@@ -16,8 +18,9 @@ import { isAgreed, isArchiveAgreed, keepAgreed, keepArchiveAgreed } from "./Agre
 import { allowing } from "./Allowing.ts"
 import { makeArchiveScripts } from "./ArchiveScripts.ts"
 import { makeArranging } from "./Arranging.ts"
-import type { ArrangingOptions } from "./Arranging.ts"
 import { makeBridge } from "./Bridge.ts"
+import { runCli } from "./Cli.ts"
+import type { Going } from "./Cli.ts"
 import { connectCore } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
@@ -37,6 +40,8 @@ import type { Kept } from "./SignIn.ts"
  *   kira-connector folder "<project name>" <folder>
  *   kira-connector setup
  *
+ * Each takes `--help`; what may be typed is declared in Cli.ts.
+ *
  * `connect` signs this machine in, then runs. `run` uses the sign-in kept
  * from before. Sessions start in `--dir`, or the folder this was run from.
  * `folder` keeps a folder on this machine for one project: sessions filed
@@ -53,55 +58,41 @@ import type { Kept } from "./SignIn.ts"
  * sessions go on when this program, or the line to Kira, stops.
  */
 
-const USAGE = `Usage:
-  kira-connector connect <kira's door address> [--dir <folder>] [--name <name>] [--claude-model <model>] [--codex-model <model>]
-  kira-connector run [--dir <folder>] [--claude-model <model>] [--codex-model <model>]
-  kira-connector folder "<project name>" <folder>
-  kira-connector setup`
-
 const NOT_CONNECTED =
 	"This machine is not connected yet. Run: kira-connector connect <kira's door address>"
 
 const SIGNED_OUT =
 	"This machine was disconnected from Kira, or its sign-in ended. To connect it again, run: connect <kira's door address>"
 
-const flag = (args: ReadonlyArray<string>, name: string) => {
-	const at = args.indexOf(name)
-	return at === -1 ? undefined : args[at + 1]
-}
-
 const now = Clock.currentTimeMillis
 
 /** Asks whoever sits at this terminal. One that closes instead has answered nothing. */
-const asked = (line: string) =>
-	Effect.gen(function* () {
-		const terminal = yield* Terminal.Terminal
-		yield* terminal.display(line)
-		return yield* terminal.readLine
-	}).pipe(
-		Effect.orElseSucceed(() => ""),
-		Effect.provide(NodeServices.layer),
-	)
+const asking = (terminal: Terminal.Terminal) => (line: string) =>
+	Effect.andThen(terminal.display(line), terminal.readLine).pipe(Effect.orElseSucceed(() => ""))
 
-/** The models named when this was started, each used until its owner sets another (see Models.ts). */
-const modelsOf = (args: ReadonlyArray<string>): ArrangingOptions["usual"] => {
-	const claude = flag(args, "--claude-model")
-	const codex = flag(args, "--codex-model")
-	return {
-		...(claude === undefined ? {} : { "claude-code": claude }),
-		...(codex === undefined ? {} : { codex }),
-	}
-}
+/** Why a command did nothing. The command line says it to whoever ran it, and ends with 1. */
+const notDone = (message: string) => Effect.fail(new CliError.UserError({ cause: message }))
+const saying = Effect.mapError(
+	(error: { readonly message: string }) => new CliError.UserError({ cause: error.message }),
+)
+
+/** The sign-in kept from before. */
+const signedIn = Effect.flatMap(
+	readKept,
+	Option.match({ onNone: () => notDone(NOT_CONNECTED), onSome: Effect.succeed }),
+)
 
 /** Holds the line to Kira, dialing again whenever it goes. */
-const hold = (signedIn: Kept, cwd: string, usual: ArrangingOptions["usual"]) =>
+const hold = (signed: Kept, { dir, models: usual }: Going) =>
 	Effect.gen(function* () {
+		const cwd = resolve(dir ?? ".")
+		const files = yield* Effect.context<FileSystem.FileSystem>()
 		const core = yield* connectCore()
-		let kept = signedIn
+		let kept = signed
 		// over every line this program holds: a message cut off with one is not typed again over the next
 		const typed = makeTyped()
 		const scripts = yield* makeArchiveScripts((project, script) =>
-			Effect.provide(isArchiveAgreed(project, script), NodeServices.layer),
+			Effect.provideContext(isArchiveAgreed(project, script), files),
 		)
 		/** Whether to dial again: not once the sign-in itself is over. */
 		const once = Effect.gen(function* () {
@@ -123,7 +114,7 @@ const hold = (signedIn: Kept, cwd: string, usual: ArrangingOptions["usual"]) =>
 				places,
 				landing: makeLanding(places),
 				agreed: {
-					is: (project, plan) => Effect.provide(isAgreed(project, plan), NodeServices.layer),
+					is: (project, plan) => Effect.provideContext(isAgreed(project, plan), files),
 				},
 				scripts,
 				typed,
@@ -149,66 +140,51 @@ const hold = (signedIn: Kept, cwd: string, usual: ArrangingOptions["usual"]) =>
 		yield* Effect.repeat(once, { while: (again) => again, schedule: Schedule.spaced("5 seconds") })
 	}).pipe(Effect.scoped)
 
-const main = Effect.gen(function* () {
-	const [command, ...args] = process.argv.slice(2)
-	const cwd = resolve(flag(args, "--dir") ?? process.cwd())
-	const usual = modelsOf(args)
-	if (command === "connect") {
-		const [address] = args
-		if (address === undefined || address.startsWith("--")) {
-			return yield* Console.error(USAGE)
-		}
-		const name = flag(args, "--name")
-		const kept = yield* signIn(address, {
-			now,
-			say: (line) => Console.log(line),
-			...(name === undefined ? {} : { name }),
-		})
-		yield* Console.log(`Signed in. Kept in ${keptPath()}.`)
-		return yield* hold(kept, cwd, usual)
-	}
-	if (command === "folder") {
-		const [name, path] = args
-		if (name === undefined || path === undefined || name.startsWith("--")) {
-			return yield* Console.error(USAGE)
-		}
-		const kept = yield* readKept
-		if (Option.isNone(kept)) {
-			return yield* Console.error(NOT_CONNECTED)
-		}
-		const folder = resolve(path)
-		const files = yield* FileSystem.FileSystem
-		const info = yield* Effect.option(files.stat(folder))
-		if (Option.isNone(info) || info.value.type !== "Directory") {
-			return yield* Console.error(`${folder} is not a folder on this machine. Nothing was kept.`)
-		}
-		const found = yield* kiraOf(yield* fresh(kept.value, now)).projects(name)
-		const [project, ...others] = found
-		if (project === undefined) {
-			return yield* Console.error(
-				`Kira has no project named "${name}". Nothing was kept. Check the name on the project's page.`,
+const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
+	connect: (address, name, going) =>
+		Effect.gen(function* () {
+			const kept = yield* signIn(address, {
+				now,
+				say: (line) => Console.log(line),
+				...(name === null ? {} : { name }),
+			})
+			yield* Console.log(`Signed in. Kept in ${keptPath()}.`)
+			yield* hold(kept, going)
+		}).pipe(saying),
+	run: (going) => Effect.flatMap(signedIn, (kept) => hold(kept, going)).pipe(saying),
+	folder: (name, path) =>
+		Effect.gen(function* () {
+			const kept = yield* signedIn
+			const folder = resolve(path)
+			const files = yield* FileSystem.FileSystem
+			const info = yield* Effect.option(files.stat(folder))
+			if (Option.isNone(info) || info.value.type !== "Directory") {
+				return yield* notDone(`${folder} is not a folder on this machine. Nothing was kept.`)
+			}
+			const found = yield* kiraOf(yield* fresh(kept, now)).projects(name)
+			const [project, ...others] = found
+			if (project === undefined) {
+				return yield* notDone(
+					`Kira has no project named "${name}". Nothing was kept. Check the name on the project's page.`,
+				)
+			}
+			if (others.length > 0) {
+				return yield* notDone(
+					`Kira has ${found.length} projects named "${name}". Nothing was kept. Rename one in Kira first.`,
+				)
+			}
+			yield* keepFolder(project, folder)
+			return yield* Console.log(
+				`Sessions filed under "${project.title}" start in ${folder} on this machine. Kept in ${foldersPath()}.`,
 			)
-		}
-		if (others.length > 0) {
-			return yield* Console.error(
-				`Kira has ${found.length} projects named "${name}". Nothing was kept. Rename one in Kira first.`,
-			)
-		}
-		yield* keepFolder(project, folder)
-		return yield* Console.log(
-			`Sessions filed under "${project.title}" start in ${folder} on this machine. Kept in ${foldersPath()}.`,
-		)
-	}
-	if (command === "setup") {
-		const kept = yield* readKept
-		if (Option.isNone(kept)) {
-			return yield* Console.error(NOT_CONNECTED)
-		}
+		}).pipe(saying),
+	setup: Effect.gen(function* () {
+		const kept = yield* signedIn
 		// read and answered by a person: not by what is piped in
 		if (!process.stdin.isTTY || !process.stdout.isTTY) {
-			return yield* Console.error("Run this in a terminal: it shows what would run, and asks you.")
+			return yield* notDone("Run this in a terminal: it shows what would run, and asks you.")
 		}
-		const kira = kiraOf(yield* fresh(kept.value, now))
+		const kira = kiraOf(yield* fresh(kept, now))
 		return yield* allowing({
 			sessions: yield* kira.sessions,
 			is: isAgreed,
@@ -217,21 +193,11 @@ const main = Effect.gen(function* () {
 			isArchive: isArchiveAgreed,
 			keepArchive: keepArchiveAgreed,
 			say: (line) => Console.log(line),
-			ask: asked,
+			ask: asking(yield* Terminal.Terminal),
 		})
-	}
-	if (command === "run") {
-		const kept = yield* readKept
-		if (Option.isNone(kept)) {
-			return yield* Console.error(NOT_CONNECTED)
-		}
-		return yield* hold(kept.value, cwd, usual)
-	}
-	return yield* Console.error(USAGE)
-}).pipe(
-	Effect.tapError((error: { readonly message: string }) => Console.error(error.message)),
-	Effect.ignore,
-	Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
-)
+	}).pipe(saying),
+})
 
-NodeRuntime.runMain(main)
+BunRuntime.runMain(
+	cli(process.argv.slice(2)).pipe(Effect.provide([BunServices.layer, FetchHttpClient.layer])),
+)
