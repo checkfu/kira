@@ -54,7 +54,7 @@ const readPage = (asked: string) =>
 						onFailure: () => undefined,
 					}))
 		return { title: titleIn(html) ?? null, frame: frame ?? null } satisfies PageTitled
-	}).pipe(Effect.catch(() => Effect.succeed(UNREAD)))
+	}).pipe(Effect.orElseSucceed(() => UNREAD))
 
 /**
  * Reads what a web page calls itself and where it may be framed from, for a link in a doc
