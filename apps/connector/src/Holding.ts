@@ -1,6 +1,7 @@
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import type * as Schedule from "effect/Schedule"
+import * as Duration from "effect/Duration"
+import * as Schedule from "effect/Schedule"
 import type * as Scope from "effect/Scope"
 import type { CoreError } from "./Core.ts"
 import type { LineEnded } from "./Line.ts"
@@ -12,6 +13,18 @@ import type { LineEnded } from "./Line.ts"
 /** This machine's sign-in is over: dialing again cannot help. */
 export class SignedOut extends Data.TaggedError("SignedOut")<{ readonly message: string }> {}
 
+/** The line went too soon to be counted as one that held: the next try waits longer. */
+export class Dropped extends Data.TaggedError("Dropped")<{ readonly message: string }> {}
+
+/** How long a line has to be up for the waits to start from the shortest again. */
+export const STEADY = Duration.minutes(1)
+
+/** When to dial again: soon, then later each time up to a minute, and not all machines at once. */
+export const REDIAL = Schedule.min([
+	Schedule.exponential("1 second"),
+	Schedule.spaced("60 seconds"),
+]).pipe(Schedule.jittered)
+
 /** What can go wrong in one try and be better in the next. */
 interface Passing {
 	readonly _tag: string
@@ -19,7 +32,7 @@ interface Passing {
 }
 
 /** Whether another try may go better. */
-const passes = <E extends Passing>(error: E | SignedOut): error is E => error._tag !== "SignedOut"
+const passes = (error: Passing): boolean => error._tag !== "SignedOut"
 
 export const holding = <
 	C extends { readonly lost: Effect.Effect<never, CoreError> },
@@ -38,27 +51,32 @@ export const holding = <
 	readonly start: (
 		core: C,
 	) => Effect.Effect<{ readonly ended: Effect.Effect<LineEnded, E> }, E | SignedOut, R>
-	/** when to try again */
+	/** when to try again after a try that failed, or a line that soon went; one that ends, ends it all */
 	readonly again: Schedule.Schedule<unknown>
 	readonly say: (line: string) => Effect.Effect<void>
 }): Effect.Effect<
 	never,
-	CoreError | SignedOut,
+	E | CoreError | Dropped | SignedOut,
 	Exclude<R, Scope.Scope> | Exclude<RC, Scope.Scope>
 > => {
 	const once = Effect.gen(function* () {
 		const mine = yield* core
 		const { ended } = yield* start(mine)
-		const { code, reason } = yield* Effect.raceFirst(ended, mine.lost)
-		yield* say(`The line to Kira closed (${code}${reason === "" ? "" : `: ${reason}`}).`)
+		const [up, { code, reason }] = yield* Effect.timed(Effect.raceFirst(ended, mine.lost))
+		const message = `The line to Kira closed (${code}${reason === "" ? "" : `: ${reason}`}).`
+		if (Duration.isLessThan(up, STEADY)) {
+			return yield* new Dropped({ message })
+		}
+		return yield* say(message)
 	}).pipe(
 		Effect.scoped,
-		Effect.catchIf(passes, (error) => say(error.message)),
+		// a sign-in that is over is said once, by the program as it ends
+		Effect.tapError((error) => (passes(error) ? say(error.message) : Effect.void)),
+		Effect.retry({ schedule: again, while: passes }),
 	)
 	return Effect.gen(function* () {
 		// one that is not on this machine is said at once, to whoever started this: trying again is no help
 		yield* Effect.scoped(core)
-		yield* Effect.repeat(once, again)
-		return yield* Effect.never
+		return yield* Effect.forever(Effect.andThen(once, Effect.sleep("1 second")))
 	})
 }

@@ -42,6 +42,7 @@ import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
 import * as FileSystem from "effect/FileSystem"
 import * as Result from "effect/Result"
+import * as Queue from "effect/Queue"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
@@ -963,6 +964,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					),
 				)
 				yield* Effect.forkScoped(Effect.repeat(reconcile, Schedule.spaced(READ_EVERY)))
+				// one more read of the sessions takes in every poke that came before it
+				const pokes = yield* Queue.sliding<void>(1)
+				yield* Effect.forkScoped(Effect.forever(Effect.andThen(Queue.take(pokes), reconcile)))
 				yield* Stream.runForEach(line.incoming, (message) => {
 					if (typeof message !== "string") {
 						const unpacked = unpackView(message)
@@ -996,7 +1000,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							return FiberMap.remove(fibers, words.view)
 						}
 						case "poke": {
-							return Effect.forkScoped(reconcile)
+							return Queue.offer(pokes, undefined)
 						}
 						case "stop": {
 							// watched apart from the line, as a patch is read

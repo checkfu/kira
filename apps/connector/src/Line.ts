@@ -1,4 +1,4 @@
-import { MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
+import { MACHINE_PING, MACHINE_PONG, MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
 import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
 import type { MachineArchiving } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
@@ -10,8 +10,10 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import type * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
+import * as Socket from "effect/socket/Socket"
 import * as Stream from "effect/Stream"
 import type { Kira, KiraError, Line, MachineProjects } from "./Bridge.ts"
 import { SignInError } from "./SignIn.ts"
@@ -22,8 +24,6 @@ import type { Kept, SignedIn } from "./SignIn.ts"
  * the two things it asks the board. Nothing on the machine listens for
  * Kira; the machine always calls.
  */
-
-const isBuffer = Schema.is(Schema.instanceOf(ArrayBuffer))
 
 const kiraError = (message: string): KiraError => ({ _tag: "KiraError", message })
 
@@ -157,6 +157,51 @@ export interface LineEnded {
 	readonly reason: string
 }
 
+/** The code of a line that went with no goodbye. */
+const NO_GOODBYE = 1006
+
+const endedBy = ({ reason }: Socket.SocketError): LineEnded =>
+	reason._tag === "SocketCloseError"
+		? { code: reason.code, reason: reason.closeReason ?? "" }
+		: { code: NO_GOODBYE, reason: "" }
+
+/** Why a line was not opened. */
+const notOpened = ({ reason }: Socket.SocketError): KiraError => {
+	if (reason._tag === "SocketOpenError" && reason.kind === "Timeout") {
+		return kiraError("Kira did not answer in time.")
+	}
+	return kiraError(
+		reason._tag === "SocketCloseError" && (reason.closeReason ?? "") !== ""
+			? (reason.closeReason ?? "")
+			: "Kira did not take this machine's line. Is it still connected in Kira?",
+	)
+}
+
+/** How long Kira is given to take the line. */
+export const OPEN_WAIT = "10 seconds"
+/** How often a line is tried, and how long its answer may take. */
+export const PING_EVERY = "30 seconds"
+export const PONG_WAIT = "20 seconds"
+
+/**
+ * Settles once Kira no longer answers: a computer that slept or changed networks is told nothing of
+ * a line it lost. A Kira that does not answer the first ping is one from before them, and is not
+ * asked again.
+ */
+const silence = (ping: Effect.Effect<void>, pongs: Queue.Dequeue<void>) => {
+	const answered = Effect.andThen(
+		ping,
+		Effect.map(Effect.timeoutOption(Queue.take(pongs), PONG_WAIT), Option.isSome),
+	)
+	return Effect.gen(function* () {
+		if (!(yield* answered)) {
+			return yield* Effect.never
+		}
+		yield* Effect.repeat(Effect.delay(answered, PING_EVERY), { while: (heard) => heard })
+		return { code: NO_GOODBYE, reason: "Kira stopped answering" }
+	})
+}
+
 /**
  * Dials the machine's line. Answers once it is up; `ended` settles when it
  * goes. Its token rides in the subprotocol list, the one place a WebSocket
@@ -164,53 +209,38 @@ export interface LineEnded {
  */
 export const dial = Effect.fn("Line.dial")(function* (kept: Kept) {
 	const incoming = yield* Queue.unbounded<string | Uint8Array, Cause.Done>()
-	const url = `${kept.door.replace(/^http/u, "ws")}/machine/socket`
-	const socket = yield* Effect.acquireRelease(
-		Effect.sync(() => {
-			const made = new WebSocket(url, [MACHINE_PROTOCOL, tokenProtocol(kept.access)])
-			made.binaryType = "arraybuffer"
-			return made
-		}),
-		(made) => Effect.sync(() => made.close(1000)),
+	const pongs = yield* Queue.sliding<void>(1)
+	const over = yield* Deferred.make<LineEnded>()
+	const socket = yield* Socket.makeWebSocket(
+		`${kept.door.replace(/^http/u, "ws")}/machine/socket`,
+		{
+			protocols: [MACHINE_PROTOCOL, tokenProtocol(kept.access)],
+			openTimeout: OPEN_WAIT,
+		},
 	)
-	const ended = yield* Effect.forkScoped(
-		Effect.callback<LineEnded>((resume) => {
-			socket.addEventListener("close", (event) =>
-				resume(Effect.succeed({ code: event.code, reason: event.reason })),
-			)
-		}),
-	)
-	socket.addEventListener("message", (event) => {
-		const data: unknown = event.data
-		if (typeof data === "string") {
-			Queue.offerUnsafe(incoming, data)
-		} else if (isBuffer(data)) {
-			Queue.offerUnsafe(incoming, new Uint8Array(data))
-		}
-	})
-	socket.addEventListener("close", () => Queue.endUnsafe(incoming))
-	yield* Effect.callback<void, KiraError>((resume) => {
-		socket.addEventListener("open", () => resume(Effect.void))
-		socket.addEventListener("close", (event) =>
-			resume(
-				Effect.fail(
-					kiraError(
-						event.reason === ""
-							? "Kira did not take this machine's line. Is it still connected in Kira?"
-							: event.reason,
-					),
-				),
+	const reader = yield* Effect.mapError(socket.reader, notOpened)
+	const writer = yield* socket.writer
+	const end = (why: LineEnded) => Effect.andThen(Deferred.succeed(over, why), Queue.end(incoming))
+	yield* Effect.forever(
+		Effect.flatMap(reader.pull, (messages) =>
+			Effect.forEach(
+				messages,
+				(message) =>
+					message === MACHINE_PONG ? Queue.offer(pongs, undefined) : Queue.offer(incoming, message),
+				{ discard: true },
 			),
+		),
+	).pipe(
+		Effect.catch((error: Socket.SocketError) => end(endedBy(error))),
+		// a line let go of here is sent nothing more
+		Effect.onInterrupt(() => end({ code: NO_GOODBYE, reason: "" })),
+		Effect.forkScoped,
+	)
+	const send = (message: string | Uint8Array) =>
+		Effect.flatMap(Deferred.isDone(over), (gone) =>
+			gone ? Effect.void : Effect.ignore(writer.write(message)),
 		)
-	})
-	const line: Line = {
-		incoming: Stream.fromQueue(incoming),
-		send: (message) =>
-			Effect.sync(() => {
-				if (socket.readyState === WebSocket.OPEN) {
-					socket.send(message)
-				}
-			}),
-	}
-	return { line, ended }
+	yield* Effect.forkScoped(Effect.flatMap(silence(send(MACHINE_PING), pongs), end))
+	const line: Line = { incoming: Stream.fromQueue(incoming), send }
+	return { line, ended: Deferred.await(over) }
 })

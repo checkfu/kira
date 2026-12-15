@@ -112,6 +112,14 @@ export const MergeWords = Schema.Struct({
 })
 export type MergeWords = typeof MergeWords.Type
 
+/**
+ * What a machine sends now and then to find out whether its line still carries anything, and the
+ * answer. Kira's runtime answers it by these exact characters while the machine's object sleeps, so
+ * neither is among the words below, and a Kira from before them says nothing to it.
+ */
+export const MACHINE_PING = "kira-ping"
+export const MACHINE_PONG = "kira-pong"
+
 /** Kira to a machine. */
 export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
