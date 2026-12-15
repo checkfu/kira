@@ -139,6 +139,7 @@ export const PROJECT_FIELDS = [
 	"session_hours",
 	"review_tells",
 	"review_bots",
+	"merge_method",
 	"lead",
 ] as const
 
@@ -188,7 +189,10 @@ export const editProject = (
 ) => {
 	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"
 	const to = change[field] ?? null
-	return EditProject.make({ id: shown.id, field, was: shown[field], to }).pipe(settled(request))
+	// one an older server does not send is not set
+	return EditProject.make({ id: shown.id, field, was: shown[field] ?? null, to }).pipe(
+		settled(request),
+	)
 }
 
 export { BotId }
