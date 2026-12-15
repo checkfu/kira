@@ -78,12 +78,13 @@ export const hostNotice = (
 const STARTS: ReadonlyArray<{
 	value: string
 	label: string
-	icon: "person" | "calendar" | "pulse" | "inbox" | "link" | "mail"
+	icon: "person" | "calendar" | "clock" | "pulse" | "inbox" | "link" | "mail"
 	tint: string
 }> = [
 	{ value: "manual", label: "By hand", icon: "person", tint: color.neutral },
 	{ value: "schedule", label: "Schedule", icon: "calendar", tint: color.info },
 	{ value: "event", label: "Change in Kira", icon: "pulse", tint: color.agent },
+	{ value: "date", label: "Date", icon: "clock", tint: color.info },
 	{ value: "queue", label: "Queue", icon: "inbox", tint: color.warning },
 	{ value: "webhook", label: "Webhook", icon: "link", tint: color.done },
 	{ value: "email", label: "Email", icon: "mail", tint: color.caution },

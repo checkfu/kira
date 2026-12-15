@@ -114,6 +114,7 @@ const MAKES_A_RUN = {
 	heard: "a change on the board matched its trigger",
 	tendQueues: "a queue it watches had something for it",
 	tendSchedules: "its schedule came round",
+	tendDates: "a date a record holds came",
 	delivered: "its web hook was called",
 	queueMatching: "its backlog was worked on turning on",
 } as const
@@ -132,6 +133,7 @@ const NOT_MOVES = {
 	turnOn: "a version goes live: runs queued for an older one end at tidy",
 	nextQueue: "a read: when a queue is next looked at",
 	nextScheduled: "a read: when a schedule next comes round",
+	nextDate: "a read: when a record's date next comes",
 	life: "a read: where a run is",
 	run: "a read",
 	runs: "a read",

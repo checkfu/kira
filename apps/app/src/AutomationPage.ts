@@ -61,6 +61,7 @@ import { ENDED, runsAsWords, standing, standingWords, ringOf } from "./Automatio
 import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
+import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
 	Building,
@@ -280,6 +281,12 @@ export const triggerWords = (
 					? ""
 					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
 			}`
+		case "date":
+			return `${dateWords(trigger)}${trigger.project === undefined ? "" : ", in a project"}${
+				conditionsOf(trigger).length === 0
+					? ""
+					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
+			}`
 		case "webhook":
 			return "When its webhook is called"
 		case "email":
@@ -316,6 +323,8 @@ export const causeWords = (cause: Cause): string => {
 				? `${said} was ${record?.made ?? "added"}`
 				: `${said}'s ${cause.field} changed`
 		}
+		case "date":
+			return dateCauseWords(cause.type, cause.field)
 		case "webhook":
 			return "Its webhook"
 		case "email":

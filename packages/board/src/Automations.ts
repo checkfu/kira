@@ -4,6 +4,15 @@ import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import { EVENT_RECORDS, EventOn, heardOn, isOn, NEW_EVENT_FIELDS } from "./AutomationEvents.ts"
+import {
+	comeBetween,
+	DATE_TRIGGER,
+	dateKey,
+	dateProblems,
+	DATES_EVERY,
+	DATES_FROM,
+	nextCome,
+} from "./AutomationDates.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import {
 	END_REASON,
@@ -301,6 +310,18 @@ export const Trigger = Schema.Union([
 			Schema.isMinLength(1),
 		),
 	}),
+	/**
+	 * A date a record holds, or so long before or after it: each record of the type, maybe in a
+	 * project, holding its conditions when that moment comes, starts one run. A date moved starts
+	 * another at its new moment; one unmoved never does again.
+	 */
+	Schema.Struct({
+		...DATE_TRIGGER,
+		project: Schema.optional(Id),
+		conditions: Schema.optional(
+			Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST)),
+		),
+	}),
 	/** A webhook: an address holding a long random secret. */
 	Schema.Struct({ kind: Schema.Literal("webhook") }),
 	/** An email to an address made for it. */
@@ -426,7 +447,10 @@ export const NO_APPS =
  */
 /** Why an event trigger would never start: a field its record doesn't have, or a condition of the wrong kind for what is kept there. */
 const eventProblems = (
-	trigger: Extract<Trigger, { readonly kind: "event" }>,
+	trigger: Pick<
+		Extract<Trigger, { readonly kind: "event" }>,
+		"on" | "when" | "fields" | "conditions"
+	>,
 	checking: Checking,
 ): ReadonlyArray<Problem> => {
 	const { fieldOf, labelStands } = checking
@@ -509,6 +533,13 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			step: null,
 			why: "The channel it tells how its runs end isn't one everyone reads. Pick another, or the inbox.",
 		})
+	}
+	if (definition.trigger.kind === "date") {
+		const { on, conditions } = definition.trigger
+		problems.push(
+			...dateProblems(definition.trigger).map((why) => ({ step: null, why })),
+			...eventProblems({ on, conditions }, checking),
+		)
 	}
 	if (definition.bot === "") {
 		problems.push({ step: null, why: NO_BOT })
@@ -603,6 +634,13 @@ export const Cause = Schema.Union([
 	/** A change in Kira: which record, and which of its fields. */
 	Schema.Struct({
 		kind: Schema.Literal("event"),
+		type: Schema.String,
+		record: Schema.String,
+		field: Schema.String,
+	}),
+	/** A date a record holds that came, or the moment so long from it: which record and date. */
+	Schema.Struct({
+		kind: Schema.Literal("date"),
 		type: Schema.String,
 		record: Schema.String,
 		field: Schema.String,
@@ -1403,6 +1441,45 @@ export const makeAutomations = (
 					[{ id, queue: definition.trigger, due: due ?? (asked === null ? 0 : null) }]
 				: [],
 		)
+	/**
+	 * Automations that are on with a date, how far each has looked (its last slot taken), and whether
+	 * its runs waiting are at their most.
+	 */
+	const dated = () =>
+		rows(
+			sql,
+			Schema.Struct({
+				id: Schema.String,
+				definition: Schema.fromJsonString(Definition),
+				lastSlot: Schema.NullOr(Schema.Int),
+				waiting: Schema.Int,
+			}),
+			`SELECT automations.id, automation_versions.definition, automations.last_slot AS lastSlot,
+				automations.waiting
+			FROM automations
+			JOIN automation_versions ON automation_versions.automation = automations.id
+				AND automation_versions.number = automations.live
+			WHERE automations.turned_on = 1 AND automations.archived = 0`,
+		).flatMap(({ id, definition, lastSlot, waiting }) =>
+			definition.trigger.kind === "date"
+				? [
+						{
+							id,
+							trigger: definition.trigger,
+							looked: lastSlot ?? 0,
+							full: waiting >= WAITING_MOST,
+						},
+					]
+				: [],
+		)
+	/** A record's whole row, as its conditions and its run's body read it. */
+	const rowOf = (on: EventOn, id: string): EventRow | undefined =>
+		rows(
+			sql,
+			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+			`SELECT * FROM ${EVENT_RECORDS[on].table} WHERE id = ?`,
+			id,
+		)[0]
 	/** The project a record is part of: its own, its home's for a message, itself for a project. */
 	const projectOf = (type: string, id: string, depth = 0): string | null => {
 		const one = (query: string) =>
@@ -1925,11 +2002,13 @@ export const makeAutomations = (
 	 * reads as it will. Null when it starts some other way, or no record would start it yet.
 	 */
 	const sampleOf = (trigger: Trigger): string | null => {
-		if (trigger.kind !== "event") {
+		if (trigger.kind !== "event" && trigger.kind !== "date") {
 			return null
 		}
 		const { table, type } = EVENT_RECORDS[trigger.on]
 		const conditions = conditionsOf(trigger)
+		// a date's try is given a record that has the date
+		const dateOf = trigger.kind === "date" ? trigger.field : null
 		const record = rows(
 			sql,
 			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
@@ -1937,6 +2016,7 @@ export const makeAutomations = (
 		).find(
 			(each) =>
 				isOn(trigger.on, each) &&
+				(dateOf === null || (each[dateOf] ?? null) !== null) &&
 				conditions.every((condition) => holds(each, condition)) &&
 				// a direct conversation is no sample either
 				heardOf(type, String(each["id"])),
@@ -1946,7 +2026,12 @@ export const makeAutomations = (
 			: eventBody(
 					{
 						type: trigger.on,
-						field: trigger.when?.kind === "changed" ? (trigger.when.field ?? "") : "",
+						field:
+							trigger.kind === "date"
+								? trigger.field
+								: trigger.when?.kind === "changed"
+									? (trigger.when.field ?? "")
+									: "",
 					},
 					record,
 				)
@@ -1954,7 +2039,11 @@ export const makeAutomations = (
 	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
 	const withLabelIds = (definition: Definition): Definition => {
 		const { trigger } = definition
-		if (trigger.kind !== "event" || trigger.on !== "issue" || trigger.conditions === undefined) {
+		if (
+			(trigger.kind !== "event" && trigger.kind !== "date") ||
+			trigger.on !== "issue" ||
+			trigger.conditions === undefined
+		) {
 			return definition
 		}
 		const conditions = trigger.conditions.map((condition) => {
@@ -2063,7 +2152,9 @@ export const makeAutomations = (
 						? (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
 						: trigger?.kind === "queue"
 							? (row.queueDue ?? (row.queueAsked === null ? at : null))
-							: null
+							: trigger?.kind === "date"
+								? nextCome(sql, trigger, Math.max(row.lastSlot ?? 0, at))
+								: null
 				return {
 					id: row.id,
 					bot: row.definition?.bot ?? null,
@@ -2440,6 +2531,79 @@ export const makeAutomations = (
 						),
 					)
 				}
+				return admitted
+			})
+		},
+
+		/**
+		 * When a date next comes for any automation that is on; null with none ahead, or while they
+		 * are paused. One is looked at once a minute at most, and one whose runs waiting are at their
+		 * most is looked at again in a minute, or as soon as one of them starts.
+		 */
+		nextDate: (now: number): number | null =>
+			paused()
+				? null
+				: dated().reduce<number | null>((soonest, each) => {
+						const come = nextCome(sql, each.trigger, Math.max(each.looked, now - DATES_FROM))
+						if (come === null) {
+							return soonest
+						}
+						const due = each.full
+							? Math.max(come, now + DATES_EVERY)
+							: Math.max(come, each.looked + DATES_EVERY)
+						return soonest === null ? due : Math.min(soonest, due)
+					}, null),
+
+		/**
+		 * Each date that came since it was last looked at starts one run for its record, if the record
+		 * holds its conditions now. One missed by more than two days is left. It stops short of the
+		 * waiting cap rather than drop one, and goes on from there the next time.
+		 */
+		tendDates: (now: number): ReadonlyArray<Admitted> => {
+			if (paused()) {
+				return []
+			}
+			return dated().flatMap(({ id, trigger, looked }) => {
+				const conditions = conditionsOf(trigger)
+				const admitted: Array<Admitted> = []
+				// looked all the way to now, unless it stops at the cap
+				let upToHere = now
+				for (const come of comeBetween(sql, trigger, Math.max(looked, now - DATES_FROM), now)) {
+					if (trigger.project !== undefined && trigger.project !== projectOf(trigger.on, come.id)) {
+						continue
+					}
+					const record = rowOf(trigger.on, come.id)
+					if (!conditions.every((condition) => holds(record, condition))) {
+						continue
+					}
+					const key = dateKey(trigger, come)
+					// several records share a moment: one already admitted is passed over next time
+					if (
+						any(sql, "SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ?", id, key)
+					) {
+						continue
+					}
+					if (
+						any(sql, "SELECT 1 FROM automations WHERE id = ? AND waiting >= ?", id, WAITING_MOST)
+					) {
+						upToHere = come.moment - 1
+						break
+					}
+					admitted.push(
+						admit(
+							id,
+							{
+								key,
+								input: eventBody({ type: trigger.on, field: trigger.field }, record),
+								cause: { kind: "date", type: trigger.on, record: come.id, field: trigger.field },
+								// its words go to the run: any written from outside mark it so
+								outside: records.outsideAmong(trigger.on, [come.id]).has(come.id),
+							},
+							now,
+						),
+					)
+				}
+				sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", upToHere, id)
 				return admitted
 			})
 		},

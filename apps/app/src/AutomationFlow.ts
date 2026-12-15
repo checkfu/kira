@@ -157,6 +157,7 @@ const TRIGGER_ICONS = new Map<string, FrameIconName>([
 	["manual", "person"],
 	["schedule", "calendar"],
 	["event", "pulse"],
+	["date", "clock"],
 	["webhook", "link"],
 	["email", "mail"],
 	["queue", "inbox"],
