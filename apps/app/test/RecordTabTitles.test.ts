@@ -84,9 +84,10 @@ describe("a record's tab title", () => {
 	})
 
 	it("names a doc by its title, Untitled while it has none, Doc until it is read", () => {
-		assert.strictEqual(docTabTitle({ title: "Launch plan" }), "Launch plan")
-		assert.strictEqual(docTabTitle({ title: "" }), "Untitled")
-		assert.strictEqual(docTabTitle({ title: "  " }), "Untitled")
+		assert.strictEqual(docTabTitle({ title: "Launch plan", icon: null }), "Launch plan")
+		assert.strictEqual(docTabTitle({ title: "Launch plan", icon: "🚀" }), "🚀 Launch plan")
+		assert.strictEqual(docTabTitle({ title: "", icon: null }), "Untitled")
+		assert.strictEqual(docTabTitle({ title: "  ", icon: null }), "Untitled")
 		assert.strictEqual(docTabTitle(undefined), "Doc")
 	})
 })

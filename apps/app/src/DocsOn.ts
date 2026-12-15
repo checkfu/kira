@@ -1,6 +1,7 @@
 import type { DataTable } from "@kira/board/DataTables"
 import type { DocListed } from "@kira/board/Docs"
 import { entriesOf, factsOf } from "./doc/Entries.ts"
+import { EntryIcon } from "./doc/Icon.ts"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -170,10 +171,7 @@ export const DocsOn = Html.component({
 							href: entry._tag === "Doc" ? docHref(id) : tableHref(id),
 							...sx(styles.row, inBody && styles.inBody),
 						})
-						.children(
-							FrameIcon(h, entry._tag === "Doc" ? "doc" : "grid"),
-							h.span.attrs(sx(styles.title)).children(title),
-						)
+						.children(EntryIcon(h, entry), h.span.attrs(sx(styles.title)).children(title))
 				}),
 				!h.props.readOnly &&
 					h.button

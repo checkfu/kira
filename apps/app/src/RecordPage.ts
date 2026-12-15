@@ -98,6 +98,9 @@ const styles = stylex.create({
 	centred: {
 		gridTemplateColumns: { default: "minmax(0, 720px)", [NARROW_PAGE]: "minmax(0, 1fr)" },
 	},
+	// a picture across the top: the whole page's width, over whatever columns there are
+	covered: { gridTemplateRows: { default: "auto 1fr", [NARROW_PAGE]: "auto auto 1fr" } },
+	cover: { gridColumn: "1 / -1", marginInline: { default: -56, [NARROW_PAGE]: 0 } },
 	// the properties stay in view beside a long text, where they are opened and closed from the bar
 	sideStays: {
 		position: { default: "sticky", [NARROW_PAGE]: "static" },
@@ -273,6 +276,7 @@ export const RecordLayout = <
 	const Side extends ReadonlyArray<View.Input<M, unknown>> = [],
 	const Head extends ReadonlyArray<View.Input<M, unknown>> = [],
 	const Banner extends View.Input<M, unknown> = false,
+	const Cover extends View.Input<M, unknown> = false,
 >(
 	h: Html.H<M>,
 	options: {
@@ -289,6 +293,8 @@ export const RecordLayout = <
 		 * draws it. Every record's page puts it in this one place.
 		 */
 		readonly banner?: Banner
+		/** A picture across the whole page, over everything else in it: a doc's cover. */
+		readonly cover?: Cover | null
 		readonly main: Main
 		/**
 		 * Under the side's heading: "Properties", or "Details" on a doc. Left out (a project's
@@ -309,6 +315,7 @@ export const RecordLayout = <
 	},
 ) => {
 	const split = options.head !== undefined
+	const covered = options.cover !== undefined && options.cover !== null
 	const issue = options.kind === "issue"
 	const name = options.kind === "doc" ? "Details" : "Properties"
 	const mainView = h.div
@@ -344,8 +351,16 @@ export const RecordLayout = <
 				)
 	return h.div
 		.key(options.id)
-		.attrs(sx(styles.layout, split && styles.split, options.asked === "closed" && styles.centred))
+		.attrs(
+			sx(
+				styles.layout,
+				split && styles.split,
+				options.asked === "closed" && styles.centred,
+				covered && styles.covered,
+			),
+		)
 		.children(
+			covered && h.div.attrs(sx(styles.cover)).children(options.cover ?? false),
 			options.head !== undefined &&
 				h.div
 					.attrs(sx(styles.main, styles.head))

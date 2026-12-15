@@ -11,6 +11,7 @@ import { Channels, DocMentionsOf, Docs, GetMe, People, peopleOf, prefixShown } f
 import { saidIn } from "./Mentions.ts"
 import { quiet } from "./QuietRow.ts"
 import { docHref, issueHref, messageHref } from "./routes.ts"
+import { Emoji } from "./doc/Icon.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -61,6 +62,8 @@ interface Mention {
 	readonly id: string
 	readonly href: string
 	readonly icon: FrameIconName
+	/** a doc's own icon, in its place */
+	readonly emoji: string | null
 	readonly title: string
 	/** an issue's key, or where a message was said; null for a doc */
 	readonly place: string | null
@@ -84,7 +87,9 @@ const mentionedList = <M>(h: Html.H<M>, mentions: ReadonlyArray<Mention>, look: 
 										h.a
 											.attrs({ href: mention.href, ...sx(styles.row) })
 											.children(
-												FrameIcon(h, mention.icon),
+												mention.emoji === null
+													? FrameIcon(h, mention.icon)
+													: Emoji(h, mention.emoji),
 												h.span.attrs(sx(styles.title)).children(mention.title),
 												mention.place !== null &&
 													h.span.attrs(sx(styles.title, styles.place)).children(mention.place),
@@ -98,6 +103,7 @@ const docMention = (doc: DocListed): Mention => ({
 	id: `doc:${doc.id}`,
 	href: docHref(doc.id),
 	icon: "doc",
+	emoji: doc.icon,
 	title: doc.title,
 	place: null,
 })
@@ -155,6 +161,7 @@ const placesOf = (queries: {
 			id: `issue:${issue.id}`,
 			href: issueHref(prefix, issue),
 			icon: "issues",
+			emoji: null,
 			title: issue.title,
 			place: issueKey(prefix, issue),
 		})),
@@ -163,6 +170,7 @@ const placesOf = (queries: {
 			id: `message:${message.id}`,
 			href: messageHref(prefix, message),
 			icon: "chat",
+			emoji: null,
 			title: saidIn(message.body, people),
 			place:
 				message.homeNumber !== null

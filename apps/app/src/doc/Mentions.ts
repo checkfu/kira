@@ -132,6 +132,8 @@ export const namedMentions = (
 	docs: ReadonlyMap<string, string> = new Map(),
 	/** each named issue's title as it is now, by key: an issue is drawn as its key and title */
 	issues: ReadonlyMap<string, string> = new Map(),
+	/** the icon of each doc that has one, by id: drawn before its name, and never in the text */
+	icons: ReadonlyMap<string, string> = new Map(),
 ): ReadonlyArray<Block> => {
 	const names = new Map(people.map((person) => [person.email, person.name]))
 	return blocks.map((block) =>
@@ -149,9 +151,17 @@ export const namedMentions = (
 									: title === undefined
 										? undefined
 										: `${inline.mention?.id ?? ""} ${title}`
-						return inline.mention === undefined || name === undefined
-							? inline
-							: { ...inline, text: name, mention: { ...inline.mention, label: name } }
+						if (inline.mention === undefined || name === undefined) {
+							return inline
+						}
+						// the icon as it is now: one taken off since is not drawn from the block
+						const { icon: _, ...mention } = inline.mention
+						const icon = mention.kind === "page" ? icons.get(mention.id) : undefined
+						return {
+							...inline,
+							text: name,
+							mention: { ...mention, label: name, ...(icon === undefined ? {} : { icon }) },
+						}
 					}),
 				}
 			: block,

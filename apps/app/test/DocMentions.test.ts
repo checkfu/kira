@@ -88,6 +88,18 @@ describe("another doc named in a doc's text", () => {
 		)
 	})
 
+	it("is drawn with the icon the doc has now, which is never in the text", () => {
+		const drawnWith = (blocks: Parameters<typeof namedMentions>[0], icons: Map<string, string>) =>
+			namedMentions(blocks, [], new Map([[ID, "Plan B"]]), new Map(), icons)
+		const iconOf = (blocks: ReturnType<typeof drawnWith>) =>
+			blocks[0]?.content.find((inline) => inline.mention !== undefined)?.mention?.icon
+		const drawn = drawnWith(readMentions(fromMarkdown(said)), new Map([[ID, "🚀"]]))
+		assert.strictEqual(iconOf(drawn), "🚀")
+		assert.notInclude(toMarkdown(writtenMentions(drawn)), "🚀")
+		// taken off since: not drawn from the block the editor handed back with it
+		assert.isUndefined(iconOf(drawnWith(drawn, new Map())))
+	})
+
 	it("alone on its line stays a name in the text, not a card", () => {
 		const alone = readMentions(fromMarkdown(`[@Launch plan](/doc/${ID})`))
 		assert.strictEqual(alone[0]?.content[0]?.mention?.kind, "page")

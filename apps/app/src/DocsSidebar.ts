@@ -44,6 +44,7 @@ import type { Aim, Place } from "./doc/Moving.ts"
 import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
 import { entriesOf, entriesUnder, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
+import { EntryIcon } from "./doc/Icon.ts"
 import { NewEntry } from "./NewEntry.ts"
 import { DocRowActions } from "./doc/RowActions.ts"
 import { CopyText, linkCopied } from "./Clipboard.ts"
@@ -702,7 +703,7 @@ const DocsSidebarShown = Html.component({
 						entry._tag === "Table"
 							? sidebarIcon(h, "grid")
 							: nests
-								? h.span.attrs(sx(styles.icon, sidebar.icon)).children(FrameIcon(h, kind.icon))
+								? h.span.attrs(sx(styles.icon, sidebar.icon)).children(EntryIcon(h, entry))
 								: sidebarIcon(h, kind.icon),
 						h.span.attrs(sx(styles.title)).children(title),
 						// not part of the row's name: a row is found and spoken by its title alone

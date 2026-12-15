@@ -257,7 +257,10 @@ const groupsOf = (
 					{
 						id: doc.id,
 						key: "",
-						lead: { icon: docIcon[doc.kind] },
+						lead:
+							doc.icon === null
+								? { icon: docIcon[doc.kind] }
+								: { glyph: { _tag: "Text", text: doc.icon } },
 						title: doc.title,
 						// a design file and a doc may share a title: the kind tells them apart
 						context:

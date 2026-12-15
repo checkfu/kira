@@ -48,6 +48,8 @@ const listed = (id: string, home: string | null) => ({
 	title: id,
 	home,
 	project: "p1",
+	icon: null,
+	cover: null,
 	createdBy: BEA,
 	archived: false,
 	createdAt: 1,
