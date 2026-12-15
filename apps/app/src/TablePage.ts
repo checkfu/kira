@@ -1724,7 +1724,7 @@ export const TablePage = Html.component({
 						...(model.paste.undo === undefined
 							? {}
 							: {
-									action: Button(h, { size: "sm", variant: "ghost" })
+									action: Button(h, { size: "sm", emphasis: "ghost" })
 										.on("click", TablePageMessage.ClickedUndoPaste({ import: model.paste.undo }))
 										.children("Undo paste"),
 								}),

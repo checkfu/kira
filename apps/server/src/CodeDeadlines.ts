@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { isGone, look } from "./CodeRuns.ts"
+import type { LookedBy } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
 
@@ -22,7 +23,7 @@ export const DEADLINES_A_RING = 20
  */
 export const makeCodeDeadlines = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest" | "wanted" | "interrupt" | "end"> | undefined,
+	checkfu: (LookedBy & Pick<Checkfu, "end">) | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
