@@ -60,6 +60,7 @@ import { BotTabs } from "./Tabs.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
+import { CheckIn } from "./Suggestions.ts"
 import { Tasks } from "./Tasks.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
@@ -886,6 +887,7 @@ const BotHomeShown = Html.component({
 				!teammate &&
 					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+						CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						Tasks(h, {
 							key: `tasks:${bot.id}`,
 							props: { bot: bot.id, name: bot.name, botPaused: bot.paused },

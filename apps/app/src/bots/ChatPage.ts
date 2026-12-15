@@ -35,6 +35,7 @@ import { ApprovalCards } from "../ApprovalCards.ts"
 import { BotAsks } from "./Asks.ts"
 import { HandoffCards } from "./Handoffs.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
+import { Suggestions } from "./Suggestions.ts"
 import { Given, WaitingMessages } from "../WaitingMessages.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
@@ -932,6 +933,10 @@ export const BotChatPage = Html.component({
 						),
 					// what it handed to other bots of its person's, each with its face and a link to its run
 					HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
+					// what it suggests: added or dismissed here, where it said so, and nowhere else
+					ended === undefined &&
+						chat.main === true &&
+						Suggestions(h, { key: `suggestions:${chat.id}`, props: { bot: chat.bot } }),
 					// what the host holds its run for a yes on: read while the turn rests on one
 					ended === undefined &&
 						turns.at(-1)?.state === "asked" &&

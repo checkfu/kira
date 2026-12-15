@@ -181,7 +181,14 @@ describe("an issue a bot offers to take", () => {
 		const { board, offer, cards, answer } = world()
 		offer("o1")
 		const id = cards()[0]?.id
-		board.issues.edit("i1", "status", board.issues.get("i1")?.status ?? "", "done", person(ADA, NOW + 1), "done")
+		board.issues.edit(
+			"i1",
+			"status",
+			board.issues.get("i1")?.status ?? "",
+			"done",
+			person(ADA, NOW + 1),
+			"done",
+		)
 		assert.deepStrictEqual(cards(), [])
 		assert.strictEqual(
 			tag(() => answer(id, "add")),

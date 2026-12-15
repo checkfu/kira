@@ -86,10 +86,23 @@ const SELECT =
 const SeqRow = Schema.Struct({ seq: Schema.Int })
 const MainRow = Schema.Struct({ bot: BotId, task: TaskId })
 
+const plain = (words: string) => words.trim().toLowerCase().replaceAll(/\s+/gu, " ")
 /** Words compared as a person would: case and spacing aside. */
-const same = (one: string, other: string): boolean => {
-	const plain = (words: string) => words.trim().toLowerCase().replaceAll(/\s+/gu, " ")
-	return plain(one) === plain(other)
+const same = (one: string, other: string): boolean => plain(one) === plain(other)
+
+/** Whether an issue is still one the bot could take: open, and not its own already. */
+const takes = (issue: Issue, bot: string): boolean =>
+	!issue.archived &&
+	!["done", "canceled", "duplicate"].includes(issue.status) &&
+	issue.delegate !== bot
+
+/** Words as they are kept, trimmed, or a refusal that says how long they may be. */
+const said = (words: string, most: number, what: string): string => {
+	const kept = words.trim()
+	if (kept === "" || kept.length > most) {
+		throw refusal("BadInput", `${what} is one to ${most} characters.`)
+	}
+	return kept
 }
 
 /** A suggestion's id: the bot's own name for the call, so one sent again is the card there is. */
@@ -112,7 +125,7 @@ export const makeBotSuggestions = (
 			) => Issue
 		}
 		/** puts back one change, as Undo does anywhere */
-		readonly undo: (seq: number, actor: Actor, key: string) => unknown
+		readonly undo: (seq: number, actor: Actor, key: string) => { readonly record: string }
 		readonly beat: () => void
 	},
 ) => {
@@ -164,12 +177,6 @@ export const makeBotSuggestions = (
 					},
 				]
 	}
-	/** Whether an issue is still one the bot could take: open, and not its own already. */
-	const takes = (issue: Issue, bot: string): boolean =>
-		!issue.archived &&
-		!["done", "canceled", "duplicate"].includes(issue.status) &&
-		issue.delegate !== bot
-
 	/** Puts a card in the conversation: the one there is, if it was made before. */
 	const put = (
 		row: Pick<Row, "id" | "kind" | "issue" | "words" | "cron" | "timezone" | "why">,
@@ -223,13 +230,6 @@ export const makeBotSuggestions = (
 			)
 			reads.beat()
 		})
-	const said = (words: string, most: number, what: string): string => {
-		const kept = words.trim()
-		if (kept === "" || kept.length > most) {
-			throw refusal("BadInput", `${what} is one to ${most} characters.`)
-		}
-		return kept
-	}
 
 	const added = (row: Row, actor: Actor): string => {
 		if (row.kind === "task") {

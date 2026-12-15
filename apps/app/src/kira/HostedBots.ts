@@ -494,6 +494,41 @@ export class AnswerNoteProposal extends UiRpc.CommandService<AnswerNoteProposal>
 	},
 ) {}
 
+/** The cards a bot put in its conversation: what it suggests to its person. */
+export class BotSuggestions extends UiRpc.QueryService<BotSuggestions>()("kira/BotSuggestions", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotSuggestions",
+	staleTime: "15 seconds",
+}) {}
+
+/** Its person adds what it suggests, dismisses it, or undoes either. */
+export class AnswerSuggestion extends UiRpc.CommandService<AnswerSuggestion>()(
+	"kira/AnswerSuggestion",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotSuggestionAnswer",
+		invalidates: () => [BotSuggestions, BotTasks, IssueDelegationOf],
+	},
+) {}
+
+/** Whether a bot is its person's main bot, which checks in with them. */
+export class BotCheckIn extends UiRpc.QueryService<BotCheckIn>()("kira/BotCheckIn", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotCheckIn",
+	staleTime: "30 seconds",
+}) {}
+
+/** Makes a bot its person's main bot, or stops it checking in. */
+export class SetBotCheckIn extends UiRpc.CommandService<SetBotCheckIn>()("kira/SetBotCheckIn", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotCheckInSet",
+	invalidates: () => [BotCheckIn, BotTasks],
+}) {}
+
 /** Saves a note as its person edited it, against what they read. */
 export class SaveBotNote extends UiRpc.CommandService<SaveBotNote>()("kira/SaveBotNote", {
 	group: Api,
@@ -530,6 +565,12 @@ export const HostedBotsData = together(
 	refreshed(BotNotes),
 	refreshed(BotNoteProposals),
 	held(AnswerNoteProposal),
+	together(
+		refreshed(BotSuggestions),
+		held(AnswerSuggestion),
+		refreshed(BotCheckIn),
+		held(SetBotCheckIn),
+	),
 	refreshed(BotNoteGet),
 	refreshed(BotNoteHistory),
 	held(SaveBotNote),
