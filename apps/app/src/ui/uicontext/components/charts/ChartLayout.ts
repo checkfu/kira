@@ -628,6 +628,13 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 		})
 		const line = linePath(points, curve)
 		let area: string | undefined
+		const baseOf = (i: number) => {
+			const extent = extents?.[i]
+			return extent === undefined || extent === null
+				? scale(Math.max(ticks.min, Math.min(0, ticks.max)))
+				: scale((row[i] ?? 0) >= 0 ? extent[0] : extent[1])
+		}
+
 		if (kind === "area") {
 			const runs: Array<Array<number>> = [[]]
 			for (const i of indices) {
@@ -646,12 +653,6 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 						r.map((i) => [position(i), tops[i] ?? 0] as const),
 						curve,
 					)
-					const baseOf = (i: number) => {
-						const extent = extents?.[i]
-						return extent === undefined || extent === null
-							? scale(Math.max(ticks.min, Math.min(0, ticks.max)))
-							: scale((row[i] ?? 0) >= 0 ? extent[0] : extent[1])
-					}
 					const back = [...r].reverse()
 					const baseLine =
 						curve === "smooth"

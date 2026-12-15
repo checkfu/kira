@@ -117,6 +117,9 @@ export const toCss = (hex: string, opacity = 1) => {
 	return `rgb(${Math.round(c.r)} ${Math.round(c.g)} ${Math.round(c.b)} / ${Math.round(c.a * opacity * 1000) / 1000})`
 }
 
+// 93% inverted, so white is not quite black
+const darkened = (v: number) => 0.93 * 255 - 0.86 * v
+
 /**
  * The color a whiteboard shows in the dark for one kept in the light: turned over, light for dark,
  * with its hue kept. A pastel comes out deep, near black comes out near white, and white comes out
@@ -127,11 +130,9 @@ export const inDark = (hex: string): string => {
 	if (c === null) {
 		return hex
 	}
-	// 93% inverted, so white is not quite black
-	const over = (v: number) => 0.93 * 255 - 0.86 * v
-	const r = over(c.r),
-		g = over(c.g),
-		b = over(c.b)
+	const r = darkened(c.r),
+		g = darkened(c.g),
+		b = darkened(c.b)
 	// then half a turn of hue, which puts the hue back where it was
 	return toHex({
 		r: -0.574 * r + 1.43 * g + 0.144 * b,

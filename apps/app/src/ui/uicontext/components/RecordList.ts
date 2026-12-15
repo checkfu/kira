@@ -1503,6 +1503,8 @@ const PeekGlyph = <M>(h: Html.H<M>) =>
 		h.circle.attrs({ cx: "8", cy: "8", r: "2", ...sx(styles.peekStroke) }),
 	)
 
+const entryKey = (e: Entry) => (e._tag === "Group" ? groupKey(e.group.value) : e.item.id)
+
 export const RecordList = /* @__PURE__ */ Html.component({
 	name: "RecordList",
 	props: RecordListProps,
@@ -2351,8 +2353,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				}
 				// across groups the headers count as places: landing above one is the end of the group before it
 				const entries = layout.entries.filter((e) => e._tag === "Group" || e.item.id !== item)
-				const keyOf = (e: Entry) => (e._tag === "Group" ? groupKey(e.group.value) : e.item.id)
-				const found = on === "" ? entries.length : entries.findIndex((e) => keyOf(e) === on)
+				const found = on === "" ? entries.length : entries.findIndex((e) => entryKey(e) === on)
 				const at = found < 0 ? entries.length : found + (below ? 1 : 0)
 				const header = entries.slice(0, at).findLast((e) => e._tag === "Group")
 				if (header === undefined || header._tag !== "Group") {

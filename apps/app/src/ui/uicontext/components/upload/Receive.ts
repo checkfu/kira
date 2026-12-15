@@ -66,8 +66,14 @@ export const ReceiveFiles = Mount.makeStream(
 	"Upload.ReceiveFiles",
 	{ args: ReceiveArgs },
 	(node: HTMLElement, args, changes) =>
-		Stream.callback<Received>((queue) =>
-			Effect.gen(function* () {
+		Stream.callback<Received>((queue) => {
+			const take = (files: ReadonlyArray<File>, via: "drop" | "paste") => {
+				if (files.length > 0) {
+					Queue.offerUnsafe(queue, { _tag: "Files", files, via })
+				}
+			}
+
+			return Effect.gen(function* () {
 				let current = args
 				const doc = node.ownerDocument
 				let zoneDepth = 0
@@ -86,11 +92,6 @@ export const ReceiveFiles = Mount.makeStream(
 					zoneDepth = 0
 					pageDepth = 0
 					report("none")
-				}
-				const take = (files: ReadonlyArray<File>, via: "drop" | "paste") => {
-					if (files.length > 0) {
-						Queue.offerUnsafe(queue, { _tag: "Files", files, via })
-					}
 				}
 
 				const zoneEnter = (event: DragEvent) => {
@@ -239,8 +240,8 @@ export const ReceiveFiles = Mount.makeStream(
 							doc.removeEventListener("paste", paste)
 						}),
 				)
-			}),
-		),
+			})
+		}),
 )
 
 /**

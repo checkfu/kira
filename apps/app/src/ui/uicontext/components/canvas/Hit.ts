@@ -391,6 +391,8 @@ export const cornersOnScreen = (
 	]
 }
 
+const midpoint = (a: Point, z: Point) => ({ x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 })
+
 /** Where each of a selection box's eight handles is on screen. */
 export const handlePoints = (
 	camera: Camera,
@@ -398,8 +400,16 @@ export const handlePoints = (
 	rotation: number,
 ): Readonly<Record<HandleName, Point>> => {
 	const [nw, ne, se, sw] = cornersOnScreen(camera, b, rotation)
-	const mid = (a: Point, z: Point) => ({ x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 })
-	return { nw, ne, se, sw, n: mid(nw, ne), e: mid(ne, se), s: mid(se, sw), w: mid(sw, nw) }
+	return {
+		nw,
+		ne,
+		se,
+		sw,
+		n: midpoint(nw, ne),
+		e: midpoint(ne, se),
+		s: midpoint(se, sw),
+		w: midpoint(sw, nw),
+	}
 }
 
 /** How far above the box's top edge its turn handle's middle is, in screen pixels. */
@@ -418,6 +428,8 @@ export interface HandleOptions {
 	/** how far from a handle still grabs it, in screen pixels: 6 for a mouse, 22 for a finger */
 	readonly reach?: number
 }
+
+const distance = (a: Point, z: Point) => Math.hypot(z.x - a.x, z.y - a.y)
 
 /**
  * The selection handle under a screen point: a corner, then an edge, then the turn handle above the
@@ -447,12 +459,11 @@ export const handleAt = (
 		]
 		// a small box keeps its edges for moving: only a box wide enough on screen gives them up, and a
 		// thin one takes a press inside it as a move, not a resize from the edge
-		const len = (a: Point, z: Point) => Math.hypot(z.x - a.x, z.y - a.y)
 		const inside = containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))
 		const edge = edges.find(([name, a, z]) => {
-			const across = name === "n" || name === "s" ? len(at.ne, at.se) : len(at.nw, at.ne)
+			const across = name === "n" || name === "s" ? distance(at.ne, at.se) : distance(at.nw, at.ne)
 			return (
-				len(a, z) > reach * 4 &&
+				distance(a, z) > reach * 4 &&
 				(!inside || across > reach * 4) &&
 				nearSegment(screen, a, z, reach / 2 + 2)
 			)

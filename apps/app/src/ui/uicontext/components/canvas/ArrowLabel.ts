@@ -41,6 +41,8 @@ const lengthOf = ({ a, b, via }: ConnectorRoute, route: Shape["route"]) => {
 		.reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0)
 }
 
+const hundredths = (n: number) => Math.round(n * 100) / 100
+
 /** The label `text` makes on a connector that goes this way and has its middle at `mid`. */
 export const arrowLabel = (
 	shape: Shape,
@@ -66,11 +68,10 @@ export const arrowLabel = (
 		way.via === undefined
 			? boxFromPoints(way.a, way.b)
 			: boxAround(lineThrough(way.a, way.via, way.b, shape.route))
-	const r2 = (n: number) => Math.round(n * 100) / 100
-	const left = r2(Math.min(all.x, x) - REACH),
-		top = r2(Math.min(all.y, y) - REACH)
-	const right = r2(Math.max(all.x + all.w, x + w) + REACH),
-		bottom = r2(Math.max(all.y + all.h, y + h) + REACH)
+	const left = hundredths(Math.min(all.x, x) - REACH),
+		top = hundredths(Math.min(all.y, y) - REACH)
+	const right = hundredths(Math.max(all.x + all.w, x + w) + REACH),
+		bottom = hundredths(Math.max(all.y + all.h, y + h) + REACH)
 	return {
 		lines,
 		wide,
@@ -80,6 +81,6 @@ export const arrowLabel = (
 		w,
 		h,
 		// the hole is drawn the other way round, so it is one by either rule for what is inside a path
-		rest: `M${left} ${top} H${right} V${bottom} H${left} Z M${r2(x)} ${r2(y)} V${r2(y + h)} H${r2(x + w)} V${r2(y)} Z`,
+		rest: `M${left} ${top} H${right} V${bottom} H${left} Z M${hundredths(x)} ${hundredths(y)} V${hundredths(y + h)} H${hundredths(x + w)} V${hundredths(y)} Z`,
 	}
 }

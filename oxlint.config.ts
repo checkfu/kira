@@ -75,7 +75,6 @@ export default defineConfig({
 				"quality/no-known-value-widening": "off",
 				"quality/no-object-parameters": "off",
 				"quality/no-unsafe-dictionary-type": "off",
-				"unicorn/consistent-function-scoping": "off",
 			},
 		},
 		{

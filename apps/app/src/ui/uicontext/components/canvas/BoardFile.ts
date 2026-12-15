@@ -68,16 +68,21 @@ const homeOf = (index: SceneIndex, s: Shape) => {
 	}
 }
 
+const shareAlong = (v: number, size: number) =>
+	Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10_000) / 10_000
+
 /** A share of a shape's box, across and down, before it is turned. */
 const shareOf = (s: Shape, p: Point): readonly [number, number] => {
 	const q = rotatePoint(p, center(box(s.x, s.y, s.w, s.h)), -(s.rotation ?? 0))
-	const of = (v: number, size: number) =>
-		Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10_000) / 10_000
-	return [of(q.x - s.x, s.w), of(q.y - s.y, s.h)]
+	return [shareAlong(q.x - s.x, s.w), shareAlong(q.y - s.y, s.h)]
 }
 
 /** A picture's kind, as its data says it. */
 const kindOf = (data: string) => /^data:([^;,]+)/u.exec(data)?.[1] ?? "image/png"
+
+const wordsId = (s: Shape) => `${s.id}-words`
+
+const ownWords = (s: Shape) => (s.kind === "sticky" || isConnector(s)) && (s.text ?? "") !== ""
 
 /**
  * The board as a file's text. `pictures` holds each picture's data by its address: one whose data
@@ -101,8 +106,6 @@ export const boardFile = (
 			tied.set(shape, [...(tied.get(shape) ?? []), { id, type }])
 		}
 	}
-	const wordsId = (s: Shape) => `${s.id}-words`
-	const ownWords = (s: Shape) => (s.kind === "sticky" || isConnector(s)) && (s.text ?? "") !== ""
 	for (const s of shapes) {
 		const label = labelOf(index, s)
 		if (label !== undefined) {

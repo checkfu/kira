@@ -292,6 +292,32 @@ const QueryInput = /* @__PURE__ */ Schema.Struct({
 	action: Schema.optional(Schema.String),
 })
 
+const runTool = async (
+	signal: AbortSignal,
+	effect: Effect.Effect<Json, AgentError>,
+): Promise<Json> => {
+	if (signal.aborted) {
+		return { error: "The tool was cancelled." }
+	}
+	const exit = await Effect.runPromiseExit(
+		effect.pipe(Effect.catch((error) => Effect.succeed({ error: error.message }))),
+		{ signal },
+	)
+	if (Exit.isSuccess(exit)) {
+		return exit.value
+	}
+	return {
+		error: Cause.hasInterruptsOnly(exit.cause) ? "The tool was cancelled." : "The tool failed.",
+	}
+}
+
+const decodeInput = <A, I>(schema: Schema.Codec<A, I>, input: unknown) =>
+	Schema.decodeUnknownEffect(schema)(input).pipe(
+		Effect.mapError(
+			(issue) => new AgentError({ reason: "invalid-input", message: inputProblem(issue) }),
+		),
+	)
+
 /** The page's tools, built over a registry. Exposed for tests; `layer` registers them. */
 export const makeTools = (options: {
 	readonly registry: ReturnType<typeof makeRegistry>
@@ -374,32 +400,6 @@ export const makeTools = (options: {
 		outcome,
 	})
 
-	const run = async (
-		signal: AbortSignal,
-		effect: Effect.Effect<Json, AgentError>,
-	): Promise<Json> => {
-		if (signal.aborted) {
-			return { error: "The tool was cancelled." }
-		}
-		const exit = await Effect.runPromiseExit(
-			effect.pipe(Effect.catch((error) => Effect.succeed({ error: error.message }))),
-			{ signal },
-		)
-		if (Exit.isSuccess(exit)) {
-			return exit.value
-		}
-		return {
-			error: Cause.hasInterruptsOnly(exit.cause) ? "The tool was cancelled." : "The tool failed.",
-		}
-	}
-
-	const decode = <A, I>(schema: Schema.Codec<A, I>, input: unknown) =>
-		Schema.decodeUnknownEffect(schema)(input).pipe(
-			Effect.mapError(
-				(issue) => new AgentError({ reason: "invalid-input", message: inputProblem(issue) }),
-			),
-		)
-
 	const taskEnvelope = Schema.Struct({ input: Schema.Json, target: Schema.Json })
 
 	const tools: Array<WebMcp.Tool> = [
@@ -411,10 +411,10 @@ export const makeTools = (options: {
 			inputSchema: json(SnapshotInput),
 			annotations: { readOnlyHint: true, untrustedContentHint: true },
 			execute: (input, signal) =>
-				run(
+				runTool(
 					signal,
 					Effect.gen(function* () {
-						const { cursor } = yield* decode(SnapshotInput, input)
+						const { cursor } = yield* decodeInput(SnapshotInput, input)
 						const { items, next } = page(
 							visible().map((e) => describe(e, allow)),
 							cursor ?? 0,
@@ -431,10 +431,10 @@ export const makeTools = (options: {
 			inputSchema: json(QueryInput),
 			annotations: { readOnlyHint: true, untrustedContentHint: true },
 			execute: (input, signal) =>
-				run(
+				runTool(
 					signal,
 					Effect.gen(function* () {
-						const { id, cursor, action } = yield* decode(QueryInput, input)
+						const { id, cursor, action } = yield* decodeInput(QueryInput, input)
 						const entry = registry.get(id)
 						if (entry === undefined || !listed(allow, entry)) {
 							return yield* new AgentError({
@@ -488,10 +488,10 @@ export const makeTools = (options: {
 			inputSchema: json(ActInput),
 			annotations: { consequentialHint: true },
 			execute: (input, signal) =>
-				run(
+				runTool(
 					signal,
 					Effect.gen(function* () {
-						const { steps } = yield* decode(ActInput, input)
+						const { steps } = yield* decodeInput(ActInput, input)
 						const results: Array<Json> = []
 						for (const step of steps) {
 							const result = yield* runStep(step).pipe(
@@ -523,14 +523,14 @@ export const makeTools = (options: {
 			),
 			annotations: task.consequential === true ? { consequentialHint: true } : {},
 			execute: (input, signal) =>
-				run(
+				runTool(
 					signal,
 					Effect.gen(function* () {
 						const wire = explicitTarget
-							? yield* decode(taskEnvelope, input)
+							? yield* decodeInput(taskEnvelope, input)
 							: { input, target: undefined }
 						if (explicitTarget) {
-							yield* decode(taskInput, wire.input)
+							yield* decodeInput(taskInput, wire.input)
 						}
 						const { after } = yield* runStep(
 							{ id: task.target.id, action: task.target.action, ...wire },

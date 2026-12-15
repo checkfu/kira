@@ -1556,6 +1556,145 @@ const DRAWS_REST = /* @__PURE__ */ new Set([
 	"touchmove",
 ])
 
+/** What a block's element was drawn from: a block is drawn again only when this changes. */
+const drawnKey = (
+	block: Block,
+	index: number,
+	numbers: ReadonlyMap<string, number>,
+	hidden: ReadonlySet<string>,
+	headings: ReadonlyArray<Heading>,
+) =>
+	JSON.stringify([
+		block,
+		numbers.get(block.id) ?? 0,
+		hidden.has(block.id),
+		index === 0,
+		block.type === "toc" ? headings : 0,
+	])
+
+/**
+ * The middle of a block's first line, measured from the page itself: the first character's box
+ * wherever the block has text, so type, font, line height and padding all agree; an empty line's
+ * text box and its line height otherwise; the top of anything else (a divider, a picture).
+ */
+const firstLineMiddle = (block: HTMLElement, box: DOMRect) => {
+	// a code block's first line is its language label
+	const label = block.querySelector<HTMLElement>('[data-action="language"]')
+	if (label !== null) {
+		const r = label.getBoundingClientRect()
+		if (r.height > 0) {
+			return r.top + r.height / 2
+		}
+	}
+	const text = block.querySelector<HTMLElement>("[data-text]")
+	if (text === null) {
+		return box.top + Math.min(box.height, 28) / 2
+	}
+	const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, {
+		acceptNode: (n) =>
+			(n.nodeValue ?? "").trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT,
+	})
+	const first = walker.nextNode()
+	if (first !== null) {
+		const range = document.createRange()
+		const at = (first.nodeValue ?? "").search(/\S/u)
+		range.setStart(first, at)
+		range.setEnd(first, at + 1)
+		const rect = [...range.getClientRects()].find((r) => r.height > 0)
+		if (rect !== undefined) {
+			return rect.top + rect.height / 2
+		}
+	}
+	const style = getComputedStyle(text)
+	const size = Number.parseFloat(style.fontSize)
+	const resolved = Number.parseFloat(style.lineHeight)
+	const line = Number.isFinite(resolved) ? resolved : size * 1.2
+	return (
+		text.getBoundingClientRect().top +
+		Number.parseFloat(style.paddingTop || "0") +
+		Number.parseFloat(style.borderTopWidth || "0") +
+		line / 2
+	)
+}
+
+/** The left edge `el` can show at: the page's, or that of the nearest box around it that clips. */
+const clipLeft = (el: HTMLElement) => {
+	for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+		if (getComputedStyle(at).overflowX !== "visible") {
+			return Math.max(0, at.getBoundingClientRect().left)
+		}
+	}
+	return 0
+}
+
+const clipRight = (el: HTMLElement) => {
+	for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
+		if (getComputedStyle(at).overflowX !== "visible") {
+			return Math.min(window.innerWidth, at.getBoundingClientRect().right)
+		}
+	}
+	return window.innerWidth
+}
+
+const openPart = (id: string) => {
+	const node = document.getElementById(id)
+	return node !== null && node.matches(":popover-open") ? node : null
+}
+
+/** Moves anything the browser typed beside a block's text into it. */
+const adopt = (blockEl: HTMLElement) => {
+	const container = blockEl.querySelector<HTMLElement>("[data-text]")
+	if (container === null) {
+		return
+	}
+	let after = false
+	for (const child of Array.from(blockEl.childNodes)) {
+		if (child === container) {
+			after = true
+			continue
+		}
+		if (isElement(child) && child.contentEditable === "false") {
+			continue
+		}
+		if (after) {
+			container.append(child)
+		} else {
+			container.insertBefore(child, container.firstChild)
+		}
+	}
+}
+
+/** Whether the caret is on the cell's first (or last) line. */
+const onEdgeLine = (cell: HTMLElement, up: boolean) => {
+	const sel = document.getSelection()
+	if (sel === null || sel.rangeCount === 0) {
+		return true
+	}
+	const caret = sel.getRangeAt(0).getClientRects()[0]
+	if (caret === undefined || caret.height === 0) {
+		return true
+	}
+	const box = cell.getBoundingClientRect()
+	return up
+		? caret.top - box.top < caret.height * 0.75
+		: box.bottom - caret.bottom < caret.height * 0.75
+}
+
+/** Whether an event is a table's: one the listener below gives the table, and the text's handlers leave alone. */
+const inTable = (event: Event) =>
+	((event.target as Element | null)?.closest?.("[data-table]") ?? null) !== null
+
+/** Where a block's text would start at no nesting. */
+const baseLeft = (node: HTMLElement) =>
+	node.getBoundingClientRect().left -
+	(Number.parseFloat(getComputedStyle(node).getPropertyValue("margin-inline-start")) || 0)
+
+const reduced = () =>
+	typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+
+/** Blocks on screen or a screen away: the only ones a slide is seen on. */
+const nearView = (r: DOMRect) => r.bottom > -innerHeight && r.top < innerHeight * 2
+
 const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorReport) => void) => {
 	let args = first
 	let doc: ReadonlyArray<Block> = ensureLine(first.blocks)
@@ -1733,22 +1872,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		target.addEventListener(type, listener, options)
 		cleanup.push(() => target.removeEventListener(type, listener, options))
 	}
-
-	/** What a block's element was drawn from: a block is drawn again only when this changes. */
-	const drawnKey = (
-		block: Block,
-		index: number,
-		numbers: ReadonlyMap<string, number>,
-		hidden: ReadonlySet<string>,
-		headings: ReadonlyArray<Heading>,
-	) =>
-		JSON.stringify([
-			block,
-			numbers.get(block.id) ?? 0,
-			hidden.has(block.id),
-			index === 0,
-			block.type === "toc" ? headings : 0,
-		])
 
 	/** file blocks the app is still storing */
 	let uploadingBlocks: ReadonlyArray<string> = []
@@ -1944,70 +2067,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		)
 	}
 
-	/**
-	 * The middle of a block's first line, measured from the page itself: the first character's box
-	 * wherever the block has text, so type, font, line height and padding all agree; an empty line's
-	 * text box and its line height otherwise; the top of anything else (a divider, a picture).
-	 */
-	const firstLineMiddle = (block: HTMLElement, box: DOMRect) => {
-		// a code block's first line is its language label
-		const label = block.querySelector<HTMLElement>('[data-action="language"]')
-		if (label !== null) {
-			const r = label.getBoundingClientRect()
-			if (r.height > 0) {
-				return r.top + r.height / 2
-			}
-		}
-		const text = block.querySelector<HTMLElement>("[data-text]")
-		if (text === null) {
-			return box.top + Math.min(box.height, 28) / 2
-		}
-		const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT, {
-			acceptNode: (n) =>
-				(n.nodeValue ?? "").trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT,
-		})
-		const first = walker.nextNode()
-		if (first !== null) {
-			const range = document.createRange()
-			const at = (first.nodeValue ?? "").search(/\S/u)
-			range.setStart(first, at)
-			range.setEnd(first, at + 1)
-			const rect = [...range.getClientRects()].find((r) => r.height > 0)
-			if (rect !== undefined) {
-				return rect.top + rect.height / 2
-			}
-		}
-		const style = getComputedStyle(text)
-		const size = Number.parseFloat(style.fontSize)
-		const resolved = Number.parseFloat(style.lineHeight)
-		const line = Number.isFinite(resolved) ? resolved : size * 1.2
-		return (
-			text.getBoundingClientRect().top +
-			Number.parseFloat(style.paddingTop || "0") +
-			Number.parseFloat(style.borderTopWidth || "0") +
-			line / 2
-		)
-	}
-
-	/** Puts the gutter beside the hovered block's first line. */
-	/** The left edge `el` can show at: the page's, or that of the nearest box around it that clips. */
-	const clipLeft = (el: HTMLElement) => {
-		for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-			if (getComputedStyle(at).overflowX !== "visible") {
-				return Math.max(0, at.getBoundingClientRect().left)
-			}
-		}
-		return 0
-	}
-	const clipRight = (el: HTMLElement) => {
-		for (let at = el.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-			if (getComputedStyle(at).overflowX !== "visible") {
-				return Math.min(window.innerWidth, at.getBoundingClientRect().right)
-			}
-		}
-		return window.innerWidth
-	}
 	let roomBeside = true
+	/** Puts the gutter beside the hovered block's first line. */
 	const placeGutter = () => {
 		const g = gutter()
 		if (g === null) {
@@ -2901,11 +2962,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 	}
 
-	const openPart = (id: string) => {
-		const node = document.getElementById(id)
-		return node !== null && node.matches(":popover-open") ? node : null
-	}
-
 	const place = () => {
 		const menu = openPart(args.menuId)
 		if (menu !== null) {
@@ -3051,29 +3107,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	// ---- reading what the browser typed ----
-
-	/** Moves anything the browser typed beside a block's text into it. */
-	const adopt = (blockEl: HTMLElement) => {
-		const container = blockEl.querySelector<HTMLElement>("[data-text]")
-		if (container === null) {
-			return
-		}
-		let after = false
-		for (const child of Array.from(blockEl.childNodes)) {
-			if (child === container) {
-				after = true
-				continue
-			}
-			if (isElement(child) && child.contentEditable === "false") {
-				continue
-			}
-			if (after) {
-				container.append(child)
-			} else {
-				container.insertBefore(child, container.firstChild)
-			}
-		}
-	}
 
 	const readAll = (): ReadonlyArray<Block> => {
 		const out: Array<Block> = []
@@ -3409,21 +3442,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		write({ anchor: { block: next.id, offset }, focus: { block: next.id, offset } })
 		reveal()
 	}
-	/** Whether the caret is on the cell's first (or last) line. */
-	const onEdgeLine = (cell: HTMLElement, up: boolean) => {
-		const sel = document.getSelection()
-		if (sel === null || sel.rangeCount === 0) {
-			return true
-		}
-		const caret = sel.getRangeAt(0).getClientRects()[0]
-		if (caret === undefined || caret.height === 0) {
-			return true
-		}
-		const box = cell.getBoundingClientRect()
-		return up
-			? caret.top - box.top < caret.height * 0.75
-			: box.bottom - caret.bottom < caret.height * 0.75
-	}
 	const cellKey = (event: KeyboardEvent, cell: HTMLElement, block: Block) => {
 		const at = placeOf(cell)
 		if (at === null || event.isComposing) {
@@ -3694,9 +3712,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				return
 		}
 	}
-	/** Whether an event is a table's: one the listener below gives the table, and the text's handlers leave alone. */
-	const inTable = (event: Event) =>
-		((event.target as Element | null)?.closest?.("[data-table]") ?? null) !== null
 	for (const type of [
 		"beforeinput",
 		"input",
@@ -5162,10 +5177,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const dropLine = () => document.getElementById(args.dropId)
 	/** How far one level of nesting moves a block, in pixels. */
 	const indentStep = () => 1.625 * (Number.parseFloat(getComputedStyle(root).fontSize) || 16)
-	/** Where a block's text would start at no nesting. */
-	const baseLeft = (node: HTMLElement) =>
-		node.getBoundingClientRect().left -
-		(Number.parseFloat(getComputedStyle(node).getPropertyValue("margin-inline-start")) || 0)
 	/**
 	 * Where a drag at (`x`, `y`) lands: before a block (or at the end, `null`), in the column under
 	 * the pointer (`null` outside columns), at a depth, with where to draw the line. Dragging right
@@ -5397,10 +5408,6 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 
 	/** Blocks that changed place slide from where they were, so a move reads as one. */
-	const reduced = () =>
-		typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-	/** Blocks on screen or a screen away: the only ones a slide is seen on. */
-	const nearView = (r: DOMRect) => r.bottom > -innerHeight && r.top < innerHeight * 2
 	const placesBefore = () =>
 		new Map(
 			visibleBlocks().flatMap(({ block, el: node }) => {

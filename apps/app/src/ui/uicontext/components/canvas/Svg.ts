@@ -175,6 +175,9 @@ type Sub = {
 	closed: boolean
 }
 
+const angleBetween = (ux: number, uy: number, vx: number, vy: number) =>
+	Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+
 /** An arc as cubic curves, each [c1, c2, end], per the SVG spec's endpoint-to-centre conversion. */
 const arcCurves = (
 	x1: number,
@@ -217,10 +220,8 @@ const arcCurves = (
 		cyp = (-co * ry * x1p) / rx
 	const cx = cos * cxp - sin * cyp + (x1 + x2) / 2,
 		cy = sin * cxp + cos * cyp + (y1 + y2) / 2
-	const ang = (ux: number, uy: number, vx: number, vy: number) =>
-		Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
-	const t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
-	let dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+	const t1 = angleBetween(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+	let dt = angleBetween((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
 	if (!sweep && dt > 0) {
 		dt -= 2 * Math.PI
 	}
@@ -565,6 +566,8 @@ const skipped = new Set([
 	"script",
 	"foreignobject",
 ])
+
+const hundredths = (v: number) => Math.round(v * 100) / 100
 
 /**
  * The layers an SVG document draws: a frame its size, named after its title, holding its shapes.
@@ -991,13 +994,12 @@ export const svgToShapes = (
 	if (out.length === 0) {
 		return null
 	}
-	const round = (v: number) => Math.round(v * 100) / 100
 	const tidy = out.map((s): Shape => ({
 		...s,
-		x: round(s.x),
-		y: round(s.y),
-		w: round(s.w),
-		h: round(s.h),
+		x: hundredths(s.x),
+		y: hundredths(s.y),
+		w: hundredths(s.w),
+		h: hundredths(s.h),
 	}))
 	return [
 		{
@@ -1007,8 +1009,8 @@ export const svgToShapes = (
 			parent: null,
 			x: 0,
 			y: 0,
-			w: round(w),
-			h: round(h),
+			w: hundredths(w),
+			h: hundredths(h),
 			fills: [],
 			clip: true,
 		},

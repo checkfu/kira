@@ -355,6 +355,11 @@ const problemOf = (kind: FieldKind, draft: Draft, props: AnyProps): string | nul
 	return null
 }
 
+const widthOfSegment = (k: SegmentKind): Style =>
+	k === "year" ? segmentWidth.four : k === "period" ? segmentWidth.period : segmentWidth.two
+
+const focusSegment = (segment: SegmentKind) => HtmlCommand.focus(SegmentRef.at(segment), silent)
+
 /**
  * The shared field. `kind` picks the parts; DateField and TimeField are this with their props.
  */
@@ -383,7 +388,6 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 			const kinds = editable(segmentsOf(kind, p.locale, hour12))
 			const draft = currentDraft(kind, m, p)
 			const locked = p.disabled === true || p.readOnly === true
-			const focus = (segment: SegmentKind) => HtmlCommand.focus(SegmentRef.at(segment), silent)
 
 			// After an edit: commit a value the parts make, or keep the draft and say what's wrong.
 			const edited = (
@@ -411,12 +415,12 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					})
 					const out =
 						p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
-					return move === null ? out : out.run(focus(move))
+					return move === null ? out : out.run(focusSegment(move))
 				}
 				if (value !== null && problem === null) {
 					const step = $.evolve({ draft: null, base: null, buffer, problem: null })
 					const out = value === p.value ? step : step.emit(SegmentFieldEvents.Committed({ value }))
-					return move === null ? out : out.run(focus(move))
+					return move === null ? out : out.run(focusSegment(move))
 				}
 				const step = $.evolve({
 					draft: next,
@@ -425,7 +429,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					// a problem with a complete value shows at once; an unfinished one waits for the person to leave
 					problem: problem ?? (options.announce === true ? problemOf(kind, next, p) : null),
 				})
-				return move === null ? step : step.run(focus(move))
+				return move === null ? step : step.run(focusSegment(move))
 			}
 
 			const neighbour = (segment: SegmentKind, by: number) =>
@@ -487,7 +491,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 					const { key } = message
 					if (key === "ArrowLeft" || key === "ArrowRight") {
 						const next = neighbour(segment, key === "ArrowRight" ? 1 : -1)
-						return next === null ? m : $.run(focus(next))
+						return next === null ? m : $.run(focusSegment(next))
 					}
 					if (key === "AltArrowDown") {
 						return p.disabled === true ? m : $.emit(SegmentFieldEvents.RequestedOpen())
@@ -628,7 +632,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						return m
 					}
 					const target = kinds.find((k) => draft[k] === null) ?? kinds.at(-1)!
-					return $.run(focus(target))
+					return $.run(focusSegment(target))
 				}
 				case "ClickedClear": {
 					if (locked) {
@@ -641,7 +645,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						buffer: "",
 						problem: null,
 						edited: true,
-					}).run(focus(first))
+					}).run(focusSegment(first))
 					return p.value === null ? step : step.emit(SegmentFieldEvents.Committed({ value: null }))
 				}
 			}
@@ -679,8 +683,6 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 				}
 				return String(v)
 			}
-			const widthOf = (k: SegmentKind): Style =>
-				k === "year" ? segmentWidth.four : k === "period" ? segmentWidth.period : segmentWidth.two
 			const segment = (k: SegmentKind, index: number) => {
 				const { min, max } = bounds(k, draft, hour12)
 				const text =
@@ -709,7 +711,7 @@ export const makeSegmentField = (name: string, kind: FieldKind) =>
 						"aria-describedby": describedBy,
 						"aria-required": p.required === true ? "true" : undefined,
 						"data-segment": k,
-						...sx(styles.segment, widthOf(k), invalid && styles.segmentFocusedInvalid),
+						...sx(styles.segment, widthOfSegment(k), invalid && styles.segmentFocusedInvalid),
 					})
 					.disabled(disabled)
 					.attr("readonly", readOnly ? "" : undefined)

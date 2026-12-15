@@ -18,6 +18,8 @@ export interface DragPoint {
 	readonly alt: boolean
 }
 
+const clampUnit = (n: number) => Math.min(1, Math.max(0, n))
+
 export const dragMount = <M>(
 	name: string,
 	toMessage: (point: DragPoint) => M,
@@ -36,11 +38,10 @@ export const dragMount = <M>(
 					let frame = 0
 					const point = (e: PointerEvent, phase: DragPoint["phase"]): DragPoint => {
 						const r = node.getBoundingClientRect()
-						const clamp = (n: number) => Math.min(1, Math.max(0, n))
 						return {
 							phase,
-							x: clamp((e.clientX - r.left) / Math.max(1, r.width)),
-							y: clamp((e.clientY - r.top) / Math.max(1, r.height)),
+							x: clampUnit((e.clientX - r.left) / Math.max(1, r.width)),
+							y: clampUnit((e.clientY - r.top) / Math.max(1, r.height)),
 							dx: start === null ? 0 : e.clientX - start.x,
 							dy: start === null ? 0 : e.clientY - start.y,
 							shift: e.shiftKey,

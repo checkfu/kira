@@ -184,6 +184,9 @@ const dataUriBytes = (uri: string): Uint8Array<ArrayBuffer> => {
 
 const readDataUri = (uri: string): string => new TextDecoder().decode(dataUriBytes(uri))
 
+const unreadable = (file: PickedFile) => () =>
+	new PickFailed({ reason: "unreadable", file: file.name })
+
 /**
  * `PickFiles` over the app's pickers. A source without `files` or `photos` fails the pick as
  * "unavailable"; a rejection fails it too, and "denied" says the person said no.
@@ -223,8 +226,6 @@ export const filePickerLayer = (source: FileSource): Layer.Layer<PickFiles> => {
 			if (read === undefined) {
 				return kept
 			}
-			const unreadable = (file: PickedFile) => () =>
-				new PickFailed({ reason: "unreadable", file: file.name })
 			if (read === "bytes") {
 				return yield* Effect.forEach(kept, (file) =>
 					Effect.tryPromise({
