@@ -332,7 +332,9 @@ export const makeBotWatches = (
 						if (conversation !== undefined) {
 							conversationRuns.queue(
 								{
-									id: runIdOf("watch", found.id, latest),
+									// named by the watch and the newest message it took in: the same message is the
+									// same run, however often the clock rings or the server restarts
+									id: runIdOf("watch", found.id, matched.at(-1)?.id ?? String(latest)),
 									source: "watch",
 									sourceId: found.id,
 									bot: found.bot,

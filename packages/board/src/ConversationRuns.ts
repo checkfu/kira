@@ -74,8 +74,8 @@ export const runCardOf = (
 }
 
 /** The name a run is sent under: a task and its minute, or a watch and the message it matched. */
-export const runIdOf = (what: "task" | "watch", id: string, slot: number) =>
-	`kira-run-${what}-${id}-${Math.floor(slot / 60_000).toString(36)}`
+export const runIdOf = (what: "task" | "watch", id: string, at: number | string) =>
+	`kira-run-${what}-${id}-${typeof at === "number" ? Math.floor(at / 60_000).toString(36) : at}`
 
 const Row = Schema.Struct({
 	id: Schema.String,

@@ -69,7 +69,7 @@ const setUp = (
 	)
 	let starts = 0
 	const asked: Array<string> = []
-	const told: Array<{ run: string; text: string }> = []
+	const told: Array<{ run: string; text: string; once?: string | undefined }> = []
 	const stopped: Array<string> = []
 	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
 	const cap = { read: { capped: false, carried: 0 } }
@@ -104,10 +104,10 @@ const setUp = (
 			confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
 				Effect.sync(() => void answered.push({ run, ask, allow, why })),
 			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
-			message: (run: string, text: string) =>
+			message: (run: string, text: string, _pictures?: unknown, once?: string) =>
 				Effect.andThen(
 					telling(run),
-					Effect.sync(() => void told.push({ run, text })),
+					Effect.sync(() => void told.push({ run, text, ...(once === undefined ? {} : { once }) })),
 				),
 		},
 		Effect.sync(() => void starts++),
@@ -926,6 +926,45 @@ describe("a task or a watch that runs in its person's conversation", () => {
 			}),
 	)
 
+	it.effect("is one run however often the clock rings, and sent under the same name after a failure or a restart", () =>
+		Effect.gen(function* () {
+			let failing = true
+			const { board, tasks, delivering, told } = conversation(undefined, () =>
+				failing ? Effect.fail(new CheckfuError({ status: 500, message: "down" })) : Effect.void,
+			)
+			yield* tasks.tend(NINE)
+			// the same time found again is the run there already is: nothing is put in twice
+			assert.isFalse(
+				board.conversationRuns.queue(
+					{
+						id: board.conversationRuns.of("task", TASK, 5)[0]?.id ?? "",
+						source: "task",
+						sourceId: TASK,
+						bot: MAX,
+						person: ADA,
+						slot: NINE,
+						patience: 1,
+						title: "x",
+						text: "x",
+					},
+					NINE,
+				),
+			)
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 5).length, 1)
+			// the host would not take it: the row waits, and the next ring sends it, as a restart would
+			yield* delivering.tend(NINE + ASK_EVERY)
+			failing = false
+			yield* delivering.tend(NINE + 2 * ASK_EVERY)
+			yield* delivering.tend(NINE + 3 * ASK_EVERY)
+			assert.strictEqual(told.length, 1)
+			const [run] = board.conversationRuns.of("task", TASK, 5)
+			assert.strictEqual(run?.state, "sent")
+			// every send of it carried one name, made of the task and its minute
+			assert.strictEqual(told[0]?.once, run?.id)
+			assert.match(run?.id ?? "", /^kira-run-task-task_/u)
+		}),
+	)
+
 	it.effect("takes away finished runs thirty days after they ended", () =>
 		Effect.gen(function* () {
 			const { board, tasks, delivering } = conversation()
@@ -960,6 +999,8 @@ describe("a task or a watch that runs in its person's conversation", () => {
 				yield* said.tend(NINE + 2 * ASK_EVERY)
 				assert.strictEqual(told.length, 1)
 				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Look into it\./u)
+			// named by the watch and the message that set it off
+			assert.match(told[0]?.once ?? "", /^kira-run-watch-watch_1+-m1$/u)
 				assert.include(told[0]?.text ?? "", "Kira here, not your person")
 				assert.include(told[0]?.text ?? "", "An outage in billing")
 				// the bot's day is marked: what it writes today is marked as from outside

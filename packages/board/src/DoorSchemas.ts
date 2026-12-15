@@ -1495,7 +1495,7 @@ export const Acts = {
 		}),
 	},
 	TaskAdd: {
-		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round a new chat with you starts with the prompt, as if they had said it, and they hear what you answered in their inbox. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 15 minutes; times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. whoami lists your tasks.",
+		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 15 minutes; times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. whoami lists your tasks.",
 		input: Schema.Struct({
 			prompt: Schema.String.annotate({
 				description:
