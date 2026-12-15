@@ -46,6 +46,17 @@ describe("what the filter asks of the board", () => {
 		)
 	})
 
+	it("asks for a milestone, none, or the issues in any other", () => {
+		const chosen = { ...nothingChosen, milestone: ["m1"] }
+		assert.deepStrictEqual(filterOf(chosen, WEDNESDAY), { milestone: "m1" })
+		assert.deepStrictEqual(filterOf({ ...chosen, milestone: [":none"] }, WEDNESDAY), {
+			milestone: null,
+		})
+		assert.deepStrictEqual(filterOf({ ...chosen, not: ["milestone"] }, WEDNESDAY), {
+			without: { milestones: ["m1"] },
+		})
+	})
+
 	it("works the ready-made dates from the clock, Monday to Sunday, and the title's words", () => {
 		assert.deepStrictEqual(dueSpan("overdue", WEDNESDAY), { to: 20_261_215, open: true })
 		assert.deepStrictEqual(dueSpan("week", WEDNESDAY), { from: 20_261_214, to: 20_261_220 })

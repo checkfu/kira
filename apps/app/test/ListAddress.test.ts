@@ -32,6 +32,13 @@ describe("a list's filter in its address", () => {
 		assert.isFalse(narrows({ ...nothingChosen, not: ["status"] }))
 	})
 
+	it("keeps a milestone, or none, and what is turned round", () => {
+		const chosen = chosenOf({ milestone: "m_1", not: "milestone" })
+		assert.deepStrictEqual(chosen, { ...nothingChosen, milestone: ["m_1"], not: ["milestone"] })
+		assert.deepStrictEqual(chosenOf(searchOf(chosen)), chosen)
+		assert.deepStrictEqual(chosenOf({ milestone: "none" }).milestone, [":none"])
+	})
+
 	it("reads what the filter bar could have chosen, and writes it back the same", () => {
 		const chosen = chosenOf({
 			status: "todo,in_progress",
