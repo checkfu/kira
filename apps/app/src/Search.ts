@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import type { Found } from "@kira/board/Api"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
-import { BY_WORDS, searchRank } from "@kira/board/SearchOrder"
+import { BY_WORDS, inSearchOrder, searchRank } from "@kira/board/SearchOrder"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
@@ -28,6 +28,7 @@ import {
 	prefixShown,
 	Projects,
 	readFailed,
+	TablesOf,
 	ALL_LABELS,
 	LabelsOf,
 } from "./Kira.ts"
@@ -155,6 +156,8 @@ const groupsOf = (
 	people: ReadonlyArray<Person>,
 	/** where a message in a channel was said: "in # general", or "with Sam" in a direct one */
 	saidWhere: (home: { readonly id: string; readonly title: string }) => string,
+	/** what the board's search does not read, found here by name: the tables and the channels */
+	byNames: Named = { tables: [], channels: [] },
 ): ReadonlyArray<Group> => {
 	if (found === undefined) {
 		return []
@@ -252,6 +255,49 @@ const groupsOf = (
 			),
 		},
 		{
+			name: "Tables",
+			hits: byName(byNames.tables, query).flatMap((table) =>
+				placed(
+					placeRoute(prefix, { type: "table", id: table.id, number: null, title: table.title }),
+					{
+						id: table.id,
+						key: "",
+						lead: { icon: "grid" },
+						title: table.title,
+						context: undefined,
+						archived: table.archived,
+						rank: searchRank(table, query),
+					},
+				),
+			),
+		},
+		{
+			name: "Channels",
+			// a direct conversation has no name of its own to find it by
+			hits: byName(
+				byNames.channels.filter((channel) => !channel.direct),
+				query,
+			).flatMap((channel) =>
+				placed(
+					placeRoute(prefix, {
+						type: "channel",
+						id: channel.id,
+						number: null,
+						title: channel.title,
+					}),
+					{
+						id: channel.id,
+						key: "",
+						lead: { icon: "chat" },
+						title: channelName(channel.title),
+						context: undefined,
+						archived: channel.archived,
+						rank: searchRank(channel, query),
+					},
+				),
+			),
+		},
+		{
 			name: "Automations",
 			hits: found.automations.flatMap((automation) =>
 				placed(
@@ -310,6 +356,39 @@ const groupsOf = (
 	]
 	// each group as high as its best hit; the board gives each kind in its order already
 	return groups.filter((group) => group.hits.length > 0).toSorted((a, b) => bestOf(a) - bestOf(b))
+}
+
+/** The tables and channels the palette finds by name itself, from the lists it reads. */
+interface Named {
+	readonly tables: ReadonlyArray<{
+		readonly id: string
+		readonly title: string
+		readonly archived: boolean
+	}>
+	readonly channels: ReadonlyArray<ChannelListed>
+}
+
+/**
+ * The records whose title holds every word asked, in search order and as many as the palette
+ * shows of a kind, as the board's search finds the rest. None for no words.
+ */
+const byName = <A extends { readonly title: string; readonly archived: boolean }>(
+	records: ReadonlyArray<A>,
+	query: string,
+): ReadonlyArray<A> => {
+	const words = query
+		.trim()
+		.toLowerCase()
+		.split(/\s+/u)
+		.filter((word) => word !== "")
+	if (words.length === 0) {
+		return []
+	}
+	const holding = records.filter((record) => {
+		const title = record.title.toLowerCase()
+		return words.every((word) => title.includes(word))
+	})
+	return inSearchOrder(holding, query).slice(0, EACH)
 }
 
 /** A hit where its record opens; none for a record with no page of its own. */
@@ -420,6 +499,15 @@ const styles = stylex.create({
  * Where a message in a channel was said, from what the search has read: "in # general", or "with
  * Sam" for a direct conversation, named by the reader's others in it.
  */
+/** The tables and channels read so far; none while a list is on its way or could not be read. */
+const namedOf = (queries: {
+	readonly tables: AsyncResult.AsyncResult<Named["tables"], unknown>
+	readonly channels: AsyncResult.AsyncResult<Named["channels"], unknown>
+}): Named => ({
+	tables: Option.getOrElse(AsyncResult.value(queries.tables), () => []),
+	channels: Option.getOrElse(AsyncResult.value(queries.channels), () => []),
+})
+
 const saidWhereBy =
 	(queries: {
 		readonly channels: AsyncResult.AsyncResult<ReadonlyArray<ChannelListed>, unknown>
@@ -559,6 +647,8 @@ const SearchShown = Html.component({
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		// a message's channel by name; a direct conversation's, by who else is in it
 		channels: { query: Channels, args: ({ model }) => (model.open ? {} : undefined) },
+		// the tables, found by name here: the board's search reads their rows, not them
+		tables: { query: TablesOf, args: ({ model }) => (model.open ? {} : undefined) },
 		// the open issue, for its commands; and where it can be moved
 		issue: {
 			query: IssueGet,
@@ -655,6 +745,7 @@ const SearchShown = Html.component({
 								$.model.query,
 								peopleOf($.queries.people),
 								saidWhereBy($.queries),
+								namedOf($.queries),
 							)
 						: [],
 				)
@@ -702,6 +793,7 @@ const SearchShown = Html.component({
 					model.query,
 					peopleOf(h.queries.people),
 					saidWhereBy(h.queries),
+					namedOf(h.queries),
 				)
 		// every row by its place: the field names the active one, which Enter opens
 		const rows = rowsOf(commands, groups)
