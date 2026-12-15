@@ -640,20 +640,27 @@ const DesignPageMade = Html.component({
 			// starting size around the click. `room` is what a frame made around it keeps about it
 			const zoom = $.model.camera.zoom
 			const dragged = drawn !== undefined && drawn.box.width >= 4 && drawn.box.height >= 4
+			// a shape clicked is put around the click; a text's words start where it was clicked
+			const centred = !dragged && kind !== "text"
 			const size = (mine: Readonly<Record<string, string>>) =>
 				drawn === undefined || !dragged
 					? {}
 					: {
 							width: `${Math.round(drawn.box.width / zoom)}px`,
-							[mine["min-height"] === undefined ? "height" : "min-height"]:
-								`${Math.round(drawn.box.height / zoom)}px`,
+							// a text's height is its words'
+							...(kind === "text"
+								? {}
+								: {
+										[mine["min-height"] === undefined ? "height" : "min-height"]:
+											`${Math.round(drawn.box.height / zoom)}px`,
+									}),
 						}
 			const spot = (room: number, half: { x: number; y: number }) =>
 				drawn === undefined
 					? undefined
 					: {
-							left: `${Math.round($.model.camera.x + drawn.box.x / zoom - room - (dragged ? 0 : half.x))}px`,
-							top: `${Math.round($.model.camera.y + drawn.box.y / zoom - room - (dragged ? 0 : half.y))}px`,
+							left: `${Math.round($.model.camera.x + drawn.box.x / zoom - room - (centred ? half.x : 0))}px`,
+							top: `${Math.round($.model.camera.y + drawn.box.y / zoom - room - (centred ? half.y : 0))}px`,
 						}
 			// SEEN by a new person: what was added on empty canvas appeared at the far top left, not
 			// where they were looking. A new frame is put in the middle of what the stage shows, each
@@ -729,8 +736,8 @@ const DesignPageMade = Html.component({
 					? {}
 					: {
 							position: "absolute",
-							left: `${Math.round((drawn.box.x - home.x) / zoom - (dragged ? 0 : SHAPE_HALF.x))}px`,
-							top: `${Math.round((drawn.box.y - home.y) / zoom - (dragged ? 0 : SHAPE_HALF.y))}px`,
+							left: `${Math.round((drawn.box.x - home.x) / zoom - (centred ? SHAPE_HALF.x : 0))}px`,
+							top: `${Math.round((drawn.box.y - home.y) / zoom - (centred ? SHAPE_HALF.y : 0))}px`,
 						}
 			return adding([
 				{
@@ -756,25 +763,18 @@ const DesignPageMade = Html.component({
 				...also,
 			})
 		}
-		// A tool pressed. A text is added at once and written in. A shape's tool is taken in hand,
-		// to be dragged out on the canvas; pressed again while in hand it adds its shape at once
-		// at its starting size, as it always did, so a shape is still made without a pointer
-		const unwritten = () => {
-			const picked = withComing(layers, $.model.coming ?? []).find(
-				(each) => each.id === $.model.selected,
-			)
-			return picked?.kind === "text" && picked.content === STARTS.text.content
-		}
+		// A tool pressed: taken in hand, to be put down on the canvas; pressed again while in hand
+		// it adds at once, at its starting size, so anything is still made without a pointer
+		// SEEN by a new person: the text tool made its text at once, at a place of its own; their
+		// click to put it where they wanted took its caret away, and the words they typed then
+		// worked the tools' keys. Text is put down as a shape is: where they click, or as wide as
+		// they drag; the tool pressed again adds it at once
+		// SEEN: the text tool pressed twice made two texts. Pressed twice, it is taken in hand and
+		// then adds one
 		const take = (kind: typeof Kind.Type) =>
-			kind === "text"
-				? // SEEN: the text tool pressed twice made two texts. One still holding its first
-					// word, just made and picked, is the text the press asked for
-					unwritten()
-					? $.model
-					: addLayer(kind)
-				: armedOf($.model.mode) === kind
-					? addLayer(kind, undefined, { mode: Mode.Idle() })
-					: enter(Mode.Armed({ shape: kind }))
+			armedOf($.model.mode) === kind
+				? addLayer(kind, undefined, kind === "text" ? {} : { mode: Mode.Idle() })
+				: enter(Mode.Armed({ shape: kind }))
 		// an edit sent, and its answer: refused or not, and the layers it added, if any
 		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
 			EditCanvas.make({ id: $.props.id, changes }).pipe(
@@ -1400,7 +1400,12 @@ const DesignPageMade = Html.component({
 				const shape = armedOf($.model.mode)
 				return shape === null
 					? $.model
-					: addLayer(shape, { box, over, homes }, { mode: Mode.Idle(), marquee: null })
+					: // a text is open to be written in once put down: the add's own typing mode
+						addLayer(
+							shape,
+							{ box, over, homes },
+							shape === "text" ? { marquee: null } : { mode: Mode.Idle(), marquee: null },
+						)
 			},
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
@@ -3018,7 +3023,9 @@ const DesignPageMade = Html.component({
 								h.p
 									.attrs({ role: "status", ...sx(styles.hint) })
 									.children(
-										"Drag on the canvas to draw it, or click to add it at its starting size.",
+										armedOf(model.mode) === "text"
+											? "Click where the text goes, or drag to set how wide it is."
+											: "Drag on the canvas to draw it, or click to add it at its starting size.",
 									),
 							pen === null &&
 								armedOf(model.mode) === null &&

@@ -19,7 +19,7 @@ export const Pen = Schema.Struct({
 export type Pen = typeof Pen.Type
 
 /** What is drawn by dragging out its box: a frame, a rectangle or an ellipse. */
-export const Shape = Schema.Literals(["frame", "box", "ellipse"])
+export const Shape = Schema.Literals(["frame", "box", "ellipse", "text"])
 export type Shape = typeof Shape.Type
 
 /** A box in the stage's pixels. */
