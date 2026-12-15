@@ -7,10 +7,12 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handl
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import { RpcTest } from "effect/rpc"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
 import { makeRunTending } from "../src/RunTending.ts"
+import { Board, Pulse } from "../src/Services.ts"
 import { scriptedHost } from "./host.ts"
 
 // One story, end to end, on the server's own pieces and a scripted host: a person asks a bot for
@@ -42,11 +44,13 @@ describe("a coding session asked for in a channel", () => {
 				const host = scriptedHost()
 				const held: Array<Effect.Effect<void>> = []
 				let told = 0
-				const tend = makeRunTending(
-					board,
-					host,
-					(start) => Effect.sync(() => void held.push(start)),
-					Effect.sync(() => void told++),
+				const tend = yield* makeRunTending(host, (start) =>
+					Effect.sync(() => void held.push(start)),
+				).pipe(
+					Effect.provide([
+						Layer.succeed(Board, board),
+						Layer.succeed(Pulse, { tell: Effect.sync(() => void told++) }),
+					]),
 				)
 				const [clock] = makeCodeDeadlines(
 					board,

@@ -1,18 +1,26 @@
-import type { Board } from "@kira/board/Board"
 import { liveRunIn, SAY_WAITS } from "@kira/board/CodeSessions"
 import type { Unsaid } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
-import { stand, startRun } from "./CodeRuns.ts"
 import type { ChangesHost } from "./HostChanges.ts"
+import { stand, startRun } from "./CodeRuns.ts"
+import type { Board as TheBoard } from "@kira/board/Board"
+import { Board, Pulse } from "./Services.ts"
 
 /** What the host answers for a session that cannot hear anything more. */
 const GONE = new Set([404, 409, 410])
 
 /** How many runs one look at the board may ask the host for. */
 export const STARTS_A_TEND = 5
+
+/** What tending asks of the host. */
+type Tended = Pick<
+	Checkfu,
+	"start" | "fork" | "end" | "models" | "environments" | "vaults" | "message"
+> &
+	ChangesHost
 
 /**
  * Keeps the host in step with the board, read after every change so it holds
@@ -29,14 +37,19 @@ export const STARTS_A_TEND = 5
  * `after` runs once each start has been recorded.
  */
 export const makeRunTending = (
-	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
-	checkfu:
-		| (Pick<Checkfu, "start" | "fork" | "end" | "models" | "environments" | "vaults" | "message"> &
-				ChangesHost)
-		| undefined,
+	checkfu: Tended | undefined,
 	later: (start: Effect.Effect<void>) => Effect.Effect<void>,
-	after: Effect.Effect<void> = Effect.void,
+) =>
+	Effect.map(Effect.all([Board, Pulse]), ([board, { tell }]) =>
+		tending(board, checkfu, later, tell),
+	)
+
+const tending = (
+	board: TheBoard,
+	checkfu: Tended | undefined,
+	later: (start: Effect.Effect<void>) => Effect.Effect<void>,
+	after: Effect.Effect<void>,
 ) => {
 	if (checkfu === undefined) {
 		return Effect.void
