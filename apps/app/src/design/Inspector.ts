@@ -30,6 +30,7 @@ import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
+import { Guides } from "./InspectorGuides.ts"
 import { Other } from "./InspectorOther.ts"
 import { FontsFrom } from "../kira/DesignFonts.ts"
 import { FontField } from "./FontField.ts"
@@ -230,6 +231,8 @@ export interface InspectorTo<M> {
 	/** the selected layer takes each property's value, in one edit; "" clears one */
 	/** one color changed to another wherever what is picked uses it: shown (live), or kept */
 	readonly recolored: (from: string, to: string, live: boolean) => M
+	/** the selected frame's layout guides are these, as the text a layer keeps them in; "" for none */
+	readonly guided: (text: string) => M
 	/** every picked layer takes each property's value, in one edit; "" clears one */
 	readonly dressed: (styles: ReadonlyArray<readonly [string, string]>) => M
 	/** every picked layer turns a quarter, or flips, from how it lies */
@@ -1459,6 +1462,7 @@ export const Inspector = <M, R>(
 				styled: to.styled,
 				dressed: to.dressed,
 			}),
+			layer.kind === "frame" && Guides(h, { layer, locked, guided: to.guided }),
 			tokens,
 			options.saves,
 		)

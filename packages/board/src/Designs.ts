@@ -112,6 +112,7 @@ const CHANGES = {
 			"master",
 			"textStyle",
 			"link",
+			"guides",
 			"deleted",
 			"hidden",
 			"locked",
@@ -228,6 +229,8 @@ export const LayerTold = Schema.Struct({
 	textStyle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	// and before links
 	link: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	// and before layout guides: left out, none
+	guides: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
 /** A token of the file: a value its layers share by name. */
@@ -369,6 +372,7 @@ const FIELDS = [
 	"master",
 	"textStyle",
 	"link",
+	"guides",
 ] as const
 
 /** What can happen to a layer between two versions, in a designer's words, in the order said. */

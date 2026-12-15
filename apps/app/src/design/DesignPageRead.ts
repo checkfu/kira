@@ -164,7 +164,10 @@ const setOn = (changes: ReadonlyArray<Change>, layer: string) =>
 				? []
 				: change.slot === "hidden"
 					? [[change.slot, change.value !== ""]]
-					: change.slot === "master" || change.slot === "textStyle" || change.slot === "link"
+					: change.slot === "master" ||
+						  change.slot === "textStyle" ||
+						  change.slot === "link" ||
+						  change.slot === "guides"
 						? [[change.slot, change.value === "" ? null : change.value]]
 						: [],
 		),

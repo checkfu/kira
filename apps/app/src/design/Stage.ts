@@ -5,6 +5,7 @@ import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import type { FontSource } from "@kira/board/FontFile"
+import { guidesIn } from "@kira/board/LayerGuides"
 import { CarryFonts } from "./Fonts.ts"
 import { unclamped } from "./Clamp.ts"
 import { textKeyOf } from "./Keys.ts"
@@ -54,6 +55,7 @@ import { HeldFile } from "../kira/Messages.ts"
 import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
+import { guideLines } from "./Guides.ts"
 
 // The canvas of a design file: its top frames side by side on a plane the camera moves over.
 // A layer is drawn as the element it is, with the styles it holds, and laid out by the
@@ -162,6 +164,8 @@ export const stageMessages = {
 	},
 	/** where the page's only frame is when nothing is picked, in the stage's own pixels */
 	MeasuredLone: { box: Schema.NullOr(Box) },
+	/** where the frame whose layout guides are shown is, in the stage's own pixels */
+	MeasuredGuided: { box: Schema.NullOr(Box) },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
 	Pinned: {
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
@@ -349,12 +353,19 @@ const snapsIn = (stage: Element, layer: Element) => {
 		.filter((each) => each !== layer && each.hasAttribute("data-layer"))
 		.map(boxOf)
 	const lines = [boxOf(frame), ...beside].map(linesOf)
+	// the frame's layout guides, if it has any shown: their lines are met as the layers' are
+	const zoom = Number.parseFloat(stage.getAttribute("data-zoom") ?? "")
+	const guides = guideLines(
+		boxOf(frame),
+		zoom > 0 ? zoom : 1,
+		guidesIn(frame.getAttribute("data-guides")),
+	)
 	return {
 		box: boxOf(layer),
 		frame: boxOf(frame),
 		beside,
-		xs: lines.flatMap((each) => each.xs),
-		ys: lines.flatMap((each) => each.ys),
+		xs: [...lines.flatMap((each) => each.xs), ...guides.xs],
+		ys: [...lines.flatMap((each) => each.ys), ...guides.ys],
 	}
 }
 
@@ -1582,6 +1593,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				let lastAlso = ""
 				let lastSpots = "[[],null]"
 				let lastLone = ""
+				let lastGuided = ""
 				let measuring = 0
 				const measure = () => {
 					measuring = 0
@@ -1655,6 +1667,27 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					if (loneSaid !== lastLone) {
 						lastLone = loneSaid
 						offer(StageMessage.MeasuredLone({ box: lone }))
+					}
+					const guidedId = node.getAttribute("data-guided")
+					const guidedRect =
+						guidedId === null
+							? undefined
+							: node
+									.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(guidedId)}"]`)
+									?.getBoundingClientRect()
+					const guideBox =
+						guidedRect === undefined
+							? null
+							: {
+									x: Math.round(guidedRect.left - stage.left),
+									y: Math.round(guidedRect.top - stage.top),
+									width: Math.round(guidedRect.width),
+									height: Math.round(guidedRect.height),
+								}
+					const guidedSaid = JSON.stringify(guideBox)
+					if (guidedSaid !== lastGuided) {
+						lastGuided = guidedSaid
+						offer(StageMessage.MeasuredGuided({ box: guideBox }))
 					}
 					const spots = [id, ...boxes.map((each) => each.layer)].flatMap((each) => {
 						const held =
@@ -2313,6 +2346,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly background?: string | undefined
 		/** the page's only frame while nothing is picked: measured where it is drawn */
 		readonly lone?: string | null
+		/** the frame whose layout guides are shown: measured where it is drawn */
+		readonly guided?: string | null
+		/** the layout guides are hidden: no frame offers them to what is carried */
+		readonly guidesHidden?: boolean
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
 		/** what was typed for that text before it was made: it opens with these words, the caret after */
@@ -2400,6 +2437,11 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			"data-layer": layer.id,
 			"data-kind": layer.kind,
 			"data-locked": layer.locked ? "" : undefined,
+			// a frame's layout guides, for what is carried in it to meet
+			"data-guides":
+				layer.kind === "frame" && options.guidesHidden !== true
+					? (layer.guides ?? undefined)
+					: undefined,
 			...sx(
 				(layer.kind === "image" || layer.kind === "vector") && styles.placeholder,
 				layer.id === selected && styles.picked,
@@ -2481,6 +2523,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-selected": selected ?? undefined,
 				"data-also": [...options.also].join(" ") || undefined,
 				"data-lone": options.lone ?? undefined,
+				"data-guided": options.guided ?? undefined,
 				"data-zoom": String(camera.zoom),
 				"data-background": options.background ?? "",
 				"data-html": options.html ?? undefined,

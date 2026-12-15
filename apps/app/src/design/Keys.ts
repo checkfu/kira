@@ -53,6 +53,7 @@ export type DesignAction =
 	| "togglePins"
 	| "togglePixelGrid"
 	| "togglePixelSnap"
+	| "toggleGuides"
 	| "togglePointers"
 	| "zoomIn"
 	| "zoomOut"
@@ -784,6 +785,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		keys: "mod+shift+\\",
 		label: "Show only the file's name and the tools around the canvas, or everything",
 	},
+	{
+		keys: "shift+g",
+		label: "Show or hide layout guides",
+		action: "toggleGuides",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyG",
+	},
 	{ keys: "c", label: "Comment: click a layer, or any point of the page" },
 	{
 		keys: "h",
@@ -875,6 +882,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 	"togglePins",
 	"togglePixelGrid",
 	"togglePixelSnap",
+	"toggleGuides",
 	"togglePointers",
 	"zoomIn",
 	"zoomOut",

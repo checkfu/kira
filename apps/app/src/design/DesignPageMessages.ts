@@ -67,6 +67,10 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** what this person turned off of the pixel grid and snapping to pixels, and one of them turned */
 	ReadPixels: { off: Schema.Array(PixelChoice) },
 	ToggledPixels: { choice: PixelChoice },
+	/** the layout guides are hidden, or shown again */
+	ToggledGuides: {},
+	/** the selected frame's layout guides are these, as the text a layer keeps them in; "" for none */
+	Guided: { text: Schema.String },
 	/** the comment tool picked, or put down when it was */
 	ToggledComment: {},
 	/** the place picked to comment on is commented on, or let go */

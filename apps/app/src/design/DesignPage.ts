@@ -261,6 +261,7 @@ import { covering, cropChanges, cropOf, cutShown, recropped, scaledWith } from "
 import { copiedHere, instead, onTop } from "./PasteOn.ts"
 import type { PasteWay } from "./PasteOn.ts"
 import { FAR_NUDGE, KeepFarNudge, NudgeSettings, readFarNudge } from "./Nudge.ts"
+import { guidedFrame, GuideOverlay } from "./GuideOverlay.ts"
 import { halved, kept, KeepPixels, PixelChoice, PixelGrid, readPixelsOff } from "./Pixels.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
 import { lookSwapped, refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
@@ -390,6 +391,7 @@ const NUMBER_ZOOM = "number-zoom"
 const PIXEL_GRID = "pixel-grid"
 const PIXEL_SNAP = "pixel-snap"
 const NUDGE = "nudge-settings"
+const LAYOUT_GUIDES = "layout-guides"
 
 /** Why something on the clipboard takes no layer's place. */
 const ONLY_COPIED_HERE = "Only layers copied in this design can replace the ones you picked."
@@ -410,6 +412,9 @@ const exportOf = (value: string) => {
 	}
 	if (value === NUDGE) {
 		return DesignPageMessage.ShownNudge({ open: true })
+	}
+	if (value === LAYOUT_GUIDES) {
+		return DesignPageMessage.ToggledGuides()
 	}
 	if (value === CALM_BOTS) {
 		return DesignPageMessage.ToggledCalmBots()
@@ -592,6 +597,10 @@ const DesignPageMade = Html.component({
 		within: Schema.optional(Schema.NullOr(Holding)),
 		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
 		loneBox: Schema.optional(Schema.NullOr(Box)),
+		/** where the frame whose layout guides are shown is drawn */
+		guidedBox: Schema.optional(Schema.NullOr(Box)),
+		/** the layout guides are hidden: not drawn, and not met by what is carried */
+		guidesHidden: Schema.optional(Schema.Boolean),
 		/**
 		 * What is being sized by a handle, or was last: how each layer was when it began, and what
 		 * each is drawn with without being kept, for as long as it still holds what it held then.
@@ -2520,6 +2529,12 @@ const DesignPageMade = Html.component({
 				])
 			},
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
+			MeasuredGuided: ({ box }) => $.evolve({ guidedBox: box }),
+			ToggledGuides: () => $.evolve({ guidesHidden: $.model.guidesHidden !== true }),
+			Guided: ({ text }) =>
+				selected === undefined || selected.kind !== "frame" || selected.locked
+					? $.model
+					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "guides", value: text }]),
 			Aligned: ({ how }) => alignTo(how),
 			// someone who left takes their pointers with them
 			// the canvas is read as it is at each pulse, from what this page last had: every edit
@@ -3230,6 +3245,8 @@ const DesignPageMade = Html.component({
 						return togglePixels("snap")
 					case "togglePins":
 						return $.evolve({ pinsHidden: $.model.pinsHidden !== true })
+					case "toggleGuides":
+						return $.evolve({ guidesHidden: $.model.guidesHidden !== true })
 					case "togglePointers":
 						return $.evolve({ pointersHidden: $.model.pointersHidden !== true })
 					case "zoomIn":
@@ -4346,6 +4363,10 @@ const DesignPageMade = Html.component({
 		const selected = locked ? undefined : layers.find((layer) => layer.id === model.selected)
 		const also = new Set(locked ? [] : alsoOf(model))
 		const pickedId = locked ? null : model.selected
+		// the frame whose layout guides are drawn: the one picked, or the nearest around what is
+		const guided = locked
+			? undefined
+			: guidedFrame(layers, model.selected, model.guidesHidden === true)
 		// where the selected layer's handles go, while it may be changed and is not being typed in
 		const handled =
 			selected === undefined || selected.locked || locked || typing !== null || model.box === null
@@ -4649,6 +4670,12 @@ const DesignPageMade = Html.component({
 									},
 									{ value: NUDGE, label: "Nudge settings", disabled: false },
 									{
+										value: LAYOUT_GUIDES,
+										label: "Layout guides",
+										disabled: false,
+										checked: model.guidesHidden !== true,
+									},
+									{
 										value: CALM_BOTS,
 										label: "Show bots at work without motion",
 										disabled: false,
@@ -4878,6 +4905,8 @@ const DesignPageMade = Html.component({
 												also,
 												lone:
 													selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
+												guided: guided?.id ?? null,
+												guidesHidden: model.guidesHidden === true,
 												theirs: new Map([
 													...ringed(working, model.calm === true),
 													...model.points.flatMap(
@@ -4907,6 +4936,11 @@ const DesignPageMade = Html.component({
 												points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
 												to: (message) => message,
 											},
+											GuideOverlay(h, {
+												box: model.guidedBox,
+												guides: guided?.guides ?? null,
+												zoom: model.camera.zoom,
+											}),
 											model.pixelsOff?.includes("grid") !== true && PixelGrid(h, model.camera),
 											// the space between a flex frame's layers and inside its edges, to drag
 											SpacingHandles(h, {
@@ -5252,6 +5286,7 @@ const DesignPageMade = Html.component({
 											constrained: (axis, as) => DesignPageMessage.PickedConstraint({ axis, as }),
 											laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
 											dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
+											guided: (text) => DesignPageMessage.Guided({ text }),
 											recolored: (from, to, live) =>
 												DesignPageMessage.Recolored({ from, to, live }),
 											oriented: (how) => DesignPageMessage.Oriented({ how }),
