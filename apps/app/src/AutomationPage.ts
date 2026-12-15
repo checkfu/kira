@@ -1,5 +1,7 @@
 import { actWords } from "@kira/board/ActCatalog"
 import { flow, triggerIcon } from "./AutomationFlow.ts"
+import { atOnceWords } from "./AutomationPaceFields.ts"
+import { turnedAway, TurnedAwayList } from "./AutomationTurnedAway.ts"
 import { VersionFlow } from "./AutomationVersionFlow.ts"
 import { BotFace } from "./bots/Face.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
@@ -50,14 +52,8 @@ import type { ColumnWords } from "@kira/board/RowEvents"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
-import {
-	an,
-	conditionsOf,
-	Backlog,
-	HOOK_OVERLAP,
-	STOPS_AFTER,
-	WAITING_MOST,
-} from "@kira/board/Automations"
+import { an, conditionsOf, Backlog, HOOK_OVERLAP, STOPS_AFTER } from "@kira/board/Automations"
+import { atOnceOf, queueMostOf } from "@kira/board/AutomationPace"
 import { needsHostAt } from "@kira/board/AutomationLocal"
 import { EVENT_CATALOG, EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
@@ -1837,6 +1833,7 @@ export const AutomationPage = Html.component({
 				startingPolicy("step", { fixed })
 			// the version shown turns on from the state control, or the page's one action, unless a queue
 			// asks first what to do with what already matches it
+			const turned = turnedAway(detail.triggers)
 			const asksBacklog = matching !== null && matching > 0
 			const turnOn = turnable && !asksBacklog ? latest : undefined
 			// where it stands, picked as an issue's status is: on (the version shown, when it may be turned
@@ -1903,6 +1900,15 @@ export const AutomationPage = Html.component({
 								words: `At most ${money(latest.definition.budget)} a run`,
 								icon: "cube" as const,
 							},
+							...(atOnceOf(latest.definition) === 1
+								? []
+								: [
+										{
+											label: "Runs at once",
+											words: atOnceWords(latest.definition),
+											icon: "activity" as const,
+										},
+									]),
 							...(detail.spentMonth === 0
 								? []
 								: [
@@ -2476,6 +2482,13 @@ export const AutomationPage = Html.component({
 															.children("All its runs"),
 													),
 												),
+											turned.length > 0 &&
+												h.section
+													.attrs(sx(styles.section))
+													.children(
+														h.h2.attrs(sx(quietList.heading)).children("Did not start"),
+														TurnedAwayList(h, turned, now),
+													),
 											versions.length > 1 &&
 												h.section.attrs(sx(styles.section)).children(
 													h.h2.attrs(sx(quietList.heading)).children("Versions"),
@@ -2633,18 +2646,18 @@ export const AutomationPage = Html.component({
 										h.p
 											.attrs(sx(styles.state))
 											.children(
-												`${matching} ${matching === 1 ? "record matches" : "records match"} its queue now.${matching > WAITING_MOST ? ` That is more than ${WAITING_MOST}, so only new ones are worked unless you say so.` : ""}`,
+												`${matching} ${matching === 1 ? "record matches" : "records match"} its queue now.${matching > queueMostOf(latest.definition) ? ` That is more than ${queueMostOf(latest.definition)}, so only new ones are worked unless you say so.` : ""}`,
 											),
 										Button(h, {
 											size: "sm",
-											emphasis: matching > WAITING_MOST ? "ghost" : "solid",
+											emphasis: matching > queueMostOf(latest.definition) ? "ghost" : "solid",
 										})
 											.attrs({ disabled: busy ? "" : undefined })
 											.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: "work" }))
 											.children(`Turn on and work these ${matching} too`),
 										Button(h, {
 											size: "sm",
-											emphasis: matching > WAITING_MOST ? "solid" : "ghost",
+											emphasis: matching > queueMostOf(latest.definition) ? "solid" : "ghost",
 										})
 											.attrs({ disabled: busy ? "" : undefined })
 											.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: "only_new" }))
