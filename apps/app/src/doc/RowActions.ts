@@ -1,23 +1,16 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Menu as KitMenu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { Docs } from "../Kira.ts"
-import { nowOf, nowSource } from "../Now.ts"
-import { NONE } from "../PropertyPickers.ts"
+import { Schema } from "effect"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { ChoicePicker, choicePickerStyle } from "../ui/uicontext/components/ChoicePicker.ts"
-import { choiceItems } from "../ui/uicontext/components/Detail.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
-import { parentField } from "./Details.ts"
+import { MoveTo } from "./MoveTo.ts"
 
 // What a doc's row in the sidebar offers at its end: "+", a new doc inside it, and "…" with Rename,
 // Copy link, Move to… and Archive, each what the doc's own page does. This asks what needs asking
@@ -28,7 +21,7 @@ import { parentField } from "./Details.ts"
 const Asking = Schema.Union([
 	Schema.TaggedStruct("Nothing", {}),
 	Schema.TaggedStruct("Name", { words: Schema.String }),
-	Schema.TaggedStruct("Place", { query: Schema.String }),
+	Schema.TaggedStruct("Place", {}),
 ])
 type Asking = typeof Asking.Type
 const NOTHING: Asking = { _tag: "Nothing" }
@@ -38,8 +31,7 @@ const DocRowActionsMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
 	TypedName: { words: Schema.String },
 	SubmittedName: {},
-	TypedPlace: { query: Schema.String },
-	PickedPlace: { value: Schema.String },
+	PickedPlace: { home: Schema.NullOr(Schema.String) },
 	StoppedAsking: {},
 })
 
@@ -69,13 +61,6 @@ const styles = stylex.create({
 	root: { display: "flex", alignItems: "center" },
 	// with a finger "…" has the new doc: two of these and the title don't fit a phone's drawer
 	plus: { display: { default: "inline-flex", "@media (hover: none)": "none" } },
-	positioner: {
-		margin: 0,
-		padding: 0,
-		borderWidth: 0,
-		backgroundColor: "transparent",
-		overflow: "visible",
-	},
 	name: {
 		width: "100%",
 		boxSizing: "border-box",
@@ -95,7 +80,7 @@ const styles = stylex.create({
 
 export const DocRowActions = Html.component({
 	name: "DocRowActions",
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		title: Schema.String,
@@ -107,8 +92,6 @@ export const DocRowActions = Html.component({
 	model: Schema.Struct({ asking: Asking }),
 	message: DocRowActionsMessage,
 	events: DocRowActionsEvents,
-	// every doc, for Move to…: read once for the list this row is in
-	queries: { docs: { query: Docs, args: () => ({ filter: { kind: "doc" as const } }) } },
 	// nothing is asked after Back, forward or a reload
 	restore: false,
 }).make({
@@ -128,7 +111,7 @@ export const DocRowActions = Html.component({
 						return $.emit(DocRowActionsEvents.AskedCopyLink())
 					}
 					case "move": {
-						return $.evolve({ asking: { _tag: "Place", query: "" } })
+						return $.evolve({ asking: { _tag: "Place" } })
 					}
 					case "archive": {
 						return $.emit(DocRowActionsEvents.AskedArchive())
@@ -148,12 +131,8 @@ export const DocRowActions = Html.component({
 						? done
 						: done.emit(DocRowActionsEvents.Renamed({ to }))
 			},
-			TypedPlace: ({ query }) => $.evolve({ asking: { _tag: "Place", query } }),
-			PickedPlace: ({ value }) => {
-				const home = value === NONE ? null : value
-				const done = $.evolve({ asking: NOTHING })
-				return home === $.props.home ? done : done.emit(DocRowActionsEvents.Placed({ home }))
-			},
+			PickedPlace: ({ home }) =>
+				$.evolve({ asking: NOTHING }).emit(DocRowActionsEvents.Placed({ home })),
 			StoppedAsking: () => $.evolve({ asking: NOTHING }).emit(DocRowActionsEvents.LetGo()),
 		}),
 	view: (h, model) => {
@@ -170,67 +149,17 @@ export const DocRowActions = Html.component({
 				})
 				.on("click", DocRowActionsMessage.ClickedNew())
 				.children(FrameIcon(h, "plus", 14))
-		/** The docs it can go under, from where "…" was: picking one, or no parent, moves it. */
-		const place = (query: string) => {
-			const field = parentField(
-				Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
-				id,
-				null,
-				nowOf(h),
-			)
-			return KitMenu(h, {
-				key: "place",
-				props: {
-					open: true,
-					items: choiceItems(field, home, NONE),
-					query,
-					autoHighlight: "always",
-					side: "bottom",
-					align: "start",
-					sideOffset: 4,
-				},
-				onEmit: only({
-					RequestedClose: ({ reason }) =>
-						reason === "item-press" ? undefined : DocRowActionsMessage.StoppedAsking(),
-					RequestedQuery: ({ query: typed }) => DocRowActionsMessage.TypedPlace({ query: typed }),
-					Picked: ({ value }) => DocRowActionsMessage.PickedPlace({ value }),
-				}),
-				view: (menu) =>
-					h.div.children(
-						menu
-							.trigger({
-								element: Button(h, { size: "sm", emphasis: "ghost", iconOnly: true }).attrs({
-									"aria-label": label,
-								}),
-							})
-							.children(FrameIcon(h, "more", 14)),
-						menu
-							.positioner(h.div)
-							.attrs(sx(styles.positioner))
-							.children(
-								menu
-									.popup(h.div)
-									.attrs(sx(choicePickerStyle.popup))
-									.children(
-										...ChoicePicker(h, menu, {
-											label: "Move to",
-											placeholder: "Move to…",
-											items: choiceItems(field, home, NONE).map((item) => ({
-												...item,
-												hint: field.options?.find((option) => option.value === item.value)?.hint,
-											})),
-											none: NONE,
-											empty: "No matches",
-										}),
-									),
-							),
-					),
-			})
-		}
 		return h.div.attrs(sx(styles.root)).children(
 			plus,
 			asking._tag === "Place"
-				? place(asking.query)
+				? MoveTo(h, {
+						key: "place",
+						props: { id, home, label, size: "sm" },
+						onEmit: {
+							Placed: ({ home: to }) => DocRowActionsMessage.PickedPlace({ home: to }),
+							LetGo: () => DocRowActionsMessage.StoppedAsking(),
+						},
+					})
 				: Menu(h, {
 						key: "more",
 						props: {

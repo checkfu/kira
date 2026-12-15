@@ -73,6 +73,7 @@ export const typing = (
 					...(typed.added ?? []),
 				]),
 				placed: 0,
+				placing: false,
 				mentionQuery: "",
 				leave: "alone" as const,
 				held: typed.unread === true ? null : held,
