@@ -46,6 +46,7 @@ import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/Waiting
 import type { WaitingOne } from "../src/WaitingMessages.ts"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
 import type { TurnCost } from "@kira/board/Costs"
@@ -85,7 +86,11 @@ const Page = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+						}),
 				}),
 		}),
 })

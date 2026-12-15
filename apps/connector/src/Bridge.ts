@@ -10,6 +10,7 @@ import type {
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
+import { stayWords } from "@kira/wire/MachineApi"
 import { CHECKS_PROGRAM, LANDS, packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type {
 	FromMachine,
@@ -29,7 +30,6 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
-import { stayWords } from "@kira/board/StayWords"
 import type { Stays } from "./Archiving.ts"
 import { EXTRA_LABEL, makeExtras, OF_LABEL } from "./Extras.ts"
 import type { TellExtra } from "./Extras.ts"

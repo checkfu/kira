@@ -117,7 +117,11 @@ describe("what makes a worktree ready", () => {
 				{ _tag: "RunAgain", run: 1 },
 				{ _tag: "RunAgain", run: 0 },
 			]) {
-				const setup = Schema.decodeUnknownSync(SetupWanted)({ plan: PLAN, answer, state: null })
+				const setup = yield* Schema.decodeUnknownEffect(SetupWanted)({
+					plan: PLAN,
+					answer,
+					state: null,
+				})
 				change("s2", { setup })
 				yield* bridge.reconcile
 			}

@@ -18,10 +18,18 @@ import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { BotLibraryOf } from "../src/bots/Library.ts"
-import { BrowserLink } from "../src/BrowserPane.ts"
+import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { CodeFilesReads } from "../src/CodeFiles.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import { SaveCloud } from "../src/ProjectCloud.ts"
+import {
+	RemoveRepoAccess,
+	RemoveSecret,
+	RepoAccessOf,
+	SecretsOf,
+	SetRepoAccess,
+	SetSecret,
+} from "../src/ProjectSecrets.ts"
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import {
 	ConnectionKeyOf,
@@ -287,11 +295,18 @@ export const world = (
 		// files sent ahead of a new chat: there is no server here, so it fails if asked
 		Layer.provideMerge(HoldForNewChat.layer),
 		// as the app's own services.ts gives them, asked of a server there is none of here: files sent
-		// ahead of a new session, a project's cloud environment, a session's files and its browser
+		// ahead of a new session, a project's cloud environment and its secrets, a session's files and its browser
 		Layer.provideMerge(
 			Layer.mergeAll(
 				HoldForNewSession.layer,
 				SaveCloud.layer,
+				RepoAccessOf.layer,
+				SecretsOf.layer,
+				SetRepoAccess.layer,
+				RemoveRepoAccess.layer,
+				SetSecret.layer,
+				RemoveSecret.layer,
+				AnswerBotAsk.layer,
 				BrowserLink.layer,
 				CodeFilesReads,
 				BotLibraryOf.layer,

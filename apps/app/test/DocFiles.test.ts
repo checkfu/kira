@@ -33,18 +33,25 @@ const card: Block = {
 const sending = (loaded: number) => ({ _tag: "Sending" as const, loaded })
 const STORED = { _tag: "Stored" as const, id: MINE }
 
+/** The page at rest after a message, and again once what waits a few seconds has been done. */
+const settled = Effect.gen(function* () {
+	yield* TestHost.settle
+	yield* TestClock.adjust("8 seconds")
+	yield* TestHost.settle
+})
+
 /** A doc with the card of a file on its way up put in it. `tries` is what each try of it answers. */
 const dropped = <A>(
 	tries: ReadonlyArray<Stream.Stream<typeof Storing.Type, Refused>>,
 	then: (page: {
-		readonly send: (message: typeof DocBodyMessage.Type) => Effect.Effect<void>
+		readonly send: (message: typeof DocBodyMessage.Type) => typeof settled
 		readonly seen: () => {
 			readonly at: ReadonlyArray<unknown> | undefined
 			readonly cards: number
 			readonly text: string | undefined
 			readonly error: string | null | undefined
 		}
-	}) => Effect.Effect<A>,
+	}) => Effect.Effect<A, Effect.Error<typeof settled>, Effect.Services<typeof settled>>,
 ) => {
 	const { board, layer } = world((made) => {
 		made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
@@ -57,12 +64,10 @@ const dropped = <A>(
 	return Effect.gen(function* () {
 		const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
 		const send = (message: typeof DocBodyMessage.Type) =>
-			Effect.gen(function* () {
-				page.root.send(message)
-				yield* TestHost.settle
-				yield* TestClock.adjust("8 seconds")
-				yield* TestHost.settle
-			})
+			Effect.andThen(
+				Effect.sync(() => page.root.send(message)),
+				settled,
+			)
 		page.root.send(
 			DocBodyMessage.ChangedBlocks({ blocks: [...(page.root.model()?.blocks ?? []), card] }),
 		)

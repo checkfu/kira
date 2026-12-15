@@ -1,5 +1,11 @@
 import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
-import type { FilePatch, MachineStart, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import type {
+	FilePatch,
+	MachineStart,
+	SessionPlace,
+	SessionWork,
+	Stay,
+} from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -28,7 +34,6 @@ import {
 	stays,
 } from "./Archiving.ts"
 import type { Stays } from "./Archiving.ts"
-import type { Stay } from "@kira/board/StayWords"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -374,6 +379,19 @@ const having = (is: (record: Kept) => boolean) =>
 		return found
 	})
 
+/** What came of it, with why it stays written down, so its place says so in Kira. */
+const noting = <A extends { readonly _tag: string }>(
+	session: string,
+	work: Effect.Effect<A | Stays | undefined>,
+) =>
+	Effect.tap(work, (came) =>
+		Effect.gen(function* () {
+			const record = yield* read(session)
+			if (came !== undefined && "why" in came && record !== undefined) {
+				yield* write(session, { ...record, stays: came.why })
+			}
+		}),
+	)
 export const makePlaces = (run: Git = git) => {
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -686,20 +704,6 @@ export const makePlaces = (run: Git = git) => {
 			yield* write(session, open)
 			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
 		})
-
-	/** What came of it, with why it stays written down, so its place says so in Kira. */
-	const noting = <A extends { readonly _tag: string }>(
-		session: string,
-		work: Effect.Effect<A | Stays | undefined>,
-	) =>
-		Effect.tap(work, (came) =>
-			Effect.gen(function* () {
-				const record = yield* read(session)
-				if (came !== undefined && "why" in came && record !== undefined) {
-					yield* write(session, { ...record, stays: came.why })
-				}
-			}),
-		)
 
 	return {
 		putAway: (session: string) => noting(session, putting(session)),

@@ -90,7 +90,12 @@ describe("type and color set while words of a text are picked", () => {
 
 describe("words typed in a text", () => {
 	it("draw a line broken in them, whatever the text was made of", () => {
-		const words = { _tag: "SetLayer", layer: "title", slot: "content", value: "one\ntwo" }
+		const words = {
+			_tag: "SetLayer" as const,
+			layer: "title",
+			slot: "content" as const,
+			value: "one\ntwo",
+		}
 		assert.deepStrictEqual(wordsTypedIn(title, { content: "one\ntwo" }), [
 			words,
 			set("white-space", "pre-wrap"),

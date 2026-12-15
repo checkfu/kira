@@ -13,7 +13,6 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { headerPopover } from "./HeaderPopover.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { fileHref } from "./thread/PictureViewer.ts"
 
 // A channel's files, in one list: what was sent there, newest first, each with who sent it and when.

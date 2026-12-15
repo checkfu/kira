@@ -35,6 +35,7 @@ import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
 import { CodeWaitingList, SendWaitingNow } from "../src/WaitingMessages.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -61,7 +62,11 @@ const Page = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+						}),
 				}),
 		}),
 })
