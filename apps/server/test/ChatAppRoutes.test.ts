@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -16,6 +15,7 @@ import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { makeChatAppRoutes } from "../src/ChatAppRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 // A member links their own private conversation in the team's chat app to a bot: a channel of their
 // own on the agent service, under their own vault, the app's token in that vault and nowhere in Kira.
@@ -145,30 +145,27 @@ const setUp = () =>
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = makeChatAppRoutes(board, checkfu)
+		const routes = builtOf(makeChatAppRoutes(board, checkfu))
 		const call = (who: string, method: string, body?: unknown, path = PATH) =>
-			Option.match(routes(path, method), {
-				onNone: () => Effect.succeed({ status: 0, said: "" }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${path}`, {
-									method,
-									headers: { [ACTOR_HEADER]: who },
-									...(body === undefined ? {} : { body: JSON.stringify(body) }),
-								}),
-							),
-						),
-						(response) =>
+			Effect.flatMap(
+				answeredBy(
+					routes,
+					new Request(`http://kira${path}`, {
+						method,
+						headers: { [ACTOR_HEADER]: who },
+						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+					}),
+				),
+				(found) =>
+					Option.match(found, {
+						onNone: () => Effect.succeed({ status: 0, said: "" }),
+						onSome: (response) =>
 							Effect.promise(async () => ({
 								status: response.status,
 								said: await HttpServerResponse.toWeb(response).text(),
 							})),
-					),
-			})
+					}),
+			)
 		const everything = () =>
 			JSON.stringify(
 				rows(
@@ -334,5 +331,19 @@ describe("a member's chat app linked to a bot", () => {
 				// its person may, under the bot's own vault
 				assert.strictEqual((yield* call(ADA, "POST", link)).status, 201)
 			}),
+	)
+
+	it.effect("a path that is no bot of Kira's is not this file's: the next routes try it", () =>
+		Effect.gen(function* () {
+			const { call } = yield* setUp()
+			assert.strictEqual(
+				(yield* call(BEN, "GET", undefined, "/api/bots/not-a-bot/chat-app")).status,
+				0,
+			)
+			assert.strictEqual(
+				(yield* call(BEN, "PUT", undefined, "/api/bots/not-a-bot/chat-app")).status,
+				0,
+			)
+		}),
 	)
 })
