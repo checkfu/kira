@@ -142,14 +142,15 @@ export const GroupListed = Schema.Struct({
 })
 export type GroupListed = typeof GroupListed.Type
 
-/** A message that waits for the group's bots to finish, and whether it is on its way to its bot now. */
-export const GroupWaiting = Schema.Struct({
-	seq: Schema.Int,
-	bot: BotId,
-	text: Schema.String,
-	at: Schema.Int,
-	sending: Schema.Boolean,
-})
+const waitingFields = { seq: Schema.Int, bot: BotId, text: Schema.String, at: Schema.Int }
+/**
+ * A message not yet with its bot. `Waiting`: for the group's bots to finish, and its person's to take
+ * back; `Sending`: on its way, and no longer theirs to take back.
+ */
+export const GroupWaiting = Schema.Union([
+	Schema.TaggedStruct("Waiting", waitingFields),
+	Schema.TaggedStruct("Sending", waitingFields),
+])
 export type GroupWaiting = typeof GroupWaiting.Type
 
 /** A group whole, for its page: the bots, what was said and suggested in order, and who is answering. */
@@ -406,7 +407,13 @@ export const makeBotGroups = (
 			WHERE grp = ? AND kind = 'said' AND state IN ('waiting', 'sending')
 			ORDER BY state = 'sending' DESC, seq`,
 			id,
-		).map(({ seq, bot, text, at, state }) => ({ seq, bot, text, at, sending: state === "sending" }))
+		).map(({ seq, bot, text, at, state }) => ({
+			_tag: state === "sending" ? "Sending" : "Waiting",
+			seq,
+			bot,
+			text,
+			at,
+		}))
 
 	/** Why a bot of the group can't be written to now; null when it can. */
 	const cantAnswer = ({ bot, chat }: GroupMember, reader: string, at: number): string | null => {
@@ -780,9 +787,9 @@ export const makeBotGroups = (
 				if (group === undefined || next === undefined || member === undefined) {
 					return undefined
 				}
-				const seq = next.sending ? next.seq : nextSeq(id)
+				const seq = next._tag === "Sending" ? next.seq : nextSeq(id)
 				const sent = toChat(group, member, next.text, null, person(group.person, at), told)
-				if (!next.sending) {
+				if (next._tag === "Waiting") {
 					sql.run(
 						"UPDATE bot_group_turns SET seq = ?, at = ?, state = ? WHERE grp = ? AND seq = ?",
 						seq,
@@ -820,7 +827,7 @@ export const makeBotGroups = (
 		takeBack: (id: string, seq: number, actor: Actor): string =>
 			sql.atomically(() => {
 				mine(id, actor)
-				const found = waitingIn(id).find((each) => each.seq === seq && !each.sending)
+				const found = waitingIn(id).find((each) => each._tag === "Waiting" && each.seq === seq)
 				if (found === undefined) {
 					throw refusal("NotFound", "It isn't waiting any more: the bot has it.")
 				}

@@ -190,8 +190,8 @@ describe("a group, over HTTP", () => {
 			const kept = yield* call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say("Also"))
 			assert.strictEqual(kept.status, 202)
 			assert.deepStrictEqual(
-				viewOf(kept.said).waiting.map((each) => [each.seq, each.bot, each.text, each.sending]),
-				[[2, MAX, "Also", false]],
+				viewOf(kept.said).waiting.map((each) => [each.seq, each.bot, each.text, each._tag]),
+				[[2, MAX, "Also", "Waiting"]],
 			)
 			assert.deepStrictEqual(sent, [])
 			const waiting = `/api/bots/groups/${GROUP}/waiting/2`

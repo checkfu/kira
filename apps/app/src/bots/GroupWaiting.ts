@@ -53,7 +53,7 @@ export const GroupWaiting = Html.component({
 			.children(
 				waiting.length > 0 &&
 					h.p.key("head").attrs(sx(waitingLook.head)).children("Waiting for the bots to finish:"),
-				...waiting.map(({ seq, bot, text, at, sending }) =>
+				...waiting.map(({ seq, bot, text, at, _tag }) =>
 					h.div
 						.key(`waiting:${seq}`)
 						.attrs(sx(waitingLook.one))
@@ -65,10 +65,10 @@ export const GroupWaiting = Html.component({
 									h.p
 										.attrs(sx(waitingLook.said))
 										.children(
-											`To ${group?.members.find((member) => member.bot === bot)?.name ?? "a bot"}${sending ? ". Sending…" : ""}`,
+											`To ${group?.members.find((member) => member.bot === bot)?.name ?? "a bot"}${_tag === "Sending" ? ". Sending…" : ""}`,
 										),
 								),
-							!sending &&
+							_tag === "Waiting" &&
 								Button(h, { size: "sm", emphasis: "ghost" })
 									.attr("aria-label", `Take back: ${waitingName(text)}`)
 									.on(

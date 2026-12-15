@@ -91,8 +91,8 @@ describe("what waits in a group", () => {
 			host.fails = 503
 			yield* clock.tend(31)
 			assert.deepStrictEqual(
-				waiting().map((each) => each.sending),
-				[true],
+				waiting().map((each) => each._tag),
+				["Sending"],
 			)
 			assert.strictEqual(yield* clock.nextDue(32), 31 + GROUP_AGAIN_AFTER)
 			// not before its time
@@ -113,8 +113,8 @@ describe("what waits in a group", () => {
 			host.fails = 400
 			yield* clock.tend(31)
 			assert.deepStrictEqual(
-				waiting().map((each) => [each.text, each.sending]),
-				[["And you?", false]],
+				waiting().map((each) => [each.text, each._tag]),
+				[["And you?", "Waiting"]],
 			)
 		}),
 	)
