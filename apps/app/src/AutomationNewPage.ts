@@ -8,6 +8,7 @@ import {
 	BotNames,
 	Bots,
 	Channels,
+	Docs,
 	CreateAutomation,
 	failureText,
 	People,
@@ -20,7 +21,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
-import { namesFrom } from "./AutomationNames.ts"
+import { docsNamed, namesFrom } from "./AutomationNames.ts"
 import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
@@ -235,6 +236,11 @@ export const AutomationNewPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
+		docs: {
+			query: Docs,
+			args: ({ props, model }) =>
+				docsNamed(model.draft._tag === "Building" ? model.draft.form.trigger : props.trigger),
+		},
 		secrets: { query: AutomationSecretsOf, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
@@ -491,6 +497,7 @@ export const AutomationNewPage = Html.component({
 			labels,
 			channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 			tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
+			docs: Option.getOrElse(AsyncResult.value(h.queries.docs), () => []),
 		})
 		const filling = model.filling === null ? undefined : recipeOf(model.filling.id)
 		const used = model.picked === null ? undefined : recipeOf(model.picked)
