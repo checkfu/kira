@@ -17,7 +17,7 @@ import { makeDoor } from "./Door.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { personOnly } from "./People.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
-import { isRefused, refusal } from "./Refused.ts"
+import { asking, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
@@ -63,16 +63,6 @@ export const callerHeaders = (secret: string): CallerHeaders => ({
 	bot: `${AGENT_HEADER}-${secret}`,
 })
 
-/** Runs a piece of the board. What it refuses is the call's failure; anything else is a defect. */
-const run = <A>(work: () => A): Effect.Effect<A, Refused> =>
-	Effect.suspend(() => {
-		try {
-			return Effect.succeed(work())
-		} catch (error) {
-			return isRefused(error) ? Effect.fail(error) : Effect.die(error)
-		}
-	})
-
 /**
  * A read that failed for a reason the board didn't give (a database that
  * can't answer): logged under the call's name, as the bug it is, and
@@ -97,6 +87,34 @@ const found = <A>(record: A | undefined): A => {
 	return record
 }
 
+/** What whoever holds the board gives its answers, each left out where there is nothing to give. */
+export interface HandlerOptions {
+	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
+	readonly importMoved?: (id: string) => Effect.Effect<void>
+	/**
+	 * Which of these machines have their line up. The board does not know: a
+	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
+	 */
+	readonly linesUp?: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>>
+	/**
+	 * Whether this workspace has an agents' host. Whoever holds the board
+	 * starts the runs of the sessions that wait for one; without a host,
+	 * hosted sessions are refused in words.
+	 */
+	readonly hosted?: boolean
+	/**
+	 * A Checkfu run's steps as Checkfu ran them, each output already shown as a trace shows it; what
+	 * each step's version wrote is put beside it here. Whoever holds the board reads Checkfu; unsaid,
+	 * there is none to read.
+	 */
+	readonly stepsOf?: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused>
+	/**
+	 * Whether the agent service can call a tool of a connection by its name, with the credential it
+	 * holds for the server: null when it can, else why not, in words. Unsaid, nothing can be checked.
+	 */
+	readonly checkTool?: (connection: Connection, tool: string) => Effect.Effect<string | null>
+}
+
 /**
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
@@ -104,33 +122,13 @@ const found = <A>(record: A | undefined): A => {
 export const handlers = (
 	board: Board,
 	names: CallerHeaders,
-	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
-	importMoved: (id: string) => Effect.Effect<void> = () => Effect.void,
-	/**
-	 * Which of these machines have their line up. The board does not know: a
-	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
-	 */
-	linesUp: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>> = () =>
-		Effect.succeed(new Set()),
-	/**
-	 * Whether this workspace has an agents' host. Whoever holds the board
-	 * starts the runs of the sessions that wait for one; without a host,
-	 * hosted sessions are refused in words.
-	 */
-	hosted = false,
-	/**
-	 * A Checkfu run's steps as Checkfu ran them, each output already shown as a trace shows it; what
-	 * each step's version wrote is put beside it here. Whoever holds the board reads Checkfu; unsaid,
-	 * there is none to read.
-	 */
-	stepsOf: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused> = () =>
-		Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
-	/**
-	 * Whether the agent service can call a tool of a connection by its name, with the credential it
-	 * holds for the server: null when it can, else why not, in words. Unsaid, nothing can be checked.
-	 */
-	checkTool: (connection: Connection, tool: string) => Effect.Effect<string | null> = () =>
-		Effect.succeed("Tools can't be checked here: there is no agent service."),
+	{
+		importMoved = () => Effect.void,
+		linesUp = () => Effect.succeed(new Set()),
+		hosted = false,
+		stepsOf = () => Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
+		checkTool = () => Effect.succeed("Tools can't be checked here: there is no agent service."),
+	}: HandlerOptions = {},
 ) => {
 	/** A refusal in words where there is no host: never a session that nothing will run. */
 	const hosting = (headers: Headers.Headers) =>
@@ -164,7 +162,7 @@ export const handlers = (
 			const email = yield* signedIn(headers)
 			const bot = Option.getOrNull(Headers.get(headers, names.bot))
 			const at = yield* Clock.currentTimeMillis
-			return yield* run(() => board.bots.admit(email, bot, bot === null ? "screen" : "mcp", at))
+			return yield* asking(() => board.bots.admit(email, bot, bot === null ? "screen" : "mcp", at))
 		})
 	/**
 	 * The gate (Gate.ts), which every RPC but Me, Join and BackupRestore passes: a member, then
@@ -173,7 +171,7 @@ export const handlers = (
 	const gate = (name: Rpc, headers: Headers.Headers) =>
 		Effect.tap(member(headers), (actor) =>
 			Effect.tapError(
-				run(() => admitRpc(name, actor, (bot) => board.bots.get(bot)?.mayWrite)),
+				asking(() => admitRpc(name, actor, (bot) => board.bots.get(bot)?.mayWrite)),
 				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
 			),
 		)
@@ -214,12 +212,12 @@ export const handlers = (
 		}
 	}
 	const read = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
-		Effect.flatMap(gate(name, headers), (actor) => unavailable(name)(run(() => work(actor))))
+		Effect.flatMap(gate(name, headers), (actor) => unavailable(name)(asking(() => work(actor))))
 	/** A command: by a member, who is written into history. */
 	const change = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(gate(name, headers), (actor) =>
 			Effect.tapError(
-				run(() => work(actor)),
+				asking(() => work(actor)),
 				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
 			),
 		)
@@ -230,7 +228,7 @@ export const handlers = (
 		Me: (_, { headers }) =>
 			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) =>
 				unavailable("Me")(
-					run(() => ({
+					asking(() => ({
 						email,
 						// a name only once they have joined: an invited person's row holds their address as a
 						// placeholder, and a screen that took it for a name would never offer them Join
@@ -249,7 +247,7 @@ export const handlers = (
 				const bot = Option.getOrNull(Headers.get(headers, names.bot))
 				const at = yield* Clock.currentTimeMillis
 				const actor = actorOf(email, bot, bot === null ? "screen" : "mcp", at)
-				yield* run(() =>
+				yield* asking(() =>
 					prefix === undefined
 						? board.people.join(email, name, actor)
 						: board.claim(prefix, email, name, actor),
@@ -619,7 +617,7 @@ export const handlers = (
 		BackupRestore: ({ backup }, { headers }) =>
 			Effect.andThen(
 				signedIn(headers),
-				run(() => board.restore(backup)),
+				asking(() => board.restore(backup)),
 			),
 		CodeList: ({ filter, after, take }, { headers }) =>
 			read("CodeList", headers, (actor) => {
