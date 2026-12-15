@@ -1957,6 +1957,51 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-325: "Any of these": one of a group must hold besides every other condition
+	it("writes an any-of group in the builder, apart from the conditions that all hold", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create(
+				{ id: "a1", title: "Urgent logins and payments" },
+				person(BEA, 3),
+				"a1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
+			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
+			yield* page.change(HtmlLocator.label("Field for condition 1"), "priority")
+			yield* page.type(HtmlLocator.label("Value for condition 1"), "urgent")
+			yield* page.click(HtmlLocator.role("button", { name: "Any of these…" }))
+			yield* page.change(HtmlLocator.label("Field for any-of condition 1"), "title")
+			yield* page.change(HtmlLocator.label("How any-of condition 1 compares"), "contains")
+			yield* page.type(HtmlLocator.label("Value for any-of condition 1"), "login")
+			yield* page.click(HtmlLocator.role("button", { name: "Or this…" }))
+			yield* page.change(HtmlLocator.label("Field for any-of condition 2"), "title")
+			yield* page.change(HtmlLocator.label("How any-of condition 2 compares"), "contains")
+			yield* page.type(HtmlLocator.label("Value for any-of condition 2"), "payment")
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Say what this is about."),
+			)
+			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			const trigger = board.automations.versions("a1")[0]?.definition.trigger
+			assert.deepStrictEqual(trigger?.kind === "event" ? [trigger.conditions, trigger.any] : null, [
+				[{ field: "priority", is: "urgent" }],
+				[
+					{ field: "title", contains: "login" },
+					{ field: "title", contains: "payment" },
+				],
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("writes a first draft in the builder: an issue filed with a label, a step taking the one before's words", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

@@ -2218,6 +2218,57 @@ describe("an event trigger's conditions, wider", () => {
 		assert.strictEqual(moves(ada(15), "in_progress", "Slow page"), 0)
 	})
 
+	it("starts when every condition holds and one of an any-of group does", () => {
+		const trigger: Trig = {
+			kind: "event",
+			on: "issue",
+			when: { kind: "created" },
+			conditions: [{ field: "priority", is: "urgent" }],
+			any: [
+				{ field: "title", contains: "login" },
+				{ field: "title", contains: "payment" },
+			],
+		}
+		const filed = (title: string, priority: "urgent" | "low") =>
+			runsAfter(trigger, (made) => {
+				made.issues.file({ id: "n1", title, priority }, ada(13), "n1")
+			})
+		assert.strictEqual(filed("Login fails", "urgent"), 1)
+		assert.strictEqual(filed("Payment declined", "urgent"), 1)
+		assert.strictEqual(filed("Slow page", "urgent"), 0, "none of the group")
+		assert.strictEqual(filed("Login fails", "low"), 0, "the condition outside the group")
+	})
+
+	it("checks the group's conditions as it checks the others", () => {
+		const whys = problemsOfTrigger([])
+		assert.deepStrictEqual(whys, [])
+		const made = board()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "event",
+					on: "issue",
+					any: [
+						{ field: "title", gt: 3 },
+						{ field: "colour", is: "red" },
+					],
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(
+			saved.problems.map((problem) => problem.why),
+			[
+				"Its trigger asks whether title is more than, but that is words, not a number: ask whether it is, contains or starts with the words.",
+				"Its trigger asks for colour, which isn't a field an issue has, so it never starts.",
+			],
+		)
+	})
+
 	it("says what can never match: more or less than on words, contains on a number", () => {
 		const whys = problemsOfTrigger([
 			{ field: "title", gt: 3 },
