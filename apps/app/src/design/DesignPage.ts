@@ -152,6 +152,7 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import { clips, layoutKind } from "./InspectorLayout.ts"
 import { addFlex, keptPlaces, removeFlex, wrapped } from "./Flex.ts"
 import {
 	Holding,
@@ -2127,6 +2128,26 @@ const DesignPageMade = Html.component({
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
 			MeasuredSpots: ({ spots, held }) => $.evolve({ spots: [...spots], held: held ?? null }),
 			ToggledAbsolute: toggleAbsolute,
+			PickedLayout: ({ as }) => {
+				const on = flexible()
+				if (on === undefined || layoutKind(on.frame.styles) === as) {
+					return $.model
+				}
+				if (as === "freeform") {
+					return unflexed()
+				}
+				const display = {
+					_tag: "SetStyle" as const,
+					layer: on.frame.id,
+					prop: "display",
+					value: as,
+				}
+				// one that lays its layers out already only does it the other way
+				return atOnce([
+					...(laysOut(on.frame.styles) ? [] : addFlex(on.frame, on.held, $.model.held ?? null)),
+					display,
+				])
+			},
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			Aligned: ({ how }) => alignTo(how),
 			// someone who left takes their pointers with them
@@ -2621,6 +2642,20 @@ const DesignPageMade = Html.component({
 										value: digit === 0 ? null : `0.${digit}`,
 									})),
 								)
+					}
+					case "toggleClip": {
+						const on = selected !== undefined && clips(selected.styles)
+						const changes = restyledAll((layer) =>
+							layer.kind === "frame" && !layer.locked
+								? [
+										["overflow-x", on ? "" : "hidden"],
+										["overflow-y", on ? "" : "hidden"],
+									]
+								: [],
+						)
+						return changes.length === 0 || readFile($.queries)?.archived === true
+							? $.model
+							: edit(changes)
 					}
 					case "toggleAbsolute":
 						return toggleAbsolute()
@@ -4388,6 +4423,7 @@ const DesignPageMade = Html.component({
 										styled: (props, value) =>
 											DesignPageMessage.Styled({ props: [...props], value }),
 										absoluted: () => DesignPageMessage.ToggledAbsolute(),
+										laidOut: (as) => DesignPageMessage.PickedLayout({ as }),
 										restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 										dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
 										recolored: (from, to, live) => DesignPageMessage.Recolored({ from, to, live }),

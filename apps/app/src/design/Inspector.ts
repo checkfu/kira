@@ -1,4 +1,6 @@
 import type { View } from "effect/ui"
+import { clips, FlexBlock, LayoutChoice } from "./InspectorLayout.ts"
+import type { Layout } from "./InspectorLayout.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
@@ -126,12 +128,9 @@ export const INSPECTOR_SAYS = {
 	maxHeight: "It never gets taller than this.",
 	absolute:
 		"On, it stays where it is and can be placed anywhere in its frame. Off, its frame lays it out with the others.",
-	display:
-		"How it lays out what is inside it: flex in a row or a column, grid in a grid, and none hides it.",
-	direction: "Whether the layers inside it sit side by side (row) or one under another (column).",
 	align: "Where the layers inside it line up across their row or column.",
 	justify: "How the layers inside it spread out along their row or column.",
-	wrap: "Whether the layers inside it move onto a new line when they run out of room.",
+	clip: "What runs over its edge is not shown.",
 	gap: "The space between the layers inside it.",
 	padding: "The space between its edge and the layers inside it.",
 	outline: "A line around the layer, outside its edge: it takes no room and moves nothing.",
@@ -233,6 +232,8 @@ export interface InspectorTo<M> {
 	readonly typed: (content: string) => M
 	/** the properties take the value; "" clears them */
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
+	/** the selected frame holds its layers another way, each staying where it is */
+	readonly laidOut: (layout: Layout) => M
 	/** every picked layer leaves its frame's flow where it is, or joins it again */
 	readonly absoluted: () => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
@@ -607,6 +608,8 @@ export const Inspector = <M, R>(
 		props: ReadonlyArray<string>,
 		names: ReadonlyArray<readonly [string, string]>,
 		says?: string,
+		// the sides two by two while they are not split: each pair's caption, its name aloud, its sides
+		pairs: ReadonlyArray<readonly [string, string, ReadonlyArray<string>]> = [],
 	) => {
 		const split = options.eachSide?.includes(label) === true
 		const toggle = Button(h, {
@@ -637,7 +640,20 @@ export const Inspector = <M, R>(
 			: h.div
 					.attrs(sx(styles.sides, styles.wide))
 					.children(
-						h.div.attrs(sx(styles.grow)).children(field(label, props, { wide: true, says })),
+						pairs.length === 0
+							? h.div.attrs(sx(styles.grow)).children(field(label, props, { wide: true, says }))
+							: h.div
+									.attrs({ title: says, ...sx(styles.grow) })
+									.children(
+										label,
+										h.div
+											.attrs(sx(styles.pair))
+											.children(
+												pairs.map(([caption, name, over]) =>
+													field(caption, over, { named: `${label} ${name}` }),
+												),
+											),
+									),
 						toggle,
 					)
 	}
@@ -1171,30 +1187,10 @@ export const Inspector = <M, R>(
 				inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
 				inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
 				layer.kind === "frame" &&
-					choice("Display", "display", ["flex", "block", "grid", "none"], INSPECTOR_SAYS.display),
-				flex &&
-					choice(
-						"Direction",
-						"flex-direction",
-						["row", "column", "row-reverse", "column-reverse"],
-						INSPECTOR_SAYS.direction,
-					),
-				flex &&
-					choice(
-						"Align",
-						"align-items",
-						["stretch", "flex-start", "center", "flex-end", "baseline"],
-						INSPECTOR_SAYS.align,
-					),
-				flex &&
-					choice(
-						"Justify",
-						"justify-content",
-						["flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"],
-						INSPECTOR_SAYS.justify,
-					),
+					layer.master === null &&
+					LayoutChoice(h, { layer, locked, picked: to.laidOut }),
+				flex && FlexBlock(h, { layer, locked, dressed: to.dressed }),
 				flex && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
-				flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"], INSPECTOR_SAYS.wrap),
 				// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
 				grid && tracks("Columns", "grid-template-columns"),
 				grid && tracks("Rows", "grid-template-rows"),
@@ -1215,6 +1211,7 @@ export const Inspector = <M, R>(
 						INSPECTOR_SAYS.justify,
 					),
 				layer.kind === "frame" &&
+					(flex || grid || holds(layer, PADDING)) &&
 					sides(
 						"Padding",
 						PADDING,
@@ -1225,9 +1222,27 @@ export const Inspector = <M, R>(
 							["Left", "left"],
 						],
 						INSPECTOR_SAYS.padding,
+						[
+							["Horizontal", "horizontal", ["padding-left", "padding-right"]],
+							["Vertical", "vertical", ["padding-top", "padding-bottom"]],
+						],
 					),
-				// a text cut after so many lines is cut by its overflow: its Max lines says so
-				(layer.kind === "frame" || holds(layer, OVERFLOW)) &&
+				layer.kind === "frame" &&
+					h.div.attrs({ title: INSPECTOR_SAYS.clip, ...sx(styles.wide) }).children(
+						Switch(h, {
+							key: `${layer.id}:clip`,
+							checked: clips(layer.styles),
+							disabled: locked,
+							size: "sm",
+							label: "Clip content",
+							onToggle: (on) =>
+								to.dressed(OVERFLOW.map((prop) => [prop, on ? "hidden" : ""] as const)),
+						}),
+					),
+				// a text cut after so many lines is cut by its overflow: its Max lines says so; a frame
+				// is cut or not by the switch above, and a third way it was given elsewhere is shown
+				holds(layer, OVERFLOW) &&
+					!(layer.kind === "frame" && clips(layer.styles)) &&
 					!(layer.kind === "text" && linesOf(layer.styles) !== null) &&
 					choice("Overflow", OVERFLOW, ["visible", "hidden", "auto"]),
 			),

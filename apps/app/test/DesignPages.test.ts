@@ -63,7 +63,12 @@ describe("a design's pages", () => {
 		]
 		const [first] = pages
 		assert.isDefined(first)
-		const { page, changes } = pageCopied(pages, layers, first ?? { id: "", name: "", place: "" }, "x")
+		const { page, changes } = pageCopied(
+			pages,
+			layers,
+			first ?? { id: "", name: "", place: "" },
+			"x",
+		)
 		const added = changes.flatMap((each) => (each._tag === "AddLayer" ? [each] : []))
 		assert.deepStrictEqual(
 			added.map((each) => each.name),
