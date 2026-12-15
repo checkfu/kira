@@ -3,6 +3,8 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { InboxNotice } from "@kira/board/Notices"
+import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
+import type { RowCard } from "@kira/board/DataTables"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Head, UiSchema } from "effect/ui"
@@ -22,6 +24,7 @@ import {
 	People,
 	prefixShown,
 	nameOf,
+	RowCardsOf,
 	settledAs,
 } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -127,8 +130,13 @@ const rowOf = (
 	prefix: string,
 	actors: ReadonlyArray<Actor>,
 	shows: InboxShows,
+	rows: ReadonlyArray<RowCard>,
 ): InboxItem => {
 	const issue = notice.subjectType === "issue" && notice.number !== null
+	// a table's row is named by its row, its table beside it as an issue's key is; until its card
+	// is read, by its table
+	const row =
+		notice.subjectType === "row" ? rows.find((card) => card.id === notice.subject) : undefined
 	const via = notice.via === null ? null : nameOf(actors, notice.via)
 	// an automation, a bot doing what it does on its own, or a coding session tells in its own words
 	const told =
@@ -138,7 +146,7 @@ const rowOf = (
 		notice.excerpt !== null
 	return {
 		id: String(notice.id),
-		title: notice.title,
+		title: row === undefined ? notice.title : row.name === "" ? "Untitled row" : row.name,
 		// an automation says why outright: "It turned itself off: 3 runs in a row failed."
 		...(told
 			? { summary: `${notice.excerpt}${newCount(notice)}` }
@@ -150,6 +158,7 @@ const rowOf = (
 						: { detail: saidIn(notice.excerpt, actors) }),
 				}),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
+		...(row === undefined ? {} : { prefix: row.tableTitle }),
 		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
 		// of subject added since this page was loaded opens where the server says.
 		href:
@@ -227,6 +236,20 @@ export const InboxPage = Html.component({
 		channels: { query: Channels, args: () => ({}) },
 		// the cards above the list: while any waits, the inbox is not empty
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		// the rows its notices are about, by their names: a notice says only its row's table
+		rows: {
+			query: RowCardsOf,
+			args: ({ queries }) => {
+				const ids = [
+					...new Set(
+						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+							?.entries.filter((entry) => entry.subjectType === "row")
+							.map((entry) => entry.subject),
+					),
+				].toSorted()
+				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
+			},
+		},
 	},
 }).make({
 	init: () => ({ last: { _tag: "None" as const } }),
@@ -276,6 +299,7 @@ export const InboxPage = Html.component({
 				Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []).some(
 					(approval) => approval.state === "asked",
 				))
+		const rowCards = Option.getOrElse(AsyncResult.value(h.queries.rows), () => [])
 		const titled = (notice: InboxNotice): InboxNotice =>
 			notice.subjectType === "channel"
 				? {
@@ -322,7 +346,9 @@ export const InboxPage = Html.component({
 									...INBOX_SETUP,
 									// the page's list: j and k reach it from anywhere on the page
 									pageKeys: true,
-									items: shown.map((notice) => rowOf(titled(notice), prefix, actors, shows)),
+									items: shown.map((notice) =>
+										rowOf(titled(notice), prefix, actors, shows, rowCards),
+									),
 									current: h.props.open,
 									// with cards above, a list with no row says nothing: the cards are what needs you
 									...(cardsAbove ? { empty: "" } : {}),
