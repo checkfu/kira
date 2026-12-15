@@ -129,6 +129,16 @@ describe("an elbow between two shapes", () => {
 		)
 	})
 
+	it("is one run where it goes straight, with a head seen through too", () => {
+		const path = (more: Partial<Shape>) =>
+			sceneToSvg([box("a", 0, 0), box("b", 300, 0), elbow({ roughness: 0, ...more })], {
+				sketch: false,
+				background: null,
+			})?.svg ?? ""
+		assert.include(path({}), 'd="M126 40 L294 40"')
+		assert.match(path({ endHead: "triangle-outline" }), /d="M126 40 L2[78][\d.]+ 40"/u)
+	})
+
 	it("is round at its corners, in a picture too", () => {
 		const shapes = [box("a", 0, 0), box("b", 300, 200), elbow({ roughness: 0 })]
 		const svg = sceneToSvg(shapes, { sketch: false, background: null })?.svg ?? ""
