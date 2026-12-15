@@ -389,6 +389,8 @@ const DocsSidebarShown = Html.component({
 		drag: RowDrag.pipe(Schema.withDecodingDefaultKey(Effect.succeed<RowDrag>(STILL))),
 	}),
 	message: DocsSidebarMessage,
+	// a drag is not after Back, forward or a reload: nothing holds the row then
+	restore: (model) => ({ ...model, drag: STILL }),
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
 		// the archived ones too: the list at the foot keeps those archived themselves
@@ -399,8 +401,6 @@ const DocsSidebarShown = Html.component({
 		allTables: { query: TablesOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	// a drag is not after Back, forward or a reload: nothing holds the row then
-	restore: (model) => ({ ...model, drag: STILL }),
 	init: () => ({
 		error: null,
 		making: "ready" as const,
@@ -422,19 +422,18 @@ const DocsSidebarShown = Html.component({
 				),
 			)
 		/** Moves `doc` to `place`, where the list shows it at once, and says where it went. */
-		const moving = (next: typeof $, doc: DocListed, place: Place) => {
+		const moving = (doc: DocListed, place: Place) => {
 			const move: Move = { id: doc.id, from: placeOf(doc), to: place }
 			const to = whereTo(place, docsOf($.queries.docs), liveProjectsOf($.queries.projects))
-			return next
-				.evolve({
-					// a doc folded away opens, to show what went inside it
-					folded: ({ [place.home?.slice("doc:".length) ?? ""]: _, ...rest }) => rest,
-				})
-				.run(
-					MoveDoc.make(move).pipe(
-						settledAs((reason) => DocsSidebarMessage.Moved({ move, title: doc.title, to, reason })),
-					),
-				)
+			return $.evolve({
+				drag: STILL,
+				// a doc folded away opens, to show what went inside it
+				folded: ({ [place.home?.slice("doc:".length) ?? ""]: _, ...rest }) => rest,
+			}).run(
+				MoveDoc.make(move).pipe(
+					settledAs((reason) => DocsSidebarMessage.Moved({ move, title: doc.title, to, reason })),
+				),
+			)
 		}
 		return DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
@@ -503,7 +502,7 @@ const DocsSidebarShown = Html.component({
 				if (aim._tag === "Refused") {
 					return put.send(ToastProvider, notMovedToast(aim.why))
 				}
-				return moving(put, doc, aim.place)
+				return moving(doc, aim.place)
 			},
 			ToggledNone: ({ id }) =>
 				$.evolve({
@@ -547,7 +546,7 @@ const DocsSidebarShown = Html.component({
 					: $.set($.model).send(ToastProvider, notDoneToast("Couldn't rename the doc", reason)),
 			Placed: ({ id, home }) => {
 				const doc = docsOf($.queries.docs).find((each) => each.id === id)
-				return doc === undefined ? $.model : moving($.set($.model), doc, { home, project: null })
+				return doc === undefined ? $.model : moving(doc, { home, project: null })
 			},
 			Moved: ({ move, title, to, reason }) =>
 				$.set($.model).send(

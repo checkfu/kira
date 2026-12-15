@@ -28,7 +28,7 @@ export const NameFirst = Mount.make(
 				active.tagName === "BUTTON" ||
 				// what holds the caret while the record is on its way (doc/TypedAhead.ts), nothing typed in
 				// it yet; with words in it, the page takes them and the caret follows
-				(active instanceof HTMLTextAreaElement && active.matches(AHEAD) && active.value === "")
+				(active.matches(AHEAD) && "value" in active && active.value === "")
 			if (args.unnamed && idle) {
 				node.focus({ preventScroll: true })
 				node.select()
