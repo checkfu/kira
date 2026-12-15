@@ -244,12 +244,14 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 		const after = now.tokens.get(name)
 		const value = before === undefined || before.deleted ? null : before.value
 		const held = after === undefined || after.deleted ? null : after.value
-		if (value !== held) {
+		const said = before?.description ?? ""
+		if (value !== held || (value !== null && said !== (after?.description ?? ""))) {
 			sets.push({
 				id: id("token"),
 				_tag: "SetToken",
 				token: name,
 				value,
+				...(value !== null && { description: said }),
 				strict: true,
 				before: held,
 			})

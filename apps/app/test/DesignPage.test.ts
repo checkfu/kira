@@ -8,7 +8,7 @@ import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { givenUp, LeaveOnEscape, leftBy } from "../src/design/LeaveField.ts"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { ShowPicked } from "../src/design/Folds.ts"
 import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
@@ -4158,7 +4158,8 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Delete token color-1" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions for color-1" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Delete" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(tokens(), [])
 	})
@@ -4224,7 +4225,8 @@ describe("a design file's page", () => {
 			yield* page.expect(inside("Radius", "Token radius-card")).toHaveValue("12px")
 			yield* page.click(HtmlLocator.role("button", { name: "New spacing token" }))
 			yield* page.expect(inside("Spacing", "Token spacing-1")).toHaveValue("16px")
-			yield* page.click(HtmlLocator.role("button", { name: "Duplicate token radius-card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions for radius-card" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Duplicate" }))
 			yield* page.expect(inside("Radius", "Token radius-card-1")).toHaveValue("12px")
 			yield* page.change(HtmlLocator.label("Name of brand"), "--color-brand")
 			yield* page.expect(inside("Color", "Token color-brand")).toHaveValue("#ff8800")
@@ -4265,6 +4267,61 @@ describe("a design file's page", () => {
 			read(board).find((each) => each.id === "card")?.styles["background-color"],
 			"var(--color-brand)",
 		)
+	})
+
+	it("says what a token is for, and copies and pastes the theme as CSS", async () => {
+		const { board, layer } = seeded()
+		const tokens = () =>
+			board.designs
+				.edit("f", 0, [], person(BEA, 9))
+				.tokens.map(({ name, value, description }) => [name, value, description])
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "t1", _tag: "SetToken", token: "color-brand", value: "#ff8800" },
+				{ id: "t2", _tag: "SetToken", token: "spacing-4", value: "20px" },
+			],
+			person(BEA, 32),
+		)
+		const clipboard = {
+			held: "",
+			readText: () => Promise.resolve(clipboard.held),
+		}
+		vi.stubGlobal("navigator", { ...globalThis.navigator, clipboard })
+		const theme = HtmlLocator.role("button", { name: "Copy or paste the theme" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions for color-brand" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Add a description" }))
+			yield* page.change(HtmlLocator.label("Description of color-brand"), "Buttons and links")
+			yield* page
+				.expect(HtmlLocator.label("Description of color-brand"))
+				.toHaveValue("Buttons and links")
+			yield* page.click(theme)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Paste theme" }))
+			yield* page.expect(Locator.text("The clipboard holds no theme")).toExist()
+			clipboard.held =
+				"@theme { --color-brand: #0a7; --radius-card: 12px; /* Cards */ --logo: url(x) }"
+			yield* page.click(theme)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Paste theme" }))
+			yield* page
+				.expect(Locator.text("Pasted 2 tokens. 1 left out: it isn't a value a token can be."))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("Token radius-card")).toHaveValue("12px")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layer),
+			Effect.ensuring(Effect.sync(() => vi.unstubAllGlobals())),
+			Effect.runPromise,
+		)
+		// one the theme doesn't have stays, and so does what is said of one it says nothing of
+		assert.sameDeepMembers(tokens(), [
+			["color-brand", "#0a7", "Buttons and links"],
+			["spacing-4", "20px", undefined],
+			["radius-card", "12px", "Cards"],
+		])
 	})
 
 	it("puts a token on a field of its kind, shows it as a chip, and takes it off again", async () => {

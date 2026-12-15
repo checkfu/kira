@@ -1264,14 +1264,20 @@ export const Acts = {
 		input: Schema.Struct({ design: DocId, page: Schema.String }),
 	},
 	DesignSetToken: {
-		does: "Set a token of a design: a value its layers share by name, such as brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--brand), and every layer using it changes with it. Leave value out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
+		does: "Set a token of a design: a value its layers share by name, such as brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--brand), and every layer using it changes with it. Leave value and description out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
 		input: Schema.Struct({
 			design: DocId,
 			token: Schema.String.annotate({
-				description: "Lower case words joined by hyphens: brand, space-2, text-muted",
+				description:
+					"Lower case words joined by hyphens, its kind first: color-brand, spacing-4, radius-card, text-title, font-body, font-weight-bold, leading-tight, tracking-wide, opacity-50, container-page, breakpoint-md",
 			}),
 			value: Schema.optional(
 				Schema.String.annotate({ description: "A CSS value: a color, a size, a font" }),
+			),
+			description: Schema.optional(
+				Schema.String.annotate({
+					description: "What it is for, in a few words. Empty takes the words off",
+				}),
 			),
 		}),
 	},

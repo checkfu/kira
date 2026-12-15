@@ -185,7 +185,7 @@ import {
 } from "./Flow.ts"
 import type { Slot } from "./Flow.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
-import { Clipped, ReadClipboard } from "./ReadClipboard.ts"
+import { Clipped, ReadClipboard, ReadWords } from "./ReadClipboard.ts"
 import { cameWithout, mayHoldLayers, ReadAs, ReadLayers } from "./ReadLayers.ts"
 import { OpenTab } from "../OpenTab.ts"
 import { after, copiedTo, copiesOf, duplicatesOf, heldIn } from "./Copies.ts"
@@ -223,8 +223,9 @@ import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
 import { layerOfMenuRow, SIDE_TABS, SidePanel } from "./SidePanel.ts"
-import { Theme, ThemeSearchRef } from "./Theme.ts"
-import { tokenAdded, tokenCopied, tokenRenamed } from "./ThemeEdits.ts"
+import { Theme, ThemeSearchRef, ThemeWordsRef } from "./Theme.ts"
+import { themePasted, tokenAdded, tokenCopied, tokenRenamed } from "./ThemeEdits.ts"
+import { describedAs, readTheme, themeCss } from "@kira/board/ThemeCss"
 import { personColor } from "../PersonColor.ts"
 import { TOKEN_NAME } from "@kira/board/Canvas"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
@@ -579,6 +580,8 @@ const DesignPageMade = Html.component({
 		sideTab: Schema.optional(Schema.Literals(SIDE_TABS)),
 		/** what is looked for in the theme */
 		themeQuery: Schema.optional(Schema.String),
+		/** the token whose description is being written, though it has none yet */
+		describing: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the row ↑ or ↓ last went to in the layers list: focus is on it */
 		stepped: Schema.optional(Schema.NullOr(Schema.String)),
 		/**
@@ -3513,6 +3516,58 @@ const DesignPageMade = Html.component({
 				readFile($.queries)?.archived === true
 					? $.model
 					: edit(tokenCopied(tokensOf(canvas), name)),
+			DescribingToken: ({ name }) =>
+				name === null
+					? $.evolve({ describing: null })
+					: $.evolve({ describing: name }).run(
+							HtmlCommand.focus(ThemeWordsRef, () => Component.noop),
+						),
+			DescribedToken: ({ name, words }) => {
+				const token = tokensOf(canvas).find((each) => each.name === name)
+				const description = describedAs(words)
+				return token === undefined ||
+					readFile($.queries)?.archived === true ||
+					description === (token.description ?? "")
+					? $.evolve({ describing: null })
+					: edit([{ _tag: "SetToken", token: name, value: token.value, description }]).evolve({
+							describing: null,
+						})
+			},
+			CopiedTheme: () =>
+				$.run(
+					CopyText.make({ text: themeCss(tokensOf(canvas)), title: "Copied the theme as CSS" }),
+				),
+			PressedPasteTheme: () =>
+				$.run(ReadWords.make().pipe(Command.map((css) => DesignPageMessage.PastedTheme({ css })))),
+			PastedTheme: ({ css }) => {
+				if (css === null) {
+					return said("Couldn't paste: the browser didn't allow the clipboard.")
+				}
+				if (readFile($.queries)?.archived === true) {
+					return $.model
+				}
+				const { tokens, skipped } = readTheme(css)
+				if (tokens.length === 0) {
+					return said("The clipboard holds no theme: copy CSS with an @theme block, or its lines.")
+				}
+				const changes = themePasted(tokensOf(canvas), tokens)
+				const left =
+					skipped === 0
+						? ""
+						: ` ${skipped} left out: ${skipped === 1 ? "it isn't" : "they aren't"} a value a token can be.`
+				const title = `${
+					changes.length === 0
+						? "Those tokens are here already."
+						: `Pasted ${changes.length} ${changes.length === 1 ? "token" : "tokens"}.`
+				}${left}`
+				if (changes.length > CANVAS_OPS) {
+					return said("That is too many tokens to paste at once.")
+				}
+				return (changes.length === 0 ? $.evolve({}) : edit(changes)).send(
+					ToastProvider,
+					showToast({ id: "design:theme", title }),
+				)
+			},
 			NamedColor: ({ color }) => {
 				if (selected === undefined) {
 					return $.model
@@ -4944,6 +4999,7 @@ const DesignPageMade = Html.component({
 													? Theme(h, {
 															locked,
 															query: model.themeQuery ?? "",
+															describing: model.describing ?? null,
 															tokens: tokensOf(canvas),
 															textStyles: textStylesOf(canvas),
 															fonts: fontsOf(canvas),
@@ -4955,6 +5011,11 @@ const DesignPageMade = Html.component({
 																tokenRenamed: (from, to) =>
 																	DesignPageMessage.RenamedToken({ from, to }),
 																tokenCopied: (name) => DesignPageMessage.CopiedToken({ name }),
+																describing: (name) => DesignPageMessage.DescribingToken({ name }),
+																tokenDescribed: (name, words) =>
+																	DesignPageMessage.DescribedToken({ name, words }),
+																themeCopied: () => DesignPageMessage.CopiedTheme(),
+																themePasted: () => DesignPageMessage.PressedPasteTheme(),
 																textStyleSet: (name, value) =>
 																	DesignPageMessage.SetTextStyle({ name, value }),
 																textStyleAdded: () => DesignPageMessage.AddedTextStyle(),

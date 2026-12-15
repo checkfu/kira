@@ -8,6 +8,7 @@ import {
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
+import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import { outlineOf } from "./CanvasOutline.ts"
 import type { Drawn } from "./CanvasHtml.ts"
@@ -134,6 +135,8 @@ const CHANGES = {
 	SetToken: {
 		token: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
 		value: Schema.NullOr(Schema.String),
+		/** what it is for; "" says nothing, and left out, what was said stays */
+		description: Schema.optional(Schema.String.check(Schema.isMaxLength(DESCRIPTION_LIMIT))),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
 	},
@@ -237,6 +240,7 @@ export const LayerTold = Schema.Struct({
 export const TokenTold = Schema.Struct({
 	name: Schema.String,
 	value: Schema.String,
+	description: Schema.optional(Schema.String),
 	deleted: Schema.Boolean,
 })
 

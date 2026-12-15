@@ -4,6 +4,7 @@ import type { Edit } from "./Body.ts"
 import { digestOf, marked } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
 import { checkFamily, checkTokenValue, pagesOf, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
+import { describedAs } from "./ThemeCss.ts"
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
@@ -1247,10 +1248,13 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 				const held = board.designs
 					.edit(design.id, 0, [], call.actor)
-					.tokens.some((each) => each.name === given.token && !each.deleted)
-				if (given.value === undefined && !held) {
+					.tokens.find((each) => each.name === given.token && !each.deleted)
+				if (given.value === undefined && held === undefined) {
 					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
 				}
+				// with words and no value, the token stays what it is and is only described
+				const value =
+					given.value ?? (given.description === undefined ? null : (held?.value ?? null))
 				board.designs.change(
 					design.id,
 					[
@@ -1258,7 +1262,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 							_tag: "SetToken",
 							id: `${stemOf(key)}token`,
 							token: given.token,
-							value: given.value ?? null,
+							value,
+							...(given.description !== undefined && {
+								description: describedAs(given.description),
+							}),
 						},
 					],
 					call.actor,
@@ -1266,9 +1273,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				)
 				return {
 					done:
-						given.value === undefined
+						value === null
 							? `Deleted the token ${given.token} of ${design.title}`
-							: `Set the token ${given.token} of ${design.title} to ${given.value}`,
+							: `Set the token ${given.token} of ${design.title} to ${value}`,
 					doc: design.id,
 				}
 			}
