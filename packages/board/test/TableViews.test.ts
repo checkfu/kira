@@ -293,6 +293,40 @@ describe("how a table is shown", () => {
 		)
 	})
 
+	it("a view is put after another or first, and undone to where it was", () => {
+		const made = tasks()
+		const { tables } = made
+		const { id: _, ...plain } = FIRST_VIEW
+		let at = 20
+		const change = (what: ViewChange): number => {
+			at += 1
+			tables.changeView("t1", what, person(ADA, at), `p${at}`)
+			return Math.max(...made.history("table", "t1").map((line) => line.seq))
+		}
+		const order = () => tables.get("t1")?.views.map(({ id }) => id)
+		change({ _tag: "Added", view: "b", as: plain })
+		change({ _tag: "Added", view: "c", as: plain })
+		const first = change({ _tag: "Placed", view: "c", after: null })
+		assert.deepStrictEqual(order(), ["c", "first", "b"])
+		made.undo(first, person(ADA, 90), "u1")
+		assert.deepStrictEqual(order(), ["first", "b", "c"])
+		const later = change({ _tag: "Placed", view: "first", after: "b" })
+		assert.deepStrictEqual(order(), ["b", "first", "c"])
+		assert.strictEqual(
+			tagOf(() => change({ _tag: "Placed", view: "b", after: "gone" })),
+			"NotFound",
+		)
+		// where it was is behind a view deleted since: there is no such place to go back to
+		const back = change({ _tag: "Placed", view: "c", after: "b" })
+		change({ _tag: "Removed", view: "first" })
+		assert.strictEqual(
+			tagOf(() => made.undo(back, person(ADA, 91), "u2")),
+			"Changed",
+		)
+		assert.deepStrictEqual(order(), ["b", "c"])
+		assert.isAbove(back, later)
+	})
+
 	it("an answer with a view this page can't read costs it the views, not the table", () => {
 		const { tables } = tasks()
 		const answer = { ...tables.get("t1"), views: [{ ...FIRST_VIEW, layout: "globe" }] }
