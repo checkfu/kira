@@ -64,14 +64,8 @@ type Board = ReturnType<typeof twoNotices>["board"]
 const listed = (board: Board) =>
 	Object.fromEntries(board.notices.inbox(BEA).entries.map((entry) => [entry.title, entry.state]))
 
-/** The Done button of a row. The list is newest first: "launch", then "general". */
-const ROWS = ["launch", "general"]
-const doneOn = (title: string) =>
-	Locator.make(`Done on the row of ${title}`, (root) => {
-		const buttons = Locator.all(root, HtmlLocator.role("button", { name: "Done" }))
-		// with one row left, its button is the only one
-		return buttons.slice(buttons.length === 1 ? 0 : ROWS.indexOf(title)).slice(0, 1)
-	})
+/** The Done button of a row, named for its row as the read toggle beside it is. */
+const doneOn = (title: string) => HtmlLocator.role("button", { name: `Done: ${title}` })
 const undo = HtmlLocator.role("button", { name: "Undo" })
 
 describe("a notice marked done", () => {

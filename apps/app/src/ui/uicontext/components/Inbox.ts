@@ -614,7 +614,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 											.children(t(h, "inbox.snooze")),
 							canDone(props) &&
 							h.button
-								.attrs({ type: "button", tabindex: "-1", title: t(h, "inbox.doneE"), ...sx(styles.tool) })
+								.attrs({ type: "button", tabindex: "-1", "aria-label": t(h, "inbox.doneTitle", { title: item.title }), title: t(h, "inbox.doneE"), ...sx(styles.tool) })
 								.on("click", InboxMessage.ClickedDone({ item: item.id }))
 								.children(t(h, "inbox.done")),
 						),
