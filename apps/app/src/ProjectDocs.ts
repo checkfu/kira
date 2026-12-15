@@ -8,6 +8,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { DataTable } from "@kira/board/DataTables"
 import { entriesOf, entriesUnder, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
+import { EntryIcon } from "./doc/Icon.ts"
 import { NewEntry } from "./NewEntry.ts"
 import {
 	CreateDoc,
@@ -27,7 +28,7 @@ import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
-import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -245,7 +246,7 @@ export const ProjectDocs = Html.component({
 												...sx(styles.row, INDENT[level] ?? indent.l4),
 											})
 											.children(
-												FrameIcon(h, entry._tag === "Doc" ? "doc" : "grid"),
+												EntryIcon(h, entry),
 												h.span.attrs(sx(styles.title)).children(title),
 											),
 									)

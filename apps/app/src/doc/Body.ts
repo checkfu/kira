@@ -94,6 +94,9 @@ import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
+import { docHead } from "../docHead.stylex.ts"
+import { DocCover, DocMark } from "./Look.ts"
+import { withIcon } from "./Icon.ts"
 import { DocBacklinks } from "../MentionedIn.ts"
 import { MoveTo } from "./MoveTo.ts"
 import { Move, movedToast, notMovedToast, whereTo } from "./Moving.ts"
@@ -246,6 +249,8 @@ const styles = stylex.create({
 	meta: { margin: 0, marginBlockStart: -8, fontSize: font.base, color: color.muted },
 	// who else is here: their avatars, before the page's actions
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	// its icon and its title
+	head: { position: "relative", display: "flex", flexDirection: "column", gap: 8 },
 	saved: { margin: 0, fontSize: font.base, color: color.muted, minHeight: "1.4em" },
 	// words two people changed: the notice, the other's words, and the choice
 	// it stays in view while the doc scrolls under it: whoever is typing far down the page (on a
@@ -549,6 +554,9 @@ export const DocBody = Html.component({
 		text: Schema.String,
 		/** the digest of `text`, as the board has it */
 		body: Schema.String,
+		/** the emoji over its title and the id of the picture across its top; none when left out */
+		icon: Schema.optional(Schema.NullOr(Schema.String)),
+		cover: Schema.optional(Schema.NullOr(Schema.String)),
 		/** how many times the board's text has changed: it only goes up (Docs.ts, `edits`) */
 		edits: Schema.optional(Schema.Int),
 		archived: Schema.Boolean,
@@ -1597,6 +1605,9 @@ export const DocBody = Html.component({
 		const listed = h.queries.docs._tag === "Success" ? h.queries.docs.value : []
 		// each doc's title now: a doc named in the text is drawn by it, after a rename too
 		const titles = new Map(listed.map((doc) => [doc.id, doc.title === "" ? "Untitled" : doc.title]))
+		const icons = new Map(
+			listed.flatMap((doc) => (doc.icon === null ? [] : [[doc.id, doc.icon] as const])),
+		)
 		const docCards =
 			h.queries.docs._tag === "Success"
 				? new Map(
@@ -1604,7 +1615,10 @@ export const DocBody = Html.component({
 							const project = projects.find((each) => each.id === doc.project)?.title
 							return [
 								doc.id,
-								{ title: doc.title, ...(project === undefined ? {} : { detail: project }) },
+								{
+									title: withIcon(doc.icon, doc.title),
+									...(project === undefined ? {} : { detail: project }),
+								},
 							]
 						}),
 					)
@@ -1642,22 +1656,30 @@ export const DocBody = Html.component({
 					],
 		)
 		const clashing = Object.keys(model.clash).length > 0
+		const icon = props.icon ?? null
+		const cover = props.cover ?? null
 		const body = [
-			h.textarea
-				.ref(TitleField)
-				.attrs({
-					"aria-label": "Title",
-					"data-page-title": props.id,
-					rows: "1",
-					// an archived doc is read, not written: Restore first
-					readonly: props.archived ? "" : undefined,
-					...sx(record.field, record.title),
-				})
-				.onMount(NameFirst({ unnamed: unnamed(props) }))
-				// what is typed; else the title this page sent, which its props say only once the doc is read again
-				.value(model.title?.words ?? model.titleSent ?? props.title)
-				.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
-				.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
+			h.div.attrs(sx(styles.head, docHead)).children(
+				DocMark(h, {
+					key: `mark:${props.id}`,
+					props: { id: props.id, icon, cover, archived: props.archived },
+				}),
+				h.textarea
+					.ref(TitleField)
+					.attrs({
+						"aria-label": "Title",
+						"data-page-title": props.id,
+						rows: "1",
+						// an archived doc is read, not written: Restore first
+						readonly: props.archived ? "" : undefined,
+						...sx(record.field, record.title),
+					})
+					.onMount(NameFirst({ unnamed: unnamed(props) }))
+					// what is typed; else the title this page sent, which its props say only once the doc is read again
+					.value(model.title?.words ?? model.titleSent ?? props.title)
+					.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
+					.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
+			),
 			h.p
 				.attrs(sx(styles.meta))
 				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
@@ -1752,6 +1774,7 @@ export const DocBody = Html.component({
 						people,
 						titles,
 						issueTitles,
+						icons,
 					),
 					// @ names a member: the text keeps their address, and the board tells them. @ and [[
 					// name another doc: the text keeps a link to it
@@ -1792,6 +1815,7 @@ export const DocBody = Html.component({
 								id: doc.id,
 								label: titles.get(doc.id) ?? "Untitled",
 								href: docHref(doc.id),
+								...(doc.icon === null ? {} : { icon: doc.icon }),
 								detail: "Doc",
 							})),
 					],
@@ -1966,14 +1990,16 @@ export const DocBody = Html.component({
 					{ label: "Docs", href: docsHref() },
 					// the docs it sits inside, as the sidebar nests it
 					...docsAbove(h.queries.docs._tag === "Success" ? h.queries.docs.value : [], props.id).map(
-						(above) => ({ label: above.title, href: docHref(above.id) }),
+						(above) => ({ label: withIcon(above.icon, above.title), href: docHref(above.id) }),
 					),
 					{
 						// words the board refused are not the doc's title: it goes by the one kept
-						label:
+						label: withIcon(
+							icon,
 							model.title === null || model.title._tag === "NotSaved"
 								? props.title
 								: model.title.words,
+						),
 						href: docHref(props.id),
 					},
 				],
@@ -1993,6 +2019,13 @@ export const DocBody = Html.component({
 							? { restore: { pressed: DocBodyMessage.ClickedRestore() } }
 							: { more: h.span.children(ARCHIVED_ABOVE) }),
 					}),
+				cover:
+					cover === null
+						? null
+						: DocCover(h, {
+								key: `cover:${props.id}`,
+								props: { id: props.id, cover, archived: props.archived },
+							}),
 				main: body,
 				side,
 				asked: model.details ? "open" : "closed",

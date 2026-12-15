@@ -5,6 +5,7 @@ interface Placed {
 	readonly id: string
 	readonly title: string
 	readonly home: string | null
+	readonly icon: string | null
 }
 
 const parentOf = (home: string | null): string | undefined =>
@@ -17,9 +18,9 @@ const parentOf = (home: string | null): string | undefined =>
 export const docsAbove = (
 	docs: ReadonlyArray<Placed>,
 	id: string,
-): ReadonlyArray<{ readonly id: string; readonly title: string }> => {
+): ReadonlyArray<Omit<Placed, "home">> => {
 	const byId = new Map(docs.map((doc) => [doc.id, doc]))
-	const above: Array<{ readonly id: string; readonly title: string }> = []
+	const above: Array<Omit<Placed, "home">> = []
 	const seen = new Set([id])
 	let next = parentOf(byId.get(id)?.home ?? null)
 	while (next !== undefined && !seen.has(next)) {
@@ -28,7 +29,11 @@ export const docsAbove = (
 			break
 		}
 		seen.add(next)
-		above.unshift({ id: doc.id, title: doc.title === "" ? "Untitled" : doc.title })
+		above.unshift({
+			id: doc.id,
+			title: doc.title === "" ? "Untitled" : doc.title,
+			icon: doc.icon,
+		})
 		next = parentOf(doc.home)
 	}
 	return above

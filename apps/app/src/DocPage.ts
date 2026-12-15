@@ -37,10 +37,11 @@ import { issueKey } from "./Issue.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 import { DocBody } from "./doc/Body.ts"
+import { withIcon } from "./doc/Icon.ts"
 
-/** The tab's title: the doc's, "Untitled" while it has none, "Doc" until it is read. */
-export const docTabTitle = (doc: Pick<Doc, "title"> | undefined): string =>
-	doc === undefined ? "Doc" : doc.title.trim() || "Untitled"
+/** The tab's title: the doc's after its icon, "Untitled" while it has none, "Doc" until it is read. */
+export const docTabTitle = (doc: Pick<Doc, "title" | "icon"> | undefined): string =>
+	doc === undefined ? "Doc" : withIcon(doc.icon, doc.title.trim() || "Untitled")
 
 const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
@@ -137,6 +138,8 @@ export const DocPage = Html.component({
 					site: h.props.site,
 					...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }),
 					title: doc.title,
+					icon: doc.icon,
+					cover: doc.cover,
 					text: doc.text,
 					body: doc.body,
 					edits: doc.edits,
