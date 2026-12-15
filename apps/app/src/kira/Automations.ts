@@ -9,6 +9,7 @@ import {
 	NewAutomation,
 	Policies,
 } from "@kira/board/Automations"
+import { BuiltInRule, RuleDoes, RulesShown } from "@kira/board/BuiltInRules"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
@@ -50,6 +51,34 @@ export class PauseAutomations extends Command.Service<PauseAutomations>()("kira/
 			(client, keyed) =>
 				({ paused }) =>
 					UiRpc.wrap(keyed((key) => client.AutomationsPause({ paused, key }))),
+		),
+	)
+}
+
+/** The rules Kira comes with, as each is set. */
+export class BuiltInRulesOf extends UiRpc.QueryService<BuiltInRulesOf>()("kira/BuiltInRules", {
+	group: Api,
+	client: KiraClient,
+	tag: "BuiltInRules",
+	staleTime: "1 minute",
+}) {}
+
+/** Sets what a built-in rule does, everywhere or in one project; null takes back what was set there. */
+export class SetBuiltInRule extends Command.Service<SetBuiltInRule>()("kira/SetBuiltInRule", {
+	args: {
+		rule: BuiltInRule,
+		project: Schema.NullOr(Schema.String),
+		does: Schema.NullOr(RuleDoes),
+	},
+	success: RulesShown,
+	error: Failure,
+	invalidates: () => [BuiltInRulesOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ rule, project, does }) =>
+					UiRpc.wrap(keyed((key) => client.BuiltInRuleSet({ rule, project, does, key }))),
 		),
 	)
 }
@@ -360,6 +389,8 @@ export const AutomationsData = pipe(
 	and(held(RunAutomationNow)),
 	and(held(MakeAutomationHook)),
 	and(held(PauseAutomations)),
+	and(refreshed(BuiltInRulesOf)),
+	and(held(SetBuiltInRule)),
 	and(held(RetryAutomationRun)),
 	and(held(StopAutomationRun)),
 	and(refreshed(AutomationRunStepsOf)),

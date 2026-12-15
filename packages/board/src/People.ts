@@ -103,6 +103,7 @@ export const PERSON_ONLY = [
 	"TurnOnAutomation",
 	"MakeAutomationHook",
 	"PauseAutomations",
+	"SetBuiltInRule",
 	"RetryRun",
 	"StopRun",
 	"RunDry",

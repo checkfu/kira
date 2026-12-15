@@ -1,17 +1,20 @@
 import { Effect, Schema } from "effect"
+import { ruleMoves } from "./BuiltInRules.ts"
+import type { BuiltInRule, RuleDoes } from "./BuiltInRules.ts"
 import { branchOf } from "./CodeSessions.ts"
 import { IssueRef } from "./Issues.ts"
 import type { Issue, Status } from "./Issues.ts"
 import { isRefused } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor, Change } from "./Values.ts"
 
 // Pull requests on a project's repository, as the code host tells of them, and
-// the moves they make: one whose body says it fixes an issue moves that issue
-// forward when it opens and when it merges. Never backward, never out of triage,
-// never a finished issue; a move names the status it expects, and an issue a
-// person moved since the pull request opened is left as they put it.
+// the moves they make: one whose body says it fixes an issue moves that issue as
+// the built-in rules say (BuiltInRules.ts): forward when it opens and when it
+// merges, unless a person set them otherwise. Never out of triage, never a
+// finished issue; a move names the status it expects, and an issue a person
+// moved since the pull request opened is left as they put it.
 
 /** The code host, as history names what it did. */
 export const GITHUB = "github"
@@ -115,12 +118,9 @@ export interface PullRequestSeen {
 	readonly branch: string
 	/** the commit at its head, when the host said */
 	readonly head?: string
+	/** the host is telling that it was a draft and now asks for a review */
+	readonly ready?: boolean
 }
-
-/** The statuses a pull request's opening moves on to in progress. */
-const OPENS: ReadonlyArray<Status> = ["backlog", "todo"]
-/** The statuses its merging moves on to done. */
-const MERGES: ReadonlyArray<Status> = ["backlog", "todo", "in_progress", "in_review"]
 
 /** "Fixes KIR-12", "closes kir-3", "Resolved: KIR-4": the key's letters and number. */
 const FIXES = /\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b[\s:]+([a-z]+)-(\d+)\b/giu
@@ -162,6 +162,8 @@ export const makePullRequests = (
 		readonly issueHistory: (id: string) => ReadonlyArray<Change>
 		readonly moveIssue: (id: string, was: Status, to: Status, actor: Actor, key: string) => void
 		readonly sessionExists: (id: string) => boolean
+		/** what a built-in rule does for an issue in this project */
+		readonly ruleDoes: (rule: BuiltInRule, project: string | null) => RuleDoes
 		readonly beat: () => void
 	},
 ) => {
@@ -201,6 +203,38 @@ export const makePullRequests = (
 		checks: checksOf(row.id),
 		outside: true,
 	})
+	/** Whether another open pull request says it fixes an issue: one closed beside it stops nothing. */
+	const fixedElsewhere = (issue: string, change: string): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM code_change_fixes AS f JOIN code_changes AS c ON c.id = f.change
+			WHERE f.issue = ? AND c.id != ? AND c.state = 'open'`,
+			issue,
+			change,
+		)
+	/**
+	 * The rule news of a pull request is for, for one issue's project, and the news' own name in the
+	 * key of its move: the same news again moves nothing twice. Closing is news only of one that was
+	 * open, and one opened again is news of its own.
+	 */
+	const ruleFor = (
+		given: PullRequestSeen,
+		before: PullRequestState | undefined,
+		project: string | null,
+		at: number,
+	): { readonly rule: BuiltInRule; readonly news: string } | undefined => {
+		switch (given.state) {
+			case "merged":
+				return { rule: "pr_merged", news: "merged" }
+			case "closed":
+				return before === "open" ? { rule: "pr_closed", news: `closed:${at}` } : undefined
+			case "open":
+				// one nobody set a rule for being ready is still one that is open
+				return given.ready === true && board.ruleDoes("pr_ready", project)._tag === "Move"
+					? { rule: "pr_ready", news: "ready" }
+					: { rule: "pr_opened", news: before === "closed" ? `open:${at}` : "open" }
+		}
+	}
 	return {
 		/**
 		 * What the code host said of a pull request. On a repository no
@@ -262,14 +296,16 @@ export const makePullRequests = (
 					sql.run("INSERT INTO code_change_fixes (change, issue) VALUES (?, ?)", id, issue.id)
 				}
 				board.beat()
-				const target: Status | undefined =
-					given.state === "open" ? "in_progress" : given.state === "merged" ? "done" : undefined
-				const from = given.state === "open" ? OPENS : MERGES
-				if (target === undefined) {
-					return []
-				}
 				return fixed.flatMap((issue) => {
-					if (!from.includes(issue.status)) {
+					const found = ruleFor(given, before?.state, issue.project, at)
+					if (found === undefined) {
+						return []
+					}
+					const does = board.ruleDoes(found.rule, issue.project)
+					if (does._tag === "Off" || !ruleMoves(found.rule, issue.status, does.to)) {
+						return []
+					}
+					if (found.rule === "pr_closed" && fixedElsewhere(issue.id, id)) {
 						return []
 					}
 					// a person who moved it since the pull request opened has the last word
@@ -285,9 +321,9 @@ export const makePullRequests = (
 						board.moveIssue(
 							issue.id,
 							issue.status,
-							target,
+							does.to,
 							githubActor(at),
-							`github:${id}:${given.state}:${issue.id}`,
+							`github:${id}:${found.news}:${issue.id}`,
 						)
 					} catch (error) {
 						// a move the board will not make is left, as a person's would be
@@ -296,7 +332,7 @@ export const makePullRequests = (
 						}
 						throw error
 					}
-					return [{ issue: issue.id, to: target }]
+					return [{ issue: issue.id, to: does.to }]
 				})
 			}),
 

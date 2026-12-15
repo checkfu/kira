@@ -86,9 +86,10 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { layout: Schema.optional(Schema.Literals(["grid", "board"])) },
 		}),
-		// `?state=on` is the turned-on ones: the sidebar's On; `?state=archived`, the archived ones
+		// `?state=on` is the turned-on ones: the sidebar's On; `?state=archived`, the archived ones;
+		// `?state=built_in`, the rules Kira comes with
 		Automations: Route.make("/automations", {
-			search: { state: Schema.optional(Schema.Literals(["on", "archived"])) },
+			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
 		}),
 		AutomationRuns: Route.make("/automations/runs"),
 		AutomationNew: Route.make("/automations/new"),
@@ -290,6 +291,9 @@ export const automationsHref = () => AppRoute.print(AppRoute.Automations())
 /** The automations that are turned on, failing or not. */
 export const automationsOnHref = () =>
 	AppRoute.print(AppRoute.Automations({ search: { state: "on" } }))
+/** The rules Kira comes with, each with its switch. */
+export const builtInRulesHref = () =>
+	AppRoute.print(AppRoute.Automations({ search: { state: "built_in" } }))
 /** The archived automations: off, and kept with their versions and runs. */
 export const automationsArchivedHref = () =>
 	AppRoute.print(AppRoute.Automations({ search: { state: "archived" } }))
