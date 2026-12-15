@@ -38,10 +38,12 @@ import {
 	typeOf,
 	earlierShown,
 	framedOnView,
+	onAPhone,
 	openedOn,
 	Framing,
 	comingOf,
 	frameName,
+	wrapperName,
 	withComing,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
@@ -1288,8 +1290,8 @@ const DesignPageMade = Html.component({
 						kind: "frame",
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
-						// named after what it was made for: a rectangle's is a Rectangle too
-						name: start.name === "" ? start.content : start.name,
+						// a frame of its own, named as one: the shape in it keeps the name it was made with
+						name: wrapperName(tops),
 						styles: {
 							...AROUND,
 							...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF) ?? {}),
@@ -4701,7 +4703,13 @@ const DesignPageMade = Html.component({
 			: guidedFrame(layers, model.selected, model.guidesHidden === true)
 		// where the selected layer's handles go, while it may be changed and is not being typed in
 		const handled =
-			selected === undefined || selected.locked || locked || typing !== null || model.box === null
+			selected === undefined ||
+			selected.locked ||
+			locked ||
+			typing !== null ||
+			model.box === null ||
+			// a phone cannot change a layer: handles there invite a drag that would
+			onAPhone(model.view)
 				? null
 				: framed(model.box, model.lie)
 		// where each layer picked is drawn, the selected one first

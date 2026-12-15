@@ -69,12 +69,16 @@ describe("Retract pressed twice", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
-			const retract = Locator.inside(
+			const more = Locator.inside(
 				HtmlLocator.role("article", { name: "Bea's message" }),
-				HtmlLocator.role("button", { name: "Retract" }),
+				HtmlLocator.role("button", { name: "More actions" }),
 			)
+			const retract = HtmlLocator.role("menuitem", { name: /^Retract/u })
 			yield* page.expect(Locator.text("Lunch?")).toExist()
+			// picked, and picked again from the menu while the board has not answered the first
+			yield* page.click(more)
 			yield* page.click(retract)
+			yield* page.click(more)
 			yield* page.click(retract)
 			yield* Deferred.succeed(answer, undefined)
 			yield* TestHost.settle
