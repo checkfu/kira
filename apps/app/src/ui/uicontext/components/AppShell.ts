@@ -27,6 +27,7 @@ import { direction, inlineKey } from "./Direction.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { pageKeys } from "./PageKeys.ts"
 import { appShellLabels } from "./locale/en/appShell.ts"
+import { isElement, isHtmlElement } from "./Nodes.ts"
 
 const english = appShellLabels
 const { t } = labels(english)
@@ -340,7 +341,7 @@ const saved = (props: AppShellProps, model: Pick<ShellModel, "sidebar" | "panel"
 				}),
 			]
 
-const visible = (node: Element) => node instanceof HTMLElement && node.getClientRects().length > 0
+const visible = (node: Element) => isHtmlElement(node) && node.getClientRects().length > 0
 
 const tabbable =
 	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
@@ -532,11 +533,7 @@ const CloseOnLink = /* @__PURE__ */ Mount.makeStream(
 					// new channel's name) leaves focus on nothing first, and the drawer then loses none.
 					const focusin = (event: FocusEvent) => {
 						const to = event.target
-						if (
-							!(to instanceof HTMLElement) ||
-							node.contains(to) ||
-							!node.matches(":popover-open")
-						) {
+						if (!isHtmlElement(to) || node.contains(to) || !node.matches(":popover-open")) {
 							return
 						}
 						if (to.isContentEditable || to.matches("input, textarea")) {
@@ -592,7 +589,7 @@ export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream(
 	(node: HTMLElement) =>
 		Stream.callback<ShellMessage>((queue) => {
 			const click = (event: MouseEvent) => {
-				if (!(event.target instanceof Element)) {
+				if (!isElement(event.target)) {
 					return
 				}
 				if (event.target.closest("[data-shell-sidebar]") !== null) {

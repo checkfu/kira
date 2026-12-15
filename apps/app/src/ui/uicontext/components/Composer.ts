@@ -21,7 +21,8 @@ import {
 	nameRows,
 	personOffered,
 } from "./MentionMenu.ts"
-import { isElement, PRESS_CONTROLS } from "./PressControls.ts"
+import { isElement } from "./Nodes.ts"
+import { PRESS_CONTROLS } from "./PressControls.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
 import { ReceiveFiles } from "./upload/Receive.ts"
 import type { Received } from "./upload/Receive.ts"

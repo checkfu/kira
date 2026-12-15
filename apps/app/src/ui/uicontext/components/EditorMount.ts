@@ -120,6 +120,7 @@ import type { EarlyInput } from "./EditorEarly.ts"
 import { replayEarly } from "./EditorEarly.core.ts"
 import { parseTex } from "./Tex.ts"
 import { iconPaths } from "./icons/paths.ts"
+import { isHtmlElement, isNode, isTag } from "./Nodes.ts"
 
 // Editor's Mount: one native contenteditable, run with the platform. The browser types, selects,
 // spell-checks, composes (IME) and deletes inside a block; this Mount reads the block back after each
@@ -1200,6 +1201,7 @@ const drawBlock = (
 // Reading blocks back, and offsets
 // ---------------------------------------------------------------------------
 
+const isKeyEvent = (event: Event): event is KeyboardEvent => "key" in event
 const isElement = (node: Node): node is HTMLElement => node.nodeType === 1
 const isText = (node: Node): node is Text => node.nodeType === 3
 /** The table cell a node is in, if any. */
@@ -1741,7 +1743,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				return
 			}
 			const at =
-				document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
+				isHtmlElement(document.activeElement) && root.contains(document.activeElement)
 					? document.activeElement
 					: root
 			at.dispatchEvent(
@@ -3597,7 +3599,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	/** Focus that leaves the cell's menu without a pick goes back to the cell. */
 	const cellMenuEvent = (event: Event) => {
 		const layer = cellMenuLayer()
-		if (layer === null || !(event.target instanceof Node) || !layer.contains(event.target)) {
+		if (layer === null || !isNode(event.target) || !layer.contains(event.target)) {
 			return
 		}
 		if (event.type === "mousedown") {
@@ -3736,7 +3738,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				if (!inTable(event)) {
 					return
 				}
-				const key = event instanceof KeyboardEvent ? event : null
+				const key = isKeyEvent(event) ? event : null
 				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey))) {
 					event.stopPropagation()
 				}
@@ -4457,7 +4459,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		}
 		// a button inside the page (a button block's) takes its own Enter and Space
 		if (
-			event.target instanceof HTMLButtonElement &&
+			isTag(event.target, "button") &&
 			event.target !== root &&
 			(event.key === "Enter" || event.key === " ")
 		) {

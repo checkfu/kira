@@ -8,7 +8,7 @@ const settle = (node: Element) => {
 	}
 	for (const animation of node.getAnimations({ subtree: true })) {
 		const iterations = animation.effect?.getTiming().iterations ?? 1
-		if (animation instanceof CSSAnimation && Number.isFinite(iterations)) {
+		if ("animationName" in animation && Number.isFinite(iterations)) {
 			animation.finish()
 		}
 	}

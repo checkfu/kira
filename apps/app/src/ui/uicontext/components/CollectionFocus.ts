@@ -1,5 +1,6 @@
 import { Mount } from "effect/ui"
 import { Effect, Stream } from "effect"
+import { isHtmlElement } from "./Nodes.ts"
 
 const collection = "[data-uicontext-collection]"
 const cell = ':is([role="columnheader"], [role="rowheader"], [role="gridcell"])'
@@ -16,7 +17,7 @@ const restoreFocus = (node: HTMLElement) =>
 				}
 
 				const ownsCell = (element: Element | null): element is HTMLElement =>
-					element instanceof HTMLElement &&
+					isHtmlElement(element) &&
 					element.matches(`${cell}[tabindex]`) &&
 					element.closest(collection) === node
 
@@ -49,7 +50,7 @@ const restoreFocus = (node: HTMLElement) =>
 					view.cancelAnimationFrame(frame)
 					const active = doc.activeElement
 					// a cell, or a cell's editor: when either goes with focus in it, focus goes to the list's cell
-					focused = active instanceof HTMLElement && node.contains(active) ? active : null
+					focused = isHtmlElement(active) && node.contains(active) ? active : null
 					if (focused === null) {
 						observer.disconnect()
 					} else {

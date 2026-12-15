@@ -27,6 +27,7 @@ import {
 } from "./tokens.stylex.ts"
 import { MenuLogic, MenuMessage, radioValue, searchEntries, searchFound } from "./Menu.core.ts"
 import type { FlatEntry, MenuEntry, MenuSubmenu } from "./Menu.core.ts"
+import { isElement } from "./Nodes.ts"
 
 export {
 	eventOf,
@@ -325,7 +326,7 @@ const ignoreRestingPointer = (view: Window) => {
 		{ capture: true, passive: true },
 	)
 	const drop = (event: MouseEvent) => {
-		if (!keyed || !(event.target instanceof Element) || event.target.closest(ROWS) === null) {
+		if (!keyed || !isElement(event.target) || event.target.closest(ROWS) === null) {
 			return
 		}
 		// a real move reports where the pointer went; a pointer this page hasn't seen move is at rest

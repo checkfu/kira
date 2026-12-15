@@ -5,6 +5,7 @@ import { Effect, Schema, Stream } from "effect"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 import type { ButtonBuilder } from "./Reactions.ts"
+import { isTag } from "./Nodes.ts"
 
 // Emoji: the set a team picks from, by name, and a picker with a search field and categories. The
 // same names drive the composer's ":emoji" suggestions, so ":tada" finds 🎉 in both.
@@ -488,7 +489,7 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 				const keydown = (event: KeyboardEvent) => {
 					const all = buttons()
 					const target = event.target as HTMLElement
-					if (target instanceof HTMLInputElement) {
+					if (isTag(target, "input")) {
 						if (event.key !== "ArrowDown" || all.length === 0) {
 							return
 						}
@@ -529,10 +530,7 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 					to?.focus()
 				}
 				const focusin = (event: FocusEvent) => {
-					if (
-						event.target instanceof HTMLButtonElement &&
-						grid()?.contains(event.target) === true
-					) {
+					if (isTag(event.target, "button") && grid()?.contains(event.target) === true) {
 						settle(event.target)
 					}
 				}
