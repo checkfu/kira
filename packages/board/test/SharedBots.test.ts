@@ -480,6 +480,8 @@ const ROWS = {
 	TaskRemove: { input: () => ({ task: "task_1" }), expect: "NotYours" },
 	// a shared bot keeps and reads no notes for a teammate: they are its person's
 	Handoff: { input: () => ({ bot: "Another", what: "Look into the crash" }), expect: "NotYours" },
+	// a teammate's chat may propose a note, which waits for the teammate's own yes
+	Propose: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NeedsApproval" },
 	Remember: { input: () => ({ path: "ben.md", text: "Ben's" }), expect: "NotYours" },
 	Forget: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	Recall: { input: () => ({ path: "ben.md" }), expect: "NotYours" },

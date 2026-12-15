@@ -227,9 +227,11 @@ export const REACH = {
 	BotNotes: "read",
 	BotNoteGet: "read",
 	BotNoteHistory: "read",
-	BotNoteSave: { act: ["Remember"] },
+	BotNoteSave: { act: ["Remember", "Propose"] },
 	BotNoteDrop: { act: ["Forget"] },
 	BotNoteUndo: { person: "ChangeBot" },
+	BotNoteProposals: "read",
+	BotNoteProposalAnswer: { person: "ChangeBot" },
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
 	BotTemplates: "read",

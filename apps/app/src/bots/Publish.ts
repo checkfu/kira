@@ -1,0 +1,136 @@
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { EditHostedBot, settledAs } from "../Kira.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { part } from "./parts.ts"
+
+// What goes with a shared bot: a line on what it is for, and a draft of its instructions that waits
+// for Publish, so teammates never get half of an edit. Whoever may change the bot may publish it.
+
+const PublishMessage = UiSchema.TaggedEnum({
+	TypedPurpose: { value: Schema.String },
+	ClickedSavePurpose: {},
+	ClickedPublish: {},
+	ClickedDiscard: {},
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	box: { display: "flex", flexDirection: "column", gap: 8 },
+	draft: {
+		margin: 0,
+		whiteSpace: "pre-wrap",
+		fontSize: font.sm,
+		color: color.fg,
+		paddingInline: 12,
+		paddingBlock: 8,
+		borderWidth: 1,
+		borderStyle: "dashed",
+		borderColor: color.line,
+		borderRadius: 8,
+	},
+	buttons: { display: "flex", gap: 8, alignItems: "center" },
+})
+
+export const PURPOSE_LABEL = "What it is for"
+
+export const Publish = Html.component({
+	name: "BotPublish",
+	props: Schema.Struct({
+		bot: Schema.String,
+		name: Schema.String,
+		purpose: Schema.String,
+		/** a draft of its instructions that is not published, or none */
+		draft: Schema.NullOr(Schema.String),
+	}),
+	model: Schema.Struct({ purpose: Schema.NullOr(Schema.String), asked: Asked }),
+	message: PublishMessage,
+}).make({
+	init: () => ({ purpose: null, asked: IDLE }),
+	update: ($, message) => {
+		const settled = settledAs((reason) => PublishMessage.Settled({ reason }))
+		return PublishMessage.match(message, {
+			TypedPurpose: ({ value }) => $.evolve({ purpose: value }),
+			ClickedSavePurpose: () =>
+				$.model.purpose === null || isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditHostedBot.make({
+								id: $.props.bot,
+								edit: { purpose: $.model.purpose.trim() },
+							}).pipe(settled),
+						),
+			ClickedPublish: () =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditHostedBot.make({ id: $.props.bot, edit: { publish: true } }).pipe(settled),
+						),
+			ClickedDiscard: () =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditHostedBot.make({ id: $.props.bot, edit: { discard: true } }).pipe(settled),
+						),
+			Settled: ({ reason }) =>
+				reason === null
+					? $.evolve({ asked: IDLE, purpose: null })
+					: $.evolve({ asked: ended(reason) }),
+		})
+	},
+	view: (h, model) => {
+		const failed = failureOf(model.asked)
+		const purpose = model.purpose ?? h.props.purpose
+		return h.div.attrs(sx(styles.box)).children(
+			h.form
+				.attrs({ "aria-label": "What it is for", ...sx(styles.box) })
+				.on("submit", PublishMessage.ClickedSavePurpose())
+				.children(
+					FormField(h, { id: `purpose-${h.props.bot}`, label: PURPOSE_LABEL }, (attrs) =>
+						Input(h, { size: "sm" })
+							.attrs({
+								...attrs,
+								maxLength: "140",
+								placeholder: "Reviews pull requests for the web team.",
+							})
+							.value(purpose)
+							.on("input", ({ value }) => PublishMessage.TypedPurpose({ value })),
+					),
+					model.purpose !== null &&
+						model.purpose.trim() !== h.props.purpose &&
+						Button(h, { size: "sm" })
+							.attrs({ type: "submit", disabled: isBusy(model.asked) ? "" : undefined })
+							.children("Save"),
+				),
+			h.props.draft !== null &&
+				h.div
+					.attrs({ "aria-label": "A draft, not published", ...sx(styles.box) })
+					.children(
+						h.p
+							.attrs(sx(part.hint))
+							.children(
+								`A draft of what ${h.props.name} should do. Teammates still get the published words until you publish it.`,
+							),
+						h.p.attrs(sx(styles.draft)).children(h.props.draft),
+						h.div
+							.attrs(sx(styles.buttons))
+							.children(
+								Button(h, { size: "sm" })
+									.on("click", PublishMessage.ClickedPublish())
+									.children("Publish"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", PublishMessage.ClickedDiscard())
+									.children("Discard draft"),
+							),
+					),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+		)
+	},
+})
