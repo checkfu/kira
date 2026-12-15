@@ -6,6 +6,7 @@ import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { SentFiles } from "@kira/board/SentWith"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -24,6 +25,7 @@ import { usedBy } from "./BotUse.ts"
 import { feedBody, passedOn } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
+import { sentFile } from "./SentFiles.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
 import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoutes.ts"
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
@@ -49,6 +51,7 @@ const PICTURES_CANT_WAIT_FOR_LIMIT =
  *   GET  /api/bots/chats/:id/saved       a folder of what its computer last saved: ?path= &page=
  *   GET  /api/bots/chats/:id/saved/content   one of those files, to read: ?path=
  *   GET  /api/bots/chats/:id/saved/search    the lines of them that hold some text: ?query=
+ *   GET  /api/bots/chats/:id/attached    a file its person sent with a message, to open: ?path=
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
  *   GET  /api/bots/chats/:id/waiting     what waits for the bot's turn to end, oldest first: { waiting }
@@ -69,6 +72,7 @@ type Checkfu = Pick<
 	| "interrupt"
 	| "liveView"
 	| "attach"
+	| "attachedFile"
 	| "outputs"
 	| "outputHistory"
 	| "fileBytes"
@@ -86,6 +90,8 @@ const MessageRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 	/** what the host does with it while the bot works: none, from a page that cannot say, as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
+	/** the files sent ahead of it, which it goes with */
+	attached: Schema.optional(SentFiles),
 })
 const AnswerRequest = Schema.Struct({
 	allow: Schema.Boolean,
@@ -234,7 +240,11 @@ export const makeBotRoutes = (
 		})
 
 	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
-	const keepWaiting = (id: string, text: string, held?: WaitingHeld) =>
+	const keepWaiting = (
+		id: string,
+		{ text, attached }: typeof MessageRequest.Type,
+		held?: WaitingHeld,
+	) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			const key = (yield* Effect.provide(
@@ -244,7 +254,13 @@ export const makeBotRoutes = (
 			const waitingId = `wait_${key}`
 			yield* askBoard(() =>
 				board.codeWaiting.add(
-					{ id: waitingId, session: id, text, ...(held === undefined ? {} : { held }) },
+					{
+						id: waitingId,
+						session: id,
+						text,
+						...(held === undefined ? {} : { held }),
+						...(attached === undefined ? {} : { attached }),
+					},
 					actor,
 				),
 			)
@@ -261,6 +277,7 @@ export const makeBotRoutes = (
 				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
 			const pictures = body.pictures ?? []
+			const files = body.attached ?? []
 			const text = body.text.trim()
 			const refused = refusedMessage(text, pictures)
 			if (refused !== undefined) {
@@ -268,7 +285,8 @@ export const makeBotRoutes = (
 			}
 			// "yes" or "no", alone, from the chat's own person, while exactly one call waits for a yes
 			// (the browser's take-over has its card): it answers that call, and is no message
-			const word = pictures.length === 0 ? text.toLowerCase().replace(/[.!]+$/u, "") : ""
+			const word =
+				pictures.length === 0 && files.length === 0 ? text.toLowerCase().replace(/[.!]+$/u, "") : ""
 			if (word === "yes" || word === "no") {
 				const waiting = (yield* Effect.orElseSucceed(checkfu.asks(run), () => [])).filter(
 					(each) => each.tool !== HANDOFF_TOOL,
@@ -290,7 +308,7 @@ export const makeBotRoutes = (
 				if (pictures.length > 0) {
 					return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT_FOR_LIMIT })
 				}
-				return yield* keepWaiting(id, body.text, "limit")
+				return yield* keepWaiting(id, body, "limit")
 			}
 			// to wait for its turn: kept here while the bot works, and sent when it rests (as for a
 			// coding session). Its turn at rest, it goes now; waiting on a yes, it is no answer to it
@@ -302,10 +320,17 @@ export const makeBotRoutes = (
 					if (pictures.length > 0) {
 						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
 					}
-					return yield* keepWaiting(id, body.text)
+					return yield* keepWaiting(id, body)
 				}
 			}
-			const taken = yield* checkfu.message(run, text, pictures, undefined, body.mode)
+			const taken = yield* checkfu.message(
+				run,
+				text,
+				pictures,
+				undefined,
+				body.mode,
+				files.length === 0 ? undefined : { files },
+			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				board.hosted.touched(id, at)
@@ -459,7 +484,7 @@ export const makeBotRoutes = (
 					board.hosted.holdFile({ chat: id, file: placed.file, path: placed.mount }, actor),
 				)
 			}
-			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
+			return HttpServerResponse.jsonUnsafe({ name, path: placed.path, size: bytes.length })
 		})
 
 	/** The files the chat's bot left for its person: what it saved under its outputs. */
@@ -545,7 +570,8 @@ export const makeBotRoutes = (
 			const isLeft = (at: number) => limit === null || at < monthOf(actor.at).from
 			return HttpServerResponse.jsonUnsafe(
 				{
-					waiting: waiting.map(({ id: waited, text, at, state, held, sendingAt }) => ({
+					waiting: waiting.map(({ id: waited, text, at, state, held, sendingAt, sentWith }) => ({
+						...(sentWith?.files === undefined ? {} : { files: sentWith.files }),
 						id: waited,
 						text,
 						at,
@@ -633,6 +659,13 @@ export const makeBotRoutes = (
 		HttpRouter.add("POST", `${CHAT}/messages`, ofChat(message)),
 		HttpRouter.add("POST", `${CHAT}/files`, ofChat(attach)),
 		HttpRouter.add("GET", `${CHAT}/files`, ofChat(made)),
+		HttpRouter.add(
+			"GET",
+			`${CHAT}/attached`,
+			ofChat((id) =>
+				Effect.flatMap(Effect.flatMap(readOf(id), runOf), (run) => sentFile(checkfu, run)),
+			),
+		),
 		HttpRouter.add("GET", `${CHAT}/library`, ofChat(library)),
 		HttpRouter.add("GET", `${CHAT}/asks`, ofChat(asks)),
 		HttpRouter.add("POST", `${CHAT}/live`, ofChat(live)),

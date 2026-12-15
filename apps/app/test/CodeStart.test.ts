@@ -389,7 +389,8 @@ describe("starting a session", () => {
 				.resolve(HoldForNewSession, {
 					id: "code_chosen",
 					machine: null,
-					text: "Read the spec\n\nAttached:\n- /mnt/session/uploads/a/spec.pdf",
+					text: "Read the spec",
+					attached: [{ name: "spec.pdf", size: 4, path: "/mnt/session/uploads/a/spec.pdf" }],
 					failed: [
 						{ name: "big.zip", why: "big.zip is too big: a session takes files up to 20 MB." },
 					],
@@ -397,7 +398,8 @@ describe("starting a session", () => {
 				.expectExact(
 					HostCode.make({
 						id: "code_chosen",
-						prompt: "Read the spec\n\nAttached:\n- /mnt/session/uploads/a/spec.pdf",
+						prompt: "Read the spec",
+						attached: [{ name: "spec.pdf", size: 4, path: "/mnt/session/uploads/a/spec.pdf" }],
 						project: null,
 						model: "sonnet",
 						askedIn: null,
@@ -447,6 +449,7 @@ describe("starting a session", () => {
 					id: "code_chosen",
 					machine: STUDIO,
 					text: "Read the spec",
+					attached: [],
 					failed: [],
 				})
 				.expectExact(

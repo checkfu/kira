@@ -30,21 +30,30 @@ const deliver = (
 	message: WaitingMessage & { readonly sentBefore: number | null },
 	run: string,
 ): Effect.Effect<Sending> =>
-	checkfu.message(run, message.text, [], waitingName(message.id)).pipe(
-		Effect.map(() => {
-			board.codeWaiting.delivered(message.id)
-			return "sent" as const
-		}),
-		Effect.catch((error) =>
-			Effect.sync((): Sending => {
-				if (notTaken(error)) {
-					board.codeWaiting.putBack(message.id, message.sentBefore)
-					return "refused"
-				}
-				return "unsure"
+	checkfu
+		.message(
+			run,
+			message.text,
+			[],
+			waitingName(message.id),
+			undefined,
+			message.sentWith ?? undefined,
+		)
+		.pipe(
+			Effect.map(() => {
+				board.codeWaiting.delivered(message.id)
+				return "sent" as const
 			}),
-		),
-	)
+			Effect.catch((error) =>
+				Effect.sync((): Sending => {
+					if (notTaken(error)) {
+						board.codeWaiting.putBack(message.id, message.sentBefore)
+						return "refused"
+					}
+					return "unsure"
+				}),
+			),
+		)
 
 /** The oldest message of a session, if it waits for exactly its agent's rest: sent to its run. */
 export const sendNext = (

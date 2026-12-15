@@ -90,6 +90,14 @@ describe("a message too long for the host", () => {
 				["Your turn.", "group-turn"],
 			],
 		)
+		// files go with the first piece of a long one, and only there
+		const files = [{ name: "note.txt", path: "/mnt/session/uploads/a/note.txt" }]
+		assert.deepStrictEqual(
+			openingOf({ text: "long ".repeat(5000), ...keptOpening({ files }) }).flatMap(({ sent }) =>
+				sent?.kira === undefined ? [sent] : [],
+			),
+			[{ files }, null],
+		)
 		// a person's own words, told only of where they are said, stay theirs
 		assert.deepStrictEqual(openingOf({ text: "Hi", ...keptOpening({}) }), plain("Hi"))
 	})

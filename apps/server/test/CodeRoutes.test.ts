@@ -196,6 +196,8 @@ const setUp = (
 			// what is sent with a session's first words has its own tests: CodeUploads.test
 			attach: () => Effect.die("no file is sent here"),
 			dropFile: () => Effect.die("no file is dropped here"),
+			attachedFile: () => Effect.succeedNone,
+			fileBytes: () => Effect.die("no file is opened here"),
 			cloudEnvironment: (project, cloud) =>
 				cloudFails || machines === null
 					? Effect.fail(

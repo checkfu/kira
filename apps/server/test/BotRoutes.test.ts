@@ -16,6 +16,7 @@ import { answeredBy, builtOf } from "./Calls.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import type { SentWith } from "@kira/board/SentWith"
 import type { TurnCost } from "@kira/board/Costs"
 import { SETTLED_AFTER } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
@@ -50,6 +51,7 @@ const setUp = () => {
 		pictures: ReadonlyArray<Picture>
 		once?: string | undefined
 		mode?: "steer" | "queue" | undefined
+		with?: SentWith | undefined
 	}> = []
 	const attached: Array<{ run: string | null; name: string; type: string; size: number }> = []
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
@@ -129,7 +131,13 @@ const setUp = () => {
 					}
 				}),
 			follow: () => Stream.fromIterable(feed),
-			message: (run, text, pictures = [], once, mode) =>
+			attachedFile: (run, path) =>
+				Effect.succeed(
+					run === "sesn_1" && path.startsWith("/mnt/session/uploads/a/")
+						? Option.some("file_sent1")
+						: Option.none(),
+				),
+			message: (run, text, pictures = [], once, mode, withIt) =>
 				Effect.sync(() => {
 					sent.push({
 						run,
@@ -137,6 +145,7 @@ const setUp = () => {
 						pictures,
 						...(once === undefined ? {} : { once }),
 						...(mode === undefined ? {} : { mode }),
+						...(withIt === undefined ? {} : { with: withIt }),
 					})
 					return "asked" as const
 				}),
@@ -609,6 +618,78 @@ describe("a chat's messages", () => {
 				assert.strictEqual((yield* get(BEN, files)).status, 404)
 				assert.strictEqual((yield* get(BEN, `${files}/file_out1`)).status, 404)
 			}),
+	)
+
+	it.effect("send a message with its files beside its words, at once or when its turn comes", () =>
+		Effect.gen(function* () {
+			const { ask, board, read, sent } = setUp()
+			const files = [{ name: "note.txt", size: 12, path: "/mnt/session/uploads/a/note.txt" }]
+			board.hosted.stood(CHAT, "idle", 6)
+			assert.strictEqual(yield* ask(ADA, { text: "Read it", attached: files }), 204)
+			assert.deepStrictEqual(sent, [
+				{ run: "sesn_1", text: "Read it", pictures: [], with: { files } },
+			])
+			// while the bot works it waits, and what waits says which files it has
+			board.hosted.stood(CHAT, "working", 7)
+			assert.strictEqual(yield* ask(ADA, { text: "And this", attached: files, mode: "queue" }), 202)
+			const { body } = yield* read(ADA, `/api/bots/chats/${CHAT}/waiting`)
+			assert.include(JSON.stringify(body), '"name":"note.txt"')
+			const host = {
+				message: (
+					run: string,
+					text: string,
+					_pictures: ReadonlyArray<Picture> = [],
+					_once?: string,
+					_mode?: "steer" | "queue",
+					withIt?: SentWith,
+				) =>
+					Effect.sync(() => {
+						sent.push({ run, text, pictures: [], with: withIt })
+						return "asked" as const
+					}),
+			}
+			assert.strictEqual(yield* sendNext(board, host, CHAT, "sesn_1", 8), "sent")
+			assert.deepStrictEqual(sent[1]?.with, { files })
+			// a path outside what is sent is no file
+			assert.strictEqual(
+				yield* ask(ADA, { text: "Hm", attached: [{ name: "x", path: "/workspace/.env" }] }),
+				400,
+			)
+		}),
+	)
+
+	it.effect("open a file its person sent, for them alone and only from its own chat", () =>
+		Effect.gen(function* () {
+			const { routes } = setUp()
+			const get = (who: string, path: string) =>
+				Effect.flatMap(
+					answeredBy(
+						routes,
+						new Request(
+							`http://kira/api/bots/chats/${CHAT}/attached?path=${encodeURIComponent(path)}`,
+							{ headers: { [ACTOR_HEADER]: who } },
+						),
+					),
+					Option.match({
+						onNone: () => Effect.die("no route"),
+						onSome: (response) =>
+							Effect.promise(async () => {
+								const web = HttpServerResponse.toWeb(response)
+								return { status: web.status, body: await web.text(), headers: web.headers }
+							}),
+					}),
+				)
+			const text = yield* get(ADA, "/mnt/session/uploads/a/note.txt")
+			assert.deepStrictEqual([text.status, text.body], [200, "bytes of file_sent1"])
+			assert.strictEqual(text.headers.get("content-type"), "text/plain; charset=utf-8")
+			assert.include(text.headers.get("content-security-policy") ?? "", "sandbox")
+			// a page is never shown as one of Kira's
+			const page = yield* get(ADA, "/mnt/session/uploads/a/page.html")
+			assert.strictEqual(page.headers.get("content-type"), "application/octet-stream")
+			assert.include(page.headers.get("content-disposition") ?? "", "attachment")
+			assert.strictEqual((yield* get(ADA, "/mnt/session/uploads/b/other.txt")).status, 404)
+			assert.strictEqual((yield* get(BEN, "/mnt/session/uploads/a/note.txt")).status, 404)
+		}),
 	)
 
 	it("a file's name is its last part, without what a path can't hold", () => {

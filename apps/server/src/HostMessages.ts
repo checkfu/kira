@@ -48,10 +48,13 @@ export const messagesOf = (
 	text: string,
 	sent: SentWith | null = null,
 ): ReadonlyArray<HostMessage> =>
-	piecesOf(text, MESSAGE_MOST - (sent === null ? 0 : sentWithBlock(sent).length)).map((piece) => ({
-		text: piece,
-		sent,
-	}))
+	piecesOf(text, MESSAGE_MOST - (sent === null ? 0 : sentWithBlock(sent).length)).map(
+		(piece, index) => ({
+			text: piece,
+			// files go once, with the first
+			sent: index === 0 || sent?.kira !== undefined ? sent : null,
+		}),
+	)
 
 const ABOUT: SentWith = { kira: noteOf("about", "What Kira told it first") }
 
@@ -90,6 +93,6 @@ export const openingOf = (opening: Opening): ReadonlyArray<HostMessage> => {
 /** What was kept for a first message, as `openingOf` takes it. */
 export const keptOpening = ({ about, ...sent }: KeptWith): Pick<Opening, "about" | "sent"> => ({
 	...(about === undefined ? {} : { about }),
-	// nothing of Kira's goes with a person's own first words
-	...(sent.kira === undefined ? {} : { sent }),
+	// a person's own first words with no files go with nothing
+	...(sent.kira === undefined && sent.files === undefined ? {} : { sent }),
 })

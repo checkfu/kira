@@ -17,6 +17,7 @@ import { changesToReview } from "./CodeReviewing.ts"
 import type { ChangesHost } from "./HostChanges.ts"
 import { AFTER_A_YES, CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
+import { keptOpening } from "./HostMessages.ts"
 import type { HostNote } from "./HostWhy.ts"
 import { faultOf } from "./HostWhy.ts"
 import { recovering } from "./Recover.ts"
@@ -569,7 +570,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(session.spend_limit === null ? {} : { spendLimit: session.spend_limit }),
 				...(session.effort === null ? {} : { effort: session.effort }),
 				text: prompt,
-				...(session.sentWith?.kira === undefined ? {} : { sent: { kira: session.sentWith.kira } }),
+				...(session.sentWith === undefined || session.sentWith === null
+					? {}
+					: { sent: keptOpening(session.sentWith).sent }),
 				...(about === "" ? {} : { about }),
 				...(review === undefined ? {} : { given: review.text }),
 			})
