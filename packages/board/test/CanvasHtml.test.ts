@@ -65,9 +65,9 @@ describe("a canvas as HTML", () => {
 	it("draws a break in the words as one, and leaves a text's own say on it alone", () => {
 		const spaces = (html: string) => {
 			const got = fromHtml(`<div>${html}</div>`)
-			return "layers" in got
-				? got.layers.flatMap((each) => each.inside.map((text) => text.styles.get("white-space")))
-				: []
+			return typeof got === "string"
+				? []
+				: got.layers.flatMap((each) => each.inside.map((text) => text.styles.get("white-space")))
 		}
 		assert.deepStrictEqual(spaces("<p>one<br>two</p><p>one two</p>"), ["pre-wrap", undefined])
 		assert.deepStrictEqual(spaces(`<p style="white-space:pre-line">one<br>two</p>`), ["pre-line"])

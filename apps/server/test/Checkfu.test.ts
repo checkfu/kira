@@ -23,6 +23,7 @@ import {
 	makeCheckfu,
 	PAGES_MOST,
 } from "../src/Checkfu.ts"
+import type { Checkfu } from "../src/Checkfu.ts"
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
 
@@ -86,14 +87,7 @@ const host = (
 const start = (
 	repo: string | undefined,
 	layer: Layer.Layer<HttpClient.HttpClient>,
-	more: {
-		readonly environment?: string
-		readonly vaults?: ReadonlyArray<string>
-		readonly asks?: "never" | "commands_and_files"
-		readonly project?: string
-		readonly plan?: boolean
-		readonly askOnly?: boolean
-	} = {},
+	more: Partial<Parameters<Checkfu["start"]>[0]> = {},
 ) =>
 	Effect.flatMap(
 		makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer),

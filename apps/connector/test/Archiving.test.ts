@@ -275,9 +275,9 @@ describe("an archived session's worktree", () => {
 							yield* places.putAway("code_a")
 						}
 						left = at
-						const exit = yield* Effect.exit(
-							leg === "away" ? places.putAway("code_a") : places.restore("code_a"),
-						)
+						const exit = yield* leg === "away"
+							? Effect.exit(places.putAway("code_a"))
+							: Effect.exit(places.restore("code_a"))
 						// started again, and asked for it back
 						const after = makePlaces()
 						if (at % 2 === 0 && leg === "away") {

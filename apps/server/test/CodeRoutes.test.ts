@@ -135,6 +135,9 @@ const setUp = (
 			follow,
 			liveView: (run) =>
 				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+			// what is sent with a session's first words has its own tests: CodeUploads.test
+			attach: () => Effect.die("no file is sent here"),
+			dropFile: () => Effect.die("no file is dropped here"),
 			cloudEnvironment: (project, config) =>
 				cloudFails
 					? Effect.fail(new CheckfuError({ status: 500, message: "boom" }))
