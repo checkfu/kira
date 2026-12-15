@@ -151,6 +151,26 @@ describe("a skill a bot writes", () => {
 		assert.deepStrictEqual(board.skills.given([id]), [])
 	})
 
+	it("is not another member's to put away, by its id or by undoing its first line", () => {
+		const { board, door, call } = world()
+		door.act({ command: "SkillSave", input: REPORT, key: "d1" }, call())
+		const id = board.skills.list(false, ADA)[0]?.id ?? ""
+		assert.strictEqual(
+			tag(() => board.skills.archive(id, true, person(BEN, DAY + 1), "ka")),
+			"NotFound",
+		)
+		assert.isFalse(board.skills.get(id)?.archived)
+		const created = board.history("skill", id).find((line) => line.field === "created")
+		assert.strictEqual(
+			tag(() => board.undo(created?.seq ?? 0, person(BEN, DAY + 2), "u2")),
+			"NotFound",
+		)
+		assert.isFalse(board.skills.get(id)?.archived)
+		// its person may put it away
+		board.skills.archive(id, true, person(ADA, DAY + 3), "kp")
+		assert.isTrue(board.skills.get(id)?.archived)
+	})
+
 	it("keeps its words out of its first line of history, so that no one else reads them there", () => {
 		const { board, call } = world()
 		board.skills.propose({ id: "s1", ...REPORT }, undefined, call().actor, "d1")
