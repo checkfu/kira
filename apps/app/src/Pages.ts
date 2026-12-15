@@ -1,0 +1,174 @@
+import { lazyPage } from "./LazyPage.ts"
+import { chosenOf } from "./ListAddress.ts"
+import { numberOfKey } from "./routes.ts"
+import type { AppRoute } from "./routes.ts"
+
+// The app's pages, and what each of the most opened ones is given for its address. The app draws a
+// page with these (app.ts) and reads ahead with the same ones (PagesAhead.ts), so what is read
+// ahead is what the page asks for.
+
+// Every page but the issue lists, which a person lands on, is in a file of its own, fetched when one is
+// first opened
+export const DesignPage = lazyPage("DesignPage", () =>
+	// with what saves and copies its layers, so a design open since before a deploy can still do both
+	Promise.all([import("./design/DesignPage.ts"), import("./kira/DesignExportMade.ts")]).then(
+		([module]) => module.DesignPage,
+	),
+)
+export const WhiteboardPage = lazyPage("WhiteboardPage", () =>
+	import("./whiteboard/WhiteboardPage.ts").then((module) => module.WhiteboardPage),
+)
+export const CodeSessionPage = lazyPage("CodeSessionPage", () =>
+	import("./CodeSessionPage.ts").then((module) => module.CodeSessionPage),
+)
+export const TablePage = lazyPage("TablePage", () =>
+	import("./TablePage.ts").then((module) => module.TablePage),
+)
+export const DashboardPage = lazyPage("DashboardPage", () =>
+	import("./DashboardPage.ts").then((module) => module.DashboardPage),
+)
+export const AutomationsPage = lazyPage("AutomationsPage", () =>
+	import("./AutomationsPage.ts").then((module) => module.AutomationsPage),
+)
+export const AutomationPage = lazyPage("AutomationPage", () =>
+	import("./AutomationPage.ts").then((module) => module.AutomationPage),
+)
+export const AutomationRunPage = lazyPage("AutomationRunPage", () =>
+	import("./AutomationRunPage.ts").then((module) => module.AutomationRunPage),
+)
+export const AutomationVersionPage = lazyPage("AutomationVersionPage", () =>
+	import("./AutomationVersionPage.ts").then((module) => module.AutomationVersionPage),
+)
+export const AutomationRunsPage = lazyPage("AutomationRunsPage", () =>
+	import("./AutomationRunsPage.ts").then((module) => module.AutomationRunsPage),
+)
+export const AutomationNewPage = lazyPage("AutomationNewPage", () =>
+	import("./AutomationNewPage.ts").then((module) => module.AutomationNewPage),
+)
+export const AutomationCopyPage = lazyPage("AutomationCopyPage", () =>
+	import("./AutomationCopyPage.ts").then((module) => module.AutomationCopyPage),
+)
+
+export const RowPage = lazyPage("RowPage", () =>
+	import("./RowPage.ts").then((module) => module.RowPage),
+)
+export const CodeAfter = lazyPage("CodeAfter", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeAfter),
+)
+export const CodeFromIssue = lazyPage("CodeFromIssue", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeFromIssue),
+)
+export const CodeFromMessage = lazyPage("CodeFromMessage", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeFromMessage),
+)
+export const CodeHome = lazyPage("CodeHome", () =>
+	import("./CodeHomePage.ts").then((module) => module.CodeHome),
+)
+export const ThreadsPage = lazyPage("ThreadsPage", () =>
+	import("./ThreadsPage.ts").then((module) => module.ThreadsPage),
+)
+export const BuiltInRulesPage = lazyPage("BuiltInRulesPage", () =>
+	import("./BuiltInRulesPage.ts").then((module) => module.BuiltInRulesPage),
+)
+export const ChatPage = lazyPage("ChatPage", () =>
+	import("./ChatPage.ts").then((module) => module.ChatPage),
+)
+export const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
+	import("./CodeMachinesPage.ts").then((module) => module.CodeMachinesPage),
+)
+export const CodeChangesPage = lazyPage("CodeChangesPage", () =>
+	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
+)
+export const CodeReviewsPage = lazyPage("CodeReviewsPage", () =>
+	import("./CodeReviewsPage.ts").then((module) => module.CodeReviewsPage),
+)
+export const ErrorPage = lazyPage("ErrorPage", () =>
+	import("./ErrorPage.ts").then((module) => module.ErrorPage),
+)
+export const ErrorsPage = lazyPage("ErrorsPage", () =>
+	import("./ErrorsPage.ts").then((module) => module.ErrorsPage),
+)
+export const DeploysPage = lazyPage("DeploysPage", () =>
+	import("./DeploysPage.ts").then((module) => module.DeploysPage),
+)
+export const DashboardsPage = lazyPage("DashboardsPage", () =>
+	import("./DashboardsPage.ts").then((module) => module.DashboardsPage),
+)
+export const ProjectPage = lazyPage("ProjectPage", () =>
+	import("./ProjectPage.ts").then((module) => module.ProjectPage),
+)
+export const DocPage = lazyPage("DocPage", () =>
+	import("./DocPage.ts").then((module) => module.DocPage),
+)
+export const DocsPage = lazyPage("DocsPage", () =>
+	import("./DocsPage.ts").then((module) => module.DocsPage),
+)
+export const BotHome = lazyPage("BotHome", () =>
+	import("./bots/Bot.ts").then((module) => module.BotHome),
+)
+export const BotChatPage = lazyPage("BotChatPage", () =>
+	import("./bots/ChatPage.ts").then((module) => module.BotChatPage),
+)
+export const Yours = lazyPage("Yours", () =>
+	import("./bots/Yours.ts").then((module) => module.Yours),
+)
+export const BotsPage = lazyPage("BotsPage", () =>
+	import("./BotsPage.ts").then((module) => module.BotsPage),
+)
+export const InboxPage = lazyPage("InboxPage", () =>
+	import("./InboxPage.ts").then((module) => module.InboxPage),
+)
+export const ProjectDocs = lazyPage("ProjectDocs", () =>
+	import("./ProjectDocs.ts").then((module) => module.ProjectDocs),
+)
+
+export const IssuePage = lazyPage("IssuePage", () =>
+	import("./IssuePage.ts").then((module) => module.IssuePage),
+)
+
+export const BotActivity = lazyPage("BotActivity", () =>
+	import("./bots/Activity.ts").then((module) => module.BotActivity),
+)
+export const BotGroups = lazyPage("BotGroups", () =>
+	import("./bots/Groups.ts").then((module) => module.BotGroups),
+)
+export const BotGroupPage = lazyPage("BotGroupPage", () =>
+	import("./bots/Groups.ts").then((module) => module.BotGroupPage),
+)
+
+type RouteOf<Tag extends (typeof AppRoute.Type)["_tag"]> = Extract<
+	typeof AppRoute.Type,
+	{ readonly _tag: Tag }
+>
+
+export const issuesProps = ({ search }: RouteOf<"Issues">) => ({
+	project: null,
+	list: "all" as const,
+	layout: search.view ?? ("list" as const),
+	chosen: chosenOf(search),
+})
+
+export const myIssuesProps = ({ search }: RouteOf<"MyIssues">) => ({
+	project: null,
+	list: "mine" as const,
+	mine: search.tab ?? ("assigned" as const),
+	layout: search.view ?? ("list" as const),
+	chosen: chosenOf(search),
+})
+
+export const projectIssuesProps = ({ params, search }: RouteOf<"ProjectIssues">) => ({
+	project: params.id,
+	list: "all" as const,
+	layout: search.view ?? ("list" as const),
+	chosen: chosenOf(search),
+})
+
+export const issueProps = (key: string) => ({ number: numberOfKey(key) ?? null })
+
+/** `site` is where the app is served, which the app alone knows. */
+export const docProps = ({ params }: RouteOf<"Doc">, site: string) => ({ id: params.id, site })
+
+export const channelProps = ({ params, search }: RouteOf<"Channel">) => ({
+	id: params.id,
+	thread: search.thread ?? null,
+})

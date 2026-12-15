@@ -3,10 +3,11 @@ import { makeBoard } from "@kira/board/Board"
 import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
+import type { MessageLog } from "effect/ui"
 import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
 import type { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -871,4 +872,97 @@ describe("a click on the page's own space leaves the page's keys on", () => {
 			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
 		})
 	}
+})
+
+/** A turn of the event loop, for what waits on a file or a promise. */
+const aTurn = Effect.promise(
+	() =>
+		new Promise<void>((resolve) => {
+			setTimeout(resolve, 0)
+		}),
+)
+
+/**
+ * Points at a link to that address, and waits until what it reads has come. The page's file loads
+ * in its own time, and the host only works while it is settled, so both take turns until then.
+ */
+const pointAt = Effect.fnUntraced(function* (at: string) {
+	const router = yield* Router.Router
+	yield* router.intent(at)
+	const reading = yield* Effect.forkChild(router.awaitPrefetch(routeAt(at)))
+	while (reading.pollUnsafe() === undefined) {
+		yield* aTurn
+		yield* TestHost.settle
+	}
+	yield* TestHost.settle
+})
+
+/** The route an address names. */
+const routeAt = (at: string) => Option.getOrThrow(AppRoute.parse(at))
+
+/** Every read started since the log had `from` entries, in the order they began. */
+const readsSince = (log: ReadonlyArray<MessageLog.Entry>, from: number) =>
+	log
+		.slice(from)
+		.flatMap((entry) =>
+			entry._tag === "FetchStarted"
+				? [{ query: entry.query, read: `${entry.query} ${entry.logKey}` }]
+				: [],
+		)
+
+// Two faults a wrong read-ahead has, each reported by the router as the page settles: a page named
+// that the route does not open (`PrefetchPageNotMounted`), and something read that the page never
+// asks for (`PrefetchEntryNotWatched`). `settle` and the end of the play fail on either.
+describe("a page is read as its link is pointed at", () => {
+	const OPENED: ReadonlyArray<readonly [tag: Tag, reads: string]> = [
+		["Issue", "kira/IssueGet"],
+		["IssueByKey", "kira/IssueGet"],
+		["Project", "kira/ProjectGet"],
+		["ProjectIssues", "kira/MilestonesOf"],
+		["Doc", "kira/DocGet"],
+		["Channel", "kira/Thread"],
+	]
+	for (const [tag, query] of OPENED) {
+		it(`reads ${query} for ${tag} before the press, and not again at it`, async () => {
+			await Effect.gen(function* () {
+				yield* wholeApp
+				yield* TestHost.settle
+				const { log, problems } = yield* TestHost.TestHost
+				const router = yield* Router.Router
+				const start = log.entries().length
+				yield* pointAt(addressOf(tag))
+				const ahead = readsSince(log.entries(), start)
+				assert.isTrue(
+					ahead.some((one) => one.query === query),
+					`read ahead: ${ahead.map((one) => one.read).join("\n")}`,
+				)
+				const pressed = log.entries().length
+				yield* router.push(routeAt(addressOf(tag)))
+				yield* TestHost.settle
+				assert.deepStrictEqual(
+					readsSince(log.entries(), pressed)
+						.map((one) => one.read)
+						.filter((key) => ahead.some(({ read: one }) => one === key)),
+					[],
+					"read twice",
+				)
+				assert.deepStrictEqual(problems(), [])
+			}).pipe(Effect.scoped, Effect.provide(appLayer("/inbox")), Effect.runPromise)
+		})
+	}
+
+	it("names a page the route opens, for every address", async () => {
+		await Effect.gen(function* () {
+			yield* wholeApp
+			yield* TestHost.settle
+			const { problems } = yield* TestHost.TestHost
+			const router = yield* Router.Router
+			for (const [tag, at] of ROUTES) {
+				yield* pointAt(at)
+				yield* router.push(routeAt(at))
+				yield* TestHost.settle
+				assert.deepStrictEqual(problems(), [], `${tag} at ${at}`)
+			}
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/inbox")), Effect.runPromise)
+	}, 120_000)
 })

@@ -12,7 +12,7 @@ const WATCH = 'seen:"channel"'
 
 // what the page reads is left on its way: these scenes are about when the watch runs, not what
 // it finds (ChannelProject and DirectScreens hold what a watch marks)
-const READS = ["channels", "projects", "threads", "bots", "people", "me"] as const
+const READS = ["channels", "projects", "threads", "messages", "bots", "people", "me"] as const
 
 const scene = Effect.map(HtmlScene.make(ChatPage, { id: "c1" }), (s) =>
 	READS.reduce((kept, read) => kept.keepPending(read), s),

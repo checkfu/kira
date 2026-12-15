@@ -8,6 +8,55 @@ import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NowProvider } from "./Now.ts"
+import {
+	AutomationCopyPage,
+	AutomationNewPage,
+	AutomationPage,
+	AutomationRunPage,
+	AutomationRunsPage,
+	AutomationVersionPage,
+	AutomationsPage,
+	BotActivity,
+	BotChatPage,
+	BotGroupPage,
+	BotGroups,
+	BotHome,
+	BotsPage,
+	BuiltInRulesPage,
+	ChatPage,
+	CodeAfter,
+	CodeChangesPage,
+	CodeFromIssue,
+	CodeFromMessage,
+	CodeHome,
+	CodeMachinesPage,
+	CodeReviewsPage,
+	CodeSessionPage,
+	DashboardPage,
+	DashboardsPage,
+	DeploysPage,
+	DesignPage,
+	DocPage,
+	DocsPage,
+	ErrorPage,
+	ErrorsPage,
+	InboxPage,
+	IssuePage,
+	ProjectDocs,
+	ProjectPage,
+	RowPage,
+	TablePage,
+	ThreadsPage,
+	WhiteboardPage,
+	Yours,
+	channelProps,
+	docProps,
+	issueProps,
+	issuesProps,
+	myIssuesProps,
+	projectIssuesProps,
+} from "./Pages.ts"
+import { PagesAhead } from "./PagesAhead.ts"
 import { staying } from "./PageStays.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
 import { SavedViewLinks } from "./SavedViews.ts"
@@ -28,12 +77,11 @@ import { BotsNeedYou } from "./bots/NeedYou.ts"
 import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
 import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
-import { arriving, lazyPage } from "./LazyPage.ts"
+import { arriving } from "./LazyPage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { UpdatingNote } from "./UpdatingNote.ts"
 import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
-import { chosenOf } from "./ListAddress.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { WhiteboardSaver } from "./whiteboard/Saver.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
@@ -53,127 +101,6 @@ import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
 import type { InboxList, InboxOpen } from "./routes.ts"
-
-// Every page but the issue lists, which a person lands on, is in a file of its own, fetched when one is
-// first opened
-const DesignPage = lazyPage("DesignPage", () =>
-	// with what saves and copies its layers, so a design open since before a deploy can still do both
-	Promise.all([import("./design/DesignPage.ts"), import("./kira/DesignExportMade.ts")]).then(
-		([module]) => module.DesignPage,
-	),
-)
-const WhiteboardPage = lazyPage("WhiteboardPage", () =>
-	import("./whiteboard/WhiteboardPage.ts").then((module) => module.WhiteboardPage),
-)
-const CodeSessionPage = lazyPage("CodeSessionPage", () =>
-	import("./CodeSessionPage.ts").then((module) => module.CodeSessionPage),
-)
-const TablePage = lazyPage("TablePage", () =>
-	import("./TablePage.ts").then((module) => module.TablePage),
-)
-const DashboardPage = lazyPage("DashboardPage", () =>
-	import("./DashboardPage.ts").then((module) => module.DashboardPage),
-)
-const AutomationsPage = lazyPage("AutomationsPage", () =>
-	import("./AutomationsPage.ts").then((module) => module.AutomationsPage),
-)
-const AutomationPage = lazyPage("AutomationPage", () =>
-	import("./AutomationPage.ts").then((module) => module.AutomationPage),
-)
-const AutomationRunPage = lazyPage("AutomationRunPage", () =>
-	import("./AutomationRunPage.ts").then((module) => module.AutomationRunPage),
-)
-const AutomationVersionPage = lazyPage("AutomationVersionPage", () =>
-	import("./AutomationVersionPage.ts").then((module) => module.AutomationVersionPage),
-)
-const AutomationRunsPage = lazyPage("AutomationRunsPage", () =>
-	import("./AutomationRunsPage.ts").then((module) => module.AutomationRunsPage),
-)
-const AutomationNewPage = lazyPage("AutomationNewPage", () =>
-	import("./AutomationNewPage.ts").then((module) => module.AutomationNewPage),
-)
-const AutomationCopyPage = lazyPage("AutomationCopyPage", () =>
-	import("./AutomationCopyPage.ts").then((module) => module.AutomationCopyPage),
-)
-
-const RowPage = lazyPage("RowPage", () => import("./RowPage.ts").then((module) => module.RowPage))
-const CodeAfter = lazyPage("CodeAfter", () =>
-	import("./CodeHomePage.ts").then((module) => module.CodeAfter),
-)
-const CodeFromIssue = lazyPage("CodeFromIssue", () =>
-	import("./CodeHomePage.ts").then((module) => module.CodeFromIssue),
-)
-const CodeFromMessage = lazyPage("CodeFromMessage", () =>
-	import("./CodeHomePage.ts").then((module) => module.CodeFromMessage),
-)
-const CodeHome = lazyPage("CodeHome", () =>
-	import("./CodeHomePage.ts").then((module) => module.CodeHome),
-)
-const ThreadsPage = lazyPage("ThreadsPage", () =>
-	import("./ThreadsPage.ts").then((module) => module.ThreadsPage),
-)
-const BuiltInRulesPage = lazyPage("BuiltInRulesPage", () =>
-	import("./BuiltInRulesPage.ts").then((module) => module.BuiltInRulesPage),
-)
-const ChatPage = lazyPage("ChatPage", () =>
-	import("./ChatPage.ts").then((module) => module.ChatPage),
-)
-const CodeMachinesPage = lazyPage("CodeMachinesPage", () =>
-	import("./CodeMachinesPage.ts").then((module) => module.CodeMachinesPage),
-)
-const CodeChangesPage = lazyPage("CodeChangesPage", () =>
-	import("./CodeChangesPage.ts").then((module) => module.CodeChangesPage),
-)
-const CodeReviewsPage = lazyPage("CodeReviewsPage", () =>
-	import("./CodeReviewsPage.ts").then((module) => module.CodeReviewsPage),
-)
-const ErrorPage = lazyPage("ErrorPage", () =>
-	import("./ErrorPage.ts").then((module) => module.ErrorPage),
-)
-const ErrorsPage = lazyPage("ErrorsPage", () =>
-	import("./ErrorsPage.ts").then((module) => module.ErrorsPage),
-)
-const DeploysPage = lazyPage("DeploysPage", () =>
-	import("./DeploysPage.ts").then((module) => module.DeploysPage),
-)
-const DashboardsPage = lazyPage("DashboardsPage", () =>
-	import("./DashboardsPage.ts").then((module) => module.DashboardsPage),
-)
-const ProjectPage = lazyPage("ProjectPage", () =>
-	import("./ProjectPage.ts").then((module) => module.ProjectPage),
-)
-const DocPage = lazyPage("DocPage", () => import("./DocPage.ts").then((module) => module.DocPage))
-const DocsPage = lazyPage("DocsPage", () =>
-	import("./DocsPage.ts").then((module) => module.DocsPage),
-)
-const BotHome = lazyPage("BotHome", () => import("./bots/Bot.ts").then((module) => module.BotHome))
-const BotChatPage = lazyPage("BotChatPage", () =>
-	import("./bots/ChatPage.ts").then((module) => module.BotChatPage),
-)
-const Yours = lazyPage("Yours", () => import("./bots/Yours.ts").then((module) => module.Yours))
-const BotsPage = lazyPage("BotsPage", () =>
-	import("./BotsPage.ts").then((module) => module.BotsPage),
-)
-const InboxPage = lazyPage("InboxPage", () =>
-	import("./InboxPage.ts").then((module) => module.InboxPage),
-)
-const ProjectDocs = lazyPage("ProjectDocs", () =>
-	import("./ProjectDocs.ts").then((module) => module.ProjectDocs),
-)
-
-const IssuePage = lazyPage("IssuePage", () =>
-	import("./IssuePage.ts").then((module) => module.IssuePage),
-)
-
-const BotActivity = lazyPage("BotActivity", () =>
-	import("./bots/Activity.ts").then((module) => module.BotActivity),
-)
-const BotGroups = lazyPage("BotGroups", () =>
-	import("./bots/Groups.ts").then((module) => module.BotGroups),
-)
-const BotGroupPage = lazyPage("BotGroupPage", () =>
-	import("./bots/Groups.ts").then((module) => module.BotGroupPage),
-)
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -392,7 +319,7 @@ const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: strin
 	IssuePage(h, {
 		fallback: arriving(h),
 		key: `issue:${key}`,
-		props: { number: numberOfKey(key) ?? null },
+		props: issueProps(key),
 	})
 
 export const app = createApp({
@@ -415,12 +342,7 @@ export const app = createApp({
 			case "Issues":
 				return IssuesPage(h, {
 					key: "issues",
-					props: {
-						project: null,
-						list: "all",
-						layout: route.search.view ?? "list",
-						chosen: chosenOf(route.search),
-					},
+					props: issuesProps(route),
 				})
 			case "View":
 				return SavedViewPage(h, {
@@ -430,13 +352,7 @@ export const app = createApp({
 			case "MyIssues":
 				return IssuesPage(h, {
 					key: "my-issues",
-					props: {
-						project: null,
-						list: "mine",
-						mine: route.search.tab ?? "assigned",
-						layout: route.search.view ?? "list",
-						chosen: chosenOf(route.search),
-					},
+					props: myIssuesProps(route),
 				})
 			case "Inbox":
 				return InboxPage(h, {
@@ -493,12 +409,7 @@ export const app = createApp({
 			case "ProjectIssues":
 				return IssuesPage(h, {
 					key: AppRoute.printPath(route),
-					props: {
-						project: route.params.id,
-						list: "all",
-						layout: route.search.view ?? "list",
-						chosen: chosenOf(route.search),
-					},
+					props: projectIssuesProps(route),
 				})
 			case "Issue":
 			case "IssueByKey":
@@ -547,7 +458,7 @@ export const app = createApp({
 				return DocPage(h, {
 					fallback: arriving(h),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id, site },
+					props: docProps(route, site),
 				})
 			case "Code":
 				return CodeHome(h, {
@@ -587,7 +498,7 @@ export const app = createApp({
 				return ChatPage(h, {
 					fallback: arriving(h),
 					key: AppRoute.printPath(route),
-					props: { id: route.params.id, thread: route.search.thread ?? null },
+					props: channelProps(route),
 				})
 			case "Automations":
 				if (route.search.state === "built_in") {
@@ -1015,6 +926,8 @@ export const app = createApp({
 											// a phone's bar: the sections it has no room for, Settings and the account
 											RailMore(h, { key: "more", props: { current: section } }),
 											LiveIssues(h, { key: "live-issues" }),
+											// reads a page's file and what it shows as its link is pointed at
+											PagesAhead(h, { key: "pages-ahead" }),
 											// says so while a change waits out a server being updated
 											UpdatingNote(h, { key: "updating-note" }),
 											// C starts a new issue from any page; inside a project, in that project. The
