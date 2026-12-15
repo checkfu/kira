@@ -53,6 +53,21 @@ describe("settings: members", () => {
 		})
 	})
 
+	// SEEN: a typed "not an email" met the browser's own bubble, not the page's words
+	it("leaves an address to the board, which says why it is refused in the page's words", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(HtmlLocator.role("form", { name: "Invite someone" }))
+				.toHaveAttribute("novalidate", "")
+				.type(HtmlLocator.label("Email to invite"), "not an email")
+				.click(HtmlLocator.role("button", { name: "Invite" }))
+				.expectExact(InvitePerson.make({ email: "not an email" }).pipe(asked))
+				.fail(InvitePerson, refusal("BadInput", "That isn't an email address."))
+				.expect(Locator.text("That isn't an email address."))
+				.toExist()
+		})
+	})
+
 	// SEEN: the page said "Members" twice, its name and then the list's heading under it
 	it("names itself once: the list of who has joined is headed by their count", () => {
 		scene((s) => {

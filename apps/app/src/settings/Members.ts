@@ -175,8 +175,10 @@ const MembersShown = Html.component({
 				)
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, "Members", MEMBERS_LEDE),
+			// the board checks an address and says why in the page's words: the browser's own bubble
+			// is not this page's look, and says less
 			h.form
-				.attrs(sx(part.inviteForm))
+				.attrs({ "aria-label": "Invite someone", novalidate: "", ...sx(part.inviteForm) })
 				.on("submit", MembersMessage.SubmittedInvite(), { preventDefault: true })
 				.children(
 					Input(h, { size: "sm" })
