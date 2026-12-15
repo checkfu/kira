@@ -161,6 +161,18 @@ const styles = stylex.create({
 
 const WhenField = Html.ref("BotWatches.when", "select")
 
+/** What removing a watch ends, in the words of its kind. */
+const endsWith = (kind: BotWatch["kind"], name: string): string => {
+	switch (kind) {
+		case "phrase":
+			return `a message with those words won't start ${name} again.`
+		case "event":
+			return `when this happens, ${name} won't start again.`
+		case "hook":
+			return `what is sent to its address won't start ${name} again, and the address stops working.`
+	}
+}
+
 /** One bot's watches, and a form to set another. */
 export const Watches = Html.component({
 	name: "BotWatches",
@@ -358,6 +370,7 @@ export const Watches = Html.component({
 			AsyncResult.value(h.queries.watches),
 			() => [],
 		)
+		const removing = watches.find((watch) => watch.id === model.removing)
 		const ready =
 			model.prompt.trim() !== "" && (model.when !== "message" || model.phrase.trim().length >= 2)
 		const unsaved = unsavedHere(model)
@@ -476,9 +489,8 @@ export const Watches = Html.component({
 			ConfirmDialog(h, {
 				key: "remove-watch",
 				open: model.removing !== null,
-				title: `Remove the watch for "${watches.find((watch) => watch.id === model.removing)?.phrase ?? ""}"?`,
-				description:
-					"It stops for good: a message with those words won't start a chat again. The chats it started stay.",
+				title: `Remove the watch for "${removing?.phrase ?? ""}"?`,
+				description: `It stops for good: ${endsWith(removing?.kind ?? "phrase", h.props.name)} What ${h.props.name} already answered stays.`,
 				confirmLabel: "Remove watch",
 				onCancel: WatchesMessage.CanceledRemove(),
 				onConfirm: WatchesMessage.ConfirmedRemove(),
