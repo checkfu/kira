@@ -1,0 +1,83 @@
+import type { Board } from "@kira/board/Board"
+import { fromHtml } from "@kira/board/CanvasHtml"
+import { FIRST_PAGE } from "@kira/board/CanvasStore"
+import { bea } from "./scene.ts"
+import type { Scene } from "./scene.ts"
+
+/** A design holding these frames, written as HTML as a bot draws one. */
+const drawing = (name: string, html: string): Scene => {
+	const id = `look_design_${name}`
+	return {
+		path: `/design/${id}`,
+		seed: (board: Board) => {
+			board.docs.create({ id, kind: "design", title: "Home screen" }, bea(1), id)
+			const read = fromHtml(html)
+			if (typeof read === "string") {
+				throw new Error(`The scene's HTML is not a design: ${read}`)
+			}
+			board.designs.draw(id, { page: FIRST_PAGE }, read.layers, bea(2), `${id}-draw`)
+		},
+	}
+}
+
+const CARD = "display:flex;flex-direction:column;row-gap:12px;padding:24px;background-color:#ffffff"
+
+/** A frame of words and a button: what most designs are. */
+export const basic = drawing(
+	"basic",
+	`
+	<div data-name="Card" style="${CARD};width:320px;border:1px solid #d4d4d8;border-radius:12px">
+		<h2 style="font-size:24px;color:#18181b">Ship the launch</h2>
+		<p style="font-size:14px;line-height:20px;color:#52525b">Three things are left.<br>Two are yours.</p>
+		<div data-name="Button" style="display:flex;justify-content:center;padding:10px;background-color:#2563eb;border-radius:8px">
+			<span style="font-size:14px;color:#ffffff">Open the list</span>
+		</div>
+	</div>`,
+)
+
+/** Layers placed by hand, over each other, one turned. */
+export const placed = drawing(
+	"placed",
+	`
+	<div data-name="Board" style="position:relative;width:480px;height:320px;background-color:#f4f4f5">
+		<div data-name="Back" style="position:absolute;left:40px;top:40px;width:200px;height:140px;background-color:#fca5a5"></div>
+		<div data-name="Front" style="position:absolute;left:160px;top:100px;width:200px;height:140px;background-color:#93c5fd;opacity:0.8"></div>
+		<div data-name="Turned" style="position:absolute;left:330px;top:200px;width:80px;height:80px;background-color:#86efac;rotate:20deg"></div>
+	</div>`,
+)
+
+/** Fills, borders, corners and shadows. */
+export const looks = drawing(
+	"looks",
+	`
+	<div data-name="Looks" style="display:flex;column-gap:24px;padding:32px;background-color:#ffffff">
+		<div data-name="Linear" style="width:120px;height:120px;background-image:linear-gradient(90deg,#f97316 0%,#db2777 100%)"></div>
+		<div data-name="Radial" style="width:120px;height:120px;border-radius:60px;background-image:radial-gradient(circle,#fde047 0%,#ca8a04 100%)"></div>
+		<div data-name="Edged" style="width:120px;height:120px;border:4px dashed #2563eb;border-radius:16px"></div>
+		<div data-name="Raised" style="width:120px;height:120px;background-color:#ffffff;box-shadow:0px 8px 24px rgba(0,0,0,0.3)"></div>
+	</div>`,
+)
+
+/** A grid of cards, as wide as its columns say. */
+export const grid = drawing(
+	"grid",
+	`
+	<div data-name="Grid" style="display:grid;grid-template-columns:120px 120px 120px;row-gap:16px;column-gap:16px;padding:16px;background-color:#e4e4e7">
+		${["One", "Two", "Three", "Four", "Five"]
+			.map(
+				(word) =>
+					`<div data-name="${word}" style="display:flex;padding:16px;background-color:#ffffff"><p style="font-size:16px;color:#18181b">${word}</p></div>`,
+			)
+			.join("")}
+	</div>`,
+)
+
+/** A drawing: strokes and fills of its own. */
+export const vector = drawing(
+	"vector",
+	`
+	<div data-name="Icons" style="display:flex;column-gap:32px;padding:32px;background-color:#ffffff">
+		<svg data-name="Tick" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M7 12l4 4 6-8"/></svg>
+		<svg data-name="Star" width="96" height="96" viewBox="0 0 24 24" fill="#facc15" stroke="#a16207" stroke-width="1"><path d="M12 2l3 7h7l-5.500 4.500 2 7.500-6.500-4.500-6.500 4.500 2-7.500L2 9h7z"/></svg>
+	</div>`,
+)
