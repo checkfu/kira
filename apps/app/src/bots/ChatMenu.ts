@@ -1,0 +1,45 @@
+import type { MenuEntry } from "../ui/uicontext/components/Menu.ts"
+
+/** What decides what a chat's More menu holds. */
+export interface ChatMenuState {
+	/** a phone: the buttons the header has no room for are here too */
+	readonly narrow: boolean
+	/** the bot's one conversation with its person: it is reset, not archived, and has Earlier conversations */
+	readonly main: boolean
+	/** its bot is retired or deleted: it is read, and nothing more */
+	readonly ended: boolean
+	readonly archived: boolean
+	/** the conversation is on the page and its feed whole: it can be saved as a file */
+	readonly exportable: boolean
+	/** the words of the browser button, when the bot has used its browser or it is being watched */
+	readonly browser: string | null
+}
+
+const item = (value: string, label: string): MenuEntry => ({ _tag: "Item", value, label })
+
+/**
+ * The header's menu: what is rarely wanted, and on a phone what has no room in the row. Groups
+ * are told apart by a line; an empty group leaves none.
+ */
+export const chatMenu = (state: ChatMenuState): ReadonlyArray<MenuEntry> => {
+	const groups: ReadonlyArray<ReadonlyArray<MenuEntry>> = [
+		state.narrow
+			? [
+					...(state.browser === null ? [] : [item("browser", state.browser)]),
+					item("library", "Library"),
+					item("commands", "Commands"),
+					...(state.main && !state.ended ? [item("settings", "Settings")] : []),
+				]
+			: [],
+		[
+			...(state.main ? [item("earlier", "Earlier conversations")] : []),
+			...(state.exportable ? [item("export", "Export")] : []),
+			...(!state.ended && !state.archived
+				? [item("archive", state.main ? "Reset conversation" : "Archive")]
+				: []),
+		],
+	]
+	return groups
+		.filter((group) => group.length > 0)
+		.flatMap((group, index) => (index === 0 ? group : [{ _tag: "Separator" as const }, ...group]))
+}

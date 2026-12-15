@@ -34,6 +34,9 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
 import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { ConversationViewport } from "../ui/uicontext/components/ConversationViewport.ts"
@@ -52,6 +55,7 @@ import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
 import { chatCards } from "./ChatCards.ts"
 import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
+import { chatMenu } from "./ChatMenu.ts"
 import { LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
 import { FilesButton, FilesPanel } from "../CodeFiles.ts"
@@ -119,7 +123,14 @@ const styles = stylex.create({
 		paddingInline: space.lg,
 		paddingBlock: space.xs,
 	},
-	besideButtons: { display: "flex", gap: space.xs },
+	// the buttons for what can be read beside it, and its menu, at the row's end
+	tools: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		marginInlineStart: "auto",
+	},
 	// the browser and the bot's request to take it over, as one row over the conversation
 	browser: {
 		gridColumn: "1 / -1",
@@ -139,11 +150,10 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		columnGap: space.md,
-		// on a phone its buttons go on to a second row, so each can be reached
-		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
+		// one row, on a phone too: what does not fit is in its menu
+		flexWrap: "nowrap",
 		minHeight: density.header,
-		paddingBlock: { default: 0, [NARROW_SHELL]: space.xs },
-		paddingInline: space.xl,
+		paddingInline: { default: space.xl, [NARROW_SHELL]: space.md },
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",
 		borderBlockEndColor: color.line,
@@ -272,6 +282,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ToggledBeside: { panel: Beside },
 	/** Export pressed: the conversation as shown, as a file of this name */
 	ClickedExport: { title: Schema.String, bot: Schema.String },
+	/** a menu item that is a link: followed as a link to it would be */
+	Followed: { href: Schema.String },
 	/** a command's row asked for the turn it ran in */
 	ShowedTurn: { turn: Schema.String },
 	/** the window turned as narrow as the phone layout, or wide again */
@@ -540,15 +552,22 @@ export const BotChatPage = Html.component({
 						settledAs((reason) => ChatMessage.Settled({ reason })),
 					),
 				),
+			Followed: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 			ToggledBeside: ({ panel }) =>
 				$.evolve({ beside: (open) => (open === panel ? "none" : panel) }),
-			ClickedExport: ({ title, bot }) =>
-				$.run(
-					ExportConversation.make({
-						name: exportName(title),
-						text: conversationText(title, bot, turnsOf(heardIn($.queries.feed).events, null)),
-					}).pipe(Command.asNoop),
-				),
+			// not while the feed is broken: the file would miss what came since, and not say so
+			ClickedExport: ({ title, bot }) => {
+				const { events, lost } = heardIn($.queries.feed)
+				const turns = turnsOf(events, null)
+				return lost || turns.length === 0
+					? $.model
+					: $.run(
+							ExportConversation.make({
+								name: exportName(title),
+								text: conversationText(title, bot, turns),
+							}).pipe(Command.asNoop),
+						)
+			},
 			// on a phone the panel lies over the conversation: it closes to show the turn
 			ShowedTurn: ({ turn }) =>
 				$.evolve({ beside: $.model.narrow ? "none" : $.model.beside }).run(
@@ -590,16 +609,6 @@ export const BotChatPage = Html.component({
 					)
 				: undefined
 		const faced: Faced | undefined = bot ?? ended
-		// each said only where it is so: a browser's end once one has opened, and what the agent
-		// service has none of once the bot was told
-		const notes =
-			ended === undefined
-				? [
-						chat.main === true ? CONVERSATION_NOTE : null,
-						chat.main === true && browserUsed(events) ? BROWSER_NOTE : null,
-						lacksWords(hostLacks(events)),
-					].filter((note) => note !== null)
-				: []
 		const name = bot?.name ?? ended?.name ?? "Your bot"
 		const costs = Option.getOrElse(AsyncResult.value(h.queries.costs), () => [])
 		const turns = withAnswers(
@@ -638,6 +647,42 @@ export const BotChatPage = Html.component({
 				? { _tag: "Resting" }
 				: botDoing(bot, [chat])
 		const state = step === null ? chatWord(life) : (doingWords(doing, now) ?? chatWord(life))
+		// what the agent service has none of, once the bot was told: said where it was found out
+		const lacking = ended === undefined ? lacksWords(hostLacks(events)) : null
+		// said once, before the first word, and gone with it
+		const notes = [
+			ended === undefined && chat.main === true && turns.length === 0 ? CONVERSATION_NOTE : null,
+			lacking,
+		].filter((note) => note !== null)
+		const browserShown = ended === undefined && (browsed || model.watching)
+		const exportable = turns.length > 0 && !lost
+		// what the header has no room for, or does not need to show: on a phone it holds the buttons too
+		const entries = chatMenu({
+			narrow: model.narrow,
+			main: chat.main === true,
+			ended: ended !== undefined,
+			archived: chat.archived === true,
+			exportable,
+			browser: browserShown ? browserButton(model.watching) : null,
+		})
+		const picked = (value: string): typeof ChatMessage.Type => {
+			switch (value) {
+				case "browser":
+					return model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch()
+				case "library":
+				case "commands":
+					return ChatMessage.ToggledBeside({ panel: value })
+				case "export":
+					return ChatMessage.ClickedExport({
+						title: chat.main === true ? `Conversation with ${name}` : chat.title,
+						bot: name,
+					})
+				case "archive":
+					return ChatMessage.ClickedArchive()
+				default:
+					return ChatMessage.Followed({ href: hostedBotHref(chat.bot) })
+			}
+		}
 		return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
 			// the hidden sidebar comes back from the row's start, as a page's bar has it
 			h.header.attrs(sx(styles.header)).children(
@@ -648,9 +693,10 @@ export const BotChatPage = Html.component({
 						faced !== undefined && BotFace(h, { bot: faced, size: "sm", doing, now }),
 						name,
 					),
-				// the conversation is the bot's one with this person: it has no title of its own
+				// the conversation is the bot's one with this person: it has no title of its own, and a
+				// phone has the room for the bot's name and how it stands
 				chat.main === true
-					? h.span.attrs(sx(styles.title)).children("Your conversation")
+					? !model.narrow && h.span.attrs(sx(styles.title)).children("Your conversation")
 					: h.input
 							.attrs({
 								type: "text",
@@ -675,59 +721,61 @@ export const BotChatPage = Html.component({
 								? "Archived"
 								: state,
 					),
-				ended === undefined &&
-					(browsed || model.watching) &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-pressed": model.watching ? "true" : "false" })
-						.on(
-							"click",
-							model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
-						)
-						.children(browserButton(model.watching)),
-				chat.main === true &&
-					ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-						"Earlier conversations",
-					),
-				chat.main === true &&
-					ended === undefined &&
-					ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-						"Settings",
-					),
-				ended !== undefined
-					? null
-					: chat.archived === true
-						? Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ChatMessage.ClickedRestore())
-								.children("Restore")
-						: Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ChatMessage.ClickedArchive())
-								.children(chat.main === true ? "Reset conversation" : "Archive"),
-			),
-			h.div.attrs(sx(styles.beside)).children(
-				notes.length > 0 && h.p.attrs(sx(styles.note)).children(notes.join(" ")),
-				h.div.attrs(sx(styles.besideButtons)).children(
+				h.div.attrs(sx(styles.tools)).children(
+					browserShown &&
+						!model.narrow &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({
+								"aria-pressed": model.watching ? "true" : "false",
+								title: BROWSER_NOTE,
+							})
+							.on(
+								"click",
+								model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
+							)
+							.children(browserButton(model.watching)),
 					FilesButton(h, {
 						key: "files-button",
 						props: { open: model.beside === "files" },
 						onEmit: () => ChatMessage.ToggledBeside({ panel: "files" }),
 					}),
-					besideButton(h, "library", model.beside),
-					besideButton(h, "commands", model.beside),
-					// not while its feed is broken: the file would miss what came since, and not say so
-					turns.length > 0 &&
-						!lost &&
+					!model.narrow && besideButton(h, "library", model.beside),
+					!model.narrow && besideButton(h, "commands", model.beside),
+					!model.narrow &&
+						chat.main === true &&
+						ended === undefined &&
+						ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+							"Settings",
+						),
+					// a put-away chat is put back at once, where it is read
+					ended === undefined &&
+						chat.archived === true &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ title: "Save this conversation as a markdown file" })
-							.on(
-								"click",
-								ChatMessage.ClickedExport({
-									title: chat.main === true ? `Conversation with ${name}` : chat.title,
-									bot: name,
-								}),
-							)
-							.children("Export"),
+							.on("click", ChatMessage.ClickedRestore())
+							.children("Restore"),
+					entries.length > 0 &&
+						Menu(h, {
+							key: "chat-more",
+							props: {
+								label: "More",
+								iconOnly: true,
+								emphasis: "ghost",
+								size: "sm",
+								align: "end",
+								entries,
+							},
+							onEmit: only({
+								RequestedPick: ({ value }) => picked(value),
+							}),
+						}),
 				),
 			),
+			// said once, before the first word: a conversation under way needs no paragraph
+			(turns.length === 0 || lacking !== null) &&
+				notes.length > 0 &&
+				h.div
+					.attrs(sx(styles.beside))
+					.children(h.p.attrs(sx(styles.note)).children(notes.join(" "))),
 			ended === undefined &&
 				(model.watching || hand._tag !== "Agent") &&
 				h.div.attrs(sx(styles.browser)).children(

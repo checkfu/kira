@@ -2,12 +2,14 @@ import { makeBoard } from "@kira/board/Board"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Command } from "effect/ui"
+import { HtmlScene } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { turnsOf } from "../src/CodeRun.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
-import { conversationText, exportName } from "../src/bots/Export.ts"
+import { conversationText, ExportConversation, exportName } from "../src/bots/Export.ts"
+import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { BEA } from "./world.ts"
 import { hearing } from "./Hearing.ts"
 
@@ -70,33 +72,35 @@ describe("a conversation as a file", () => {
 		assert.strictEqual(exportName("  "), "Conversation.md")
 	})
 
-	it("is offered once the page has the conversation, and not while its feed is broken", () => {
+	it("is saved from the menu once the page has the conversation, and not while its feed is broken", () => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
 		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
 		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
 		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Sort the report" }, person(BEA, 5))
 		board.hosted.attach(CHAT, "run_1", 6)
-		const button = HtmlLocator.role("button", { name: "Export" })
+		const save = { _tag: "RequestedPick", value: "export" } as const
+		const saved = ExportConversation.make({
+			name: "Conversation with Max.md",
+			text: conversationText("Conversation with Max", "Max", turnsOf([asked], null)),
+		}).pipe(Command.asNoop)
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					const hears = hearing()
-					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+					s.loaded("chat", { ...board.hosted.ownChat(CHAT, person(BEA, 7)), main: true })
 						.loaded("costs", [])
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-						.expect(button)
-						.toBeAbsent()
 						.loaded("feed", hears({ _tag: "Event", event: asked }))
-						.expect(button)
-						.toExist()
+						.childEmit(Menu, "chat-more", save)
+						.expectExact(saved)
+						.resolve(ExportConversation, undefined)
 						.loaded("feed", hears({ _tag: "Broken" }))
-						.expect(button)
-						.toBeAbsent()
+						.childEmit(Menu, "chat-more", save)
 				}),
 			),
 		)

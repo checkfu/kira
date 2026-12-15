@@ -2,10 +2,13 @@ import { POLICY_WORDS } from "@kira/board/Outward"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Connections } from "../src/bots/Connections.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // The servers a person gave their bots, on a real board in memory: a check's tools wait for the
@@ -21,7 +24,12 @@ const Stage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => Connections(h, { key: "connections" }),
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				ToastProvider(h, { props: {}, view: () => Connections(h, { key: "connections" }) }),
+		}),
 })
 
 describe("the connections screen", () => {
@@ -69,7 +77,9 @@ describe("the connections screen", () => {
 			yield* page.expect(policy).toHaveValue("always")
 			assert.strictEqual(board.connections.get("c1")?.tools[0]?.policy, "always")
 			yield* page.click(HtmlLocator.role("button", { name: "Disconnect" }))
-			yield* page.expect(Locator.text("Disconnected")).toExist()
+			// it leaves the list: a disconnected one has no key to give and nothing to do
+			yield* page.expect(HtmlLocator.role("list", { name: "Connections" })).toBeAbsent()
+			yield* page.expect(Locator.text("No servers are connected yet.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
