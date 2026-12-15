@@ -17,6 +17,7 @@ import {
 	causeWords,
 	EMAIL_STARTS_NOTHING,
 	newerSaved,
+	OFF_RUNS_BY_HAND,
 	stepWords,
 	stillTrue,
 	triggerWords,
@@ -1418,6 +1419,38 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.inside(second, Locator.text("Bot", { exact: true }))).toExist()
 			yield* page.expect(Locator.inside(second, Locator.text("bot", { exact: true }))).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Test to step 2" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: off, its page offered only Turn on: someone who wanted to run it by hand was not told
+	// that it runs by hand once it is on, or that Test to here runs it without turning it on
+	it("says, while it is off, that it runs by hand once on, and that Test to here tries it first", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Tidy" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					trigger: { kind: "manual" },
+					start: "tidy",
+					steps: { tidy: { kind: "agent", prompt: "Tidy the board.", next: null } },
+					bot: BOT,
+					budget: 100,
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		const note = Locator.text(OFF_RUNS_BY_HAND)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toBeAbsent()
+			yield* page.expect(note).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toExist()
+			yield* page.expect(note).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
