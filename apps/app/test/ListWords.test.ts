@@ -89,6 +89,34 @@ describe("an issue list's words", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN on a phone: a row's second line (its sub-issue count, its dates) began at the row's left
+	// edge, under the row's marks, not under its title. The title and that line now share one box
+	// beside the marks, so on a phone the second line starts where the title does.
+	it("keeps a row's second line in one box with its title, beside the marks", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Launch" }, person(BEA, 2), "k1")
+			board.issues.file(
+				{ id: "issue_b", title: "Write the notes", parent: "issue_a", status: "todo" },
+				person(BEA, 2),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, { list: "all" })
+			const row = HtmlLocator.role("row", { name: /Launch/u })
+			yield* page.expect(row).toExist()
+			const body = Locator.inside(row, Locator.attr("data-row-body"))
+			yield* page.expect(body).toHaveCount(1)
+			yield* page
+				.expect(Locator.inside(body, HtmlLocator.role("gridcell", { name: /^Launch/u })))
+				.toExist()
+			yield* page.expect(Locator.inside(body, Locator.text("0 of 1 done"))).toExist()
+			// the marks stay outside it: the key leads the row
+			yield* page.expect(Locator.inside(body, Locator.text("KIR-1"))).toBeAbsent()
+			yield* page.expect(Locator.inside(row, Locator.text("KIR-1"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("names the filter's fields for what they mean", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
