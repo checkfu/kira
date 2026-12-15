@@ -1,6 +1,5 @@
 import { Api } from "@kira/board/Api"
 import { NewWhiteboardItem } from "@kira/board/WhiteboardItems"
-import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
@@ -35,42 +34,26 @@ export class AddLibraryItem extends Command.Service<AddLibraryItem>()("kira/AddL
 }
 
 /** Gives an item of the library another name. */
-export class RenameLibraryItem extends Command.Service<RenameLibraryItem>()(
+export class RenameLibraryItem extends UiRpc.CommandService<RenameLibraryItem>()(
 	"kira/RenameLibraryItem",
 	{
-		args: { id: Id, name: NewWhiteboardItem.fields.name },
-		success: Schema.Void,
-		error: Failure,
+		group: Api,
+		client: KiraClient,
+		tag: "WhiteboardItemRename",
 		invalidates: () => [LibraryItems],
 	},
-) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, name }) =>
-					UiRpc.wrap(client.WhiteboardItemRename({ id, name })),
-		),
-	)
-}
+) {}
 
 /** Takes an item out of the library, or puts it back. */
-export class ArchiveLibraryItem extends Command.Service<ArchiveLibraryItem>()(
+export class ArchiveLibraryItem extends UiRpc.CommandService<ArchiveLibraryItem>()(
 	"kira/ArchiveLibraryItem",
 	{
-		args: { id: Id, archived: Schema.Boolean },
-		success: Schema.Void,
-		error: Failure,
+		group: Api,
+		client: KiraClient,
+		tag: "WhiteboardItemArchive",
 		invalidates: () => [LibraryItems],
 	},
-) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, archived }) =>
-					UiRpc.wrap(client.WhiteboardItemArchive({ id, archived })),
-		),
-	)
-}
+) {}
 
 /** This file's services, the whiteboard library. */
 export const WhiteboardLibraryData = together(

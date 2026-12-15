@@ -1,6 +1,5 @@
 import { Cells } from "@kira/board/DataTables"
 import { Api } from "@kira/board/Api"
-import { PeopleMatches } from "@kira/board/Imports"
 import type { Import } from "@kira/board/Imports"
 import { Id } from "@kira/board/Values"
 import { Effect, Option, Redacted, Schema } from "effect"
@@ -197,36 +196,20 @@ export class UndoRowsImport extends Command.Service<UndoRowsImport>()("kira/Undo
 }
 
 /** Says who is who and which private parts come too: then the import runs. */
-export class ConfirmImport extends Command.Service<ConfirmImport>()("kira/ConfirmImport", {
-	args: { id: Id, people: PeopleMatches, ticked: Schema.Array(Schema.String) },
-	success: Schema.Void,
-	error: Failure,
+export class ConfirmImport extends UiRpc.CommandService<ConfirmImport>()("kira/ConfirmImport", {
+	group: Api,
+	client: KiraClient,
+	tag: "ImportConfirm",
 	invalidates: () => [ImportsOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, people, ticked }) =>
-					UiRpc.wrap(Effect.asVoid(client.ImportConfirm({ id, people, ticked }))),
-		),
-	)
-}
+}) {}
 
 /** Stops an import at its next step; what it brought in stays. */
-export class StopImport extends Command.Service<StopImport>()("kira/StopImport", {
-	args: { id: Id },
-	success: Schema.Void,
-	error: Failure,
+export class StopImport extends UiRpc.CommandService<StopImport>()("kira/StopImport", {
+	group: Api,
+	client: KiraClient,
+	tag: "ImportStop",
 	invalidates: () => [ImportsOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id }) =>
-					UiRpc.wrap(Effect.asVoid(client.ImportStop({ id }))),
-		),
-	)
-}
+}) {}
 
 /** This file's services, imports from another tracker. */
 export const ImportsData = together(

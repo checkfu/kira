@@ -112,19 +112,14 @@ export class BotTimelineOf extends UiRpc.QueryService<BotTimelineOf>()("kira/Bot
 
 /** Puts back everything one bot's session changed that still stands. */
 /** What Undo all would do to a session, line by line, without doing it. */
-export class PlanSessionUndo extends Command.Service<PlanSessionUndo>()("kira/PlanSessionUndo", {
-	args: { bot: BotId, day: Schema.String },
-	success: UndoRun,
-	error: Failure,
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ bot, day }) =>
-					UiRpc.wrap(client.SessionUndoPlan({ bot, day })),
-		),
-	)
-}
+export class PlanSessionUndo extends UiRpc.CommandService<PlanSessionUndo>()(
+	"kira/PlanSessionUndo",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "SessionUndoPlan",
+	},
+) {}
 
 export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSession", {
 	args: { bot: BotId, day: Schema.String },
@@ -161,19 +156,11 @@ export class GroupChangesOf extends UiRpc.QueryService<GroupChangesOf>()("kira/G
 }) {}
 
 /** What undoing a group would do, line by line, without doing it. */
-export class PlanGroupUndo extends Command.Service<PlanGroupUndo>()("kira/PlanGroupUndo", {
-	args: { group: UndoGroup },
-	success: UndoRun,
-	error: Failure,
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ group }) =>
-					UiRpc.wrap(client.GroupUndoPlan({ group })),
-		),
-	)
-}
+export class PlanGroupUndo extends UiRpc.CommandService<PlanGroupUndo>()("kira/PlanGroupUndo", {
+	group: Api,
+	client: KiraClient,
+	tag: "GroupUndoPlan",
+}) {}
 
 /**
  * Puts back what a group changed that still stands. Answers with the undo's
