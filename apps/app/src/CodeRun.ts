@@ -15,6 +15,7 @@ import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
+import { CodeNotesOf } from "./kira/CodeNotes.ts"
 import { picturesOf } from "./bots/Pictures.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
@@ -200,6 +201,42 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
 									? answered.note
 									: null
 							}),
+		),
+	)
+}
+
+/**
+ * Send comments on a session's changes to its agent, as one message. One whose arrival is not known
+ * is sent again under its own name first, so pressing twice says nothing twice.
+ */
+export class SendComments extends Command.Service<SendComments>()("kira/SendComments", {
+	args: { id: Schema.String, comments: Schema.Array(Schema.String) },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeNotesOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, comments }) =>
+					http
+						.execute(
+							HttpClientRequest.post(`/api/code/sessions/${id}/comments`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ ids: comments }),
+							),
+						)
+						.pipe(
+							Effect.mapError(() => "Couldn't reach the server. Send them again to be sure."),
+							Effect.flatMap((response) =>
+								response.status < 300
+									? Effect.void
+									: Effect.flatMap(problemOf(response), (said) =>
+											Effect.fail(said ?? `The server answered ${response.status}.`),
+										),
+							),
+						),
 		),
 	)
 }
@@ -477,6 +514,7 @@ export class SessionPatch extends Query.Service<SessionPatch>()("kira/SessionPat
  */
 export const CodeCommands = Layer.mergeAll(
 	SendCode.layer,
+	SendComments.layer,
 	SayOnMachine.layer,
 	EndCode.layer,
 	AnswerCodeAsk.layer,

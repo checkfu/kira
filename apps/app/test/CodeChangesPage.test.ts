@@ -5,9 +5,11 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { byViewed, markersOf, stillThere } from "../src/CodeComments.ts"
+import type { CodeComment } from "@kira/board/CodeComments"
 import { CodeChangesPage, fileByKey, fileShown, pathParts } from "../src/CodeChangesPage.ts"
 import { layoutNamed } from "../src/CodeDiffLayout.ts"
-import { HostWork, SessionPatch } from "../src/CodeRun.ts"
+import { HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -40,24 +42,42 @@ const WORK: SessionWork = {
 	more: 0,
 }
 
-/** Ada's session on the host, read by Bea; `asked` is each file asked of the host, in order. */
-const page = (work: SessionWork, patchOf: (path: string) => Effect.Effect<FilePatch, string>) => {
+/**
+ * Ada's session on the host, read by Bea unless it is hers (`owner`). `asked` is each file asked of
+ * the host, in order; `sent` is each batch of comments asked to be sent to its agent.
+ */
+const page = (
+	work: SessionWork,
+	patchOf: (path: string) => Effect.Effect<FilePatch, string>,
+	owner = ADA,
+) => {
 	const asked: Array<string> = []
-	const { layer } = world(
+	const sent: Array<ReadonlyArray<string>> = []
+	const { layer, board } = world(
 		(board) => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada", person(ADA, 1))
 			board.code.host(
 				{ id: "code_one", title: "Fix the login", prompt: "Fix the login", model: "sonnet" },
-				person(ADA, Date.now()),
+				person(owner, Date.now()),
 				"s1",
 			)
-			board.code.attach("code_one", "cf_1", person(ADA, Date.now()), "a1")
+			board.code.attach("code_one", "cf_1", person(owner, Date.now()), "a1")
 		},
 		["sonnet"],
 	)
 	const layers = [
 		layer,
+		// the host takes whatever it is sent, the first time it is asked
+		SendComments.toLayer(
+			Effect.succeed(({ comments }: { readonly comments: ReadonlyArray<string> }) =>
+				Effect.sync(() => {
+					sent.push(comments)
+					board.codeComments.claim("code_one", comments, `batch_${sent.length}`)
+					board.codeComments.sent(`batch_${sent.length}`, Date.now())
+				}),
+			),
+		),
 		HostWork.toLayer(Effect.succeed(() => Effect.succeed(work))),
 		SessionPatch.toLayer(
 			Effect.succeed(({ path }: { readonly path: string }) =>
@@ -68,7 +88,7 @@ const page = (work: SessionWork, patchOf: (path: string) => Effect.Effect<FilePa
 			),
 		),
 	] as const
-	return { asked, layers }
+	return { asked, board, layers, sent }
 }
 
 const shownText = (path: string): Effect.Effect<FilePatch> =>
@@ -118,6 +138,157 @@ describe("a session's changes on a page of their own", () => {
 			yield* play.expect(Locator.text("No changes yet")).toExist()
 			assert.deepStrictEqual(asked, [])
 		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+})
+
+const MARKED: SessionWork = {
+	files: WORK.files.map((file) => ({ ...file, mark: "run_1" })),
+	more: 0,
+}
+const THREE: FilePatch = {
+	_tag: "Shown",
+	before: "one\ntwo\nthree\n",
+	after: "one\n2\n3\nfour\n",
+}
+const lineButton = (line: number) => HtmlLocator.role("button", { name: `Comment on line ${line}` })
+/** The row of a line: entering it is heard by nothing inside it. */
+const lineRow = (line: number) =>
+	Locator.make(`the row of line ${line}`, (root) =>
+		Locator.all(root, Locator.tag("tr")).filter(
+			(row) => Locator.query(row, lineButton(line)) !== undefined,
+		),
+	)
+const box = HtmlLocator.role("textbox", { name: /^Comment on line/u })
+
+describe("what is said of a session's changes", () => {
+	it("moves a file its reader looked at under Viewed, and back when it changes again", async () => {
+		const { board, layers } = page(MARKED, shownText)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			const toReview = HtmlLocator.role("region", { name: /^To review/u })
+			const viewed = HtmlLocator.role("region", { name: /^Viewed/u })
+			yield* play.expect(viewed).toBeAbsent()
+			yield* play.click(HtmlLocator.role("checkbox", { name: "Viewed" }))
+			yield* TestHost.settle
+			yield* play.expect(viewed).toHaveText(/login\.ts/u)
+			yield* play.expect(toReview).toHaveText(/To review 2/u)
+			// the file stays open
+			yield* play.expect(change("src/login.ts")).toExist()
+			assert.deepStrictEqual(board.codeComments.of("code_one", person(BEA, 9)).viewed, [
+				{ path: "src/login.ts", mark: "run_1" },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+		const changed = MARKED.files.map((file) => ({ ...file, mark: "run_2" }))
+		assert.strictEqual(
+			byViewed(changed, [{ path: "src/login.ts", mark: "run_1" }]).viewed.length,
+			0,
+		)
+	})
+
+	it("offers no Viewed for a file the host gives no mark for: it is to review", async () => {
+		const { layers } = page(WORK, shownText)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play
+				.expect(HtmlLocator.role("region", { name: /^To review/u }))
+				.toHaveText(/To review 3/u)
+			yield* play.expect(HtmlLocator.role("checkbox")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("keeps a comment on a line and one dragged over lines, and its owner sends both at once", async () => {
+		const { board, layers, sent } = page(MARKED, () => Effect.succeed(THREE), BEA)
+		const kept = () => board.codeComments.of("code_one", person(BEA, 9)).comments
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play.click(lineButton(4))
+			yield* TestHost.settle
+			yield* play.type(box, "Why four?")
+			yield* play.click(HtmlLocator.role("button", { name: "Comment" }))
+			yield* TestHost.settle
+			// down on line 2, over line 3, and let go
+			yield* play.fire(lineButton(2), "pointerdown", { button: 0 })
+			yield* play.fire(lineRow(3), "pointerenter", {})
+			yield* play.fire(lineButton(3), "pointerup", {})
+			yield* TestHost.settle
+			yield* play.type(box, "Words, please")
+			yield* play.click(HtmlLocator.role("button", { name: "Comment" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				kept().map(({ from, to, quoted, text }) => ({ from, to, quoted, text })),
+				[
+					{ from: 4, to: 4, quoted: "four", text: "Why four?" },
+					{ from: 2, to: 3, quoted: "2\n3", text: "Words, please" },
+				],
+			)
+			yield* play.click(HtmlLocator.role("button", { name: "Send 2 comments to the agent" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [kept().map(({ id }) => id)])
+			yield* play.expect(HtmlLocator.role("button", { name: /^Send/u })).toBeAbsent()
+			assert.deepStrictEqual(
+				kept().map(({ state }) => state._tag),
+				["Sent", "Sent"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("lets any member comment, and only the owner send", async () => {
+		const { board, layers } = page(MARKED, () => Effect.succeed(THREE))
+		board.codeComments.add(
+			{
+				id: "comment_1",
+				session: "code_one",
+				path: "src/login.ts",
+				side: "after",
+				from: 4,
+				to: 4,
+				quoted: "four",
+				text: "Ada's",
+			},
+			person(ADA, 5),
+			"c1",
+		)
+		await Effect.gen(function* () {
+			const play = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* play.expect(lineButton(2)).toExist()
+			yield* play.expect(HtmlLocator.role("button", { name: "1 comment" })).toExist()
+			yield* play.expect(HtmlLocator.role("button", { name: /^Send/u })).toBeAbsent()
+			// its words are Ada's to change, and it can be read where it is
+			yield* play.click(HtmlLocator.role("button", { name: "1 comment on line 4" }))
+			yield* TestHost.settle
+			yield* play
+				.expect(HtmlLocator.role("list", { name: "Comments on line 4" }))
+				.toHaveText(/Ada's/u)
+			yield* play.expect(HtmlLocator.role("button", { name: "Edit" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layers), Effect.runPromise)
+	})
+
+	it("tells a comment on code that changed since apart from one whose lines are as they were", () => {
+		const comment: CodeComment = {
+			id: "c",
+			session: "code_one",
+			path: "a.ts",
+			side: "after",
+			from: 2,
+			to: 3,
+			quoted: "2\n3",
+			cut: false,
+			text: "Hm",
+			by: BEA,
+			at: 1,
+			state: { _tag: "Draft" },
+		}
+		assert.isTrue(stillThere(comment, THREE))
+		assert.isFalse(stillThere(comment, { ...THREE, after: "new\none\n2\n3\n" }))
+		assert.isTrue(stillThere({ ...comment, quoted: "2", cut: true }, THREE))
+		assert.deepStrictEqual(
+			markersOf([comment, { ...comment, id: "d", from: 3, state: { _tag: "Sent", at: 2 } }]),
+			[{ id: "after:3", side: "after", line: 3, count: 2, resolved: false }],
+		)
 	})
 })
 
