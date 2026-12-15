@@ -137,8 +137,9 @@ const styles = stylex.create({
 		listStyleType: "disc",
 	},
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
+	// as wide as "From: default branch", so a project's whole row fits on one line
 	startFrom: {
-		inlineSize: "11rem",
+		inlineSize: "9rem",
 		minWidth: 0,
 		paddingBlock: space.xs,
 		paddingInline: space.sm,

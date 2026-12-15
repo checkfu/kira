@@ -10,6 +10,14 @@ import type { KeptValue } from "./Kept.ts"
 export const WhileRunning = Schema.Literals(["steer", "queue"])
 export type WhileRunning = typeof WhileRunning.Type
 
+/** What the other key does, and the press that swaps the two: said under the box while an agent works. */
+export const enterWords = (
+	enter: WhileRunning,
+): { readonly other: string; readonly swap: string } =>
+	enter === "steer"
+		? { other: "Cmd or Ctrl+Enter queues it", swap: "Enter queues instead" }
+		: { other: "Cmd or Ctrl+Enter steers it", swap: "Enter steers instead" }
+
 const ENTER: KeptValue<WhileRunning, WhileRunning> = {
 	key: "code-enter",
 	where: "browser",

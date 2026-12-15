@@ -94,13 +94,13 @@ const ROWS = {
 		},
 		tag: "CannotPush",
 		words:
-			/^Its work is on its branch kira\/code_one, and its agent cannot open a pull request: this project gives its sessions no access to its repository/u,
+			/^Its work is on its own branch, but its agent can't open a pull request: this project gives its sessions no access to its repository/u,
 		ask: "None",
 	},
 	"on the host, work, a repository and a vault": {
 		facts: { session: hosted, project: withVault, changed: 2, pulls: [] },
 		tag: "BranchOnly",
-		words: /^Its work is on its branch kira\/code_one\. No pull request is open for it\.$/u,
+		words: /^Its work is on its own branch\. No pull request is open for it\.$/u,
 		ask: "Pull",
 	},
 	"a pull request open": {

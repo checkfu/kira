@@ -64,8 +64,13 @@ const styles = stylex.create({
 		color: color.fg,
 		letterSpacing: "-0.01em",
 	},
-	column: { width: "100%", maxInlineSize: 720 },
-	listed: { maxBlockSize: "40vh", overflow: "auto" },
+	// the page scrolls: nothing in it gives up its height. SEEN at 390: the lists were squeezed into
+	// boxes that cut their rows
+	column: { width: "100%", maxInlineSize: 720, flexShrink: 0 },
+	listed: {
+		maxBlockSize: { default: "40vh", [NARROW_SHELL]: "none" },
+		overflow: { default: "auto", [NARROW_SHELL]: "visible" },
+	},
 	// the sidebar lists every session beside this page: twice is once too many. Only where the
 	// shell is narrow and the sidebar is put away, as on a phone, are the latest listed here
 	recent: { display: { default: "none", [NARROW_SHELL]: "block" } },

@@ -119,11 +119,12 @@ export const landingWords = (landing: Landing): string | null => {
 			return null
 		}
 		case "CannotPush": {
-			return `Its work is on its branch ${landing.branch}, and its agent cannot open a pull request: this project gives its sessions no access to its repository. Give it a token under Repository access on the project's page for sessions started after, or open the pull request yourself.`
+			// the branch is named on the header's chip, and in the address of the link beside this
+			return "Its work is on its own branch, but its agent can't open a pull request: this project gives its sessions no access to its repository. Access given now is for sessions started after."
 		}
 		case "BranchOnly": {
 			return landing.at._tag === "Host"
-				? `Its work is on its branch ${landing.branch}. No pull request is open for it.`
+				? "Its work is on its own branch. No pull request is open for it."
 				: `Its work is on branch ${landing.branch} on its machine. Its owner can open a pull request from here, or run these there.`
 		}
 		case "Open": {
@@ -280,6 +281,8 @@ const styles = stylex.create({
 		minWidth: 0,
 	},
 	words: { flex: "1 1 20rem", margin: 0, overflowWrap: "anywhere" },
+	// the two ways on, under the words that say why there are two
+	ways: { display: "flex", flexWrap: "wrap", gap: space.lg, flexBasis: "100%" },
 	link: {
 		color: color.fg,
 		textDecoration: { default: "none", ":hover": "underline" },
@@ -335,13 +338,18 @@ export const LandingLine = <M>(h: Html.H<M>, landing: Landing, place: string) =>
 					})
 					.children(`Open it yourself on ${repoName(landing.at.repo)}`),
 			landing._tag === "CannotPush" &&
-				h.a
-					.attrs({ href: projectHref(landing.project), ...sx(styles.link) })
-					.children("Give the project access"),
-			landing._tag === "CannotPush" &&
-				h.a
-					.attrs({ href: compareHref(landing.repo, landing.branch), ...out, ...sx(styles.link) })
-					.children(`Open it yourself on ${repoName(landing.repo)}`),
+				h.div.attrs(sx(styles.ways)).children(
+					h.a
+						.attrs({
+							href: projectHref(landing.project),
+							title: "A token under Repository access, on the project's page",
+							...sx(styles.link),
+						})
+						.children("Give the project access"),
+					h.a
+						.attrs({ href: compareHref(landing.repo, landing.branch), ...out, ...sx(styles.link) })
+						.children(`Open it yourself on ${repoName(landing.repo)}`),
+				),
 		),
 		commands.map((command, index) =>
 			h.div
