@@ -76,7 +76,7 @@ export const makeNoteProposals = (
 			from: string,
 			at: number,
 		): void => {
-			Schema.decodeUnknownSync(NotePath)(proposal.path)
+			Schema.decodeSync(NotePath)(proposal.path)
 			if (proposal.text.trim() === "" || proposal.text.length > NOTE_TEXT_MOST) {
 				throw refusal(
 					"BadInput",

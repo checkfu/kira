@@ -18,13 +18,41 @@ import { BEA, StageMessage, world } from "./world.ts"
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
 
-const stage = (name: string, view: (h: Html.H<never>) => unknown) =>
-	Html.component({ name, model: Schema.Struct({}), message: StageMessage }).make({
-		init: () => ({}),
-		update: ($) => $.model,
-		// the stages draw a component at a time: the cast is the one place their type is said
-		view: (h) => view(h) as never,
-	})
+const DRAFT = "Be brief, and kind."
+
+const BrowseStage = Html.component({
+	name: "BrowseStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => Browse(h, { key: "browse", props: {} }),
+})
+
+const PublishStage = Html.component({
+	name: "PublishStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		Publish(h, {
+			key: "publish",
+			props: { bot: MAX, name: "Max", purpose: "Reviews pull requests.", draft: DRAFT },
+		}),
+})
+
+const ProposalStage = Html.component({
+	name: "ProposalStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => Memory(h, { key: "memory", props: { bot: MAX, name: "Max" } }),
+})
 
 const seed = (made: Board, owner: string) => {
 	made.hosted.make(
@@ -46,9 +74,8 @@ describe("a bot a person shares", () => {
 			},
 			["anthropic/model-1"],
 		)
-		const Stage = stage("BrowseStage", (h) => Browse(h, { key: "browse", props: {} }))
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, {})
+			const page = yield* HtmlPlay.make(BrowseStage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Shared by teammates")).toExist()
 			yield* page.expect(Locator.text("Reviews pull requests.")).toExist()
@@ -62,27 +89,20 @@ describe("a bot a person shares", () => {
 			(made) => {
 				held = made
 				seed(made, BEA)
-				made.hosted.edit(MAX, { instructions: "Be brief, and kind." }, person(BEA, 6))
+				made.hosted.edit(MAX, { instructions: DRAFT }, person(BEA, 6))
 			},
 			["anthropic/model-1"],
 		)
-		const draft = "Be brief, and kind."
-		const Stage = stage("PublishStage", (h) =>
-			Publish(h, {
-				key: "publish",
-				props: { bot: MAX, name: "Max", purpose: "Reviews pull requests.", draft },
-			}),
-		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, {})
-			yield* page.expect(Locator.text(draft)).toExist()
+			const page = yield* HtmlPlay.make(PublishStage, {})
+			yield* page.expect(Locator.text(DRAFT)).toExist()
 			assert.strictEqual(held?.hosted.get(MAX)?.instructions, "Be brief.")
 			yield* page.click(HtmlLocator.role("button", { name: "Publish" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(
 			[held?.hosted.get(MAX)?.instructions, held?.hosted.get(MAX)?.draft],
-			[draft, null],
+			[DRAFT, null],
 		)
 	})
 
@@ -117,11 +137,8 @@ describe("a bot a person shares", () => {
 			},
 			["anthropic/model-1"],
 		)
-		const Stage = stage("ProposalStage", (h) =>
-			Memory(h, { key: "memory", props: { bot: MAX, name: "Max" } }),
-		)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, {})
+			const page = yield* HtmlPlay.make(ProposalStage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Two people look at each change.")).toExist()
 			yield* page
