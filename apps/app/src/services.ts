@@ -41,6 +41,12 @@ import { ReloadPage } from "./PageStays.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
 import { KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
+import { KeepDiffLayout } from "./CodeDiffLayout.ts"
+import { KeepAsks } from "./AsksKept.ts"
+import { KeepFold, KeepTab, ReadFavorites } from "./FavoritesKept.ts"
+import { KeepFolds } from "./doc/Folds.ts"
+import { KeepDetailsOpen } from "./doc/DetailsOpen.ts"
+import { KeepWalk, ReadWalk } from "./issue/Walk.ts"
 import { KeepEnter, ReadEnter } from "./EnterKept.ts"
 import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
@@ -51,7 +57,16 @@ const KeptLayers = Layer.mergeAll(
 	KeepDisplay.layer,
 	ReadEnter.layer,
 	KeepEnter.layer,
-).pipe(Layer.provide(Kept.layer))
+	KeepDiffLayout.layer,
+	KeepAsks.layer,
+	ReadFavorites.layer,
+	KeepFold.layer,
+	KeepTab.layer,
+	KeepFolds.layer,
+	KeepDetailsOpen.layer,
+	ReadWalk.layer,
+	KeepWalk.layer,
+).pipe(Layer.provideMerge(Kept.layer))
 
 /**
  * The services that only answer when asked: all of them but the browser's live socket. A page's test

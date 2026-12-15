@@ -5,6 +5,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command } from "effect/ui"
+import { Kept } from "../Kept.ts"
+import type { KeptValue } from "../Kept.ts"
 import type { Html } from "effect/ui/html"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -197,23 +199,20 @@ export const walkPlace = (
 			}
 }
 
-const STORED_AT = "kira:issue-walk"
-const decodeWalk = Schema.decodeUnknownOption(Schema.fromJsonString(IssueWalk))
-const encodeWalk = Schema.encodeSync(Schema.fromJsonString(IssueWalk))
+const WALK: KeptValue<IssueWalk, IssueWalk> = {
+	key: "kira:issue-walk",
+	where: "tab",
+	as: Schema.fromJsonString(IssueWalk),
+	otherwise: noWalk,
+}
 
-/** The walk this tab is on; none where the browser refuses storage. */
+/** The walk this tab is on, if it is on one. */
 export class ReadWalk extends Command.Service<ReadWalk>()("kira/IssueWalk/Read", {
 	args: {},
 	success: IssueWalk,
 }) {
-	static readonly layer = this.toLayer(() =>
-		Effect.sync(() => {
-			try {
-				return Option.getOrElse(decodeWalk(sessionStorage.getItem(STORED_AT)), () => noWalk)
-			} catch {
-				return noWalk
-			}
-		}),
+	static readonly layer = this.toLayer(
+		Effect.map(Effect.service(Kept), (store) => () => store.read(WALK)),
 	)
 }
 
@@ -221,14 +220,13 @@ export class ReadWalk extends Command.Service<ReadWalk>()("kira/IssueWalk/Read",
 export class KeepWalk extends Command.Service<KeepWalk>()("kira/IssueWalk/Keep", {
 	args: { walk: IssueWalk },
 }) {
-	static readonly layer = this.toLayer(({ walk }) =>
-		Effect.sync(() => {
-			try {
-				sessionStorage.setItem(STORED_AT, encodeWalk(walk))
-			} catch {
-				// nothing to keep it in: the issue opens on its own
-			}
-		}),
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Kept),
+			(store) =>
+				({ walk }) =>
+					store.keep(WALK, walk),
+		),
 	)
 }
 
