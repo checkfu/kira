@@ -49,11 +49,14 @@ const TheAutomation = Html.component({
 
 /** One with version 1 saved and off. */
 const saved = () =>
-	world((made) => {
-		made.bots.connect(BOT, "Claude", person(BEA, 2))
-		made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-		made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
-	})
+	world(
+		(made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		},
+		["anthropic/model-1"],
+	)
 
 const undo = HtmlLocator.role("button", { name: "Undo" })
 
