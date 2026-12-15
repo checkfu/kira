@@ -53,26 +53,28 @@ export interface Scheduler {
 const sooner = (one: number | null, two: number | null) =>
 	one === null ? two : two === null ? one : Math.min(one, two)
 
+/**
+ * When something is next due. One whose read fails is logged and asked again after RETRY_AFTER:
+ * it must not stop the others, or leave the alarm unset, which would stop them all for good. An
+ * answer that is no time (NaN, or without end) is a failed read too: NaN comes through every
+ * Math.max and Math.min here, so one clock's would be the alarm's.
+ */
+const readDue = (name: string, read: Effect.Effect<number | null>, now: number) =>
+	read.pipe(
+		Effect.filterOrFail(
+			(due) => due === null || Number.isFinite(due),
+			(due) => new Error(`it answered ${due}, which is no time`),
+		),
+		recovering(`scheduler: ${name} could not say when it is due`, now + RETRY_AFTER),
+	)
+
 export const makeScheduler = (
 	alarm: Alarm,
 	clocks: ReadonlyArray<Clock>,
 	/** The earliest wake the alarm's other user holds; null while it holds none. */
 	other: Effect.Effect<number | null> = Effect.succeed(null),
 ): Scheduler => {
-	/**
-	 * When something is next due. One whose read fails is logged and asked again after RETRY_AFTER:
-	 * it must not stop the others, or leave the alarm unset, which would stop them all for good. An
-	 * answer that is no time (NaN, or without end) is a failed read too: NaN comes through every
-	 * Math.max and Math.min here, so one clock's would be the alarm's.
-	 */
-	const readDue = (name: string, read: Effect.Effect<number | null>, now: number) =>
-		read.pipe(
-			Effect.filterOrFail(
-				(due) => due === null || Number.isFinite(due),
-				(due) => new Error(`it answered ${due}, which is no time`),
-			),
-			recovering(`scheduler: ${name} could not say when it is due`, now + RETRY_AFTER),
-		)
+	/** When a clock is next due. */
 	const dueOf = (clock: Clock, now: number) =>
 		readDue(`the ${clock.name} clock`, clock.nextDue(now), now)
 	const otherDue = (now: number) => readDue("the alarm's other user", other, now)
