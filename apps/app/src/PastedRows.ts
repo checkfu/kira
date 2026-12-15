@@ -1,4 +1,4 @@
-import { CHECKED, choicesCell } from "@kira/board/DataTables"
+import { CHECKED, choicesCell, linkedCell } from "@kira/board/DataTables"
 import type { Cells, CellValue, TableField } from "@kira/board/DataTables"
 
 // Rows pasted from a spreadsheet: lines of cells split by tabs. When the first line names the
@@ -50,6 +50,10 @@ const cellOf = (field: TableField, text: string): CellValue | undefined => {
 			const said = trimmed.toLowerCase()
 			return CHECKED_WORDS.has(said) ? CHECKED : UNCHECKED_WORDS.has(said) ? null : undefined
 		}
+		case "url":
+		case "email":
+		case "phone":
+			return linkedCell(field.kind, trimmed)
 		case "multi": {
 			const names = trimmed
 				.split(/[,\n]/u)
@@ -113,6 +117,9 @@ const SAID_OF: Partial<Record<TableField["kind"], readonly [string, string]>> = 
 	checkbox: ["yes or no", "yes or no"],
 	choice: ["a choice", "choices"],
 	multi: ["a choice", "choices"],
+	url: ["a web address", "web addresses"],
+	email: ["an email address", "email addresses"],
+	phone: ["a phone number", "phone numbers"],
 	status: ["a choice", "choices"],
 }
 
