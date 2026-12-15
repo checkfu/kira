@@ -94,7 +94,8 @@ import {
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
+import { pickerEmpty, pickerIcon, PickerSearch, pickerTrigger } from "./PropertyPickers.ts"
+import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 
 /** Where the page draws the project's properties: the pills under its name, and the side column. */
 const PickersAt = Schema.Literals(["pills", "side"])
@@ -492,7 +493,8 @@ export const ProjectPage = Html.component({
 						t.title?._tag === "Typing" ? { ...t, title: { ...t.title, saw: was } } : t,
 					error: reason,
 				}),
-			OpenedPicker: ({ at, key }) => $.evolve({ picker: { at, key, query: "" } }),
+			OpenedPicker: ({ at, key }) =>
+				$.evolve({ picker: { at, key, query: "" } }).run(focusOpened(PickerSearch)),
 			ClosedPicker: () => $.evolve({ picker: null }),
 			TypedQuery: ({ query }) => $.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
 			PickedChoice: ({ value }) => {

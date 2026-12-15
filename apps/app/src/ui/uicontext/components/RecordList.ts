@@ -316,7 +316,7 @@ export const pickerItems = (property: Property, value: Value, bulk: number, noLa
 
 const Cell = /* @__PURE__ */ Html.ref("RecordList.cell", "div")
 const Editor = /* @__PURE__ */ Html.ref("RecordList.editor", "input")
-/** The search of a menu editor: a field's key (S for status) focuses it as it opens (`focusOpened`). */
+/** The search of a menu editor: a field's key (S for status) or a click on its cell focuses it as it opens (`focusOpened`). */
 const EditorSearch = /* @__PURE__ */ Html.ref("RecordList.editorSearch", "input")
 const cellRef = (item: string, key: string) => Cell.at(`${item}\u0001${key}`)
 
@@ -1281,14 +1281,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					return commitMany(key, rows, () => next, false)
 				}
 				case "menu": {
-					const opened = $.evolve({
+					// by its key or by a click, the search has focus in this same turn: the letters typed next find
+					// a choice, and none of them runs as a key of the list
+					return $.evolve({
 						focus: shortcut ? effectiveFocus(layout, model.focus) : { item: itemId, key },
 						editing: { item: itemId, key },
 						targets,
 						query: "",
-					})
-					// opened by its key, the search has focus in this same turn: the letters typed next find a choice
-					return shortcut ? opened.run(focusOpened(EditorSearch)) : opened
+					}).run(focusOpened(EditorSearch))
 				}
 				case "input":
 					// an input lives in its cell: a field the row doesn't show can't be typed into here

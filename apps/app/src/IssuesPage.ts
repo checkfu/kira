@@ -126,6 +126,7 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { PillRow } from "./ui/uicontext/components/PillRow.ts"
 import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core.ts"
+import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
 import { KeepWalk, walkFrom } from "./issue/Walk.ts"
@@ -732,7 +733,8 @@ const IssuesPageShown = Html.component({
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
 			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
 			EnteredNewTitle: () => $.run(toDescription(() => IssuesPageMessage.Went())),
-			OpenedPicker: ({ key }) => draft((d) => ({ ...d, picker: openPicker(key) })),
+			OpenedPicker: ({ key }) =>
+				draft((d) => ({ ...d, picker: openPicker(key) })).run(focusOpened(PickerSearch)),
 			ClosedPicker: () => draft((d) => ({ ...d, picker: closedPicker })),
 			TypedQuery: ({ query }) =>
 				draft((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
