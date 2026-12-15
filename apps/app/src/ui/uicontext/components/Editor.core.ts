@@ -50,8 +50,8 @@ const { t } = labels(english)
 type LabelKey = keyof typeof english
 
 export const Trigger = /* @__PURE__ */ Schema.Struct({
-	/** `/` for blocks, `@` for people and pages, `[[` for pages */
-	kind: Schema.Literals(["slash", "mention", "page"]),
+	/** `/` for blocks, `@` for people and pages, `[[` for pages, `link` for how an address just pasted shows */
+	kind: Schema.Literals(["slash", "mention", "page", "link"]),
 	block: Schema.String,
 	/** where the `/` or `@` is (for `[[`, the second `[`) */
 	from: Schema.Number,
@@ -82,6 +82,14 @@ export const SlashCommand = /* @__PURE__ */ Schema.Struct({
 	agent: Schema.optional(Schema.Boolean),
 })
 export type SlashCommand = typeof SlashCommand.Type
+
+/** A way to show a web address pasted on a line of its own. One with no `note` leaves the link as it is. */
+export const LinkChoice = /* @__PURE__ */ Schema.Struct({
+	...SlashCommand.fields,
+	/** what picking it writes in the line's note, for the app to draw the line by */
+	note: Schema.optional(Schema.String),
+})
+export type LinkChoice = typeof LinkChoice.Type
 
 export const ToolbarAction = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
@@ -161,6 +169,8 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	placed: Schema.optional(Schema.Number),
 	/** the app's own `/` commands, sent as `RequestedPickCommand` */
 	commands: Schema.optional(Schema.Array(SlashCommand)),
+	/** offered when an `https` address of another site is pasted on a line of its own; Escape keeps the link */
+	linkChoices: Schema.optional(Schema.Array(LinkChoice)),
 	/** `@` opens the mention menu */
 	mentions: Schema.optional(Schema.Boolean),
 	/** for `@` and `[[`: people, agents and pages (a page option's `detail` is its path) */
@@ -495,6 +505,9 @@ export const menuItems = (
 	files = false,
 ): ReadonlyArray<MenuItem> => {
 	if (trigger === null) return []
+	if (trigger.kind === "link") {
+		return (props.linkChoices ?? []).map((command) => ({ _tag: "Command", key: `l:${command.id}`, command, group: t(from, "editor.showAs") }))
+	}
 	if (trigger.kind === "mention" || trigger.kind === "page") {
 		// `[[` links a page: people and agents aren't offered
 		// what's typed narrows the list, best match first, also when the app answers with every option
