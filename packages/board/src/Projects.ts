@@ -3,6 +3,7 @@ import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
+import { PromptsText } from "./SavedPrompts.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
@@ -102,6 +103,7 @@ export const ProjectFields = {
 	environment: Schema.NullOr(HostEnvironment),
 	vaults: Schema.NullOr(HostVaults),
 	session_hours: Schema.NullOr(SessionHours),
+	prompts: Schema.NullOr(PromptsText),
 }
 
 export const ProjectField = Schema.Literals([
@@ -116,6 +118,7 @@ export const ProjectField = Schema.Literals([
 	"environment",
 	"vaults",
 	"session_hours",
+	"prompts",
 	"archived",
 ])
 
@@ -124,15 +127,20 @@ export const Project = Schema.Struct({
 	...ProjectFields,
 	/** absent from a server from before it was a setting: the standard hours */
 	session_hours: Schema.optional(Schema.NullOr(SessionHours)),
+	/**
+	 * its saved prompts as they are stored, readable or not (see SavedPrompts.ts): a value that can't
+	 * be read must not take the project with it. Absent from a server from before them
+	 */
+	prompts: Schema.optional(Schema.NullOr(Schema.String)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
 export type Project = typeof Project.Type
 
-/** A project as lists show it, with how far along its issues are. */
+/** A project as lists show it, with how far along its issues are: without its long words. */
 export const ProjectListed = Schema.Struct({
-	...Project.mapFields(({ description: _, ...fields }) => fields).fields,
+	...Project.mapFields(({ description: _, prompts: __, ...fields }) => fields).fields,
 	issues: Schema.Int,
 	done: Schema.Int,
 	/**
@@ -228,7 +236,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }

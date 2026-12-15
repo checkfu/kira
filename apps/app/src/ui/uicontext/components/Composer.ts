@@ -63,6 +63,8 @@ export const ComposerCommand = Schema.Struct({
 	name: Schema.String,
 	/** what it does, in a few words: "Summarize this thread" */
 	description: Schema.optional(Schema.String),
+	/** words it stands for: picked, they take its place in the box, to change before they are sent */
+	text: Schema.optional(Schema.String),
 })
 export type ComposerCommand = typeof ComposerCommand.Type
 
@@ -667,12 +669,12 @@ const canSubmit = (model: ComposerModel, props: ComposerProps) =>
 const showsStop = (model: ComposerModel, props: ComposerProps) =>
 	props.running === true && !hasContent(model) && !isSending(model)
 
-/** Puts "/name " in place of the "/partial" before the caret. */
+/** Puts "/name ", or the words the command stands for, in place of the "/partial" before the caret. */
 const insertCommand = (draft: string, caret: number | null | undefined, command: ComposerCommand) => {
 	const at = caret ?? draft.length
 	const rest = draft.slice(at).replace(/^\S*/u, "").replace(/^ /u, "")
-	const text = `/${command.name} ${rest}`
-	return { text, caret: command.name.length + 2 }
+	const put = command.text ?? `/${command.name} `
+	return { text: put + rest, caret: put.length }
 }
 
 /** The name being typed at the caret: "@" where anyone or anything can be named, "#" where things can. */
@@ -1093,6 +1095,8 @@ const ComposerShown = Html.component({
 			if (command === undefined) return $.model
 			const next = insertCommand($.model.draft, $.model.caret, command)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
+				.emit(ComposerEvents.Drafted({ text: next.text }))
+				.run(...kept($.props, next.text))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},

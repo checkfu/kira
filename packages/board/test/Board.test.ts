@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { PROMPT_TEXT_MOST, PROMPTS_MOST, promptsHeld, promptsText } from "../src/SavedPrompts.ts"
 import { backup, restore } from "../src/Backup.ts"
 import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Issues.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -243,6 +244,41 @@ describe("projects", () => {
 		const [line] = history("project", "p1").filter((each) => each.field === "session_hours")
 		made.undo(line?.seq ?? 0, ada(7), "h4")
 		assert.isNull(projects.get("p1")?.session_hours ?? null)
+	})
+
+	it("keeps its saved prompts in one field: checked, undone like any change, and left alone when unreadable", () => {
+		const sql = memory()
+		const { projects, history, undo } = makeBoard(sql)
+		projects.create({ id: "p1", title: "Launch" }, ada(3), "k1")
+		const one = promptsText([{ name: "Tidy up", text: "Remove what is unused." }])
+		assert.deepStrictEqual(
+			promptsHeld(projects.edit("p1", "prompts", null, one, ada(4), "e1").prompts),
+			{
+				_tag: "Held",
+				prompts: [{ name: "Tidy up", text: "Remove what is unused." }],
+			},
+		)
+		const twice = JSON.stringify([
+			{ name: "Tidy", text: "a" },
+			{ name: "tidy", text: "b" },
+		])
+		const many = promptsText(
+			Array.from({ length: PROMPTS_MOST + 1 }, (_, at) => ({ name: `p${at}`, text: "a" })),
+		)
+		const long = promptsText([{ name: "Long", text: "a".repeat(PROMPT_TEXT_MOST + 1) }])
+		for (const [at, bad] of [twice, many, long, "[]", "not json"].entries()) {
+			refused("BadInput", () => projects.edit("p1", "prompts", one, bad, ada(5), `b${at}`))
+		}
+		// lists leave them out: a page of projects stays small
+		assert.notProperty(projects.list({}, { take: 10 }).entries[0], "prompts")
+		const [line] = history("project", "p1").filter((each) => each.field === "prompts")
+		undo(line?.seq ?? 0, ada(6), "u1")
+		assert.isNull(projects.get("p1")?.prompts)
+		// what this build can't read: the project still reads, and a page that saw none can't replace it
+		sql.run("UPDATE projects SET prompts = '{\"v\":2}' WHERE id = 'p1'")
+		assert.deepStrictEqual(promptsHeld(projects.get("p1")?.prompts), { _tag: "Unreadable" })
+		refused("Changed", () => projects.edit("p1", "prompts", null, one, ada(7), "e2"))
+		assert.strictEqual(projects.get("p1")?.prompts, '{"v":2}')
 	})
 
 	it("says where its sessions run and the secrets they get: only its lead, or with none whoever made it", () => {

@@ -246,7 +246,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 						? `changed a ${line.type}'s ${line.field}`
 						: (SAID.get(line.field) ?? `changed ${line.field}`)
 		const plain = (value: Schema.Json): string | null =>
-			kind === null || value === null || typeof value === "object" ? null : String(value)
+			kind === null || value === null || typeof value === "object" || line.field === "prompts"
+				? null
+				: String(value)
 		const bare = line.field === "created" || line.field === "archived"
 		return {
 			change: line.seq,
@@ -263,7 +265,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		const who = actors()
 		const projectNames = new Map<string, string>()
 		const shown = (field: string, value: Schema.Json): string | null => {
-			if (value === null || typeof value === "object") {
+			// the saved prompts are one long list: that they changed is said, not what they were
+			if (value === null || typeof value === "object" || field === "prompts") {
 				return null
 			}
 			if (field === "project" && typeof value === "string") {
