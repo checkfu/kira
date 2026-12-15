@@ -8,6 +8,7 @@ import {
 	kindOf,
 	namesIn,
 	waitingIn,
+	whyTogether,
 } from "@kira/board/ApprovalGroups"
 import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
 import { Priority } from "@kira/board/Values"
@@ -200,7 +201,7 @@ export const answerWords = (approval: HeldCommand, yes: boolean, settled: string
 
 /**
  * What came of one answer for requests read as one, in a line for its person; whether every one was
- * taken and ran; and whether any was taken at all.
+ * taken and ran; and the ids of those it settled.
  */
 export const cameTogether = (
 	asked: ReadonlyArray<HeldCommand>,
@@ -217,7 +218,7 @@ export const cameTogether = (
 	return {
 		said: cameOf(first === undefined ? undefined : kindOf(first), came),
 		well: came.every(({ state }) => state === "used" || state === "denied"),
-		taken: came.some(({ state }) => state !== "not answered"),
+		settled: answers.flatMap((each) => (each._tag === "Settled" ? [each.id] : [])),
 	}
 }
 
@@ -251,6 +252,7 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 		first: Schema.String,
 		said: Schema.String,
 		well: Schema.Boolean,
+		settled: Schema.Array(Schema.String),
 		tell: Schema.NullOr(Schema.String),
 	},
 	/** a group's requests are shown one by one under its card, or no longer */
@@ -291,6 +293,8 @@ export const ApprovalCards = Html.component({
 	model: Schema.Struct({
 		outcome: Schema.NullOr(Outcome),
 		forAll: ForAll,
+		/** what answers for several have settled: a list read before that still holds them */
+		settled: Schema.Array(Schema.String),
 		/** the groups whose requests are shown one by one */
 		opened: Schema.Array(Schema.String),
 	}),
@@ -305,7 +309,7 @@ export const ApprovalCards = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ outcome: null, forAll: { _tag: "None" as const }, opened: [] }),
+	init: () => ({ outcome: null, forAll: { _tag: "None" as const }, settled: [], opened: [] }),
 	update: ($, message) => {
 		const refresh = RefreshAll.make({}).pipe(Command.as(ApprovalCardsMessage.Refreshed()))
 		return ApprovalCardsMessage.match(message, {
@@ -370,19 +374,23 @@ export const ApprovalCards = Html.component({
 						}).run(
 							AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
 								Command.map((answers) => {
-									const { said, well, taken } = cameTogether(asked, answers)
+									const { said, well, settled } = cameTogether(asked, answers)
 									return ApprovalCardsMessage.AnsweredAll({
 										first: first.id,
 										said,
 										well,
-										tell: taken ? answerAllWords(asked, yes, said) : null,
+										settled,
+										tell: settled.length > 0 ? answerAllWords(asked, yes, said) : null,
 									})
 								}),
 							),
 						)
 			},
-			AnsweredAll: ({ first, said, well, tell }) => {
-				const answered = $.evolve({ forAll: { _tag: "None" } }).send(
+			AnsweredAll: ({ first, said, well, settled, tell }) => {
+				const answered = $.evolve({
+					forAll: { _tag: "None" },
+					settled: [...$.model.settled, ...settled],
+				}).send(
 					ToastProvider,
 					showToast({
 						id: `approval:${first}`,
@@ -458,6 +466,7 @@ export const ApprovalCards = Html.component({
 					details: `${approval.why}\n\n${detailsOf(approval)}`,
 					digest: approval.id,
 					actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
+					askedAbove: inGroup,
 					choices: CHOICES,
 					can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
 					whoMayAnswer:
@@ -506,7 +515,7 @@ export const ApprovalCards = Html.component({
 										]),
 								{ label: "Sent as", value: `${held.length} requests` },
 							],
-							details: `${[...new Set(held.map((each) => each.why))].join("\n")}\n\n${names.join("\n")}`,
+							details: `${whyTogether(held).join("\n")}\n\n${names.join("\n")}`,
 							digest: id,
 							actor: { id: first.bot, name: askerOf(first, actors), kind: "agent" },
 							choices: CHOICES_FOR_ALL,
@@ -535,8 +544,9 @@ export const ApprovalCards = Html.component({
 							.children(...held.map((each) => cardOf(each, "row", true))),
 				)
 		}
-		// those an answer is on its way for are said in a line, however the list is read meanwhile
-		const sent = forAll._tag === "Sent" ? forAll.ids : []
+		// those an answer is on its way for are said in a line, however the list is read meanwhile;
+		// those it settled are gone, though the list was last read before that
+		const sent = [...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])]
 		const cards = inChat
 			? waitingIn(shown.filter((approval) => !sent.includes(approval.id))).map((waiting) =>
 					isGroup(waiting.id)

@@ -1,4 +1,4 @@
-import { askedTogether, groupOf } from "@kira/board/ApprovalGroups"
+import { askedTogether, groupOf, whyTogether } from "@kira/board/ApprovalGroups"
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -53,14 +53,19 @@ const Answer = Schema.Union([
 	Schema.TaggedStruct("None", {}),
 	/** on its way for `of` requests */
 	Schema.TaggedStruct("Sent", { yes: Schema.Boolean, of: Schema.Int }),
-	Schema.TaggedStruct("Said", { said: Schema.String }),
+	/** in: what came of it, and the requests it settled, which a list read before it still holds */
+	Schema.TaggedStruct("Said", { said: Schema.String, settled: Schema.Array(Schema.String) }),
 ])
 
 const ApprovalGroupMessage = UiSchema.TaggedEnum({
 	/** one answer for the requests shown, by their ids */
 	PickedAll: { yes: Schema.Boolean, ids: Schema.Array(Schema.String) },
 	/** all of them are in: what came of it, and whether every one was taken and ran */
-	AnsweredAll: { said: Schema.String, well: Schema.Boolean },
+	AnsweredAll: {
+		said: Schema.String,
+		well: Schema.Boolean,
+		settled: Schema.Array(Schema.String),
+	},
 	/** one of them was answered by itself */
 	Settled: { said: Schema.String },
 	Refreshed: {},
@@ -99,14 +104,14 @@ export const ApprovalGroup = Html.component({
 				return $.evolve({ answer: { _tag: "Sent", yes, of: asked.length } }).run(
 					AnswerApprovals.make({ ids: asked.map((each) => each.id), yes }).pipe(
 						Command.map((answers) => {
-							const { said, well } = cameTogether(asked, answers)
-							return ApprovalGroupMessage.AnsweredAll({ said, well })
+							const { said, well, settled } = cameTogether(asked, answers)
+							return ApprovalGroupMessage.AnsweredAll({ said, well, settled })
 						}),
 					),
 				)
 			},
-			AnsweredAll: ({ said, well }) =>
-				$.evolve({ answer: { _tag: "Said", said } })
+			AnsweredAll: ({ said, well, settled }) =>
+				$.evolve({ answer: { _tag: "Said", said, settled } })
 					.send(
 						ToastProvider,
 						showToast({
@@ -117,11 +122,12 @@ export const ApprovalGroup = Html.component({
 					)
 					// a yes makes or archives records: every screen reads again, once for all of them
 					.run(RefreshAll.make({}).pipe(Command.as(ApprovalGroupMessage.Refreshed()))),
-			Settled: ({ said }) => $.evolve({ answer: { _tag: "Said", said } }),
+			Settled: ({ said }) => $.evolve({ answer: { _tag: "Said", said, settled: [] } }),
 			Refreshed: () => $.model,
 		}),
 	view: (h, { answer }) => {
-		const open = openOf(h.queries.approvals, h.props.id)
+		const settled = answer._tag === "Said" ? answer.settled : []
+		const open = openOf(h.queries.approvals, h.props.id).filter(({ id }) => !settled.includes(id))
 		const [first] = open
 		if (answer._tag === "Sent") {
 			return h.p
@@ -129,7 +135,7 @@ export const ApprovalGroup = Html.component({
 				.children(`${answer.yes ? "Approving" : "Denying"} ${answer.of} requests…`)
 		}
 		const ids = open.map((each) => each.id)
-		const whys = [...new Set(open.map((each) => each.why))]
+		const whys = whyTogether(open)
 		return h.div.children(
 			answer._tag === "Said" &&
 				h.p

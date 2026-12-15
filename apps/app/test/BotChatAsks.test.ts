@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { answerWords, ApprovalCards } from "../src/ApprovalCards.ts"
+import { answerWords, ApprovalCards, cameTogether } from "../src/ApprovalCards.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { only } from "../src/ui/uicontext/components/Emit.ts"
@@ -236,6 +236,26 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				assert.lengthOf(told, 1)
 				assert.match(told[0] ?? "", /^I approved all 14 requests \(File 14 issues\)\. .*14 /u)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+
+		// SEEN: "78 denied." with a card for 24 of them under it, until the list was read again
+		it("knows which requests an answer settled, so a list read before it shows none of them", () => {
+			const { board } = piled()
+			const [first, second] = open(board)
+			assert.isDefined(first)
+			assert.isDefined(second)
+			const came = cameTogether(
+				[first, second].flatMap((each) => each ?? []),
+				[
+					{ _tag: "Settled", id: "appr_f1", state: "denied", result: null },
+					{ _tag: "NotTaken", id: "appr_f2", why: "Try again." },
+				],
+			)
+			assert.deepStrictEqual(came, {
+				said: "1 denied, 1 not answered: Try again.",
+				well: false,
+				settled: ["appr_f1"],
+			})
 		})
 
 		it("lets one be answered alone, and keeps one card for the others", async () => {

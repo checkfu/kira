@@ -126,6 +126,14 @@ export const askedTogether = (approvals: ReadonlyArray<Approval>): string => {
 	return sentence(`${asks.length === 1 ? does : many(asks.length)}${where}`)
 }
 
+const WOULD = /(?<=this would make or archive )\d+(?= more)/u
+
+/** Why requests of one kind wait, each reason once: one that counts says the count of them all. */
+export const whyTogether = (approvals: ReadonlyArray<Approval>): ReadonlyArray<string> => {
+	const all = approvals.reduce((sum, approval) => sum + countIn(approval), 0)
+	return [...new Set(approvals.map(({ why }) => why.replace(WOULD, `${all}`)))]
+}
+
 // ---- What came of a batch ---------------------------------------------------------------------
 
 /** What a batch that was let run says of itself: how many ran, and why the rest did not. */
