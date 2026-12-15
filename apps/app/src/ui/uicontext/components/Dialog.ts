@@ -1,15 +1,15 @@
-import { Component, Mount, type View } from "effect/ui"
-import { type Html, HtmlKeyboard } from "effect/ui/html"
-import {
-	AlertDialog as AlertDialogRoot,
-	type AlertDialogParts,
-	Dialog as DialogRoot,
-} from "effect/ui/kit"
+import { Component, Mount } from "effect/ui"
+import type { View } from "effect/ui"
+import { HtmlKeyboard } from "effect/ui/html"
+import type { Html } from "effect/ui/html"
+import { AlertDialog as AlertDialogRoot, Dialog as DialogRoot } from "effect/ui/kit"
+import type { AlertDialogParts } from "effect/ui/kit"
 import { Effect, Stream } from "effect"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./Button.ts"
 import { expandMark, shrinkMark } from "./icons/paths.ts"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import {
 	color,
 	corner,
@@ -284,12 +284,14 @@ const keepPopupEscape = (node: HTMLElement) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const keydown = (event: KeyboardEvent) => {
-					if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element))
+					if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element)) {
 						return
+					}
 					const dialog = node.querySelector("[data-dialog-portal]")
 					const popup = event.target.closest('[popover="manual"]')
-					if (dialog !== null && popup !== null && popup !== dialog && dialog.contains(popup))
+					if (dialog !== null && popup !== null && popup !== dialog && dialog.contains(popup)) {
 						event.preventDefault()
+					}
 				}
 				node.addEventListener("keydown", keydown)
 				return () => node.removeEventListener("keydown", keydown)
@@ -316,18 +318,28 @@ const markInstant = (node: HTMLElement) =>
 				}
 				// as the window and backdrop start to enter or leave, before they paint
 				const mark = (el: Element) => {
-					if (!el.matches("[data-starting-style], [data-ending-style]")) return
-					if (keyed) el.setAttribute("data-instant", "")
-					else el.removeAttribute("data-instant")
+					if (!el.matches("[data-starting-style], [data-ending-style]")) {
+						return
+					}
+					if (keyed) {
+						el.setAttribute("data-instant", "")
+					} else {
+						el.removeAttribute("data-instant")
+					}
 				}
 				const observer = new MutationObserver((records) => {
 					for (const record of records) {
-						if (record.type === "attributes" && record.target instanceof Element)
+						if (record.type === "attributes" && record.target instanceof Element) {
 							mark(record.target)
+						}
 						for (const added of record.addedNodes) {
-							if (!(added instanceof Element)) continue
+							if (!(added instanceof Element)) {
+								continue
+							}
 							mark(added)
-							for (const el of added.querySelectorAll("[data-starting-style]")) mark(el)
+							for (const el of added.querySelectorAll("[data-starting-style]")) {
+								mark(el)
+							}
 						}
 					}
 				})

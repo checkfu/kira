@@ -1,4 +1,5 @@
-import { hslToRgb, parseHex, rgbToHsl, toHex, type Rgba } from "./Color.ts"
+import { hslToRgb, parseHex, rgbToHsl, toHex } from "./Color.ts"
+import type { Rgba } from "./Color.ts"
 import { namedColors } from "./NamedColors.ts"
 
 // A color as CSS writes it, read into one space and written back in any of the notations a picker
@@ -42,14 +43,14 @@ const inverse = (m: Matrix): Matrix => {
 }
 
 const SRGB_TO_XYZ: Matrix = [
-	[506752 / 1228815, 87881 / 245763, 12673 / 70218],
-	[87098 / 409605, 175762 / 245763, 12673 / 175545],
-	[7918 / 409605, 87881 / 737289, 1001167 / 1053270],
+	[506_752 / 1_228_815, 87_881 / 245_763, 12_673 / 70_218],
+	[87_098 / 409_605, 175_762 / 245_763, 12_673 / 175_545],
+	[7918 / 409_605, 87_881 / 737_289, 1_001_167 / 1_053_270],
 ]
 const P3_TO_XYZ: Matrix = [
-	[608311 / 1250200, 189793 / 714400, 198249 / 1000160],
-	[35783 / 156275, 247089 / 357200, 198249 / 2500400],
-	[0, 32229 / 714400, 5220557 / 5000800],
+	[608_311 / 1_250_200, 189_793 / 714_400, 198_249 / 1_000_160],
+	[35_783 / 156_275, 247_089 / 357_200, 198_249 / 2_500_400],
+	[0, 32_229 / 714_400, 5_220_557 / 5_000_800],
 ]
 const XYZ_TO_LMS: Matrix = [
 	[0.819022437996703, 0.3619062600528904, -0.1288737815209879],
@@ -127,16 +128,25 @@ export const gamutOf = (css: CssColor): ColorGamut =>
  */
 export const fitted = (css: CssColor, gamut: ColorGamut): Vector => {
 	const own = inGamutOf(css.linear, gamut)
-	if (inside(own)) return clamped(own)
+	if (inside(own)) {
+		return clamped(own)
+	}
 	const [l, chroma, hue] = polar(oklabOf(css.linear))
-	if (l >= 1) return [1, 1, 1]
-	if (l <= 0) return [0, 0, 0]
+	if (l >= 1) {
+		return [1, 1, 1]
+	}
+	if (l <= 0) {
+		return [0, 0, 0]
+	}
 	let low = 0
 	let high = chroma
 	for (let step = 0; step < 24; step++) {
 		const middle = (low + high) / 2
-		if (inside(inGamutOf(fromOklab(unpolar([l, middle, hue])), gamut))) low = middle
-		else high = middle
+		if (inside(inGamutOf(fromOklab(unpolar([l, middle, hue])), gamut))) {
+			low = middle
+		} else {
+			high = middle
+		}
 	}
 	return clamped(inGamutOf(fromOklab(unpolar([l, low, hue])), gamut))
 }
@@ -148,7 +158,9 @@ const rgbaOf = (css: CssColor): Rgba => {
 
 /** The color's numbers in a notation: 0–255, degrees, percent and so on, as its fields show them. */
 export const channelsIn = (css: CssColor, notation: ColorNotation): Vector => {
-	if (css.notation === notation && notation !== "hex") return css.channels
+	if (css.notation === notation && notation !== "hex") {
+		return css.channels
+	}
 	switch (notation) {
 		case "hex":
 		case "rgb": {
@@ -244,7 +256,9 @@ export const channelTexts = (
 
 /** The color as CSS, in its own notation. */
 export const writeColor = (css: CssColor): string => {
-	if (css.notation === "hex") return toHex(rgbaOf(css))
+	if (css.notation === "hex") {
+		return toHex(rgbaOf(css))
+	}
 	const [x, y, z] = channelTexts(css, css.notation)
 	const alpha = css.alpha < 1 ? ` / ${rounded(css.alpha, 3)}` : ""
 	switch (css.notation) {
@@ -267,13 +281,21 @@ const TURNS = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 } as const
 
 /** One number of a color: a percentage is of `whole`, an angle is in degrees, `none` is 0. */
 const numberOf = (text: string, whole: number): number | null => {
-	if (text === "none") return 0
+	if (text === "none") {
+		return 0
+	}
 	const read = NUMBER.exec(text)
-	if (read === null) return null
+	if (read === null) {
+		return null
+	}
 	const value = Number(read[1])
 	const unit = read[2]
-	if (unit === undefined) return value
-	if (unit === "%") return (value / 100) * whole
+	if (unit === undefined) {
+		return value
+	}
+	if (unit === "%") {
+		return (value / 100) * whole
+	}
 	return unit === "deg" || unit === "grad" || unit === "rad" || unit === "turn"
 		? value * TURNS[unit]
 		: null
@@ -282,11 +304,11 @@ const numberOf = (text: string, whole: number): number | null => {
 /** CIE Lab, white at 100, as linear sRGB. */
 const fromLab = ([l, a, b]: Vector): Vector => {
 	const y = (l + 16) / 116
-	const cube = (t: number) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27))
+	const cube = (t: number) => (t ** 3 > 216 / 24_389 ? t ** 3 : (116 * t - 16) / (24_389 / 27))
 	const white: Vector = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585]
 	const xyz: Vector = [
 		cube(y + a / 500) * white[0],
-		l > 8 ? y ** 3 : l / (24389 / 27),
+		l > 8 ? y ** 3 : l / (24_389 / 27),
 		cube(y - b / 200) * white[2],
 	]
 	return times(XYZ_TO_SRGB, times(D50_TO_D65, xyz))
@@ -296,9 +318,13 @@ const fromLab = ([l, a, b]: Vector): Vector => {
 export const parseColor = (css: string): CssColor | null => {
 	const text = css.trim().toLowerCase()
 	const hex = text.startsWith("#") ? parseHex(text) : parseHex(namedColors.get(text) ?? "")
-	if (hex !== null) return colorOf("hex", [hex.r, hex.g, hex.b], hex.a)
+	if (hex !== null) {
+		return colorOf("hex", [hex.r, hex.g, hex.b], hex.a)
+	}
 	const read = FUNCTION.exec(text)
-	if (read === null) return null
+	if (read === null) {
+		return null
+	}
 	const name = (read[1] ?? "").replace(/^(rgb|hsl)a$/u, "$1")
 	const [body = "", slashed, ...more] = (read[2] ?? "").split("/").map((part) => part.trim())
 	const words = body.split(/\s*,\s*|\s+/u)
@@ -311,8 +337,9 @@ export const parseColor = (css: string): CssColor | null => {
 		rest.length > 0 ||
 		(slashed !== undefined && fourth !== undefined) ||
 		alpha === null
-	)
+	) {
 		return null
+	}
 	const numbers = (x: number, y: number, z: number): Vector | null => {
 		const [one, two, three] = [numberOf(first, x), numberOf(second, y), numberOf(third, z)]
 		return one === null || two === null || three === null ? null : [one, two, three]
@@ -339,7 +366,9 @@ export const parseColor = (css: string): CssColor | null => {
 			return as("hsl", numbers(360, 100, 100))
 		case "hwb": {
 			const read3 = numbers(360, 100, 100)
-			if (read3 === null) return null
+			if (read3 === null) {
+				return null
+			}
 			const [h, w, b] = [read3[0], read3[1] / 100, read3[2] / 100]
 			const pure = hslToRgb({ h: ((h % 360) + 360) % 360, s: 1, l: 0.5, a: 1 })
 			const mixed = (n: number) => (w + b >= 1 ? w / (w + b) : (n / 255) * (1 - w - b) + w)
@@ -363,9 +392,15 @@ export const parseColor = (css: string): CssColor | null => {
 		}
 		case "color": {
 			const rgb = numbers(1, 1, 1)
-			if (rgb === null) return null
-			if (space === "display-p3") return as("p3", rgb)
-			if (space === "srgb") return near(inside(rgb) ? "rgb" : "p3", fromGamut(rgb, "srgb"))
+			if (rgb === null) {
+				return null
+			}
+			if (space === "display-p3") {
+				return as("p3", rgb)
+			}
+			if (space === "srgb") {
+				return near(inside(rgb) ? "rgb" : "p3", fromGamut(rgb, "srgb"))
+			}
 			return space === "srgb-linear" ? near(inside(each(rgb, encode)) ? "rgb" : "p3", rgb) : null
 		}
 		default:

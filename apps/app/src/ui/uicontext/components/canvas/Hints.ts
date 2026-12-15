@@ -14,10 +14,11 @@ export const hintOf = (
 ): string | null => {
 	const g = model.gesture
 	const kindOf = (id: string | undefined) => props.shapes.find((s) => s.id === id)?.kind
-	if (model.editing !== null)
+	if (model.editing !== null) {
 		return kindOf(model.editing) === "frame"
 			? "Press Escape or Enter to finish editing"
 			: "Press Escape or Ctrl/Cmd+Enter to finish editing"
+	}
 	switch (g._tag) {
 		case "Pointing":
 			return finishing
@@ -29,7 +30,9 @@ export const hintOf = (
 		case "Ending":
 			return END_HINT
 		case "Creating":
-			if (g.kind === "arrow" || g.kind === "line") return END_HINT
+			if (g.kind === "arrow" || g.kind === "line") {
+				return END_HINT
+			}
 			break
 		case "Cropping":
 			return "Drag a side to crop, or the picture to move it; Escape or Enter to finish"

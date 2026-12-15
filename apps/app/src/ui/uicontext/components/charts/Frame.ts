@@ -56,7 +56,9 @@ export const TrackPlot = /* @__PURE__ */ Mount.makeStream(
 						let latest: PointerEvent | null = null
 						const send = () => {
 							frame = 0
-							if (latest === null) return
+							if (latest === null) {
+								return
+							}
 							const box = node.getBoundingClientRect()
 							Queue.offerUnsafe(queue, {
 								_tag: "Moved",
@@ -68,21 +70,31 @@ export const TrackPlot = /* @__PURE__ */ Mount.makeStream(
 						}
 						const move = (event: PointerEvent) => {
 							latest = event
-							if (frame === 0) frame = requestAnimationFrame(send)
+							if (frame === 0) {
+								frame = requestAnimationFrame(send)
+							}
 						}
 						const leave = (event: PointerEvent) => {
-							if (event.pointerType === "touch") return
-							if (frame !== 0) cancelAnimationFrame(frame)
+							if (event.pointerType === "touch") {
+								return
+							}
+							if (frame !== 0) {
+								cancelAnimationFrame(frame)
+							}
 							frame = 0
 							latest = null
 							Queue.offerUnsafe(queue, { _tag: "Left" })
 						}
 						let last = { width: -1, height: -1 }
 						const resize = new ResizeObserver(([entry]) => {
-							if (entry === undefined) return
+							if (entry === undefined) {
+								return
+							}
 							const width = Math.round(entry.contentRect.width)
 							const height = Math.round(entry.contentRect.height)
-							if (width === last.width && height === last.height) return
+							if (width === last.width && height === last.height) {
+								return
+							}
 							last = { width, height }
 							Queue.offerUnsafe(queue, { _tag: "Resized", width, height })
 						})
@@ -92,7 +104,9 @@ export const TrackPlot = /* @__PURE__ */ Mount.makeStream(
 						node.addEventListener("pointerleave", leave)
 						return () => {
 							resize.disconnect()
-							if (frame !== 0) cancelAnimationFrame(frame)
+							if (frame !== 0) {
+								cancelAnimationFrame(frame)
+							}
 							node.removeEventListener("pointermove", move)
 							node.removeEventListener("pointerdown", move)
 							node.removeEventListener("pointerleave", leave)
@@ -114,7 +128,9 @@ export const MeasureBox = /* @__PURE__ */ Mount.makeStream(
 				yield* Effect.acquireRelease(
 					Effect.sync(() => {
 						const resize = new ResizeObserver(([entry]) => {
-							if (entry !== undefined) Queue.offerUnsafe(queue, Math.round(entry.contentRect.width))
+							if (entry !== undefined) {
+								Queue.offerUnsafe(queue, Math.round(entry.contentRect.width))
+							}
 						})
 						resize.observe(node)
 						return resize
@@ -149,7 +165,9 @@ export const stepFor = (
 	count: number,
 	axis: "x" | "y" = "x",
 ): number | undefined => {
-	if (count === 0) return undefined
+	if (count === 0) {
+		return undefined
+	}
 	const current = at ?? -1
 	const page = Math.max(1, Math.round(count / 10))
 	// physical arrows: the x axis runs left to right in every direction, so Right is later on the chart

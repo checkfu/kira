@@ -16,7 +16,8 @@ import {
 	state,
 } from "./tokens.stylex.ts"
 import { AgentAvatar } from "./AgentEditor.ts"
-import { StepPickerApp, StepPickerEvent, StepPickerEventKind } from "./domain/StepCatalog.ts"
+import type { StepPickerEvent, StepPickerEventKind } from "./domain/StepCatalog.ts"
+import { StepPickerApp } from "./domain/StepCatalog.ts"
 import { SkeletonList } from "./Skeleton.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { countLabel, labels, localeSource } from "./Locale.ts"
@@ -106,7 +107,7 @@ const eligible = (p: StepPickerProps, e: StepPickerEvent) =>
 const eventsOf = (p: StepPickerProps, app: StepPickerApp) =>
 	app.events.filter((e) => eligible(p, e))
 const offered = (p: StepPickerProps) => p.apps.filter((a) => eventsOf(p, a).length > 0)
-const norm = (text: string) => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+const norm = (text: string) => text.toLowerCase().normalize("NFKD").replaceAll(/\p{M}/gu, "")
 const matches = (query: string, ...texts: ReadonlyArray<string | undefined>) => {
 	const words = norm(query)
 		.split(/\s+/u)
@@ -130,7 +131,9 @@ const categoriesOf = (p: StepPickerProps) => {
 	const seen: Array<string> = []
 	for (const app of offered(p)) {
 		const c = app.builtIn === true ? BUILT_IN : app.category
-		if (!seen.includes(c)) seen.push(c)
+		if (!seen.includes(c)) {
+			seen.push(c)
+		}
 	}
 	return [...seen.filter((c) => c === BUILT_IN), ...seen.filter((c) => c !== BUILT_IN)]
 }
@@ -215,7 +218,9 @@ const FocusSearch = /* @__PURE__ */ Mount.make(
 	{ args: { focus: Schema.Boolean } },
 	(node: HTMLInputElement, args) =>
 		Effect.sync(() => {
-			if (args.focus) node.focus({ preventScroll: true })
+			if (args.focus) {
+				node.focus({ preventScroll: true })
+			}
 		}).pipe(Effect.as(Component.noop)),
 )
 const OptionRef = /* @__PURE__ */ Html.ref("StepPicker.option", "li")
@@ -277,8 +282,9 @@ const StepPickerAgent = Agent.contract({
 				const app = offered(p).find((a) => a.id === message.app)
 				const event =
 					app === undefined ? undefined : eventsOf(p, app).find((e) => e.id === message.event)
-				if (app === undefined || event === undefined)
+				if (app === undefined || event === undefined) {
 					return `${message.app}/${message.event} isn't offered here.`
+				}
 				return app.disabled ?? event.disabled
 			},
 		},
@@ -522,14 +528,18 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 			)
 		}
 		const choose = (o: Option | undefined) => {
-			if (o === undefined || o.disabled !== undefined) return $.model
+			if (o === undefined || o.disabled !== undefined) {
+				return $.model
+			}
 			return o.event === undefined
 				? openApp(o.app)
 				: $.emit(StepPickerEvents.RequestedChange({ app: o.app.id, event: o.event.id }))
 		}
 		const move = (by: number) => {
 			const enabled = enabledOf($.model, p)
-			if (enabled.length === 0) return $.model
+			if (enabled.length === 0) {
+				return $.model
+			}
 			const at = enabled.findIndex((o) => o.key === activeOf($.model, p)?.key)
 			const next = enabled[(Math.max(0, at) + by + enabled.length) % enabled.length]!
 			return $.evolve({ active: next.key }).run(
@@ -574,8 +584,12 @@ export const StepPicker = /* @__PURE__ */ Html.component({
 							? $.evolve({ app: null, active: null })
 							: $.model
 					case "Escape":
-						if ($.model.query !== "") return $.evolve({ query: "", active: null })
-						if ($.model.app !== null) return $.evolve({ app: null, active: null })
+						if ($.model.query !== "") {
+							return $.evolve({ query: "", active: null })
+						}
+						if ($.model.app !== null) {
+							return $.evolve({ app: null, active: null })
+						}
 						return $.emit(StepPickerEvents.RequestedClose())
 					default:
 						return $.model

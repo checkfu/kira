@@ -27,7 +27,9 @@ export const formatNumber = (
 	locale?: string,
 	options?: Intl.NumberFormatOptions,
 ): string => {
-	if (!Number.isFinite(n)) return "—"
+	if (!Number.isFinite(n)) {
+		return "—"
+	}
 	const key = `${locale ?? ""}|${options === undefined ? "" : JSON.stringify(options)}`
 	const format = cached(numberFormats, key, () => new Intl.NumberFormat(locale, options))
 	return options?.notation === "compact" && !compactWorks(key, format)
@@ -122,8 +124,12 @@ const graphemes =
 
 /** The first user-perceived character: a whole emoji or accented letter, never half of one. */
 const firstGrapheme = (word: string) => {
-	if (graphemes === undefined) return Array.from(word)[0] ?? ""
-	for (const { segment } of graphemes.segment(word)) return segment
+	if (graphemes === undefined) {
+		return Array.from(word)[0] ?? ""
+	}
+	for (const { segment } of graphemes.segment(word)) {
+		return segment
+	}
 	return ""
 }
 
@@ -151,8 +157,12 @@ const initialsOf = new Map<string, string>()
  */
 export const initials = (name: string): string => {
 	const known = initialsOf.get(name)
-	if (known !== undefined) return known
-	if (initialsOf.size > 1_000) initialsOf.clear()
+	if (known !== undefined) {
+		return known
+	}
+	if (initialsOf.size > 1000) {
+		initialsOf.clear()
+	}
 	const made = initialsNow(name)
 	initialsOf.set(name, made)
 	return made
@@ -164,7 +174,9 @@ export const initials = (name: string): string => {
  */
 export const middleTruncate = (text: string, max: number): string => {
 	const chars = Array.from(text)
-	if (chars.length <= max) return text
+	if (chars.length <= max) {
+		return text
+	}
 	const dot = text.lastIndexOf(".")
 	const extension = dot > 0 && text.length - dot <= 8 ? Array.from(text.slice(dot)).length : 0
 	const tail = Math.max(extension + 4, Math.floor((max - 1) / 3))
@@ -203,16 +215,24 @@ export const formatAmount = (amount: Amount, locale?: string) =>
 
 /** "18.6K": a token count as people read it. */
 export const formatTokenCount = (n: number) => {
-	if (!Number.isFinite(n) || n < 0) return "—"
-	if (n < 1000) return String(Math.round(n))
+	if (!Number.isFinite(n) || n < 0) {
+		return "—"
+	}
+	if (n < 1000) {
+		return String(Math.round(n))
+	}
 	const [value, unit] = n >= 1_000_000 ? [n / 1_000_000, "M"] : [n / 1000, "K"]
 	return `${value >= 100 ? Math.round(value) : Math.round(value * 10) / 10}${unit}`
 }
 
 /** "$0.42", "$12", "<$0.01": a cost in dollars. */
 export const formatCost = (dollars: number, locale?: string) => {
-	if (!Number.isFinite(dollars) || dollars < 0) return "—"
-	if (dollars > 0 && dollars < 0.01) return "<$0.01"
+	if (!Number.isFinite(dollars) || dollars < 0) {
+		return "—"
+	}
+	if (dollars > 0 && dollars < 0.01) {
+		return "<$0.01"
+	}
 	return formatNumber(dollars, locale ?? "en-US", {
 		style: "currency",
 		currency: "USD",

@@ -11,7 +11,9 @@ const restoreFocus = (node: HTMLElement) =>
 			Effect.sync(() => {
 				const doc = node.ownerDocument
 				const view = doc.defaultView
-				if (view === null) return () => {}
+				if (view === null) {
+					return () => {}
+				}
 
 				const ownsCell = (element: Element | null): element is HTMLElement =>
 					element instanceof HTMLElement &&
@@ -21,15 +23,23 @@ const restoreFocus = (node: HTMLElement) =>
 				let focused: HTMLElement | null = null
 				let frame = 0
 				const observer = new MutationObserver(() => {
-					if (focused === null || focused.isConnected) return
+					if (focused === null || focused.isConnected) {
+						return
+					}
 					const removed = focused
 					observer.disconnect()
 					frame = view.requestAnimationFrame(() => {
-						if (focused !== removed) return
+						if (focused !== removed) {
+							return
+						}
 						focused = null
-						if (!node.isConnected || doc.activeElement !== doc.body) return
+						if (!node.isConnected || doc.activeElement !== doc.body) {
+							return
+						}
 						for (const target of node.querySelectorAll<HTMLElement>(`${cell}[tabindex="0"]`)) {
-							if (!ownsCell(target)) continue
+							if (!ownsCell(target)) {
+								continue
+							}
 							target.focus()
 							break
 						}
@@ -40,8 +50,11 @@ const restoreFocus = (node: HTMLElement) =>
 					const active = doc.activeElement
 					// a cell, or a cell's editor: when either goes with focus in it, focus goes to the list's cell
 					focused = active instanceof HTMLElement && node.contains(active) ? active : null
-					if (focused === null) observer.disconnect()
-					else observer.observe(node, { childList: true, subtree: true })
+					if (focused === null) {
+						observer.disconnect()
+					} else {
+						observer.observe(node, { childList: true, subtree: true })
+					}
 				}
 				const listeners = new AbortController()
 				node.addEventListener("focusin", trackFocus, { signal: listeners.signal })
@@ -50,7 +63,9 @@ const restoreFocus = (node: HTMLElement) =>
 					() => {
 						// A removed element can dispatch focusout before the DOM commit finishes.
 						queueMicrotask(() => {
-							if (focused?.isConnected === true && doc.activeElement !== focused) trackFocus()
+							if (focused?.isConnected === true && doc.activeElement !== focused) {
+								trackFocus()
+							}
 						})
 					},
 					{ signal: listeners.signal },

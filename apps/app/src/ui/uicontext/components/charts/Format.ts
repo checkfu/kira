@@ -88,7 +88,9 @@ export const formatShort = (
 const decimalsOf = (step: number) => {
 	for (let digits = 0; digits < 3; digits++) {
 		const scaled = step * 10 ** digits
-		if (Math.abs(scaled - Math.round(scaled)) < 1e-6 * Math.max(1, scaled)) return digits
+		if (Math.abs(scaled - Math.round(scaled)) < 1e-6 * Math.max(1, scaled)) {
+			return digits
+		}
 	}
 	return 3
 }
@@ -117,8 +119,9 @@ export const tickFormatter = (
 			? { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits }
 			: { ...options, maximumFractionDigits: digits }
 	const formatter = numberFormat(locale, base)
-	if (format.style !== "unit")
+	if (format.style !== "unit") {
 		return (value: number) => formatter.format(Object.is(value, -0) ? 0 : value)
+	}
 	// a unit on every tick is noise: the top tick names it, the rest are numbers
 	const plain = numberFormat(locale, {
 		...base,
@@ -167,16 +170,20 @@ const fullOptions: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
 /** A date for an axis tick: "Nov 30", "Dec", "2026". January ticks of a monthly axis add the year. */
 export const formatTick = (ms: number, unit: TimeUnit, locale?: string): string => {
 	const date = new Date(ms)
-	if ((unit === "month" || unit === "quarter") && date.getUTCMonth() === 0)
+	if ((unit === "month" || unit === "quarter") && date.getUTCMonth() === 0) {
 		return dateFormat(locale, { month: "short", year: "numeric" }).format(date)
-	if (unit === "hour" && date.getUTCHours() === 0)
+	}
+	if (unit === "hour" && date.getUTCHours() === 0) {
 		return dateFormat(locale, { month: "short", day: "numeric" }).format(date)
+	}
 	return dateFormat(locale, tickOptions[unit]).format(date)
 }
 
 /** A date in full, for a tooltip or the table: "Mon, Nov 30, 2026", "November 2026". */
 export const formatTime = (ms: number, unit: TimeUnit, locale?: string): string => {
-	if (!Number.isFinite(ms)) return "—"
+	if (!Number.isFinite(ms)) {
+		return "—"
+	}
 	if (unit === "quarter") {
 		const date = new Date(ms)
 		return `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`

@@ -113,12 +113,21 @@ export const markProblem = (
 	end: number,
 ): MarkProblem | undefined => {
 	const name = pullName(label)
-	if (part === null || textOf(p, part).slice(start, end).trim() === "")
+	if (part === null || textOf(p, part).slice(start, end).trim() === "") {
 		return { key: "selectFirst", name }
-	if (name === "") return { key: "nameIt", name }
-	if ((EMAIL_FIELDS as ReadonlyArray<string>).includes(name)) return { key: "everyEmail", name }
-	if (p.marked.some((m) => pullName(m.label) === name)) return { key: "taken", name: label.trim() }
-	if (markAt(textOf(p, part), start, end) === null) return { key: "repeats", name }
+	}
+	if (name === "") {
+		return { key: "nameIt", name }
+	}
+	if ((EMAIL_FIELDS as ReadonlyArray<string>).includes(name)) {
+		return { key: "everyEmail", name }
+	}
+	if (p.marked.some((m) => pullName(m.label) === name)) {
+		return { key: "taken", name: label.trim() }
+	}
+	if (markAt(textOf(p, part), start, end) === null) {
+		return { key: "repeats", name }
+	}
 	return undefined
 }
 
@@ -151,9 +160,13 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 	update: ($, message) => {
 		const p = $.props
 		const mark = (label: string, part: SampleEmailPart | null, start: number, end: number) => {
-			if (p.disabled === true) return $.model
+			if (p.disabled === true) {
+				return $.model
+			}
 			const problem = markProblem(p, label, part, start, end)
-			if (problem !== undefined || part === null) return $.evolve({ problem: problem ?? null })
+			if (problem !== undefined || part === null) {
+				return $.evolve({ problem: problem ?? null })
+			}
 			const value = textOf(p, part).slice(start, end).trim()
 			return $.evolve(cleared).emit(
 				SampleEmailEvents.RequestedMark({ label: label.trim(), part, start, end, value }),
@@ -163,8 +176,9 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 			TypedName: ({ value }) =>
 				$.evolve({ name: value, named: value.trim() !== "", problem: null }),
 			Selected: ({ part, start, end }) => {
-				if (end <= start)
+				if (end <= start) {
 					return part === $.model.part ? $.evolve({ part: null, start: 0, end: 0 }) : $.model
+				}
 				const label = $.model.named ? undefined : labelAt(p, part, start, end)
 				return $.evolve({
 					part,
@@ -183,7 +197,9 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 				return v === undefined ? $.model : mark(v.label, part, v.start, v.end)
 			},
 			PressedLine: ({ part, start, end }) => {
-				if (p.disabled === true) return $.model
+				if (p.disabled === true) {
+					return $.model
+				}
 				// a labelled line offers its value; another line, all of it
 				const v = labelledValues(textOf(p, part)).find((x) => x.start >= start && x.end <= end)
 				return $.evolve({
@@ -200,7 +216,9 @@ export const SampleEmailLogic = /* @__PURE__ */ SampleEmailDefinition.logic({
 			},
 			TypedValue: ({ value }) => {
 				const line = $.model.line
-				if (line === null) return $.model
+				if (line === null) {
+					return $.model
+				}
 				const text = textOf(p, line.part).slice(line.start, line.end)
 				const wanted = value.trim()
 				const at = wanted === "" ? -1 : text.indexOf(wanted)

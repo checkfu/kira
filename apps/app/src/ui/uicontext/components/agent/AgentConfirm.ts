@@ -17,7 +17,8 @@ import { Dialog } from "../Dialog.ts"
 import { sx } from "../Sx.ts"
 import { color, corner, elevation, font, space, stroke, weight, family } from "../tokens.stylex.ts"
 import type { Json } from "./Agent.ts"
-import { AgentPolicy, type AgentPolicyShape, type Step } from "./AgentPage.ts"
+import { AgentPolicy } from "./AgentPage.ts"
+import type { AgentPolicyShape, Step } from "./AgentPage.ts"
 import { labels, localeSource } from "../Locale.ts"
 import { agentConfirmLabels } from "../locale/en/agentConfirm.ts"
 
@@ -97,7 +98,9 @@ const text = (value: Json | undefined): string =>
 
 /** A JSON value as named lines: an object's keys, or one "value" line. */
 export const fieldsOf = (value: Json | undefined): ReadonlyArray<ConfirmField> => {
-	if (value === undefined || value === null) return []
+	if (value === undefined || value === null) {
+		return []
+	}
 	if (typeof value === "object" && !Array.isArray(value)) {
 		return Object.entries(value as { readonly [key: string]: Json }).map(([name, v]) => ({
 			name,
@@ -159,8 +162,12 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 			answer: (id, allow, remember) =>
 				Effect.flatMap(SubscriptionRef.get(waiting), (all) => {
 					const found = all.find((w) => w.request.id === id)
-					if (found === undefined) return Effect.void
-					if (allow && remember === true && found.request.reversible) remembered.add(found.key)
+					if (found === undefined) {
+						return Effect.void
+					}
+					if (allow && remember === true && found.request.reversible) {
+						remembered.add(found.key)
+					}
 					return Deferred.succeed(found.answer, allow).pipe(Effect.asVoid)
 				}),
 			remembered: () => [...remembered],
@@ -199,12 +206,17 @@ export const make = (options: { readonly timeout?: Duration.Input } = {}) =>
 
 		const policy: AgentPolicyShape = {
 			decide: (step) => {
-				if (!step.consequential) return Effect.succeed("allow")
-				// allowed for the session; never a step that can't be undone
-				if (step.reversible && remembered.has(`${step.component}.${step.action}`))
+				if (!step.consequential) {
 					return Effect.succeed("allow")
+				}
+				// allowed for the session; never a step that can't be undone
+				if (step.reversible && remembered.has(`${step.component}.${step.action}`)) {
+					return Effect.succeed("allow")
+				}
 				// nobody is here to answer: refuse now rather than wait out the timeout
-				if (watchers === 0) return Effect.succeed("refuse")
+				if (watchers === 0) {
+					return Effect.succeed("refuse")
+				}
 				return Effect.map(ask(step), (allowed) => (allowed ? "allow" : "refuse"))
 			},
 		}

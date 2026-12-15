@@ -1,18 +1,11 @@
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { Outcome } from "./domain/Outcome.ts"
-import {
-	FieldShortcut,
-	Item,
-	NewChoice,
-	Property,
-	RecordViewEvents,
-	type Value,
-} from "./domain/Record.ts"
+import { FieldShortcut, Item, NewChoice, Property, RecordViewEvents } from "./domain/Record.ts"
+import type { Value } from "./domain/Record.ts"
 import {
 	choicesOf,
 	choiceValue,
-	type Edit,
 	editorOf,
 	fieldLocked,
 	isEmpty,
@@ -22,6 +15,7 @@ import {
 	shownEdit,
 	TITLE,
 } from "./domain/RecordQuery.ts"
+import type { Edit } from "./domain/RecordQuery.ts"
 
 // What a record's detail page is, on any host: its props, the edits and actions it asks for, and
 // the rules for which field can change and what it shows meanwhile. The browser's view is
@@ -111,11 +105,16 @@ export const propertyOf = (props: DetailProps, key: string): Property | undefine
 		: props.fields.find((p) => p.key === key)
 
 export const lockedReason = (props: DetailProps, key: string): string | undefined => {
-	if (props.readOnly !== undefined) return props.readOnly
-	if (key === TITLE)
+	if (props.readOnly !== undefined) {
+		return props.readOnly
+	}
+	if (key === TITLE) {
 		return props.titleEditable === true ? props.record.locked : "The title can't be edited here."
+	}
 	const property = propertyOf(props, key)
-	if (property === undefined) return `There's no field ${key}.`
+	if (property === undefined) {
+		return `There's no field ${key}.`
+	}
 	return fieldLocked(property) ?? props.record.locked ?? props.record.cells?.[key]?.locked
 }
 

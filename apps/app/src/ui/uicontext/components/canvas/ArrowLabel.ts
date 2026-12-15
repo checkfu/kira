@@ -1,4 +1,5 @@
-import { boxFromPoints, type Point } from "./Geometry.ts"
+import { boxFromPoints } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import { boxAround, lineThrough } from "./Line.ts"
 import { textWidth, wrapLines } from "./Measure.ts"
 import type { ConnectorRoute, Shape } from "./Scene.ts"
@@ -31,7 +32,9 @@ export interface ArrowLabel {
 
 const lengthOf = ({ a, b, via }: ConnectorRoute, route: Shape["route"]) => {
 	// an elbow with nothing said of its way goes across and down
-	if (route === "elbow" && via === undefined) return Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+	if (route === "elbow" && via === undefined) {
+		return Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+	}
 	const points = lineThrough(a, via ?? [], b, route)
 	return points
 		.slice(1)

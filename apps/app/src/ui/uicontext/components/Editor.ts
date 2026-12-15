@@ -7,9 +7,11 @@ import { Effect, Random, Schema } from "effect"
 import { contract } from "./agent/Agent.ts"
 import { formatKeys, KeyHint } from "./Kbd.ts"
 import { Menu as KitMenu } from "effect/ui/kit"
-import { eventOf, itemsOf, Menu, type MenuEntry, menuPopupStyle, menuRows } from "./Menu.ts"
+import { eventOf, itemsOf, Menu, menuPopupStyle, menuRows } from "./Menu.ts"
+import type { MenuEntry } from "./Menu.ts"
 import { motionStyles } from "./Motion.ts"
-import { type Style, sx, varName } from "./Sx.ts"
+import { sx, varName } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { menuFit, toolbarFade } from "./editor.stylex.ts"
 import { tint } from "./tints.stylex.ts"
 import {
@@ -26,10 +28,10 @@ import {
 	weight,
 	family,
 } from "./tokens.stylex.ts"
+import type { BlockType } from "./Blocks.ts"
 import {
 	Block,
 	BlockColor,
-	BlockType,
 	blocksIn,
 	colorBlocks,
 	colorText,
@@ -77,7 +79,8 @@ import {
 	blockElementId,
 } from "./Blocks.ts"
 import { blockStyles, BlocksView } from "./EditorBlocks.ts"
-import { AttachEditor, type EditorReport, ImageFile, OwnEdit } from "./EditorMount.ts"
+import { AttachEditor, ImageFile, OwnEdit } from "./EditorMount.ts"
+import type { EditorReport } from "./EditorMount.ts"
 import {
 	applyBlockType,
 	blockItems,
@@ -88,7 +91,6 @@ import {
 	EditorUpload,
 	itemKey,
 	linkPages,
-	type MenuItem,
 	menuItems,
 	mintIds,
 	recentKey,
@@ -97,6 +99,7 @@ import {
 	blockColorLabels,
 	pressButton,
 } from "./Editor.core.ts"
+import type { MenuItem } from "./Editor.core.ts"
 import { ButtonEditor } from "./EditorButton.ts"
 import { ButtonStep } from "./domain/BlockButton.ts"
 import { iconStroke } from "./IconStroke.ts"
@@ -306,19 +309,27 @@ export const agentRange = (
 	ids: ReadonlyArray<string>,
 	text?: string,
 ): Range | string => {
-	if (ids.length === 0) return "Name at least one block."
+	if (ids.length === 0) {
+		return "Name at least one block."
+	}
 	const indexes = ids.map((id) => blocks.findIndex((b) => b.id === id))
 	const missing = ids.find((_, i) => indexes[i]! < 0)
-	if (missing !== undefined) return `No block ${missing}.`
+	if (missing !== undefined) {
+		return `No block ${missing}.`
+	}
 	const first = blocks[Math.min(...indexes)]!
 	const last = blocks[Math.max(...indexes)]!
 	if (text === undefined || text === "") {
 		const end = isTextBlock(last) ? contentLength(last.content) : 0
 		return { anchor: { block: first.id, offset: 0 }, focus: { block: last.id, offset: end } }
 	}
-	if (ids.length > 1) return "Name one block when you give text to find."
+	if (ids.length > 1) {
+		return "Name one block when you give text to find."
+	}
 	const at = isTextBlock(first) ? offsetText(first.content).indexOf(text) : -1
-	if (at < 0) return `"${excerpt(text, 40)}" isn't in block ${first.id}.`
+	if (at < 0) {
+		return `"${excerpt(text, 40)}" isn't in block ${first.id}.`
+	}
 	return {
 		anchor: { block: first.id, offset: at },
 		focus: { block: first.id, offset: at + text.length },
@@ -412,8 +423,9 @@ const EditorAgent = contract({
 					readonly text?: string
 				},
 			) => {
-				if (!(props.actions ?? []).some((a) => a.id === message.action))
+				if (!(props.actions ?? []).some((a) => a.id === message.action)) {
 					return `${message.action} isn't one of the selection actions.`
+				}
 				const range = agentRange(props.blocks, message.blocks, message.text)
 				return typeof range === "string" ? range : undefined
 			},
@@ -1326,7 +1338,9 @@ const reportToMessage = (report: EditorReport): EditorMessage => {
 
 /** Each file's progress in words ("1.2 MB of 4 MB"), or why it stopped, for the Mount to show. */
 const uploadsOf = (h: object, uploads: EditorProps["uploads"]) => {
-	if (uploads === undefined || uploads.length === 0) return []
+	if (uploads === undefined || uploads.length === 0) {
+		return []
+	}
 	const locale = localeOf(h, undefined)
 	return uploads.map((u) => ({
 		block: u.block,
@@ -1462,8 +1476,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 			const pick = (index: number, blocks: ReadonlyArray<Block> = p.blocks) => {
 				const trigger = $.model.trigger
 				const item = menuItems(p, trigger, recentList(), $, p.files === true)[index]
-				if (trigger === null || item === undefined || !editable(p))
+				if (trigger === null || item === undefined || !editable(p)) {
 					return $.evolve({ trigger: null })
+				}
 				if (item._tag === "Mention") {
 					const { detail: _, ...ref } = item.option
 					const edit = insertMention(blocks, triggerRange(trigger), ref)
@@ -1479,13 +1494,16 @@ export const Editor = /* @__PURE__ */ Html.component({
 				if (trigger.kind === "link") {
 					const note = p.linkChoices?.[index]?.note
 					const line = blocks.find((b) => b.id === trigger.block)
-					if (line === undefined) return $.evolve({ trigger: null })
-					if (note === undefined)
+					if (line === undefined) {
+						return $.evolve({ trigger: null })
+					}
+					if (note === undefined) {
 						return $.evolve({
 							trigger: null,
 							select: putBack(caretAt(line.id, blocks)),
 							nonce: (n) => n + 1,
 						})
+					}
 					// the line is a card from here on: the caret goes to the line after it
 					const edit = lineAfter(
 						blocks.map((b) => (b.id === line.id ? { ...b, note } : b)),
@@ -1575,15 +1593,20 @@ export const Editor = /* @__PURE__ */ Html.component({
 			// what Mod+K and the Link button edit: the selection, or the whole link the caret is in
 			const linkTarget = (): Range | null => {
 				const range = $.model.selection
-				if (range === null) return null
-				if (!isCollapsed(range)) return range
+				if (range === null) {
+					return null
+				}
+				if (!isCollapsed(range)) {
+					return range
+				}
 				return linkAt(p.blocks, range.focus)?.range ?? null
 			}
 			// one of the app's actions on the whole of some blocks: they're selected as text, then the app hears it
 			const blocksAction = (targets: ReadonlyArray<string>, action: string) => {
 				const range = agentRange(p.blocks, targets)
-				if (typeof range === "string" || !(p.actions ?? []).some((a) => a.id === action))
+				if (typeof range === "string" || !(p.actions ?? []).some((a) => a.id === action)) {
 					return $.model
+				}
 				return $.evolve({
 					selection: range,
 					select: putBack(range),
@@ -1602,14 +1625,17 @@ export const Editor = /* @__PURE__ */ Html.component({
 			}
 			// Mod+Shift+M: a comment on the chosen blocks, or on the selected text
 			const commentKey = () => {
-				if ($.model.chosen.length > 0) return blocksAction($.model.chosen, "comment")
+				if ($.model.chosen.length > 0) {
+					return blocksAction($.model.chosen, "comment")
+				}
 				const range = $.model.selection
 				if (
 					range === null ||
 					isCollapsed(range) ||
 					!(p.actions ?? []).some((a) => a.id === "comment")
-				)
+				) {
 					return $.model
+				}
 				return $.emit(
 					EditorEvents.RequestedAction({
 						id: p.id,
@@ -1622,7 +1648,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 			}
 			const openLinkForm = () => {
 				const range = linkTarget()
-				if (range === null || !editable(p)) return $.model
+				if (range === null || !editable(p)) {
+					return $.model
+				}
 				return $.evolve({
 					toolbar: "link",
 					linkDraft: rangeHref(p.blocks, range) ?? "",
@@ -1637,8 +1665,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 					return $.evolve({ live: true })
 				case "EditedBlocks": {
 					const { change } = message
-					if (change !== undefined && p.sync !== undefined && change.revision < p.sync.revision)
+					if (change !== undefined && p.sync !== undefined && change.revision < p.sync.revision) {
 						return $.model
+					}
 					return $.evolve({ selection: message.selection }).emit(
 						change === undefined
 							? changed(message.blocks)
@@ -1652,10 +1681,11 @@ export const Editor = /* @__PURE__ */ Html.component({
 					}).emit(EditorEvents.ChangedSelection({ id: p.id, range: message.selection }))
 				case "Triggered": {
 					const next = message.trigger
-					if (next?.kind === "link")
+					if (next?.kind === "link") {
 						return $.evolve({ trigger: next, active: 0 }).emit(
 							EditorEvents.RequestedLinkChoices({ id: p.id, href: next.query }),
 						)
+					}
 					const query =
 						next !== null && next.kind !== "slash" && next.query !== $.model.trigger?.query
 							? [EditorEvents.RequestedQueryMention({ id: p.id, query: next.query })]
@@ -1667,12 +1697,15 @@ export const Editor = /* @__PURE__ */ Html.component({
 					const count = menuItems(p, $.model.trigger, recentList(), $, p.files === true).length
 					// the Mount keeps the active option in view
 					const reveal = (active: number) => $.evolve({ active })
-					if (message.key === "Escape") return $.evolve({ trigger: null })
+					if (message.key === "Escape") {
+						return $.evolve({ trigger: null })
+					}
 					const trigger = $.model.trigger
 					// nothing matches (the menu was never shown): Enter makes the new line it would have made
 					if (count === 0) {
-						if (message.key !== "Enter" || trigger === null || !editable(p))
+						if (message.key !== "Enter" || trigger === null || !editable(p)) {
 							return $.evolve({ trigger: null })
+						}
 						const end = triggerRange(trigger).focus
 						const edit = pressEnter(
 							message.blocks ?? p.blocks,
@@ -1689,8 +1722,12 @@ export const Editor = /* @__PURE__ */ Html.component({
 							edit.blocks,
 						)
 					}
-					if (message.key === "ArrowDown") return reveal(($.model.active + 1) % count)
-					if (message.key === "ArrowUp") return reveal(($.model.active - 1 + count) % count)
+					if (message.key === "ArrowDown") {
+						return reveal(($.model.active + 1) % count)
+					}
+					if (message.key === "ArrowUp") {
+						return reveal(($.model.active - 1 + count) % count)
+					}
 					return pick($.model.active, message.blocks ?? p.blocks)
 				}
 				case "HoveredBlock":
@@ -1710,7 +1747,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 					const id = $.model.hovered
 					const index = id === null ? -1 : p.blocks.findIndex((b) => b.id === id)
 					const block = p.blocks[index]
-					if (!editable(p) || block === undefined) return $.model
+					if (!editable(p) || block === undefined) {
+						return $.model
+					}
 					const empty = block.type === "paragraph" && contentLength(block.content) === 0
 					const line: Block = empty
 						? { ...block, content: [{ text: "/" }] }
@@ -1739,16 +1778,21 @@ export const Editor = /* @__PURE__ */ Html.component({
 				case "PickedBlockAction": {
 					const targets = present(p.blocks, menuTargets($.model))
 					const first = targets[0]
-					if (first === undefined) return $.model
+					if (first === undefined) {
+						return $.model
+					}
 					if (message.value === "copy-link") {
 						const anchor = anchorOf(p, first)
 						return p.blockLink === undefined || anchor === undefined
 							? $.model
 							: $.run(CopyBlockLink.make({ text: `${p.blockLink}#${blockElementId(anchor)}` }))
 					}
-					if (message.value.startsWith("action:"))
+					if (message.value.startsWith("action:")) {
 						return blocksAction(targets, message.value.slice("action:".length))
-					if (!editable(p)) return $.model
+					}
+					if (!editable(p)) {
+						return $.model
+					}
 					const settle = (blocks: ReadonlyArray<Block>, caret: string) =>
 						edits(
 							$.evolve({
@@ -1804,7 +1848,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 				case "PickedCellAction": {
 					const cell = $.model.cell
 					const block = cell === null ? undefined : p.blocks.find((b) => b.id === cell.block)
-					if (cell === null || block?.type !== "table" || !editable(p)) return $.model
+					if (cell === null || block?.type !== "table" || !editable(p)) {
+						return $.model
+					}
 					const { row, column } = cell
 					const rows = tableRows(block)
 					const width = rows[0]?.length ?? 1
@@ -1844,7 +1890,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 								return [p.blocks, { row, column }]
 						}
 					})()
-					if (blocks === p.blocks) return $.model
+					if (blocks === p.blocks) {
+						return $.model
+					}
 					// the caret goes back to the cell, or to the one that took its place
 					return edits(
 						$.evolve({
@@ -1858,7 +1906,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 				case "PickedBlockOption": {
 					const targets = present(p.blocks, menuTargets($.model))
 					const first = targets[0]
-					if (first === undefined || !editable(p)) return $.model
+					if (first === undefined || !editable(p)) {
+						return $.model
+					}
 					const blocks =
 						message.group === "type"
 							? turned(p.blocks, targets, message.value)
@@ -1877,9 +1927,15 @@ export const Editor = /* @__PURE__ */ Html.component({
 				case "PickedItem":
 					return pick(message.index)
 				case "PressedShortcut":
-					if (message.shortcut === "comment") return commentKey()
-					if (message.shortcut === "escape") return $.evolve({ toolbar: "hidden", trigger: null })
-					if (message.shortcut === "link") return openLinkForm()
+					if (message.shortcut === "comment") {
+						return commentKey()
+					}
+					if (message.shortcut === "escape") {
+						return $.evolve({ toolbar: "hidden", trigger: null })
+					}
+					if (message.shortcut === "link") {
+						return openLinkForm()
+					}
 					return showToolbar($.model, p) ? $.run(HtmlCommand.focus(TurnSelect, silent)) : $.model
 				case "ClickedLink":
 					return $.emit(EditorEvents.RequestedOpenLink({ id: p.id, href: message.href }))
@@ -1907,8 +1963,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 						block: message.block,
 						steps: pressed.steps,
 					})
-					if (pressed.blocks === p.blocks)
+					if (pressed.blocks === p.blocks) {
 						return pressed.steps.length === 0 ? $.model : $.emit(request)
+					}
 					const step = edits($.evolve({ minted: ids.minted }), pressed.blocks)
 					return pressed.steps.length === 0 ? step : step.emit(request)
 				}
@@ -1935,7 +1992,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 				case "ClickedMention":
 					return $.emit(EditorEvents.RequestedOpenMention({ id: p.id, mention: message.mention }))
 				case "MovedFocus":
-					if (message.within) return $.evolve({ focused: true })
+					if (message.within) {
+						return $.evolve({ focused: true })
+					}
 					return $.evolve({ focused: false, trigger: null, toolbar: "auto" }).emit(
 						EditorEvents.Blurred({ id: p.id }),
 					)
@@ -1944,19 +2003,23 @@ export const Editor = /* @__PURE__ */ Html.component({
 					return $.model
 				case "ClickedMark": {
 					const range = $.model.selection
-					if (range === null || isCollapsed(range) || !editable(p)) return $.model
+					if (range === null || isCollapsed(range) || !editable(p)) {
+						return $.model
+					}
 					return formatted(toggleMark(p.blocks, range, message.mark), range)
 				}
 				case "ToggledColorMenu":
-					if (!message.open)
+					if (!message.open) {
 						return $.model.toolbar === "color" ? $.evolve({ toolbar: "auto" }) : $.model
+					}
 					return $.model.selection === null || isCollapsed($.model.selection) || !editable(p)
 						? $.model
 						: $.evolve({ toolbar: "color" })
 				case "PickedTextColor": {
 					const range = $.model.selection
-					if (range === null || isCollapsed(range) || !editable(p))
+					if (range === null || isCollapsed(range) || !editable(p)) {
 						return $.evolve({ toolbar: "auto" })
+					}
 					const tone = Schema.is(BlockColor)(message.value) ? message.value : undefined
 					return formatted(colorText(p.blocks, range, message.kind, tone), range)
 				}
@@ -1974,23 +2037,33 @@ export const Editor = /* @__PURE__ */ Html.component({
 					return $.evolve({ linkDraft: message.value, linkError: false })
 				case "PickedLinkPage": {
 					const range = $.model.linkRange
-					if (range === null || !editable(p)) return $.evolve({ toolbar: "auto" })
+					if (range === null || !editable(p)) {
+						return $.evolve({ toolbar: "auto" })
+					}
 					return formatted(setLink(p.blocks, range, message.href), range)
 				}
 				case "SubmittedLink": {
 					const range = $.model.linkRange
-					if (range === null || !editable(p)) return $.evolve({ toolbar: "auto" })
+					if (range === null || !editable(p)) {
+						return $.evolve({ toolbar: "auto" })
+					}
 					// a page's name links the best match, as picking it would
 					const page = linkPages(p.mentionOptions, $.model.linkDraft, 1)[0]
-					if (page?.href !== undefined) return formatted(setLink(p.blocks, range, page.href), range)
+					if (page?.href !== undefined) {
+						return formatted(setLink(p.blocks, range, page.href), range)
+					}
 					const href = $.model.linkDraft.trim()
 					// an address the editor can't link (a script, a typo) keeps the form open and says so
-					if (href !== "" && safeHref(href) === undefined) return $.evolve({ linkError: true })
+					if (href !== "" && safeHref(href) === undefined) {
+						return $.evolve({ linkError: true })
+					}
 					return formatted(setLink(p.blocks, range, href === "" ? undefined : href), range)
 				}
 				case "ClickedRemoveLink": {
 					const range = $.model.linkRange ?? linkTarget()
-					if (range === null || !editable(p)) return $.evolve({ toolbar: "auto" })
+					if (range === null || !editable(p)) {
+						return $.evolve({ toolbar: "auto" })
+					}
 					return formatted(
 						setLink(p.blocks, range, undefined),
 						isCollapsed(range) ? range : { anchor: range.focus, focus: range.focus },
@@ -2010,15 +2083,18 @@ export const Editor = /* @__PURE__ */ Html.component({
 				}
 				case "PickedTurnInto": {
 					const range = $.model.selection
-					if (range === null || !editable(p)) return $.model
+					if (range === null || !editable(p)) {
+						return $.model
+					}
 					const ids = blocksIn(p.blocks, range).map((b) => b.id)
 					const blocks = turned(p.blocks, ids, message.kind)
 					return formatted(blocks, range)
 				}
 				case "ClickedAction": {
 					const range = $.model.selection
-					if (range === null || !(p.actions ?? []).some((a) => a.id === message.action))
+					if (range === null || !(p.actions ?? []).some((a) => a.id === message.action)) {
 						return $.model
+					}
 					return $.emit(
 						EditorEvents.RequestedAction({
 							id: p.id,
@@ -2030,14 +2106,20 @@ export const Editor = /* @__PURE__ */ Html.component({
 					)
 				}
 				case "AgentInserted": {
-					if (!editable(p)) return $.model
+					if (!editable(p)) {
+						return $.model
+					}
 					const fresh = fromMarkdown(message.markdown, ids.make)
-					if (fresh.length === 0) return $.model
+					if (fresh.length === 0) {
+						return $.model
+					}
 					const index =
 						message.after === null
 							? p.blocks.length - 1
 							: p.blocks.findIndex((b) => b.id === message.after)
-					if (message.after !== null && index < 0) return $.model
+					if (message.after !== null && index < 0) {
+						return $.model
+					}
 					const onlyEmpty =
 						p.blocks.length === 1 &&
 						isTextBlock(p.blocks[0]!) &&
@@ -2049,7 +2131,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 				}
 				case "AgentReplaced": {
 					const index = p.blocks.findIndex((b) => b.id === message.block)
-					if (!editable(p) || index < 0) return $.model
+					if (!editable(p) || index < 0) {
+						return $.model
+					}
 					const fresh = fromMarkdown(message.markdown, ids.make).map((b, i) =>
 						i === 0 ? { ...b, id: message.block } : b,
 					)
@@ -2059,16 +2143,20 @@ export const Editor = /* @__PURE__ */ Html.component({
 					)
 					return edits($.evolve({ minted: ids.minted }), blocks)
 				}
-				case "AgentDeleted":
-					if (!editable(p) || !p.blocks.some((b) => b.id === message.block)) return $.model
+				case "AgentDeleted": {
+					if (!editable(p) || !p.blocks.some((b) => b.id === message.block)) {
+						return $.model
+					}
 					const blocks = ensureLine(
 						p.blocks.filter((b) => b.id !== message.block),
 						ids.make,
 					)
 					return edits($.evolve({ minted: ids.minted }), blocks)
+				}
 				case "AgentChecked":
-					if (!editable(p) || !p.blocks.some((b) => b.id === message.block && b.type === "todo"))
+					if (!editable(p) || !p.blocks.some((b) => b.id === message.block && b.type === "todo")) {
 						return $.model
+					}
 					return edits(
 						$.evolve({}),
 						updateBlock(p.blocks, message.block, { checked: message.checked }),
@@ -2080,8 +2168,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 						!editable(p) ||
 						typeof range === "string" ||
 						!(p.actions ?? []).some((a) => a.id === message.action)
-					)
+					) {
 						return $.model
+					}
 					return $.evolve({
 						selection: range,
 						select: putBack(range),
@@ -2183,9 +2272,13 @@ export const Editor = /* @__PURE__ */ Html.component({
 					.children(h.span.attrs({ "aria-hidden": "true", ...sx(style) }).children(glyph))
 			// one type for every text block the selection touches, or null when they differ
 			const currentType = (() => {
-				if (range === null) return "paragraph"
+				if (range === null) {
+					return "paragraph"
+				}
 				const types = new Set(blocksIn(p.blocks, range).filter(isTextBlock).map(kindOf))
-				if (types.size > 1) return null
+				if (types.size > 1) {
+					return null
+				}
 				const at = p.blocks.find((b) => b.id === range.focus.block)
 				return [...types][0] ?? (at === undefined ? "paragraph" : kindOf(at))
 			})()
@@ -2932,14 +3025,19 @@ const ColorMenu = (
 
 /** A label with the letters the query matched drawn stronger. */
 const Matched = <M>(h: Html.H<M>, label: string, match: ReadonlyArray<number> | undefined) => {
-	if (match === undefined || match.length === 0) return [label]
+	if (match === undefined || match.length === 0) {
+		return [label]
+	}
 	const hit = new Set(match)
 	const parts: Array<{ text: string; on: boolean }> = []
 	for (let i = 0; i < label.length; i += 1) {
 		const on = hit.has(i)
 		const last = parts.at(-1)
-		if (last !== undefined && last.on === on) last.text += label[i]
-		else parts.push({ text: label[i]!, on })
+		if (last !== undefined && last.on === on) {
+			last.text += label[i]
+		} else {
+			parts.push({ text: label[i]!, on })
+		}
 	}
 	return parts.map((part, i) =>
 		part.on ? h.span.key(String(i)).attrs(sx(styles.matched)).children(part.text) : part.text,

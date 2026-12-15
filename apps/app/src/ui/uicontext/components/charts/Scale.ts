@@ -12,7 +12,9 @@ export interface Ticks {
 
 /** A step of 1, 2, 2.5 or 5 times a power of ten that splits `span` into about `count` parts. */
 export const niceStep = (span: number, count: number): number => {
-	if (!(span > 0) || !Number.isFinite(span)) return 1
+	if (!(span > 0) || !Number.isFinite(span)) {
+		return 1
+	}
 	const raw = span / Math.max(1, count)
 	const power = 10 ** Math.floor(Math.log10(raw))
 	const fraction = raw / power
@@ -34,18 +36,25 @@ const clean = (n: number, step: number) => {
 export const niceTicks = (min: number, max: number, count = 5): Ticks => {
 	let lo = Number.isFinite(min) ? min : 0
 	let hi = Number.isFinite(max) ? max : 0
-	if (lo > hi) [lo, hi] = [hi, lo]
+	if (lo > hi) {
+		;[lo, hi] = [hi, lo]
+	}
 	if (lo === hi) {
-		if (lo === 0) hi = 1
-		else if (lo > 0) lo = 0
-		else hi = 0
+		if (lo === 0) {
+			hi = 1
+		} else if (lo > 0) {
+			lo = 0
+		} else {
+			hi = 0
+		}
 	}
 	const step = niceStep(hi - lo, count)
 	const start = Math.floor(lo / step + 1e-9) * step
 	const end = Math.ceil(hi / step - 1e-9) * step
 	const values: Array<number> = []
-	for (let i = 0, v = start; v <= end + step / 2 && i < 100; i++, v = start + i * step)
+	for (let i = 0, v = start; v <= end + step / 2 && i < 100; i++, v = start + i * step) {
 		values.push(clean(v, step))
+	}
 	return { min: clean(start, step), max: clean(end, step), step, values }
 }
 
@@ -69,15 +78,22 @@ export const bands = (n: number, r0: number, r1: number, gap = 0.3) => {
 /** The index of the value in sorted `xs` nearest to `x`. -1 for an empty list. */
 export const nearestIndex = (xs: ArrayLike<number>, x: number): number => {
 	const n = xs.length
-	if (n === 0) return -1
+	if (n === 0) {
+		return -1
+	}
 	let lo = 0
 	let hi = n - 1
 	while (lo < hi) {
 		const mid = (lo + hi) >> 1
-		if ((xs[mid] ?? 0) < x) lo = mid + 1
-		else hi = mid
+		if ((xs[mid] ?? 0) < x) {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
 	}
-	if (lo > 0 && Math.abs((xs[lo - 1] ?? 0) - x) <= Math.abs((xs[lo] ?? 0) - x)) return lo - 1
+	if (lo > 0 && Math.abs((xs[lo - 1] ?? 0) - x) <= Math.abs((xs[lo] ?? 0) - x)) {
+		return lo - 1
+	}
 	return lo
 }
 
@@ -99,7 +115,9 @@ export const decimate = (
 	let high = -1
 	let last = -1
 	const flush = () => {
-		if (first < 0) return
+		if (first < 0) {
+			return
+		}
 		const picked = [first, low, high, last]
 			.filter((i, at, all) => i >= 0 && all.indexOf(i) === at)
 			.sort((a, b) => a - b)
@@ -122,8 +140,12 @@ export const decimate = (
 			continue
 		}
 		last = i
-		if (y < (ys[low] ?? y)) low = i
-		if (y > (ys[high] ?? y)) high = i
+		if (y < (ys[low] ?? y)) {
+			low = i
+		}
+		if (y > (ys[high] ?? y)) {
+			high = i
+		}
 	}
 	flush()
 	return keep
@@ -142,15 +164,23 @@ export const stack = (
 	const out = values.map(() => new Array<readonly [number, number] | null>(length).fill(null))
 	for (let i = 0; i < length; i++) {
 		let total = 0
-		if (percent) for (const series of values) total += Math.abs(series[i] ?? 0)
+		if (percent) {
+			for (const series of values) {
+				total += Math.abs(series[i] ?? 0)
+			}
+		}
 		let up = 0
 		let down = 0
 		values.forEach((series, s) => {
 			const raw = series[i]
-			if (raw === null || raw === undefined) return
+			if (raw === null || raw === undefined) {
+				return
+			}
 			const v = percent ? (total === 0 ? 0 : raw / total) : raw
 			const row = out[s]
-			if (row === undefined) return
+			if (row === undefined) {
+				return
+			}
 			if (v >= 0) {
 				row[i] = [up, up + v]
 				up += v
@@ -175,11 +205,21 @@ const unitSpans: ReadonlyArray<readonly [TimeUnit, number]> = [
 
 /** The unit that reads naturally for points spaced `spacing` ms apart. */
 export const unitFor = (spacing: number): TimeUnit => {
-	if (spacing < day * 0.9) return "hour"
-	if (spacing < day * 6) return "day"
-	if (spacing < day * 27) return "week"
-	if (spacing < day * 85) return "month"
-	if (spacing < day * 360) return "quarter"
+	if (spacing < day * 0.9) {
+		return "hour"
+	}
+	if (spacing < day * 6) {
+		return "day"
+	}
+	if (spacing < day * 27) {
+		return "week"
+	}
+	if (spacing < day * 85) {
+		return "month"
+	}
+	if (spacing < day * 360) {
+		return "quarter"
+	}
 	return "year"
 }
 
@@ -253,7 +293,9 @@ export const timeTicks = (
 	max: number,
 	count: number,
 ): { readonly unit: TimeUnit; readonly values: ReadonlyArray<number> } => {
-	if (!(max > min)) return { unit: "day", values: Number.isFinite(min) ? [min] : [] }
+	if (!(max > min)) {
+		return { unit: "day", values: Number.isFinite(min) ? [min] : [] }
+	}
 	const span = max - min
 	const target = Math.max(1, count)
 	const spanOf = (unit: TimeUnit) => unitSpans.find(([u]) => u === unit)?.[1] ?? day
@@ -263,7 +305,9 @@ export const timeTicks = (
 	const values: Array<number> = []
 	let t = startOf(min, unit, every)
 	for (let guard = 0; t <= max && guard < 500; guard++) {
-		if (t >= min) values.push(t)
+		if (t >= min) {
+			values.push(t)
+		}
 		t = add(t, unit, every)
 	}
 	return { unit: unit === "month" && every === 3 ? "quarter" : unit, values }
@@ -275,10 +319,13 @@ export const timeTicks = (
  */
 export const monotonePath = (points: ReadonlyArray<readonly [number, number]>): string => {
 	const n = points.length
-	if (n === 0) return ""
+	if (n === 0) {
+		return ""
+	}
 	const first = points[0] ?? [0, 0]
-	if (n < 3)
+	if (n < 3) {
 		return points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${round(x)},${round(y)}`).join("")
+	}
 	const slopes: Array<number> = []
 	const deltas: Array<number> = []
 	for (let i = 0; i < n - 1; i++) {

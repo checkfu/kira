@@ -94,8 +94,12 @@ export const problemOf = (
 	audio = true,
 ): AiInputProblem | null => {
 	const kind = kindOfType(file.type, file.name)
-	if (kind === null || (kind === "audio" && !audio)) return "type"
-	if (file.size < 1) return "empty"
+	if (kind === null || (kind === "audio" && !audio)) {
+		return "type"
+	}
+	if (file.size < 1) {
+		return "empty"
+	}
 	return file.size > aiInputMaxBytes[kind] ? "size" : null
 }
 
@@ -118,13 +122,15 @@ export const admit = <
 	for (const file of files) {
 		const problem =
 			problemOf(file, audio) ?? (held + taken.length >= AI_INPUTS_MAX ? "count" : null)
-		if (problem === null)
+		if (problem === null) {
 			taken.push({
 				...file,
 				type: baseType(file.type, file.name),
 				kind: kindOfType(file.type, file.name)!,
 			})
-		else refused.push({ name: file.name, problem })
+		} else {
+			refused.push({ name: file.name, problem })
+		}
 	}
 	return { taken, refused }
 }

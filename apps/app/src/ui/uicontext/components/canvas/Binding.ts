@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { box, center, edgePoint, type Point, rotatePoint } from "./Geometry.ts"
+import { box, center, edgePoint, rotatePoint } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import type { Shape } from "./Scene.ts"
 
 // How the end of a line or an arrow is put on a shape. There are three ways, by where it is let go:
@@ -43,7 +44,7 @@ const onBoard = (s: Body, p: Point) => turnedBy(s, p, 1)
 
 const share = (s: Body, p: Point): readonly [number, number] => {
 	const of = (v: number, size: number) =>
-		Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10000) / 10000
+		Math.round(Math.max(0, Math.min(1, size === 0 ? 0.5 : v / size)) * 10_000) / 10_000
 	return [of(p.x - s.x, s.w), of(p.y - s.y, s.h)]
 }
 const at = (s: Body, [fx, fy]: readonly [number, number]): Point => ({
@@ -123,13 +124,19 @@ export const holdAt = (
 	options: { readonly zoom: number; readonly inside: boolean },
 ): Hold => {
 	const q = inShape(s, p)
-	if (options.inside) return { shape: s.id, fixed: share(s, q), mode: "inside" }
+	if (options.inside) {
+		return { shape: s.id, fixed: share(s, q), mode: "inside" }
+	}
 	const dot = sideMiddles(s).find(
 		(each) => Math.hypot(p.x - each.x, p.y - each.y) * options.zoom <= DOT_PX,
 	)
-	if (dot !== undefined) return { shape: s.id, fixed: share(s, inShape(s, dot)), mode: "orbit" }
+	if (dot !== undefined) {
+		return { shape: s.id, fixed: share(s, inShape(s, dot)), mode: "orbit" }
+	}
 	const [fx, fy] = share(s, q)
-	if (Math.abs(fx - 0.5) < 0.25 && Math.abs(fy - 0.5) < 0.25) return { shape: s.id }
+	if (Math.abs(fx - 0.5) < 0.25 && Math.abs(fy - 0.5) < 0.25) {
+		return { shape: s.id }
+	}
 	const { place, out } = onLine(s, q)
 	const outside = (q.x - place.x) * out.x + (q.y - place.y) * out.y >= 0
 	return outside || Math.hypot(q.x - place.x, q.y - place.y) <= bindDistance(options.zoom)
@@ -144,7 +151,9 @@ export const placeOf = (
 	mode: Hold["mode"],
 	gap: number,
 ): Point => {
-	if (mode === "inside") return onBoard(s, at(s, fixed))
+	if (mode === "inside") {
+		return onBoard(s, at(s, fixed))
+	}
 	const { place, out } = onLine(s, at(s, fixed))
 	return onBoard(s, { x: place.x + out.x * gap, y: place.y + out.y * gap })
 }
@@ -159,12 +168,16 @@ export const wayOut = (s: Body, fixed: readonly [number, number]): Point => {
 export const facing = (s: Body, toward: Point, gap: number): Point => {
 	const b = box(s.x, s.y, s.w, s.h)
 	const q = inShape(s, toward)
-	if (s.kind !== "ellipse" && s.kind !== "diamond") return onBoard(s, edgePoint(b, q, gap))
+	if (s.kind !== "ellipse" && s.kind !== "diamond") {
+		return onBoard(s, edgePoint(b, q, gap))
+	}
 	const c = center(b)
 	const dx = q.x - c.x,
 		dy = q.y - c.y
 	const len = Math.hypot(dx, dy)
-	if (len === 0) return c
+	if (len === 0) {
+		return c
+	}
 	const rx = Math.max(1, b.w / 2),
 		ry = Math.max(1, b.h / 2)
 	const t =

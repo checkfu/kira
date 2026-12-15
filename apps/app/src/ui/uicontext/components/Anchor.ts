@@ -28,17 +28,21 @@ export const anchoredTo = (id: string) => styles.to(anchorFor(id))
 
 /** A selector for the element whose attribute `name` is `value`. */
 export const withAttr = (name: string, value: string) =>
-	`[${name}="${value.replaceAll(/["\\]/gu, "\\$&")}"]`
+	`[${name}="${value.replaceAll(/["\\]/gu, String.raw`\$&`)}"]`
 
 const supported = () => typeof CSS !== "undefined" && CSS.supports("anchor-name: --a")
 
 /** The popup's corner nearest its anchor, as `data-origin` (`top-left`, `bottom-right`…), for `transform-origin`. */
 const markOrigin = (popup: HTMLElement, selector: string) => {
 	const anchor = popup.ownerDocument.querySelector(selector)
-	if (anchor === null) return
+	if (anchor === null) {
+		return
+	}
 	const p = popup.getBoundingClientRect()
 	const a = anchor.getBoundingClientRect()
-	if (p.width === 0 || a.width === 0) return
+	if (p.width === 0 || a.width === 0) {
+		return
+	}
 	const block =
 		p.top >= a.bottom - 2
 			? "top"
@@ -69,7 +73,9 @@ const followOrigin = (node: HTMLElement, selector: string) =>
 				// once the browser has placed it, before it paints
 				const toggle = () => requestAnimationFrame(() => markOrigin(node, selector))
 				node.addEventListener("beforetoggle", toggle)
-				if (node.matches(":popover-open")) markOrigin(node, selector)
+				if (node.matches(":popover-open")) {
+					markOrigin(node, selector)
+				}
 				return () => node.removeEventListener("beforetoggle", toggle)
 			}),
 			(stop) => Effect.sync(stop),
@@ -91,8 +97,9 @@ const claimPage = (node: HTMLElement) =>
 						node.matches(":popover-open") &&
 						focused instanceof Node &&
 						node.contains(focused)
-					if (holds && release === undefined) release = HtmlSubscription.holdModal(node)
-					else if (!holds && release !== undefined) {
+					if (holds && release === undefined) {
+						release = HtmlSubscription.holdModal(node)
+					} else if (!holds && release !== undefined) {
 						release()
 						release = undefined
 					}

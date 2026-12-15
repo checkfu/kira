@@ -1,4 +1,5 @@
-import { type Device, type Environment, environmentBlock } from "./domain/Environment.ts"
+import { environmentBlock } from "./domain/Environment.ts"
+import type { Device, Environment } from "./domain/Environment.ts"
 import type { MenuEntry } from "./Menu.core.ts"
 import type { environmentPickerLabels } from "./locale/en/environmentPicker.ts"
 
@@ -110,7 +111,9 @@ export const environmentPicked = (
 	},
 	value: string,
 ): string | null | undefined => {
-	if (value === NO_ENVIRONMENT) return null
+	if (value === NO_ENVIRONMENT) {
+		return null
+	}
 	const env = o.environments.find((e) => e.id === value)
 	return env === undefined || environmentBlock(env, o.devices ?? []) !== null ? undefined : env.id
 }

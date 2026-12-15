@@ -17,7 +17,7 @@ type Node = {
 }
 
 const decode = (s: string) =>
-	s.replace(/&(lt|gt|quot|apos|amp|nbsp|#\d+|#x[\da-f]+);/giu, (_, e: string) =>
+	s.replaceAll(/&(lt|gt|quot|apos|amp|nbsp|#\d+|#x[\da-f]+);/giu, (_, e: string) =>
 		e === "lt"
 			? "<"
 			: e === "gt"
@@ -39,8 +39,9 @@ const decode = (s: string) =>
 
 const attrsOf = (source: string) => {
 	const out: Record<string, string> = {}
-	for (const m of source.matchAll(/([\w:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gu))
+	for (const m of source.matchAll(/([\w:.-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gu)) {
 		out[m[1]!.toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "")
+	}
 	return out
 }
 
@@ -63,23 +64,26 @@ const raw = new Set(["style", "script", "textarea", "title"])
 const parseHtml = (html: string): Node => {
 	const root: Node = { tag: "#root", attrs: {}, children: [] }
 	const stack: Array<Node> = [root]
-	const clean = html.replace(/<!--[\s\S]*?-->/gu, "").replace(/<!DOCTYPE[^>]*>/giu, "")
+	const clean = html.replaceAll(/<!--[\s\S]*?-->/gu, "").replaceAll(/<!DOCTYPE[^>]*>/giu, "")
 	const tags = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gu
 	let at = 0
 	for (let m = tags.exec(clean); m !== null; m = tags.exec(clean)) {
 		const top = stack[stack.length - 1]!
-		if (m.index > at)
+		if (m.index > at) {
 			top.children.push({
 				tag: "#text",
 				attrs: {},
 				children: [],
 				text: decode(clean.slice(at, m.index)),
 			})
+		}
 		at = m.index + m[0].length
 		const tag = m[2]!.toLowerCase()
 		if (m[1] === "/") {
 			const open = stack.findLastIndex((n) => n.tag === tag)
-			if (open > 0) stack.length = open
+			if (open > 0) {
+				stack.length = open
+			}
 			continue
 		}
 		const node: Node = { tag, attrs: attrsOf(m[3] ?? ""), children: [] }
@@ -97,15 +101,18 @@ const parseHtml = (html: string): Node => {
 			tags.lastIndex = at
 			continue
 		}
-		if (m[4] !== "/" && !voids.has(tag)) stack.push(node)
+		if (m[4] !== "/" && !voids.has(tag)) {
+			stack.push(node)
+		}
 	}
-	if (at < clean.length)
+	if (at < clean.length) {
 		stack[stack.length - 1]!.children.push({
 			tag: "#text",
 			attrs: {},
 			children: [],
 			text: decode(clean.slice(at)),
 		})
+	}
 	return root
 }
 
@@ -124,18 +131,22 @@ type Rule = {
 const rulesIn = (root: Node): ReadonlyArray<Rule> => {
 	const css: Array<string> = []
 	const walk = (n: Node) => {
-		if (n.tag === "style") css.push(n.children.map((c) => c.text ?? "").join(""))
+		if (n.tag === "style") {
+			css.push(n.children.map((c) => c.text ?? "").join(""))
+		}
 		n.children.forEach(walk)
 	}
 	walk(root)
 	const out: Array<Rule> = []
 	for (const m of css
 		.join("\n")
-		.replace(/\/\*[\s\S]*?\*\//gu, "")
+		.replaceAll(/\/\*[\s\S]*?\*\//gu, "")
 		.matchAll(/([^{}@]+)\{([^}]*)\}/gu)) {
 		for (const sel of m[1]!.split(",")) {
 			const one = /^\s*([a-z][\w-]*)?((?:\.[\w-]+)*)(#[\w-]+)?((?:\.[\w-]+)*)\s*$/iu.exec(sel)
-			if (one === null || sel.trim() === "") continue
+			if (one === null || sel.trim() === "") {
+				continue
+			}
 			const classes = `${one[2]}${one[4]}`.split(".").filter((c) => c !== "")
 			out.push({
 				...(one[1] !== undefined && { tag: one[1].toLowerCase() }),
@@ -237,10 +248,18 @@ const num = (s: string | undefined, fallback = 0) => {
 /** A length in px: px, rem and em (against 16 or the font size), or a percent of `of`; null for auto and what can't be read. */
 const px = (s: string | undefined, of: number, size = 16): number | null => {
 	const v = s?.trim().toLowerCase()
-	if (v === undefined || v === "" || v === "auto" || v === "none") return null
-	if (v.endsWith("%")) return (num(v) / 100) * of
-	if (v.endsWith("rem")) return num(v) * 16
-	if (v.endsWith("em")) return num(v) * size
+	if (v === undefined || v === "" || v === "auto" || v === "none") {
+		return null
+	}
+	if (v.endsWith("%")) {
+		return (num(v) / 100) * of
+	}
+	if (v.endsWith("rem")) {
+		return num(v) * 16
+	}
+	if (v.endsWith("em")) {
+		return num(v) * size
+	}
 	const n = Number.parseFloat(v)
 	return Number.isFinite(n) ? n : null
 }
@@ -257,7 +276,9 @@ const sides = (s: string | undefined, of: number): readonly [number, number, num
 const round = (n: number) => Math.round(n * 100) / 100
 
 const paint = (id: string, value: string | undefined): ReadonlyArray<Paint> => {
-	if (value === undefined) return []
+	if (value === undefined) {
+		return []
+	}
 	const c = colorOf(value.split(/\s+(?![^(]*\))/u).find((p) => colorOf(p) !== null) ?? value)
 	return c === null || c.alpha === 0
 		? []
@@ -273,11 +294,13 @@ const shadows = (id: string, value: string | undefined): ReadonlyArray<ShapeEffe
 				)?.[1]
 				const n =
 					one
-						.replace(/rgba?\([^)]*\)|#[\da-f]{3,8}\b/giu, "")
+						.replaceAll(/rgba?\([^)]*\)|#[\da-f]{3,8}\b/giu, "")
 						.match(/-?[\d.]+(?:px)?/gu)
 						?.map((v) => num(v)) ?? []
 				const c = color === undefined ? { color: "#000000", alpha: 0.25 } : colorOf(color)
-				if (c === null || n.length < 2) return []
+				if (c === null || n.length < 2) {
+					return []
+				}
 				return [
 					{
 						id: `${id}-e${i}`,
@@ -320,7 +343,7 @@ const fontOf = (st: Style): TextStyle => {
 			: st["text-align"] === "right" || st["text-align"] === "end"
 				? "right"
 				: "left"
-	const family = (st["font-family"] ?? "Inter").split(",")[0]!.replace(/["']/gu, "").trim()
+	const family = (st["font-family"] ?? "Inter").split(",")[0]!.replaceAll(/["']/gu, "").trim()
 	const decoration = st["text-decoration"]?.includes("underline")
 		? "underline"
 		: st["text-decoration"]?.includes("line-through")
@@ -361,7 +384,7 @@ const textOf = (n: Node): string =>
 const collapse = (s: string) =>
 	s
 		.split("\n")
-		.map((l) => l.replace(/\s+/gu, " ").trim())
+		.map((l) => l.replaceAll(/\s+/gu, " ").trim())
 		.filter((l, i, all) => l !== "" || (i > 0 && i < all.length - 1))
 		.join("\n")
 
@@ -392,7 +415,11 @@ export const htmlToShapes = (
 
 	const styleOf = (node: Node, parent: Style): Record<string, string> => {
 		const kept: Record<string, string> = {}
-		for (const k of inheritedKeys) if (parent[k] !== undefined) kept[k] = parent[k]
+		for (const k of inheritedKeys) {
+			if (parent[k] !== undefined) {
+				kept[k] = parent[k]
+			}
+		}
 		const classes = (node.attrs["class"] ?? "").split(/\s+/u).filter((c) => c !== "")
 		const matched = rules
 			.filter(
@@ -404,16 +431,21 @@ export const htmlToShapes = (
 			)
 			.sort((a, b) => a.weight - b.weight)
 		const own: Record<string, string> = { ...tagStyle[node.tag] }
-		for (const r of matched) Object.assign(own, r.style)
+		for (const r of matched) {
+			Object.assign(own, r.style)
+		}
 		Object.assign(own, declarations(node.attrs["style"] ?? ""))
 		// shorthands the walk reads by their parts
-		if (own["background"] !== undefined && own["background-color"] === undefined)
+		if (own["background"] !== undefined && own["background-color"] === undefined) {
 			own["background-color"] = own["background"]
+		}
 		if (own["border"] !== undefined) {
 			const parts = own["border"].split(/\s+(?![^(]*\))/u)
 			own["border-width"] ??= parts.find((p) => px(p, 0) !== null) ?? "1px"
 			own["border-color"] ??= parts.find((p) => colorOf(p) !== null) ?? "#000000"
-			if (/\bnone\b/u.test(own["border"])) own["border-width"] = "0"
+			if (/\bnone\b/u.test(own["border"])) {
+				own["border-width"] = "0"
+			}
 		}
 		return { ...kept, ...own }
 	}
@@ -421,7 +453,7 @@ export const htmlToShapes = (
 	const nameOf = (node: Node, fallback: string) => {
 		const label =
 			node.attrs["aria-label"] ?? node.attrs["id"] ?? (node.attrs["class"] ?? "").split(/\s+/u)[0]
-		return label !== undefined && label !== "" ? label.replace(/[-_]+/gu, " ") : fallback
+		return label !== undefined && label !== "" ? label.replaceAll(/[-_]+/gu, " ") : fallback
 	}
 
 	const textLayer = (
@@ -463,10 +495,12 @@ export const htmlToShapes = (
 		width: number,
 		inRow: boolean,
 	): void => {
-		if (out.length > 3000 || hidden.has(node.tag)) return
+		if (out.length > 3000 || hidden.has(node.tag)) {
+			return
+		}
 		if (node.tag === "#text") {
 			const text = collapse(node.text ?? "")
-			if (text !== "")
+			if (text !== "") {
 				out.push(
 					textLayer(
 						text,
@@ -476,10 +510,13 @@ export const htmlToShapes = (
 						!inRow && textWidth(text, fontOf(parentStyle)) > width,
 					),
 				)
+			}
 			return
 		}
 		const st = styleOf(node, parentStyle)
-		if (st["display"] === "none" || st["visibility"] === "hidden") return
+		if (st["display"] === "none" || st["visibility"] === "hidden") {
+			return
+		}
 		const size = px(st["font-size"], 16) ?? 16
 		const ownW = px(st["width"], width, size),
 			maxW = px(st["max-width"], width, size)
@@ -537,7 +574,9 @@ export const htmlToShapes = (
 		const words = kids.every((c) => c.tag === "#text" || inline.has(c.tag))
 		if (words && inline.has(node.tag) && !boxed) {
 			const text = collapse(textOf(node))
-			if (text !== "") out.push(textLayer(text, st, parent, width, false))
+			if (text !== "") {
+				out.push(textLayer(text, st, parent, width, false))
+			}
 			return
 		}
 		const flex = st["display"] === "flex" || st["display"] === "inline-flex"
@@ -550,10 +589,7 @@ export const htmlToShapes = (
 		const justify = st["justify-content"] ?? "flex-start"
 		const items = st["align-items"] ?? (row ? "stretch" : "stretch")
 		const along = (v: string) =>
-			(/center/u.test(v) ? "center" : /end|right/u.test(v) ? "end" : "start") as
-				| "start"
-				| "center"
-				| "end"
+			/center/u.test(v) ? "center" : /end|right/u.test(v) ? "end" : "start"
 		const hugs =
 			inRow ||
 			inline.has(node.tag) ||
@@ -612,18 +648,23 @@ export const htmlToShapes = (
 		})
 		if (words) {
 			const text = collapse(textOf(node))
-			if (text !== "")
+			if (text !== "") {
 				out.push(textLayer(text, st, id, inner, !hugs && textWidth(text, fontOf(st)) > inner))
+			}
 			return
 		}
-		for (const k of kids) walk(k, st, id, row ? inner : inner, row)
+		for (const k of kids) {
+			walk(k, st, id, row ? inner : inner, row)
+		}
 		// a column's block children span it
-		if (!row)
+		if (!row) {
 			for (let i = 0; i < out.length; i++) {
 				const s = out[i]!
-				if (s.parent === id && s.kind === "frame" && s.sizingW === "fill")
+				if (s.parent === id && s.kind === "frame" && s.sizingW === "fill") {
 					out[i] = { ...s, w: Math.round(inner) }
+				}
 			}
+		}
 	}
 
 	const body =
@@ -664,8 +705,12 @@ export const htmlToShapes = (
 		sizingW: "hug",
 		sizingH: "hug",
 	})
-	for (const c of shown) walk(c, topStyle, top, width, false)
-	if (out.length === 1) return null
+	for (const c of shown) {
+		walk(c, topStyle, top, width, false)
+	}
+	if (out.length === 1) {
+		return null
+	}
 	// one box inside the wrapper: it's the frame
 	const direct = out.filter((s) => s.parent === top)
 	const lifted =

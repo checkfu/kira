@@ -3,7 +3,8 @@ import type { View } from "effect/ui"
 import * as stylex from "@stylexjs/stylex"
 import type { IconName } from "./icons/paths.ts"
 import { iconPaths } from "./icons/paths.ts"
-import { sx, type Style } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, font, space } from "./tokens.stylex.ts"
 
 // What stands around a record's title, drawn one way wherever the record is: in a list, on a board's

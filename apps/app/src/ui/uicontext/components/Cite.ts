@@ -64,9 +64,12 @@ const DismissCard = Mount.makeStream("Cite.DismissCard", {}, (node: HTMLElement)
 						event.key !== "Escape" ||
 						event.defaultPrevented ||
 						node.hasAttribute("data-dismissed")
-					)
+					) {
 						return
-					if (!node.matches(":hover, :focus-within")) return
+					}
+					if (!node.matches(":hover, :focus-within")) {
+						return
+					}
 					node.setAttribute("data-dismissed", "")
 					event.preventDefault()
 				}
@@ -76,14 +79,17 @@ const DismissCard = Mount.makeStream("Cite.DismissCard", {}, (node: HTMLElement)
 				const place = () => {
 					let edge = window.innerWidth
 					for (let up = node.parentElement; up !== null; up = up.parentElement) {
-						if (getComputedStyle(up).overflowX !== "visible")
+						if (getComputedStyle(up).overflowX !== "visible") {
 							edge = Math.min(edge, up.getBoundingClientRect().right)
+						}
 					}
 					const room = edge - node.getBoundingClientRect().left
 					node.toggleAttribute("data-end", window.innerWidth > 480 && room < 300 + 8)
 				}
 				const left = (event: FocusEvent) => {
-					if (!(event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) reset()
+					if (!(event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) {
+						reset()
+					}
 				}
 				document.addEventListener("keydown", keydown)
 				node.addEventListener("pointerenter", place)
@@ -290,8 +296,9 @@ export const CiteChip = <M>(h: Html.H<M>, citation: Citation, options: CiteOptio
 				.on("click", options.onOpen(citation.id))
 				.children(...content)
 		}
-		if (citation.href !== undefined)
+		if (citation.href !== undefined) {
 			return h.a.attrs({ href: citation.href, ...common, ...style }).children(...content)
+		}
 		return h.span.attrs({ role: "img", tabindex: "0", ...common, ...style }).children(...content)
 	})()
 	return h.span
@@ -353,12 +360,18 @@ export const splitCitations = (
 	let last = 0
 	for (const match of text.matchAll(MARKER)) {
 		const citation = citations.find((c) => c.label === match[1])
-		if (citation === undefined) continue
-		if (match.index > last) parts.push(text.slice(last, match.index))
+		if (citation === undefined) {
+			continue
+		}
+		if (match.index > last) {
+			parts.push(text.slice(last, match.index))
+		}
 		parts.push(citation)
 		last = match.index + match[0].length
 	}
-	if (last < text.length) parts.push(text.slice(last))
+	if (last < text.length) {
+		parts.push(text.slice(last))
+	}
 	return parts
 }
 

@@ -332,7 +332,9 @@ export const emojiOf = (name: string) => byName.get(name.toLowerCase())?.emoji
  */
 export const emojiMatches = (query: string, limit = 48): ReadonlyArray<EmojiEntry> => {
 	const q = query.trim().toLowerCase().replace(/^:/u, "").replaceAll(" ", "_")
-	if (q === "") return []
+	if (q === "") {
+		return []
+	}
 	const starts = EMOJI.filter((e) => e.name.startsWith(q))
 	const contains = EMOJI.filter((e) => !e.name.startsWith(q) && e.name.includes(q))
 	const words = EMOJI.filter(
@@ -479,20 +481,26 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 								.filter((c) => c !== "").length || 1
 				}
 				const settle = (current: HTMLButtonElement | undefined) => {
-					for (const b of buttons()) b.tabIndex = b === current ? 0 : -1
+					for (const b of buttons()) {
+						b.tabIndex = b === current ? 0 : -1
+					}
 				}
 				const keydown = (event: KeyboardEvent) => {
 					const all = buttons()
 					const target = event.target as HTMLElement
 					if (target instanceof HTMLInputElement) {
-						if (event.key !== "ArrowDown" || all.length === 0) return
+						if (event.key !== "ArrowDown" || all.length === 0) {
+							return
+						}
 						event.preventDefault()
 						settle(all[0])
 						all[0]!.focus()
 						return
 					}
 					const at = all.indexOf(target as HTMLButtonElement)
-					if (at < 0) return
+					if (at < 0) {
+						return
+					}
 					const step: Record<string, number> = {
 						ArrowRight: 1,
 						ArrowLeft: -1,
@@ -512,15 +520,21 @@ const RoveEmoji = Mount.makeStream("Emoji.Rove", { args: {} }, (node: HTMLElemen
 								: step[event.key] === undefined
 									? -1
 									: at + step[event.key]!
-					if (next === -1 && event.key !== "Home") return
+					if (next === -1 && event.key !== "Home") {
+						return
+					}
 					event.preventDefault()
 					const to = all[Math.min(Math.max(next, 0), all.length - 1)]
 					settle(to)
 					to?.focus()
 				}
 				const focusin = (event: FocusEvent) => {
-					if (event.target instanceof HTMLButtonElement && grid()?.contains(event.target) === true)
+					if (
+						event.target instanceof HTMLButtonElement &&
+						grid()?.contains(event.target) === true
+					) {
 						settle(event.target)
+					}
 				}
 				settle(buttons()[0])
 				node.addEventListener("keydown", keydown)

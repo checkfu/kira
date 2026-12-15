@@ -1,6 +1,8 @@
 import { Schema } from "effect"
-import { type Box, center, Point, rotatePoint, round } from "./Geometry.ts"
-import { Crop, HandleName, type Shape } from "./Scene.ts"
+import { center, Point, rotatePoint, round } from "./Geometry.ts"
+import type { Box } from "./Geometry.ts"
+import { HandleName } from "./Scene.ts"
+import type { Crop, Shape } from "./Scene.ts"
 
 // Cropping a picture: its box shows a part of it, and the whole of it is kept. The part is said as
 // fractions of the picture, so a cropped picture is sized like any other, and nothing here needs to
@@ -63,10 +65,18 @@ export const croppedBy = (
 		bottom = s.y + s.h
 	const leastW = Math.min(LEAST, s.w),
 		leastH = Math.min(LEAST, s.h)
-	if (drag.what.includes("w")) left = within(left + by.x, whole.x, right - leastW)
-	if (drag.what.includes("e")) right = within(right + by.x, left + leastW, whole.x + whole.w)
-	if (drag.what.includes("n")) top = within(top + by.y, whole.y, bottom - leastH)
-	if (drag.what.includes("s")) bottom = within(bottom + by.y, top + leastH, whole.y + whole.h)
+	if (drag.what.includes("w")) {
+		left = within(left + by.x, whole.x, right - leastW)
+	}
+	if (drag.what.includes("e")) {
+		right = within(right + by.x, left + leastW, whole.x + whole.w)
+	}
+	if (drag.what.includes("n")) {
+		top = within(top + by.y, whole.y, bottom - leastH)
+	}
+	if (drag.what.includes("s")) {
+		bottom = within(bottom + by.y, top + leastH, whole.y + whole.h)
+	}
 	const w = right - left,
 		h = bottom - top
 	// a box is turned about its own middle, which moved: put where what still shows stays where it was

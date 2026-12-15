@@ -102,7 +102,9 @@ export const textFormatPatch = (shape: Shape, action: TextFormatAction): ShapePa
 		case "Align":
 			return withFont({ align: action.align })
 		case "Color": {
-			if (now.color?.toLowerCase() === action.color.toLowerCase()) return null
+			if (now.color?.toLowerCase() === action.color.toLowerCase()) {
+				return null
+			}
 			const fills = shape.fills ?? []
 			const top = fills.filter((p) => p.visible !== false).at(-1)
 			// the paint on top takes the color; a layer with none gets one
@@ -112,7 +114,9 @@ export const textFormatPatch = (shape: Shape, action: TextFormatAction): ShapePa
 						? [...fills, { id: `${shape.id}-fill`, color: action.color }]
 						: // a picked color replaces the variable the paint came from
 							fills.map((p) => {
-								if (p.id !== top.id) return p
+								if (p.id !== top.id) {
+									return p
+								}
 								const { token: _token, ...rest } = p
 								return { ...rest, color: action.color }
 							}),

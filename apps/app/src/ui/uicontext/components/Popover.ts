@@ -1,8 +1,10 @@
-import { Component, Mount, type View } from "effect/ui"
+import { Component, Mount } from "effect/ui"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema, Stream } from "effect"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, motion, space, corner, elevation } from "./tokens.stylex.ts"
 
 // Popover: the native `popover="auto"` and CSS anchor positioning. The platform gives the top layer,
@@ -115,7 +117,9 @@ export const Anchor = Mount.makeStream(
 					const trigger = document.querySelector<HTMLElement>(
 						`[popovertarget="${CSS.escape(args.id)}"]`,
 					)
-					if (trigger === null) return () => {}
+					if (trigger === null) {
+						return () => {}
+					}
 					if (CSS.supports("anchor-name: --a")) {
 						const name = anchorName(args.id)
 						trigger.style.setProperty("anchor-name", name)
@@ -123,15 +127,19 @@ export const Anchor = Mount.makeStream(
 						return () => trigger.style.removeProperty("anchor-name")
 					}
 					const place = (event: Event) => {
-						if ((event as ToggleEvent).newState !== "open") return
+						if ((event as ToggleEvent).newState !== "open") {
+							return
+						}
 						const rect = trigger.getBoundingClientRect()
 						node.style.setProperty("position", "fixed")
 						node.style.setProperty("inset", "auto")
 						node.style.setProperty("top", `${rect.bottom + 4}px`)
 						// the start edge in the popover's reading direction
-						if (getComputedStyle(node).direction === "rtl")
+						if (getComputedStyle(node).direction === "rtl") {
 							node.style.setProperty("right", `${innerWidth - rect.right}px`)
-						else node.style.setProperty("left", `${rect.left}px`)
+						} else {
+							node.style.setProperty("left", `${rect.left}px`)
+						}
 					}
 					node.addEventListener("toggle", place)
 					return () => node.removeEventListener("toggle", place)

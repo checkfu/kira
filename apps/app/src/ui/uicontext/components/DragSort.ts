@@ -116,8 +116,12 @@ const scrollerOf = (from: HTMLElement, stop: HTMLElement, axis: "x" | "y"): HTML
 		const style = getComputedStyle(el)
 		const overflow = axis === "y" ? style.overflowY : style.overflowX
 		const room = axis === "y" ? el.scrollHeight > el.clientHeight : el.scrollWidth > el.clientWidth
-		if (room && (overflow === "auto" || overflow === "scroll")) return el
-		if (el === stop && axis === "y" && !stop.hasAttribute("data-drag-outer-scroll")) return null
+		if (room && (overflow === "auto" || overflow === "scroll")) {
+			return el
+		}
+		if (el === stop && axis === "y" && !stop.hasAttribute("data-drag-outer-scroll")) {
+			return null
+		}
 	}
 	return null
 }
@@ -128,12 +132,16 @@ const afterTransition = (el: HTMLElement, done: () => void) => {
 		0,
 		...getComputedStyle(el)
 			.transitionDuration.split(",")
-			.map((s) => parseFloat(s) * 1000),
+			.map((s) => Number.parseFloat(s) * 1000),
 	)
-	if (!(ms > 0)) return done()
+	if (!(ms > 0)) {
+		return done()
+	}
 	let finished = false
 	const finish = (event?: Event) => {
-		if (finished || (event !== undefined && event.target !== el)) return
+		if (finished || (event !== undefined && event.target !== el)) {
+			return
+		}
 		finished = true
 		el.removeEventListener("transitionend", finish)
 		clearTimeout(timer)
@@ -159,7 +167,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					const view = doc.defaultView ?? window
 					const emit = (event: DragSortEvent) => {
 						const message = toMessage(event)
-						if (message !== undefined) Queue.offerUnsafe(queue, message)
+						if (message !== undefined) {
+							Queue.offerUnsafe(queue, message)
+						}
 					}
 
 					type Press = {
@@ -214,14 +224,16 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						)
 
 					const gapOf = (zone: HTMLElement) => {
-						const gap = parseFloat(getComputedStyle(listOf(zone)).rowGap)
+						const gap = Number.parseFloat(getComputedStyle(listOf(zone)).rowGap)
 						return Number.isFinite(gap) ? gap : 0
 					}
 
 					/** an item's place in its list, measured before anything moved it */
 					const measure = (d: Drag, el: HTMLElement, list: HTMLElement): Measure => {
 						const known = d.measured.get(el)
-						if (known !== undefined) return known
+						if (known !== undefined) {
+							return known
+						}
 						const box = el.getBoundingClientRect()
 						const m = { offset: box.top - list.getBoundingClientRect().top, height: box.height }
 						d.measured.set(el, m)
@@ -256,10 +268,16 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 								const shift =
 									(after !== -1 && k >= after ? -lift : 0) +
 									(room > 0 && k >= target!.index! ? room : 0)
-								if (shift !== 0) next.set(el, shift)
+								if (shift !== 0) {
+									next.set(el, shift)
+								}
 							})
 						}
-						for (const el of d.shifted) if (!next.has(el)) el.style.translate = ""
+						for (const el of d.shifted) {
+							if (!next.has(el)) {
+								el.style.translate = ""
+							}
+						}
 						d.shifted.clear()
 						for (const [el, shift] of next) {
 							el.style.transition = slide
@@ -275,11 +293,14 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 								const r = z.getBoundingClientRect()
 								return d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom
 							}) ?? d.target?.zone
-						if (zone === undefined) return null
+						if (zone === undefined) {
+							return null
+						}
 						const sorting = zone !== d.from ? zone.getAttribute("data-drag-sorted") : null
 						const sorted = sorting !== null && !(sorting === "hold" && d.hold)
-						if (sorted || zone.hasAttribute("data-drag-unordered"))
+						if (sorted || zone.hasAttribute("data-drag-unordered")) {
 							return { zone, index: null, sorted }
+						}
 						const list = listOf(zone)
 						const top = list.getBoundingClientRect().top
 						const others = itemsIn(zone).filter((el) => el !== d.source)
@@ -290,7 +311,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						others.forEach((el, k) => {
 							const m = measure(d, el, list)
 							const at = top + m.offset - (after !== -1 && k >= after ? lift : 0)
-							if (at + m.height / 2 < middle) index = k + 1
+							if (at + m.height / 2 < middle) {
+								index = k + 1
+							}
 						})
 						return { zone, index, sorted: false }
 					}
@@ -339,7 +362,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 
 					const frame = () => {
 						const d = drag
-						if (d === null) return
+						if (d === null) {
+							return
+						}
 						d.frame = view.requestAnimationFrame(frame)
 						aim(d)
 						// after looking: a virtual list draws the rows it scrolls to once it hears the scroll,
@@ -350,14 +375,20 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					/** Finds what the pointer is over in the frame the user sees. */
 					const aim = (d: Drag) => {
 						const middle = place(d)
-						if (overInto(d)) return
+						if (overInto(d)) {
+							return
+						}
 						const target = targetAt(d, middle)
 						hint(d, target)
-						if (target?.zone === d.target?.zone && target?.index === d.target?.index) return
+						if (target?.zone === d.target?.zone && target?.index === d.target?.index) {
+							return
+						}
 						d.target?.zone.removeAttribute("data-drag-over")
 						target?.zone.setAttribute("data-drag-over", "")
 						d.target = target
-						if (target !== null) d.near = target.zone
+						if (target !== null) {
+							d.near = target.zone
+						}
 						shiftAll(d, target)
 					}
 
@@ -365,7 +396,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					const hint = (d: Drag, target: Target | null) => {
 						const zone =
 							target?.sorted === true ? (target.zone.getAttribute("data-drag-zone") ?? "") : null
-						if (zone === d.hinted) return
+						if (zone === d.hinted) {
+							return
+						}
 						d.hinted = zone
 						emit({ phase: "sorted", item: d.id, zone })
 					}
@@ -377,8 +410,15 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						const el = hit !== null && node.contains(hit) ? hit : null
 						const was = d.into
 						// rows just scrolled into view may not be drawn yet: until they are, the last row holds
-						if (el === null && was !== null && d.scrolled && under !== null && node.contains(under))
+						if (
+							el === null &&
+							was !== null &&
+							d.scrolled &&
+							under !== null &&
+							node.contains(under)
+						) {
 							return true
+						}
 						if (el === null) {
 							if (was !== null) {
 								d.into = null
@@ -393,9 +433,12 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 							y: Math.round(d.y - box.top),
 							height: Math.round(box.height),
 						}
-						if (was !== null && was.el === el && was.y === into.y && was.height === into.height)
+						if (was !== null && was.el === el && was.y === into.y && was.height === into.height) {
 							return true
-						if (was !== null && was.el !== el) emit({ phase: "leave", item: d.id, into: was.id })
+						}
+						if (was !== null && was.el !== el) {
+							emit({ phase: "leave", item: d.id, into: was.id })
+						}
 						d.into = into
 						d.near = el
 						if (d.target !== null) {
@@ -412,13 +455,17 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						// an item outside every zone (a tree's row) drops only onto targets
 						const from = zoneOf(source) ?? node
 						const id = source.getAttribute("data-drag-item")
-						if (id === null) return
+						if (id === null) {
+							return
+						}
 						scope = source.getAttribute("data-drag-scope")
 						view.getSelection()?.removeAllRanges()
 						const box = source.getBoundingClientRect()
 						const clone = source.cloneNode(true) as HTMLElement
 						clone.removeAttribute("data-drag-item")
-						for (const el of [clone, ...clone.querySelectorAll("[id]")]) el.removeAttribute("id")
+						for (const el of [clone, ...clone.querySelectorAll("[id]")]) {
+							el.removeAttribute("id")
+						}
 						clone.setAttribute("aria-hidden", "true")
 						clone.inert = true
 						const look = getComputedStyle(source)
@@ -487,13 +534,19 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					const finish = (d: Drag, animate: boolean) => {
 						view.cancelAnimationFrame(d.frame)
 						d.target?.zone.removeAttribute("data-drag-over")
-						for (const [el, value] of d.snapped) el.style.scrollSnapType = value
+						for (const [el, value] of d.snapped) {
+							el.style.scrollSnapType = value
+						}
 						node.style.cursor = ""
 						for (const el of d.shifted) {
-							if (!animate) el.style.transition = "none"
+							if (!animate) {
+								el.style.transition = "none"
+							}
 							el.style.translate = ""
 						}
-						if (!animate) void node.offsetHeight
+						if (!animate) {
+							void node.offsetHeight
+						}
 						const landed =
 							node.querySelector<HTMLElement>(`[data-drag-item="${CSS.escape(d.id)}"]`) ?? null
 						if (landed !== d.source) {
@@ -506,7 +559,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 								landed.style.opacity = ""
 								landed.style.transition = ""
 							}
-							for (const el of d.shifted) el.style.transition = ""
+							for (const el of d.shifted) {
+								el.style.transition = ""
+							}
 							d.shifted.clear()
 							settling = null
 						}
@@ -528,10 +583,14 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 
 					const end = (cancelled: boolean) => {
 						const d = drag
-						if (d === null) return
+						if (d === null) {
+							return
+						}
 						drag = null
 						view.cancelAnimationFrame(d.frame)
-						if (node.hasPointerCapture(d.pointer)) node.releasePointerCapture(d.pointer)
+						if (node.hasPointerCapture(d.pointer)) {
+							node.releasePointerCapture(d.pointer)
+						}
 						// the click that ends a drag isn't a click on what's under it
 						const swallow = (click: MouseEvent) => {
 							click.stopPropagation()
@@ -573,11 +632,15 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					const settleAfter = (d: Drag) => {
 						let waited = false
 						const observer = new MutationObserver((records) => {
-							if (records.every((r) => d.clone.contains(r.target))) return
+							if (records.every((r) => d.clone.contains(r.target))) {
+								return
+							}
 							land()
 						})
 						const land = () => {
-							if (waited) return
+							if (waited) {
+								return
+							}
 							waited = true
 							observer.disconnect()
 							view.clearTimeout(timer)
@@ -593,15 +656,23 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					}
 
 					const clearPress = () => {
-						if (press !== null) view.clearTimeout(press.timer)
+						if (press !== null) {
+							view.clearTimeout(press.timer)
+						}
 						press = null
 					}
 
 					const down = (event: PointerEvent) => {
-						if (drag !== null || settling !== null) return
+						if (drag !== null || settling !== null) {
+							return
+						}
 						// a second finger is a pinch, not a drag
-						if (press !== null) return clearPress()
-						if (event.button !== 0 || !event.isPrimary) return
+						if (press !== null) {
+							return clearPress()
+						}
+						if (event.button !== 0 || !event.isPrimary) {
+							return
+						}
 						const target = event.target instanceof Element ? event.target : null
 						const item = target?.closest<HTMLElement>("[data-drag-item]")
 						if (
@@ -609,8 +680,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 							item === undefined ||
 							!node.contains(item) ||
 							item.hasAttribute("data-drag-fixed")
-						)
+						) {
 							return
+						}
 						const ignored = target?.closest(IGNORE)
 						// a control inside the item keeps its press; an item that is itself a button drags, and so
 						// does a control marked as a grip (`data-drag-grip`: a title that opens the item when pressed)
@@ -620,8 +692,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 							ignored !== item &&
 							item.contains(ignored) &&
 							!ignored.hasAttribute("data-drag-grip")
-						)
+						) {
 							return
+						}
 						const touch = event.pointerType === "touch"
 						const p: Press = {
 							id: event.pointerId,
@@ -633,7 +706,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 						}
 						if (touch) {
 							p.timer = view.setTimeout(() => {
-								if (press !== p) return
+								if (press !== p) {
+									return
+								}
 								press = null
 								start(p, p.x, p.y)
 							}, HOLD_MS)
@@ -643,37 +718,53 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 
 					const move = (event: PointerEvent) => {
 						if (drag !== null) {
-							if (event.pointerId !== drag.pointer) return
+							if (event.pointerId !== drag.pointer) {
+								return
+							}
 							drag.x = event.clientX
 							drag.y = event.clientY
 							drag.hold = event.metaKey || event.ctrlKey
 							return
 						}
 						const p = press
-						if (p === null || event.pointerId !== p.id) return
+						if (p === null || event.pointerId !== p.id) {
+							return
+						}
 						const far = Math.hypot(event.clientX - p.x, event.clientY - p.y)
 						if (p.touch) {
 							// moving before the hold is a scroll
-							if (far > HOLD_SLOP) clearPress()
+							if (far > HOLD_SLOP) {
+								clearPress()
+							}
 							return
 						}
-						if (far < THRESHOLD) return
+						if (far < THRESHOLD) {
+							return
+						}
 						press = null
 						start(p, event.clientX, event.clientY)
 					}
 
 					const up = (event: PointerEvent) => {
-						if (press?.id === event.pointerId) clearPress()
-						if (drag !== null && event.pointerId === drag.pointer)
+						if (press?.id === event.pointerId) {
+							clearPress()
+						}
+						if (drag !== null && event.pointerId === drag.pointer) {
 							end(event.type === "pointercancel")
+						}
 					}
 
 					const key = (event: KeyboardEvent) => {
-						if (drag === null) return
+						if (drag === null) {
+							return
+						}
 						// the next frame looks again, with or without mod
-						if (event.key === "Meta" || event.key === "Control")
+						if (event.key === "Meta" || event.key === "Control") {
 							drag.hold = event.type === "keydown"
-						if (event.key !== "Escape" || event.type !== "keydown") return
+						}
+						if (event.key !== "Escape" || event.type !== "keydown") {
+							return
+						}
 						event.preventDefault()
 						event.stopPropagation()
 						end(true)
@@ -682,17 +773,25 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					// a finger that picked an item up moves it instead of the page; the listener has to
 					// be there before the touch starts for the browser to let it hold the scroll back
 					const touchMove = (event: TouchEvent) => {
-						if (drag !== null && event.cancelable) event.preventDefault()
+						if (drag !== null && event.cancelable) {
+							event.preventDefault()
+						}
 					}
 					const menu = (event: Event) => {
-						if (drag !== null || press?.touch === true) event.preventDefault()
+						if (drag !== null || press?.touch === true) {
+							event.preventDefault()
+						}
 					}
 					const select = (event: Event) => {
-						if (drag !== null || press !== null) event.preventDefault()
+						if (drag !== null || press !== null) {
+							event.preventDefault()
+						}
 					}
 					const nativeDrag = (event: DragEvent) => {
 						const target = event.target instanceof Element ? event.target : null
-						if (target?.closest("[data-drag-item]") !== null) event.preventDefault()
+						if (target?.closest("[data-drag-item]") !== null) {
+							event.preventDefault()
+						}
 					}
 
 					node.addEventListener("pointerdown", down)
@@ -712,7 +811,9 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 							view.cancelAnimationFrame(drag.frame)
 							drag.clone.remove()
 							drag.source.style.opacity = ""
-							for (const el of drag.shifted) el.style.translate = ""
+							for (const el of drag.shifted) {
+								el.style.translate = ""
+							}
 							drag = null
 						}
 						settling?.()

@@ -92,18 +92,25 @@ export const readPaste = (data: {
 	const shapes =
 		(marked === undefined ? null : parse(unattr(marked))) ??
 		(data.text.trimStart().startsWith("{") ? parse(data.text) : null)
-	if (shapes !== null) return { _tag: "Layers", shapes }
+	if (shapes !== null) {
+		return { _tag: "Layers", shapes }
+	}
 	const board = boardShapes(data.text)
-	if (board !== null)
+	if (board !== null) {
 		return { _tag: "Layers", shapes: board, outside: true, source: "a whiteboard" }
+	}
 	const source = [data.svg, data.text, svgIn(data.html)].find((t) => t !== undefined && isSvg(t))
 	const svg = source === undefined ? null : svgToShapes(source, "svg", data.name)
-	if (svg !== null) return { _tag: "Layers", shapes: svg, outside: true, source: "SVG" }
+	if (svg !== null) {
+		return { _tag: "Layers", shapes: svg, outside: true, source: "SVG" }
+	}
 	// a piece of a web page, or HTML and CSS written out as text
 	const page = [data.html, data.text].find(isHtmlLayout)
 	const html = page === undefined ? null : htmlToShapes(page)
-	if (html !== null) return { _tag: "Layers", shapes: html, outside: true, source: "HTML" }
-	const text = data.text.replace(/\r\n?/gu, "\n").trim()
+	if (html !== null) {
+		return { _tag: "Layers", shapes: html, outside: true, source: "HTML" }
+	}
+	const text = data.text.replaceAll(/\r\n?/gu, "\n").trim()
 	return text === "" ? null : { _tag: "Text", text }
 }
 
@@ -112,14 +119,17 @@ export const readPaste = (data: {
  * bytes start with an eight-letter name such as "abc-defg". Null when the HTML holds none.
  */
 export const designArchive = (html: string): Uint8Array | null => {
-	if (!html.includes("<!--(")) return null
+	if (!html.includes("<!--(")) {
+		return null
+	}
 	for (const [, , data] of html
 		.replaceAll(/\s+/gu, "")
 		.matchAll(/<!--\((\w+)\)([\w+/=-]+)\(\/\1\)-->/gu)) {
 		try {
 			const binary = atob(data!.replaceAll("-", "+").replaceAll("_", "/"))
-			if (binary.length > 12 && /^[a-z]{3}-[a-z.]{4}$/u.test(binary.slice(0, 8)))
+			if (binary.length > 12 && /^[a-z]{3}-[a-z.]{4}$/u.test(binary.slice(0, 8))) {
 				return Uint8Array.from(binary, (c) => c.charCodeAt(0))
+			}
 		} catch {
 			continue
 		}

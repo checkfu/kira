@@ -1,5 +1,6 @@
 import type { Box } from "./Geometry.ts"
-import { type CanvasChange, isHidden, patch, type SceneIndex, type Shape } from "./Scene.ts"
+import { isHidden, patch } from "./Scene.ts"
+import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
 
 // An auto-layout frame's spacing, to drag on the canvas: the gap between its children and its four
 // paddings. Host-free: the canvas finds the zones to draw and press, and turns a drag into a value.
@@ -18,7 +19,9 @@ export const spacingZones = (
 	frame: Shape,
 ): ReadonlyArray<{ readonly handle: SpacingHandle; readonly box: Box }> => {
 	const layout = frame.layout
-	if (layout === undefined) return []
+	if (layout === undefined) {
+		return []
+	}
 	const [top, right, bottom, left] = layout.padding
 	const kids = (index.children.get(frame.id) ?? []).filter((k) => !isHidden(index, k))
 	const row = layout.direction === "row"
@@ -58,7 +61,9 @@ export const spacingZones = (
 /** What a spacing handle sets now. */
 export const spacingValue = (frame: Shape, handle: SpacingHandle): number => {
 	const layout = frame.layout
-	if (layout === undefined) return 0
+	if (layout === undefined) {
+		return 0
+	}
 	switch (handle) {
 		case "gap":
 			return layout.gap
@@ -109,8 +114,12 @@ export const spacingTargets = (
 	handle: SpacingHandle,
 	sides: SpacingSides,
 ): ReadonlyArray<SpacingHandle> => {
-	if (handle === "gap" || sides === "one") return [handle]
-	if (sides === "all") return order
+	if (handle === "gap" || sides === "one") {
+		return [handle]
+	}
+	if (sides === "all") {
+		return order
+	}
 	const i = order.indexOf(handle)
 	return [handle, order[(i + 2) % 4]!]
 }
@@ -131,18 +140,22 @@ export const snapSpacing = (
 ): { readonly value: number; readonly hit: number | null } => {
 	const value = Math.max(0, Math.round(raw))
 	const layout = frame.layout
-	if (layout === undefined) return { value, hit: null }
+	if (layout === undefined) {
+		return { value, hit: null }
+	}
 	const moving = new Set(spacingTargets(handle, sides))
 	const others = (["gap", ...order] as const)
 		.filter((h) => !moving.has(h) && (h !== "gap" || hasGap(layout)))
 		.map((h) => spacingValue(frame, h))
 	let best: number | null = null
-	for (const c of others)
+	for (const c of others) {
 		if (
 			Math.abs(c - raw) * zoom <= reach &&
 			(best === null || Math.abs(c - raw) < Math.abs(best - raw))
-		)
+		) {
 			best = c
+		}
+	}
 	return best === null ? { value, hit: null } : { value: best, hit: best }
 }
 
@@ -157,7 +170,9 @@ export const spacingChange = (
 ): CanvasChange => {
 	const layout = frame.layout!
 	const v = Math.max(0, Math.round(value))
-	if (handle === "gap") return patch([{ id: frame.id, patch: { layout: { ...layout, gap: v } } }])
+	if (handle === "gap") {
+		return patch([{ id: frame.id, patch: { layout: { ...layout, gap: v } } }])
+	}
 	const set = new Set(spacingTargets(handle, sides))
 	const [t, r, b, l] = layout.padding
 	const at = (i: number, n: number) => (set.has(order[i]!) ? v : n)

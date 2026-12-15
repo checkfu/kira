@@ -49,48 +49,71 @@ export const dragMount = <M>(
 					}
 					const flush = () => {
 						frame = 0
-						if (last !== null && start !== null)
+						if (last !== null && start !== null) {
 							Queue.offerUnsafe(queue, toMessage(point(last, "move")))
+						}
 						last = null
 					}
 					const down = (e: PointerEvent) => {
-						if (e.button !== 0 || start !== null) return
+						if (e.button !== 0 || start !== null) {
+							return
+						}
 						e.preventDefault()
 						start = { x: e.clientX, y: e.clientY, id: e.pointerId }
 						node.setPointerCapture(e.pointerId)
 						// a scrub hides the pointer's travel: the value is what moves
-						if (options.lock === true) document.body.style.setProperty("cursor", "ew-resize")
+						if (options.lock === true) {
+							document.body.style.setProperty("cursor", "ew-resize")
+						}
 						Queue.offerUnsafe(queue, toMessage(point(e, "start")))
 					}
 					const move = (e: PointerEvent) => {
-						if (start === null || e.pointerId !== start.id) return
+						if (start === null || e.pointerId !== start.id) {
+							return
+						}
 						last = e
-						if (frame === 0) frame = requestAnimationFrame(flush)
+						if (frame === 0) {
+							frame = requestAnimationFrame(flush)
+						}
 					}
 					const up = (e: PointerEvent) => {
-						if (start === null || e.pointerId !== start.id) return
+						if (start === null || e.pointerId !== start.id) {
+							return
+						}
 						cancelAnimationFrame(frame)
 						frame = 0
 						last = null
 						Queue.offerUnsafe(queue, toMessage(point(e, "end")))
 						start = null
-						if (options.lock === true) document.body.style.removeProperty("cursor")
+						if (options.lock === true) {
+							document.body.style.removeProperty("cursor")
+						}
 					}
 					const giveUp = () => {
-						if (options.givenUp === undefined) return
+						if (options.givenUp === undefined) {
+							return
+						}
 						cancelAnimationFrame(frame)
 						frame = 0
 						last = null
 						start = null
-						if (options.lock === true) document.body.style.removeProperty("cursor")
+						if (options.lock === true) {
+							document.body.style.removeProperty("cursor")
+						}
 						Queue.offerUnsafe(queue, options.givenUp())
 					}
 					const taken = (e: PointerEvent) => {
-						if (options.givenUp === undefined) return up(e)
-						if (start !== null && e.pointerId === start.id) giveUp()
+						if (options.givenUp === undefined) {
+							return up(e)
+						}
+						if (start !== null && e.pointerId === start.id) {
+							giveUp()
+						}
 					}
 					const escaped = (e: KeyboardEvent) => {
-						if (e.key !== "Escape" || start === null || options.givenUp === undefined) return
+						if (e.key !== "Escape" || start === null || options.givenUp === undefined) {
+							return
+						}
 						// this Escape ends the drag, and nothing else
 						e.stopPropagation()
 						giveUp()

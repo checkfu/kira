@@ -133,8 +133,12 @@ export const conditionsHold = (
 	const groups = ruleGroups(conditions)
 		.map((g) => g.filter(written))
 		.filter((g) => g.length > 0)
-	if (groups.length === 0) return true
+	if (groups.length === 0) {
+		return true
+	}
 	const results = groups.map((g) => g.map(verdict))
-	if (results.some((g) => g.includes(undefined))) return undefined
+	if (results.some((g) => g.includes(undefined))) {
+		return undefined
+	}
 	return results.some((g) => g.every((x) => x === true))
 }

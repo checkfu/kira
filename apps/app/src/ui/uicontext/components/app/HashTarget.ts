@@ -32,7 +32,9 @@ export type Landing = "scrolled" | "moved" | "gave-up"
 
 /** The element id a #hash names, or null for none: a malformed escape, as in `#%`, is matched as written. */
 export const idOfHash = (hash: string): string | null => {
-	if (hash.length <= 1) return null
+	if (hash.length <= 1) {
+		return null
+	}
 	const raw = hash.slice(1)
 	try {
 		return decodeURIComponent(raw)
@@ -48,29 +50,41 @@ export const scrollToHash = (
 	wait: Duration.Input = HASH_WAIT,
 ): Effect.Effect<Landing | null> => {
 	const id = idOfHash(hash)
-	if (id === null) return Effect.succeed(null)
+	if (id === null) {
+		return Effect.succeed(null)
+	}
 	return Effect.callback<Landing>((resume) => {
 		let stops: ReadonlyArray<() => void> = []
 		let done = false
 		const finish = (landing: Landing) => {
-			if (done) return
+			if (done) {
+				return
+			}
 			done = true
-			for (const stop of stops) stop()
+			for (const stop of stops) {
+				stop()
+			}
 			resume(Effect.succeed(landing))
 		}
 		const land = () => {
 			const element = page.find(id)
-			if (element === null) return
+			if (element === null) {
+				return
+			}
 			element.scrollIntoView({ block: "start", behavior: page.reducedMotion() ? "auto" : "smooth" })
 			finish("scrolled")
 		}
 		land()
-		if (done) return
+		if (done) {
+			return
+		}
 		stops = [page.onChange(land), page.onInput(() => finish("moved"))]
 		// a timeout or the next navigation interrupts the wait
 		return Effect.sync(() => {
 			done = true
-			for (const stop of stops) stop()
+			for (const stop of stops) {
+				stop()
+			}
 		})
 	}).pipe(
 		Effect.timeoutOrElse({ duration: wait, orElse: () => Effect.succeed<Landing>("gave-up") }),

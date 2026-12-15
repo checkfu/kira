@@ -20,7 +20,9 @@ const inWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]
 /** How many of `char` run back from `at` (before it), or on from it (after it). */
 const runOf = (text: string, at: number, char: string, step: 1 | -1) => {
 	let count = 0
-	while (text[step === 1 ? at + count : at - 1 - count] === char) count += 1
+	while (text[step === 1 ? at + count : at - 1 - count] === char) {
+		count += 1
+	}
 	return count
 }
 
@@ -173,7 +175,7 @@ export const tidied = (text: string): string =>
 				return line
 			}
 			// a bold pair with nothing in it reads as one run of four, between spaces
-			let next = line.replace(/(^|\s)(?:\*{4}|_{4})(?=\s|$)/gu, "$1")
+			let next = line.replaceAll(/(^|\s)(?:\*{4}|_{4})(?=\s|$)/gu, "$1")
 			for (const mark of ["bold", "italic"] as const) {
 				const width = mark === "bold" ? 2 : 1
 				for (const char of ["*", "_"]) {

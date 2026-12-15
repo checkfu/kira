@@ -11,7 +11,8 @@ import {
 	PersonaState,
 	personaWords,
 } from "./domain/Persona.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, motion } from "./tokens.stylex.ts"
 import { personaColor } from "./persona.stylex.ts"
 

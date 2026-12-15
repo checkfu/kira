@@ -1,6 +1,8 @@
 import { Schema } from "effect"
-import { addDays, addMonths, type IsoDate } from "../dates/DateMath.ts"
-import { CompletedWindow, type Item, type View } from "./Record.ts"
+import { addDays, addMonths } from "../dates/DateMath.ts"
+import type { IsoDate } from "../dates/DateMath.ts"
+import { CompletedWindow } from "./Record.ts"
+import type { Item, View } from "./Record.ts"
 
 // Finished records: which of them a view shows, and in what order. The app says what finished means
 // (a status field's Done and Canceled, and the date each was finished); the view holds the person's
@@ -51,11 +53,17 @@ export const withinCompleted = (
 	today: IsoDate = deviceToday(),
 ): ReadonlyArray<Item> => {
 	const span = view.completed ?? "all"
-	if (completion === undefined || span === "all") return items
-	if (span === "none") return items.filter((item) => !isCompleted(completion, item))
+	if (completion === undefined || span === "all") {
+		return items
+	}
+	if (span === "none") {
+		return items.filter((item) => !isCompleted(completion, item))
+	}
 	const start = windowStart(span, today)
 	return items.filter((item) => {
-		if (!isCompleted(completion, item)) return true
+		if (!isCompleted(completion, item)) {
+			return true
+		}
 		const day = dayOf(item, completion)
 		return day !== null && day >= start
 	})
@@ -70,9 +78,13 @@ export const completedByRecency = (
 	view: Pick<View, "completedByRecency">,
 	completion: Completion | undefined,
 ): ReadonlyArray<Item> => {
-	if (completion === undefined || view.completedByRecency !== true) return sorted
+	if (completion === undefined || view.completedByRecency !== true) {
+		return sorted
+	}
 	const done = sorted.filter((item) => isCompleted(completion, item))
-	if (done.length < 2) return sorted
+	if (done.length < 2) {
+		return sorted
+	}
 	const latest = [...done].sort((a, b) =>
 		(dayOf(b, completion) ?? "").localeCompare(dayOf(a, completion) ?? ""),
 	)

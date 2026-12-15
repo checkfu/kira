@@ -1,19 +1,15 @@
-import { Mount, type View } from "effect/ui"
+import { Mount } from "effect/ui"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Effect, Stream } from "effect"
 import { ContextMenu as KitContextMenu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import type { ContextMenuState } from "./Menu.core.ts"
-import {
-	eventOf,
-	itemsOf,
-	type MenuEntry,
-	type MenuEvents,
-	menuPopupStyle,
-	menuRows,
-} from "./Menu.ts"
+import { eventOf, itemsOf, menuPopupStyle, menuRows } from "./Menu.ts"
+import type { MenuEntry, MenuEvents } from "./Menu.ts"
 import { motionStyles } from "./Motion.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, stroke } from "./tokens.stylex.ts"
 import { only } from "./Emit.ts"
 
@@ -67,13 +63,16 @@ const ContextKeys = /* @__PURE__ */ Mount.makeStream("ContextMenu.Keys", {}, (no
 					if (
 						event.defaultPrevented ||
 						!(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))
-					)
+					) {
 						return
+					}
 					const area =
 						event.target instanceof Element
 							? event.target.closest<HTMLElement>("[data-menu-context]")
 							: null
-					if (area === null || !node.contains(area)) return
+					if (area === null || !node.contains(area)) {
+						return
+					}
 					event.preventDefault()
 					const box = area.getBoundingClientRect()
 					const x = getComputedStyle(area).direction === "rtl" ? box.right - 8 : box.left + 8

@@ -22,7 +22,7 @@ export type SvgNode = {
 type Node = SvgNode
 
 const decode = (s: string) =>
-	s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/giu, (_, e: string) =>
+	s.replaceAll(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/giu, (_, e: string) =>
 		e === "lt"
 			? "<"
 			: e === "gt"
@@ -42,8 +42,9 @@ const decode = (s: string) =>
 
 const attrsOf = (source: string) => {
 	const out: Record<string, string> = {}
-	for (const m of source.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu))
+	for (const m of source.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)) {
 		out[m[1]!.replace(/^xlink:/u, "")] = decode(m[2] ?? m[3] ?? "")
+	}
 	return out
 }
 
@@ -52,10 +53,10 @@ export const parseTree = (text: string): SvgNode | null => {
 	const root: Node = { tag: "#root", attrs: {}, children: [], text: "" }
 	const stack: Array<Node> = [root]
 	const clean = text
-		.replace(/<!--[\s\S]*?-->/gu, "")
-		.replace(/<\?[\s\S]*?\?>/gu, "")
-		.replace(/<!DOCTYPE[^>]*>/giu, "")
-		.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, (_, body: string) => body.replaceAll("<", "&lt;"))
+		.replaceAll(/<!--[\s\S]*?-->/gu, "")
+		.replaceAll(/<\?[\s\S]*?\?>/gu, "")
+		.replaceAll(/<!DOCTYPE[^>]*>/giu, "")
+		.replaceAll(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, (_, body: string) => body.replaceAll("<", "&lt;"))
 	for (const m of clean.matchAll(
 		/<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/gu,
 	)) {
@@ -67,12 +68,16 @@ export const parseTree = (text: string): SvgNode | null => {
 		const tag = m[2]!.replace(/^svg:/u, "").toLowerCase()
 		if (m[1] === "/") {
 			const at = stack.findLastIndex((n) => n.tag === tag)
-			if (at > 0) stack.length = at
+			if (at > 0) {
+				stack.length = at
+			}
 			continue
 		}
 		const node: Node = { tag, attrs: attrsOf(m[3] ?? ""), children: [], text: "" }
 		top.children.push(node)
-		if (m[4] !== "/") stack.push(node)
+		if (m[4] !== "/") {
+			stack.push(node)
+		}
 	}
 	const find = (n: Node): Node | null =>
 		n.tag === "svg" ? n : n.children.reduce<Node | null>((hit, c) => hit ?? find(c), null)
@@ -121,7 +126,9 @@ export const transformOf = (s: string | undefined): Matrix => {
 		const rad = ((v[0] ?? 0) * Math.PI) / 180
 		switch (t[1]!.toLowerCase()) {
 			case "matrix":
-				if (v.length === 6) m = times(m, v as unknown as Matrix)
+				if (v.length === 6) {
+					m = times(m, v as unknown as Matrix)
+				}
 				break
 			case "translate":
 				m = times(m, [1, 0, 0, 1, v[0] ?? 0, v[1] ?? 0])
@@ -179,7 +186,7 @@ const arcCurves = (
 	x2: number,
 	y2: number,
 ) => {
-	if (rx === 0 || ry === 0)
+	if (rx === 0 || ry === 0) {
 		return [
 			[
 				{ x: x1, y: y1 },
@@ -187,6 +194,7 @@ const arcCurves = (
 				{ x: x2, y: y2 },
 			],
 		] as const
+	}
 	const phi = (angle * Math.PI) / 180,
 		cos = Math.cos(phi),
 		sin = Math.sin(phi)
@@ -212,8 +220,12 @@ const arcCurves = (
 		Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
 	const t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
 	let dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
-	if (!sweep && dt > 0) dt -= 2 * Math.PI
-	if (sweep && dt < 0) dt += 2 * Math.PI
+	if (!sweep && dt > 0) {
+		dt -= 2 * Math.PI
+	}
+	if (sweep && dt < 0) {
+		dt += 2 * Math.PI
+	}
 	const parts = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2)))
 	const step = dt / parts,
 		k = (4 / 3) * Math.tan(step / 4)
@@ -270,11 +282,15 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 		subs.push(sub)
 	}
 	const lineTo = (px: number, py: number) => {
-		if (sub === null) start(x, y)
+		if (sub === null) {
+			start(x, y)
+		}
 		sub!.nodes.push({ x: px, y: py })
 	}
 	const curveTo = (c1x: number, c1y: number, c2x: number, c2y: number, px: number, py: number) => {
-		if (sub === null) start(x, y)
+		if (sub === null) {
+			start(x, y)
+		}
 		const last = sub!.nodes[sub!.nodes.length - 1]!
 		last.out = { x: c1x - last.x, y: c1y - last.y }
 		sub!.nodes.push({ x: px, y: py, in: { x: c2x - px, y: c2y - py } })
@@ -296,7 +312,9 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 					Math.abs(first.x - last.x) < 1e-6 &&
 					Math.abs(first.y - last.y) < 1e-6
 				) {
-					if (last.in !== undefined) first.in = last.in
+					if (last.in !== undefined) {
+						first.in = last.in
+					}
 					s.nodes.pop()
 				}
 			}
@@ -381,8 +399,9 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 					a[4] !== 0,
 					px,
 					py,
-				))
+				)) {
 					curveTo(c1.x, c1.y, c2.x, c2.y, end.x, end.y)
+				}
 				x = px
 				y = py
 			}
@@ -402,7 +421,9 @@ const arcArgs = (s: string): Array<number> => {
 		const m = flag
 			? /^[\s,]*([01])/u.exec(rest)
 			: /^[\s,]*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/iu.exec(rest)
-		if (m === null) break
+		if (m === null) {
+			break
+		}
 		out.push(Number(m[1]))
 		rest = rest.slice(m[0].length)
 	}
@@ -440,8 +461,12 @@ export const colorOf = (
 	value: string,
 ): { readonly color: string; readonly alpha: number } | null => {
 	const v = value.trim().toLowerCase()
-	if (v === "currentcolor") return { color: "#000000", alpha: 1 }
-	if (named[v] !== undefined) return { color: named[v], alpha: 1 }
+	if (v === "currentcolor") {
+		return { color: "#000000", alpha: 1 }
+	}
+	if (named[v] !== undefined) {
+		return { color: named[v], alpha: 1 }
+	}
 	const rgb = /^rgba?\(([^)]*)\)$/u.exec(v)
 	if (rgb !== null) {
 		const parts = rgb[1]!.split(/[\s,/]+/u).filter((p) => p !== "")
@@ -508,7 +533,9 @@ const classRules = (svg: Node) => {
 			for (const m of n.text.matchAll(/([^{}]+)\{([^}]*)\}/gu)) {
 				for (const sel of m[1]!.split(",")) {
 					const cls = /^\s*\.([\w-]+)\s*$/u.exec(sel)?.[1]
-					if (cls !== undefined) rules.set(cls, { ...rules.get(cls), ...declarations(m[2]!) })
+					if (cls !== undefined) {
+						rules.set(cls, { ...rules.get(cls), ...declarations(m[2]!) })
+					}
 				}
 			}
 		}
@@ -548,10 +575,14 @@ export const svgToShapes = (
 	name?: string,
 ): ReadonlyArray<Shape> | null => {
 	const svg = isSvg(text) ? parseTree(text) : null
-	if (svg === null) return null
+	if (svg === null) {
+		return null
+	}
 	const ids = new Map<string, Node>()
 	const index = (n: Node) => {
-		if (n.attrs["id"] !== undefined) ids.set(n.attrs["id"], n)
+		if (n.attrs["id"] !== undefined) {
+			ids.set(n.attrs["id"], n)
+		}
 		n.children.forEach(index)
 	}
 	index(svg)
@@ -585,25 +616,34 @@ export const svgToShapes = (
 	const rootId = nextId()
 	const title = svg.children.find((c) => c.tag === "title")?.text.trim()
 	const nameOf = (node: Node, fallback: string) =>
-		node.attrs["id"]?.replace(/[-_]+/gu, " ").trim() || fallback
+		node.attrs["id"]?.replaceAll(/[-_]+/gu, " ").trim() || fallback
 
 	const styleOf = (node: Node, parent: Style): Record<string, string> => {
 		const own: Record<string, string> = {}
-		for (const k of styled) if (node.attrs[k] !== undefined) own[k] = node.attrs[k]
-		for (const cls of (node.attrs["class"] ?? "").split(/\s+/u))
+		for (const k of styled) {
+			if (node.attrs[k] !== undefined) {
+				own[k] = node.attrs[k]
+			}
+		}
+		for (const cls of (node.attrs["class"] ?? "").split(/\s+/u)) {
 			Object.assign(own, rules.get(cls) ?? {})
+		}
 		Object.assign(own, declarations(node.attrs["style"] ?? ""))
 		const kept: Record<string, string> = {}
 		for (const k of inherited) {
 			const v = parent[k]
-			if (v !== undefined) kept[k] = v
+			if (v !== undefined) {
+				kept[k] = v
+			}
 		}
 		return { ...kept, ...own }
 	}
 
 	const gradientOf = (ref: string, opacity: number): Paint | null => {
 		const g = ids.get(/url\(\s*#([^)\s]+)\s*\)/u.exec(ref)?.[1] ?? "")
-		if (g === undefined) return null
+		if (g === undefined) {
+			return null
+		}
 		const own = (node: Node): ReadonlyArray<Node> => {
 			const stops = node.children.filter((c) => c.tag === "stop")
 			const from = ids.get((node.attrs["href"] ?? "").replace(/^#/u, ""))
@@ -612,13 +652,18 @@ export const svgToShapes = (
 		const stops = own(g).flatMap((s) => {
 			const st = { ...s.attrs, ...declarations(s.attrs["style"] ?? "") }
 			const c = colorOf(st["stop-color"] ?? "black")
-			if (c === null) return []
+			if (c === null) {
+				return []
+			}
 			const at = st["offset"]?.endsWith("%") ? num(st["offset"]) / 100 : num(st["offset"])
 			return [{ color: c.color, at: Math.max(0, Math.min(1, at)) }]
 		})
-		if (stops.length === 0) return null
-		if (g.tag !== "lineargradient")
+		if (stops.length === 0) {
+			return null
+		}
+		if (g.tag !== "lineargradient") {
 			return { id: nextId(), color: stops[0]!.color, ...(opacity < 1 && { opacity }) }
+		}
 		const x1 = len(g.attrs["x1"], 1, 0),
 			y1 = len(g.attrs["y1"], 1, 0),
 			x2 = len(g.attrs["x2"], 1, 1),
@@ -632,14 +677,18 @@ export const svgToShapes = (
 		value: string | undefined,
 		opacity: string | undefined,
 	): ReadonlyArray<Paint> => {
-		if (value === undefined || value.trim() === "none" || value.trim() === "transparent") return []
+		if (value === undefined || value.trim() === "none" || value.trim() === "transparent") {
+			return []
+		}
 		const o = Math.max(0, Math.min(1, num(opacity, 1)))
 		if (value.trim().startsWith("url(")) {
 			const g = gradientOf(value, o)
 			return g === null ? [] : [g]
 		}
 		const c = colorOf(value)
-		if (c === null) return []
+		if (c === null) {
+			return []
+		}
 		const alpha = c.alpha * o
 		return [
 			{
@@ -676,7 +725,9 @@ export const svgToShapes = (
 		parent: string,
 	): ReadonlyArray<Shape> => {
 		const drawn = subs.filter((s) => s.nodes.length > 0)
-		if (drawn.length === 0) return []
+		if (drawn.length === 0) {
+			return []
+		}
 		const { path, more, ...box } = placeOutlines(
 			drawn.map((s) => ({
 				closed: s.closed,
@@ -705,9 +756,13 @@ export const svgToShapes = (
 	}
 
 	const walk = (node: Node, m: Matrix, parentStyle: Style, parent: string) => {
-		if (out.length > 4000 || skipped.has(node.tag)) return
+		if (out.length > 4000 || skipped.has(node.tag)) {
+			return
+		}
 		const style = styleOf(node, parentStyle)
-		if (style["display"] === "none" || style["visibility"] === "hidden") return
+		if (style["display"] === "none" || style["visibility"] === "hidden") {
+			return
+		}
 		const here = times(m, transformOf(node.attrs["transform"]))
 		const a = node.attrs
 		switch (node.tag) {
@@ -729,20 +784,25 @@ export const svgToShapes = (
 				node.children.forEach((c) => walk(c, inner, passed, id))
 				const made = out.slice(start)
 				const direct = made.filter((s) => s.parent === id)
-				if (direct.length >= 2)
+				if (direct.length >= 2) {
 					out.splice(start, 0, groupAround(id, nameOf(node, "Group"), parent, made))
-				else for (const s of direct) out[out.indexOf(s)] = { ...s, parent }
+				} else {
+					for (const s of direct) {
+						out[out.indexOf(s)] = { ...s, parent }
+					}
+				}
 				return
 			}
 			case "use": {
 				const ref = ids.get((a["href"] ?? "").replace(/^#/u, ""))
-				if (ref !== undefined)
+				if (ref !== undefined) {
 					walk(
 						ref.tag === "symbol" ? { ...ref, tag: "g" } : ref,
 						times(here, [1, 0, 0, 1, num(a["x"]), num(a["y"])]),
 						style,
 						parent,
 					)
+				}
 				return
 			}
 			case "rect": {
@@ -750,7 +810,9 @@ export const svgToShapes = (
 					y = num(a["y"]),
 					rw = len(a["width"], w),
 					rh = len(a["height"], h)
-				if (rw <= 0 || rh <= 0) return
+				if (rw <= 0 || rh <= 0) {
+					return
+				}
 				const rx = num(a["rx"], num(a["ry"]))
 				if (plain(here)) {
 					const p = apply(here, x, y)
@@ -766,7 +828,7 @@ export const svgToShapes = (
 						...(rx > 0 && { radius: rx * here[0] }),
 						...looks(style, here),
 					})
-				} else
+				} else {
 					out.push(
 						...pathShapes(
 							[
@@ -786,6 +848,7 @@ export const svgToShapes = (
 							parent,
 						),
 					)
+				}
 				return
 			}
 			case "circle":
@@ -794,7 +857,9 @@ export const svgToShapes = (
 					cy = num(a["cy"])
 				const rx = node.tag === "circle" ? num(a["r"]) : num(a["rx"], num(a["ry"])),
 					ry = node.tag === "circle" ? rx : num(a["ry"], rx)
-				if (rx <= 0 || ry <= 0) return
+				if (rx <= 0 || ry <= 0) {
+					return
+				}
 				if (plain(here)) {
 					const p = apply(here, cx - rx, cy - ry)
 					out.push({
@@ -808,7 +873,7 @@ export const svgToShapes = (
 						h: 2 * ry * here[3],
 						...looks(style, here),
 					})
-				} else
+				} else {
 					out.push(
 						...pathShapes(
 							parsePathData(
@@ -820,6 +885,7 @@ export const svgToShapes = (
 							parent,
 						),
 					)
+				}
 				return
 			}
 			case "line":
@@ -848,7 +914,7 @@ export const svgToShapes = (
 					x: v[2 * i]!,
 					y: v[2 * i + 1]!,
 				}))
-				if (nodes.length >= 2)
+				if (nodes.length >= 2) {
 					out.push(
 						...pathShapes(
 							[{ closed: node.tag === "polygon", nodes }],
@@ -860,20 +926,24 @@ export const svgToShapes = (
 							parent,
 						),
 					)
+				}
 				return
 			}
 			case "path": {
 				const subs = parsePathData(a["d"] ?? "")
-				if (subs.length > 0)
+				if (subs.length > 0) {
 					out.push(...pathShapes(subs, here, style, nameOf(node, "Path"), parent))
+				}
 				return
 			}
 			case "text": {
 				const content = [node.text, ...node.children.map((c) => c.text)]
 					.join("")
-					.replace(/\s+/gu, " ")
+					.replaceAll(/\s+/gu, " ")
 					.trim()
-				if (content === "") return
+				if (content === "") {
+					return
+				}
 				const first = node.children.find((c) => c.tag === "tspan")
 				const size = num(style["font-size"], 16) * scaleOf(here)
 				const anchor = style["text-anchor"]
@@ -887,7 +957,8 @@ export const svgToShapes = (
 							? 400
 							: num(style["font-weight"], 400)
 				const family =
-					(style["font-family"] ?? "Inter").split(",")[0]!.replace(/["']/gu, "").trim() || "Inter"
+					(style["font-family"] ?? "Inter").split(",")[0]!.replaceAll(/["']/gu, "").trim() ||
+					"Inter"
 				out.push({
 					id: nextId(),
 					kind: "text",
@@ -916,7 +987,9 @@ export const svgToShapes = (
 		}
 	}
 	walk(svg, view, {}, rootId)
-	if (out.length === 0) return null
+	if (out.length === 0) {
+		return null
+	}
 	const round = (v: number) => Math.round(v * 100) / 100
 	const tidy = out.map((s): Shape => ({
 		...s,
@@ -963,7 +1036,9 @@ export const centeredOn = (
 ): ReadonlyArray<Shape> => {
 	const ids = new Set(shapes.map((s) => s.id))
 	const top = shapes.filter((s) => !ids.has(s.parent ?? ""))
-	if (top.length === 0) return shapes
+	if (top.length === 0) {
+		return shapes
+	}
 	const x = Math.min(...top.map((s) => s.x)),
 		y = Math.min(...top.map((s) => s.y))
 	const w = Math.max(...top.map((s) => s.x + s.w)) - x,
@@ -989,7 +1064,9 @@ export const besidePage = (
 	const top = page.filter((s) => (s.parent ?? null) === null)
 	const ids = new Set(shapes.map((s) => s.id))
 	const own = shapes.filter((s) => !ids.has(s.parent ?? ""))
-	if (own.length === 0) return shapes
+	if (own.length === 0) {
+		return shapes
+	}
 	const w = Math.max(...own.map((s) => s.x + s.w)) - Math.min(...own.map((s) => s.x))
 	const h = Math.max(...own.map((s) => s.y + s.h)) - Math.min(...own.map((s) => s.y))
 	const x = top.length === 0 ? 0 : Math.max(...top.map((s) => s.x + s.w)) + 120

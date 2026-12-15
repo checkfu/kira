@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { FieldSet, settable, setValues, type SetContext } from "./Automation.ts"
+import { FieldSet, settable, setValues } from "./Automation.ts"
+import type { SetContext } from "./Automation.ts"
 import type { Property, Value } from "./Record.ts"
 
 // A button in a page: pressing it runs its steps in order. It can put blocks under itself (a
@@ -63,9 +64,12 @@ export const rowEdits = (
 	readonly problem: string | null
 } => {
 	const edits = steps.flatMap((step) => (step.kind === "edit" ? step.set : []))
-	if (edits.length === 0) return { values: [], problem: null }
-	if (row === undefined)
+	if (edits.length === 0) {
+		return { values: [], problem: null }
+	}
+	if (row === undefined) {
 		return { values: [], problem: "“Edit this page” only works on a database’s row." }
+	}
 	return {
 		values: Object.entries(setValues(row.fields, edits, context)).map(([key, value]) => ({
 			key,

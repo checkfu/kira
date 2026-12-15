@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, corner, density, font, leading, motion, space } from "./tokens.stylex.ts"
 import { localeSource } from "./Locale.ts"
 
@@ -115,18 +116,20 @@ export interface SkeletonOptions {
 export const Skeleton = <M>(h: Html.H<M>, options: SkeletonOptions = {}) => {
 	const shape =
 		options.shape ?? (options.text !== undefined || options.lines !== undefined ? "text" : "rect")
-	if (shape !== "text")
+	if (shape !== "text") {
 		return h.span.attrs({
 			"aria-hidden": "true",
 			...sx(styles.shape, band, styles[shape], options.style),
 		})
+	}
 	const size = styles[options.text ?? "base"]
 	const lines = Math.max(1, Math.floor(options.lines ?? 1))
-	if (lines === 1)
+	if (lines === 1) {
 		return h.span.attrs({
 			"aria-hidden": "true",
 			...sx(styles.shape, band, size, styles.text, options.style),
 		})
+	}
 	return h.span
 		.attrs({ "aria-hidden": "true", ...sx(styles.lines, size, options.style) })
 		.children(

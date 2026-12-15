@@ -1,14 +1,13 @@
 import { Cause, Context, Effect, Exit, Layer, Schema } from "effect"
 import {
-	type AgentEntry,
 	AgentError,
 	AgentRegistry,
 	declaredContracts,
 	inputProblem,
-	type Json,
 	jsonSchemaOf as json,
 	makeRegistry,
 } from "./Agent.ts"
+import type { AgentEntry, Json } from "./Agent.ts"
 import type { KitContracts } from "./kitContracts.ts"
 import * as WebMcp from "./WebMcp.ts"
 
@@ -110,7 +109,9 @@ const closest = (name: string, among: Iterable<string>) => {
 	let best: { readonly name: string; readonly distance: number } | undefined
 	for (const candidate of among) {
 		const d = distance(name, candidate)
-		if (best === undefined || d < best.distance) best = { name: candidate, distance: d }
+		if (best === undefined || d < best.distance) {
+			best = { name: candidate, distance: d }
+		}
 	}
 	return best !== undefined && best.distance <= Math.max(2, Math.floor(name.length / 4))
 		? best.name
@@ -131,17 +132,21 @@ export const unknownEntries = (
 		const component = dot === -1 ? entry : entry.slice(0, dot)
 		const rest = dot === -1 ? "" : entry.slice(dot)
 		const renamed = (renamedComponents as Readonly<Record<string, string>>)[component]
-		if (renamed !== undefined && !contracts.has(component))
+		if (renamed !== undefined && !contracts.has(component)) {
 			return [{ entry, suggestion: `${renamed}${rest}` }]
+		}
 		const actions = contracts.get(component)
 		if (actions === undefined) {
 			const near = closest(component, contracts.keys())
 			return near === undefined ? [] : [{ entry, suggestion: `${near}${rest}` }]
 		}
 		const action = rest.slice(1)
-		if (action === "" || action === "*" || actions.includes(action)) return []
-		if (actions.includes(currentAction(action)))
+		if (action === "" || action === "*" || actions.includes(action)) {
+			return []
+		}
+		if (actions.includes(currentAction(action))) {
 			return [{ entry, suggestion: `${component}.${currentAction(action)}` }]
+		}
 		const near = closest(action, actions)
 		return [{ entry, suggestion: near === undefined ? `${component}.*` : `${component}.${near}` }]
 	})
@@ -229,7 +234,9 @@ const fits = (value: Json) => JSON.stringify(value).length <= SNAPSHOT_BUDGET
 const page = (all: ReadonlyArray<Json>, start: number) => {
 	const items: Array<Json> = []
 	for (const [offset, item] of all.slice(start).entries()) {
-		if (items.length > 0 && !fits([...items, item])) return { items, next: start + offset }
+		if (items.length > 0 && !fits([...items, item])) {
+			return { items, next: start + offset }
+		}
 		items.push(item)
 	}
 	return { items, next: undefined }
@@ -237,7 +244,9 @@ const page = (all: ReadonlyArray<Json>, start: number) => {
 
 const allowedAction = (allow: AllowList, entry: AgentEntry, action: string) =>
 	allow.actions.some((a) => {
-		if (a === `${entry.component}.*`) return true
+		if (a === `${entry.component}.*`) {
+			return true
+		}
 		const dot = a.indexOf(".")
 		return (
 			dot !== -1 &&
@@ -259,7 +268,9 @@ const describe = (entry: AgentEntry, allow: AllowList) => ({
 		.actions()
 		.filter((a) => allowedAction(allow, entry, a.name))
 		.map((a) => {
-			if (a.consequential === false) return { name: a.name }
+			if (a.consequential === false) {
+				return { name: a.name }
+			}
 			const target = a.targetPerInput ? "per input" : (entry.target(a.name) ?? null)
 			return { name: a.name, consequential: a.consequential, target }
 		}),
@@ -367,12 +378,16 @@ export const makeTools = (options: {
 		signal: AbortSignal,
 		effect: Effect.Effect<Json, AgentError>,
 	): Promise<Json> => {
-		if (signal.aborted) return { error: "The tool was cancelled." }
+		if (signal.aborted) {
+			return { error: "The tool was cancelled." }
+		}
 		const exit = await Effect.runPromiseExit(
 			effect.pipe(Effect.catch((error) => Effect.succeed({ error: error.message }))),
 			{ signal },
 		)
-		if (Exit.isSuccess(exit)) return exit.value
+		if (Exit.isSuccess(exit)) {
+			return exit.value
+		}
 		return {
 			error: Cause.hasInterruptsOnly(exit.cause) ? "The tool was cancelled." : "The tool failed.",
 		}
@@ -483,7 +498,9 @@ export const makeTools = (options: {
 								Effect.catch((error) => Effect.succeed({ error: error.message })),
 							)
 							results.push({ id: step.id, action: step.action, ...result })
-							if ("error" in result) break
+							if ("error" in result) {
+								break
+							}
 						}
 						return { results }
 					}),
@@ -492,7 +509,9 @@ export const makeTools = (options: {
 	]
 
 	for (const task of options.tasks ?? []) {
-		if (!(allow.tasks ?? []).includes(task.name)) continue
+		if (!(allow.tasks ?? []).includes(task.name)) {
+			continue
+		}
 		const explicitTarget = task.targetAcknowledgement === "explicit"
 		const taskInput = task.input as Schema.Codec<unknown, unknown>
 		tools.push({
@@ -510,7 +529,9 @@ export const makeTools = (options: {
 						const wire = explicitTarget
 							? yield* decode(taskEnvelope, input)
 							: { input, target: undefined }
-						if (explicitTarget) yield* decode(taskInput, wire.input)
+						if (explicitTarget) {
+							yield* decode(taskInput, wire.input)
+						}
 						const { after } = yield* runStep(
 							{ id: task.target.id, action: task.target.action, ...wire },
 							true,
@@ -539,8 +560,11 @@ export const layer = (options: {
 			const policy = yield* AgentPolicy
 			// once the page's code has loaded, so the contracts it declares are known
 			if (typeof window !== "undefined") {
-				if (document.readyState === "complete") afterLoad(() => warnUnknown(options.allow))
-				else window.addEventListener("load", () => warnUnknown(options.allow), { once: true })
+				if (document.readyState === "complete") {
+					afterLoad(() => warnUnknown(options.allow))
+				} else {
+					window.addEventListener("load", () => warnUnknown(options.allow), { once: true })
+				}
 			}
 			yield* WebMcp.register(
 				makeTools({

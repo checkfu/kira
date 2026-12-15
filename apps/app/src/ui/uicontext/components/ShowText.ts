@@ -13,7 +13,9 @@ export const ShowText = /* @__PURE__ */ Mount.make(
 	{ args: { value: Schema.String } },
 	(node: HTMLTextAreaElement, { value }, changes) => {
 		const show = (next: string) => {
-			if (node.value !== next) node.value = next
+			if (node.value !== next) {
+				node.value = next
+			}
 		}
 		return Effect.sync(() => show(value)).pipe(
 			Effect.andThen(Stream.runForEach(changes, (next) => Effect.sync(() => show(next.value)))),

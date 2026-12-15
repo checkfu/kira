@@ -4,8 +4,10 @@ import * as stylex from "@stylexjs/stylex"
 import { Stream } from "effect"
 import type { FieldShortcut, Item, Property } from "./domain/Record.ts"
 import { Kbd } from "./Kbd.ts"
-import { sx, type Style } from "./Sx.ts"
-import { showToast, type ToastInput } from "./Toast.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
+import { showToast } from "./Toast.ts"
+import type { ToastInput } from "./Toast.ts"
 import { color, font, space } from "./tokens.stylex.ts"
 import type { Edit } from "./Property.ts"
 import { refusals } from "./Property.ts"
@@ -45,13 +47,25 @@ export const collectionIntent = (
 	press: KeyPress,
 	shortcuts: ReadonlyArray<FieldShortcut> = [],
 ): CollectionIntent | null => {
-	if (press.mod || press.alt) return null
+	if (press.mod || press.alt) {
+		return null
+	}
 	const key = press.key.length === 1 ? press.key.toLowerCase() : press.key
-	if (key === "j") return { _tag: "Move", by: 1, extend: press.shift }
-	if (key === "k") return { _tag: "Move", by: -1, extend: press.shift }
-	if (press.shift) return null
-	if (key === "x") return { _tag: "Select" }
-	if (key === " ") return { _tag: "Peek" }
+	if (key === "j") {
+		return { _tag: "Move", by: 1, extend: press.shift }
+	}
+	if (key === "k") {
+		return { _tag: "Move", by: -1, extend: press.shift }
+	}
+	if (press.shift) {
+		return null
+	}
+	if (key === "x") {
+		return { _tag: "Select" }
+	}
+	if (key === " ") {
+		return { _tag: "Peek" }
+	}
 	const shortcut = shortcuts.find((s) => s.key.toLowerCase() === key)
 	return shortcut === undefined ? null : { _tag: "Shortcut", field: shortcut.field }
 }

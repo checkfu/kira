@@ -1,10 +1,12 @@
-import { Mount, type View } from "effect/ui"
+import { Mount } from "effect/ui"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Drawer } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Stream } from "effect"
 import { buttonStyle } from "./Button.ts"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import {
 	color,
 	corner,
@@ -50,9 +52,14 @@ const FollowFling = /* @__PURE__ */ Mount.makeStream("Sheet.FollowFling", {}, (n
 						around
 							.querySelector<HTMLElement>(`[style*="${STRENGTH}"]:not([data-follow-fling])`)
 							?.style.getPropertyValue(STRENGTH) ?? ""
-					if (value === node.style.getPropertyValue(STRENGTH)) return
-					if (value === "") node.style.removeProperty(STRENGTH)
-					else node.style.setProperty(STRENGTH, value)
+					if (value === node.style.getPropertyValue(STRENGTH)) {
+						return
+					}
+					if (value === "") {
+						node.style.removeProperty(STRENGTH)
+					} else {
+						node.style.setProperty(STRENGTH, value)
+					}
 				}
 				const observer = new MutationObserver(copy)
 				observer.observe(around, { subtree: true, attributes: true, attributeFilter: ["style"] })

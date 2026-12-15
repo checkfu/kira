@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, corner, font, leading, space, stroke, weight, family } from "./tokens.stylex.ts"
 
 // Kbd: a keyboard key, or a combination such as ⌘K, as small keycaps beside a label, in a menu or
@@ -66,22 +67,29 @@ const NAMED: Readonly<Record<string, readonly [string, string, string, string]>>
 
 /** Splits a combination into its keys: "mod+k", "Shift + Enter", "⌘⇧P", or a list as it is. */
 export const splitKeys = (keys: string | ReadonlyArray<string>): ReadonlyArray<string> => {
-	if (typeof keys !== "string") return keys.map((key) => key.trim()).filter((key) => key !== "")
+	if (typeof keys !== "string") {
+		return keys.map((key) => key.trim()).filter((key) => key !== "")
+	}
 	const text = keys.trim()
 	// "+" alone is the plus key; "mod++" is mod and plus
 	if (text.length > 1 && text.includes("+")) {
 		const parts = text.split("+").map((part) => part.trim())
 		const out: Array<string> = []
 		for (const [index, part] of parts.entries()) {
-			if (part !== "") out.push(part)
-			else if (index === parts.length - 1 && parts[index - 1] === "") out.push("+")
+			if (part !== "") {
+				out.push(part)
+			} else if (index === parts.length - 1 && parts[index - 1] === "") {
+				out.push("+")
+			}
 		}
 		return out
 	}
 	// a run of modifier symbols, then the key: "⌘⇧P" → ⌘ ⇧ P
 	const chars = [...text]
 	const modifiers: Array<string> = []
-	while (chars.length > 1 && MODIFIER_SYMBOLS.has(chars[0]!)) modifiers.push(chars.shift()!)
+	while (chars.length > 1 && MODIFIER_SYMBOLS.has(chars[0]!)) {
+		modifiers.push(chars.shift()!)
+	}
 	return chars.length === 0 ? modifiers : [...modifiers, chars.join("")]
 }
 
@@ -93,8 +101,9 @@ export const keysOf = (
 	const mac = options.mac ?? true
 	return splitKeys(keys).map((key) => {
 		const named = NAMED[key.toLowerCase()]
-		if (named !== undefined)
+		if (named !== undefined) {
 			return { cap: mac ? named[0] : named[1], spoken: mac ? named[2] : named[3] }
+		}
 		const cap = key.length === 1 ? key.toUpperCase() : key[0]!.toUpperCase() + key.slice(1)
 		return { cap, spoken: key === "+" ? "Plus" : cap }
 	})

@@ -22,19 +22,18 @@ import {
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
 import { CropDrag, croppedBy, onPicture } from "./Crop.ts"
 import {
-	type Box,
 	box,
 	boxFromPoints,
 	center,
 	containsPoint,
 	intersects,
 	mainCluster,
-	type Point,
 	rotatePoint,
 	round,
 	thinPoints,
 	union,
 } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
 import type { Side } from "./Elbow.ts"
 import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
 import { bindDistance, Hold, holdAt, holdOf } from "./Binding.ts"
@@ -52,14 +51,12 @@ import {
 	shapesIn,
 } from "./Hit.ts"
 import {
-	type AlignEdge,
 	alignChanges,
 	ancestorsOf,
 	applyChanges,
 	ArrowHead,
 	boundsOf,
 	CanvasWire,
-	type CanvasChange,
 	CanvasChange as CanvasChangeSchema,
 	CanvasCommand,
 	create,
@@ -86,14 +83,18 @@ import {
 	resizeBox,
 	resizeChanges,
 	runCommand,
-	type SceneIndex,
 	selectionBounds,
 	Shape,
-	type ShapeKind,
-	type TextStyle,
 	topmost,
-	type VectorPath,
 	VerticalAlign,
+} from "./Scene.ts"
+import type {
+	AlignEdge,
+	CanvasChange,
+	SceneIndex,
+	ShapeKind,
+	TextStyle,
+	VectorPath,
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { isLoop, placeLine, steppedAngle } from "./Line.ts"
@@ -116,15 +117,8 @@ import {
 import { dropGuide, guideAt, overRuler, RULER, RulerGuide, rulerAt, worldAt } from "./Rulers.ts"
 import { FlowSlot, flowChanges, flowSlot, flowStep } from "./FlowDrop.ts"
 import { gridSnapLines } from "./LayoutGrid.ts"
-import {
-	type Gap,
-	type Guide,
-	nearestGaps,
-	onGrid,
-	type SnapLine,
-	snapEdges,
-	snapMove,
-} from "./Snap.ts"
+import { nearestGaps, onGrid, snapEdges, snapMove } from "./Snap.ts"
+import type { Gap, Guide, SnapLine } from "./Snap.ts"
 
 // The canvas's rules, for every host: its props, what it remembers, the messages a pointer, a finger,
 // the keys and an agent send, and what each one does to the camera, the gesture and the scene. A host
@@ -204,7 +198,9 @@ export const wireOnScreen = (
 ) => {
 	const from = index.byId.get(wire.from),
 		to = index.byId.get(wire.to)
-	if (from === undefined || to === undefined) return null
+	if (from === undefined || to === undefined) {
+		return null
+	}
 	const a = toScreen(camera, { x: from.x + from.w, y: from.y + from.h / 2 })
 	const b = toScreen(camera, { x: to.x, y: to.y + Math.min(to.h / 2, 80) })
 	const dx = Math.max(40, Math.abs(b.x - a.x) / 2) * Math.sign(b.x - a.x || 1)
@@ -951,7 +947,9 @@ export const namedFrames = (
 		const covered = frames.some(
 			(o) => o !== f && f.x < o.x + o.w && o.x < f.x + f.w && o.y < y && y < o.y + o.h,
 		)
-		if (!covered || keep.includes(f.id)) named.add(f.id)
+		if (!covered || keep.includes(f.id)) {
+			named.add(f.id)
+		}
 	}
 	return named
 }
@@ -1010,12 +1008,17 @@ export const touchedHandle = (
 			each.name !== "ne" &&
 			each.name !== "se" &&
 			each.name !== "sw"
-		)
+		) {
 			continue
+		}
 		const far = Math.hypot(each.x - at.x, each.y - at.y)
-		if (far <= TOUCH_REACH && (best === null || far < best.far)) best = { name: each.name, far }
+		if (far <= TOUCH_REACH && (best === null || far < best.far)) {
+			best = { name: each.name, far }
+		}
 	}
-	if (best === null) return under
+	if (best === null) {
+		return under
+	}
 	return under === "rotate" && best.far > TOUCH_SURE ? under : best.name
 }
 
@@ -1040,10 +1043,12 @@ export const endChange = (
 	g: Extract<Gesture, { readonly _tag: "Ending" }>,
 ): CanvasChange | null => {
 	const line = index.byId.get(g.id)
-	if (line === undefined) return null
+	if (line === undefined) {
+		return null
+	}
 	const moved = { x: g.current.x, y: g.current.y, ...g.onto }
 	// a ring starts and ends at one point, which moves as one
-	if (isLoop(line))
+	if (isLoop(line)) {
 		return dragged(line, {
 			what: { _tag: "Points", at: [0] },
 			start: line.from ?? g.current,
@@ -1051,11 +1056,14 @@ export const endChange = (
 			onto: null,
 			moved: true,
 		})
+	}
 	const via = connectorVia(line)
 	const from = g.end === "from" ? moved : (line.from ?? { x: line.x, y: line.y })
 	const to = g.end === "to" ? moved : (line.to ?? { x: line.x + line.w, y: line.y + line.h })
 	// one that turns on its way can leave a shape and come back into it: it folds onto nothing
-	if (via !== undefined) return patch([{ id: line.id, patch: placeLine(from, to, via) }])
+	if (via !== undefined) {
+		return patch([{ id: line.id, patch: placeLine(from, to, via) }])
+	}
 	const [a, b] = endsApart(index, from, to, connectorEnds(index, line))
 	return patch([{ id: line.id, patch: { from: a, to: b, ...boxFromPoints(a, b) } }])
 }
@@ -1135,9 +1143,12 @@ export const endsApart = (
 			free.shape === undefined && held.shape !== undefined ? index.byId.get(held.shape) : undefined
 		return shape !== undefined && containsPoint(box(shape.x, shape.y, shape.w, shape.h), free)
 	}
-	if (inside(to, from))
+	if (inside(to, from)) {
 		return [drawn === undefined ? { x: from.x, y: from.y } : whole(drawn[0]), to]
-	if (inside(from, to)) return [from, drawn === undefined ? { x: to.x, y: to.y } : whole(drawn[1])]
+	}
+	if (inside(from, to)) {
+		return [from, drawn === undefined ? { x: to.x, y: to.y } : whole(drawn[1])]
+	}
 	return [from, to]
 }
 
@@ -1197,13 +1208,19 @@ const snapTargets = (
 	const out: Array<Box> = []
 	for (const parent of parents) {
 		for (const s of index.children.get(parent) ?? []) {
-			if (moving.has(s.id) || isHidden(index, s)) continue
+			if (moving.has(s.id) || isHidden(index, s)) {
+				continue
+			}
 			const b = boundsOf(index, s)
-			if (intersects(b, view)) out.push(b)
+			if (intersects(b, view)) {
+				out.push(b)
+			}
 		}
 		if (parent !== null) {
 			const p = index.byId.get(parent)
-			if (p !== undefined) out.push(box(p.x, p.y, p.w, p.h))
+			if (p !== undefined) {
+				out.push(box(p.x, p.y, p.w, p.h))
+			}
 		}
 	}
 	return out
@@ -1216,7 +1233,9 @@ const snapLines = (
 	frames: ReadonlyArray<string | null>,
 ): ReadonlyArray<SnapLine> => {
 	const guides = props.guides ?? []
-	if (props.layoutGrids === false) return guides
+	if (props.layoutGrids === false) {
+		return guides
+	}
 	const grids = [...new Set(frames)].flatMap((id) => {
 		const f = id === null ? undefined : index.byId.get(id)
 		return f?.grids === undefined || (f.rotation ?? 0) !== 0 ? [] : gridSnapLines(f, f.grids)
@@ -1229,8 +1248,11 @@ const boardAt = (index: SceneIndex, point: Point, moving: ReadonlySet<string>) =
 	const boards = (index.children.get(null) ?? []).filter(
 		(s) => isBoard(s) && s.componentSet !== true && !moving.has(s.id) && !isHidden(index, s),
 	)
-	for (let i = boards.length - 1; i >= 0; i--)
-		if (containsPoint(boards[i]!, point)) return boards[i]!.id
+	for (let i = boards.length - 1; i >= 0; i--) {
+		if (containsPoint(boards[i]!, point)) {
+			return boards[i]!.id
+		}
+	}
 	return null
 }
 
@@ -1275,7 +1297,9 @@ const erasable = (index: SceneIndex, s: Shape) =>
 	!isBoard(s) || (index.children.get(s.id) ?? []).length === 0
 
 const anchorOf = (b: Box, handle: string, fromCenter: boolean): Point => {
-	if (fromCenter) return center(b)
+	if (fromCenter) {
+		return center(b)
+	}
 	return {
 		x: handle.includes("w") ? b.x + b.w : handle.includes("e") ? b.x : b.x + b.w / 2,
 		y: handle.includes("n") ? b.y + b.h : handle.includes("s") ? b.y : b.y + b.h / 2,
@@ -1417,7 +1441,9 @@ export const grownSteps = (
 	id: (n: number) => string,
 ): ReadonlyArray<Shape> => {
 	const from = index.byId.get(g.from)
-	if (from === undefined) return []
+	if (from === undefined) {
+		return []
+	}
 	const stroke = visiblePaints(from.strokes)[0]
 	return stepsBeside(index, from, g.side, g.count).flatMap(({ x, y }, i) => {
 		const step: Shape = {
@@ -1511,8 +1537,9 @@ export const reduce = (
 		message.pen === true &&
 		props.penMode === undefined &&
 		props.sketch !== undefined
-	)
+	) {
 		return { ...result, events: [...result.events, CanvasViewportEvents.UsedPen()] }
+	}
 	// words opened or closed: no letters typed ahead of their field yet
 	return result.model.editing === model.editing || result.model.lead === undefined
 		? result
@@ -1583,7 +1610,9 @@ const step = (
 	/** The pen's path as a new layer, selected, and the pen back to the select tool; fewer than two nodes make nothing. */
 	const finishPath = (nodes: ReadonlyArray<PathNode>, closed: boolean): Result => {
 		const done = { ...m, gesture: idle }
-		if (nodes.length < 2) return { model: done, events: [] }
+		if (nodes.length < 2) {
+			return { model: done, events: [] }
+		}
 		const placed = placePath({ nodes, closed })
 		const id = idAt(0)
 		const shape = newShape(
@@ -1656,7 +1685,9 @@ const step = (
 				? []
 				: [change([patch([{ id: shape.id, patch: { name } }])])]
 		}
-		if (text === (shape.text ?? "")) return []
+		if (text === (shape.text ?? "")) {
+			return []
+		}
 		// a connector's label; a note grows to hold its lines, and shrinks back while it was sized by them
 		if (isConnector(shape)) {
 			const { font } = withWordsFont(props, shape)
@@ -1675,15 +1706,17 @@ const step = (
 			return [change([patch([{ id: shape.id, patch: { text, h } }])])]
 		}
 		// a shape's words wrap to it, and it grows to hold them, as the scene settles (`fitLabels`)
-		if (heldBy(index, shape) !== undefined)
+		if (heldBy(index, shape) !== undefined) {
 			return [change([patch([{ id: shape.id, patch: { text } }])])]
+		}
 		// a text layer's name follows what it says until it's renamed
 		const name = namedByText(shape) && textName(text) !== "" ? { name: textName(text) } : {}
 		// a whiteboard's text is fitted to its words the same way, hugging them or wrapping them
-		if (shape.kind === "text" && props.sketch !== undefined)
+		if (shape.kind === "text" && props.sketch !== undefined) {
 			return [
 				change([patch([{ id: shape.id, patch: { text, textBox: textBoxOf(shape), ...name } }])]),
 			]
+		}
 		const lines = text.split("\n")
 		const fontSize = shape.font?.size ?? 16
 		const lh = fontSize * (shape.font?.lineHeight ?? 1.4)
@@ -1698,13 +1731,18 @@ const step = (
 		return [change([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])]
 	}
 	const finishDraft = (): Result => {
-		if (m.editing === null) return none
+		if (m.editing === null) {
+			return none
+		}
 		const shape = index.byId.get(m.editing)
 		const next = { ...m, editing: null, draft: "", holdDraft: false }
-		if (shape === undefined) return { model: next, events: [] }
+		if (shape === undefined) {
+			return { model: next, events: [] }
+		}
 		const text = m.draft
-		if (text.trim() === "" && shape.kind === "text")
+		if (text.trim() === "" && shape.kind === "text") {
 			return { model: next, events: [change([{ _tag: "Remove", ids: [shape.id] }]), select([])] }
+		}
 		return { model: next, events: written(shape, text) }
 	}
 	/** On a whiteboard, words started in a bare box, ellipse or diamond: centred, held by the shape. */
@@ -1715,8 +1753,9 @@ const step = (
 			(shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond") ||
 			labels > 0 ||
 			isLocked(index, shape)
-		)
+		) {
 			return null
+		}
 		const id = idAt(0)
 		const size = props.drawStyle?.fontSize ?? 20
 		const lh = Math.ceil(size * SKETCH_LEADING)
@@ -1758,7 +1797,9 @@ const step = (
 		p: Point,
 		other: string | null,
 	): Hold | null => {
-		if (at.mod) return null
+		if (at.mod) {
+			return null
+		}
 		const under = pickTarget(index, at.target, null, false)
 		const shape = under === null ? undefined : index.byId.get(under)
 		const found =
@@ -1867,7 +1908,9 @@ const step = (
 	): Result => {
 		const done = { ...base, gesture: idle }
 		const last = g.points.at(-1)
-		if (last === undefined) return { model: done, events: [] }
+		if (last === undefined) {
+			return { model: done, events: [] }
+		}
 		const closed =
 			g.kind === "line" && g.points.length > 2 && last.x === g.start.x && last.y === g.start.y
 		const from = { ...g.start, ...(!closed && g.from) }
@@ -1919,8 +1962,9 @@ const step = (
 			shape === undefined ||
 			!edit ||
 			(shape.kind !== "text" && shape.kind !== "sticky" && !labelled)
-		)
+		) {
 			return none
+		}
 		return {
 			model: { ...m, editing: shape.id, draft: shape.text ?? "", gesture: idle },
 			events: [select([id])],
@@ -1967,7 +2011,9 @@ const step = (
 				: ids.length === 0
 					? null
 					: union(ids.map((id) => boundsOf(index, index.byId.get(id)!)))
-		if (bounds === null || size.w === 0) return null
+		if (bounds === null || size.w === 0) {
+			return null
+		}
 		// a tall, narrow viewport fits a wide board by its width; a design's frames fit whole, as drawn
 		const narrow =
 			props.sketch !== undefined &&
@@ -1975,7 +2021,9 @@ const step = (
 			size.h > size.w &&
 			bounds.w / bounds.h > size.w / size.h
 		// …but not below half size: a wide board fitted whole on a phone is too small to read
-		if (target === "all" && narrow) return fitWidth(bounds, size, { maxZoom: 1, minZoom: 0.5 })
+		if (target === "all" && narrow) {
+			return fitWidth(bounds, size, { maxZoom: 1, minZoom: 0.5 })
+		}
 		// a design's layer is gone close to; a whiteboard's shape keeps what is round it in view
 		return fitBounds(bounds, size, {
 			maxZoom: target === "all" || props.sketch !== undefined ? 1 : 8,
@@ -1996,7 +2044,9 @@ const step = (
 					: index.byId.has(target)
 						? boundsOf(index, index.byId.get(target)!)
 						: null
-		if (bounds === null || m.size.w === 0) return null
+		if (bounds === null || m.size.w === 0) {
+			return null
+		}
 		return fitBounds(bounds, m.size, { maxZoom: target === "all" ? 1 : 8, insets })
 	}
 	const zoomCenter = (zoom: number) => zoomAt(m.camera, { x: m.size.w / 2, y: m.size.h / 2 }, zoom)
@@ -2016,7 +2066,9 @@ const step = (
 				m.camera.y !== initialCamera.y ||
 				m.camera.zoom !== initialCamera.zoom
 			const target = first && m.pendingReveal === null && !keep ? "all" : m.pendingReveal
-			if (target === null) return { model: next, events: [] }
+			if (target === null) {
+				return { model: next, events: [] }
+			}
 			const camera = fitTo(target.split(":")[0]!, next.size)
 			return camera === null
 				? { model: { ...next, pendingReveal: null }, events: [] }
@@ -2026,12 +2078,15 @@ const step = (
 					}
 		}
 		case "ChangedReveal": {
-			if (message.reveal === m.revealed) return none
-			if (m.size.w === 0)
+			if (message.reveal === m.revealed) {
+				return none
+			}
+			if (m.size.w === 0) {
 				return {
 					model: { ...m, pendingReveal: message.reveal, revealed: message.reveal },
 					events: [],
 				}
+			}
 			const camera = fitTo(message.reveal.split(":")[0]!, m.size)
 			return camera === null
 				? { model: { ...m, revealed: message.reveal }, events: [] }
@@ -2041,7 +2096,9 @@ const step = (
 					}
 		}
 		case "ChangedShow": {
-			if (message.show === m.shown || m.size.w === 0) return none
+			if (message.show === m.shown || m.size.w === 0) {
+				return none
+			}
 			const target = index.byId.get(message.show.split(":")[0]!)
 			// words on a whiteboard seen from far off are too small to read: it comes close to them
 			const near =
@@ -2173,7 +2230,9 @@ const step = (
 				return { ...ended, events: [...preEvents, ...ended.events] }
 			}
 			// a line being put down point by point holds still for the hand: the wheel moves the board under it
-			if (m.gesture._tag === "Pointing" && (message.button !== 0 || m.space)) return out(pre)
+			if (m.gesture._tag === "Pointing" && (message.button !== 0 || m.space)) {
+				return out(pre)
+			}
 			if (
 				m.gesture._tag === "Cropping" &&
 				props.tool === "select" &&
@@ -2182,11 +2241,12 @@ const step = (
 			) {
 				const picture = openPicture(m.gesture.id)
 				const side = isHandle(message.handle) ? message.handle : null
-				if (picture !== undefined && (side !== null || onPicture(picture, p)))
+				if (picture !== undefined && (side !== null || onPicture(picture, p))) {
 					return out({
 						...pre,
 						gesture: { ...m.gesture, drag: { what: side ?? "picture", start: p, current: p } },
 					})
+				}
 				// a press anywhere else closes it and counts as an ordinary press
 				const ended = reduce(props, { ...pre, gesture: idle }, message)
 				return { ...ended, events: [...preEvents, ...ended.events] }
@@ -2203,7 +2263,7 @@ const step = (
 				const at = whole(p)
 				if (line !== undefined && handle !== null) {
 					const n = Number(handle[2])
-					if (handle[1] === "mid")
+					if (handle[1] === "mid") {
 						return out({
 							...pre,
 							gesture: {
@@ -2218,8 +2278,9 @@ const step = (
 								},
 							},
 						})
+					}
 					// Shift adds a point to those picked, or takes it out; a press on one of several holds them all
-					if (message.shift)
+					if (message.shift) {
 						return out({
 							...pre,
 							gesture: {
@@ -2229,6 +2290,7 @@ const step = (
 									: [...g.picked, n],
 							},
 						})
+					}
 					const picked = g.picked.includes(n) ? g.picked : [n]
 					const end = endHeld(line, picked)
 					return out({
@@ -2251,7 +2313,7 @@ const step = (
 						? null
 						: runAt(index, line, p, (message.touch === true ? 12 : 6) / m.camera.zoom)
 				// Alt on the line puts a point there
-				if (run !== null && message.alt)
+				if (run !== null && message.alt) {
 					return out({
 						...pre,
 						gesture: {
@@ -2266,15 +2328,19 @@ const step = (
 							},
 						},
 					})
-				if (run !== null) return out({ ...pre, gesture: { ...g, picked: [] } })
+				}
+				if (run !== null) {
+					return out({ ...pre, gesture: { ...g, picked: [] } })
+				}
 				// a press anywhere else closes it and counts as an ordinary press
 				const ended = reduce(props, { ...pre, gesture: idle }, message)
 				return { ...ended, events: [...preEvents, ...ended.events] }
 			}
 			const byHand =
 				props.penMode === true && message.touch === true && editTools.has(props.tool ?? "select")
-			if (message.button === 1 || m.space || props.tool === "hand" || byHand)
+			if (message.button === 1 || m.space || props.tool === "hand" || byHand) {
 				return out({ ...pre, gesture: { _tag: "Panning", last: { x: message.x, y: message.y } } })
+			}
 			if (m.gesture._tag === "Pointing") {
 				const g = m.gesture
 				// another tool taken up meanwhile: the line is kept as it is, and the press is that tool's
@@ -2291,10 +2357,12 @@ const step = (
 				const near = (q: Point) =>
 					Math.hypot(at.x - q.x, at.y - q.y) * m.camera.zoom <= PEN_CLOSE_PX
 				// a press on the last point ends it: a double press does, and a finger's second tap
-				if (last === undefined ? near(g.start) : near(last))
+				if (last === undefined ? near(g.start) : near(last)) {
 					return last === undefined ? out(pre) : finishPoints(g, pre)
-				if (closesLoop(g, at, m.camera.zoom))
+				}
+				if (closesLoop(g, at, m.camera.zoom)) {
 					return finishPoints({ ...g, points: [...g.points, g.start], on: null }, pre)
+				}
 				const on = landing(message, at, g.from?.shape ?? null)
 				const next = { ...g, points: [...g.points, at], on, current: at, to: on }
 				// an arrow that reaches a shape is there, and an elbow has its two ends and nothing between
@@ -2304,7 +2372,7 @@ const step = (
 			}
 			const screen = { x: message.x, y: message.y }
 			const ruler = props.rulers === true ? rulerAt(screen) : null
-			if (ruler !== null)
+			if (ruler !== null) {
 				return out(
 					edit
 						? {
@@ -2319,6 +2387,7 @@ const step = (
 							}
 						: pre,
 				)
+			}
 			const guide =
 				edit && props.tool === "select" && message.handle === null
 					? guideAt(m.camera, props.guides ?? [], screen)
@@ -2332,7 +2401,9 @@ const step = (
 			}
 			const tool = props.tool
 			if (tool === "comment") {
-				if (!canComment(props)) return out(pre)
+				if (!canComment(props)) {
+					return out(pre)
+				}
 				const leaf = message.target === null ? null : index.byId.get(message.target)
 				return out(pre, [
 					CanvasViewportEvents.RequestedComment({
@@ -2342,27 +2413,31 @@ const step = (
 					}),
 				])
 			}
-			if (tool === "laser")
+			if (tool === "laser") {
 				return out({ ...pre, gesture: { _tag: "Lasering", points: [[p.x, p.y]] }, trail: [] })
+			}
 			if (edit && tool === "path") {
 				const g = m.gesture._tag === "Penning" ? m.gesture : null
-				if (g === null)
+				if (g === null) {
 					return out({
 						...pre,
 						gesture: { _tag: "Penning", nodes: [{ x: round(p.x), y: round(p.y) }], dragging: true },
 					})
+				}
 				// a press on the first node closes the path
 				if (
 					g.nodes.length >= 2 &&
 					nodeAt(g.nodes.slice(0, 1), p, PEN_CLOSE_PX / m.camera.zoom) === 0
-				)
+				) {
 					return finishPath(g.nodes, true)
+				}
 				// so does a double-click, or a press on the last node: what a finger has in place of Enter
 				if (
 					message.clicks >= 2 ||
 					(g.nodes.length >= 2 && nodeAt(g.nodes.slice(-1), p, PEN_CLOSE_PX / m.camera.zoom) === 0)
-				)
+				) {
 					return finishPath(g.nodes, false)
+				}
 				return out({
 					...pre,
 					gesture: {
@@ -2372,7 +2447,7 @@ const step = (
 					},
 				})
 			}
-			if (edit && (tool === "pen" || tool === "highlighter"))
+			if (edit && (tool === "pen" || tool === "highlighter")) {
 				return out({
 					...pre,
 					gesture: {
@@ -2381,6 +2456,7 @@ const step = (
 						...(message.pressure !== undefined && { pressures: [message.pressure] }),
 					},
 				})
+			}
 			if (edit && tool === "eraser") {
 				const hit = pickTarget(index, aimed(message.target, p, message.touch), null, true)
 				const top =
@@ -2430,7 +2506,9 @@ const step = (
 						gesture: { _tag: "Linking", from: props.selection[0]!, current: p, to: null },
 					})
 				}
-				if (!edit) return out(pre)
+				if (!edit) {
+					return out(pre)
+				}
 				const middle = /^mid-(\d+)$/u.exec(message.handle)
 				if (middle !== null) {
 					const line = props.selection.length === 1 ? openLine(props.selection[0]!) : undefined
@@ -2462,7 +2540,9 @@ const step = (
 				if (end !== undefined) {
 					const line =
 						props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
-					if (line === undefined || !isConnector(line) || isLocked(index, line)) return out(pre)
+					if (line === undefined || !isConnector(line) || isLocked(index, line)) {
+						return out(pre)
+					}
 					return out({
 						...pre,
 						gesture: {
@@ -2477,11 +2557,15 @@ const step = (
 				const ids = topmost(index, props.selection).filter(
 					(id) => !isLocked(index, index.byId.get(id)!),
 				)
-				if (ids.length === 0) return out(pre)
+				if (ids.length === 0) {
+					return out(pre)
+				}
 				if (message.handle === "rotate") {
 					// a line turns with what else is picked, about the middle of it all
 					const boxed = ids.filter((id) => !isConnector(index.byId.get(id)!))
-					if (boxed.length === 0) return out(pre)
+					if (boxed.length === 0) {
+						return out(pre)
+					}
 					const turnable = boxed.length === 1 && props.sketch === undefined ? boxed : ids
 					const single = turnable.length === 1 ? index.byId.get(turnable[0]!)! : null
 					const bounds =
@@ -2505,7 +2589,9 @@ const step = (
 					})
 				}
 				const decoded = Schema.decodeUnknownOption(HandleName)(message.handle)
-				if (decoded._tag === "None") return out(pre)
+				if (decoded._tag === "None") {
+					return out(pre)
+				}
 				const single = ids.length === 1 ? index.byId.get(ids[0]!)! : null
 				const from =
 					single !== null && (single.rotation ?? 0) !== 0 && !isConnector(single)
@@ -2571,19 +2657,26 @@ const step = (
 					shape.kind === "sticky" ||
 					(!isContainer(shape) && labels.length === 1) ||
 					(isConnector(shape) && props.sketch !== undefined)
-				)
+				) {
 					return startEditing(pick)
-				if (shape.kind === "path" && editablePath(pick) !== undefined) return startPathEdit(pick)
+				}
+				if (shape.kind === "path" && editablePath(pick) !== undefined) {
+					return startPathEdit(pick)
+				}
 				// on a whiteboard, double-clicking a bare shape starts its label
 				const labelled = startLabel(shape, labels.length, pre)
-				if (labelled !== null) return { ...labelled, events: [...preEvents, ...labelled.events] }
+				if (labelled !== null) {
+					return { ...labelled, events: [...preEvents, ...labelled.events] }
+				}
 				if (isContainer(shape) && props.selection.includes(pick)) {
 					const inner = pickTarget(index, target, pick, false)
 					return out({ ...pre, scope: pick }, inner === null ? [] : [select([inner])])
 				}
 			}
 			if (pick === null) {
-				if (message.clicks >= 2 && m.scope !== null) return out({ ...pre, scope: null })
+				if (message.clicks >= 2 && m.scope !== null) {
+					return out({ ...pre, scope: null })
+				}
 				// on a whiteboard, double-clicking where nothing is starts a text there, as the text tool's click would
 				if (message.clicks >= 2 && edit && props.sketch !== undefined) {
 					const id = idAt(0)
@@ -2707,11 +2800,16 @@ const step = (
 					let dx = p.x - g.start.x,
 						dy = p.y - g.start.y
 					const started = g.started || Math.hypot(dx, dy) * m.camera.zoom > DRAG_PX
-					if (!started) return { model: base, events: presence }
+					if (!started) {
+						return { model: base, events: presence }
+					}
 					const along = !message.shift ? null : Math.abs(dx) > Math.abs(dy) ? "x" : "y"
 					if (along !== null) {
-						if (along === "x") dy = 0
-						else dx = 0
+						if (along === "x") {
+							dy = 0
+						} else {
+							dx = 0
+						}
 					}
 					const ids = topmost(index, g.ids)
 					const bounds = selectionBounds(index, ids)
@@ -2726,8 +2824,12 @@ const step = (
 					const cell = cellFor(message.mod)
 					if (slot === null && bounds !== null && cell !== null) {
 						// Shift keeps it on its line, whether the grid has that line or not
-						if (along !== "y") dx = onGrid(bounds.x + dx, cell) - bounds.x
-						if (along !== "x") dy = onGrid(bounds.y + dy, cell) - bounds.y
+						if (along !== "y") {
+							dx = onGrid(bounds.x + dx, cell) - bounds.x
+						}
+						if (along !== "x") {
+							dy = onGrid(bounds.y + dy, cell) - bounds.y
+						}
 					} else if (slot === null && bounds !== null && props.snap !== false && !message.mod) {
 						const lines = snapLines(index, props, [
 							...ids.map((id) => index.byId.get(id)?.parent ?? null),
@@ -2921,7 +3023,9 @@ const step = (
 					const a = (Math.atan2(p.y - g.origin.y, p.x - g.origin.x) * 180) / Math.PI
 					let angle = g.from + a - g.startAngle
 					angle = (((angle % 360) + 540) % 360) - 180
-					if (message.shift) angle = Math.round(angle / 15) * 15
+					if (message.shift) {
+						angle = Math.round(angle / 15) * 15
+					}
 					return { model: { ...base, gesture: { ...g, angle: round(angle, 1) } }, events: presence }
 				}
 				case "Marquee":
@@ -2993,7 +3097,9 @@ const step = (
 				}
 				case "PathEditing": {
 					const e = g.drag === null ? undefined : editablePath(g.id)
-					if (g.drag === null || e === undefined) return { model: base, events: presence }
+					if (g.drag === null || e === undefined) {
+						return { model: base, events: presence }
+					}
 					const d = g.drag
 					const to = { x: round(p.x - e.shape.x), y: round(p.y - e.shape.y) }
 					// Alt breaks a handle from its partner
@@ -3006,7 +3112,9 @@ const step = (
 					}
 				}
 				case "Penning": {
-					if (!g.dragging) return { model: base, events: presence }
+					if (!g.dragging) {
+						return { model: base, events: presence }
+					}
 					const last = g.nodes[g.nodes.length - 1]!
 					return {
 						model: {
@@ -3067,7 +3175,9 @@ const step = (
 					}
 				case "LineEditing": {
 					const line = openLine(g.id)
-					if (line === undefined || g.drag === null) return { model: base, events: presence }
+					if (line === undefined || g.drag === null) {
+						return { model: base, events: presence }
+					}
 					return {
 						model: { ...base, gesture: { ...g, drag: pulled(line, g.drag, p, message) } },
 						events: presence,
@@ -3104,7 +3214,9 @@ const step = (
 					}
 				case "Spacing": {
 					const frame = index.byId.get(g.id)
-					if (frame === undefined) return { model: base, events: presence }
+					if (frame === undefined) {
+						return { model: base, events: presence }
+					}
 					// Alt sets the opposite side too and Shift all four; the gap steps by 8 with Shift
 					const sides = spacingSides(g.handle, message)
 					const raw = g.from + spacingDelta(frame, g.handle, p.x - g.start.x, p.y - g.start.y)
@@ -3171,10 +3283,13 @@ const step = (
 				}
 				case "Guiding": {
 					// a press on a ruler that never leaves it adds nothing
-					if (g.off && g.index < 0) return { model: done, events: [] }
-					// nor does a click on a guide that leaves it where it was
-					if (!g.off && g.index >= 0 && props.guides?.[g.index]?.at === g.at)
+					if (g.off && g.index < 0) {
 						return { model: done, events: [] }
+					}
+					// nor does a click on a guide that leaves it where it was
+					if (!g.off && g.index >= 0 && props.guides?.[g.index]?.at === g.at) {
+						return { model: done, events: [] }
+					}
 					return {
 						model: done,
 						events: [
@@ -3185,7 +3300,9 @@ const step = (
 					}
 				}
 				case "Moving": {
-					if (!g.started) return { model: done, events: g.pick !== null ? [select([g.pick])] : [] }
+					if (!g.started) {
+						return { model: done, events: g.pick !== null ? [select([g.pick])] : [] }
+					}
 					const ids = topmost(index, g.ids)
 					if (g.duplicate) {
 						const copy = runCommand(props.shapes, ids, "duplicate", idAt)
@@ -3211,15 +3328,21 @@ const step = (
 					const movable = ids.filter((id) => {
 						const s = index.byId.get(id)!
 						const parent = s.parent ?? null
-						if (isBoard(s)) return false
-						if (parent === null) return true
+						if (isBoard(s)) {
+							return false
+						}
+						if (parent === null) {
+							return true
+						}
 						const p = index.byId.get(parent)
 						return (
 							p !== undefined && isBoard(p) && p.layout === undefined && p.componentSet !== true
 						)
 					})
 					const leaving = movable.filter((id) => (index.byId.get(id)!.parent ?? null) !== g.drop)
-					if (leaving.length > 0) changes.push(reparent(leaving, g.drop, null))
+					if (leaving.length > 0) {
+						changes.push(reparent(leaving, g.drop, null))
+					}
 					return { model: done, events: [change(changes)] }
 				}
 				case "Resizing": {
@@ -3228,8 +3351,9 @@ const step = (
 						g.to.y === g.from.y &&
 						g.to.w === g.from.w &&
 						g.to.h === g.from.h
-					)
+					) {
 						return { model: done, events: [] }
+					}
 					return {
 						model: { ...done, dropped: hold(props, index, g) },
 						events: [change([resizing(props, index, g)])],
@@ -3244,11 +3368,12 @@ const step = (
 							}
 				case "Marquee": {
 					const area = boxFromPoints(g.start, g.current)
-					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX)
+					if (area.w * m.camera.zoom < DRAG_PX && area.h * m.camera.zoom < DRAG_PX) {
 						return {
 							model: g.locked === undefined ? done : { ...done, unlocking: g.locked },
 							events: [],
 						}
+					}
 					const hits = shapesIn(index, area, g.scope, props.marquee).map((s) => s.id)
 					return {
 						model: done,
@@ -3263,7 +3388,7 @@ const step = (
 					let shape: Shape
 					if (kind === "line" || kind === "arrow") {
 						// a press without a drag on a whiteboard starts a line put down point by point
-						if (!drag)
+						if (!drag) {
 							return props.sketch === undefined
 								? { model: done, events: [] }
 								: {
@@ -3282,6 +3407,7 @@ const step = (
 										},
 										events: [],
 									}
+						}
 						const [from, to] = endsApart(
 							index,
 							{ x: g.start.x, y: g.start.y, ...g.from },
@@ -3294,8 +3420,9 @@ const step = (
 						})
 					} else if (kind === "image") {
 						const image = props.image
-						if (image === undefined || image === null)
+						if (image === undefined || image === null) {
 							return { model: done, events: [...nextTool(props.tool)] }
+						}
 						// a click places the picture at its size, up to 480 wide; a drag sets the size
 						const scale = Math.min(1, 480 / Math.max(1, image.w))
 						const w = Math.round(image.w * scale),
@@ -3354,8 +3481,9 @@ const step = (
 							(s): s is Shape => s !== undefined && s.kind !== "text" && containsPoint(s, g.start),
 						)
 						const fill = visiblePaints(under.at(-1)?.fills)[0]?.color
-						if (fill !== undefined && !isLight(fill))
+						if (fill !== undefined && !isLight(fill)) {
 							shape = { ...shape, fills: [{ id: `${id}-f`, color: "#FFFFFF" }] }
+						}
 					}
 					const changes: Array<CanvasChange> = [
 						create([board === null ? shape : { ...shape, parent: board }]),
@@ -3363,18 +3491,25 @@ const step = (
 					// a whiteboard's frame lies behind what is on the board, and takes in what it is drawn around
 					if (kind === "frame" && props.sketch !== undefined) {
 						const behind = (index.children.get(null) ?? [])[0]
-						if (behind !== undefined) changes.push(reparent([id], null, behind.id))
+						if (behind !== undefined) {
+							changes.push(reparent([id], null, behind.id))
+						}
 						const inside = framedBy(index, shape)
-						if (inside.length > 0) changes.push(reparent(inside, id))
+						if (inside.length > 0) {
+							changes.push(reparent(inside, id))
+						}
 					}
 					const next = { ...done, counter: m.counter + 1 }
 					const events = [change(changes), select([id]), ...nextTool(props.tool)]
-					if (kind === "text" || kind === "sticky")
+					if (kind === "text" || kind === "sticky") {
 						return { model: { ...next, editing: id, draft: "" }, events, focusDraft: true }
+					}
 					return { model: next, events }
 				}
 				case "Drawing": {
-					if (g.points.length < 2) return { model: done, events: [] }
+					if (g.points.length < 2) {
+						return { model: done, events: [] }
+					}
 					const xs = g.points.map((q) => q[0]),
 						ys = g.points.map((q) => q[1])
 					const x = Math.floor(Math.min(...xs)),
@@ -3431,8 +3566,12 @@ const step = (
 					return none
 				case "Cropping": {
 					const picture = openPicture(g.id)
-					if (picture === undefined) return { model: done, events: [] }
-					if (g.drag === null) return none
+					if (picture === undefined) {
+						return { model: done, events: [] }
+					}
+					if (g.drag === null) {
+						return none
+					}
 					const moved =
 						Math.hypot(g.drag.current.x - g.drag.start.x, g.drag.current.y - g.drag.start.y) *
 							m.camera.zoom >
@@ -3446,11 +3585,15 @@ const step = (
 				}
 				case "LineEditing": {
 					const line = openLine(g.id)
-					if (line === undefined) return { model: done, events: [] }
-					if (g.drag === null) return none
+					if (line === undefined) {
+						return { model: done, events: [] }
+					}
+					if (g.drag === null) {
+						return none
+					}
 					const { what, moved } = g.drag
 					// a point pressed and let go is the one picked, whatever else was
-					if (!moved)
+					if (!moved) {
 						return {
 							model: {
 								...m,
@@ -3462,6 +3605,7 @@ const step = (
 							},
 							events: [],
 						}
+					}
 					return {
 						model: {
 							...m,
@@ -3524,40 +3668,54 @@ const step = (
 			// into the field once it had the caret, so it goes after the letters that came this way
 			// before it, not at the end
 			if (m.editing !== null) {
-				if (k === "Escape" && !message.repeat) return finishDraft()
+				if (k === "Escape" && !message.repeat) {
+					return finishDraft()
+				}
 				const at = m.lead ?? 0
-				if (k === "Backspace" && !message.mod && !message.alt)
+				if (k === "Backspace" && !message.mod && !message.alt) {
 					return at === 0
 						? none
 						: {
 								model: { ...m, draft: m.draft.slice(0, at - 1) + m.draft.slice(at), lead: at - 1 },
 								events: [],
 							}
-				if ([...k].length !== 1 || message.mod || message.alt || message.repeat) return none
+				}
+				if ([...k].length !== 1 || message.mod || message.alt || message.repeat) {
+					return none
+				}
 				return {
 					model: { ...m, draft: m.draft.slice(0, at) + k + m.draft.slice(at), lead: at + k.length },
 					events: [],
 				}
 			}
-			if (k === " ") return m.space ? none : { model: { ...m, space: true }, events: [] }
-			if (k === "Alt") return { model: { ...m, alt: true }, events: [] }
+			if (k === " ") {
+				return m.space ? none : { model: { ...m, space: true }, events: [] }
+			}
+			if (k === "Alt") {
+				return { model: { ...m, alt: true }, events: [] }
+			}
 			const ids = props.selection
 			const shortcut = `${message.mod ? "mod+" : ""}${message.alt ? "alt+" : ""}${message.shift ? "shift+" : ""}${k.toLowerCase()}`
-			if (g._tag === "Pointing" && (k === "Escape" || k === "Enter")) return finishPoints(g)
-			if (g._tag === "Penning" && (k === "Escape" || k === "Enter"))
+			if (g._tag === "Pointing" && (k === "Escape" || k === "Enter")) {
+				return finishPoints(g)
+			}
+			if (g._tag === "Penning" && (k === "Escape" || k === "Enter")) {
 				return finishPath(g.nodes, false)
+			}
 			if (g._tag === "Cropping") {
 				// Escape gives up a drag under way, and then the cropping
-				if (k === "Escape" || k === "Enter")
+				if (k === "Escape" || k === "Enter") {
 					return {
 						model: { ...m, gesture: g.drag === null ? idle : { ...g, drag: null } },
 						events: [],
 					}
+				}
 				if (
 					g.drag !== null ||
 					(shortcut !== "mod+z" && shortcut !== "mod+shift+z" && shortcut !== "mod+y")
-				)
+				) {
 					return none
+				}
 				return {
 					model: m,
 					events: [
@@ -3568,7 +3726,9 @@ const step = (
 				}
 			}
 			if (g._tag === "LineEditing") {
-				if (k === "Escape" || k === "Enter") return { model: { ...m, gesture: idle }, events: [] }
+				if (k === "Escape" || k === "Enter") {
+					return { model: { ...m, gesture: idle }, events: [] }
+				}
 				const line = openLine(g.id)
 				if ((k === "Backspace" || k === "Delete") && line !== undefined && g.drag === null) {
 					const rest = without(line, g.picked)
@@ -3580,8 +3740,9 @@ const step = (
 				if (
 					g.drag !== null ||
 					(shortcut !== "mod+z" && shortcut !== "mod+shift+z" && shortcut !== "mod+y")
-				)
+				) {
 					return none
+				}
 				return {
 					model: { ...m, gesture: { ...g, picked: [] } },
 					events: [
@@ -3592,7 +3753,9 @@ const step = (
 				}
 			}
 			if (g._tag === "PathEditing") {
-				if (k === "Escape" || k === "Enter") return { model: { ...m, gesture: idle }, events: [] }
+				if (k === "Escape" || k === "Enter") {
+					return { model: { ...m, gesture: idle }, events: [] }
+				}
 				// Delete takes the node last pressed; a path keeps at least two
 				const e = editablePath(g.id)
 				if (
@@ -3614,17 +3777,21 @@ const step = (
 				return none
 			}
 			if (k === "Escape") {
-				if (g._tag !== "Idle") return { model: { ...m, gesture: idle }, events: [] }
-				if (props.tool !== "select")
+				if (g._tag !== "Idle") {
+					return { model: { ...m, gesture: idle }, events: [] }
+				}
+				if (props.tool !== "select") {
 					return { model: m, events: [CanvasViewportEvents.RequestedTool({ tool: "select" })] }
+				}
 				const parents = [...new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))].filter(
 					(x): x is string => x !== null && !isBoard(index.byId.get(x)!),
 				)
-				if (parents.length > 0)
+				if (parents.length > 0) {
 					return {
 						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
 						events: [select(parents)],
 					}
+				}
 				return { model: { ...m, scope: null }, events: ids.length > 0 ? [select([])] : [] }
 			}
 			if (
@@ -3645,7 +3812,9 @@ const step = (
 					!isLocked(index, from) &&
 					(g._tag === "Idle" || g._tag === "Growing")
 				) {
-					if (message.repeat) return none
+					if (message.repeat) {
+						return none
+					}
 					const growing = {
 						_tag: "Growing" as const,
 						from: from.id,
@@ -3662,13 +3831,17 @@ const step = (
 					message.alt && g._tag === "Idle" && from !== undefined
 						? stepToward(index, from.id, side)
 						: undefined
-				if (next === null) return none
+				if (next === null) {
+					return none
+				}
 				if (next !== undefined) {
 					const seen = seeing(m, boundsOf(index, index.byId.get(next)!))
 					return { ...seen, events: [select([next]), ...seen.events] }
 				}
 			}
-			if (g._tag !== "Idle") return none
+			if (g._tag !== "Idle") {
+				return none
+			}
 			// Enter on one picked bare shape starts its words, as a double-click on it does
 			if (shortcut === "enter" && ids.length === 1) {
 				const shape = index.byId.get(ids[0]!)
@@ -3680,12 +3853,16 @@ const step = (
 								(index.children.get(shape.id) ?? []).filter((c) => c.kind === "text").length,
 								m,
 							)
-				if (labelled !== null) return labelled
+				if (labelled !== null) {
+					return labelled
+				}
 			}
-			if (shortcut === "enter" && ids.length === 1 && openPicture(ids[0]!) !== undefined)
+			if (shortcut === "enter" && ids.length === 1 && openPicture(ids[0]!) !== undefined) {
 				return startCrop(ids[0]!)
-			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined)
+			}
+			if (shortcut === "mod+enter" && ids.length === 1 && openLine(ids[0]!) !== undefined) {
 				return startLineEdit(ids[0]!)
+			}
 			switch (shortcut) {
 				case "shift+0":
 				case "mod+0":
@@ -3772,7 +3949,9 @@ const step = (
 					const parents = [...new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))].filter(
 						(x): x is string => x !== null,
 					)
-					if (parents.length === 0) return none
+					if (parents.length === 0) {
+						return none
+					}
 					return {
 						model: { ...m, scope: index.byId.get(parents[0]!)?.parent ?? null },
 						events: [select(parents)],
@@ -3780,16 +3959,21 @@ const step = (
 				}
 				if (ids.length === 1) {
 					const s = index.byId.get(ids[0]!)
-					if (s === undefined) return none
-					if (s.kind === "path") return startPathEdit(s.id)
+					if (s === undefined) {
+						return none
+					}
+					if (s.kind === "path") {
+						return startPathEdit(s.id)
+					}
 					if (
 						s.kind === "text" ||
 						s.kind === "sticky" ||
 						(!isContainer(s) &&
 							(index.children.get(s.id) ?? []).filter((c) => c.kind === "text").length === 1) ||
 						(isConnector(s) && props.sketch !== undefined)
-					)
+					) {
 						return startEditing(s.id)
+					}
 					const kids = (index.children.get(s.id) ?? [])
 						.filter((c) => !isHidden(index, c))
 						.map((c) => c.id)
@@ -3807,7 +3991,9 @@ const step = (
 								(s) => !isHidden(index, s) && !isLocked(index, s),
 							)
 				const at = siblings.findIndex((s) => s.id === first?.id)
-				if (siblings.length < 2 || at < 0) return none
+				if (siblings.length < 2 || at < 0) {
+					return none
+				}
 				const next = siblings[(at + (message.shift ? -1 : 1) + siblings.length) % siblings.length]!
 				return { model: m, events: [select([next.id])] }
 			}
@@ -3819,8 +4005,9 @@ const step = (
 						tool === "hand" ||
 						(tool === "comment" && canComment(props)) ||
 						tool === "laser"
-					)
+					) {
 						return { model: m, events: [CanvasViewportEvents.RequestedTool({ tool })] }
+					}
 				}
 				return none
 			}
@@ -3841,31 +4028,38 @@ const step = (
 				const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0
 				// in an auto-layout frame, an arrow along its direction moves them a place in its order
 				const reorder = flowStep(index, ids, dx, dy)
-				if (reorder !== null)
+				if (reorder !== null) {
 					return { model: m, events: reorder.length === 0 ? [] : [change(reorder)] }
+				}
 				return { model: m, events: [change([moveChanges(props.shapes, ids, dx, dy)], "nudge")] }
 			}
 			const command = commandKeys[shortcut]
-			if (command !== undefined)
+			if (command !== undefined) {
 				return ids.length === 0
 					? none
 					: { model: m, events: [CanvasViewportEvents.RequestedCommand({ command })] }
+			}
 			if (!message.mod && !message.alt && !message.repeat) {
 				const tool = keysFor(props)[shortcut]
-				if (tool !== undefined)
+				if (tool !== undefined) {
 					return { model: m, events: [CanvasViewportEvents.RequestedTool({ tool })] }
+				}
 			}
 			return none
 		}
 		case "ReleasedKey":
-			if (message.key === " ")
+			if (message.key === " ") {
 				return {
 					model: { ...m, space: false, gesture: m.gesture._tag === "Panning" ? idle : m.gesture },
 					events: [],
 				}
-			if (message.key === "Alt") return { model: { ...m, alt: false }, events: [] }
-			if ((message.key === "Meta" || message.key === "Control") && m.gesture._tag === "Growing")
+			}
+			if (message.key === "Alt") {
+				return { model: { ...m, alt: false }, events: [] }
+			}
+			if ((message.key === "Meta" || message.key === "Control") && m.gesture._tag === "Growing") {
 				return finishGrowing(m.gesture)
+			}
 			return none
 		case "UpdatedDraft":
 			return { model: { ...m, draft: message.text }, events: [] }
@@ -3876,14 +4070,17 @@ const step = (
 			// A pause keeps them as a change like any other, so whoever saves the board saves them;
 			// the caret stays. Older words (the typing went on) and no words at all keep nothing
 			const shape = m.editing === message.id ? index.byId.get(message.id) : undefined
-			if (shape === undefined || m.draft !== message.text || message.text.trim() === "") return none
+			if (shape === undefined || m.draft !== message.text || message.text.trim() === "") {
+				return none
+			}
 			return { model: m, events: written(shape, message.text) }
 		}
 		case "PressedDraftKey": {
 			// a frame's title is one line: Enter ends it
 			const titled = m.editing !== null && index.byId.get(m.editing)?.kind === "frame"
-			if (message.key === "Escape" || (message.key === "Enter" && (message.mod || titled)))
+			if (message.key === "Escape" || (message.key === "Enter" && (message.mod || titled))) {
 				return finishDraft()
+			}
 			const action = !message.mod
 				? undefined
 				: (
@@ -3924,15 +4121,20 @@ const step = (
 		case "ClickedZoomOut":
 			return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
 		case "PickedZoom": {
-			if (message.value === "grid")
+			if (message.value === "grid") {
 				return props.gridChoice === true
 					? {
 							model: m,
 							events: [CanvasViewportEvents.RequestedGrid({ shown: props.background === "plain" })],
 						}
 					: none
-			if (message.value === "in") return moved(zoomCenter(stepZoom(m.camera.zoom, 1)))
-			if (message.value === "out") return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
+			}
+			if (message.value === "in") {
+				return moved(zoomCenter(stepZoom(m.camera.zoom, 1)))
+			}
+			if (message.value === "out") {
+				return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
+			}
 			if (message.value === "fit" || message.value === "selection") {
 				const c = fit(message.value === "fit" ? "all" : "selection")
 				return c === null ? none : moved(c)
@@ -3953,7 +4155,9 @@ const step = (
 		case "ClickedPin":
 			return { model: m, events: [CanvasViewportEvents.RequestedOpenPin({ id: message.id })] }
 		case "DroppedImage": {
-			if (!edit || mode !== "design") return none
+			if (!edit || mode !== "design") {
+				return none
+			}
 			const p = message.at
 				? world(message.x, message.y)
 				: (under ?? { x: view.x + view.w / 2, y: view.y + view.h / 2 })
@@ -4010,8 +4214,10 @@ const step = (
 				? none
 				: { model: { ...m, dropped: null }, events: [] }
 		case "PastedLayers": {
-			if (!edit) return none
-			if (under !== null && message.x === undefined)
+			if (!edit) {
+				return none
+			}
+			if (under !== null && message.x === undefined) {
 				return {
 					model: m,
 					events: [
@@ -4022,6 +4228,7 @@ const step = (
 						}),
 					],
 				}
+			}
 			// layers from outside a canvas (an SVG) land in the middle of what's in view
 			const at =
 				message.x !== undefined && message.y !== undefined
@@ -4050,9 +4257,12 @@ const step = (
 			}
 		}
 		case "PastedText": {
-			if (!edit) return none
-			if (props.clipboardBehind === true)
+			if (!edit) {
+				return none
+			}
+			if (props.clipboardBehind === true) {
 				return { model: m, events: [CanvasViewportEvents.RequestedPaste(pasteUnder(props, m))] }
+			}
 			const size = 16
 			const lines = message.text.split("\n")
 			const w = Math.round(
@@ -4082,7 +4292,9 @@ const step = (
 			}
 		}
 		case "AskedPaste": {
-			if (!edit) return none
+			if (!edit) {
+				return none
+			}
 			// the pointer is over a menu or a window by now: a paste from the canvas's menu goes where that was opened
 			const asked = pastedFrom(
 				props,
@@ -4092,10 +4304,15 @@ const step = (
 			return { ...asked, model: { ...asked.model, pointer: m.pointer } }
 		}
 		case "OpenedMenu": {
-			if (props.tool !== "select") return none
-			if (message.held === true && m.gesture._tag !== "Idle" && m.gesture._tag !== "PathEditing")
+			if (props.tool !== "select") {
+				return none
+			}
+			if (message.held === true && m.gesture._tag !== "Idle" && m.gesture._tag !== "PathEditing") {
 				return reduce(props, { ...m, gesture: idle }, message)
-			if (m.gesture._tag !== "Idle") return none
+			}
+			if (m.gesture._tag !== "Idle") {
+				return none
+			}
 			const opened = { ...m, menuAt: m.pointer }
 			// a layer outside the selection becomes it; one inside keeps the whole selection; the page clears it
 			// a press inside a selected layer, a board's empty area too, is for the selection
@@ -4106,12 +4323,14 @@ const step = (
 				leaf === undefined
 					? undefined
 					: [leaf, ...ancestorsOf(index, leaf.id)].find((s) => props.selection.includes(s.id))
-			if (held !== undefined)
+			if (held !== undefined) {
 				return { model: opened, events: [CanvasViewportEvents.RequestedMenu({ target: held.id })] }
+			}
 			const pick = pickAimed(target, m.pointer, message.mod || mode === "inspect", message.held)
 			const menu = CanvasViewportEvents.RequestedMenu({ target: pick })
-			if (pick === null)
+			if (pick === null) {
 				return { model: opened, events: props.selection.length === 0 ? [menu] : [select([]), menu] }
+			}
 			return {
 				model: opened,
 				events: props.selection.includes(pick) ? [menu] : [select([pick]), menu],
@@ -4126,7 +4345,9 @@ const step = (
 				: none
 		case "PressedMinimap": {
 			const all = union((index.children.get(null) ?? []).map((s) => boundsOf(index, s)))
-			if (all === null) return none
+			if (all === null) {
+				return none
+			}
 			const pad = minimapFrame(all)
 			const point = { x: pad.x + message.x * pad.w, y: pad.y + message.y * pad.h }
 			return moved(centerOn(m.camera, point, m.size))
@@ -4141,10 +4362,13 @@ const step = (
 					}
 				: none
 		case "NudgedSelection": {
-			if (!edit || props.selection.length === 0) return none
+			if (!edit || props.selection.length === 0) {
+				return none
+			}
 			const reorder = flowStep(index, props.selection, message.dx, message.dy)
-			if (reorder !== null)
+			if (reorder !== null) {
 				return { model: m, events: reorder.length === 0 ? [] : [change(reorder)] }
+			}
 			return {
 				model: m,
 				events: [change([moveChanges(props.shapes, props.selection, message.dx, message.dy)])],
@@ -4152,7 +4376,9 @@ const step = (
 		}
 		case "AddedShape": {
 			const decoded = Schema.decodeUnknownOption(Shape.fields.kind)(message.kind)
-			if (!edit || decoded._tag === "None") return none
+			if (!edit || decoded._tag === "None") {
+				return none
+			}
 			const id = idAt(0)
 			const shape = newShape(
 				props,
@@ -4186,12 +4412,16 @@ export const rotateChanges = (
 	shapes: ReadonlyArray<Shape>,
 	g: Extract<Gesture, { _tag: "Rotating" }>,
 ): ReadonlyArray<CanvasChange> => {
-	if (g.ids.length === 1) return [patch([{ id: g.ids[0]!, patch: { rotation: g.angle } }])]
+	if (g.ids.length === 1) {
+		return [patch([{ id: g.ids[0]!, patch: { rotation: g.angle } }])]
+	}
 	const index = indexScene(shapes)
 	const by = g.angle - g.from
 	return g.ids.flatMap((id) => {
 		const s = index.byId.get(id)
-		if (s === undefined) return []
+		if (s === undefined) {
+			return []
+		}
 		if (isConnector(s)) {
 			// its ends and its turns go round: an end on a shape stays on it
 			const round = (p: Point) => whole(rotatePoint(p, g.origin, by))
@@ -4261,31 +4491,50 @@ export const previewOf = (
 			const now = index.byId.get(w.id)
 			return now !== undefined && (now === w || JSON.stringify(now) === JSON.stringify(w))
 		})
-		if (waiting) for (const s of dropped.shapes) out.set(s.id, s)
+		if (waiting) {
+			for (const s of dropped.shapes) {
+				out.set(s.id, s)
+			}
+		}
 	}
 	const apply = (changes: ReadonlyArray<CanvasChange>) => {
-		for (const c of changes)
-			if (c._tag === "Patch")
+		for (const c of changes) {
+			if (c._tag === "Patch") {
 				for (const p of c.patches) {
 					const s = out.get(p.id) ?? index.byId.get(p.id)
-					if (s !== undefined) out.set(p.id, { ...s, ...p.patch })
+					if (s !== undefined) {
+						out.set(p.id, { ...s, ...p.patch })
+					}
 				}
+			}
+		}
 	}
-	if (g._tag === "Moving" && g.started && !g.duplicate)
+	if (g._tag === "Moving" && g.started && !g.duplicate) {
 		apply([moveChanges(props.shapes, g.ids, g.dx, g.dy)])
-	if (g._tag === "Resizing") apply([resizing(props, index, g)])
-	if (g._tag === "Rotating") apply(rotateChanges(props.shapes, g))
+	}
+	if (g._tag === "Resizing") {
+		apply([resizing(props, index, g)])
+	}
+	if (g._tag === "Rotating") {
+		apply(rotateChanges(props.shapes, g))
+	}
 	if (g._tag === "Ending") {
 		const moved = endChange(index, g)
-		if (moved !== null) apply([moved])
+		if (moved !== null) {
+			apply([moved])
+		}
 	}
 	if ((g._tag === "LineEditing" || g._tag === "Bending") && g.drag?.moved === true) {
 		const line = index.byId.get(g.id)
-		if (line !== undefined) apply([lineChange(index, line, g.drag)])
+		if (line !== undefined) {
+			apply([lineChange(index, line, g.drag)])
+		}
 	}
 	if (g._tag === "Cropping" && g.drag !== null) {
 		const picture = index.byId.get(g.id)
-		if (picture !== undefined) apply([patch([{ id: g.id, patch: croppedBy(picture, g.drag) }])])
+		if (picture !== undefined) {
+			apply([patch([{ id: g.id, patch: croppedBy(picture, g.drag) }])])
+		}
 	}
 	if (g._tag === "Spacing") {
 		// the frame lays its children out again as the value changes
@@ -4294,15 +4543,24 @@ export const previewOf = (
 			const before = new Map(props.shapes.map((s) => [s.id, s]))
 			for (const s of applyChanges(props.shapes, [
 				spacingChange(frame, g.handle, g.value, g.sides),
-			]))
-				if (before.get(s.id) !== s) out.set(s.id, s)
+			])) {
+				if (before.get(s.id) !== s) {
+					out.set(s.id, s)
+				}
+			}
 		}
 	}
 	// a shape changing under the pointer keeps its words wrapped and in place, as it will once let go
-	for (const shape of [...out.values()]) {
+	// those changed so far: the labels fitted below join `out`, and are not fitted again
+	const changed = [...out.values()]
+	for (const shape of changed) {
 		const label = labelOf(index, shape)
-		if (label === undefined) continue
-		for (const fitted of fitLabel(shape, out.get(label.id) ?? label)) out.set(fitted.id, fitted)
+		if (label === undefined) {
+			continue
+		}
+		for (const fitted of fitLabel(shape, out.get(label.id) ?? label)) {
+			out.set(fitted.id, fitted)
+		}
 	}
 	if (g._tag === "Erasing") {
 		// what the eraser has crossed is faint until it is let go; a group has no look of its own, so it is what is in it
@@ -4312,7 +4570,9 @@ export const previewOf = (
 				: [id]
 		for (const id of g.ids.flatMap(seen)) {
 			const s = index.byId.get(id)
-			if (s !== undefined) out.set(id, { ...s, opacity: (s.opacity ?? 1) * ERASED })
+			if (s !== undefined) {
+				out.set(id, { ...s, opacity: (s.opacity ?? 1) * ERASED })
+			}
 		}
 	}
 	return out
@@ -4459,7 +4719,9 @@ const showedView = (
 		before.camera.x === camera.x &&
 		before.camera.y === camera.y &&
 		before.camera.zoom === camera.zoom
-	if (props.reportPointer !== true || size.w === 0 || same) return []
+	if (props.reportPointer !== true || size.w === 0 || same) {
+		return []
+	}
 	const by =
 		message._tag === "ChangedFollow"
 			? "follow"

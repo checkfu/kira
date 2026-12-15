@@ -116,7 +116,9 @@ export const FOLDED_SHOWN = 3
 /** The calendar day of an ISO time, in the reader's time zone: "2026-11-29". */
 export const dayOf = (at: string, timeZone?: string) => {
 	const date = new Date(at)
-	if (Number.isNaN(date.getTime())) return ""
+	if (Number.isNaN(date.getTime())) {
+		return ""
+	}
 	const parts = new Intl.DateTimeFormat("en-CA", {
 		year: "numeric",
 		month: "2-digit",
@@ -137,12 +139,16 @@ export const dayLabel = (
 	const day = dayOf(at, timeZone)
 	if (now !== undefined) {
 		const today = dayOf(now, timeZone)
-		if (day === today) return "Today"
+		if (day === today) {
+			return "Today"
+		}
 		const yesterday = dayOf(
 			new Date(new Date(now).getTime() - 24 * 3600 * 1000).toISOString(),
 			timeZone,
 		)
-		if (day === yesterday) return "Yesterday"
+		if (day === yesterday) {
+			return "Yesterday"
+		}
 	}
 	const sameYear = now !== undefined && day.slice(0, 4) === dayOf(now, timeZone).slice(0, 4)
 	return formatTime(
@@ -163,8 +169,11 @@ export const byDay = (entries: ReadonlyArray<ActivityEntry>, timeZone?: string) 
 	for (const entry of entries) {
 		const day = dayOf(entry.at, timeZone)
 		const last = days.at(-1)
-		if (last !== undefined && last.day === day) last.entries.push(entry)
-		else days.push({ day, entries: [entry] })
+		if (last !== undefined && last.day === day) {
+			last.entries.push(entry)
+		} else {
+			days.push({ day, entries: [entry] })
+		}
 	}
 	return days
 }

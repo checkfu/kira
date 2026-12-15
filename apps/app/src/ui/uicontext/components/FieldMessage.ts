@@ -2,7 +2,8 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { iconStroke } from "./IconStroke.ts"
 import { spinning } from "./Loop.ts"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, font, space } from "./tokens.stylex.ts"
 
 // The live line under a field: its error, or while there's none, where a check stands. FormField,

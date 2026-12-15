@@ -99,12 +99,13 @@ export const Sparkline = <M>(h: Html.H<M>, options: SparklineOptions) => {
 			: sx(styles.root, styles.size(`${width}px`, `${height}px`), options.style)
 	const format = options.format
 	const locale = localeOf(h, options.locale)
-	if (present.length === 0)
+	if (present.length === 0) {
 		return h.span.attrs({
 			role: "img",
 			"aria-label": t(h, "sparkline.labelNoData", { label: options.label }),
 			...box,
 		})
+	}
 	const ys = present.map(([, v]) => v)
 	const lo = Math.min(...ys)
 	const hi = Math.max(...ys)

@@ -3,7 +3,8 @@ import * as stylex from "@stylexjs/stylex"
 import { buttonStyle } from "./Button.ts"
 import { iconPaths } from "./icons/paths.ts"
 import { Menu } from "./Menu.ts"
-import { type MenuEntry, MenuEvents } from "./Menu.core.ts"
+import { MenuEvents } from "./Menu.core.ts"
+import type { MenuEntry } from "./Menu.core.ts"
 import { liveRegion, sx } from "./Sx.ts"
 import {
 	color,

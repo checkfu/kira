@@ -61,7 +61,9 @@ export const wheelZoom = (camera: Camera, anchor: Point, deltaY: number): Camera
 
 /** The next zoom stop above (1) or below (-1) the current zoom. */
 export const stepZoom = (zoom: number, direction: 1 | -1) => {
-	if (direction === 1) return ZOOM_STEPS.find((step) => step > zoom * 1.001) ?? MAX_ZOOM
+	if (direction === 1) {
+		return ZOOM_STEPS.find((step) => step > zoom * 1.001) ?? MAX_ZOOM
+	}
 	return [...ZOOM_STEPS].reverse().find((step) => step < zoom / 1.001) ?? MIN_ZOOM
 }
 
@@ -158,8 +160,9 @@ export const bringIntoView = (
 		bounds.y >= seen.y &&
 		bounds.x + bounds.w <= seen.x + seen.w &&
 		bounds.y + bounds.h <= seen.y + seen.h
-	)
+	) {
 		return null
+	}
 	const padding = 32
 	if (
 		bounds.w * camera.zoom <= area.w - padding * 2 &&
@@ -202,7 +205,11 @@ export const zoomLabel = (zoom: number) =>
  */
 export const gridSpacing = (zoom: number, base = 16, least = 1) => {
 	let world = base
-	while (world * zoom < 12) world *= 2
-	while (world * zoom > 48 && world > least) world /= 2
+	while (world * zoom < 12) {
+		world *= 2
+	}
+	while (world * zoom > 48 && world > least) {
+		world /= 2
+	}
 	return world * zoom
 }

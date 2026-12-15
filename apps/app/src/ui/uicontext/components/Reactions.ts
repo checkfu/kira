@@ -48,14 +48,17 @@ export const toggleReaction = (
 	me?: string,
 ): ReadonlyArray<Reaction> => {
 	const found = reactions.find((r) => r.emoji === emoji)
-	if (found === undefined)
+	if (found === undefined) {
 		return on
 			? [
 					...reactions,
 					{ emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) },
 				]
 			: reactions
-	if (found.mine === on) return reactions
+	}
+	if (found.mine === on) {
+		return reactions
+	}
 	return reactions
 		.map((r) =>
 			r.emoji !== emoji
@@ -248,7 +251,9 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 						.gridTemplateColumns.split(" ")
 						.filter((c) => c !== "").length || 1
 				const settle = (current: HTMLButtonElement | undefined) => {
-					for (const b of buttons()) b.tabIndex = b === current ? 0 : -1
+					for (const b of buttons()) {
+						b.tabIndex = b === current ? 0 : -1
+					}
 				}
 				const start = () =>
 					buttons().find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons()[0]
@@ -256,7 +261,9 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 				const keydown = (event: KeyboardEvent) => {
 					const all = buttons()
 					const at = all.indexOf(document.activeElement as HTMLButtonElement)
-					if (at < 0) return
+					if (at < 0) {
+						return
+					}
 					const step: Record<string, number> = {
 						ArrowRight: 1,
 						ArrowLeft: -1,
@@ -271,7 +278,9 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 								: step[event.key] === undefined
 									? -1
 									: at + step[event.key]!
-					if (next === -1 && event.key !== "Home") return
+					if (next === -1 && event.key !== "Home") {
+						return
+					}
 					event.preventDefault()
 					const target = all[Math.min(Math.max(next, 0), all.length - 1)]
 					settle(target)
@@ -280,7 +289,9 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 				const focusin = (event: FocusEvent) => settle(event.target as HTMLButtonElement)
 				const popover = node.closest<HTMLElement>("[popover]")
 				const toggle = (event: Event) => {
-					if ((event as ToggleEvent).newState !== "open") return
+					if ((event as ToggleEvent).newState !== "open") {
+						return
+					}
 					const first = start()
 					settle(first)
 					first?.focus()
@@ -385,7 +396,9 @@ export interface ReactionsOptions<M> {
 /** The chips under a message, and the picker to add one. */
 export const Reactions = <M>(h: Html.H<M>, options: ReactionsOptions<M>) => {
 	const canReact = options.can === undefined || options.can.includes("react")
-	if (options.reactions.length === 0 && (options.picker === undefined || !canReact)) return null
+	if (options.reactions.length === 0 && (options.picker === undefined || !canReact)) {
+		return null
+	}
 	return h.div.attrs({ role: "group", "aria-label": "Reactions", ...sx(styles.bar) }).children(
 		...ReactionChips(h, {
 			reactions: options.reactions,

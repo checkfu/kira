@@ -1,15 +1,12 @@
 import { heldBy, holdsLabel as outlined } from "../canvas/Labels.ts"
-import {
-	type ArrowHead,
-	type CanvasChange,
-	descendantsOf,
-	type FillStyle,
-	indexScene,
-	isConnector,
-	patch,
-	type Shape,
-	type ShapePatch,
-	type VerticalAlign,
+import { descendantsOf, indexScene, isConnector, patch } from "../canvas/Scene.ts"
+import type {
+	ArrowHead,
+	CanvasChange,
+	FillStyle,
+	Shape,
+	ShapePatch,
+	VerticalAlign,
 } from "../canvas/Scene.ts"
 import { isLoop } from "../canvas/Line.ts"
 import { ROUND, SKETCH_LEADING, sketchFonts } from "../canvas/Sketch.ts"
@@ -137,15 +134,20 @@ export const styleTargets = (
 	const out = new Map<string, Shape>()
 	for (const id of ids) {
 		const s = index.byId.get(id)
-		if (s === undefined) continue
+		if (s === undefined) {
+			continue
+		}
 		const inner =
 			s.kind === "group"
 				? descendantsOf(index, id)
 				: outlined(s)
 					? (index.children.get(id) ?? []).filter((c) => c.kind === "text")
 					: []
-		for (const t of [s, ...inner])
-			if (t.locked !== true && t.kind !== "group" && t.kind !== "frame") out.set(t.id, t)
+		for (const t of [s, ...inner]) {
+			if (t.locked !== true && t.kind !== "group" && t.kind !== "frame") {
+				out.set(t.id, t)
+			}
+		}
 	}
 	return [...out.values()]
 }
@@ -154,7 +156,9 @@ export const styleTargets = (
 const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null => {
 	switch (pick._tag) {
 		case "stroke":
-			if (s.kind === "text") return { fills: [{ id: `${s.id}-f`, color: pick.color }] }
+			if (s.kind === "text") {
+				return { fills: [{ id: `${s.id}-f`, color: pick.color }] }
+			}
 			return s.kind === "sticky" || s.kind === "image"
 				? null
 				: { strokes: [{ id: `${s.id}-s`, color: pick.color }] }
@@ -173,11 +177,12 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 				? { font: { ...(s.font ?? defaultFont), family: pick.font } }
 				: null
 		case "fontSize":
-			if (s.kind === "text")
+			if (s.kind === "text") {
 				return {
 					font: { ...(s.font ?? defaultFont), size: pick.size },
 					h: Math.max(s.h, Math.ceil(pick.size * (s.font?.lineHeight ?? 1.3))),
 				}
+			}
 			return isConnector(s) || s.kind === "sticky"
 				? { font: { ...(s.font ?? defaultFont), size: pick.size } }
 				: null
@@ -228,7 +233,9 @@ export const styleOf = (
 	reached: ReadonlyArray<Shape> = selected,
 ): DrawStyle => {
 	const s = selected[0]
-	if (s === undefined) return style
+	if (s === undefined) {
+		return style
+	}
 	const words = [s, ...reached].find((each) => each.kind === "text")
 	// the heads shown are an arrow's: a line picked with it has none to show
 	const headed = selected.find((each) => each.kind === "arrow")
@@ -270,11 +277,21 @@ export const styleRows = (
 ) => {
 	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
 	if (selected.length === 0) {
-		if (tool === "rect" || tool === "ellipse" || tool === "diamond") kinds.add(tool)
-		if (tool === "arrow" || tool === "line") kinds.add(tool)
-		if (tool === "pen") kinds.add("draw")
-		if (tool === "text") kinds.add("text")
-		if (tool === "sticky") kinds.add("sticky")
+		if (tool === "rect" || tool === "ellipse" || tool === "diamond") {
+			kinds.add(tool)
+		}
+		if (tool === "arrow" || tool === "line") {
+			kinds.add(tool)
+		}
+		if (tool === "pen") {
+			kinds.add("draw")
+		}
+		if (tool === "text") {
+			kinds.add("text")
+		}
+		if (tool === "sticky") {
+			kinds.add("sticky")
+		}
 	}
 	const has = (...k: ReadonlyArray<string>) => k.some((x) => (kinds as ReadonlySet<string>).has(x))
 	return {
