@@ -3,11 +3,12 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { readFileSync } from "node:fs"
 import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { messageLinkPath } from "../src/routes.ts"
 import { MESSAGE_MORE } from "../src/thread/MessageView.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -140,7 +141,7 @@ describe("a message's actions", () => {
 		)
 	})
 
-	it("offer a Code session on a message, and not on a comment about a page", async () => {
+	it("offer a Code session on a message, and only the link on a comment about a page", async () => {
 		const { layer } = world((made) => {
 			const bea = person(BEA, 2)
 			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, bea, "k1")
@@ -156,8 +157,21 @@ describe("a message's actions", () => {
 			yield* page
 				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Reply" })))
 				.toExist()
-			// a comment has no More of its own: Start a session is all it would hold
-			yield* page.expect(more("Bea")).toBeAbsent()
+			// a comment's More holds the link and no session: Start a session is for a message
+			yield* page.click(more("Bea"))
+			yield* page
+				.expect(
+					Locator.inside(toolbar("Bea"), HtmlLocator.role("menuitem", { name: /Copy link/u })),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						toolbar("Bea"),
+						HtmlLocator.role("menuitem", { name: /Start a session/u }),
+					),
+				)
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -185,5 +199,46 @@ describe("a message's actions", () => {
 			yield* page.expect(HtmlLocator.role("group", { name: "Reactions" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: /React with/ })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offer a link to the message in their More", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			yield* page.click(more("Bea"))
+			const link = Locator.inside(
+				toolbar("Bea"),
+				HtmlLocator.role("menuitem", { name: /Copy link/u }),
+			)
+			yield* page.expect(link).toExist()
+			yield* page.click(link)
+			// the test host has no clipboard to write to, so pressing it only has to leave the thread
+			// standing; the address it would copy is `messageLinkPath`, below
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the link to a message", () => {
+	it("lands on it in its channel, beside the thread it is in, and on another page where it is read", () => {
+		assert.strictEqual(
+			messageLinkPath("channel", "c1", "m1", "/issues/KIR-1"),
+			"/chat/c1?thread=m1#message-m1",
+		)
+		assert.strictEqual(
+			messageLinkPath("issue", "i1", "m1", "/issues/KIR-1?tab=activity"),
+			"/issues/KIR-1?tab=activity#message-m1",
+		)
+		// a page that already holds a message's anchor is moved to this one
+		assert.strictEqual(
+			messageLinkPath("doc", "d", "m2", "/docs/d#message-m1"),
+			"/docs/d#message-m2",
+		)
 	})
 })

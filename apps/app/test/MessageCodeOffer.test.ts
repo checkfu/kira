@@ -112,7 +112,8 @@ describe("starting a Code session from a message", () => {
 			yield* page
 				.expect(Locator.inside(toolbar, HtmlLocator.role("button", { name: "Reply" })))
 				.toExist()
-			yield* page.expect(more).toBeAbsent()
+			// its More holds the link only: no session starts from a direct conversation
+			yield* page.click(more)
 			yield* page.expect(start).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
