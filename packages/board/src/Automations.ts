@@ -178,6 +178,7 @@ export type StepKind = Step["kind"]
 /** The steps Checkfu runs today: a draft with any other cannot be turned on. */
 export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"agent",
+	"act",
 	"tool",
 	"web",
 	"code",
@@ -771,6 +772,7 @@ export interface Trigger_ {
  */
 export const STOPS_AFTER: ReadonlySet<Step["kind"]> = new Set([
 	"agent",
+	"act",
 	"tool",
 	"web",
 	"code",
@@ -974,6 +976,8 @@ const QUEUE = "queue:"
 export const QUEUE_EVERY = 60_000
 /** A child run's trigger key, before its parent run, step and visit. */
 const CHILD = "run:"
+/** A run an act step started: its key is the change key the request carried. */
+const ACTED = "act:"
 /** A retry's trigger key, before the run it retries: what the runner knows it by. */
 export const RETRY = "retry:"
 /** How the key of a run again begins: the run it was, then the caller's key, so it can be done twice. */
@@ -3005,6 +3009,105 @@ export const makeAutomations = (
 					...(sample === null ? {} : { input: sample }),
 				},
 				actor.at,
+			)
+		},
+
+		/**
+		 * What an act step's request may act as, for a run that is going: the person the run is for,
+		 * the version's bot, and the step as that version has it. Undefined when the run is not this
+		 * automation's, is not running, is a dry run (it sends nothing), or the step is no act step.
+		 */
+		actingFor: (
+			run: string,
+			automation: string,
+			step: string,
+		):
+			| {
+					readonly person: string
+					readonly bot: string
+					readonly command: string
+					readonly input: typeof Schema.Json.Type
+			  }
+			| undefined => {
+			const known = runOf(run)
+			if (known === undefined || known.automation !== automation) {
+				return undefined
+			}
+			if (known.state !== "running" || known.dry) {
+				return undefined
+			}
+			const found = version(known.automation, known.version)
+			const at = found?.definition.steps[step]
+			return found === undefined || at?.kind !== "act"
+				? undefined
+				: {
+						person: known.forPerson,
+						bot: found.definition.bot,
+						command: at.command,
+						input: at.input,
+					}
+		},
+
+		/**
+		 * The run of another automation an act step starts, one deeper in the chain, for the same
+		 * person: refused for itself, for one that is off or runs as someone else, and past the depth a
+		 * chain may reach, as a sub step is. Admitted once for each change key.
+		 */
+		chainedByAct: (parent: string, other: string, key: string, at: number): Admitted => {
+			const known = runOf(parent)
+			if (known === undefined) {
+				return { outcome: "dropped", why: "That run is not here." }
+			}
+			if (other === known.automation) {
+				return { outcome: "dropped", why: "It runs itself." }
+			}
+			const kept = `${ACTED}${key}`
+			const before = rows(
+				sql,
+				Schema.Struct({
+					outcome: KeptOutcome,
+					run: Schema.NullOr(Schema.String),
+					why: Schema.NullOr(Schema.String),
+				}),
+				"SELECT outcome, run, why FROM automation_triggers WHERE automation = ? AND key = ?",
+				other,
+				kept,
+			)[0]
+			if (before !== undefined) {
+				return before.run !== null
+					? { outcome: "admitted", run: before.run }
+					: { outcome: "dropped", why: before.why ?? "It did not start." }
+			}
+			const target = read(other)
+			if (target === undefined || !target.on) {
+				return { outcome: "dropped", why: `${target?.title ?? other} is off.` }
+			}
+			if (runsAsPerson(target) !== emailOf(known.forPerson)) {
+				return {
+					outcome: "dropped",
+					why: `${target.title} runs as someone else, so this run cannot start it.`,
+				}
+			}
+			const parentRow = rows(
+				sql,
+				Schema.Struct({
+					input: Schema.NullOr(Schema.String),
+					before: Schema.fromJsonString(Schema.Array(Schema.String)),
+				}),
+				"SELECT input, before FROM automation_runs WHERE id = ?",
+				parent,
+			)[0]
+			return admit(
+				other,
+				{
+					key: kept,
+					cause: { kind: "run", run: parent },
+					outside: known.outside,
+					forPerson: known.forPerson,
+					before: [...(parentRow?.before ?? []), known.automation],
+					dry: false,
+				},
+				at,
 			)
 		},
 

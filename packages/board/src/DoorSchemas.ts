@@ -1534,6 +1534,8 @@ export type ActLine = typeof ActLine.Type
 /** The call an agent makes: who it is, and how the door makes links and ids for it. */
 export interface DoorCall {
 	readonly actor: Actor
+	/** The run an automation's act step is acting in, when the call is one: what a run it starts is chained to. */
+	readonly inRun?: string | undefined
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** A new record's id. */

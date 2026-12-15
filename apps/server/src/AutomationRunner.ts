@@ -1,5 +1,6 @@
 import { hiddenOutput } from "@kira/board/AutomationGraph"
 import { runInput } from "@kira/board/AutomationFill"
+import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
 import { ranStep } from "@kira/board/AutomationTrace"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
@@ -67,6 +68,10 @@ const problemsWords = (
 ) =>
 	`It can't run: ${problems.map((each) => (each.step === null || each.step === "" ? each.why : `${each.step}: ${each.why}`)).join("; ")}`
 
+/** Why an automation with an action step cannot be sent: the step reaches Kira by its bot's door. */
+const NO_ACT_DOOR =
+	"A Kira action step reaches Kira through its bot's own address, and this one has none here. Make the bot from the deployed app."
+
 /** Refused outright: asking again will not change the answer. */
 const refused = (error: CheckfuError) =>
 	error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
@@ -119,6 +124,8 @@ export const makeAutomationRunner = (
 	board: Board,
 	checkfu: Calls | undefined,
 	now: () => number,
+	/** the key an act step's proof is made with; none, no act step can be sent */
+	actKey?: string | undefined,
 ) => {
 	// When the last pass ran. Runs going are read again FOLLOW_EVERY after it: counted from the time
 	// of asking, the moment would slide each time the alarm asked, and never come due. Kept in
@@ -153,13 +160,28 @@ export const makeAutomationRunner = (
 				continue
 			}
 			const as = board.hosted.onHost(each.bot)
+			// an action step reaches Kira's door through the bot's own address, proved by a key and
+			// framed by a boundary made now: both are put in as it is sent
+			const door = board.hosted.get(each.bot)?.door ?? null
+			let graph = each.translated.graph
+			if (hasActs(graph.nodes)) {
+				if (actKey === undefined || door === null) {
+					board.automations.unsendable(each.id, [{ step: null, why: NO_ACT_DOOR }], now())
+					continue
+				}
+				graph = withActs(graph, {
+					address: actAddressOf(door, each.id),
+					proof: yield* actProofOf(actKey, each.id),
+					boundary: yield* newBoundary,
+				})
+			}
 			const sent = yield* Effect.result(
 				checkfu.twin({
 					kiraId: each.id,
 					title: each.title,
 					digest: each.digest,
 					checkfuId: each.checkfuId,
-					graph: each.translated.graph,
+					graph,
 					as,
 				}),
 			)

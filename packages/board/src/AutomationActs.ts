@@ -1,6 +1,7 @@
 import { Result, Schema } from "effect"
 import { Acts, COMMANDS, fieldsOf } from "./DoorSchemas.ts"
 import type { Command } from "./DoorSchemas.ts"
+export * from "./AutomationActWire.ts"
 
 // A step of kind "act" runs one of the door's typed commands, with no model in between. Which
 // commands may be taken, and whether a step's input fits its command, are decided here, at save
@@ -20,6 +21,10 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"AutomationSaveDraft",
 	"WatchAdd",
 	"TaskAdd",
+	// a run may not switch automations off or archive them: that is a person's call, as only a
+	// person turns one on
+	"AutomationTurnOff",
+	"AutomationArchive",
 ])
 
 /** The commands an act step may take: every door command but those. */
@@ -27,11 +32,12 @@ export const ACTS_ALLOWED: ReadonlyArray<Command> = COMMANDS.filter(
 	(command) => !ACTS_EXCLUDED.has(command),
 )
 
-const allowed: ReadonlySet<string> = new Set(ACTS_ALLOWED)
-
 /** A command by its name, when an act step may take it. */
 export const actOf = (command: string): Command | undefined =>
-	allowed.has(command) ? (command as Command) : undefined
+	ACTS_ALLOWED.find((each) => each === command)
+
+/** Whether a value is a schema that reads any input to any output, as a command's field does. */
+const isCodec = (shape: unknown): shape is Schema.Codec<unknown, unknown> => Schema.isSchema(shape)
 
 const TEMPLATE = /\{\{[^}]*\}\}/u
 
@@ -72,13 +78,13 @@ export const actProblem = (command: string, input: unknown): string | null => {
 	if (missing.length > 0) {
 		return `${command} needs ${missing.map((field) => field.name).join(", ")}.`
 	}
-	const shapes = "fields" in schema ? (schema.fields as Readonly<Record<string, Schema.Top>>) : {}
+	const shapes = "fields" in schema ? Object.entries(schema.fields) : []
 	for (const [key, value] of Object.entries(input)) {
-		const shape = shapes[key]
-		if (shape === undefined || hasTemplate(value)) {
+		const shape = shapes.find(([name]) => name === key)?.[1]
+		if (!isCodec(shape) || hasTemplate(value)) {
 			continue
 		}
-		const read = Schema.decodeUnknownResult(shape as Schema.Codec<unknown, unknown>)(value)
+		const read = Schema.decodeUnknownResult(shape)(value)
 		if (Result.isFailure(read)) {
 			return `${command}: ${key} ${read.failure.message}`
 		}

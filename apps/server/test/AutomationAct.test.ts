@@ -1,0 +1,205 @@
+import { bodyOf } from "@kira/board/AutomationActWire"
+import type { Definition } from "@kira/board/Automations"
+import { makeBoard } from "@kira/board/Board"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { DatabaseSync } from "node:sqlite"
+import { actKeyOf, actProofOf, ACT_PATH, makeAutomationAct } from "../src/AutomationAct.ts"
+
+// An automation's act step reaches the door as a request: its proof in a header, its run and step in
+// others, and a body of nothing but the values it fills in. The command and the shape of its input
+// are the run's own version's.
+
+const ADA = "ada@example.com"
+const BOT = `agent_${"c".repeat(32)}`
+const BOUNDARY = "0123456789abcdef0123456789abcdef"
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+const starting: Definition = {
+	trigger: { kind: "manual" },
+	start: "file",
+	steps: {
+		file: { kind: "act", command: "AutomationRun", input: { automation: "a1" }, next: null },
+	},
+	bot: BOT,
+	budget: 100,
+}
+
+const filing: Definition = {
+	trigger: { kind: "manual" },
+	start: "file",
+	steps: {
+		file: {
+			kind: "act",
+			command: "IssueFile",
+			input: { title: "{{trigger.body.title}}", status: "todo" },
+			next: null,
+		},
+	},
+	bot: BOT,
+	budget: 100,
+}
+
+/** A board with the automation on and one run going, and a way to call the route as the agent service does. */
+const setUp = (definition: Definition = filing) =>
+	Effect.gen(function* () {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.bots.connect(BOT, "Claude", person(ADA, 2))
+		board.automations.create({ id: "a1", title: "Files" }, person(ADA, 3), "a1")
+		const saved = board.automations.saveDraft("a1", 0, definition, person(ADA, 4), "d1")
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
+		const admitted = board.automations.runNow("a1", person(ADA, 6), "r1")
+		const run = admitted.outcome === "admitted" ? admitted.run : ""
+		board.automations.started(run, "checkfu_run", 7)
+		const actKey = yield* actKeyOf("the-host-key")
+		const proof = yield* actProofOf(actKey, "a1")
+		const call = makeAutomationAct(board, actKey)
+		const send = (headers: Record<string, string>, body: string, path = `${ACT_PATH}a1`) =>
+			call(path).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(`https://kira.internal${path}`, { method: "POST", headers, body }),
+					),
+				),
+			)
+		const asked = (values: ReadonlyArray<string>, key = "kira-run-file", extra = {}) =>
+			send(
+				{
+					"x-kira-act-secret": proof,
+					"x-kira-act-run": run,
+					"x-kira-act-step": "file",
+					"idempotency-key": key,
+					...extra,
+				},
+				bodyOf(BOUNDARY, values),
+			)
+		return { board, run, send, asked, proof }
+	})
+
+describe("an automation's act step, called by the agent service", () => {
+	it.effect("runs the command as the run's bot for its person, once for a change key", () =>
+		Effect.gen(function* () {
+			const { board, asked } = yield* setUp()
+			const first = yield* asked(["Card declined"])
+			assert.strictEqual(first.status, 200)
+			const issue = board.issues.byNumber(1)
+			assert.strictEqual(issue?.title, "Card declined")
+			assert.strictEqual(issue?.status, "todo")
+			// a retry with the same key answers what the first did, and files nothing more
+			assert.strictEqual((yield* asked(["Card declined"])).status, 200)
+			assert.strictEqual(board.issues.byNumber(2), undefined)
+		}),
+	)
+
+	it.effect("is not found for a wrong proof, and does nothing", () =>
+		Effect.gen(function* () {
+			const { board, run, send } = yield* setUp()
+			const wrong = yield* send(
+				{
+					"x-kira-act-secret": `sha256=${"0".repeat(64)}`,
+					"x-kira-act-run": run,
+					"x-kira-act-step": "file",
+					"idempotency-key": "k",
+				},
+				bodyOf(BOUNDARY, ["x"]),
+			)
+			assert.strictEqual(wrong.status, 404)
+			const none = yield* send(
+				{ "x-kira-act-run": run, "x-kira-act-step": "file", "idempotency-key": "k" },
+				bodyOf(BOUNDARY, ["x"]),
+			)
+			assert.strictEqual(none.status, 404)
+			// another automation's proof is no proof for this one
+			assert.strictEqual(board.issues.byNumber(1), undefined)
+		}),
+	)
+
+	it.effect("refuses a run that is not going or is not this automation's", () =>
+		Effect.gen(function* () {
+			const { board, run, asked } = yield* setUp()
+			assert.strictEqual((yield* asked(["x"], "k1", { "x-kira-act-run": "a1.99" })).status, 409)
+			assert.strictEqual((yield* asked(["x"], "k2", { "x-kira-act-run": "other.1" })).status, 409)
+			assert.strictEqual((yield* asked(["x"], "k3", { "x-kira-act-step": "nope" })).status, 409)
+			board.automations.ended(run, "done", 0, 8)
+			assert.strictEqual((yield* asked(["x"], "k4")).status, 409)
+			assert.strictEqual(board.issues.byNumber(1), undefined)
+		}),
+	)
+
+	it.effect(
+		"takes a value as only a value: one that tries to add a field is the title's own text",
+		() =>
+			Effect.gen(function* () {
+				const { board, asked } = yield* setUp()
+				const trick = 'x","project":"Other","status":"done'
+				assert.strictEqual((yield* asked([trick])).status, 200)
+				const issue = board.issues.byNumber(1)
+				assert.strictEqual(issue?.title, trick)
+				assert.strictEqual(issue?.status, "todo")
+			}),
+	)
+
+	it.effect(
+		"refuses a wrong number of pieces, and a body that does not hold a boundary of its own",
+		() =>
+			Effect.gen(function* () {
+				const { board, send, run, proof } = yield* setUp()
+				const headers = {
+					"x-kira-act-secret": proof,
+					"x-kira-act-run": run,
+					"x-kira-act-step": "file",
+					"idempotency-key": "k",
+				}
+				assert.strictEqual((yield* send(headers, bodyOf(BOUNDARY, ["a", "b"]))).status, 400)
+				assert.strictEqual((yield* send(headers, "no boundary at all")).status, 400)
+				// a value that holds the real boundary cannot make a piece of its own
+				assert.strictEqual(
+					(yield* send(headers, bodyOf(BOUNDARY, [`a\n${BOUNDARY}\nb`]))).status,
+					400,
+				)
+				assert.strictEqual(board.issues.byNumber(1), undefined)
+			}),
+	)
+
+	it.effect("takes the command from the version, so a body cannot choose another", () =>
+		Effect.gen(function* () {
+			const { board, asked } = yield* setUp()
+			// nothing in the request can name a command: a header that tries is not read
+			assert.strictEqual(
+				(yield* asked(["x"], "k", { "x-kira-act-command": "IssueArchive" })).status,
+				200,
+			)
+			assert.strictEqual(board.issues.byNumber(1)?.archived, false)
+		}),
+	)
+
+	it.effect("starts no run of its own automation: an action may not run itself", () =>
+		Effect.gen(function* () {
+			const { board, asked } = yield* setUp(starting)
+			const answered = yield* asked([])
+			assert.strictEqual(answered.status, 200)
+			assert.include(
+				yield* Effect.promise(() => HttpServerResponse.toWeb(answered).text()),
+				"It runs itself",
+			)
+			// the only run is the one that called
+			assert.lengthOf(board.automations.runs("a1"), 1)
+		}),
+	)
+})

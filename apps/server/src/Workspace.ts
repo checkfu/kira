@@ -23,6 +23,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
 import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { sqlOf } from "./BoardSql.ts"
@@ -45,6 +46,8 @@ import type { PatchAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
+import { ACT_PATH, actKeyOf, makeAutomationAct } from "./AutomationAct.ts"
+import { notFound } from "./SignedDoor.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { refusal } from "@kira/board/Refused"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
@@ -163,6 +166,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const hook = makeGitHubHook(board, secret)
 				// an automation's own address: its secret is its only gate
 				const automationHook = makeAutomationHook(board)
+				// an automation's act steps reach the door here, proved by a key made from the host's
+				const actKey = Option.isSome(host)
+					? yield* actKeyOf(Redacted.value(host.value.key))
+					: undefined
+				const automationAct = actKey === undefined ? undefined : makeAutomationAct(board, actKey)
 				const context = yield* Effect.context<never>()
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
@@ -348,7 +356,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						),
 				}
 				/** Automations' runs on Checkfu: sent, started and followed while any is going. */
-				const runner = makeAutomationRunner(board, checkfu, Date.now)
+				const runner = makeAutomationRunner(board, checkfu, Date.now, actKey)
 				const runsClock: Timed = {
 					name: "automation runs",
 					nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
@@ -559,6 +567,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
+						}
+						if (path.startsWith(ACT_PATH)) {
+							return automationAct === undefined
+								? notFound()
+								: yield* Effect.ensuring(automationAct(path), settled)
 						}
 						// what a session's terminal on a machine showed: kept with or without a host
 						const shown = gate.shown(path, request.method)

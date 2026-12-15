@@ -1,5 +1,17 @@
 import type { Definition, Policies, Problem, Step } from "./Automations.ts"
 import { serviceWhen } from "./RuleTests.ts"
+import {
+	ACT_ADDRESS_AT,
+	ACT_BODY_MOST,
+	ACT_BOUNDARY_AT,
+	ACT_RUN_HEADER,
+	ACT_SECRET_AT,
+	ACT_SECRET_HEADER,
+	ACT_STEP_HEADER,
+	bodyFits,
+	bodyOf,
+	templatedIn,
+} from "./AutomationActWire.ts"
 import { answer, strictest } from "./Outward.ts"
 import type { Answer } from "./Outward.ts"
 import {
@@ -71,7 +83,18 @@ export const graphOf = (
 		return {
 			graph: {
 				start: definition.start,
-				nodes: Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, dryOf(node)])),
+				nodes: Object.fromEntries(
+					Object.entries(nodes).map(([id, node]) => {
+						const step = definition.steps[id]
+						// an action says what it would do, and the node that would reach Kira is never in a dry run
+						return [
+							id,
+							step?.kind === "act"
+								? { ...dryActOf(step), then: node["then"] ?? null }
+								: dryOf(node),
+						]
+					}),
+				),
 			},
 		}
 	}
@@ -314,6 +337,8 @@ const nodeOf = (
 							then: { out: step.next, error: step.failed ?? null },
 						},
 					}
+		case "act":
+			return actOf(step, id)
 		case "tool":
 			return { why: "A tool step needs a connected app, which Kira does not hold yet." }
 		case "if":
@@ -393,7 +418,6 @@ const nodeOf = (
 			}
 		case "transform":
 		case "parallel":
-		case "act":
 			return { why: `The agent service cannot run a ${step.kind} step yet.` }
 	}
 	return { why: `${id} is a step of no known kind.` }
@@ -402,6 +426,43 @@ const nodeOf = (
 type Web = Extract<Step, { readonly kind: "web" }>
 
 /** A request as Checkfu sends it: its own headers, then Kira's key unless it names one itself. */
+/**
+ * A Kira action as a request to Kira's own door: the run and the step in headers, a secret in
+ * another, and a body of nothing but the values filled in at run time (AutomationActs.ts). Where
+ * the address, the secret and the boundary go it holds a placeholder: the runner puts them in when
+ * it sends. One change key for the run and the step, so a retry acts once.
+ */
+const actOf = (step: Extract<Step, { readonly kind: "act" }>, id: string): Made => {
+	const templated = templatedIn(step.input)
+	if (!bodyFits(templated, ACT_BOUNDARY_AT.length)) {
+		return {
+			why: `Its input is too long for an action: the request is at most ${ACT_BODY_MOST} characters with what it fills in left out.`,
+		}
+	}
+	return {
+		node: {
+			type: "http",
+			method: "POST",
+			url: ACT_ADDRESS_AT,
+			headers: {
+				[ACT_SECRET_HEADER]: ACT_SECRET_AT,
+				[ACT_RUN_HEADER]: "{{trigger.body.run}}",
+				[ACT_STEP_HEADER]: id,
+				"Idempotency-Key": `kira-{{trigger.body.run}}-${id}`,
+			},
+			body: bodyOf(ACT_BOUNDARY_AT, templated),
+			then: { out: step.next, error: step.failed ?? null },
+		},
+	}
+}
+
+/** What a dry run says of an act step: what it would do, with its texts filled; nothing is sent. */
+const dryActOf = (step: Extract<Step, { readonly kind: "act" }>) =>
+	({
+		type: "code",
+		script: `${FILL}\nconst text = ${filled(JSON.stringify(step.input))};\nlet input;\ntry { input = JSON.parse(text); } catch (_) { input = text; }\nreturn { dry: true, would_do: { command: ${JSON.stringify(step.command)}, input } };`,
+	}) satisfies Node
+
 const webOf = (step: Web, key?: string): Node => {
 	const own = step.headers ?? {}
 	const keyed = Object.keys(own).some((name) => name.toLowerCase() === "idempotency-key")
