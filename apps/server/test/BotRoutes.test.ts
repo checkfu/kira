@@ -39,6 +39,14 @@ const setUp = () => {
 	const attached: Array<{ run: string | null; name: string; type: string; size: number }> = []
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
 	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
+	/** the calls the host holds the run on, by id; and the answers it was given */
+	const held: Array<string> = ["evt_handoff"]
+	const confirmed: Array<{
+		readonly run: string
+		readonly ask: string
+		readonly allow: boolean
+		readonly why: string | null
+	}> = []
 	const routes = makeBotRoutes(board, {
 		used: () => Effect.succeed(0),
 		outputs: () => Effect.succeed(left),
@@ -58,6 +66,14 @@ const setUp = () => {
 		interrupt: () => Effect.void,
 		liveView: (run) =>
 			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
+		// the host holds the run for one yes: the bot's request to have its browser taken over
+		asks: () =>
+			Effect.succeed(held.map((id) => ({ id, tool: "request_browser_handoff", input: "{}" }))),
+		confirm: (run, ask, allow, why) =>
+			Effect.sync(() => {
+				confirmed.push({ run, ask, allow, why })
+				held.splice(held.indexOf(ask), 1)
+			}),
 	})
 	/** The status a route answers a caller with, and what it said. */
 	const answer = (who: string, path: string, body: unknown) =>
@@ -102,7 +118,7 @@ const setUp = () => {
 					(response) => response.status,
 				),
 		})
-	return { board, sent, attached, routes, ask, answer }
+	return { board, sent, attached, routes, ask, answer, confirmed }
 }
 
 describe("a chat's messages", () => {
@@ -297,5 +313,56 @@ describe("a chat's messages", () => {
 			})
 			assert.strictEqual((yield* answer(BEN, live, {})).status, 404)
 		}),
+	)
+
+	it.effect(
+		"list what the host holds a chat's run on, for its person alone, and take their answer",
+		() =>
+			Effect.gen(function* () {
+				const { board, answer, routes, confirmed } = setUp()
+				const asks = `/api/bots/chats/${CHAT}/asks`
+				const read = (who: string) =>
+					Option.match(routes(asks, "GET"), {
+						onNone: () => Effect.succeed({ status: 0, body: "" }),
+						onSome: (answered) =>
+							Effect.flatMap(
+								Effect.provideService(
+									answered,
+									HttpServerRequest.HttpServerRequest,
+									HttpServerRequest.fromWeb(
+										new Request(`http://kira${asks}`, { headers: { [ACTOR_HEADER]: who } }),
+									),
+								),
+								(response) =>
+									Effect.promise(async () => ({
+										status: response.status,
+										body: await HttpServerResponse.toWeb(response).text(),
+									})),
+							),
+					})
+				const listed = yield* read(ADA)
+				assert.strictEqual(listed.status, 200)
+				assert.deepStrictEqual(JSON.parse(listed.body), {
+					asks: [{ id: "evt_handoff", tool: "request_browser_handoff", input: "{}" }],
+				})
+				assert.strictEqual((yield* read(BEN)).status, 404)
+				// someone else's chat takes no answer, nor does one asked about what is not held
+				const one = `${asks}/evt_handoff`
+				assert.strictEqual((yield* answer(BEN, one, { allow: true })).status, 404)
+				assert.strictEqual((yield* answer(ADA, `${asks}/evt_other`, { allow: true })).status, 409)
+				assert.strictEqual((yield* answer(ADA, one, { yes: 1 })).status, 400)
+				assert.deepStrictEqual(confirmed, [])
+				// its person says they could not: the bot is told, in their words
+				assert.strictEqual(
+					(yield* answer(ADA, one, { allow: false, why: " no sign-in here " })).status,
+					204,
+				)
+				assert.deepStrictEqual(confirmed, [
+					{ run: "sesn_1", ask: "evt_handoff", allow: false, why: "no sign-in here" },
+				])
+				// answered once: asked again, it is no longer held
+				assert.strictEqual((yield* answer(ADA, one, { allow: true })).status, 409)
+				assert.strictEqual(board.hosted.chat(CHAT)?.standing, "working")
+			}),
 	)
 })

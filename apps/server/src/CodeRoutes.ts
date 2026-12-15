@@ -38,6 +38,7 @@ import type {
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
+ *   POST /api/code/sessions/:id/browser    a link to watch and use its agent's browser, its owner's alone → { url, expiresAt }
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
  *   POST /api/code/sessions/:id/comments   { ids }: sends those comments on its changes to its agent
  *   POST /api/code/sessions/:id/interrupt
@@ -67,6 +68,7 @@ type Checkfu = Pick<
 	| "workspaceFile"
 	| "workspaceFolder"
 	| "answerPlans"
+	| "liveView"
 	| "workspaceSearch"
 >
 
@@ -76,7 +78,7 @@ const MessageRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 })
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|interrupt|end|asks|work)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|interrupt|end|asks|work|browser)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
@@ -298,6 +300,17 @@ export const makeCodeRoutes = (
 						: failed,
 			),
 		)
+	/**
+	 * A link to watch and use the browser a session's agent drives, for its owner only: whoever
+	 * holds it can act in that browser, which may be signed in as them. Asked for afresh each time,
+	 * never kept, never logged, and never given to the agent.
+	 */
+	const browser = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const view = yield* checkfu.liveView(run)
+			return HttpServerResponse.jsonUnsafe(view, { headers: { "cache-control": "no-store" } })
+		})
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(sessionOf(id), runOf)
@@ -613,6 +626,9 @@ export const makeCodeRoutes = (
 		const [, id = "", action] = SESSION_ROUTE.exec(path) ?? []
 		if (action === "feed" && method === "GET") {
 			return feed(id)
+		}
+		if (action === "browser" && method === "POST") {
+			return browser(id)
 		}
 		if (action === "messages" && method === "POST") {
 			return message(id)

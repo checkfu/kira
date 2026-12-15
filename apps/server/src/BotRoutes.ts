@@ -28,6 +28,8 @@ import { answeringFault } from "./Recover.ts"
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
+ *   GET  /api/bots/chats/:id/asks        what the host holds its run for a yes on: { asks }
+ *   POST /api/bots/chats/:id/asks/:ask   { allow, why? }: the chat's person answers one of them
  *
  * A chat is its person's alone: anyone else's is not found. Starting one is a command on the
  * board; its run is started by the server (see BotTending).
@@ -35,7 +37,16 @@ import { answeringFault } from "./Recover.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"follow" | "message" | "interrupt" | "liveView" | "attach" | "outputs" | "fileBytes" | "used"
+	| "follow"
+	| "message"
+	| "interrupt"
+	| "liveView"
+	| "attach"
+	| "outputs"
+	| "fileBytes"
+	| "used"
+	| "asks"
+	| "confirm"
 >
 
 const MessageRequest = Schema.Struct({
@@ -43,7 +54,14 @@ const MessageRequest = Schema.Struct({
 	pictures: Schema.optional(MessagePictures),
 })
 const CHAT_ROUTE =
-	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files)$/u
+	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files|asks)$/u
+
+const ASK_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/asks\/([0-9A-Za-z_-]{1,200})$/u
+const AnswerRequest = Schema.Struct({
+	allow: Schema.Boolean,
+	/** for a no: what the bot is told, in its person's words */
+	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
+})
 
 const FILE_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/files\/([0-9A-Za-z_-]{1,200})$/u
 
@@ -173,6 +191,46 @@ export const makeBotRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/**
+	 * What the host holds the chat's run for a yes on, for its person only: a call it will not make
+	 * until someone answers, such as the bot's request for them to take its browser over.
+	 */
+	const asks = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			return HttpServerResponse.jsonUnsafe(
+				{ asks: yield* checkfu.asks(run) },
+				{ headers: { "cache-control": "no-store" } },
+			)
+		})
+
+	/**
+	 * Its person's answer to one of them: yes, and the call goes on; no, and the bot is told, in
+	 * their words when they gave any. One the run no longer waits on is refused.
+	 */
+	const answer = (id: string, ask: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(AnswerRequest)),
+				() => new Answered({ status: 400, message: "Say allow or deny" }),
+			)
+			const waiting = yield* checkfu.asks(run)
+			if (!waiting.some((each) => each.id === ask)) {
+				return yield* new Answered({
+					status: 409,
+					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
+				})
+			}
+			const why = body.why?.trim() ?? ""
+			yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+			const at = yield* Clock.currentTimeMillis
+			board.hosted.stood(id, "working", at)
+			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	/** Its person only: the link lets whoever holds it use the browser, so it is never kept. */
 	const live = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -286,6 +344,10 @@ export const makeBotRoutes = (
 		if (file !== undefined) {
 			return method === "GET" ? download(chat, file) : undefined
 		}
+		const [, asked = "", ask] = ASK_ROUTE.exec(path) ?? []
+		if (ask !== undefined) {
+			return method === "POST" ? answer(asked, ask) : undefined
+		}
 		const [, id = "", action] = CHAT_ROUTE.exec(path) ?? []
 		if (action === "feed" && method === "GET") {
 			return feed(id)
@@ -298,6 +360,9 @@ export const makeBotRoutes = (
 		}
 		if (action === "files" && method === "GET") {
 			return made(id)
+		}
+		if (action === "asks" && method === "GET") {
+			return asks(id)
 		}
 		if (action === "live" && method === "POST") {
 			return live(id)

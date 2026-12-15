@@ -3,7 +3,9 @@ import {
 	CHANGE_TEXT_MOST,
 	CHANGED_PATHS_MOST,
 	CHANGED_PATHS_TEXT_MOST,
+	browserUsed,
 	changedFiles,
+	handoffOf,
 	PLAN_STEP_MOST,
 	PLAN_STEPS_MOST,
 	planOf,
@@ -124,5 +126,67 @@ describe("the agent's plan", () => {
 		assert.isNull(planOf([planCall({ steps: [{ text: "a", state: "todo" }] }, "other")]))
 		assert.isNull(planOf([planCall("not json")]))
 		assert.isNull(planOf([planCall({ steps: [] })]))
+	})
+})
+
+// The agent's browser: whether it has used it, and its request for its person to take it over.
+
+const browserEvent = (
+	type: string,
+	tool: string | null,
+	text = "",
+	more: Partial<CodeEvent> = {},
+): CodeEvent => ({
+	seq: (seq += 1),
+	id: `b${seq}`,
+	type,
+	at: "",
+	text,
+	tool,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	...more,
+})
+
+describe("the agent's browser", () => {
+	it("is in use once the agent called its browser tool or asked to hand it over", () => {
+		assert.isFalse(browserUsed([edit("src/a.ts")]))
+		assert.isTrue(browserUsed([browserEvent("agent.tool_use", "browser", "navigate")]))
+		assert.isTrue(browserUsed([browserEvent("agent.tool_use", "request_browser_handoff", "{}")]))
+		// a person's words that name it are not its use
+		assert.isFalse(browserUsed([browserEvent("user.message", "browser")]))
+	})
+
+	it("asks its person to take over while its turn rests on that and nothing has answered", () => {
+		const asked = browserEvent(
+			"agent.tool_use",
+			"request_browser_handoff",
+			'{"instructions":"Sign in to the dashboard"}',
+			{
+				gate: "asked",
+			},
+		)
+		const resting = browserEvent("session.status_idle", null, "requires_action")
+		assert.deepStrictEqual(handoffOf([asked, resting]), {
+			ask: asked.id,
+			instructions: "Sign in to the dashboard",
+		})
+		// the instructions as plain words when they are not a JSON object
+		const plain = browserEvent("agent.tool_use", "request_browser_handoff", "Please log in", {
+			gate: "asked",
+		})
+		assert.strictEqual(handoffOf([plain, resting])?.instructions, "Please log in")
+		// the turn went on: it is not asking now
+		assert.isNull(handoffOf([asked, resting, browserEvent("session.status_running", null)]))
+		// it was stopped, not at the yes
+		assert.isNull(handoffOf([asked, browserEvent("session.status_idle", null, "end_turn")]))
+		// answered: allowed, and its result is in
+		const withId = { ...asked, toolId: "h1" }
+		assert.isNull(
+			handoffOf([withId, browserEvent("agent.tool_result", null, "", { toolId: "h1" }), resting]),
+		)
+		assert.isNull(handoffOf([resting]))
 	})
 })

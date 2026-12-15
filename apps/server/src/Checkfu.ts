@@ -606,10 +606,11 @@ const botTools = [
 		mcp_server_name: DOOR_SERVER,
 		default_config: { permission_policy: { type: "always_allow" } },
 	},
-	// a browser it drives itself; its person watches, or takes over, through the chat's live view
+	// a browser it drives itself; its person watches, or takes over, through the chat's live view, and
+	// it may ask them to take it over (the host holds that call until they answer)
 	{
 		type: "browser_toolset",
-		configs: [{ name: "request_browser_handoff", enabled: false }],
+		configs: [{ name: "request_browser_handoff", enabled: true }],
 	},
 	{
 		type: "agent_toolset",
@@ -694,6 +695,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 			: [
 					"You can search the web and read pages (web_search, web_fetch): use them for what Kira doesn't hold, and say where what you found came from.",
 					"For a page that needs clicking, typing or signing in, use your browser: your person can watch it from the chat, and take over to sign in.",
+					"When you need them to sign in or pass a check you cannot, call request_browser_handoff with what you need them to do, and wait: they take over, then give it back. In a task, a watch or any run they are not in the chat for, the host refuses that call: say what you need in your answer instead.",
 				]),
 		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
 		"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
