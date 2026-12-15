@@ -25,6 +25,8 @@ const PackageName = Schema.String.check(
 			`${name} names an archive file: name a package from the registry`,
 	),
 )
+/** Whether a text is a package's name from its registry: what the form checks a line against. */
+export const isPackageName = Schema.is(PackageName)
 const Packages = Schema.Array(PackageName).check(Schema.isMaxLength(CLOUD_PACKAGES_MOST))
 
 /** A host a limited network lets through: its exact name, with no wildcard, scheme, path or spaces. */
@@ -33,6 +35,8 @@ const Host = Schema.String.check(
 	Schema.isMaxLength(253),
 	Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
 )
+/** Whether a text is a host's exact name: what the form checks a line against. */
+export const isHostName = Schema.is(Host)
 
 /**
  * How its machines reach out:
@@ -99,7 +103,6 @@ export type CloudStored = typeof CloudStored.Type
 
 /** `CloudStored` as the project's one field holds it: JSON text. */
 export const CloudText = Schema.fromJsonString(CloudStored)
-
 
 /**
  * A project's `cloud` field as it reads: none; what it holds; or a value that can not be read (a
