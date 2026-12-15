@@ -255,6 +255,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsConnected: "bots",
 	BotsConnections: "bots",
 	BotsImport: "bots",
+	BotsRun: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
 	BotChat: "bots",
@@ -456,7 +457,10 @@ export const app = createApp({
 			case "Automation":
 				return AutomationPage(h, {
 					key: `automation:${route.params.id}`,
-					props: { id: route.params.id, drafting: route.search.drafting ?? null },
+					props: {
+						id: route.params.id,
+						drafting: route.search.drafting ?? null,
+					},
 				})
 			case "AutomationRun":
 				return AutomationRunPage(h, {
@@ -529,6 +533,11 @@ export const app = createApp({
 				return BotsPage(h, {
 					key: "bots",
 					props: { shows: { _tag: "Import", id: route.params.id } },
+				})
+			case "BotsRun":
+				return BotsPage(h, {
+					key: "bots",
+					props: { shows: { _tag: "Run", id: route.params.id } },
 				})
 			// Settings opens over the home list
 			case "Settings":

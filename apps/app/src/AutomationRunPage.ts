@@ -33,12 +33,18 @@ import { PropertyFact } from "./PropertyPickers.ts"
 import type { Fact } from "./PropertyPickers.ts"
 import { quietList } from "./QuietRow.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
-import { AppRoute, automationHref, automationRunHref, automationsHref } from "./routes.ts"
+import {
+	AppRoute,
+	automationHref,
+	automationRunHref,
+	automationsHref,
+	runChangesHref,
+} from "./routes.ts"
 import { capitalized } from "./ScheduleWords.ts"
 import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread, unreadWords } from "./RunStepsUnread.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -415,7 +421,15 @@ export const AutomationRunPage = Html.component({
 							),
 						),
 					h.section.attrs({ "aria-labelledby": "run-steps", ...sx(styles.section) }).children(
-						h.h2.attrs({ id: "run-steps", ...sx(quietList.heading) }).children("Steps"),
+						h.div.attrs(sx(styles.heading)).children(
+							h.h2.attrs({ id: "run-steps", ...sx(quietList.heading) }).children("Steps"),
+							// what it did here, with one Undo for all of it; a try changes nothing
+							run.startedAt !== null &&
+								!run.dry &&
+								ButtonLink(h, runChangesHref(run.id), { size: "sm", emphasis: "ghost" }).children(
+									"See or undo what its actions changed",
+								),
+						),
 						run.startedAt === null
 							? failed === null
 								? h.p

@@ -185,3 +185,56 @@ describe("Undo all on a list of changes", () => {
 		})
 	})
 })
+
+describe("what a run of an automation changed", () => {
+	it("names the run and undoes all of it as that run's", () => {
+		const board = makeBoard(memory())
+		const bot = `agent_${"c".repeat(32)}`
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.bots.connect(bot, "Rex", person(BEA, 2))
+		board.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+		const saved = board.automations.saveDraft(
+			"a1",
+			0,
+			{
+				trigger: { kind: "manual" },
+				start: "look",
+				steps: { look: { kind: "agent", prompt: "Look.", next: null } },
+				bot,
+				budget: 100,
+			},
+			person(BEA, 4),
+			"d1",
+		)
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		const admitted = board.automations.runNow("a1", person(BEA, 6), "r1")
+		const run = admitted.outcome === "admitted" ? admitted.run : ""
+		board.issues.file(
+			{ id: "i1", title: "Login fails" },
+			{ ...board.bots.admit(BEA, bot, "mcp", 7), run },
+			"k1",
+		)
+		const lines = board.undoGroups.changes({ run }, person(BEA, 8))
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Run", id: run } }), (s) =>
+					s
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("people", [])
+						.loaded("bots", [])
+						.loaded("projects", [])
+						.loaded("sessions", [])
+						.loaded("group", lines)
+						.expectMount(DialogFrame({}))
+						.expect(Locator.text("What Triage, run 1 changed"))
+						.toExist()
+						.click(undoAll)
+						.expectExact(PlanGroupUndo.make({ group: { run } }).pipe(asked))
+						.resolve(PlanGroupUndo, board.undoGroups.plan({ run }, person(BEA, 9)))
+						.expect(preview)
+						.toHaveText(/will be put back, newest first\./u),
+				),
+			),
+		)
+	})
+})
