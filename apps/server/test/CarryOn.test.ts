@@ -61,6 +61,7 @@ interface Stored {
 	readonly tool_use_id?: string
 	readonly is_error?: boolean
 	readonly content?: unknown
+	readonly stop_reason?: { readonly type: string }
 }
 
 /** A host answering reads of a session's events by their types, and keeping what it is sent. */
