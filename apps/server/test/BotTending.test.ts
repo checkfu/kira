@@ -1191,6 +1191,40 @@ describe("a bot's agent and its connections", () => {
 				}),
 		)
 
+		it.effect(
+			"breaks a working connection whose key is gone and whose server asks for one, with why",
+			() =>
+				Effect.gen(function* () {
+					const { board, tend, land, apps, creds } = yield* connectedWith({
+						lists: () => Effect.succeed("key"),
+					})
+					creds.push(KEY)
+					yield* tend
+					yield* land
+					assert.strictEqual(apps.length, 1)
+					assert.strictEqual(board.connections.get("c1")?.state, "working")
+					// the key is taken away on the host: the server wants one, so the card does not say Working
+					creds.length = 0
+					// the vault is read afresh once its answer is a minute old
+					yield* TestClock.adjust("2 minutes")
+					board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 20), "p1")
+					yield* tend
+					yield* land
+					assert.strictEqual(board.connections.get("c1")?.state, "broken")
+					assert.include(board.connections.get("c1")?.why ?? "", "key")
+					assert.deepStrictEqual(apps.at(-1)?.connections, [])
+				}),
+		)
+
+		it.effect("leaves a working connection as it is when its server could not be reached", () =>
+			Effect.gen(function* () {
+				const { board, tend, land } = yield* connectedWith({ lists: () => Effect.undefined })
+				yield* tend
+				yield* land
+				assert.strictEqual(board.connections.get("c1")?.state, "working")
+			}),
+		)
+
 		it.effect("is held on its key once one stands, and not asked of the server then", () =>
 			Effect.gen(function* () {
 				const asked: Array<string> = []

@@ -29,6 +29,8 @@ const KEYLESS_AGAIN = 10 * 60_000
 const LISTED_AT_ONCE = 3
 /** What a connection says when its server that needed no key now asks for one. */
 const KEY_NOW = "It may need a key now: the server asked for one."
+/** What a connection says when no key stands for it on the agent service and its server asks for one. */
+const KEY_GONE = "No key stands for this server on the agent service, and it asks for one: add one."
 
 /** How long the host may take to make a bot, or start a chat, before it counts as unreachable. */
 const ASK_FOR = Duration.seconds(45)
@@ -459,9 +461,15 @@ const tending = (
 						return
 					}
 					const confirmed = confirmedOf(connection)
+					if (answer === "key") {
+						// no key stands for it on the host and the server asks for one: it is not working, and
+						// its card says why, rather than Working with nothing handed over
+						board.connections.broke(connection.id, KEY_GONE, now)
+						heard = true
+						return
+					}
 					if (
 						answer !== undefined &&
-						answer !== "key" &&
 						confirmed.some((name) => answer.some((tool) => tool.name === name))
 					) {
 						keyless.set(connection.id, { server: connection.server, at: now })
