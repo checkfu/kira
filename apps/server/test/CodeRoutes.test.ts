@@ -2,7 +2,7 @@ import { OLDER_HOST } from "@kira/board/MachineWords"
 import { filesBackIn } from "@kira/board/FilesBack"
 import { NO_SUCH_TURN, NOTHING_BEFORE, STOP_IT_FIRST } from "../src/FilesBack.ts"
 import { makeBoard } from "@kira/board/Board"
-import { cloudOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
+import { cloudOf, configOf, NO_CLOUD, withUsualMachine } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
@@ -22,7 +22,14 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { ASK_INPUT_SHOWN, askInput, CheckfuError, failureOf, feedBody } from "../src/Checkfu.ts"
+import {
+	ASK_INPUT_SHOWN,
+	askInput,
+	CheckfuError,
+	MachinesUnread,
+	failureOf,
+	feedBody,
+} from "../src/Checkfu.ts"
 import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
 import { SourceError } from "../src/ImportJob.ts"
@@ -139,6 +146,8 @@ const setUp = (
 	/** the environments the host was asked to make for a project's cloud settings, and whether it refuses */
 	const hostEnvironments: Array<{ project: string; config: string; id: string }> = []
 	let cloudFails = false
+	/** whether the host's release takes a machine's size; null when that could not be read */
+	let machines: boolean | null = true
 	/** each run whose plan-tool calls were answered */
 	const plansAnswered: Array<string> = []
 	/** the code host, as a merge reads it: how the pull request stands now, or that it can't be read */
@@ -183,13 +192,17 @@ const setUp = (
 			// what is sent with a session's first words has its own tests: CodeUploads.test
 			attach: () => Effect.die("no file is sent here"),
 			dropFile: () => Effect.die("no file is dropped here"),
-			cloudEnvironment: (project, config) =>
-				cloudFails
-					? Effect.fail(new CheckfuError({ status: 500, message: "boom" }))
+			cloudEnvironment: (project, cloud) =>
+				cloudFails || machines === null
+					? Effect.fail(
+							cloudFails
+								? new CheckfuError({ status: 500, message: "boom" })
+								: new MachinesUnread(),
+						)
 					: Effect.sync(() => {
 							const id = `env_${hostEnvironments.length + 1}`
-							hostEnvironments.push({ project, config: JSON.stringify(config), id })
-							return id
+							hostEnvironments.push({ project, config: JSON.stringify(configOf(cloud)), id })
+							return { cloud: machines ? cloud : withUsualMachine(cloud), env: id }
 						}),
 			turnCosts: (_, from) => Effect.succeed(from === null ? [FIRST_TURN] : []),
 			answerPlans: (run) =>
@@ -389,6 +402,9 @@ const setUp = (
 		hostEnvironments,
 		failCloud: (to: boolean) => {
 			cloudFails = to
+		},
+		setMachines: (to: boolean | null) => {
+			machines = to
 		},
 		setSearch: (found: HostSearch) => {
 			hostSearch = found
@@ -2037,6 +2053,29 @@ describe("a project's cloud environment", () => {
 			assert.strictEqual(refused.status, 502)
 			assert.include(refused.body, "keeps the one it had")
 			assert.isNull(made.board.projects.get("p1")?.cloud ?? null)
+		}),
+	)
+
+	it.effect("never keeps a machine's size the host did not set, and says when it can't tell", () =>
+		Effect.gen(function* () {
+			const made = withProject()
+			const big = { ...CLOUD, size: "standard-4", idleMinutes: 30 }
+			made.setMachines(null)
+			const unread = yield* put(ADA, { cloud: big, was: null, key: "m1" }, made)
+			assert.strictEqual(unread.status, 502)
+			assert.include(unread.body, "couldn't say whether it sets a machine's size")
+			made.setMachines(false)
+			assert.strictEqual((yield* put(ADA, { cloud: big, was: null, key: "m2" }, made)).status, 204)
+			const held = cloudOf(made.board.projects.get("p1")?.cloud)
+			assert.deepStrictEqual(held, { _tag: "Set", stored: { cloud: CLOUD, env: "env_1" } })
+			// the release updated since, the size is asked for and kept
+			made.setMachines(true)
+			const was = made.board.projects.get("p1")?.cloud ?? null
+			assert.strictEqual((yield* put(ADA, { cloud: big, was, key: "m3" }, made)).status, 204)
+			assert.deepStrictEqual(cloudOf(made.board.projects.get("p1")?.cloud), {
+				_tag: "Set",
+				stored: { cloud: big, env: "env_2" },
+			})
 		}),
 	)
 })

@@ -128,8 +128,11 @@ export const cloudFrom = (draft: CloudDraft): CloudFrom => {
 /** What a size is, beside its name: "standard-2: 1 vCPU, 6 GiB of memory". */
 export const sizeWords = (size: CloudSize): string => `${size}: ${CLOUD_SIZES[size]}`
 
-/** What the project's row says of its cloud environment. */
-export const cloudSummary = (read: CloudRead): string => {
+/**
+ * What the project's row says of its cloud environment. `sized`: whether the agent service sets a
+ * machine's size; where it doesn't, no size is named.
+ */
+export const cloudSummary = (read: CloudRead, sized = true): string => {
 	switch (read._tag) {
 		case "None": {
 			return "Not set"
@@ -140,21 +143,24 @@ export const cloudSummary = (read: CloudRead): string => {
 		case "Set": {
 			const { cloud } = read.stored
 			const packages = cloud.apt.length + cloud.npm.length + cloud.pip.length
-			return [
-				cloud.size,
+			const parts = [
+				sized ? cloud.size : null,
 				packages === 0 ? null : `${packages} ${packages === 1 ? "package" : "packages"}`,
 				cloud.setup.trim() === "" ? null : "setup script",
 				cloud.network._tag === "Listed" ? "limited network" : null,
 				cloud.browser ? "browser" : null,
-			]
-				.filter((part) => part !== null)
-				.join(" · ")
+			].filter((part) => part !== null)
+			return parts.length === 0 ? "Set" : parts.join(" · ")
 		}
 	}
 }
 
 /** What the stored text reads as. */
 export const readCloud = cloudOf
+
+/** In place of the size and the minutes, where the agent service's release takes neither. */
+export const NO_MACHINES =
+	"This agent service can't set a machine's size, or when it sleeps. Both can be set once it is updated."
 
 /** What turning the browser on lets the agent reach, in plain words. */
 export const BROWSER_NOTE =

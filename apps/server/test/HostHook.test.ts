@@ -246,6 +246,7 @@ describe("a person's press to hear from the agent service", () => {
 		const asked: Array<string> = []
 		const route = makeHostHookScreen(board, {
 			hasRoute: () => Effect.succeed(routes),
+			setsMachines: Effect.succeed(routes),
 			lacks: Effect.succeed(routes ? [] : ["A hosted session's files can't be opened."]),
 			addWebhook: (url, events) =>
 				Effect.sync(() => {
@@ -287,10 +288,11 @@ describe("a person's press to hear from the agent service", () => {
 				assert.strictEqual((yield* press("GET")).status, 200)
 				// what its release lacks is said with it, for Settings
 				const older = yield* screen(false).press("GET")
-				assert.include(
-					new TextDecoder().decode(older.body._tag === "Uint8Array" ? older.body.body : undefined),
-					"files can't be opened",
+				const said = new TextDecoder().decode(
+					older.body._tag === "Uint8Array" ? older.body.body : undefined,
 				)
+				assert.include(said, "files can't be opened")
+				assert.include(said, '"machines":false')
 				const made = yield* press("POST", "https://kira.example.com")
 				assert.strictEqual(made.status, 200)
 				assert.deepStrictEqual(asked, ["add https://kira.example.com/api/code/github 4"])

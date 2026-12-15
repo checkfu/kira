@@ -538,22 +538,23 @@ export const makeCodeRoutes = (
 				return HttpServerResponse.empty({ status: 204 })
 			}
 			const kept = cloudOf(now.cloud)
-			const config = configOf(body.cloud)
-			const env =
+			const stored =
 				kept._tag === "Set" &&
-				JSON.stringify(configOf(kept.stored.cloud)) === JSON.stringify(config)
-					? kept.stored.env
-					: yield* checkfu.cloudEnvironment(project, config).pipe(
+				JSON.stringify(configOf(kept.stored.cloud)) === JSON.stringify(configOf(body.cloud))
+					? kept.stored
+					: yield* checkfu.cloudEnvironment(project, body.cloud).pipe(
 							Effect.mapError(
-								() =>
+								(error) =>
 									new Answered({
 										status: 502,
 										message:
-											"The agent service did not make the environment. The project keeps the one it had.",
+											error._tag === "MachinesUnread"
+												? "The agent service couldn't say whether it sets a machine's size. The project keeps the environment it had: try again in a minute."
+												: "The agent service did not make the environment. The project keeps the one it had.",
 									}),
 							),
 						)
-			const text = yield* Effect.orDie(Schema.encodeEffect(CloudText)({ cloud: body.cloud, env }))
+			const text = yield* Effect.orDie(Schema.encodeEffect(CloudText)(stored))
 			yield* askBoard(() => board.projects.edit(project, "cloud", body.was, text, actor, body.key))
 			return HttpServerResponse.empty({ status: 204 })
 		})

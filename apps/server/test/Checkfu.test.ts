@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream"
 import * as UrlParams from "effect/http/UrlParams"
 import { TestClock } from "effect/testing"
 import { configOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
+import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
 import {
 	askOnlyTools,
@@ -2375,6 +2376,12 @@ describe("the environment made for a project's cloud settings", () => {
 				const checkfu = yield* client(
 					slow((path, request) =>
 						Effect.sync(() => {
+							if (path === "/openapi.json") {
+								return Response.json(newest)
+							}
+							if (path !== "/v1/environments") {
+								return Response.json({})
+							}
 							sent.push({
 								path,
 								key: request.headers["idempotency-key"] ?? "",
@@ -2387,11 +2394,13 @@ describe("the environment made for a project's cloud settings", () => {
 						}),
 					),
 				)
-				const config = configOf({ ...NO_CLOUD, apt: ["jq"] })
-				const withBrowser = configOf({ ...NO_CLOUD, apt: ["jq"], browser: true })
-				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
-				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", config), "env_9")
-				assert.strictEqual(yield* checkfu.cloudEnvironment("p1", withBrowser), "env_9")
+				const cloud: CloudEnvironment = { ...NO_CLOUD, apt: ["jq"] }
+				const config = configOf(cloud)
+				const withBrowser = configOf({ ...cloud, browser: true })
+				const kept = { cloud, env: "env_9" }
+				assert.deepStrictEqual(yield* checkfu.cloudEnvironment("p1", cloud), kept)
+				assert.deepStrictEqual(yield* checkfu.cloudEnvironment("p1", cloud), kept)
+				yield* checkfu.cloudEnvironment("p1", { ...cloud, browser: true })
 				assert.deepStrictEqual(
 					sent.map(({ path, body }) => [path, jsonOf(body)]),
 					[
@@ -2404,6 +2413,53 @@ describe("the environment made for a project's cloud settings", () => {
 				assert.strictEqual(sent[0]?.key, sent[1]?.key)
 				assert.notStrictEqual(sent[0]?.key, sent[2]?.key)
 				assert.isAtMost(sent[0]?.key.length ?? 999, 128)
+			}),
+	)
+
+	it.effect(
+		"leaves the machine out where the host's release has none, and asks no size it can't be sure of",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<string> = []
+				const on = (document: unknown) =>
+					client(
+						slow((path, request) =>
+							Effect.sync(() => {
+								if (path === "/openapi.json") {
+									return Response.json(document)
+								}
+								if (path !== "/v1/environments") {
+									return Response.json({})
+								}
+								sent.push(
+									request.body._tag === "Uint8Array"
+										? new TextDecoder().decode(request.body.body)
+										: "",
+								)
+								return Response.json({ id: "env_9" })
+							}),
+						),
+					)
+				const usual: CloudEnvironment = { ...NO_CLOUD, apt: ["jq"] }
+				const big: CloudEnvironment = { ...usual, size: "standard-4", idleMinutes: 30 }
+				const older = yield* on(live)
+				assert.isFalse(yield* older.setsMachines)
+				assert.deepStrictEqual(yield* older.cloudEnvironment("p1", big), {
+					cloud: usual,
+					env: "env_9",
+				})
+				const unread = yield* on({})
+				assert.isNull(yield* unread.setsMachines)
+				assert.strictEqual(
+					(yield* Effect.flip(unread.cloudEnvironment("p1", big)))._tag,
+					"MachinesUnread",
+				)
+				yield* unread.cloudEnvironment("p1", usual)
+				const config = { type: "cloud", packages: { apt: ["jq"] } }
+				assert.deepStrictEqual(sent.map(jsonOf), [
+					{ name: "kira-code-p1", config },
+					{ name: "kira-code-p1", config },
+				])
 			}),
 	)
 })

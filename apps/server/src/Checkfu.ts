@@ -1,4 +1,5 @@
-import type { configOf } from "@kira/board/CloudEnvironment"
+import { configOf, hasUsualMachine, withUsualMachine } from "@kira/board/CloudEnvironment"
+import type { CloudEnvironment, CloudStored } from "@kira/board/CloudEnvironment"
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import type { CodeAsks, SessionMode } from "@kira/board/CodeSessions"
@@ -82,6 +83,9 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly message: string
 	readonly note?: HostNote
 }> {}
+
+/** What the host's release can do could not be read, so whether it sets a machine's size is not known. */
+export class MachinesUnread extends Data.TaggedError("MachinesUnread") {}
 
 /**
  * The host's own words for a failure, as it sends every one: `{type: "error", error: {type,
@@ -1578,6 +1582,7 @@ export const makeCheckfu = (
 		)
 		/** What this host can do, which how Kira asks it is chosen from. */
 		const hostCan = Effect.map(releaseOfHost, (known) => known?.can ?? CURRENT_HOST)
+		const setsMachines = Effect.map(releaseOfHost, (known) => known?.can.machines ?? null)
 
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
@@ -1696,9 +1701,16 @@ export const makeCheckfu = (
 		 * gets this. (An environment updated in place keeps what the new one leaves out, and cannot
 		 * return to the host's own network policy.) Made again with the same settings, the host answers
 		 * with the same environment. The script and packages are sent to the host and kept nowhere here.
+		 * Answers what the project is to keep: where the host's release takes no choice of machine, the
+		 * environment with the usual one, so a choice that was not made is never kept as one that was.
 		 */
-		const cloudEnvironment = (project: string, config: ReturnType<typeof configOf>) =>
+		const cloudEnvironment = (project: string, asked: CloudEnvironment) =>
 			Effect.gen(function* () {
+				const machines = yield* setsMachines
+				if (machines === null && !hasUsualMachine(asked)) {
+					return yield* new MachinesUnread()
+				}
+				const config = configOf(asked, machines === true)
 				const digest = yield* digestOf(JSON.stringify(config))
 				const made = yield* json(
 					Created,
@@ -1710,7 +1722,8 @@ export const makeCheckfu = (
 						HttpClientRequest.bodyJsonUnsafe({ name: `${ENVIRONMENT}-${project}`, config }),
 					),
 				)
-				return made.id
+				const cloud = machines === false ? withUsualMachine(asked) : asked
+				return { cloud, env: made.id } satisfies CloudStored
 			})
 
 		/** Where a repository's access was last found, by repository and project: ids alone. */
@@ -3760,6 +3773,8 @@ export const makeCheckfu = (
 					releaseOfHost,
 					(known) => known?.routes.has(`${method.toLowerCase()} ${path}`) === true,
 				),
+			/** Whether its release sets a machine's size and sleep; null when it could not be asked. */
+			setsMachines,
 			/** What people here go without on this host's release, each in a sentence; none when it can't be read. */
 			lacks: Effect.map(releaseOfHost, (known) => (known === null ? [] : lacksOf(known))),
 			/**

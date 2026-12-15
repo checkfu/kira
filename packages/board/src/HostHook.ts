@@ -38,6 +38,8 @@ export const HostHookShown = Schema.Struct({
 	lacks: Schema.Array(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
 	),
+	/** whether that release sets a project's machines' size and sleep; null when it could not be asked */
+	machines: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type HostHookShown = typeof HostHookShown.Type
 
@@ -72,7 +74,7 @@ export const makeHostHook = (sql: Sql) => {
 		hearing: (): HookHearing => hearingOf(read()),
 
 		/** What a screen may read. */
-		shown: (): Omit<HostHookShown, "lacks"> => {
+		shown: (): Omit<HostHookShown, "lacks" | "machines"> => {
 			const row = read()
 			return {
 				state: hearingOf(row),

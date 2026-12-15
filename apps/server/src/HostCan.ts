@@ -14,6 +14,8 @@ const ASKED = {
 	asks: { path: "/v1/agents", words: ["permission_policy", "always_ask"] },
 	/** a browser on the machine a bot works on */
 	browsers: { path: "/v1/environments", words: ["browser"] },
+	/** how big a project's machines are, and how long one stays up idle */
+	machines: { path: "/v1/environments", words: ["machine"] },
 	/** whether a message sent while the agent works is read at once or waits */
 	whileRunning: { path: "/v1/sessions/{session_id}/events", words: ["while_running"] },
 } as const
@@ -28,6 +30,7 @@ export const CURRENT_HOST: HostCan = {
 	ownTools: true,
 	asks: true,
 	browsers: true,
+	machines: true,
 	whileRunning: true,
 }
 
@@ -106,6 +109,7 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 			ownTools: has("ownTools"),
 			asks: has("asks"),
 			browsers: has("browsers"),
+			machines: has("machines"),
 			whileRunning: has("whileRunning"),
 		},
 	}
@@ -124,6 +128,7 @@ export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => 
 	...(can.botTools && can.browsers ? [] : ["Bots can't search the web or use a browser."]),
 	...(can.ownTools ? [] : ["A coding session has no plan and can't ask its person a question."]),
 	...(can.asks ? [] : ["A coding session can't stop for a yes before commands and file changes."]),
+	...(can.machines ? [] : ["A project can't set its machines' size, or when they sleep."]),
 	...(can.whileRunning
 		? []
 		: ["A message sent while an agent works is read when its turn is over, not at once."]),
