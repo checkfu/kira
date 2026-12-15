@@ -1,7 +1,7 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
-import { buttonStyle } from "../ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { Input, InputGroup, Select } from "../ui/uicontext/components/FormControls.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import {
@@ -17,11 +17,26 @@ import {
 	writeFills,
 } from "./Fills.ts"
 import type { Fill, Paint } from "./Fills.ts"
-import { recolored } from "./Gradient.ts"
+import { recolored, writeGradient } from "./Gradient.ts"
 import type { Gradient } from "./Gradient.ts"
+import { barred, GradientBar } from "./GradientBar.ts"
+import {
+	distributed,
+	quarterTurned,
+	reversed,
+	stopMoved,
+	stopRemoved,
+	stopsSpare,
+} from "./GradientStops.ts"
 import { ColorCells, PickerOn, unnamed } from "./InspectorColor.ts"
 import type { Palette } from "./InspectorColor.ts"
-import { GripIcon } from "./InspectorIcons.ts"
+import {
+	ALIGN_PATHS,
+	GripIcon,
+	InspectorIcon,
+	ORIENT_PATHS,
+	REVERSE_PATH,
+} from "./InspectorIcons.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
 import { listDrag } from "./ListDrag.ts"
@@ -36,6 +51,16 @@ const KIND_WORDS = {
 	Radial: "Radial gradient",
 	Conic: "Conic gradient",
 } as const satisfies Record<(typeof FILL_KINDS)[number], string>
+
+/** The color spaces a gradient is offered to mix in, by what CSS calls each. */
+const SPACES = { oklab: "OKLab", oklch: "OKLCH" } as const
+
+/** What is done to a whole gradient with one press. */
+const GRADIENT_ACTIONS = [
+	{ label: "Rotate 90°", icon: ORIENT_PATHS.quarter, of: quarterTurned },
+	{ label: "Reverse", icon: REVERSE_PATH, of: reversed },
+	{ label: "Space stops evenly", icon: ALIGN_PATHS.across, of: distributed },
+] as const
 
 /** The ways a picture fits the layer it fills, as the choice names them. */
 const FITS = ["cover", "contain", "auto"] as const
@@ -120,55 +145,110 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				),
 		)
 
-	// a gradient's angle, when it runs at one, and the color of each of its stops
+	/** A gradient's own fields: its bar, its stops, how it lies and how its colors are mixed. */
 	const gradientFields = (
 		gradient: Gradient,
 		index: number,
 		name: string,
 	): ReadonlyArray<View.Content<M>> => {
-		const { shape } = gradient
+		const { shape, space } = gradient
 		const given = (next: Gradient): Paint => ({ _tag: "Gradient", gradient: next })
+		const keepGradient = (next: Gradient) => repaint(index, given(next))
+		const current = gradient.stops.findIndex((_, at) => picking === `fill:${index}:stop:${at}`)
+		// what the choice offers, and any other space it was written with
+		const spaces = space === null || space in SPACES ? [] : [space]
 		return [
-			shape._tag !== "Radial" &&
-				h.label
-					.key("angle")
-					.attrs({ title: "Angle", ...sx(styles.field) })
-					.children(
-						InputGroup(
-							h,
-							{ quiet: true, start: "Angle", end: "°", style: styles.frame },
-							Input(h, { size: "sm", style: styles.control })
-								.key(`${layer.id}:fill:${index}:angle:${shape.angle}`)
-								.attrs({
-									"aria-label": `${name} angle`,
-									value: `${shape.angle}`,
-									inputmode: "decimal",
-								})
-								.on("change", ({ value }) => {
-									const angle = Number.parseFloat(value)
-									// what is not a number changes nothing: the angle kept is written back
-									return repaint(
-										index,
-										given(
+			GradientBar(h, {
+				label: `${name} stops`,
+				gradient,
+				css: writeGradient(gradient),
+				drawn: unnamed(
+					writeGradient({ ...gradient, shape: { _tag: "Linear", angle: 90 } }),
+					palette.tokens,
+				),
+				current: current === -1 ? null : current,
+				to: (said) => {
+					if (said._tag === "Picked") {
+						return to.picking(`fill:${index}:stop:${said.index}`)
+					}
+					const next = barred(gradient, said)
+					return next === undefined
+						? undefined
+						: tint(index, given(next), said._tag === "Carried" && said.live)
+				},
+			}),
+			h.div
+				.key("lie")
+				.attrs(sx(styles.tinted))
+				.children(
+					shape._tag !== "Radial" &&
+						h.label.attrs({ title: "Angle", ...sx(styles.field, styles.grow) }).children(
+							InputGroup(
+								h,
+								{ quiet: true, start: "Angle", end: "°", style: styles.frame },
+								Input(h, { size: "sm", style: styles.control })
+									.key(`${layer.id}:fill:${index}:angle:${shape.angle}`)
+									.attrs({
+										"aria-label": `${name} angle`,
+										value: `${shape.angle}`,
+										inputmode: "decimal",
+									})
+									.on("change", ({ value }) => {
+										const angle = Number.parseFloat(value)
+										// what is not a number changes nothing: the angle kept is written back
+										return keepGradient(
 											Number.isFinite(angle)
 												? { ...gradient, shape: { ...shape, angle } }
 												: gradient,
-										),
-									)
-								}),
+										)
+									}),
+							),
+						),
+					GRADIENT_ACTIONS.map((action) =>
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.key(action.label)
+							.attrs({ "aria-label": `${action.label} ${name.toLowerCase()}`, title: action.label })
+							.on("click", keepGradient(action.of(gradient)))
+							.children(InspectorIcon(h, action.icon)),
+					),
+				),
+			InputGroup(
+				h,
+				{ quiet: true, start: "Mix in", style: styles.frame },
+				Select(h, { size: "sm", style: styles.control })
+					.key(`${layer.id}:fill:${index}:space:${space ?? ""}`)
+					.attrs({
+						"aria-label": `${name} color space`,
+						title: "How the colors between two stops are worked out. OKLab keeps them even.",
+					})
+					.on("change", ({ value }) =>
+						keepGradient({ ...gradient, space: value === "" ? null : value }),
+					)
+					.children(
+						["", ...Object.keys(SPACES), ...spaces].map((value) =>
+							h.option
+								.key(value)
+								.attrs({ value, selected: (space ?? "") === value ? "" : undefined })
+								.children(
+									value === ""
+										? "Default"
+										: (Object.entries(SPACES).find(([each]) => each === value)?.[1] ?? value),
+								),
 						),
 					),
+			),
 			...gradient.stops.map((stop, at) => {
 				const key = `fill:${index}:stop:${at}`
 				const open = picking === key
+				const said = `${name} stop ${at + 1}`
 				return h.div
 					.key(key)
 					.attrs(sx(styles.field))
 					.children(
 						h.div.attrs(sx(styles.tinted)).children(
-							ColorCells(h, {
+							...ColorCells(h, {
 								key: `${layer.id}:${key}`,
-								label: `${name} stop ${at + 1} color`,
+								label: `${said} color`,
 								value: stop.color,
 								open,
 								locked,
@@ -176,8 +256,33 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								// closed, its fill's own fields stay open
 								toggled: to.picking(open ? `fill:${index}` : key),
 								typed: (value) =>
-									repaint(index, given(value === "" ? gradient : recolored(gradient, at, value))),
+									keepGradient(value === "" ? gradient : recolored(gradient, at, value)),
 							}),
+							h.div.attrs(sx(styles.place)).children(
+								InputGroup(
+									h,
+									{ quiet: true, end: "%", style: styles.frame },
+									Input(h, { size: "sm", style: styles.control })
+										.key(`${layer.id}:${key}:at:${stop.at}`)
+										.attrs({
+											"aria-label": `${said} place`,
+											value: `${stop.at}`,
+											inputmode: "decimal",
+										})
+										.on("change", ({ value }) => {
+											const place = Number.parseFloat(value)
+											return keepGradient(
+												Number.isFinite(place) ? stopMoved(gradient, at, place) : gradient,
+											)
+										}),
+								),
+							),
+							stopsSpare(gradient) &&
+								IconButton(h, {
+									label: `Remove ${said.toLowerCase()}`,
+									icon: "minus",
+									on: keepGradient(stopRemoved(gradient, at)),
+								}),
 						),
 						open &&
 							PickerOn(h, {
@@ -185,7 +290,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								value: stop.color,
 								palette,
 								tinted: (value, live) => tint(index, given(recolored(gradient, at, value)), live),
-								typed: (value) => repaint(index, given(recolored(gradient, at, value))),
+								typed: (value) => keepGradient(recolored(gradient, at, value)),
 							}),
 					)
 			}),
