@@ -2640,6 +2640,33 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("holds the zoom's menu and who else is here at the top of the right panel", async () => {
+		const { layer, here } = seeded()
+		const top = HtmlLocator.role("group", { name: "View" })
+		const level = (label: string) =>
+			Locator.inside(top, HtmlLocator.role("button", { name: label }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(Locator.inside(top, HtmlLocator.role("img"))).toBeAbsent()
+			yield* here("f", ["ada@example.com", BEA])
+			yield* TestHost.settle
+			yield* page.expect(Locator.inside(top, HtmlLocator.role("img"))).toExist()
+			// its menu zooms, as the one at the canvas's corner does
+			yield* page.click(level("100%"))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Zoom in" }))
+			yield* page.expect(level("150%")).toExist()
+			// and holds the choices of how a press picks and snaps
+			yield* page.click(level("150%"))
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Snap to whole pixels" }))
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Click picks the deepest layer" }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows a bot at work on its frame and beside the people, until it is done or quiet", async () => {
 		const { layer, work } = seeded()
 		const bot = { here: "f", bot: "agent_1", name: "Claude", mark: "blob-orange" }
