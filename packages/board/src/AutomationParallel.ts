@@ -52,7 +52,7 @@ const reachedFrom = (
  * What a step inside another belongs to, by the step: a branch's steps to their at-once step, and
  * what a loop runs for each item to its loop. A step on the run's own path is not here.
  */
-export const heldIn = (definition: Definition): ReadonlyMap<string, string> => {
+export const heldIn = (definition: Pick<Definition, "steps">): ReadonlyMap<string, string> => {
 	const entries = Object.entries(definition.steps)
 	return new Map([
 		...entries.flatMap(([name, step]) =>

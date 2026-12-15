@@ -1,3 +1,4 @@
+import { stepsInOrder } from "@kira/board/AutomationOrder"
 import { Definition } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
@@ -10,7 +11,7 @@ import {
 	stepsBefore,
 } from "../src/AutomationForm.ts"
 import type { Form, FormEdit, Within } from "../src/AutomationForm.ts"
-import { afterPath, endsAt } from "../src/AutomationFormPaths.ts"
+import { afterPath, endsAt, stepNumbers } from "../src/AutomationFormPaths.ts"
 
 // The builder's form holds an automation's steps as a tree: a path of steps, some of which branch.
 // What is read from a definition writes back as it was, and each change to a branch is one edit.
@@ -616,5 +617,63 @@ describe("what a step in a loop is offered to fill in", () => {
 			"{{nodes.read.output}}",
 			"{{nodes.each.output}}",
 		])
+	})
+})
+
+describe("a step's number in the builder", () => {
+	/** A loop, then two at once, then a last one. */
+	const looping = decoded(
+		{
+			each: { kind: "loop", items: "{{trigger.body}}", max: 5, each: "post", next: "both" },
+			post: { kind: "wait", seconds: 1, next: null },
+			both: { kind: "parallel", branches: ["left", "right"], next: "last" },
+			left: { kind: "wait", seconds: 1, next: null },
+			right: { kind: "wait", seconds: 1, next: null },
+			last: { kind: "wait", seconds: 1, next: null },
+		},
+		"each",
+	)
+	/** Only some go on, then a request whose failure and whose success come together again. */
+	const joining = decoded(
+		{
+			only: {
+				kind: "if",
+				filter: true,
+				rules: [{ when: "{{trigger.body.go}}", next: "send" }],
+				otherwise: null,
+			},
+			send: {
+				kind: "web",
+				method: "POST",
+				url: "https://hooks.example.com/reply",
+				next: "log",
+				failed: "tell",
+			},
+			tell: { kind: "wait", seconds: 1, next: null },
+			log: { kind: "wait", seconds: 1, next: null },
+		},
+		"only",
+	)
+
+	// SEEN: "Step 2" over two steps and "Step 3" over three, where the page, a problem and a run's
+	// line called the last of them step 6
+	it("is the one its page and every message give it, and no other step's", () => {
+		for (const definition of [sample, looping, joining]) {
+			assert.deepStrictEqual(
+				[...stepNumbers(formFor(definition))].toSorted(([, a], [, b]) => a - b),
+				stepsInOrder(definition).map(({ name }, at) => [name, at + 1]),
+			)
+		}
+		assert.strictEqual(stepNumbers(formFor(looping)).get("last"), 6)
+	})
+
+	it("holds while a step is still to be filled in", () => {
+		const form = formFor(sample)
+		const half: Form = {
+			...form,
+			branches: (form.branches ?? []).map((branch) => ({ ...branch, label: "" })),
+		}
+		assert.isTrue("why" in definitionOf(half))
+		assert.deepStrictEqual([...stepNumbers(half)], [...stepNumbers(form)])
 	})
 })

@@ -86,7 +86,9 @@ const waysOut = (
  * already on the path (a retry) does not move anything. A step nothing leads to comes last, said to
  * be unreached. Every step says each way out of it, and which step that is.
  */
-export const stepsInOrder = (definition: Definition): ReadonlyArray<PlacedStep> => {
+export const stepsInOrder = (
+	definition: Pick<Definition, "start" | "steps">,
+): ReadonlyArray<PlacedStep> => {
 	const ways = (name: string) => {
 		const step = definition.steps[name]
 		return step === undefined ? [] : waysOut(step)

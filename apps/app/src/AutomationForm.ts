@@ -58,6 +58,7 @@ import {
 	withoutBranch,
 	withoutStep,
 	withSteps,
+	stepNumbers,
 	stepsRunBefore,
 	withPathAfter,
 } from "./AutomationFormPaths.ts"
@@ -1036,13 +1037,14 @@ export const stepsBefore = (
 	within?: Within,
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
 	const going = stillGoing(form, within)
-	return stepsRunBefore(form, within, at).flatMap((step, index) =>
+	const numbers = stepNumbers(form)
+	return stepsRunBefore(form, within, at).flatMap((step) =>
 		going.has(step.id)
 			? []
 			: [
 					{
 						text: `{{nodes.${step.id}.output}}`,
-						words: `Step ${index + 1}, ${nameWords(step.id)}`,
+						words: `Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`,
 					},
 				],
 	)
@@ -1055,10 +1057,15 @@ export const stepFieldsBefore = (
 	within?: Within,
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
 	const going = stillGoing(form, within)
-	return stepsRunBefore(form, within, at).flatMap((step, index) =>
+	const numbers = stepNumbers(form)
+	return stepsRunBefore(form, within, at).flatMap((step) =>
 		going.has(step.id)
 			? []
-			: outputFields(step.id, `Step ${index + 1}, ${nameWords(step.id)}`, form.outputs?.[step.id]),
+			: outputFields(
+					step.id,
+					`Step ${numbers.get(step.id) ?? 0}, ${nameWords(step.id)}`,
+					form.outputs?.[step.id],
+				),
 	)
 }
 export const WHAT_STARTED_IT = "{{trigger.body}}"
