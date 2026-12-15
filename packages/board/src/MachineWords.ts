@@ -88,6 +88,9 @@ export const TerminalAddress = Schema.String.check(Schema.isPattern(/^[a-z0-9._-
 const PlacePath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
 const PlaceBranch = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._/-]{1,200}$/u))
 
+/** A reason of StayWords.ts. Any such word is taken: a newer machine may say one not known here. */
+const Stays = Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u))
+
 /**
  * Where on its machine a session works, as the machine says:
  *
@@ -106,12 +109,16 @@ export const SessionPlace = Schema.Union([
 		base: Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,64}$/u)),
 		/** how much its folder takes there, in bytes, once its session ended; left out until it was read */
 		size: Schema.optionalKey(Schema.Int),
+		/** why it stayed when its session was archived, or is not whole after it was restored */
+		stays: Schema.optionalKey(Stays),
 	}),
 	/** Its folder is gone: it was left as it was found, or all in it was saved when it was archived. */
 	Schema.TaggedStruct("Cleared", {
 		branch: PlaceBranch,
 		/** its work is saved on its machine, and restoring the session brings it back */
 		saved: Schema.optionalKey(Schema.Literal(true)),
+		/** why its folder is still there, or could not be made again */
+		stays: Schema.optionalKey(Stays),
 	}),
 ])
 export type SessionPlace = typeof SessionPlace.Type

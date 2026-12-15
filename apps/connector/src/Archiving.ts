@@ -1,9 +1,10 @@
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { lstat, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises"
+import { chmod, lstat, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
+import type { Stay } from "@kira/board/StayWords"
 import type { Git, GitAnswer } from "./Places.ts"
 
 /**
@@ -77,9 +78,9 @@ const UNDER_WAY = [
 /** Why a worktree stays where it is. */
 export interface Stays {
 	readonly _tag: "Stays"
-	readonly why: string
+	readonly why: Stay
 }
-const stays = (why: string): Stays => ({ _tag: "Stays", why })
+export const stays = (why: Stay): Stays => ({ _tag: "Stays", why })
 
 const attempt = <A>(work: () => Promise<A>) =>
 	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
@@ -146,7 +147,7 @@ const moveAll = (from: string, to: string, paths: ReadonlyArray<string>) =>
 					return [path]
 				}
 				const moved = yield* attempt(async () => {
-					await mkdir(dirname(target), { recursive: true, mode: 0o700 })
+					await mkdir(dirname(target), { recursive: true })
 					await rename(source, target)
 				})
 				return Option.isSome(moved) ? [] : [path]
@@ -165,21 +166,21 @@ export const save = (
 		const gitDir = yield* run(path, ["rev-parse", "--absolute-git-dir"])
 		const head = yield* run(path, ["rev-parse", "--verify", "HEAD^{commit}"])
 		if (gitDir.code !== 0 || head.code !== 0) {
-			return stays("git could not read it")
+			return stays("unread")
 		}
 		for (const name of UNDER_WAY) {
 			if (yield* isThere(join(line(gitDir), name))) {
-				return stays(name === "locked" ? "it is locked" : "a merge or a rebase is half done in it")
+				return stays(name === "locked" ? "locked" : "half_done")
 			}
 		}
 		const sparse = yield* run(path, ["config", "--bool", "core.sparseCheckout"])
 		if (line(sparse) === "true") {
-			return stays("only a part of its repository is checked out in it")
+			return stays("partial")
 		}
 		const trees = yield* run(path, ["worktree", "list", "--porcelain"])
 		const inside = trees.out.split("\n").some((each) => each.startsWith(`worktree ${path}/`))
 		if (trees.code !== 0 || inside) {
-			return stays("there is another worktree in it")
+			return stays("worktree_inside")
 		}
 		const filters = yield* run(path, [
 			"config",
@@ -202,23 +203,23 @@ export const save = (
 				`:(attr:filter=${name})`,
 			])
 			if (through.code !== 0 || through.out !== "") {
-				return stays("git changes some of its files as it saves them")
+				return stays("filtered")
 			}
 		}
 		const on = yield* run(path, ["symbolic-ref", "--short", "-q", "HEAD"])
 		// fails while files have conflicts
 		const staged = yield* run(path, ["write-tree"])
 		if (staged.code !== 0 || (on.code !== 0 && on.code !== 1)) {
-			return stays("git could not save what is staged in it")
+			return stays("staged_unsaved")
 		}
 		const tree = yield* withIndex((env) => treeNow(run, path, line(staged), env))
 		if (tree === undefined) {
-			return stays("git could not save its files")
+			return stays("files_unsaved")
 		}
 		// a repository inside this one is saved by its address alone, never its files
 		const modes = yield* run(path, ["ls-tree", "-r", "--format=%(objectmode)", tree])
 		if (modes.code !== 0 || modes.out.includes("160000")) {
-			return stays("there is another repository in it")
+			return stays("repository_inside")
 		}
 		const ignored = yield* run(path, [
 			"ls-files",
@@ -229,7 +230,7 @@ export const save = (
 			"--directory",
 		])
 		if (ignored.code !== 0) {
-			return stays("git could not say what it ignores in it")
+			return stays("ignored_unread")
 		}
 		const moving = listed(ignored.out).filter((each) => !isRebuilt(each))
 		const size = yield* attempt(async () => {
@@ -243,7 +244,7 @@ export const save = (
 			return all
 		})
 		if (Option.getOrElse(size, () => Number.POSITIVE_INFINITY) > IGNORED_MOST) {
-			return stays("the files git ignores in it are too large to keep aside")
+			return stays("ignored_large")
 		}
 		const index = yield* run(
 			path,
@@ -268,7 +269,7 @@ export const save = (
 					)
 				: index
 		if (commit.code !== 0) {
-			return stays("git could not save its files")
+			return stays("files_unsaved")
 		}
 		const kept = yield* run(path, ["update-ref", savedRef(session, line(commit)), line(commit)])
 		return kept.code === 0
@@ -281,12 +282,21 @@ export const save = (
 						ignored: moving,
 					},
 				}
-			: stays("git could not save its files")
+			: stays("files_unsaved")
 	})
 
-/** Moves the ignored files out. When one can't be moved, all of them go back. */
+/**
+ * Moves the ignored files out, as they are and with their permissions, into a folder only its owner
+ * opens: one may hold a secret. When one can't be moved, all of them go back. */
 export const moveOut = (tree: Tree, aside: string, saved: Saved) =>
 	Effect.gen(function* () {
+		const closed = yield* attempt(async () => {
+			await mkdir(aside, { recursive: true, mode: 0o700 })
+			await chmod(aside, 0o700)
+		})
+		if (Option.isNone(closed)) {
+			return false
+		}
 		const left = yield* moveAll(tree.path, aside, saved.ignored)
 		if (left.length > 0) {
 			yield* moveAll(
@@ -399,14 +409,14 @@ export const bringBack = (
 			return undefined
 		})
 		if ((yield* run(top, ["cat-file", "-e", `${saved.commit}^{commit}`])).code !== 0) {
-			return stays("what was saved of it is no longer in its repository")
+			return stays("lost")
 		}
 		// made already, by a start of this program that was cut off: gone on with, never removed
 		const there = yield* isThere(path)
 		const on = there ? yield* run(path, ["symbolic-ref", "--short", "-q", "HEAD"]) : undefined
 		const branch = on === undefined ? yield* made : on.code === 0 ? line(on) : tree.branch
 		if (branch === undefined) {
-			return stays("git could not make its worktree again")
+			return stays("unmade")
 		}
 		const files = yield* run(path, ["read-tree", "--reset", "-u", `${saved.commit}^{tree}`])
 		const staged = yield* run(path, ["read-tree", `${saved.commit}^2^{tree}`])

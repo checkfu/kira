@@ -5,6 +5,7 @@ import { keptAs } from "./Drafts.ts"
 import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { SessionRestore } from "./SessionRestore.ts"
 import { factLook } from "./HeaderFacts.ts"
 import {
 	HOSTED_SLOTS,
@@ -1693,6 +1694,7 @@ export const CodeSessionPage = Html.component({
 							},
 						),
 					h.div.attrs(sx(styles.viewport)).children(
+						onMachine && SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
 						onMachine
 							? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
 							: ConversationViewport(h, {
