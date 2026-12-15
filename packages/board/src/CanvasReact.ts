@@ -33,7 +33,7 @@ const keyOf = (prop: string): string => {
 }
 
 /** Styles as a style object's JSX: `{{ display: "flex", "--brand": "#123456" }}`. */
-const styleOf = (styles: ReadonlyMap<string, string>): string =>
+export const styleOf = (styles: ReadonlyMap<string, string>): string =>
 	styles.size === 0
 		? ""
 		: ` style={{ ${[...styles].map(([prop, value]) => `${keyOf(prop)}: ${JSON.stringify(value)}`).join(", ")} }}`
@@ -42,16 +42,28 @@ const styleOf = (styles: ReadonlyMap<string, string>): string =>
 const wordsOf = (words: string): string =>
 	/^[^{}<>&\n\r]*$/u.test(words) && words.trim() === words ? words : `{${JSON.stringify(words)}}`
 
+/** How a layer's styles are written on its element: as attributes, each with a space before it. */
+export type Look = (styles: ReadonlyMap<string, string>, layer: Layer) => string
+
+/** Styles with each stored picture they draw read from `origin`, as an image's is. */
+const away = (styles: ReadonlyMap<string, string>, origin: string): ReadonlyMap<string, string> =>
+	new Map(
+		[...styles].map(([prop, value]) => [
+			prop,
+			value.replaceAll(/url\((["']?)(\/api\/files\/)/gu, `url($1${origin}$2`),
+		]),
+	)
+
 const write = (
 	canvas: Canvas,
 	layer: Layer,
 	depth: number,
 	lines: Array<string>,
 	origin: string,
-	defined: ReadonlyMap<string, string> = new Map(),
+	look: Look,
 ): void => {
 	const indent = "  ".repeat(depth)
-	const attrs = (layer.hidden ? " hidden" : "") + styleOf(new Map([...defined, ...layer.styles]))
+	const attrs = (layer.hidden ? " hidden" : "") + look(away(layer.styles, origin), layer)
 	if (layer.kind === "image") {
 		const src = layer.content === "" ? "" : ` src=${JSON.stringify(`${origin}${layer.content}`)}`
 		lines.push(`${indent}<img alt=${JSON.stringify(layer.name)}${src}${attrs} />`)
@@ -78,9 +90,23 @@ const write = (
 	}
 	lines.push(`${indent}<div${attrs}>`)
 	for (const each of inside) {
-		write(canvas, each, depth + 1, lines, origin)
+		write(canvas, each, depth + 1, lines, origin, look)
 	}
 	lines.push(`${indent}</div>`)
+}
+
+/** A layer of a canvas already drawn (its instances as their components), as a component. */
+export const layerJsx = (canvas: Canvas, layer: Layer, origin: string, look: Look): string => {
+	const lines: Array<string> = []
+	write(canvas, layer, 2, lines, origin, look)
+	return [
+		`export function ${componentName(layer.name)}() {`,
+		"  return (",
+		...lines,
+		"  )",
+		"}",
+		"",
+	].join("\n")
 }
 
 /**
@@ -90,21 +116,9 @@ const write = (
  */
 export const layerReact = (canvas: Canvas, layer: Layer, origin = ""): string => {
 	const drawn = drawnCanvas(canvas)
-	const lines: Array<string> = []
-	write(
-		drawn,
-		drawn.layers.get(layer.id) ?? layer,
-		2,
-		lines,
-		origin,
-		new Map(tokensOf(drawn).map((token) => [`--${token.name}`, token.value])),
+	const root = drawn.layers.get(layer.id) ?? layer
+	const defined = tokensOf(drawn).map((token) => [`--${token.name}`, token.value] as const)
+	return layerJsx(drawn, root, origin, (styles, each) =>
+		styleOf(each.id === root.id ? new Map([...defined, ...styles]) : styles),
 	)
-	return [
-		`export function ${componentName(layer.name)}() {`,
-		"  return (",
-		...lines,
-		"  )",
-		"}",
-		"",
-	].join("\n")
 }
