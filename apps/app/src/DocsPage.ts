@@ -7,7 +7,15 @@ import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
 import { ago } from "./Dates.ts"
 import { LIST_ROW } from "./Density.ts"
-import { CreateDoc, Docs, failureText, NOT_LOADED, UNTITLED } from "./Kira.ts"
+import {
+	CreateDoc,
+	CreateTable,
+	Docs,
+	failureText,
+	NOT_LOADED,
+	UNTITLED,
+	UNTITLED_TABLE,
+} from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute } from "./routes.ts"
@@ -35,6 +43,9 @@ const styles = stylex.create({
 const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** Docs' page makes tables too, as its sidebar does: a phone's sidebar is put away */
+	ClickedNewTable: {},
+	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Went: {},
 })
 
@@ -47,7 +58,7 @@ const KINDS = {
 		noun: { one: "doc", other: "docs" },
 		failed: "the docs",
 		noneHint:
-			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too: New table in the sidebar. Start one with New doc.",
+			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too. Start one with New doc or New table.",
 		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
@@ -124,6 +135,26 @@ export const DocsPage = Html.component({
 								Command.as(DocsPageMessage.Went()),
 							),
 						),
+			ClickedNewTable: () =>
+				$.model.making === "making"
+					? $.model
+					: $.evolve({ error: null, making: "making" }).run(
+							CreateTable.make({ title: UNTITLED_TABLE }).pipe(
+								Command.match({
+									onSuccess: (id) => DocsPageMessage.CreatedTable({ id, reason: null }),
+									onFailure: (failure) =>
+										DocsPageMessage.CreatedTable({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
+			CreatedTable: ({ id, reason }) =>
+				id === null
+					? $.evolve({ error: reason, making: "ready" })
+					: $.evolve({ making: "ready" }).run(
+							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
+								Command.as(DocsPageMessage.Went()),
+							),
+						),
 			Went: () => $.model,
 		}),
 	head: ({ props }) => [Head.title(KINDS[props.kind].heading)],
@@ -142,9 +173,16 @@ export const DocsPage = Html.component({
 			h,
 			{
 				trail: [{ label: kind.heading }],
-				actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
-					.on("click", DocsPageMessage.ClickedNew())
-					.children(FrameIcon(h, "plus"), kind.create),
+				// SEEN after the list (#1589): New table was left only in the sidebar, which a phone puts away
+				actions: [
+					h.props.kind === "doc" &&
+						Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
+							.on("click", DocsPageMessage.ClickedNewTable())
+							.children(FrameIcon(h, "plus"), "New table"),
+					Button(h, { size: "sm", emphasis: "ghost", style: styles.create })
+						.on("click", DocsPageMessage.ClickedNew())
+						.children(FrameIcon(h, "plus"), kind.create),
+				],
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			h.div.attrs(sx(styles.list)).children(
