@@ -54,6 +54,8 @@ export const iconPaths = {
 	flag: "M5 21V4m0 0h11l-2 4 2 4H5",
 	more: "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0Zm7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0Zm7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0Z",
 	chevronDown: "m6 9 6 6 6-6",
+	/** a small solid triangle, drawn filled: the mark of a section that folds */
+	triangleDown: "M7 9.5h10l-5 6.5Z",
 	/** to the one before and the one after, in a list read top to bottom */
 	arrowUp: "M12 19V5m0 0-6 6m6-6 6 6",
 	arrowDown: "M12 5v14m0 0-6-6m6 6 6-6",
