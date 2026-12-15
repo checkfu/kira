@@ -1243,7 +1243,12 @@ const secretsOf = (definition: string) =>
 		ORDER BY secret.name) AS kept), '')`
 const LIVE =
 	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)"
-const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(LIVE)} || ${secretsOf(LIVE)})`
+/**
+ * How Kira writes what it sends. Raise it when the same version would be written another way, and
+ * every automation that is on is sent again. 2: an act step's headers got through the door.
+ */
+const WRITTEN = "|written:2"
+const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(LIVE)} || ${secretsOf(LIVE)} || '${WRITTEN}')`
 
 /** The pause as Workspace settings shows it. */
 export interface Pause {
