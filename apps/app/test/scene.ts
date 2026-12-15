@@ -1,7 +1,5 @@
 import { Context, Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
-import { Component } from "effect/ui"
-import type { View } from "effect/ui"
 import type { world } from "./world.ts"
 
 // no service at all, said to be every one a page may ask for
@@ -17,20 +15,10 @@ export const closed = <A, E>(effect: Effect.Effect<A, E, unknown>): Effect.Effec
 	Effect.provideContext(effect, open)
 
 /**
- * The same, said of the app's root component, so a test's play of it asks for nothing beyond what
- * a play does: no expression in the test carries the open `unknown`.
+ * The same, for a component a test plays on its own: `Page.pipe(Component.provide(everything))`
+ * asks for nothing beyond what a play does.
  */
-export const closedComponent = <
-	Name extends string,
-	Props,
-	Model,
-	Msg,
-	Events,
-	V extends View.Elements,
-	L,
->(
-	component: Component.Members<Name, Props, Model, Msg, Events, unknown, V, L>,
-) => component.pipe(Component.provide(Layer.succeedContext(open)))
+export const everything = Layer.succeedContext(open)
 
 /**
  * Runs a scene on the world's board with a test clock. What a page needs is open in its type

@@ -1,12 +1,13 @@
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
+import { Component } from "effect/ui"
 import { Case } from "effect/ui/testing"
 import { DocBody } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
 import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
 import type { Block, Inline } from "../src/ui/uicontext/components/Blocks.ts"
-import { closedComponent } from "./scene.ts"
+import { everything } from "./scene.ts"
 import { BEA } from "./world.ts"
 
 // The doc page as a test opens it mid-typing, for every doc test that starts there: one place
@@ -16,7 +17,7 @@ import { BEA } from "./world.ts"
 export const SITE = "https://kira.test"
 
 /** The doc page by itself: what shows the notices it posts is the shell's, and none is posted here. */
-const DocBodyAlone = closedComponent(DocBody)
+const DocBodyAlone = DocBody.pipe(Component.provide(everything))
 
 /** What a page that has read doc "d" holds of it. */
 export const heldOf = (board: Board): Held => {
