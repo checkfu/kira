@@ -244,6 +244,9 @@ const setUp = () => {
 		whileStarting: (then: (run: string) => void) => void (onStart = then),
 		/** The host fails the next `times` cancels with a hiccup. */
 		failsCancels: (times: number) => void (cancelsFailing = times),
+		/** Time passes, as the runner counts it. */
+		later: (by: number) => void (clock += by),
+		now: () => clock,
 	}
 }
 
@@ -822,8 +825,9 @@ describe("running automations on Checkfu", () => {
 
 	it.effect("asks again on the next pass, and once it is stopped has nothing left to ask", () =>
 		Effect.gen(function* () {
-			const { board, runner, asked } = yield* leftGoing()
+			const { board, runner, asked, later } = yield* leftGoing()
 			const before = board.pulse()
+			later(FOLLOW_EVERY)
 			yield* runner.pass
 			assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
 			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
@@ -835,10 +839,38 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	it.effect(
+		"asks less and less often about one that is never stopped, and at least once an hour",
+		() =>
+			Effect.gen(function* () {
+				const { runner, failsCancels, asked, later, now } = yield* leftGoing()
+				failsCancels(1000)
+				const gaps: Array<number> = []
+				for (let ask = 0; ask < 12; ask += 1) {
+					const due = runner.nextDue(now())
+					assert.isNotNull(due)
+					const gap = (due ?? 0) - now()
+					// to the nearest five seconds: this clock also moves a little each time it is read
+					gaps.push(Math.round(gap / 5000) * 5)
+					// a pass that comes sooner, for something else, does not ask
+					const before = asked.length
+					yield* runner.pass
+					assert.strictEqual(asked.length, before)
+					later(gap)
+					const passing = yield* Effect.forkChild(runner.pass)
+					yield* TestClock.adjust("10 seconds")
+					yield* Fiber.join(passing)
+					assert.strictEqual(asked.length, before + 4)
+				}
+				assert.deepStrictEqual(gaps, [15, 15, 30, 60, 120, 240, 480, 960, 1920, 3600, 3600, 3600])
+			}),
+	)
+
 	it.effect("asks no more about one the host no longer has", () =>
 		Effect.gen(function* () {
-			const { board, runner, forgets } = yield* leftGoing()
+			const { board, runner, forgets, later } = yield* leftGoing()
 			forgets("cr_a1.1")
+			later(FOLLOW_EVERY)
 			yield* runner.pass
 			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
 			assert.isNull(runner.nextDue(100))
