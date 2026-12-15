@@ -1,12 +1,11 @@
 import { LOOK_BYTES, LookAsked } from "@kira/board/Looks"
-import type { BoardLook, LayoutLook, LookTold, PictureLook } from "@kira/board/Looks"
+import type { BoardLook, LookTold, PictureLook } from "@kira/board/Looks"
 import { Effect } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { HttpClient } from "effect/http"
-import { fontsIn } from "../design/Fonts.ts"
-import { cutOf, groundOf, layoutOf, lookPicture, measured, scaleOf } from "../design/Look.ts"
+import { cutOf, layoutOf, lookPicture, measured, scaleOf } from "../design/Look.ts"
 import { rasterize } from "../ui/uicontext/components/canvas/ExportFile.ts"
-import { carriedBy } from "./DesignExportMade.ts"
+import { groundFor } from "./DesignExportMade.ts"
 
 // How an agent's look is drawn and sent (Looks.ts asks for it). Fetched when one is first asked of
 // this page: few pages are.
@@ -16,29 +15,6 @@ const SMALLER = 3
 
 /** Why a look fails: this page can't draw what was asked for. */
 const undrawn = () => "undrawn" as const
-
-/** The ground a look's layers are laid on, with what it draws read in, and its fonts ready. */
-const groundFor = (
-	http: HttpClient.HttpClient,
-	asked: Pick<PictureLook | LayoutLook, "html" | "fonts">,
-) =>
-	Effect.gen(function* () {
-		const { files, faces } = yield* carriedBy(http, asked.html, asked.fonts)
-		// the words are measured in the fonts they are drawn in
-		yield* Effect.forEach(
-			fontsIn(asked.html, asked.fonts),
-			({ family, weight = "400", style = "normal" }) =>
-				// one that can't be loaded leaves the next in its stack
-				Effect.ignore(
-					Effect.tryPromise({
-						try: () => document.fonts.load(`${style} ${weight.split(" ").at(0)} 16px "${family}"`),
-						catch: undrawn,
-					}),
-				),
-			{ concurrency: "unbounded", discard: true },
-		)
-		return { ground: groundOf(asked.html, new Map(files)), faces }
-	})
 
 /** A drawing as a PNG small enough to send, and how many times its drawn size that is. */
 const sendable = (drawing: {

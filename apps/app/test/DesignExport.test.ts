@@ -5,11 +5,12 @@ import {
 	DRAWN_WORDS,
 	heldWithin,
 	pageOf,
-	pictureOf,
 	storedIn,
 } from "../src/design/Export.ts"
 import { presented } from "../src/design/Present.ts"
+import type { HeldFont } from "../src/design/Export.ts"
 import { fontsIn } from "../src/design/Fonts.ts"
+import { groundOf, lookPicture } from "../src/design/Look.ts"
 import { standing } from "../src/design/Drawing.ts"
 import { picturesPdf } from "../src/design/ExportPdf.ts"
 import {
@@ -27,6 +28,13 @@ import { copyFailed } from "../src/kira/DesignExport.ts"
 const HTML =
 	'<div style="display: flex">\n  <img alt="Logo" src="/api/files/file_a1">\n  <img alt="Logo" src="/api/files/file_a1">\n  <div>A &amp; B</div>\n</div>'
 
+/** A layer's HTML as the picture of it that is saved. */
+const pictureOf = (
+	html: string,
+	held: ReadonlyMap<string, string>,
+	fonts: ReadonlyArray<HeldFont> = [],
+) => lookPicture(groundOf(html, held, "layer-1"), { x: 0, y: 0, width: 320, height: 200 }, fonts)
+
 describe("a layer as a picture", () => {
 	it("names each stored picture the HTML draws once", () => {
 		assert.deepStrictEqual(storedIn(HTML), ["/api/files/file_a1"])
@@ -34,11 +42,7 @@ describe("a layer as a picture", () => {
 	})
 
 	it("is an SVG of the layer's size, holding its pictures and fetching nothing", () => {
-		const picture = pictureOf(
-			HTML,
-			{ width: 320.4, height: 200 },
-			new Map([["/api/files/file_a1", "data:image/png;base64,AAAA"]]),
-		)
+		const picture = pictureOf(HTML, new Map([["/api/files/file_a1", "data:image/png;base64,AAAA"]]))
 		assert.isTrue(
 			picture.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"'),
 		)
@@ -46,7 +50,7 @@ describe("a layer as a picture", () => {
 		assert.strictEqual(picture.split('src="data:image/png;base64,AAAA"/>').length, 3)
 		assert.include(picture, "A &amp; B")
 		// a picture whose bytes were not read is left empty, not fetched
-		assert.include(pictureOf(HTML, { width: 1, height: 1 }, new Map()), 'src=""/>')
+		assert.include(pictureOf(HTML, new Map()), 'src=""/>')
 	})
 
 	it("is a PNG of the layer's drawn size at 1x and twice it at 2x", () => {
@@ -66,11 +70,7 @@ describe("a layer as a picture", () => {
 		const html =
 			'<div style="background-image: url(&quot;/api/files/sky&quot;); background-size: cover"></div>'
 		assert.deepStrictEqual(storedIn(html), ["/api/files/sky"])
-		const picture = pictureOf(
-			html,
-			{ width: 10, height: 10 },
-			new Map([["/api/files/sky", "data:image/png;base64,AAAA"]]),
-		)
+		const picture = pictureOf(html, new Map([["/api/files/sky", "data:image/png;base64,AAAA"]]))
 		assert.include(picture, "url(&quot;data:image/png;base64,AAAA&quot;)")
 		assert.notInclude(picture, "/api/files/")
 	})
@@ -86,7 +86,7 @@ describe("a layer as a picture", () => {
 			fontsIn(html, carried).map((font) => font.family),
 			["Brand"],
 		)
-		const picture = pictureOf(html, { width: 10, height: 10 }, new Map(), [
+		const picture = pictureOf(html, new Map(), [
 			{ family: "Brand", data: "data:font/woff2;base64,AAAA" },
 			// nothing but plain data is written into the rule
 			{ family: "Bad", data: 'data:x;base64,") } * { color: red' },
@@ -116,7 +116,7 @@ describe("a layer drawn away from the canvas", () => {
 
 	it("has the stage's boxes and words in a picture, a page and the presentation", () => {
 		const drawn = [
-			pictureOf(HTML, { width: 10, height: 10 }, new Map()),
+			pictureOf(HTML, new Map()),
 			pageOf(HTML, "Card", new Map(), [], "https://kira.example"),
 			presented(HTML),
 		]
@@ -135,7 +135,7 @@ describe("a layer drawn away from the canvas", () => {
 			appFacesIn('<p style="font-family: &quot;Comic Mono&quot;">Words</p>', faces),
 			[latin, other],
 		)
-		const picture = pictureOf(HTML, { width: 10, height: 10 }, new Map(), [
+		const picture = pictureOf(HTML, new Map(), [
 			{ family: "Inter", range: "U+0000-00FF", data: "data:font/woff2;base64,AAAA" },
 		])
 		assert.include(picture, "unicode-range: U+0000-00FF; }")

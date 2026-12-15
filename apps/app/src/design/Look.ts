@@ -4,17 +4,37 @@ import { DRAWN_RULES, DRAWN_WORDS, facesOf, filled } from "./Export.ts"
 import type { HeldFont } from "./Export.ts"
 
 /**
- * A layer drawn for an agent to see (see @kira/board/Looks). Its whole top frame is laid out, and
- * the picture is cut to the layer: its size and place come from what holds it. It is measured
- * and drawn from one markup, in a root of its own, so the cut falls where the picture is.
+ * A layer drawn away from the stage: for an agent to see (see @kira/board/Looks), or as a picture a
+ * person saves or copies. Its whole top frame is laid out, and the picture is cut to the layer: its
+ * size and place, and the type it doesn't set, come from what holds it. It is measured and drawn
+ * from one markup, in a root of its own, so the cut falls where the picture is.
  */
 
 /** How wide the ground is that a frame is laid on: wider than any, so a frame is its own width. */
 const GROUND = 10_000
 
-/** A frame on its ground, with what a page of a design gives its layers when they say nothing. */
-export const groundOf = (html: string, held: ReadonlyMap<string, string>): string =>
-	`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }</style>` +
+/**
+ * The rules that show one layer of a ground and nothing else, all of it laid out as it was: what
+ * holds the layer is unseen, and neither fades nor cuts it. A box that cuts what it holds may be
+ * narrower than that, which one that doesn't is not unless told.
+ */
+const aloneRules = (layer: string): string => {
+	const it = `[data-layer=${JSON.stringify(layer)}]`
+	const holding = `[data-layer]:has(${it})`
+	return (
+		` [data-ground] { visibility: hidden; } ${it} { visibility: visible; }` +
+		` ${holding} { opacity: 1 !important; filter: none !important; clip-path: none !important; mix-blend-mode: normal !important; overflow: visible !important; }` +
+		` ${holding}[style*="overflow"]:not([style*="min-width"]) { min-width: 0; }` +
+		` ${holding}[style*="overflow"]:not([style*="min-height"]) { min-height: 0; }`
+	)
+}
+
+/**
+ * A frame on its ground, with what a page of a design gives its layers when they say nothing; with
+ * `alone`, only that layer of it is seen.
+ */
+export const groundOf = (html: string, held: ReadonlyMap<string, string>, alone?: string): string =>
+	`<style>${DRAWN_RULES} [data-ground] > * { flex-shrink: 0; }${alone === undefined ? "" : aloneRules(alone)}</style>` +
 	`<div data-ground="" style="width: ${GROUND}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}">${filled(html, held)}</div>`
 
 /** A rectangle on the ground. */
@@ -32,6 +52,21 @@ export const cutOf = (layer: Rect, region: LookRegion | null): Rect | undefined 
 	const width = Math.min(region?.width ?? layer.width, layer.width - x)
 	const height = Math.min(region?.height ?? layer.height, layer.height - y)
 	return width >= 1 && height >= 1 ? { x: layer.x + x, y: layer.y + y, width, height } : undefined
+}
+
+/**
+ * A layer's box in whole pixels of a picture at this scale: where a page draws it, and so that the
+ * picture is no wider or narrower than its cut, which would blur it.
+ */
+export const onPixels = (layer: Rect, scale: number): Rect => {
+	const whole = (value: number) => Math.round(value * scale) / scale
+	const side = (value: number) => Math.max(1 / scale, whole(value))
+	return {
+		x: whole(layer.x),
+		y: whole(layer.y),
+		width: side(layer.width),
+		height: side(layer.height),
+	}
 }
 
 /** The scale a cut is drawn at: the one asked, or less, so neither side passes LOOK_SIDE. */
