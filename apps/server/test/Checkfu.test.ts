@@ -22,6 +22,7 @@ import {
 	hostWords,
 	makeCheckfu,
 	PAGES_MOST,
+	PLAN_APPROVED,
 } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 
@@ -1538,6 +1539,37 @@ describe("the plan tool of a coding session's agent", () => {
 										type: "user.custom_tool_result",
 										custom_tool_use_id: "q1",
 										content: [{ type: "text", text: "main" }],
+									},
+								],
+							},
+						],
+					],
+				)
+			}),
+	)
+
+	it.effect(
+		"says yes to a plan by ending the turn that has the reading tools alone, and says go ahead after it",
+		() =>
+			Effect.gen(function* () {
+				sent.length = 0
+				const checkfu = yield* client(events())
+				yield* checkfu.approvePlan("sesn_1", "p1", "Go ahead with the plan.")
+				assert.deepStrictEqual(
+					sent.map(({ key, body }) => [key, jsonOf(body)]),
+					[
+						[
+							"kira-ask-p1",
+							{
+								events: [
+									{
+										type: "user.custom_tool_result",
+										custom_tool_use_id: "p1",
+										content: [{ type: "text", text: PLAN_APPROVED }],
+									},
+									{
+										type: "user.message",
+										content: [{ type: "text", text: "Go ahead with the plan." }],
 									},
 								],
 							},
