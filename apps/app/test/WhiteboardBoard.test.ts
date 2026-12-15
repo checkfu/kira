@@ -116,17 +116,17 @@ const PASTE_LOOK = { code: "KeyV", meta: true, alt: true } as const
 const checked = (name: string) =>
 	HtmlLocator.role("radio", { name }).pipe(Locator.and(Locator.attr("aria-checked", "true")))
 
-// SEEN: K, C and Shift+P picked a pointer, a comment pin and a highlighter the bar does not show:
+// SEEN: C and Shift+P picked a comment pin and a highlighter the bar does not show:
 // the tool changed with nothing on the bar to say so, and the keys sheet listed a Laser.
 describe("the tools a whiteboard offers", () => {
 	it("are the ones its bar shows: a key picks no other", () => {
 		for (const tool of ["select", "hand", "rect", "diamond", "ellipse", "arrow", "line"] as const) {
 			assert.isTrue(offered(tool), tool)
 		}
-		for (const tool of ["pen", "text", "image", "eraser", "sticky", "frame"] as const) {
+		for (const tool of ["pen", "text", "image", "eraser", "sticky", "frame", "laser"] as const) {
 			assert.isTrue(offered(tool), tool)
 		}
-		for (const tool of ["laser", "highlighter", "comment", "path"] as const) {
+		for (const tool of ["highlighter", "comment", "path"] as const) {
 			assert.isFalse(offered(tool), tool)
 		}
 	})
@@ -149,9 +149,10 @@ describe("a whiteboard's canvas", () => {
 			// a tool's digit picks it, as its button says
 			yield* page.press("4")
 			yield* page.expect(tool(/^Ellipse/u)).toHaveAttribute("aria-pressed", "true")
-			// a picture has its tool, and the presenting pointer waits for its own piece
 			yield* page.expect(tool(/^Image/u)).toExist()
-			yield* page.expect(tool(/^Laser/u)).toBeAbsent()
+			// and so does pointing things out to the others
+			yield* page.click(tool(/^Laser/u))
+			yield* page.expect(tool(/^Laser/u)).toHaveAttribute("aria-pressed", "true")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

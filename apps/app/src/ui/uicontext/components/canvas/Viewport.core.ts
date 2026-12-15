@@ -53,6 +53,8 @@ export const CanvasPeer = /* @__PURE__ */ Schema.Struct({
 	/** where their pointer is, in world units; null when it's off the canvas */
 	cursor: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number }))),
 	selection: Schema.optional(Schema.Array(Schema.String)),
+	/** their laser's line in their color: drawn while `held`, fading once it is not */
+	laser: Schema.optional(Schema.Struct({ held: Schema.Boolean, points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) })),
 })
 export type CanvasPeer = typeof CanvasPeer.Type
 
@@ -215,8 +217,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * down to fit, keeping its shape. 0.8 when left out; a whiteboard's are a third.
 	 */
 	pictureShare: Schema.optional(Schema.Finite),
-	/** keep this world point in the middle of the view: following someone's cursor */
-	follow: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number }))),
+	/** keep this world point in the middle of the view: following someone's cursor; with `w` and `h`, all of that area: following what they see */
+	follow: Schema.optional(Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number, w: Schema.optional(Schema.Number), h: Schema.optional(Schema.Number) }))),
 	agentId: Schema.optional(Schema.String),
 	/** a bar over text being edited: family, size, bold, italic, underline, alignment, color; on unless `sketch` is set */
 	textBar: Schema.optional(Schema.Boolean),
@@ -346,7 +348,7 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ChangedReveal: { reveal: Schema.String },
 	ChangedShow: { show: Schema.String },
 	AskedLineEdit: { id: Schema.String },
-	ChangedFollow: { x: Schema.Number, y: Schema.Number },
+	ChangedFollow: { x: Schema.Number, y: Schema.Number, w: Schema.optional(Schema.Number), h: Schema.optional(Schema.Number) },
 	FadedTrail: {},
 	UpdatedDraft: { text: Schema.String },
 	FinishedDraft: {},
@@ -414,9 +416,11 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedOpenPin: { id: Schema.String },
 	/** link a prototype hotspot to a frame */
 	RequestedLink: { from: Schema.String, to: Schema.String },
-	/** where the pointer is, for presence; only with `reportPointer` */
-	MovedPointer: { x: Schema.Number, y: Schema.Number },
+	/** where the pointer is, for presence, and whether it draws with the laser; only with `reportPointer` */
+	MovedPointer: { x: Schema.Number, y: Schema.Number, laser: Schema.Boolean },
 	LeftPointer: {},
+	/** the part of the canvas in view changed, for presence: moved here, by `follow`, or by the viewport's own size; only with `reportPointer` */
+	ShowedView: { view: B, by: Schema.Literals(["person", "follow", "size"]) },
 	/** the camera settled after a pan or zoom */
 	RequestedMoveCamera: { camera: Camera },
 	/** the ruler guides after one was added, moved or deleted */
@@ -946,7 +950,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "AskedLineEdit":
 			return startLineEdit(message.id)
 		case "ChangedFollow":
-			return m.size.w === 0 ? none : { model: { ...m, camera: centerOn(m.camera, message, m.size), pendingReveal: null }, events: [] }
+			return m.size.w === 0 ? none : { model: { ...m, camera: message.w === undefined || message.h === undefined ? centerOn(m.camera, message, m.size) : fitBounds({ x: message.x - message.w / 2, y: message.y - message.h / 2, w: message.w, h: message.h }, m.size, { padding: 0, maxZoom: Number.POSITIVE_INFINITY }), pendingReveal: null }, events: [] }
 		case "ScrolledWheel": {
 			if (message.zoom) return settleCamera(m, wheelZoom(m.camera, message, message.dy))
 			return settleCamera(m, panBy(m.camera, -message.dx, -message.dy))
@@ -1165,7 +1169,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		}
 		case "MovedPointer": {
 			const p = world(message.x, message.y)
-			const presence = props.reportPointer === true ? [CanvasViewportEvents.MovedPointer({ x: round(p.x), y: round(p.y) })] : []
+			const presence = props.reportPointer === true ? [CanvasViewportEvents.MovedPointer({ x: round(p.x), y: round(p.y), laser: m.gesture._tag === "Lasering" })] : []
 			const g = m.gesture
 			const base = { ...m, pointer: p, alt: message.alt }
 			switch (g._tag) {
@@ -1489,8 +1493,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				}
 				case "Linking":
 					return { model: done, events: g.to === null ? [] : [CanvasViewportEvents.RequestedLink({ from: g.from, to: g.to })] }
-				case "Lasering":
-					return { model: { ...done, trail: g.points }, events: [], fadeTrail: true }
+				case "Lasering": {
+					const last = g.points.at(-1)
+					return { model: { ...done, trail: g.points }, events: props.reportPointer === true && last !== undefined ? [CanvasViewportEvents.MovedPointer({ x: round(last[0]), y: round(last[1]), laser: false })] : [], fadeTrail: true }
+				}
 			}
 			return none
 		}
@@ -1901,16 +1907,25 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		$.props.reveal !== undefined && $.props.reveal !== null && Subscription.make("CanvasViewport.reveal", $.props.reveal, () => Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! }))),
 		$.props.show !== undefined && $.props.show !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.show", $.props.show, () => Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! }))),
 		$.props.editLine !== undefined && $.props.editLine !== null && Subscription.make("CanvasViewport.editLine", $.props.editLine, () => Stream.make(CanvasViewportMessage.AskedLineEdit({ id: $.props.editLine!.split(":")[0]! }))),
-		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
+		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y},${$.props.follow.w},${$.props.follow.h}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
 		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what }))),
 		$.model.dropped !== undefined && $.model.dropped !== null && Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () => Stream.fromEffect(Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()))),
 		$.model.trail.length > 0 && Subscription.make("CanvasViewport.fade", String($.model.trail.length), () => Stream.fromEffect(Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()))),
 	],
 	update: ($, message) => {
 		const result = reduce($.props, $.model, message)
-		return $.set(result.model).emit(...result.events)
+		return $.set(result.model).emit(...result.events, ...showedView($.props, $.model, result.model, message))
 	},
 })
+
+/** Says what part of the canvas is in view, once a message changed it. */
+const showedView = (props: CanvasViewportProps, before: CanvasViewportModel, after: CanvasViewportModel, message: CanvasViewportMessage): ReadonlyArray<ViewportEvent> => {
+	const { camera, size } = after
+	const same = before.size.w === size.w && before.size.h === size.h && before.camera.x === camera.x && before.camera.y === camera.y && before.camera.zoom === camera.zoom
+	if (props.reportPointer !== true || size.w === 0 || same) return []
+	const by = message._tag === "ChangedFollow" ? "follow" : message._tag === "MeasuredViewport" ? "size" : "person"
+	return [CanvasViewportEvents.ShowedView({ view: visibleBounds(camera, size), by })]
+}
 
 /** The text bar shows over text being edited: on a design canvas unless turned off, on a board when asked for. */
 export const showsTextBar = (props: CanvasViewportProps, shape: Shape | undefined): shape is Shape =>

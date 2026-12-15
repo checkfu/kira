@@ -629,6 +629,8 @@ const styles = stylex.create({
 	pillCenter: { translate: "-50% -50%" },
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	cursor: { position: "absolute", left: 0, top: 0, pointerEvents: "none", willChange: "transform", opacity: 0 },
+	// let go, a laser's line fades where it is
+	laser: { transitionProperty: "opacity", transitionDuration: "600ms" },
 	cursorTag: {
 		position: "absolute",
 		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
@@ -1373,7 +1375,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			...(props.uploads === true && { "data-uploads": "" }),
 			...sx(styles.root, props.sketch === true && styles.sheet, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
 		}).onMount(Track()).children(
-			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && styles.following, dyn.zoomed(String(camera.zoom)), dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
+			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && props.follow.w === undefined && styles.following, dyn.zoomed(String(camera.zoom)), dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
 				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
 					.map((s) => ShapeView(h, index, s, 0, 0, preview, model.editing, props.sketch)),
 				// a new stroke draws as the pointer moves
@@ -1549,9 +1551,16 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					const s = live.byId.get(gesture.id)
 					return s?.path === undefined ? null : PathNodes(h, camera, s, gesture.drag?.nodes ?? s.path.nodes, s.path.closed, gesture.active)
 				})(),
+				peers.map((peer) => {
+					const laser = peer.laser
+					return laser !== undefined && h.path.key(`laser-${peer.id}`).attrs({
+						d: inkPath(laser.points.map(([x, y]) => { const s = toScreen(camera, { x, y }); return [s.x, s.y] as const })),
+						fill: "none", stroke: peer.color, "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round", opacity: laser.held ? "0.9" : "0", "data-laser": peer.id, ...sx(styles.laser),
+					})
+				}),
 				(gesture._tag === "Lasering" || model.trail.length > 0) && h.path.key("laser").attrs({
 					d: inkPath((gesture._tag === "Lasering" ? gesture.points : model.trail).map(([x, y]) => { const s = toScreen(camera, { x, y }); return [s.x, s.y] as const })),
-					fill: "none", stroke: canvasColor.laser, "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round", opacity: gesture._tag === "Lasering" ? "0.9" : "0",
+					fill: "none", stroke: canvasColor.laser, "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round", opacity: gesture._tag === "Lasering" ? "0.9" : "0", ...sx(styles.laser),
 				}),
 			),
 			// labels: frame names, the size pill, gap and distance values

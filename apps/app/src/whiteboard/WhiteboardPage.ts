@@ -20,6 +20,7 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
+import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { WHITEBOARD_PAGE } from "@kira/board/Messages"
@@ -47,17 +48,13 @@ import {
 	Side,
 	toggled,
 } from "./PageState.ts"
+import { followed, heard, Mine, NOWHERE, Other, peerOf, sayingOf, Spot } from "./Peers.ts"
 import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } from "./Saver.ts"
 
 // A whiteboard: its canvas, and the board's shapes behind it. The canvas says each step as
 // changes; they are sent one call at a time, in the order they were made, and the board's
 // scene is given back to the canvas once nothing of this person's is on its way and the scene
 // read is at least as new as their last step.
-
-/** A place on the board, in its own measure. */
-const Spot = Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
-
-const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
 
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** the comments column was opened or closed */
@@ -76,8 +73,12 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	Refused: { reason: Schema.String },
 	/** a picture of the board was saved or copied, or could not be */
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
-	/** where this person points on the board; null off it */
-	Aimed: { at: Schema.NullOr(Spot) },
+	/** where this person points on the board, null off it, and whether they draw with the laser */
+	Aimed: { at: Schema.NullOr(Spot), laser: Schema.Boolean },
+	/** the part of the board in view changed, and by what */
+	Showed: { view: Box, by: Schema.Literals(["person", "follow", "size"]) },
+	/** someone here pressed, to see the board as they do, or to stop */
+	PressedPerson: { email: Schema.String },
 	/** that was said to the others */
 	Said: {},
 	/** where another page here points */
@@ -111,6 +112,16 @@ const styles = stylex.create({
 		borderInlineStartColor: color.line,
 	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	person: {
+		display: "grid",
+		placeItems: "center",
+		padding: 2,
+		borderWidth: 0,
+		borderRadius: "50%",
+		backgroundColor: "transparent",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 	saving: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
 	notice: {
@@ -121,6 +132,11 @@ const styles = stylex.create({
 		gap: 8,
 		maxWidth: 360,
 	},
+})
+
+const dyn = stylex.create({
+	/** whom this page follows: a ring in the color of their pointer */
+	followed: (ring: string) => ({ boxShadow: `0 0 0 2px ${ring}` }),
 })
 
 /** What a shape is called in a comment about it: its words, or its name. */
@@ -146,7 +162,11 @@ export const WhiteboardPage = Html.component({
 		/** who has this whiteboard open, by email */
 		here: Schema.Array(Schema.String),
 		/** where each other page here points */
-		points: Schema.Array(Schema.Struct({ from: Schema.String, tab: Schema.Finite, at: Spot })),
+		points: Schema.Array(Other),
+		/** what this page tells them of itself, beside what is picked */
+		mine: Schema.optional(Mine),
+		/** whose view of the board this page keeps to, by email */
+		following: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
 		/** the picture last asked for from File, the way it was, and how many have been */
@@ -159,7 +179,14 @@ export const WhiteboardPage = Html.component({
 	message: WhiteboardPageMessage,
 	// Back, forward and a reload: who is here is heard afresh, and the name is shown, not a field
 	// without the caret. What is on its way is the layout's saver's to bring back
-	restore: (model) => ({ ...model, here: [], points: [], naming: NAME_SHOWN }),
+	restore: (model) => ({
+		...model,
+		here: [],
+		points: [],
+		naming: NAME_SHOWN,
+		mine: NOWHERE,
+		following: null,
+	}),
 	// its labels and formats are the workspace's: the board's tools and panels read them; its
 	// steps on their way are the layout's saver's
 	reads: { locale: localeSource, saves: saverSource },
@@ -199,11 +226,29 @@ export const WhiteboardPage = Html.component({
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
 	}),
 	update: ($, message) => {
+		const mine = $.model.mine ?? NOWHERE
+		const tell = (now: Mine, picked: ReadonlyArray<string>) =>
+			PointAt.make({ id: $.props.id, at: sayingOf(now, picked) }).pipe(
+				Command.as(WhiteboardPageMessage.Said()),
+			)
 		return WhiteboardPageMessage.match(message, {
-			Aimed: ({ at }) =>
-				$.set($.model).run(
-					PointAt.make({ id: $.props.id, at }).pipe(Command.as(WhiteboardPageMessage.Said())),
-				),
+			Aimed: ({ at, laser }) => {
+				const now = { ...mine, at, laser }
+				return $.evolve({ mine: now }).run(tell(now, $.model.selected))
+			},
+			// moving the view is how a person stops following. A view led by someone else's is not told
+			// to the others: two who follow each other would each widen the other's without end
+			Showed: ({ view, by }) => {
+				const now = { ...mine, view }
+				return by === "follow"
+					? $.model
+					: $.evolve({
+							mine: now,
+							...(by === "person" && { following: null }),
+						}).run(tell(now, $.model.selected))
+			},
+			PressedPerson: ({ email }) =>
+				$.evolve({ following: $.model.following === email ? null : email }),
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ side: toggled }),
 			PickedExport: ({ value }) =>
@@ -222,7 +267,7 @@ export const WhiteboardPage = Html.component({
 							showToast({ id: "file:refused", title: next.said, variant: "danger" }),
 						)
 			},
-			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
+			Selected: ({ ids }) => $.evolve({ selected: [...ids] }).run(tell(mine, ids)),
 			// from the comments, its shape is picked and brought into view too
 			OpenedComment: ({ id, show }) => {
 				const closing = openComment($.model.side) === id && !show
@@ -257,15 +302,7 @@ export const WhiteboardPage = Html.component({
 						variant: ok ? "success" : "danger",
 					}),
 				),
-			PointedBy: ({ from, tab, at }) => {
-				const spot = Option.getOrNull(readSpot(at))
-				return $.evolve({
-					points: (points) => [
-						...points.filter((point) => !(point.from === from && point.tab === tab)),
-						...(spot === null ? [] : [{ from, tab, at: spot }]),
-					],
-				})
-			},
+			PointedBy: (pointed) => $.evolve({ points: (points) => heard(points, pointed) }),
 			// while changes of this person's are on their way the board is not read: its answer to
 			// them reads it, with what the others did since
 			Nudged: () =>
@@ -281,7 +318,9 @@ export const WhiteboardPage = Html.component({
 				$.evolve({
 					here: [...people],
 					points: (points) => points.filter((point) => people.includes(point.from)),
-				}),
+					...(!people.includes($.model.following ?? "") && { following: null }),
+					// whoever just came has heard nothing yet of what is picked and shown here
+				}).run(tell(mine, $.model.selected)),
 			Changed: ({ changes }) => {
 				const read = asBoardChanges(changes)
 				if (Option.isNone(read)) {
@@ -408,9 +447,22 @@ export const WhiteboardPage = Html.component({
 					others.length > 0 &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
 							others.map((who) =>
-								h.span
+								h.button
 									.key(who.id)
-									.attrs({ title: who.name })
+									.attrs({
+										type: "button",
+										"aria-pressed": model.following === who.id ? "true" : "false",
+										"aria-label": `Follow ${who.name}`,
+										title:
+											model.following === who.id
+												? `Following ${who.name}: press again or move the board to stop`
+												: `${who.name}: press to see the board as they do`,
+										...sx(
+											styles.person,
+											model.following === who.id && dyn.followed(personColor(who.id)),
+										),
+									})
+									.on("click", WhiteboardPageMessage.PressedPerson({ email: who.id }))
 									.children(Avatar(h, who, 20)),
 							),
 						),
@@ -466,12 +518,10 @@ export const WhiteboardPage = Html.component({
 											},
 										],
 							),
-							peers: model.points.map((point) => ({
-								id: `${point.from}:${point.tab}`,
-								name: nameOf(point.from),
-								color: personColor(point.from),
-								cursor: point.at,
-							})),
+							peers: model.points.map((point) =>
+								peerOf(point, nameOf(point.from), personColor(point.from)),
+							),
+							follow: followed(model.points, model.following ?? null),
 							locked: file?.archived === true,
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
 							picture:
@@ -491,7 +541,9 @@ export const WhiteboardPage = Html.component({
 											? WhiteboardPageMessage.Refused({ reason: event.reason })
 											: event._tag === "Pictured"
 												? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
-												: WhiteboardPageMessage.Aimed({ at: event.at }),
+												: event._tag === "Showed"
+													? WhiteboardPageMessage.Showed({ view: event.view, by: event.by })
+													: WhiteboardPageMessage.Aimed({ at: event.at, laser: event.laser }),
 					}),
 				model.side._tag === "Comments" &&
 					h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
