@@ -27,7 +27,7 @@ import { botsIn, makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
-import { budgetNotice, heldReply, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
+import { budgetNotice, HELD_REPLY, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
@@ -543,7 +543,18 @@ export const makeBoard = (
 	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
 	const milestones = makeMilestones(sql, records)
-	const botGroups = makeBotGroups(sql, records, hosted)
+	/** The limit a bot is stopped at, as this reader is told of it; null when it is not. */
+	const atLimit = (bot: string, reader: string, now: number): AtLimit | null => {
+		const at = botBudgets.stoppedAt(bot, now)
+		return at === null
+			? null
+			: {
+					name: hosted.get(bot)?.name ?? "The bot",
+					limit: at.limit,
+					raiser: at.owner === emailOf(reader) ? null : nameOf(at.owner),
+				}
+	}
+	const botGroups = makeBotGroups(sql, records, hosted, atLimit)
 	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -1391,19 +1402,10 @@ export const makeBoard = (
 					codeWaiting.letGo(whose.bot, monthOf(at).from)
 				}),
 			/** The bot at its limit, for the words someone who writes to it reads; null when it is not. */
-			atLimit: (bot: string, reader: string, now: number): AtLimit | null => {
-				const at = botBudgets.stoppedAt(bot, now)
-				return at === null
-					? null
-					: {
-							name: hosted.get(bot)?.name ?? "The bot",
-							limit: at.limit,
-							raiser: at.owner === emailOf(reader) ? null : nameOf(at.owner),
-						}
-			},
+			atLimit,
 			/**
 			 * Each thread that named a bot at its limit is answered once, in the bot's name: that it
-			 * waits, why, and who raises the limit. Again only for another month, or another limit.
+			 * waits, and for what. Again only for another month, or another limit.
 			 */
 			answerHeld: (now: number, take: number): void => {
 				for (const held of botMentions.heldUntold(take)) {
@@ -1424,7 +1426,7 @@ export const makeBoard = (
 								homeType: held.homeType,
 								home: held.home,
 								parent: first,
-								body: heldReply(at.limit, nameOf(at.owner)),
+								body: HELD_REPLY,
 							},
 							actorOf(at.owner, held.bot, "system", now),
 							key,
