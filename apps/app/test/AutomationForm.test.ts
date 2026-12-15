@@ -215,7 +215,7 @@ describe("an automation as a form", () => {
 		})
 	})
 
-	it("doesn't hold, and says why, what loops back, isn't reached or starts from a queue", () => {
+	it("doesn't hold, and says why, what loops back, isn't reached or starts from a queue it has no field for", () => {
 		const one = { kind: "agent", prompt: "x", next: null } as const
 		const base = { trigger: { kind: "manual" }, start: "a", bot: BOT, budget: 1 } as const
 		const unheld: ReadonlyArray<Definition> = [
@@ -223,7 +223,12 @@ describe("an automation as a form", () => {
 			{ ...base, steps: { a: one, b: one } },
 			{
 				...base,
-				trigger: { kind: "queue", view: "lake_issues", filters: [], on: ["issue"] },
+				trigger: {
+					kind: "queue",
+					view: "lake_issues",
+					filters: [{ column: "status", op: "lt", value: "todo" }],
+					on: ["issue"],
+				},
 				steps: { a: one },
 			},
 		]

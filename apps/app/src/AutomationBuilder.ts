@@ -33,6 +33,7 @@ import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
 import { DatePart } from "./AutomationDatePart.ts"
+import { QueuePart } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -148,6 +149,8 @@ export interface BuilderOptions<M> {
 		readonly title: string
 		readonly archived: boolean
 	}>
+	/** everyone and every bot a queue's records may be of, by the id the record keeps */
+	readonly people: ReadonlyArray<{ readonly id: string; readonly name: string }>
 	/** the person's bots, each named for what it is, with whether it can run an automation now */
 	readonly bots: ReadonlyArray<RunsAsChoice>
 	/** where a person makes a bot, when none of theirs can run one */
@@ -170,6 +173,7 @@ const TRIGGER_WORDS = [
 	["schedule", "On a schedule"],
 	["event", "When something changes in Kira"],
 	["date", "By a date it has"],
+	["queue", "For each record in a queue"],
 	["webhook", "When its webhook is called"],
 	["email", "When its address gets an email"],
 ] as const
@@ -401,6 +405,13 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				),
 		trigger.kind === "date" && DatePart(h, trigger, options_.edit),
 		trigger.kind === "date" && h.div.attrs(sx(styles.row)).children(inProject(h, options_)),
+		trigger.kind === "queue" &&
+			QueuePart(
+				h,
+				trigger.queue,
+				{ people: options_.people, projects: options_.projects },
+				options_.edit,
+			),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
 			h.p
