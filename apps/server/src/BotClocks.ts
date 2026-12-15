@@ -79,6 +79,7 @@ export const makeBotClocks = (
 				| "wanted"
 				| "interrupt"
 				| "used"
+				| "turnCosts"
 				| "capRead"
 				| "carryOn"
 				| "asks"

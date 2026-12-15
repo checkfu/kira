@@ -2370,4 +2370,18 @@ CREATE TABLE code_hook_events (
 ALTER TABLE projects ADD COLUMN archive_script TEXT;
 ALTER TABLE projects ADD COLUMN delete_branch INTEGER NOT NULL DEFAULT 0;
 `,
+	// what each turn of a session, or of a bot's chat, cost (Costs.ts), in millionths of a dollar as the
+	// agent service priced its model requests: micros is null when none of them had a price, unpriced is
+	// how many had none, and at is when the last of them settled
+	`
+CREATE TABLE code_turn_costs (
+	session TEXT NOT NULL,
+	turn INTEGER NOT NULL,
+	micros INTEGER,
+	unpriced INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (session, turn)
+) STRICT;
+CREATE INDEX code_turn_costs_at ON code_turn_costs (at);
+`,
 ]

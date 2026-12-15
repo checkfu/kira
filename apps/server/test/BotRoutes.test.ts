@@ -96,6 +96,7 @@ const setUp = () => {
 						})
 			}),
 		used: () => Effect.succeed(0),
+		turnCosts: () => Effect.succeed([]),
 		outputs: () => Effect.succeed(left),
 		outputHistory: (run, page) =>
 			Effect.suspend(() => {
