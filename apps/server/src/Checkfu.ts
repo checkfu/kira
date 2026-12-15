@@ -381,6 +381,12 @@ export type CatalogEntryRead = typeof CatalogEntryRead.Type
 const Created = Schema.Struct({ id: Schema.String })
 /** A webhook as the host makes it: its id, and the secret it signs with, shown the once. */
 const Webhook = Schema.Struct({ id: Schema.String, signing_secret: Schema.String })
+/** A bound incoming channel: its id, and the path (and address) its app calls. */
+const BoundChannel = Schema.Struct({
+	id: Schema.String,
+	path: Schema.String,
+	receiver_url: Schema.optional(Schema.String),
+})
 /** The one-time token that wakes a run waiting at a signal. */
 const SignalToken = Schema.Struct({ token: Schema.String })
 
@@ -2683,6 +2689,52 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.map(({ id }) => id))
 
+		/**
+		 * Binds an agent to one private conversation of a team chat app: messages there start the agent
+		 * with `vault`, its sender's own. `signing` is the app's signing secret, `credential` the app's
+		 * token in that vault; neither is kept here, and nothing the service answers is repeated, as it
+		 * can repeat what it was sent.
+		 */
+		const bindChannel = (options: {
+			readonly type: string
+			readonly agent: string
+			readonly vault: string
+			readonly credential: string
+			readonly space: string
+			readonly application: string
+			readonly team: string
+			readonly signing: Redacted.Redacted
+		}) =>
+			Effect.gen(function* () {
+				const environment_id = yield* botEnvironmentId
+				return yield* json(
+					BoundChannel,
+					HttpClientRequest.post("/v1/inbound_channels").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							type: options.type,
+							agent_id: options.agent,
+							environment_id,
+							application_id: options.application,
+							team_id: options.team,
+							space: options.space,
+							credential: { vault_id: options.vault, credential_id: options.credential },
+							vault_ids: [options.vault],
+							signing_secret: Redacted.value(options.signing),
+						}),
+					),
+				)
+			})
+
+		/** Ends a bound channel: no message in it starts the agent again. One already gone is done. */
+		const revokeChannel = (channel: string) =>
+			send(HttpClientRequest.delete(`/v1/inbound_channels/${encodeURIComponent(channel)}`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
+
 		/** Takes a key away: archived on the host, which then holds nothing of it. One already gone is done. */
 		const removeKey = (vault: string, credential: string) =>
 			send(HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`)).pipe(
@@ -3045,6 +3097,8 @@ export const makeCheckfu = (
 			replaceSecret,
 			addKey,
 			removeKey,
+			bindChannel,
+			revokeChannel,
 			updateBot,
 			startChat,
 			twin,

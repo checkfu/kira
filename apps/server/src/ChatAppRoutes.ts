@@ -1,0 +1,230 @@
+import type { Board } from "@kira/board/Board"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { emailOf } from "@kira/board/People"
+import { SecretValue } from "@kira/board/SecretRefs"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import { Answered, askBoard } from "./Answered.ts"
+import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import { answeringFault } from "./Recover.ts"
+
+/**
+ * Where a member links their private conversation in their team's chat app to a bot, the one time
+ * Kira sees the app's token and signing secret:
+ *
+ *   GET    /api/bots/:bot/chat-app                    their link, if they have one
+ *   POST   /api/bots/:bot/chat-app { application, team, space, token, signing }   links it
+ *   DELETE /api/bots/:bot/chat-app                    takes it away
+ *
+ * One channel on the agent service for each linked member, bound to their one private conversation: what
+ * they write there starts the bot under their own vault, the app's token kept in that vault, and never
+ * under anyone else's, the bot's person included. The token goes to the vault and the signing secret
+ * to the service; neither is kept here, in a row, an answer or a log line, nor is what the service
+ * said of a request that carried them. A group conversation in the app is not linked.
+ */
+
+/** What kind of app the agent service is asked for, and where its token is sent. */
+export const CHAT_APP_TYPE = "slack"
+export const CHAT_APP_API = "https://slack.com/api/"
+
+type Checkfu = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	"addKey" | "removeKey" | "bindChannel" | "revokeChannel"
+>
+
+const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/u))
+const Given = Schema.Struct({
+	application: Id,
+	team: Id,
+	/** their own private conversation with the app's bot */
+	space: Id,
+	token: SecretValue,
+	signing: SecretValue,
+})
+
+const UNREAD =
+	"That isn't a link. Give the app's ID, the workspace's ID, your own private conversation's ID, the bot's token and the app's signing secret."
+
+const unkept = (failed: CheckfuError): Answered =>
+	new Answered({
+		status: 502,
+		message:
+			failed.status >= 400 && failed.status < 500
+				? `The agent service wouldn't link it (${failed.status}).`
+				: `The agent service couldn't be reached (${failed.status}), so nothing was linked: try again.`,
+	})
+
+type Answer = Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>
+
+const shown = (body: unknown, status = 200) =>
+	HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
+
+export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) => {
+	const actorOf = Effect.gen(function* () {
+		const request = yield* HttpServerRequest
+		const email = yield* Effect.mapError(
+			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+			() => new Answered({ status: 401, message: "Signed out" }),
+		)
+		const at = yield* Clock.currentTimeMillis
+		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
+	})
+
+	/** Where the member's link stands, said for the card: group conversations are never linked. */
+	const linkOf = (bot: string, person: string) => {
+		const link = board.chatChannels.of(bot, person)
+		return {
+			link:
+				link === undefined
+					? null
+					: { type: link.type, space: link.space, path: link.path, at: link.createdAt },
+			groups: false,
+		}
+	}
+
+	/** The bot, and the member's own vault for it: a bot they may chat with, made on the host. */
+	const mineFor = (bot: string, person: string) =>
+		Effect.gen(function* () {
+			const found = board.hosted.get(bot)
+			if (found === undefined || (found.owner !== emailOf(person) && !found.shared)) {
+				return yield* new Answered({ status: 404, message: "There is no such bot." })
+			}
+			const where = board.hosted.vaultFor(bot, person)
+			if (where === null) {
+				return yield* new Answered({
+					status: 409,
+					message: `${found.name} isn't on the agent service for you yet: start a chat with it first.`,
+				})
+			}
+			return { bot: found, ...where }
+		})
+
+	const host =
+		checkfu === undefined
+			? Effect.fail(
+					new Answered({
+						status: 409,
+						message:
+							"A chat app is linked on the agent service, and this workspace has none set up.",
+					}),
+				)
+			: Effect.succeed(checkfu)
+
+	const read = (bot: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			return shown(linkOf(bot, actor.by))
+		})
+
+	const give = (bot: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const service = yield* host
+			const found = yield* mineFor(bot, actor.by)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
+				() => new Answered({ status: 400, message: UNREAD }),
+			)
+			if (board.chatChannels.of(bot, actor.by) !== undefined) {
+				return yield* new Answered({
+					status: 409,
+					message: "You have a chat app linked to this bot: take it away first.",
+				})
+			}
+			const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
+			// the app's token goes into the member's own vault, bound to the app's API alone
+			const credential = yield* Effect.mapError(
+				service.addKey(
+					found.vault,
+					{
+						server: CHAT_APP_API,
+						header: "Authorization",
+						before: "Bearer ",
+						by: name ?? "A member",
+					},
+					Redacted.make(body.token),
+				),
+				unkept,
+			)
+			const bound = yield* Effect.mapError(
+				service.bindChannel({
+					type: CHAT_APP_TYPE,
+					agent: found.agent,
+					vault: found.vault,
+					credential,
+					space: body.space,
+					application: body.application,
+					team: body.team,
+					signing: Redacted.make(body.signing),
+				}),
+				unkept,
+			).pipe(
+				// nothing is left holding a token that links nothing
+				Effect.tapError(() => Effect.ignore(service.removeKey(found.vault, credential))),
+			)
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() =>
+				board.chatChannels.made(
+					{
+						id: bound.id,
+						bot,
+						person: actor.by,
+						type: CHAT_APP_TYPE,
+						space: body.space,
+						path: bound.path,
+						application: body.application,
+						team: body.team,
+					},
+					at,
+				),
+			)
+			return shown(linkOf(bot, actor.by), 201)
+		})
+
+	const remove = (bot: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const service = yield* host
+			const link = board.chatChannels.of(bot, actor.by)
+			if (link !== undefined) {
+				yield* Effect.mapError(service.revokeChannel(link.id), unkept)
+				yield* askBoard(() => board.chatChannels.revoked(link.id, actor.at))
+			}
+			return shown(linkOf(bot, actor.by))
+		})
+
+	const SHAPE = /^\/api\/bots\/(agent_[0-9a-z]{8,64})\/chat-app$/u
+	const route = (path: string, method: string): Answer | undefined => {
+		const bot = SHAPE.exec(path)?.[1]
+		if (bot === undefined) {
+			return undefined
+		}
+		return method === "GET"
+			? read(bot)
+			: method === "POST"
+				? give(bot)
+				: method === "DELETE"
+					? remove(bot)
+					: undefined
+	}
+
+	/** Answers a chat app route, or None when the path is not one. */
+	return (path: string, method: string) =>
+		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
+			answer.pipe(
+				Effect.catchTag("Answered", (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
+				),
+				answeringFault("chat app: linking failed", "Kira couldn't link that."),
+			),
+		)
+}
