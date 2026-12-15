@@ -7,7 +7,7 @@ import { readBoard } from "../src/ui/uicontext/components/canvas/BoardPaste.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { inkOutline } from "../src/ui/uicontext/components/canvas/Sketch.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
-import { Board } from "../src/whiteboard/Board.ts"
+import { Board, MeasureWidth } from "../src/whiteboard/Board.ts"
 import { world } from "./world.ts"
 import { keys, worked } from "./worked.ts"
 
@@ -133,6 +133,18 @@ describe("a stylus on a whiteboard", () => {
 			yield* page.mounted(Track, { _tag: "PressedPointer", x: 0, y: 0, pen: true, ...press })
 			yield* TestHost.settle
 			yield* page.expect(mode).toHaveAttribute("aria-pressed", "false")
+			// on a phone its button takes a tool's place, so what is after it stays on the screen: the
+			// tool is in More
+			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: true })
+			yield* page.expect(mode).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Rectangle/u })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Arrow/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More tools" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Arrow" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: /^Arrow/u }))
+				.toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(HtmlLocator.role("button", { name: /^Rectangle/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
