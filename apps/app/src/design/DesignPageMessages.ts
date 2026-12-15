@@ -219,6 +219,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ToggledVersions: { open: Schema.Boolean },
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
+	/** one color of the selection changed to another wherever it is used: shown (live), or kept */
+	Recolored: { from: Schema.String, to: Schema.String, live: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	/** an edit answered: refused or not, and the layers it added, which the canvas read holds now */
 	Edited: {

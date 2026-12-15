@@ -117,6 +117,15 @@ import {
 import { ConnectAgent } from "./ConnectAgent.ts"
 import { QUIET_AFTER_MS } from "@kira/board/AtWork"
 import { BotFace } from "../bots/Face.ts"
+import {
+	isColor,
+	isPickingUsed,
+	pickedWithin,
+	pickingOf,
+	recolorChanges,
+	recoloredBy,
+	usedColors,
+} from "./SelectionColors.ts"
 import { copiesIn, Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
 	leaving,
@@ -359,7 +368,13 @@ const typingPaused = (layer: string, words: string) =>
  * is the board's from there. So too the layers on their way (`coming`): after a step, a refusal
  * or a reload, the next add goes by the canvas read.
  */
-const NOT_DRAGGED = { resizing: null, tint: null, written: null, coming: [] } as const
+const NOT_DRAGGED = {
+	resizing: null,
+	tint: null,
+	recolor: null,
+	written: null,
+	coming: [],
+} as const
 
 /**
  * How long an add's answer waits for the canvas to be read again with what it added: until then
@@ -459,6 +474,10 @@ const DesignPageMade = Html.component({
 				value: Schema.String,
 				was: Schema.String,
 			}),
+		),
+		/** a color of the selection being changed to another: shown everywhere it is used until kept */
+		recolor: Schema.optional(
+			Schema.NullOr(Schema.Struct({ from: Schema.String, to: Schema.String })),
 		),
 		/** where the selected layer is drawn on the stage, as the stage measured it */
 		box: Schema.NullOr(Box),
@@ -745,6 +764,7 @@ const DesignPageMade = Html.component({
 			mode: Mode.Idle(),
 			picking: null,
 			tint: null,
+			recolor: null,
 			box: null,
 			lie: null,
 			computed: {},
@@ -1105,6 +1125,7 @@ const DesignPageMade = Html.component({
 				mode: pointsClosed,
 				picking: null,
 				tint: null,
+				recolor: null,
 				resizing: null,
 				// a pick, on the canvas or in the list, is the press that puts the stacking hint away
 				...hintRested($.model.stacking),
@@ -1186,6 +1207,7 @@ const DesignPageMade = Html.component({
 						also: { with: first, layers: found.filter((each) => each !== first) },
 						picking: null,
 						tint: null,
+						recolor: null,
 						resizing: null,
 					})
 		}
@@ -1599,6 +1621,7 @@ const DesignPageMade = Html.component({
 						page: pageOf(layers, layer) ?? $.model.page,
 						picking: null,
 						tint: null,
+						recolor: null,
 						resizing: null,
 					})
 		}
@@ -2197,7 +2220,27 @@ const DesignPageMade = Html.component({
 			ToggledVersions: ({ open }) => $.evolve({ versionsOpen: open }),
 			SteppedRow: ({ layer, shift }) => pick(layer, shift).evolve({ stepped: layer }),
 			TogglePicker: ({ prop }) =>
-				$.evolve({ picking: prop, tint: null, drag: released }).run(...untold()),
+				$.evolve({ picking: prop, tint: null, recolor: null, drag: released }).run(...untold()),
+			Recolored: ({ from, to, live }) => {
+				if (selected === undefined) {
+					return $.model
+				}
+				const tokens = tokensOf(readCanvas($.queries))
+				const recolor = { from, to: to.trim() }
+				if (!isColor(recolor.to, tokens)) {
+					return $.evolve({ error: REFUSED.get("BadStyle") ?? null, recolor: null })
+				}
+				const next = {
+					recolor,
+					tint: null,
+					// the row open stays open as its color changes
+					picking: isPickingUsed($.model.picking) ? pickingOf(from) : $.model.picking,
+				}
+				const changes = live
+					? []
+					: recolorChanges(pickedWithin(layers, [selected.id, ...alsoOf($.model)]), recolor, tokens)
+				return changes.length === 0 ? $.evolve(next) : edit(changes).evolve(next)
+			},
 			Tinted: ({ props, value, live }) => {
 				if (selected === undefined) {
 					return $.model
@@ -2211,6 +2254,7 @@ const DesignPageMade = Html.component({
 					}
 					return $.evolve({
 						tint,
+						recolor: null,
 						drag: dragging($.model.drag, Drag.Tinting({ said: gesture })),
 					}).run(tell(gesture, $.model.aim))
 				}
@@ -2819,6 +2863,7 @@ const DesignPageMade = Html.component({
 					selected: null,
 					picking: null,
 					tint: null,
+					recolor: null,
 					mode: (mode) => (mode._tag === "Typing" ? Mode.Idle() : mode),
 					steps: cleared,
 					coming: [],
@@ -2900,7 +2945,7 @@ const DesignPageMade = Html.component({
 							drawn(layers)
 								.filter((layer) => ids.has(layer.id))
 								.flatMap((layer) => coloredBy(layer, color)),
-						).evolve({ tint: null })
+						).evolve({ tint: null, recolor: null })
 					}
 				}
 			},
@@ -2984,7 +3029,7 @@ const DesignPageMade = Html.component({
 					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
 					// a color dragged before this is drawn while the layer holds what it held before that:
 					// set back to exactly that here, the dragged one would be drawn again
-				]).evolve({ tint: null })
+				]).evolve({ tint: null, recolor: null })
 			},
 			// the pointer back in hand: the pen put away, if it was out
 			PickedSelect: () =>
@@ -3325,7 +3370,7 @@ const DesignPageMade = Html.component({
 						),
 			Dressed: ({ styles }) => {
 				const changes = restyledAll(() => styles)
-				return changes.length === 0 ? $.model : edit(changes).evolve({ tint: null })
+				return changes.length === 0 ? $.model : edit(changes).evolve({ tint: null, recolor: null })
 			},
 			Oriented: ({ how }) => {
 				const changes = restyledAll((layer) => oriented(layer.styles, how))
@@ -3435,7 +3480,7 @@ const DesignPageMade = Html.component({
 		)
 		// SEEN by a new person: a shape drawn showed up seconds later, once the board had answered,
 		// and the drag looked as if it had done nothing. What this page asked for is drawn at once
-		const layers = withComing(canvas?.layers ?? [], [
+		const before = withComing(canvas?.layers ?? [], [
 			...(model.coming ?? []),
 			...copiesIn(model.drag),
 		])
@@ -3453,6 +3498,17 @@ const DesignPageMade = Html.component({
 						}
 					: layer,
 			)
+		// the colors used in what is picked, and one of them shown everywhere as what it is becoming
+		const within =
+			model.selected === null ? [] : pickedWithin(before, [model.selected, ...alsoOf(model)])
+		const recolor = model.recolor ?? null
+		const recoloring = new Set(recolor === null ? [] : within.map((layer) => layer.id))
+		const layers =
+			recolor === null
+				? before
+				: before.map((layer) =>
+						recoloring.has(layer.id) ? recoloredBy(recolor, tokensOf(canvas))(layer) : layer,
+					)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops, inside } = arranged(layers, page?.id)
 		// what the canvas draws: each instance filled with its component's layers
@@ -4112,6 +4168,8 @@ const DesignPageMade = Html.component({
 									frames: selected === undefined ? [] : framesFor(selected, layers),
 									targets: linkTargets(pages, layers),
 									colors: colorsIn(layers),
+									used: usedColors(within, tokensOf(canvas)),
+									recolor,
 									tokens: tokensOf(canvas),
 									fonts: fontsOf(canvas),
 									textStyles: textStylesOf(canvas),
@@ -4196,6 +4254,7 @@ const DesignPageMade = Html.component({
 										absoluted: () => DesignPageMessage.ToggledAbsolute(),
 										restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 										dressed: (styles) => DesignPageMessage.Dressed({ styles: [...styles] }),
+										recolored: (from, to, live) => DesignPageMessage.Recolored({ from, to, live }),
 										oriented: (how) => DesignPageMessage.Oriented({ how }),
 										hiddenToggled: (layer) =>
 											DesignPageMessage.ToggledFlag({ layer, slot: "hidden" }),
