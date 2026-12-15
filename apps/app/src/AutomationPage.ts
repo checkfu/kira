@@ -280,6 +280,21 @@ const conditionWords = (condition: EventCondition, labelName: (id: string) => st
 	}`
 }
 
+/** An "any of these" group in words, after the conditions that all hold: "and one of: …, or …". */
+const anyWords = (
+	group: ReadonlyArray<EventCondition> | undefined,
+	labelName: (id: string) => string,
+	after: boolean,
+): string => {
+	if (group === undefined || group.length === 0) {
+		return ""
+	}
+	const each = group.map((condition) => conditionWords(condition, labelName))
+	const said =
+		each.length === 1 ? (each[0] ?? "") : `${each.slice(0, -1).join(", ")} or ${each.at(-1)}`
+	return `${after ? ", and " : ", if "}${each.length === 1 ? "" : "one of: "}${said}`
+}
+
 /**
  * How a trigger reads, after "Starts:": which change starts it and every condition it holds, so
  * a person reads what it waits for. A label is said by its name.
@@ -314,14 +329,14 @@ export const triggerWords = (
 				asked.length === 0
 					? ""
 					: `, if ${listed(asked.map((condition) => conditionWords(condition, labelName)))}`
-			}`
+			}${anyWords(trigger.any, labelName, asked.length > 0)}`
 		}
 		case "date":
 			return `${dateWords(trigger)}${trigger.project === undefined ? "" : `, in ${projectName(trigger.project)}`}${
 				conditionsOf(trigger).length === 0
 					? ""
 					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
-			}`
+			}${anyWords(trigger.any, labelName, conditionsOf(trigger).length > 0)}`
 		case "webhook":
 			return "When its webhook is called"
 		case "email":
