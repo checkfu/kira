@@ -1,4 +1,4 @@
-import { Api, BotTemplateWhole } from "@kira/board/Api"
+import { Api, BotTemplateWhole, HostedBotCopied } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch, WatchKind } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
@@ -109,7 +109,7 @@ export class BotTemplates extends UiRpc.QueryService<BotTemplates>()("kira/BotTe
  */
 export class CopyBotTemplate extends Command.Service<CopyBotTemplate>()("kira/CopyBotTemplate", {
 	args: { template: BotTemplateWhole },
-	success: HostedBot,
+	success: HostedBotCopied,
 	error: Failure,
 	invalidates: () => [HostedBots, Bots, BotNames],
 }) {
@@ -119,38 +119,13 @@ export class CopyBotTemplate extends Command.Service<CopyBotTemplate>()("kira/Co
 				({ template }) =>
 					UiRpc.wrap(
 						Effect.gen(function* () {
-							const bot = yield* client.HostedBotMake({
-								bot: {
-									id: yield* newId("agent"),
-									name: template.name,
-									emoji: template.emoji,
-									instructions: template.instructions,
-									model: template.model,
-								},
+							// one call: the bot, its tasks (in this person's time zone) and its watches are made
+							// all together or not at all, and what did not come with it is named in the answer
+							return yield* client.HostedBotCopy({
+								from: template.id,
+								id: yield* newId("agent"),
+								zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 							})
-							const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-							for (const task of template.tasks) {
-								yield* client.BotTaskAdd({
-									task: {
-										id: yield* newId("task"),
-										bot: bot.id,
-										prompt: task.prompt,
-										cron: task.cron,
-										timezone,
-									},
-								})
-							}
-							for (const watch of template.watches) {
-								yield* client.BotWatchAdd({
-									watch: {
-										id: yield* newId("watch"),
-										bot: bot.id,
-										prompt: watch.prompt,
-										phrase: watch.phrase,
-									},
-								})
-							}
-							return bot
 						}),
 					),
 		),

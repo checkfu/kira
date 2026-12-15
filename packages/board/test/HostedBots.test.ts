@@ -211,6 +211,97 @@ describe("bots that live in Kira", () => {
 		assert.deepStrictEqual(b.hosted.templates(BOB), [])
 	})
 
+	it("is copied with its tasks and watches in one change, naming what did not come with it", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		madeOnHost(b)
+		b.hosted.edit(MAX, { offered: true }, person(ADA, 3))
+		b.tasks.add(
+			{
+				id: `task_${"1".repeat(12)}`,
+				bot: MAX,
+				prompt: "Sort what came in.",
+				cron: "0 9 * * 1-5",
+				timezone: "UTC",
+			},
+			person(ADA, 4),
+		)
+		b.tasks.add(
+			{
+				id: `task_${"2".repeat(12)}`,
+				bot: MAX,
+				prompt: "Once.",
+				cron: "0 9 * * *",
+				timezone: "UTC",
+				once: 100_000,
+			},
+			person(ADA, 4),
+		)
+		b.watches.add(
+			{ id: `watch_${"1".repeat(12)}`, bot: MAX, prompt: "Look.", phrase: "outage" },
+			person(ADA, 4),
+		)
+		b.watches.add(
+			{ id: `watch_${"2".repeat(12)}`, bot: MAX, prompt: "Read.", kind: "hook" },
+			person(ADA, 4),
+		)
+		const COPY = `agent_${"b".repeat(32)}`
+		const copied = b.copyBot(MAX, COPY, "Europe/London", person(BOB, 5), DOOR)
+		assert.deepStrictEqual([copied.bot.id, copied.bot.name, copied.bot.owner], [COPY, "Max", BOB])
+		// what did not come with it is said, each
+		assert.deepStrictEqual(copied.left, [
+			"A task set for one time, which has passed",
+			"A watch that starts on a webhook: its address is its owner's",
+			"Its memory, its chats, and its connections with their keys: connect them again",
+		])
+		assert.deepStrictEqual(
+			b.tasks.of(COPY, BOB).map((each) => [each.prompt, each.timezone]),
+			[["Sort what came in.", "Europe/London"]],
+		)
+		assert.deepStrictEqual(
+			b.watches.of(COPY, BOB).map((each) => [each.prompt, each.phrase, each.kind]),
+			[["Look.", "outage", "phrase"]],
+		)
+		// the owner's own bot is untouched
+		assert.strictEqual(b.tasks.of(MAX, ADA).length, 2)
+	})
+
+	it("leaves nothing when a part of the copy cannot be made: no bot with some of its tasks", () => {
+		const sql = memory()
+		const b = makeBoard(sql)
+		b.people.join(ADA, "Ada", person(ADA, 1))
+		b.people.invite(BOB, person(ADA, 1))
+		b.people.join(BOB, "Bob", person(BOB, 1))
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		madeOnHost(b)
+		b.hosted.edit(MAX, { offered: true }, person(ADA, 3))
+		b.tasks.add(
+			{
+				id: `task_${"1".repeat(12)}`,
+				bot: MAX,
+				prompt: "Sort.",
+				cron: "0 9 * * 1-5",
+				timezone: "UTC",
+			},
+			person(ADA, 4),
+		)
+		// a watch the board would refuse now, as one from before a rule might be found
+		sql.run(
+			`INSERT INTO bot_watches (id, bot, person, prompt, phrase, seen_at, created_at, updated_at)
+			VALUES ('watch_aaaaaaaaaaaa', ?, ?, 'Look.', 'a', 1, 1, 1)`,
+			MAX,
+			ADA,
+		)
+		const COPY = `agent_${"b".repeat(32)}`
+		refused("BadInput", () => b.copyBot(MAX, COPY, "UTC", person(BOB, 5), DOOR))
+		assert.isUndefined(b.hosted.get(COPY))
+		assert.isUndefined(b.bots.get(COPY))
+		assert.deepStrictEqual(b.tasks.of(COPY, BOB), [])
+		// not a template, not copied: a bot that is not offered, or one's own
+		b.hosted.edit(MAX, { offered: false }, person(ADA, 6))
+		refused("NotFound", () => b.copyBot(MAX, COPY, "UTC", person(BOB, 7), DOOR))
+	})
+
 	it("keeps a chat among its bot's, never among the coding sessions", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)

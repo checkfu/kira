@@ -196,6 +196,7 @@ export const REACH = {
 	HostedBots: "read",
 	HostedBotsShared: "read",
 	HostedBotMake: { person: "MakeBot" },
+	HostedBotCopy: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotRetry: { person: "ChangeBot" },
