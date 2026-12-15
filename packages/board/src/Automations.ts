@@ -55,7 +55,7 @@ import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { REMADE_AGAIN_AFTER } from "./HostedBots.ts"
-import { compileIds, Filter, RECORD_VIEWS, RecordView } from "./Questions.ts"
+import { columnsIn, compileIds, Filter, RECORD_VIEWS, RecordView } from "./Questions.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, Title } from "./Values.ts"
@@ -314,9 +314,9 @@ export const Trigger = Schema.Union([
 		kind: Schema.Literal("queue"),
 		view: RecordView,
 		filters: Schema.Array(Filter).check(Schema.isMaxLength(10)),
-		on: Schema.Array(Schema.Literals(["issue", "project", "doc", "row", "message"])).check(
-			Schema.isMinLength(1),
-		),
+		on: Schema.Array(
+			Schema.Literals(["issue", "project", "doc", "row", "message", "code_session"]),
+		).check(Schema.isMinLength(1)),
 	}),
 	/**
 	 * A date a record holds, or so long before or after it: each record of the type, maybe in a
@@ -2295,11 +2295,39 @@ export const makeAutomations = (
 		})
 	}
 	/**
+	 * What a queue's run is given as its trigger's body: the record it is for. An issue as an event
+	 * gives it; a coding session by its view's columns and its address.
+	 */
+	const queueBody = (view: RecordView, id: string): string => {
+		if (view === "lake_issues") {
+			return eventBody({ type: "issue", field: "queue" }, rowOf("issue", id))
+		}
+		const [session] = rows(
+			sql,
+			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+			`SELECT id, ${columnsIn(view)
+				.map(([column]) => column)
+				.join(", ")} FROM code_sessions WHERE id = ?`,
+			id,
+		)
+		return JSON.stringify({
+			type: RECORD_VIEWS[view],
+			change: "queue",
+			...session,
+			link: `/code/${id}`,
+		})
+	}
+	/**
 	 * What a try of an event's automation is started with: the newest record of the kind it listens
 	 * to that meets its conditions, as a real run of it would be given, so `{{trigger.body.title}}`
 	 * reads as it will. Null when it starts some other way, or no record would start it yet.
 	 */
-	const sampleOf = (trigger: Trigger): string | null => {
+	const sampleOf = (trigger: Trigger, at: number): string | null => {
+		if (trigger.kind === "queue") {
+			const { query, binds } = compileIds(trigger.view, trigger.filters, at)
+			const [first] = rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
+			return first === undefined ? null : queueBody(trigger.view, first.id)
+		}
 		if (trigger.kind !== "event" && trigger.kind !== "date") {
 			return null
 		}
@@ -2692,12 +2720,13 @@ export const makeAutomations = (
 		 */
 		heard: (line: Line): ReadonlyArray<Admitted> => {
 			const [heardAs] = heardOn(line.type)
-			if (line.actor.by === AUTOMATIONS || heardAs === undefined) {
+			if (line.actor.by === AUTOMATIONS) {
 				return []
 			}
 			// what is said in a direct conversation is its members' alone: no automation hears it,
-			// nor is asked to look again because of it
-			if (!heardOf(line.type, line.record)) {
+			// nor is asked to look again because of it. No event is on a coding session yet, but a
+			// queue of them is asked again as they change.
+			if (line.type !== "code_session" && !heardOf(line.type, line.record)) {
 				return []
 			}
 			// a queue naming this type is asked again, at most once a minute
@@ -2710,6 +2739,9 @@ export const makeAutomations = (
 						each.id,
 					)
 				}
+			}
+			if (heardAs === undefined) {
+				return []
 			}
 			const listening = listeningTo(line.type)
 			if (listening.length === 0) {
@@ -2885,7 +2917,9 @@ export const makeAutomations = (
 									record,
 									field: "queue",
 								},
-								outside: false,
+								input: queueBody(each.queue.view, record),
+								// its words go to the run: any written from outside mark it so
+								outside: records.outsideAmong(RECORD_VIEWS[each.queue.view], [record]).has(record),
 							},
 							now,
 						),
@@ -3102,7 +3136,7 @@ export const makeAutomations = (
 				}
 				mustTestAlone(id)
 			}
-			const sample = tried === undefined ? null : sampleOf(tried.trigger)
+			const sample = tried === undefined ? null : sampleOf(tried.trigger, actor.at)
 			const forPerson = actor.kind === "agent" ? (actor.for ?? actor.by) : actor.by
 			return admit(
 				id,

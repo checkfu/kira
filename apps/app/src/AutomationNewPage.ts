@@ -8,6 +8,7 @@ import {
 	Channels,
 	CreateAutomation,
 	failureText,
+	People,
 	SaveAutomationDraft,
 } from "./Kira.ts"
 import { Definition } from "@kira/board/Automations"
@@ -17,6 +18,7 @@ import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
+import { queuePeople } from "./AutomationQueuePart.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
 	Building,
@@ -169,6 +171,8 @@ export const AutomationNewPage = Html.component({
 	queries: {
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
+		// a queue may be of one person's records
+		people: { query: People, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
@@ -439,6 +443,7 @@ export const AutomationNewPage = Html.component({
 									form: shown,
 									labels,
 									projects: projectsOf(h.queries.projects),
+									people: queuePeople(h.queries.people, h.queries.bots),
 									bots: choices,
 									channels: openChannels(
 										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),

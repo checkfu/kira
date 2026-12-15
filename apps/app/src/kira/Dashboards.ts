@@ -77,6 +77,12 @@ export class AskQuestion extends Command.Service<AskQuestion>()("kira/AskQuestio
 	)
 }
 
+/** What a question answers now, read as a screen shows it: how many records a queue matches. */
+export class QuestionAnswerOf extends UiRpc.QueryService<QuestionAnswerOf>()(
+	"kira/QuestionAnswer",
+	{ group: Api, client: KiraClient, tag: "QuestionAsk", staleTime: "30 seconds" },
+) {}
+
 /** Everything dashboards need, read and changed. */
 export const DashboardsData = pipe(
 	refreshed(DashboardsOf),
@@ -84,4 +90,5 @@ export const DashboardsData = pipe(
 	and(held(CreateDashboard)),
 	and(held(EditDashboard)),
 	and(held(AskQuestion)),
+	and(refreshed(QuestionAnswerOf)),
 )

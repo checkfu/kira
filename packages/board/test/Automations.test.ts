@@ -1756,6 +1756,71 @@ describe("a queue", () => {
 		)
 	})
 
+	it("works each unassigned urgent issue, and tells its run which one", () => {
+		const made = board()
+		made.issues.file({ id: "t1", title: "Outage", priority: "urgent" }, ada(5), "t1")
+		made.issues.file({ id: "t2", title: "Taken", priority: "urgent", assignee: ADA }, ada(6), "t2")
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "queue",
+					view: "lake_issues",
+					filters: [
+						{ column: "priority", op: "eq", value: "urgent" },
+						{ column: "assignee", op: "eq", value: null },
+					],
+					on: ["issue"],
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(saved.problems, [])
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+		made.automations.tendQueues(1000)
+		const [sent] = made.automations.work().send
+		made.automations.sent("a1", "aut_1", sent?.digest ?? "")
+		const body: unknown = JSON.parse(made.automations.work().start[0]?.input ?? "null")
+		assert.deepInclude(body, { type: "issue", id: "t1", key: "KIR-1", title: "Outage" })
+		assert.strictEqual(made.automations.runs("a1").length, 1)
+	})
+
+	it("of coding sessions is asked again when one starts", () => {
+		const made = board()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "queue",
+					view: "lake_sessions",
+					filters: [{ column: "harness", op: "eq", value: "codex" }],
+					on: ["code_session"],
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(saved.problems, [])
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+		made.automations.tendQueues(1000)
+		assert.isNull(made.automations.nextQueue())
+		const machine = `machine_${"a".repeat(32)}`
+		made.machines.connect({ id: machine, name: "Mini" }, ada(13))
+		made.code.start(
+			{ id: "c1", title: "Fix", prompt: "Fix it", harness: "codex", machine },
+			ada(2000),
+			"c1",
+		)
+		const due = made.automations.nextQueue()
+		assert.isNotNull(due)
+		assert.strictEqual(made.automations.tendQueues(due ?? 0).length, 1)
+	})
+
 	it("turned on for only new ones, leaves what matched already, and says how many did", () => {
 		const made = board()
 		made.issues.file({ id: "t1", title: "Card declined", priority: "urgent" }, ada(5), "t1")

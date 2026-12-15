@@ -20,6 +20,7 @@ import {
 } from "./WebHeadersForm.ts"
 import { notifyOf, tellsOf } from "./AutomationTells.ts"
 import { isDayField } from "@kira/board/AutomationDates"
+import { columnsIn } from "@kira/board/Questions"
 import {
 	BLANK_DATE,
 	DATE_SIDES,
@@ -45,11 +46,19 @@ import {
 } from "./AutomationFormPaths.ts"
 import { FAILED, FOR_EACH, OTHERWISE, flowOf, payloadOf, stepsOf } from "./AutomationTree.ts"
 import type { FlowBranch, FlowStep, Payload } from "./AutomationTree.ts"
+import {
+	BLANK_QUEUE,
+	editedQueue,
+	FormQueue,
+	formQueue,
+	QueueEdit,
+	writeQueue,
+} from "./AutomationQueueForm.ts"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
 // other, its bot and what a run may spend. The form holds what the definition holds, as text where
-// a person types it; a definition it can't hold (one that branches, or starts from a queue) is
-// written as text instead, and says why.
+// a person types it; a definition it can't hold (one that loops back) is written as text
+// instead, and says why.
 
 /** The kinds of step the form writes: each goes on to the one after it. */
 export const FORM_KINDS = [
@@ -158,7 +167,7 @@ export type FormBranch = typeof FormBranch.Type
 export const Within = Schema.Struct({ owner: Schema.String, branch: Schema.Int })
 export type Within = typeof Within.Type
 
-const TRIGGER_KINDS = ["manual", "schedule", "event", "date", "webhook", "email"] as const
+const TRIGGER_KINDS = ["manual", "schedule", "event", "date", "queue", "webhook", "email"] as const
 const WHEN = ["any", "created", "changed", "happens"] as const
 const OPS = OPERATORS
 
@@ -183,6 +192,8 @@ export const FormTrigger = Schema.Struct({
 	conditions: Schema.Array(FormCondition),
 	/** date: which one it waits for, and how long from it */
 	date: FormDate,
+	/** queue: which records, and what each must be */
+	queue: FormQueue,
 })
 export type FormTrigger = typeof FormTrigger.Type
 
@@ -259,6 +270,7 @@ const BLANK_TRIGGER: FormTrigger = {
 	whenField: "",
 	conditions: [],
 	date: BLANK_DATE,
+	queue: BLANK_QUEUE,
 }
 
 /** A step read from the tree as the form holds it; none for a kind the form doesn't show. */
@@ -401,8 +413,10 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 				date: formDate(trigger),
 			}
 		}
-		case "queue":
-			return null
+		case "queue": {
+			const queue = formQueue(trigger)
+			return queue === null ? null : { ...BLANK_TRIGGER, kind: "queue", queue }
+		}
 	}
 }
 
@@ -414,7 +428,7 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 	const trigger = formTrigger(definition.trigger)
 	if (trigger === null) {
 		return {
-			why: "It starts from a queue of records, which is written as text.",
+			why: "It starts from a queue with a filter the builder has no field for, which is written as text.",
 		}
 	}
 	const read = flowOf(definition)
@@ -490,7 +504,7 @@ const writeCondition = ({ field, op, value }: FormCondition): EventCondition => 
 	}
 }
 
-const writeTrigger = (trigger: FormTrigger): Trigger => {
+const writeTrigger = (trigger: FormTrigger): Trigger | { readonly why: string } => {
 	switch (trigger.kind) {
 		case "manual":
 		case "webhook":
@@ -508,6 +522,8 @@ const writeTrigger = (trigger: FormTrigger): Trigger => {
 					? {}
 					: { conditions: trigger.conditions.map(writeCondition) }),
 			}
+		case "queue":
+			return writeQueue(trigger.queue)
 		case "date": {
 			const { field } = trigger.date
 			const timezone = trigger.timezone.trim()
@@ -736,6 +752,10 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	if (undated !== null) {
 		return { step: null, why: undated }
 	}
+	const trigger = writeTrigger(form.trigger)
+	if ("why" in trigger) {
+		return { step: null, why: trigger.why }
+	}
 	const tree = treeOf(form, form.steps)
 	if ("why" in tree) {
 		return tree
@@ -745,7 +765,7 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 		return written
 	}
 	const definition = decodeDefinition({
-		trigger: writeTrigger(form.trigger),
+		trigger,
 		start: written.start,
 		steps: written.steps,
 		bot: form.bot,
@@ -871,6 +891,8 @@ export const FormEdit = Schema.Union([
 		field: Schema.Literals(["field", "amount", "unit", "side", "time"]),
 		value: Schema.String,
 	}),
+	/** the queue it works: its records and their filters */
+	Schema.TaggedStruct("SetQueue", { edit: QueueEdit }),
 	Schema.TaggedStruct("AddCondition", {}),
 	Schema.TaggedStruct("SetCondition", {
 		index: Schema.Int,
@@ -1141,6 +1163,11 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 			return {
 				...form,
 				trigger: { ...form.trigger, date: setDate(form.trigger.date, edit.field, edit.value) },
+			}
+		case "SetQueue":
+			return {
+				...form,
+				trigger: { ...form.trigger, queue: editedQueue(form.trigger.queue, edit.edit) },
 			}
 		case "AddCondition":
 			return {
@@ -1417,6 +1444,17 @@ export const startedFields = (
 			return [
 				...(EVENT_BESIDES[trigger.on] ?? []),
 				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
+				"link",
+			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+		case "queue":
+			return [
+				...(trigger.queue.view === "lake_issues"
+					? [
+							"key",
+							"labels",
+							...[...(EVENT_FIELDS.get("issue") ?? [])].filter((each) => each !== "id"),
+						]
+					: columnsIn(trigger.queue.view).map(([column]) => column)),
 				"link",
 			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
 		case "webhook":
