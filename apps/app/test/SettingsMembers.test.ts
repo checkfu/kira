@@ -1,7 +1,8 @@
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Effect } from "effect"
-import { Command } from "effect/ui"
+import { Effect, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { refusal } from "@kira/board/Refused"
 import { person as by } from "@kira/board/Values"
 import { assert, describe, it } from "vitest"
@@ -173,6 +174,18 @@ describe("settings: members", () => {
 	})
 })
 
+/** The section as Settings shows it: what it copies is said in a toast, so one is around it. */
+const InSettings = Html.component({
+	name: "InSettings",
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({ None: {} }),
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		ToastProvider(h, { props: {}, view: () => Members(h, { key: "members", props: {} }) }),
+})
+
 describe("settings: removing a member automations run as", () => {
 	const REX = `agent_${"f".repeat(32)}`
 	it("says which stop, and asks the one picked to take them over", async () => {
@@ -202,7 +215,7 @@ describe("settings: removing a member automations run as", () => {
 			made.automations.turnOn("a1", 1, saved.digest, {}, by(BEN, 5), "on")
 		})
 		const driven = Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Members, {})
+			const page = yield* HtmlPlay.make(InSettings, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Remove Ben" }))
 			yield* page
 				.expect(Locator.text("Morning summary runs as them and turns off", { exact: false }))

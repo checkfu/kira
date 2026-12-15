@@ -1,4 +1,3 @@
-import type { Person } from "@kira/board/People"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -30,7 +29,7 @@ export const PersonSelect = <M>(
 	options: {
 		readonly id: string
 		readonly label: string
-		readonly people: ReadonlyArray<Person>
+		readonly people: ReadonlyArray<{ readonly email: string; readonly name: string }>
 		readonly picked: string
 		readonly onPick: (email: string) => M
 	},
