@@ -1,14 +1,27 @@
+import type { BotChat, HostedBot } from "@kira/board/HostedBots"
+import { chatLifeOf } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Html } from "effect/ui/html"
-import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html, HtmlSubscription } from "effect/ui/html"
+import {
+	BotChatsMine,
+	HostedBots,
+	HostedBotsShared,
+	NotifySettingsOf,
+	SeeBotChat,
+	ShowBrowserNotice,
+} from "../Kira.ts"
+import { botChatHref } from "../routes.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botsListed } from "./Sidebar.ts"
 
 // How many bots wait on their person, on the main navigation's Bots: the ones the Bots sidebar
 // lists under Needs you, counted from the same reading of them.
+// Mounted on every page, it also says so in a browser notice when a chat comes to wait while the
+// tab is behind another, and reads what the open chat says as it shows.
 
 const styles = stylex.create({
 	count: {
@@ -36,10 +49,47 @@ const styles = stylex.create({
 /** Past this many, "9+": the mark has room for little more. */
 const COUNTED = 9
 
+/** The chats that wait on their person, among these bots', with the bot of each. */
+export const waitingChats = (
+	bots: ReadonlyArray<Pick<HostedBot, "id" | "name">>,
+	chats: ReadonlyArray<BotChat>,
+): ReadonlyArray<{ readonly chat: string; readonly name: string }> =>
+	chats.flatMap((chat) => {
+		const bot = bots.find((each) => each.id === chat.bot)
+		return bot !== undefined && chatLifeOf(chat)._tag === "Waiting"
+			? [{ chat: chat.id, name: bot.name }]
+			: []
+	})
+
+export const BotsNeedYouMessage = UiSchema.TaggedEnum({
+	Shown: { visible: Schema.Boolean },
+	/** the chats that wait on the reader now, each time they are others */
+	Waits: { chats: Schema.Array(Schema.String) },
+	/** the open chat has an answer its reader has not read, and it is showing */
+	Reading: { chat: Schema.String, at: Schema.Int },
+	Done: {},
+})
+
+const botsOf = (queries: {
+	readonly bots: AsyncResult.AsyncResult<ReadonlyArray<HostedBot>, unknown>
+	readonly shared: AsyncResult.AsyncResult<ReadonlyArray<HostedBot>, unknown>
+}) =>
+	[queries.bots, queries.shared].flatMap((read) =>
+		Option.getOrElse(AsyncResult.value(read), () => []),
+	)
+
 export const BotsNeedYou = Html.component({
 	name: "BotsNeedYou",
-	model: Schema.Struct({}),
-	message: Schema.Never,
+	props: Schema.Struct({
+		/** the chat with a bot that is open, if one is: what it says is read as it shows */
+		open: Schema.NullOr(Schema.String),
+	}),
+	model: Schema.Struct({
+		visible: Schema.Boolean,
+		/** the chats this tab knows to wait; null until they first load, and those are no news */
+		known: Schema.NullOr(Schema.Array(Schema.String)),
+	}),
+	message: BotsNeedYouMessage,
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		shared: { query: HostedBotsShared, args: () => ({}) },
@@ -53,16 +103,78 @@ export const BotsNeedYou = Html.component({
 					? {}
 					: undefined,
 		},
+		notify: { query: NotifySettingsOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
+	init: () => ({ visible: true, known: null }),
+	update: ($, message) =>
+		BotsNeedYouMessage.match(message, {
+			Shown: ({ visible }) => $.evolve({ visible }),
+			Waits: ({ chats }) => {
+				const known = $.model.known
+				const next = $.evolve({ known: chats })
+				const browser = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.browser === true
+				// in front, the count and the page say it
+				if (known === null || $.model.visible || !browser) {
+					return next
+				}
+				const waiting = waitingChats(
+					botsOf($.queries),
+					Option.getOrElse(AsyncResult.value($.queries.chats), () => []),
+				)
+				const fresh = waiting.filter(({ chat }) => chats.includes(chat) && !known.includes(chat))
+				return next.run(
+					...fresh.map(({ chat, name }) =>
+						ShowBrowserNotice.make({
+							title: `${name} needs you`,
+							// never what it asks: that stays in Kira
+							body: "It waits for your answer in its chat.",
+							href: botChatHref(chat),
+							tag: `kira-bot-${chat}`,
+						}).pipe(Command.as(BotsNeedYouMessage.Done())),
+					),
+				)
+			},
+			Reading: ({ chat, at }) =>
+				$.set($.model).run(
+					SeeBotChat.make({ id: chat, at }).pipe(
+						Command.match({
+							// one that could not be read stays unread: the sidebar still says it
+							onSuccess: () => BotsNeedYouMessage.Done(),
+							onFailure: () => BotsNeedYouMessage.Done(),
+						}),
+					),
+				),
+			Done: () => $.model,
+		}),
+	subscriptions: ($) => {
+		const chats = Option.getOrUndefined(AsyncResult.value($.queries.chats))
+		const open = chats?.find((chat) => chat.id === $.props.open)
+		return [
+			HtmlSubscription.onVisibility((visible: boolean) => BotsNeedYouMessage.Shown({ visible })),
+			chats !== undefined &&
+				Subscription.make(
+					"bots-waiting",
+					waitingChats(botsOf($.queries), chats).map(({ chat }) => chat),
+					(ids: ReadonlyArray<string>) => Stream.make(BotsNeedYouMessage.Waits({ chats: ids })),
+				),
+			// each answer once, as it comes or as the tab comes back to it
+			$.model.visible &&
+				open !== undefined &&
+				typeof open.unreadAt === "number" &&
+				Subscription.make(
+					"bot-chat-open",
+					[open.id, open.unreadAt],
+					(deps: ReadonlyArray<string | number>) =>
+						Stream.make(BotsNeedYouMessage.Reading({ chat: String(deps[0]), at: Number(deps[1]) })),
+				),
+		]
+	},
 	view: (h) => {
-		const bots = [h.queries.bots, h.queries.shared].flatMap((read) =>
-			Option.getOrElse(AsyncResult.value(read), () => []),
-		)
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
-		const waiting = botsListed(bots, chats).filter(({ doing }) => doing._tag === "NeedsYou").length
+		const waiting = botsListed(botsOf(h.queries), chats).filter(
+			({ doing }) => doing._tag === "NeedsYou",
+		).length
 		return waiting === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span

@@ -179,6 +179,11 @@ export const BotChat = Schema.Struct({
 	 * from a server from before chats were archived, where none is.
 	 */
 	archived: Schema.optional(Schema.Boolean),
+	/**
+	 * When its bot answered, while its person has not opened the chat since; null once they have.
+	 * Absent from a server from before this was kept, where nothing is unread.
+	 */
+	unreadAt: Schema.optional(Schema.NullOr(Schema.Int)),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
@@ -439,6 +444,7 @@ const ChatRow = Schema.Struct({
 })
 // a chat is a session with a bot: its person is the session's owner, its run the host's
 const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
+	CASE WHEN answered_at > COALESCE(read_at, 0) THEN answered_at END AS unreadAt,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 const shownChat = (row: typeof ChatRow.Type): BotChat => ({
 	...row,
@@ -1169,17 +1175,75 @@ export const makeHostedBots = (
 		},
 		/**
 		 * How its bot stands, as the feed last said: rows show it without opening the chat. Only of
-		 * a chat that has its run: a standing with no run means nothing.
+		 * a chat that has its run: a standing with no run means nothing. One that was at work, or
+		 * waited, and now rests has answered: unread until its person opens it.
 		 */
 		stood: (id: string, standing: ChatStanding, at: number) => {
 			sql.run(
-				"UPDATE code_sessions SET standing = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NOT NULL AND standing IS NOT ?",
+				`UPDATE code_sessions SET standing = ?1, updated_at = ?2,
+				answered_at = CASE WHEN ?1 = 'idle' AND standing IN ('working', 'waiting')
+					THEN MAX(COALESCE(answered_at, 0), ?2) ELSE answered_at END
+				WHERE id = ?3 AND bot IS NOT NULL AND checkfu IS NOT NULL AND standing IS NOT ?1`,
 				standing,
 				at,
 				id,
-				standing,
 			)
 			beat()
+		},
+		/**
+		 * Its person has the chat open, with the answer of `at` in it. Personal state: no history. It
+		 * only moves forward, and never past the newest answer: a tab that saw less undoes no read,
+		 * and reads no answer it did not show.
+		 */
+		seen: (id: string, at: number, actor: Actor): void => {
+			personOnly("ChatWithBot", actor)
+			if (chat(id)?.person !== emailOf(actor.by)) {
+				throw refusal("NotFound")
+			}
+			sql.run(
+				`UPDATE code_sessions SET read_at = MAX(COALESCE(read_at, 0), MIN(?, answered_at))
+				WHERE id = ? AND answered_at IS NOT NULL`,
+				at,
+				id,
+			)
+		},
+		/**
+		 * Mutes a bot for the person, or stops: muted, its answers go to no inbox of theirs. What
+		 * needs their yes still does. Theirs or one shared with them. Personal state: no history.
+		 */
+		mute: (id: string, on: boolean, actor: Actor): void => {
+			personOnly("ChangeBot", actor)
+			const person = emailOf(actor.by)
+			const bot = live(id)
+			if (bot === undefined || (bot.owner !== person && bot.shared !== 1)) {
+				throw refusal("NotFound")
+			}
+			if (on) {
+				sql.run(
+					"INSERT OR IGNORE INTO bot_mutes (person, bot, at) VALUES (?, ?, ?)",
+					person,
+					id,
+					actor.at,
+				)
+			} else {
+				sql.run("DELETE FROM bot_mutes WHERE person = ? AND bot = ?", person, id)
+			}
+		},
+		/** The bots a person muted. */
+		muted: (person: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ bot: BotId }),
+				"SELECT bot FROM bot_mutes WHERE person = ? ORDER BY bot",
+				emailOf(person),
+			).map((row) => row.bot),
+		/** A bot that is removed, or a person who left, leaves no mute behind. */
+		unmuteAllOf: (gone: { readonly bot: string } | { readonly person: string }): void => {
+			if ("bot" in gone) {
+				sql.run("DELETE FROM bot_mutes WHERE bot = ?", gone.bot)
+			} else {
+				sql.run("DELETE FROM bot_mutes WHERE person = ?", emailOf(gone.person))
+			}
 		},
 		/**
 		 * What a chat has used so far, as its host counts it: a total, so it only grows, and a

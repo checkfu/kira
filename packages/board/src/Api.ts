@@ -354,6 +354,29 @@ export class BotChatEdit extends Rpc.make("BotChatEdit", {
 	error: Refused,
 }) {}
 
+/**
+ * The caller has a chat with a bot open, with the answer of `at` in it: it is unread no more.
+ * Personal state: no history, and it never moves back.
+ */
+export class BotChatSeen extends Rpc.make("BotChatSeen", {
+	payload: { id: ChatId, at: Schema.Int },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** The bots the caller muted, by id. */
+export class BotsMuted extends Rpc.make("BotsMuted", {
+	success: Schema.Array(BotId),
+	error: Refused,
+}) {}
+
+/** Mutes a bot for the caller, or stops: muted, its answers go to no inbox of theirs. Personal state. */
+export class BotMute extends Rpc.make("BotMute", {
+	payload: { id: BotId, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Asks for a chat's run again, after the host wouldn't start it. */
 export class BotChatRetry extends Rpc.make("BotChatRetry", {
 	payload: { id: ChatId },
@@ -2481,6 +2504,9 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatMade,
 	BotChatStart,
 	BotChatEdit,
+	BotChatSeen,
+	BotsMuted,
+	BotMute,
 	BotChatRetry,
 	BotTasks,
 	BotTaskAdd,

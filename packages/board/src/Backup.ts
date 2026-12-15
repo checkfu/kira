@@ -34,6 +34,7 @@ export const TABLES = [
 	"code_viewed",
 	"channels",
 	"channel_mutes",
+	"bot_mutes",
 	"channel_members",
 	"messages",
 	"links",
