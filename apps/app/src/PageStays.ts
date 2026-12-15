@@ -26,7 +26,7 @@ const PageStopped = Html.component({
 	update: ($, message) =>
 		PageStoppedMessage.match(message, {
 			ClickedReload: () =>
-				$.evolve({}).run(ReloadPage.make({}).pipe(Command.as(PageStoppedMessage.Reloaded()))),
+				$.set($.model).run(ReloadPage.make({}).pipe(Command.as(PageStoppedMessage.Reloaded()))),
 			Reloaded: () => $.model,
 		}),
 	view: (h) =>
@@ -46,7 +46,7 @@ const PageStopped = Html.component({
  * A page that leaves a notice when it fails. A fault in a page takes away all it drew, and
  * without this its place is blank; the rail, the sidebar and every other page go on either way.
  */
-export const staying = <M, R>(h: Html.H<M>, page: View.Child<M, R>) => ({
+export const staying = <M, C extends View.Child<M, unknown>>(h: Html.H<M>, page: C) => ({
 	...page,
 	fallback: page.fallback ?? (() => PageStopped(h, { key: "page-stopped" })),
 })

@@ -4,6 +4,19 @@ import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
 
+/** How the core answers, as a test sets it. */
+interface Said {
+	stops: StopSeen
+	killFails: string | null
+	/** why a terminal cannot be started */
+	runFails: string | null
+	/** the kind of error a message is refused with */
+	sendFails: string | null
+	/** how long the core holds a message back, as it does while its person types */
+	typing: Effect.Effect<void>
+	reads: Omit<Read, "text">
+}
+
 /**
  * herdr-core held in memory: its terminals, and what was asked of it in order. A test that uses
  * it starts nothing on the machine it runs on, and runs where herdr-core is not installed.
@@ -15,17 +28,7 @@ export const fakeCore = () => {
 	const asked: Array<string> = []
 	/** what each terminal was started with: its program, where, and what was set for it */
 	const runs: Array<Parameters<Core["run"]>[0]> = []
-	const state: {
-		stops: StopSeen
-		killFails: string | null
-		/** why a terminal cannot be started */
-		runFails: string | null
-		/** the kind of error a message is refused with */
-		sendFails: string | null
-		/** how long the core holds a message back, as it does while its person types */
-		typing: Effect.Effect<void>
-		reads: Omit<Read, "text">
-	} = {
+	const state: Said = {
 		stops: "stopped",
 		killFails: null,
 		runFails: null,
