@@ -22,6 +22,7 @@ import {
 	UNTITLED_TABLE,
 } from "./Kira.ts"
 import { failedRead, NotLoaded } from "./NotLoaded.ts"
+import { SkeletonList } from "./ui/uicontext/components/Skeleton.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
@@ -225,9 +226,11 @@ export const ProjectDocs = Html.component({
 				AsyncResult.isFailure(h.queries.docs)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the docs" } })
 					: tree.length === 0
-						? AsyncResult.isSuccess(h.queries.docs) &&
-							AsyncResult.isSuccess(h.queries.tables) &&
-							h.p.attrs(sx(styles.empty)).children("No docs in this project yet.")
+						? AsyncResult.isInitial(h.queries.docs) || AsyncResult.isInitial(h.queries.tables)
+							? SkeletonList(h, { label: "Loading the docs", shape: "rows", count: 4 })
+							: AsyncResult.isSuccess(h.queries.docs) &&
+								AsyncResult.isSuccess(h.queries.tables) &&
+								h.p.attrs(sx(styles.empty)).children("No docs in this project yet.")
 						: h.ul.attrs({ "aria-label": "Docs", ...sx(styles.list) }).children(
 								tree.map(({ entry, level }) => {
 									const { id, title } = factsOf(entry)
