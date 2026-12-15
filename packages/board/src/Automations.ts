@@ -54,6 +54,7 @@ import { formatProblemsOf } from "./AutomationFormat.ts"
 import { parallelProblems } from "./AutomationParallel.ts"
 import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
+import { afterRules, rulesKept } from "./TriageOrder.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
 import {
@@ -3248,7 +3249,7 @@ export const makeAutomations = (
 					? cellsMoved(line.was, line.now, tableOf(record?.["table_id"]).fields)
 					: {}
 			const changed = [line.field, ...Object.keys(moved)]
-			return listening.flatMap(({ id, trigger }) => {
+			const matched = listening.flatMap(({ id, trigger }) => {
 				if (trigger.project !== undefined && trigger.project !== project) {
 					return []
 				}
@@ -3276,26 +3277,32 @@ export const makeAutomations = (
 						return []
 					}
 				}
-				return [
-					admit(
-						id,
-						{
-							// one run for each change: an ask that writes several fields of a record at
-							// once writes them all at the same moment
-							key: `event:${line.type}:${line.record}:${line.actor.at}`,
-							// SEEN: a run on a new bug had no title or key to reply to
-							input: eventBody(
-								{ type: trigger.on, field: line.field, was: line.was, actor: line.actor },
-								record,
-							),
-							cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
-							outside: line.actor.outside === true,
-							before: chainTo(id, chains),
-						},
-						line.actor.at,
-					),
-				]
+				return [{ id, trigger }]
 			})
+			// a new issue goes through Triage's rules in their order, and stops at the first that says so
+			const running =
+				line.type === "issue" && line.field === "created"
+					? afterRules(matched, rulesKept(sql))
+					: matched
+			return running.map(({ id, trigger }) =>
+				admit(
+					id,
+					{
+						// one run for each change: an ask that writes several fields of a record at
+						// once writes them all at the same moment
+						key: `event:${line.type}:${line.record}:${line.actor.at}`,
+						// SEEN: a run on a new bug had no title or key to reply to
+						input: eventBody(
+							{ type: trigger.on, field: line.field, was: line.was, actor: line.actor },
+							record,
+						),
+						cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
+						outside: line.actor.outside === true,
+						before: chainTo(id, chains),
+					},
+					line.actor.at,
+				),
+			)
 		},
 
 		/**

@@ -146,8 +146,10 @@ import {
 	IssueGroup,
 } from "./Issues.ts"
 import { RunFilter, RunsWaiting } from "./RunList.ts"
-import { Change, Id, Title } from "./Values.ts"
+import { Change, Email, Id, Title } from "./Values.ts"
 import { BuiltInRule, RuleDoes, RulesShown } from "./BuiltInRules.ts"
+import { RulePlace } from "./TriageOrder.ts"
+import { NewTriageRule, TriageRulesShown } from "./TriageRules.ts"
 import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
@@ -1690,6 +1692,40 @@ export class BuiltInRuleSet extends Rpc.make("BuiltInRuleSet", {
 	error: Refused,
 }) {}
 
+/** Triage's rules, in the order a new issue is tried against them, and who is on triage. */
+export class TriageRules extends Rpc.make("TriageRules", {
+	success: TriageRulesShown,
+	error: Refused,
+}) {}
+
+/** Adds a rule after the others: an automation made and turned on by the person who asks. */
+export class TriageRuleAdd extends Rpc.make("TriageRuleAdd", {
+	payload: { rule: NewTriageRule, key: Key },
+	success: TriageRulesShown,
+	error: Refused,
+}) {}
+
+/** Puts Triage's rules in this order, each with whether the ones after it are tried too. */
+export class TriageRulesArrange extends Rpc.make("TriageRulesArrange", {
+	payload: { rules: Schema.Array(RulePlace), key: Key },
+	success: TriageRulesShown,
+	error: Refused,
+}) {}
+
+/** Takes a rule away: its automation is turned off and archived. */
+export class TriageRuleRemove extends Rpc.make("TriageRuleRemove", {
+	payload: { automation: Id, key: Key },
+	success: TriageRulesShown,
+	error: Refused,
+}) {}
+
+/** Says who takes turns at Triage, a week each, from this week on. */
+export class TriageTurns extends Rpc.make("TriageTurns", {
+	payload: { people: Schema.Array(Email), key: Key },
+	success: TriageRulesShown,
+	error: Refused,
+}) {}
+
 /** The built-in rules for issues nobody touches: each one a person set, for everywhere or one project. */
 export class StaleRules extends Rpc.make("StaleRules", {
 	success: Schema.Array(StaleSet),
@@ -2239,6 +2275,11 @@ export const Api = RpcGroup.make(
 	AutomationsPause,
 	BuiltInRules,
 	BuiltInRuleSet,
+	TriageRules,
+	TriageRuleAdd,
+	TriageRulesArrange,
+	TriageRuleRemove,
+	TriageTurns,
 	StaleRules,
 	StaleRuleCount,
 	StaleRuleSet,

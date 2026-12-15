@@ -88,6 +88,7 @@ import { makeRecords, postedWith } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { any, migrate, rows } from "./Sql.ts"
+import { makeTriageRules } from "./TriageRules.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
@@ -730,6 +731,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			tell(was, now, at, by)
 			return now
 		})
+	const triage = makeTriageRules(sql, records, automations, labels, (person) =>
+		people.list().some((each) => each.email === person),
+	)
 	const rules = makeBuiltInRules(sql, records, () => any(sql, "SELECT 1 FROM code_changes LIMIT 1"))
 	const stale = makeStaleRules(sql, records, {
 		paused: () => automations.pausing().paused,
@@ -856,6 +860,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		pullRequests,
 		/** The rules Kira comes with, as each is set; see BuiltInRules.ts. */
 		rules,
+		/** Triage's rules, in order, and who is on triage; see TriageRules.ts. */
+		triage,
 		/** The built-in rules for issues nobody touches; see StaleRules.ts. */
 		stale,
 		code: {

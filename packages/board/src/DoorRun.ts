@@ -445,7 +445,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					listed.id,
 					"labels",
 					was,
-					labelsNamed(given.labels, current),
+					given.keep === true
+						? labelIdsText([...current.labels, ...labelIdsNamed(given.labels, current)])
+						: labelsNamed(given.labels, current),
 					call.actor,
 					key,
 				)
