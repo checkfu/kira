@@ -69,7 +69,7 @@ export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || 
  * - `queued`: its person has all their runs going; it starts when one ends.
  * - `starting`, `not_started`: before its run or terminal, and when it could not get one.
  * - `working`: its agent is at work, or has its run and nothing has said yet how it stands.
- * - `needs_you`: its agent waits on the reader. `waits_on_them`: on someone else, whose it is.
+ * - `needs_you`: its agent waits on the reader, or its setup does before it starts. `waits_on_them`: on someone else, whose it is.
  * - `asks_permission`, `has_question`, `asks_sign_in`: the same on the reader's own machine, where
  *   its program says what it waits for; `awaits_permission`, `awaits_answer`, `awaits_sign_in`: on
  *   someone else's.
@@ -173,6 +173,7 @@ export const SHOWN: Shown = {
 export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 	readonly waitsForSlot?: boolean
 	readonly doing?: CodeSessionListed["doing"]
+	readonly setupWaits?: CodeSessionListed["setupWaits"]
 	/** when its row last moved: with the time, tells whether a session at rest is asleep */
 	readonly updatedAt?: number
 }
@@ -274,6 +275,10 @@ export const standingOf = (
 	const { life } = session
 	switch (life._tag) {
 		case "Starting": {
+			// its project's setup waits for its person's yes, or failed: it starts once they say
+			if (session.setupWaits !== undefined && session.setupWaits !== null) {
+				return theirs ? "waits_on_them" : "needs_you"
+			}
 			return session.waitsForSlot === true ? "queued" : "starting"
 		}
 		case "NotStarted": {

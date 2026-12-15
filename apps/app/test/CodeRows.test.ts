@@ -238,6 +238,16 @@ describe("how a session reads", () => {
 		assert.strictEqual(groupOf("working", true), "working")
 	})
 
+	it("needs its person before it starts, while its setup waits for their yes or failed", () => {
+		const starting = stands({ _tag: "Starting" })
+		for (const setupWaits of ["asks", "failed"] as const) {
+			const standing = standingOf({ ...starting, setupWaits })
+			assert.deepStrictEqual([standing, groupOf(standing)], ["needs_you", "needs"])
+			assert.strictEqual(standingOf({ ...starting, setupWaits }, true), "waits_on_them")
+		}
+		assert.strictEqual(standingOf({ ...starting, setupWaits: null }), "starting")
+	})
+
 	// CODE-03: idle for an hour, a hosted session is asleep, and a message wakes it. It sits in the list
 	// and its counts as an idle one does: nothing but the word changes
 	it("says a hosted session idle for an hour is asleep, as idle does for the list's groups and counts", () => {
