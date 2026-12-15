@@ -135,7 +135,7 @@ export const makeAutomationRunner = (
 	checkfu: Calls | undefined,
 	now: () => number,
 	/** the key an act step's proof is made with; none, no act step can be sent */
-	actKey?: string | undefined,
+	actKey?: string,
 ) => {
 	// When the last pass ran. Runs going are read again FOLLOW_EVERY after it: counted from the time
 	// of asking, the moment would slide each time the alarm asked, and never come due. Kept in

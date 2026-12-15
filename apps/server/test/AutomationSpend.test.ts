@@ -4,7 +4,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
-import * as Schema from "effect/Schema"
+import type * as Schema from "effect/Schema"
 import { centsOf, spendsOf } from "../src/AutomationSpend.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 
@@ -12,7 +12,7 @@ import { makeCheckfu } from "../src/Checkfu.ts"
 // service has no price for at the stated rate, output tokens as well as input.
 
 /** The service, answering each path with what it is given, and "not found" for the rest. */
-const serving = (answers: Readonly<Record<string, typeof Schema.Json.Type>>) =>
+const serving = (answers: Readonly<Record<string, Schema.Json>>) =>
 	makeCheckfu(
 		{ url: "http://host.test", key: Redacted.make("k") },
 		Layer.succeed(
