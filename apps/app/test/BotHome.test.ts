@@ -372,11 +372,12 @@ describe("what a bot remembers", () => {
 					),
 				)
 				.toExist()
+			// the old notice that notes were once readable by the team is gone
 			yield* page
 				.expect(
 					Locator.inside(region, Locator.text("Notes are private from here on", { exact: false })),
 				)
-				.toExist()
+				.toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Read and edit people/bea.md" }))
 			const text = HtmlLocator.role("textbox", { name: "Its text" })
 			yield* page.expect(text).toHaveValue("# Bea\nShort PRs.")

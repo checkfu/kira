@@ -40,10 +40,6 @@ import { notRead, part } from "./parts.ts"
 export const MEMORY_NOTE_WORDS = (name: string) =>
 	`What ${name} keeps from one conversation to the next. Only you and ${name} read these notes: not your teammates, and not your other bots. Edit one and ${name} reads your words next time; every change is kept below, and the newest of each can be undone.`
 
-/** What the tab says once of what was true before: notes were readable by the team. */
-export const PRIVATE_FROM_HERE =
-	"Notes are private from here on. Until now what a bot remembered could be read by the whole team."
-
 /** What it says when its old memory could not become a note. */
 export const UNMOVED_WORDS =
 	"Some of what it remembered before notes couldn't be moved into a note, so it is kept as it was. It does not read it now."
@@ -221,7 +217,6 @@ export const Memory = Html.component({
 		const making = model.open === ""
 		return h.div.children(
 			h.p.attrs(sx(part.hint, styles.said)).children(MEMORY_NOTE_WORDS(h.props.name)),
-			h.p.attrs(sx(part.hint, styles.said)).children(PRIVATE_FROM_HERE),
 			listed?.unmoved === true && InlineNotice(h, { tone: "info", text: UNMOVED_WORDS }),
 			// notes this bot proposes from a teammate's conversation: each whole, and whose it came from; it
 			// keeps none until it is added here

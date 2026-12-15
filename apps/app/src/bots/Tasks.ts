@@ -257,6 +257,10 @@ const TasksMessage = UiSchema.TaggedEnum({
 	PickedZone: { value: Schema.String },
 	ToggledCatchUp: { value: Schema.Boolean },
 	ClickedAdd: {},
+	/** the one Add button: the form opens in place, with the caret in what to do */
+	OpenedForm: {},
+	/** Cancel on a new task's form with nothing typed: it closes */
+	ClosedForm: {},
 	/** a task's row opened in the form, to change its words or when it runs */
 	ClickedEdit: {
 		id: Schema.String,
@@ -490,6 +494,8 @@ export const Tasks = Html.component({
 		asked: Asked,
 		/** the task the form is changing; null while it sets a new one */
 		editing: Schema.NullOr(Editing),
+		/** the form for a new task is open: Add opens it, and a task set (or Cancel) closes it */
+		adding: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the task whose history is shown, if any */
 		open: Schema.NullOr(Schema.String),
 		/** the task whose removal is being asked about, if any */
@@ -513,6 +519,7 @@ export const Tasks = Html.component({
 		...BLANK,
 		asked: IDLE,
 		editing: null,
+		adding: false,
 		open: null,
 		removing: null,
 		starting: null,
@@ -575,6 +582,19 @@ export const Tasks = Html.component({
 			PickedDate: ({ value }) => $.evolve({ date: value }),
 			PickedZone: ({ value }) => $.evolve({ zone: value }),
 			ToggledCatchUp: ({ value }) => $.evolve({ catchUp: value }),
+			OpenedForm: () =>
+				$.evolve({ adding: true }).run(
+					HtmlCommand.Focus.make({ ref: PromptField }).pipe(Command.asNoop),
+				),
+			ClosedForm: () =>
+				isBusy($.model.asked) || $.model.prompt.trim() !== ""
+					? $.model
+					: $.evolve({
+							...BLANK,
+							adding: false,
+							asked: withoutFailure($.model.asked),
+							letGo: KEPT,
+						}),
 			ClickedAdd: () => {
 				const zone = $.model.zone === "" ? zoneHere() : $.model.zone
 				const when = scheduleOf({ ...$.model, zone })
@@ -594,7 +614,7 @@ export const Tasks = Html.component({
 			},
 			Added: ({ reason }) =>
 				reason === null
-					? $.evolve({ asked: IDLE, prompt: "", letGo: KEPT })
+					? $.evolve({ asked: IDLE, prompt: "", adding: false, letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
 			// the form takes the task's words and time, in place of a new one half written
 			ClickedEdit: ({ id, prompt, cron, runsIn, timezone, once, catchUp }) => {
@@ -857,11 +877,17 @@ export const Tasks = Html.component({
 						discard: editing === null ? TasksMessage.DiscardedPrompt() : null,
 						undo: TasksMessage.UndidDiscard(),
 						after:
-							editing !== null &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ type: "button", disabled: busy ? "" : undefined })
-								.on("click", TasksMessage.CanceledEdit())
-								.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+							editing !== null
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ type: "button", disabled: busy ? "" : undefined })
+										.on("click", TasksMessage.CanceledEdit())
+										.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel")
+								: // a new task's form, with nothing typed, closes
+									model.prompt.trim() === "" &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ type: "button", disabled: busy ? "" : undefined })
+										.on("click", TasksMessage.ClosedForm())
+										.children("Cancel"),
 					}),
 				),
 			)
@@ -976,7 +1002,20 @@ export const Tasks = Html.component({
 				onConfirm: TasksMessage.ConfirmedRemove(),
 			}),
 			// the task being changed has a row to hold the form, unless it went while it was open
-			(editing === null || changing === undefined) && form,
+			(editing === null || changing === undefined) &&
+				// a new task's form opens in place at Add; words typed before a reload keep it open
+				(editing !== null ||
+				model.adding ||
+				model.prompt.trim() !== "" ||
+				// words let go of keep the form, so that Undo is there to bring them back
+				model.letGo._tag === "Discarded"
+					? form
+					: h.div.attrs(sx(styles.buttons)).children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-label": "Add a task", disabled: busy ? "" : undefined })
+								.on("click", TasksMessage.OpenedForm())
+								.children("Add a task"),
+						)),
 		)
 	},
 })
