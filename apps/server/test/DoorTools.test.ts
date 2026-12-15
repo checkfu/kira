@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
+import { designGuideOf, DoorTools, doorHandlers } from "../src/DoorTools.ts"
 
 const ADA = "ada@example.com"
 const AGENT = `agent_${"c".repeat(32)}`
@@ -47,6 +47,13 @@ describe("the door's tools", () => {
 			"search",
 			"whoami",
 		])
+	})
+
+	it("the design guide comes with the commands for designs and no others", () => {
+		const commands = [{ name: "IssueFile" }, { name: "DesignDraw" }]
+		const answer = designGuideOf({ commands })
+		assert.deepStrictEqual(answer.commands, [{ name: "DesignDraw" }])
+		assert.include(answer.guide, "# Designing in Kira")
 	})
 
 	it.effect(

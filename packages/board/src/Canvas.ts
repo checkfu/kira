@@ -275,7 +275,7 @@ const VISIBILITY = ["visible", "hidden"]
 const OVERFLOW = ["visible", "hidden", "clip", "auto", "scroll"]
 
 /** A property whose value is one of a few words: anything else could move a layer off its canvas. */
-const WORDS = new Map<string, ReadonlyArray<string>>([
+export const CANVAS_WORDS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 	["position", POSITION],
 	["display", DISPLAY],
 	["visibility", VISIBILITY],
@@ -288,7 +288,7 @@ const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"]
 
 /** Every property a layer may set. Longhand only: a shorthand is expanded before it gets here. */
 export const PROPERTIES: ReadonlySet<string> = new Set([
-	...WORDS.keys(),
+	...CANVAS_WORDS.keys(),
 	// layout
 	"flex-direction",
 	"flex-wrap",
@@ -438,7 +438,7 @@ export const checkStyle = (
 	if (!PROPERTIES.has(prop) || value.length === 0 || value.length > STYLE_LIMIT) {
 		return false
 	}
-	const words = WORDS.get(prop)
+	const words = CANVAS_WORDS.get(prop)
 	if (words !== undefined) {
 		return words.includes(value)
 	}
