@@ -11,6 +11,7 @@ import { LooksData } from "./kira/Looks.ts"
 import { WhiteboardLibraryData } from "./kira/WhiteboardLibrary.ts"
 import { WhiteboardsData } from "./kira/Whiteboards.ts"
 import { CodeData } from "./kira/Code.ts"
+import { CodeNotesData } from "./kira/CodeNotes.ts"
 import { MessagesData } from "./kira/Messages.ts"
 import { NoticesData } from "./kira/Notices.ts"
 import { UndoData } from "./kira/Undo.ts"
@@ -141,6 +142,7 @@ export {
 	EditCode,
 	CodeData,
 } from "./kira/Code.ts"
+export { AddCodeComment, CodeNotesOf, EditCodeComment, SetCodeViewed } from "./kira/CodeNotes.ts"
 export {
 	Channels,
 	ProjectChannels,
@@ -406,6 +408,7 @@ const everything = together(
 	WhiteboardsData,
 	WhiteboardLibraryData,
 	CodeData,
+	CodeNotesData,
 	MessagesData,
 	NoticesData,
 	UndoData,
