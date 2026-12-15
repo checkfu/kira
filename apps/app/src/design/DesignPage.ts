@@ -1260,7 +1260,13 @@ const DesignPageMade = Html.component({
 					: {
 							width: `${Math.round(drawn.box.width / zoom)}px`,
 							// a text's height is its words'
-							...(kind === "text" ? {} : { height: `${Math.round(drawn.box.height / zoom)}px` }),
+							...(kind === "text"
+								? {}
+								: {
+										height: `${Math.round(drawn.box.height / zoom)}px`,
+										// and stays as drawn in a frame that has too little room
+										"flex-shrink": "0",
+									}),
 						}
 			const spot = (room: number, half: { x: number; y: number }) =>
 				drawn === undefined

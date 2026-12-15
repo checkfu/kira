@@ -2,7 +2,8 @@ import type { CanvasChange } from "@kira/board/Designs"
 import { placeBetween } from "@kira/board/Body"
 import { isAbsolute, outOfFlow, placedAt, sized, unplaced } from "./Flow.ts"
 import type { Holding, Spot } from "./Flow.ts"
-import { grouped } from "./Layers.ts"
+import { grouped, sizingOf } from "./Layers.ts"
+import { mainAxisOf } from "./FixedSize.ts"
 import { constraintOf } from "./Constraints.ts"
 import type { Layer } from "./Stage.ts"
 
@@ -134,6 +135,14 @@ const inOrder = (
 
 const room = (from: number) => `${Math.max(0, Math.floor(from))}px`
 
+/** A layer joins a frame's flow, as large along it as it is fixed at however little room there is. */
+const joined = (layer: Layer, frame: Layer): ReadonlyArray<Change> => [
+	...unplaced(layer),
+	...(sizingOf(layer, frame, mainAxisOf(frame)) === "fixed"
+		? set(layer.id, { "flex-shrink": "0" })
+		: []),
+]
+
 /**
  * The room around layers, as their frame's padding. They start at its start, so the room after them
  * is no more than the room before: all that is left of a tall page would be padding otherwise, and
@@ -173,10 +182,11 @@ export const addFlex = (
 	const { order, styles } = layoutOf(spots)
 	const padding =
 		measured === null || spots.length === 0 ? {} : paddingAround(measured.inner, spots, styles)
+	const laid = { ...frame, styles: { ...frame.styles, ...styles } }
 	return [
 		...set(frame.id, { ...styles, ...padding, "box-sizing": "border-box" }),
 		...inOrder(held, order, frame.id),
-		...held.flatMap((layer) => unplaced(layer)),
+		...held.flatMap((layer) => joined(layer, laid)),
 	]
 }
 
