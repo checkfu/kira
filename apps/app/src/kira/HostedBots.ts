@@ -447,6 +447,28 @@ export class BotNoteHistory extends UiRpc.QueryService<BotNoteHistory>()("kira/B
 	staleTime: "15 seconds",
 }) {}
 
+/** The notes a shared bot proposed from a teammate's conversation, waiting for its person. */
+export class BotNoteProposals extends UiRpc.QueryService<BotNoteProposals>()(
+	"kira/BotNoteProposals",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotNoteProposals",
+		staleTime: "15 seconds",
+	},
+) {}
+
+/** Its person adds a proposed note, or dismisses it. */
+export class AnswerNoteProposal extends UiRpc.CommandService<AnswerNoteProposal>()(
+	"kira/AnswerNoteProposal",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "BotNoteProposalAnswer",
+		invalidates: () => [BotNoteProposals, BotNotes],
+	},
+) {}
+
 /** Saves a note as its person edited it, against what they read. */
 export class SaveBotNote extends UiRpc.CommandService<SaveBotNote>()("kira/SaveBotNote", {
 	group: Api,
@@ -481,6 +503,8 @@ export class IssueDelegationOf extends UiRpc.QueryService<IssueDelegationOf>()(
 export const HostedBotsData = together(
 	refreshed(IssueDelegationOf),
 	refreshed(BotNotes),
+	refreshed(BotNoteProposals),
+	held(AnswerNoteProposal),
 	refreshed(BotNoteGet),
 	refreshed(BotNoteHistory),
 	held(SaveBotNote),

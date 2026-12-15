@@ -376,6 +376,12 @@ export const handlers = (
 			change("BotNoteSave", headers, (actor) => board.botNotes.save(bot, path, text, base, actor)),
 		BotNoteDrop: ({ bot, path }, { headers }) =>
 			change("BotNoteDrop", headers, (actor) => board.botNotes.drop(bot, path, actor)),
+		BotNoteProposals: ({ bot }, { headers }) =>
+			read("BotNoteProposals", headers, (actor) => board.noteProposals.of(bot, actor)),
+		BotNoteProposalAnswer: ({ id, add }, { headers }) =>
+			change("BotNoteProposalAnswer", headers, (actor) =>
+				board.noteProposals.answer(id, add, actor),
+			),
 		BotNoteUndo: ({ bot, seq }, { headers }) =>
 			change("BotNoteUndo", headers, (actor) => board.botNotes.undo(bot, seq, actor)),
 		BotTemplates: (_, { headers }) =>

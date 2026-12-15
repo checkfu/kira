@@ -1,0 +1,138 @@
+import { actorOf } from "@kira/board/Bots"
+import type { Board } from "@kira/board/Board"
+import { makeDoor } from "@kira/board/Door"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { Browse } from "../src/bots/Browse.ts"
+import { Memory } from "../src/bots/Memory.ts"
+import { Publish } from "../src/bots/Publish.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// What goes with a bot a person shares: what it is for, a draft of its instructions that waits for
+// Publish, the notes it proposes from a teammate's conversation, and the list teammates browse.
+
+const ADA = "ada@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+
+const stage = (name: string, view: (h: Html.H<never>) => unknown) =>
+	Html.component({ name, model: Schema.Struct({}), message: StageMessage }).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		// the stages draw a component at a time: the cast is the one place their type is said
+		view: (h) => view(h) as never,
+	})
+
+const seed = (made: Board, owner: string) => {
+	made.hosted.make(
+		{ id: MAX, name: "Max", emoji: "🦊", instructions: "Be brief." },
+		person(owner, 3),
+		null,
+	)
+	made.hosted.made(MAX, { agent: "host", vault: "vlt", keyDigest: "d" }, 4)
+	made.hosted.edit(MAX, { shared: true, purpose: "Reviews pull requests." }, person(owner, 5))
+}
+
+describe("a bot a person shares", () => {
+	it("is listed for teammates to browse, with what it is for", async () => {
+		const { layer } = world(
+			(made) => {
+				made.people.invite(ADA, person(BEA, 1))
+				made.people.join(ADA, "Ada", person(ADA, 2))
+				seed(made, ADA)
+			},
+			["anthropic/model-1"],
+		)
+		const Stage = stage("BrowseStage", (h) => Browse(h, { key: "browse", props: {} }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Shared by teammates")).toExist()
+			yield* page.expect(Locator.text("Reviews pull requests.")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Max" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps a draft of its instructions until it is published, which anyone who may change it can do", async () => {
+		let held: Board | undefined
+		const { layer } = world(
+			(made) => {
+				held = made
+				seed(made, BEA)
+				made.hosted.edit(MAX, { instructions: "Be brief, and kind." }, person(BEA, 6))
+			},
+			["anthropic/model-1"],
+		)
+		const draft = "Be brief, and kind."
+		const Stage = stage("PublishStage", (h) =>
+			Publish(h, {
+				key: "publish",
+				props: { bot: MAX, name: "Max", purpose: "Reviews pull requests.", draft },
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text(draft)).toExist()
+			assert.strictEqual(held?.hosted.get(MAX)?.instructions, "Be brief.")
+			yield* page.click(HtmlLocator.role("button", { name: "Publish" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[held?.hosted.get(MAX)?.instructions, held?.hosted.get(MAX)?.draft],
+			[draft, null],
+		)
+	})
+
+	it("shows a note it proposes whole, with whose conversation it came from, and adds it or not", async () => {
+		let held: Board | undefined
+		const { layer } = world(
+			(made) => {
+				held = made
+				made.people.invite(ADA, person(BEA, 1))
+				made.people.join(ADA, "Ada", person(ADA, 2))
+				seed(made, BEA)
+				const forAda = {
+					actor: actorOf(ADA, MAX, "mcp", 10),
+					link: (path: string) => path,
+					newId: (type: string) => `${type}_x`,
+				}
+				const door = makeDoor(made, true)
+				try {
+					door.act(
+						{
+							command: "Propose",
+							input: { path: "review.md", text: "Two people look at each change." },
+							key: "p",
+						},
+						forAda,
+					)
+				} catch {
+					// held for Ada's yes
+				}
+				const [asked] = made.approvals.open(10)
+				door.answer(asked?.id ?? "", true, person(ADA, 11))
+			},
+			["anthropic/model-1"],
+		)
+		const Stage = stage("ProposalStage", (h) =>
+			Memory(h, { key: "memory", props: { bot: MAX, name: "Max" } }),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Two people look at each change.")).toExist()
+			yield* page
+				.expect(Locator.text("Proposed: review.md, from a conversation with ada@example.com"))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add review.md" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			held?.botNotes.list(MAX, BEA).map((note) => note.path),
+			["review.md"],
+		)
+	})
+})

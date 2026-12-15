@@ -15,7 +15,9 @@ import {
 	withoutFailure,
 } from "../Asked.ts"
 import {
+	AnswerNoteProposal,
 	BotNoteGet,
+	BotNoteProposals,
 	BotNoteHistory,
 	BotNotes,
 	DropBotNote,
@@ -59,6 +61,8 @@ const MemoryMessage = UiSchema.TaggedEnum({
 	ClickedClose: {},
 	ClickedHistory: {},
 	ClickedUndo: { seq: Schema.Int },
+	/** a note a teammate's conversation proposed: added to the notes, or dismissed */
+	AnsweredProposal: { id: Schema.String, add: Schema.Boolean },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 })
@@ -96,6 +100,12 @@ const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
 	buttons: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
+	proposed: {
+		fontSize: font.sm,
+		color: color.fg,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
 })
 
 /** Who made a change, in words. */
@@ -134,6 +144,7 @@ export const Memory = Html.component({
 			query: BotNoteGet,
 			args: ({ props, model }) => ({ bot: props.bot, path: model.open ?? "" }),
 		},
+		proposals: { query: BotNoteProposals, args: ({ props }) => ({ bot: props.bot }) },
 		changes: {
 			query: BotNoteHistory,
 			args: ({ props }) => ({ bot: props.bot, path: null }),
@@ -184,6 +195,10 @@ export const Memory = Html.component({
 							DropBotNote.make({ bot: $.props.bot, path: open }).pipe(settled),
 						)
 			},
+			AnsweredProposal: ({ id, add }) =>
+				$.evolve({ asked: withoutFailure($.model.asked) }).run(
+					AnswerNoteProposal.make({ id, add }).pipe(settled),
+				),
 			ClickedUndo: ({ seq }) =>
 				$.evolve({ typed: null, asked: withoutFailure($.model.asked) }).run(
 					UndoBotNote.make({ bot: $.props.bot, seq }).pipe(settled),
@@ -199,6 +214,7 @@ export const Memory = Html.component({
 			() => [],
 		)
 		const read = Option.getOrNull(AsyncResult.value(h.queries.note))
+		const proposals = Option.getOrElse(AsyncResult.value(h.queries.proposals), () => [])
 		const failed = failureOf(model.asked)
 		const unread = notRead(h, h.queries.notes)
 		const text = model.typed ?? read?.text ?? ""
@@ -207,6 +223,38 @@ export const Memory = Html.component({
 			h.p.attrs(sx(part.hint, styles.said)).children(MEMORY_NOTE_WORDS(h.props.name)),
 			h.p.attrs(sx(part.hint, styles.said)).children(PRIVATE_FROM_HERE),
 			listed?.unmoved === true && InlineNotice(h, { tone: "info", text: UNMOVED_WORDS }),
+			// notes this bot proposes from a teammate's conversation: each whole, and whose it came from; it
+			// keeps none until it is added here
+			proposals.length > 0 &&
+				h.ul.attrs({ "aria-label": "Proposed notes", ...sx(styles.list) }).children(
+					proposals.map((proposal) =>
+						h.li
+							.key(proposal.id)
+							.attrs(sx(styles.note))
+							.children(
+								h.div
+									.attrs(sx(styles.words))
+									.children(
+										h.span
+											.attrs(sx(styles.path))
+											.children(
+												`Proposed: ${proposal.path}, from a conversation with ${proposal.from}`,
+											),
+										h.span.attrs(sx(styles.proposed)).children(proposal.text),
+									),
+								h.div.attrs(sx(styles.buttons)).children(
+									Button(h, { size: "sm" })
+										.attrs({ "aria-label": `Add ${proposal.path}` })
+										.on("click", MemoryMessage.AnsweredProposal({ id: proposal.id, add: true }))
+										.children("Add"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-label": `Dismiss ${proposal.path}` })
+										.on("click", MemoryMessage.AnsweredProposal({ id: proposal.id, add: false }))
+										.children("Dismiss"),
+								),
+							),
+					),
+				),
 			unread !== null
 				? unread
 				: notes.length === 0

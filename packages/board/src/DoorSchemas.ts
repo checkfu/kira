@@ -1650,6 +1650,15 @@ export const Acts = {
 			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
 		}),
 	},
+	Propose: {
+		does: "Only in a teammate's conversation with a bot that is shared: propose a note for the bot's own memory, from what they told you. It waits for the teammate's yes first, who reads the whole text and is told who will read it; then for the bot's person, who reads it and where it came from, and adds it or not. It is never kept without both. Never propose what the teammate told you in confidence. In your own person's conversation, keep a note with Remember.",
+		input: Schema.Struct({
+			path: NotePath.annotate({ description: 'Where it would go, such as "how-we-review.md"' }),
+			text: Schema.String.annotate({
+				description: "The note, in markdown: its first line says what it is",
+			}),
+		}),
+	},
 	Handoff: {
 		does: "Only for a bot that lives in Kira: hand work to another of the bots of the person you act for, which does it in a chat of its own. When it stops you are told in your chat what came of it, and tell them. `bot` is its name or id (whoami's bots lists them). Words from outside, or a bot of theirs they don't trust, make it wait for their yes. At most three bots deep, and ten hand-offs a day. In a group conversation (the words you were first sent there name its id), give `group`: that is only a suggestion, and nothing is sent to the other bot until your person says yes in the group, trusted or not; the other bot must be one of the group's.",
 		input: Schema.Struct({
@@ -1929,6 +1938,7 @@ export const COMMANDS = [
 	"Remember",
 	"Forget",
 	"Recall",
+	"Propose",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
