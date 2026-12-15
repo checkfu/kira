@@ -8,6 +8,7 @@ import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ageOf } from "./Code.ts"
 import { LIST_ROW } from "./Density.ts"
+import { EMPTY_DEPLOYS, EmptyReadme, README_PART } from "./EmptyNext.ts"
 import { DeploysOf, NOT_LOADED, readFailed } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -103,16 +104,12 @@ export const DeploysPage = Html.component({
 						noun: { one: "deploy", other: "deploys" },
 						empty: failed
 							? { title: "Couldn't load the deploys", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: "No deploys seen yet",
-									hint: "A Worker that names Kira's collector as a tail consumer shows its deploys here as they start to serve.",
-									art: "statuses",
-								},
+							: EMPTY_DEPLOYS,
 					},
 					slots: {
 						empty: failed
 							? NotLoaded(h, { key: "not-loaded", props: { what: "the deploys" } })
-							: null,
+							: EmptyReadme(h, EMPTY_DEPLOYS, README_PART.whenSomethingFails),
 					},
 				}),
 			),

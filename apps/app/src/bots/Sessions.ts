@@ -23,6 +23,7 @@ import { botSessionHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import type { Item, Property } from "../ui/uicontext/components/domain/Record.ts"
 import { RecordList } from "../ui/uicontext/components/RecordList.ts"
+import { EMPTY_BOTS, EmptyReadme, README_PART } from "../EmptyNext.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, signal } from "../ui/uicontext/components/tokens.stylex.ts"
 import { faceOf } from "./Face.ts"
@@ -175,16 +176,12 @@ export const Sessions = Html.component({
 						noun: { one: "session", other: "sessions" },
 						empty: failed
 							? { title: "Couldn't load the sessions", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: "No bot has changed anything yet",
-									hint: "What each bot changes shows here, a day at a time. Open one to see every change and put back any of them.",
-									art: "statuses",
-								},
+							: EMPTY_BOTS,
 					},
 					slots: {
 						empty: failed
 							? NotLoaded(h, { key: "not-loaded", props: { what: "the sessions" } })
-							: null,
+							: EmptyReadme(h, EMPTY_BOTS, README_PART.agentService),
 					},
 				}),
 			),
