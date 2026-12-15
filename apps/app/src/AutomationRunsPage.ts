@@ -53,8 +53,11 @@ export const runMark = (run: RunListed, label: string): Glyph => {
 }
 
 /** What a run's state says, with a test's or a try's own word before it. */
+// SEEN in the bug bash: the column said a step by its id ("Test to draft_reply") and a failure in
+// the engine's own words ("Failed: The MCP server request failed: MCP HTTP status 502"). It says
+// how the run went in a word or two; its page, one click away, says which step and why
 const stateWords = (run: RunListed) =>
-	`${run.only !== null ? `Test to ${run.only} · ` : run.dry ? "Try · " : ""}${runState(run)}`
+	`${run.only !== null ? "Test · " : run.dry ? "Try · " : ""}${runState(run)}`
 
 /**
  * The list's fields. SEEN by the owner: each run's state was words alone, so a failed run read as
@@ -78,11 +81,11 @@ const fieldsFor = (runs: ReadonlyArray<RunListed>): ReadonlyArray<Property> => [
 /** Where a run is, in words: queued, running, waiting at a step, or how it ended. */
 export const runState = (run: RunListed): string =>
 	run.state === "ended"
-		? `${run.endedHow === null ? "Ended" : ENDED[run.endedHow]}${run.endedHow === "failed" && run.why !== null ? `: ${run.why}` : ""}`
+		? run.endedHow === null
+			? "Ended"
+			: ENDED[run.endedHow]
 		: run.state === "waiting"
-			? run.waitingOn === null
-				? "Waiting"
-				: `Waiting at ${run.waitingOn}`
+			? "Waiting"
 			: run.state === "running"
 				? "Running"
 				: "Queued"
@@ -92,9 +95,13 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	// its number first. SEEN: after a long title it was cut off at 390, and every row of one
 	// automation read alike
 	title: `#${run.number} · ${run.title}`,
+	// why a failed run failed, after its title, muted: the state stays a word and its mark
+	...(run.state === "ended" && run.endedHow === "failed" && run.why !== null
+		? { note: run.why }
+		: {}),
 	href: automationHref(run.automation),
 	values: {
-		// a test says where it stopped, as its own page does
+		// a test or a try says so first; which step and why are on its own page
 		state: stateWords(run),
 		cause: causeWords(run.cause),
 		spent: run.spent > 0 ? `${money(run.spent)} of ${money(run.budget)}` : "",

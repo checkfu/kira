@@ -79,7 +79,7 @@ import {
 	inWords,
 	STEP_WORDS,
 	stepCalled,
-	stepSentence,
+	stepSentenceParts,
 	stepsInOrder,
 	stepTitle,
 } from "./AutomationSteps.ts"
@@ -1523,7 +1523,8 @@ export const AutomationPage = Html.component({
 						{
 							label: "Starts",
 							words: capitalized(triggerWords(latest.definition.trigger, labelName)),
-							icon: "clock" as const,
+							// what starts it, by its own mark. SEEN: a clock for a webhook too
+							icon: triggerIcon(latest.definition.trigger.kind),
 						},
 						{
 							label: "Runs as",
@@ -1923,7 +1924,17 @@ export const AutomationPage = Html.component({
 																				}),
 																				h.p
 																					.attrs(sx(flow.sentence))
-																					.children(stepSentence(latest.definition, step)),
+																					.children(
+																						stepSentenceParts(latest.definition, step).map(
+																							(part, index) =>
+																								part.filled
+																									? h.span
+																											.key(String(index))
+																											.attrs(sx(flow.filled))
+																											.children(part.words)
+																									: h.span.key(String(index)).children(part.words),
+																						),
+																					),
 																				wrong.map((problem, index) =>
 																					h.p
 																						.key(String(index))
