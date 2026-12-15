@@ -2850,16 +2850,17 @@ const DesignPageMade = Html.component({
 								archived: locked,
 								list: "designs",
 								// a picture or the HTML of the layer picked, where a file is saved from
-								exports:
-									selected === undefined || model.box === null
-										? [
-												{
-													value: "none",
-													label: "Pick a frame to save it as a picture or HTML",
-													disabled: true,
-												},
-											]
-										: SAVES.map(({ value, label }) => ({ value, label, disabled: false })),
+								// the same four rows whatever is picked, so Archive stays under the pointer
+								// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
+								// picked they are off, and say why
+								exports: SAVES.map(({ value, label }) => {
+									const none = selected === undefined || model.box === null
+									return {
+										value,
+										label: none ? `${label} · pick a frame first` : label,
+										disabled: none,
+									}
+								}),
 							},
 							onEmit: (event) =>
 								event._tag === "PickedRename"

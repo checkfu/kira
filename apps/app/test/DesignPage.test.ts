@@ -472,11 +472,12 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			const file = HtmlLocator.role("button", { name: "File" })
 			yield* page.click(file)
-			yield* page
-				.expect(
-					HtmlLocator.role("menuitem", { name: "Pick a frame to save it as a picture or HTML" }),
-				)
-				.toHaveAttribute("aria-disabled", "true")
+			// the rows are there whatever is picked, off with nothing picked, saying why
+			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as SVG", "Save as HTML"]) {
+				yield* page
+					.expect(HtmlLocator.role("menuitem", { name: `${name} · pick a frame first` }))
+					.toHaveAttribute("aria-disabled", "true")
+			}
 			yield* page.click(file)
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.mounted(Track, {
@@ -488,11 +489,7 @@ describe("a design file's page", () => {
 			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as SVG", "Save as HTML"]) {
 				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
 			}
-			yield* page
-				.expect(
-					HtmlLocator.role("menuitem", { name: "Pick a frame to save it as a picture or HTML" }),
-				)
-				.toBeAbsent()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /pick a frame first/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
