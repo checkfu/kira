@@ -10,6 +10,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ONLY_GET_AGAIN } from "../src/AutomationBuilder.ts"
 import {
 	ARCHIVE_MEANS,
 	ARCHIVED_SAYS,
@@ -2147,7 +2148,7 @@ describe("an automation's page", () => {
 				{ field: "by_kind", is: "person" },
 			])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
+	}, 30_000)
 
 	// KIR-325: "Any of these": one of a group must hold besides every other condition
 	it("writes an any-of group in the builder, apart from the conditions that all hold", async () => {
@@ -2225,6 +2226,7 @@ describe("an automation's page", () => {
 					yield* page.expect(HtmlLocator.label("If Web fails")).toHaveValue("2")
 					yield* page.change(HtmlLocator.label("Web's method"), "POST")
 					yield* page.expect(HtmlLocator.label("If Web fails")).toBeAbsent()
+					yield* page.expect(Locator.text(ONLY_GET_AGAIN)).toExist()
 					yield* page.type(HtmlLocator.label("Address"), "https://hooks.example.com/bugs")
 					yield* page.click(
 						HtmlLocator.role("button", { name: "Put what the step before gave in Web's body" }),

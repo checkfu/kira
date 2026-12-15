@@ -197,6 +197,10 @@ const styles = stylex.create({
 	panelTools: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 })
 
+/** Said beside a request's retries, and where they would be for one that has none. */
+export const ONLY_GET_AGAIN =
+	"Only a GET is tried again if it fails: the agent service sends any other request once."
+
 export interface BuilderOptions<M> {
 	readonly form: Form
 	/** what a condition picks by name and keeps as its id */
@@ -1075,6 +1079,7 @@ const stepFields = <M>(
 								),
 							),
 					),
+				h.p.attrs(sx(styles.note)).children(ONLY_GET_AGAIN),
 			]
 		case "code":
 			return [
