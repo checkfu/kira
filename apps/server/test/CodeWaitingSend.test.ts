@@ -102,6 +102,21 @@ describe("what waits is sent when the agent rests", () => {
 		}),
 	)
 
+	it.effect(
+		"stays maybe sent when it is sent again and refused: that says nothing of the first",
+		() =>
+			Effect.gen(function* () {
+				const { board, host, answers } = setUp()
+				answers.push(503, "waits_on_a_yes")
+				assert.strictEqual(yield* sendNext(board, host, SESSION, RUN, 10), "unsure")
+				const later = 10 + UNSURE_AFTER
+				assert.strictEqual(yield* sendOne(board, host, "w1", RUN, later), "refused")
+				const [first] = board.codeWaiting.list(SESSION, person(ADA, later))
+				assert.deepStrictEqual([first?.state, first?.sendingAt], ["Sending", 10])
+				assert.strictEqual(yield* sendNext(board, host, SESSION, RUN, later), "none")
+			}),
+	)
+
 	it.effect("never sends again by itself one whose end is not known, but its person may", () =>
 		Effect.gen(function* () {
 			const { board, host, sent, answers, texts } = setUp()

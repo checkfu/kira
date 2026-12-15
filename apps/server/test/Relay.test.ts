@@ -54,24 +54,27 @@ const setUp = (
 	const pages: Array<
 		PageLine & { readonly heard: Array<string | Uint8Array>; closed: string | undefined }
 	> = []
-	const relay = makeRelay({
-		machine: () =>
-			online
-				? {
-						send: (message) => void sent.push(message),
-						close: (reason) => {
-							dropped = reason
-							online = false
-						},
-						pinged,
-						can,
-						saidCan: (said) => {
-							can = said
-						},
-					}
-				: undefined,
-		pages: () => pages,
-	})
+	const relay = makeRelay(
+		{
+			machine: () =>
+				online
+					? {
+							send: (message) => void sent.push(message),
+							close: (reason) => {
+								dropped = reason
+								online = false
+							},
+							pinged,
+							can,
+							saidCan: (said) => {
+								can = said
+							},
+						}
+					: undefined,
+			pages: () => pages,
+		},
+		0,
+	)
 	const page = (view: number, steer: boolean) => {
 		let size: Size | null = null
 		const heard: Array<string | Uint8Array> = []
