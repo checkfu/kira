@@ -20,9 +20,12 @@ import { dayLabel } from "./Dates.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import {
 	ALL_LABELS,
+	Bots,
+	botsOf,
 	EditIssue,
 	GetMe,
 	hasMoreIssues,
+	HostedBots,
 	LabelsOf,
 	loadedIssues,
 	People,
@@ -74,7 +77,7 @@ const styles = stylex.create({
 const decodeStatus = Schema.decodeUnknownOption(Status)
 
 /** The fields a key changes on a card, beside the status its column is: the list's field keys. */
-const EDITED = ["priority", "assignee", "project"] as const
+const EDITED = ["priority", "assignee", "delegate", "project"] as const
 
 /** One column's read: the board's filter, held to the column's status. */
 const column = (status: Column) => ({
@@ -137,6 +140,7 @@ const cardOf = (
 				status: issue.status,
 				priority: issue.priority === "none" ? null : issue.priority,
 				assignee: issue.assignee,
+				delegate: issue.delegate,
 				project: issue.project,
 			},
 			...(status === undefined || !shows("status") ? {} : { mark: status }),
@@ -191,6 +195,9 @@ export const IssueBoard = Html.component({
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
+		// who can do an issue, beside who it belongs to: the bots, with the faces of the ones made in Kira
+		bots: { query: Bots, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -277,7 +284,7 @@ export const IssueBoard = Html.component({
 					// the list's keys: the page's main board hears the moves from anywhere, and a field's
 					// letter opens the list's picker on the focused card
 					pageKeys: true,
-					fields: listFields(people, projects),
+					fields: listFields(people, projects, botsOf(h.queries.bots, h.queries.hosted)),
 					shortcuts: ISSUE_KEYS,
 					field: "status",
 					columns: COLUMNS.flatMap((status) => {

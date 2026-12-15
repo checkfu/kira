@@ -106,6 +106,23 @@ export const choiceEntries = (
 						: String(shared),
 			options,
 		},
+		// the field offered beside it, under its heading: a choice of its own, with the one that empties it
+		...(property.also === undefined
+			? []
+			: [
+					{ _tag: "Label" as const, label: property.also.heading },
+					...choiceEntries(
+						{
+							key: property.also.key,
+							label: property.also.heading,
+							kind: "person",
+							options: property.also.options,
+							empty: property.also.empty,
+						},
+						targets,
+						shown,
+					),
+				]),
 	]
 }
 

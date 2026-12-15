@@ -38,9 +38,11 @@ import { color, corner, density, elevation, font, space, stroke, weight } from "
 //   value === undefined ? $.evolve({ query }) : pick(value)
 
 export {
+	alsoItems,
 	type ChoicePickerItem,
 	choiceDigits,
 	digitPick,
+	menuPick,
 	NEW_CHOICE,
 	newChoiceItem,
 } from "./ChoicePicker.core.ts"
@@ -163,6 +165,15 @@ const styles = stylex.create({
 	},
 	boxOn: { borderColor: color.accent, backgroundColor: color.accent, color: color.accentFg },
 	empty: { padding: space.md, color: color.faint, fontSize: font.sm },
+	// what the choices under it are: "Bots"
+	heading: {
+		paddingInline: space.sm,
+		paddingBlockStart: space.sm,
+		paddingBlockEnd: space.xs,
+		color: color.faint,
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+	},
 	// where a choice that opens something leads, at the row's end
 	chevron: { width: 12, height: 12, flexShrink: 0, color: color.faint },
 	stroke: {
@@ -291,6 +302,20 @@ export const LastTriggerTakesFocusBack = /* @__PURE__ */ Mount.makeStream(
 /** The popup's look, for the Menu's `popup` part. */
 export const choicePickerStyle = { popup: styles.popup } as const
 
+/** The choices by the heading they stand under, in their order: those with none come as they are. */
+const choiceGroups = (items: ReadonlyArray<ChoicePickerItem>) => {
+	const groups: Array<{ readonly group: string | undefined; items: Array<ChoicePickerItem> }> = []
+	for (const item of items) {
+		const last = groups.at(-1)
+		if (last === undefined || last.group !== item.group) {
+			groups.push({ group: item.group, items: [item] })
+		} else {
+			last.items.push(item)
+		}
+	}
+	return groups
+}
+
 /** The search field and the choices, drawn with a kit Menu's parts. */
 export const ChoicePicker = <M>(
 	h: Html.H<M>,
@@ -305,6 +330,56 @@ export const ChoicePicker = <M>(
 		words !== undefined && words !== "" && h.span.attrs(sx(styles.hint)).children(words)
 	const digit = (value: string) =>
 		h.span.attrs({ "aria-hidden": "true", ...sx(styles.digit) }).children(digits.get(value) ?? "")
+	const row = (item: ChoicePickerItem) =>
+		item.create !== undefined
+			? menu
+					.item({ element: h.div, value: item.value })
+					.attrs({ "data-new-choice": "", ...sx(motionStyles.highlightFade, styles.item) })
+					.children(
+						h.span.attrs({ "aria-hidden": "true", ...sx(styles.plus) }).children("+"),
+						h.span.attrs(sx(styles.lead)).children(item.create),
+						h.span.attrs(sx(styles.text, styles.name)).children(item.label),
+					)
+			: options.multi === true
+				? menu
+						.checkboxItem({ element: h.div, value: item.value })
+						.attrs(sx(motionStyles.highlightFade, styles.item))
+						.children(
+							options.marks !== false &&
+								h.span
+									.attrs({
+										"aria-hidden": "true",
+										...sx(styles.box, item.checked === true && styles.boxOn),
+									})
+									.children("✓"),
+							mark(item.glyph),
+							h.span.attrs(sx(styles.text)).children(item.label),
+							hint(item.hint),
+							digit(item.value),
+							options.marks === false &&
+								h.svg
+									.attrs({
+										viewBox: "0 0 12 12",
+										"aria-hidden": "true",
+										...sx(styles.chevron),
+									})
+									.children(h.path.attrs({ d: "M4.75 3l3 3-3 3", ...sx(styles.stroke) })),
+						)
+				: menu
+						.item({ element: h.div, value: item.value })
+						.attrs({
+							"aria-current": item.checked === true ? "true" : undefined,
+							...sx(motionStyles.highlightFade, styles.item),
+						})
+						.children(
+							mark(item.glyph),
+							h.span.attrs(sx(styles.text)).children(item.label),
+							hint(item.hint),
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.check) })
+								.children(item.checked === true ? "✓" : ""),
+							digit(item.value),
+						)
 	return [
 		h.div
 			.attrs(sx(styles.search))
@@ -327,56 +402,21 @@ export const ChoicePicker = <M>(
 			.attrs(sx(styles.list))
 			.onMount(LastTriggerTakesFocusBack({}))
 			.children(
-				...options.items.map((item) =>
-					item.create !== undefined
-						? menu
-								.item({ element: h.div, value: item.value })
-								.attrs({ "data-new-choice": "", ...sx(motionStyles.highlightFade, styles.item) })
-								.children(
-									h.span.attrs({ "aria-hidden": "true", ...sx(styles.plus) }).children("+"),
-									h.span.attrs(sx(styles.lead)).children(item.create),
-									h.span.attrs(sx(styles.text, styles.name)).children(item.label),
-								)
-						: options.multi === true
-							? menu
-									.checkboxItem({ element: h.div, value: item.value })
-									.attrs(sx(motionStyles.highlightFade, styles.item))
+				...choiceGroups(options.items).flatMap(({ group, items }) =>
+					group === undefined
+						? items.map(row)
+						: [
+								// with a search that leaves none of its choices, the menu hides it, heading and all
+								menu
+									.group({ element: h.div, group })
 									.children(
-										options.marks !== false &&
-											h.span
-												.attrs({
-													"aria-hidden": "true",
-													...sx(styles.box, item.checked === true && styles.boxOn),
-												})
-												.children("✓"),
-										mark(item.glyph),
-										h.span.attrs(sx(styles.text)).children(item.label),
-										hint(item.hint),
-										digit(item.value),
-										options.marks === false &&
-											h.svg
-												.attrs({
-													viewBox: "0 0 12 12",
-													"aria-hidden": "true",
-													...sx(styles.chevron),
-												})
-												.children(h.path.attrs({ d: "M4.75 3l3 3-3 3", ...sx(styles.stroke) })),
-									)
-							: menu
-									.item({ element: h.div, value: item.value })
-									.attrs({
-										"aria-current": item.checked === true ? "true" : undefined,
-										...sx(motionStyles.highlightFade, styles.item),
-									})
-									.children(
-										mark(item.glyph),
-										h.span.attrs(sx(styles.text)).children(item.label),
-										hint(item.hint),
-										h.span
-											.attrs({ "aria-hidden": "true", ...sx(styles.check) })
-											.children(item.checked === true ? "✓" : ""),
-										digit(item.value),
+										menu
+											.groupLabel({ element: h.div, group })
+											.attrs(sx(styles.heading))
+											.children(group),
+										...items.map(row),
 									),
+							],
 				),
 				menu.empty(h.div)?.attrs(sx(styles.empty)).children(options.empty),
 			),
