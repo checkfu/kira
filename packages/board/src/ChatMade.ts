@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Array as Arr, Schema } from "effect"
 import { BotTask, TaskId } from "./BotTasks.ts"
 import type { BotTasks } from "./BotTasks.ts"
 import { BotWatch, WatchId } from "./BotWatches.ts"
@@ -161,12 +161,9 @@ export const makeChatMade =
 			person,
 			LINES_MOST,
 		).toReversed()
-		const made = [...Map.groupBy(found, (line) => `${line.type} ${line.record}`).values()].flatMap(
+		const made = Object.values(Arr.groupBy(found, (line) => `${line.type} ${line.record}`)).flatMap(
 			(on): ReadonlyArray<Made> => {
 				const [first] = on
-				if (first === undefined) {
-					return []
-				}
 				const lines = on.map((line) => ({
 					seq: line.seq,
 					created: line.created === 1,
