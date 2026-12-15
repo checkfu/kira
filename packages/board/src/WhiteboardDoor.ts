@@ -242,6 +242,8 @@ const written = (
 	}
 	const drawn = lookFromDoor(kind, given)
 	const hand = holdsLabel(kind) ? undefined : handOf(given)
+	// a line or an arrow starts with no words, so with no font: its first words bring one
+	const lettered = connector && (given.text ?? "") !== "" && !isFields(kept["font"])
 	if (connector) {
 		if (
 			given.x !== undefined ||
@@ -290,7 +292,7 @@ const written = (
 			? {}
 			: { from: endOf(set.from), to: endOf(set.to), ...ends }),
 		...drawn,
-		...(hand === undefined ? {} : { font: { ...fontOf(kind, kept), ...hand } }),
+		...(hand === undefined && !lettered ? {} : { font: { ...fontOf(kind, kept), ...hand } }),
 		// larger words need a taller text, as the style panel grows one
 		...(whole || kind !== "text" || hand?.size === undefined || set.h !== undefined
 			? {}
@@ -307,7 +309,13 @@ const isFields = (value: Shape[string] | undefined): value is Shape =>
 const fontOf = (kind: string, kept: Shape): Shape => {
 	const font = kept["font"]
 	const own = kind === "sticky" ? STICKY_FONT : TEXT_FONT
-	return isFields(font) ? font : handAt(own.size, own.lineHeight)
+	return isFields(font)
+		? font
+		: {
+				...handAt(own.size, own.lineHeight),
+				// the words on a line sit about its middle
+				...(CONNECTORS.has(kind) && { align: "center" }),
+			}
 }
 
 /** The ink a shape is drawn in when none is given. */
