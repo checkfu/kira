@@ -43,9 +43,6 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	ProjectSetLead: ["Setting a project's lead", "Set a project's lead"],
 	ProjectSetStart: ["Setting a project's start date", "Set a project's start date"],
 	ProjectSetTarget: ["Setting a project's target date", "Set a project's target date"],
-	ProjectPostUpdate: ["Posting a project update", "Posted a project update"],
-	UpdateRetract: ["Taking back a project update", "Took back a project update"],
-	UpdateRestore: ["Restoring a project update", "Restored a project update"],
 	ProjectArchive: ["Archiving a project", "Archived a project"],
 	ProjectRestore: ["Restoring a project", "Restored a project"],
 	LinkAttach: ["Attaching a link", "Attached a link"],
@@ -113,6 +110,17 @@ const DOOR_WORDS = new Map<string, Said>([
 const OTHER_WORDS = new Map<string, Said>([["browser", ["Using the browser", "Used the browser"]]])
 
 const isCommand = (name: string): name is Command => Object.hasOwn(COMMAND_WORDS, name)
+
+/** Commands there are no more: a chat from when there were still says them. */
+const PAST_COMMANDS: ReadonlyMap<string, Said> = new Map<string, Said>([
+	["ProjectPostUpdate", ["Posting a project update", "Posted a project update"]],
+	["UpdateRetract", ["Taking back a project update", "Took back a project update"]],
+	["UpdateRestore", ["Restoring a project update", "Restored a project update"]],
+])
+
+/** A command's words, one from before too; undefined for a name that is no command. */
+const commandWords = (name: string): Said | undefined =>
+	isCommand(name) ? COMMAND_WORDS[name] : PAST_COMMANDS.get(name)
 
 /**
  * The door's tools. The agent service names a call by the tool's own name ("act"), and its
@@ -269,14 +277,11 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["AutomationNoticeMark", "Marking an automation's notice"],
 	["LinkSet", "Linking records"],
 	["Unlink", "Unlinking records"],
-	["UpdateImport", "Importing a project update"],
 	["MessageImport", "Importing messages"],
 	["EmojiSet", "Reacting to a message"],
 	["AttachmentAttach", "Attaching a link"],
 	["FileAttach", "Attaching a file"],
 	["ContactMirror", "Recording a contact"],
-	["UpdatePost", "Posting a project update"],
-	["UpdateEdit", "Changing a project update"],
 	["Join", "Joining the workspace"],
 ])
 
@@ -286,8 +291,9 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
  * screen's edit of a record ("IssueEdit") says which record; any other name is made into words.
  */
 export const commandSaid = (command: string): string => {
-	if (isCommand(command)) {
-		return COMMAND_WORDS[command][0]
+	const said = commandWords(command)
+	if (said !== undefined) {
+		return said[0]
 	}
 	const screen = SCREEN_WORDS.get(command)
 	if (screen !== undefined) {
@@ -353,7 +359,7 @@ const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | 
 	if (door === "act") {
 		// its target is the command it ran, said in its words
 		const words = nameWords(target)
-		return { said: isCommand(target) ? COMMAND_WORDS[target] : [words, words], target: "" }
+		return { said: commandWords(target) ?? [words, words], target: "" }
 	}
 	if (door === "describe" && isCommand(target)) {
 		const [doing] = COMMAND_WORDS[target]

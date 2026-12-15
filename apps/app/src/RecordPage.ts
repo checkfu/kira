@@ -297,9 +297,8 @@ export const RecordLayout = <
 		readonly cover?: Cover | null
 		readonly main: Main
 		/**
-		 * Under the side's heading: "Properties", or "Details" on a doc. Left out (a project's
-		 * Updates), the side's place stays empty, so the content sits where it does on the record's
-		 * other pages.
+		 * Under the side's heading: "Properties", or "Details" on a doc. Left out,
+		 * the side's place stays empty, so the content sits where it does on the record's other pages.
 		 */
 		readonly side?: Side
 		/**

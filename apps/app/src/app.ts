@@ -72,7 +72,6 @@ import { Yours } from "./bots/Yours.ts"
 import { BotsPage } from "./BotsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
 import { InboxSidebar } from "./InboxSidebar.ts"
-import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, numberOfKey, projectTabOf } from "./routes.ts"
@@ -167,6 +166,7 @@ const ISSUE_PAGES: ReadonlySet<string> = new Set([
 	"OldIssueByKey",
 	"Projects",
 	"Project",
+	"OldProjectUpdates",
 	"ProjectIssues",
 ])
 
@@ -208,7 +208,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Projects: "home",
 	Project: "home",
 	ProjectIssues: "home",
-	ProjectUpdates: "home",
+	OldProjectUpdates: "home",
 	ProjectDocs: "home",
 	NotFound: "home",
 	Settings: "home",
@@ -342,12 +342,8 @@ export const app = createApp({
 			case "Projects":
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
+			case "OldProjectUpdates":
 				return ProjectPage(h, { key: `project:${route.params.id}`, props: { id: route.params.id } })
-			case "ProjectUpdates":
-				return ProjectUpdates(h, {
-					key: `project-updates:${route.params.id}`,
-					props: { id: route.params.id, write: route.search.write === "on" },
-				})
 			case "ProjectDocs":
 				return ProjectDocs(h, {
 					key: `project-docs:${route.params.id}`,

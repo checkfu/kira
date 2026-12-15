@@ -68,6 +68,8 @@ export interface EventRecord {
 	readonly happensOnly?: true
 	/** What a happening says beside the record: a field a condition may name too. */
 	readonly about?: ReadonlyArray<string>
+	/** No longer made: one saved before still reads, is offered to nobody, and starts nothing. */
+	readonly retired?: true
 	/** What one is called, and what being made is called for it: "a message is posted". */
 	readonly noun: string
 	readonly made: string
@@ -105,6 +107,7 @@ export const EVENT_RECORDS: Readonly<Record<EventOn, EventRecord>> = {
 		noun: "project update",
 		made: "posted",
 		app: "projects",
+		retired: true,
 	},
 	doc: { type: "doc", table: "docs", noun: "doc", made: "made", app: "docs" },
 	design: {
@@ -175,7 +178,7 @@ const ALL_ON = EventOn.literals
 
 /** What a line of this type of record may start: a doc's line, a trigger on docs or on designs. */
 export const heardOn = (type: string): ReadonlyArray<EventOn> =>
-	ALL_ON.filter((on) => EVENT_RECORDS[on].type === type)
+	ALL_ON.filter((on) => EVENT_RECORDS[on].type === type && EVENT_RECORDS[on].retired !== true)
 
 /** Whether a record is one a trigger on this listens to, its type already being right. */
 export const isOn = (
@@ -287,7 +290,7 @@ const happensTo = (
 const archived = { id: "archived", does: " is archived", field: "archived", implied: ARCHIVED }
 const renamed = { id: "renamed", does: " is renamed", field: "title" }
 
-/** Every event a person can pick, thing by thing. */
+/** Every event by name, thing by thing: `eventsIn` are those a person can pick. */
 export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 	...eventsOf("issue", [
 		{ id: "status", does: "'s status changes", field: "status" },
@@ -425,9 +428,11 @@ export const canHappen = (on: EventOn, event: Happening): boolean =>
 		({ on: its, when }) => its === on && when.kind === "happens" && when.event === event,
 	)
 
-/** An app's events, in the order its picker lists them. */
+/** An app's events, in the order its picker lists them; none for what is no longer made. */
 export const eventsIn = (app: EventApp): ReadonlyArray<NamedEvent> =>
-	EVENT_CATALOG.filter((event) => EVENT_RECORDS[event.on].app === app)
+	EVENT_CATALOG.filter(
+		({ on }) => EVENT_RECORDS[on].app === app && EVENT_RECORDS[on].retired !== true,
+	)
 
 const sameCondition = (one: EventCondition, other: EventCondition): boolean =>
 	JSON.stringify(one) === JSON.stringify(other)

@@ -100,7 +100,7 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	OldIssueByKey: { key: "KIR-1" },
 	Project: { id: "p1" },
 	ProjectIssues: { id: "p1" },
-	ProjectUpdates: { id: "p1" },
+	OldProjectUpdates: { id: "p1" },
 	ProjectDocs: { id: "p1" },
 	Doc: { id: "d1" },
 	Row: { id: "r1" },

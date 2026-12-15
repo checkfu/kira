@@ -1080,12 +1080,6 @@ export const handlers = (
 				}
 				return board.files.edit(id, was, to, actor, key)
 			}),
-		Updates: ({ project }, { headers }) =>
-			read("Updates", headers, () => board.updates.of(project)),
-		UpdatePost: ({ update, key }, { headers }) =>
-			change("UpdatePost", headers, (actor) => board.updates.post(update, actor, key)),
-		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("UpdateEdit", headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
 		ChannelUnseen: ({ id, message }, { headers }) =>
 			change("ChannelUnseen", headers, (actor) => ({
 				unread: board.channels.unseenFrom(id, message, actor),
@@ -1152,11 +1146,6 @@ export const handlers = (
 				})(),
 				asked: door.asked(id),
 			})),
-		UpdateImport: ({ update, key }, { headers }) =>
-			change("UpdateImport", headers, (actor) => {
-				personOnly("ImportIssue", actor)
-				return board.updates.import(update, { ...actor, door: "import" }, key)
-			}),
 		MessageImport: ({ message, key }, { headers }) =>
 			change("MessageImport", headers, (actor) => {
 				personOnly("ImportIssue", actor)

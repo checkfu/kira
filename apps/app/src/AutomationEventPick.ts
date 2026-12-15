@@ -119,9 +119,18 @@ export const pickApp = (trigger: FormTrigger, app: string): FormTrigger => {
 	return first === undefined || app === appPicked(trigger) ? trigger : withEvent(trigger, first)
 }
 
+/** The event a trigger was saved with, when Kira no longer has it: listed while it is the one picked. */
+const retiredChoice = (trigger: FormTrigger): ReadonlyArray<readonly [string, string]> => {
+	const event = eventPicked(trigger)
+	return event === undefined || EVENT_RECORDS[event.on].retired !== true
+		? []
+		: [[event.id, `${event.words} (no longer happens)`]]
+}
+
 /** The events of the app picked, as the second choice lists them. */
 export const eventChoices = (trigger: FormTrigger): ReadonlyArray<readonly [string, string]> => [
 	...(eventPicked(trigger) === undefined ? [["", EVERY_DOC] as const] : []),
+	...retiredChoice(trigger),
 	...eventsIn(appPicked(trigger)).map(({ id, words }) => [id, words] as const),
 ]
 

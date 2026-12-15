@@ -4,7 +4,6 @@ import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
 import { SubjectType } from "@kira/board/Notices"
-import { NewUpdate, Update } from "@kira/board/Updates"
 import { Value } from "@kira/board/Sql"
 import {
 	NewIssue,
@@ -178,52 +177,6 @@ export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", 
 	staleTime: "30 seconds",
 }) {}
 
-/** A project's updates, newest first. */
-export class UpdatesOf extends UiRpc.QueryService<UpdatesOf>()("kira/Updates", {
-	group: Api,
-	client: KiraClient,
-	tag: "Updates",
-	staleTime: "30 seconds",
-}) {}
-
-/** Posts an update on a project; the project's health in lists follows it. */
-export class PostUpdate extends Command.Service<PostUpdate>()("kira/PostUpdate", {
-	args: { update: NewUpdate.mapFields(({ id: _, ...fields }) => fields) },
-	success: Update,
-	error: Failure,
-	invalidates: ({ update }) => [UpdatesOf.entry({ project: update.project }), Projects],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed, newId) =>
-				({ update }) =>
-					Effect.flatMap(newId("update"), (id) =>
-						UiRpc.wrap(keyed((key) => client.UpdatePost({ update: { ...update, id }, key }))),
-					),
-		),
-	)
-}
-
-/** Archives an update or restores it: the one change an update takes. */
-export class ArchiveUpdate extends Command.Service<ArchiveUpdate>()("kira/ArchiveUpdate", {
-	args: { id: Id, project: Id, archived: Schema.Boolean },
-	success: Update,
-	error: Failure,
-	invalidates: ({ project }) => [UpdatesOf.entry({ project }), Projects],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ id, archived }) =>
-					UiRpc.wrap(
-						keyed((key) =>
-							client.UpdateEdit({ id, field: "archived", was: !archived, to: archived, key }),
-						),
-					),
-		),
-	)
-}
-
 export class EditIssue extends Command.Service<EditIssue>()("kira/EditIssue", {
 	args: { id: Id, number: Schema.Int, field: IssueField, was: Value, to: Value },
 	success: Issue,
@@ -383,7 +336,7 @@ export class EditProject extends Command.Service<EditProject>()("kira/EditProjec
 	)
 }
 
-/** This file's services, issues and projects, and what hangs on them: updates, stars, follows, links. */
+/** This file's services, issues and projects, and what hangs on them: stars, follows, links. */
 export const IssuesData = together(
 	// read again by a refresh
 	refreshed(IssueCounts),
@@ -393,15 +346,12 @@ export const IssuesData = together(
 	refreshed(Issues),
 	refreshed(Projects),
 	refreshed(Everything),
-	refreshed(UpdatesOf),
 	refreshed(StarsOf),
 	refreshed(FollowingOf),
 	// the rest: commands
 	held(FileIssue),
 	held(CopyIssue),
 	held(ReorderIssue),
-	held(PostUpdate),
-	held(ArchiveUpdate),
 	held(EditIssue),
 	held(PurgeIssue),
 	held(SetStar),

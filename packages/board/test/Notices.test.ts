@@ -280,22 +280,13 @@ describe("notices", () => {
 		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 0)
 	})
 
-	it("a project's creator and lead follow it; an update or a status change tells both", () => {
+	it("a project's creator and lead follow it, and a status change tells them", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch" }, ada(), key())
 		made.projects.edit("p", "lead", null, BEN, ada(), key())
-		made.updates.post(
-			{ id: "u", project: "p", health: "at_risk", description: "Slipping" },
-			cy(),
-			key(),
-		)
-		assert.strictEqual(inboxOf(made, ADA).entries[0]?.reason, "update")
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "Slipping")
-		// an update is no message: nothing to open at
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
-		made.projects.edit("p", "status", "backlog", "started", ada(), key())
-		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
-		// nor is a status change; its words are the status it was given
+		made.projects.edit("p", "status", "backlog", "started", cy(), key())
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
+		// a status change is no message: nothing to open at; its words are the status it was given
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "started")
 		assert.deepStrictEqual(

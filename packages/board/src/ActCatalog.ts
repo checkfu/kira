@@ -55,7 +55,6 @@ export const CATALOG: ReadonlyArray<CatalogAction> = [
 	action("issues", "IssueArchive", "Archive issue", "Archive an issue"),
 	action("projects", "ProjectCreate", "Create project", "Create a project"),
 	action("projects", "ProjectSetStatus", "Set status", "Set a project's status"),
-	action("projects", "ProjectPostUpdate", "Post an update", "Post an update on a project"),
 	action("docs", "DocCreate", "Create doc", "Create a doc"),
 	action("docs", "DocWrite", "Write in a doc", "Write in a doc"),
 	action("chat", "MessagePost", "Post a message", "Post a message"),

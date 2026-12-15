@@ -1,4 +1,3 @@
-import { HEALTH_WORDS } from "@kira/board/FieldWords"
 import { dayLabel, filedOn, fullDay, slaLeft, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
@@ -127,29 +126,6 @@ export const estimateField: Property = {
 		glyph: { _tag: "Text" as const, text: String(points) },
 	})),
 }
-
-const HEALTHS = [
-	{ value: "on_track", label: HEALTH_WORDS.on_track, color: color.success },
-	{ value: "at_risk", label: HEALTH_WORDS.at_risk, color: color.warning },
-	{ value: "off_track", label: HEALTH_WORDS.off_track, color: color.danger },
-] as const
-
-/** How a project is going, from its latest update: a coloured dot and its words. */
-export const healthField: Property = {
-	key: "health",
-	label: "Health",
-	kind: "select",
-	required: true,
-	options: HEALTHS.map((health) => ({
-		value: health.value,
-		label: health.label,
-		glyph: { _tag: "Swatch" as const, color: health.color, label: health.label },
-	})),
-}
-
-/** A health's option: its label and dot. */
-export const healthOption = (health: string | null) =>
-	healthField.options?.find((option) => option.value === health)
 
 /**
  * The day an issue is due. A list shows it quietly, in the danger colour once it is past and the

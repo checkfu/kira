@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { EVENT_CATALOG, eventNamed } from "../src/AutomationEvents.ts"
+import { EVENT_CATALOG, EVENT_RECORDS, eventNamed } from "../src/AutomationEvents.ts"
 import type { Definition } from "../src/Automations.ts"
 import { Trigger } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -70,7 +70,7 @@ describe("the events that start an automation", () => {
 		const made = board()
 		assert.strictEqual(new Set(EVENT_CATALOG.map(({ id }) => id)).size, EVENT_CATALOG.length)
 		made.automations.create({ id: "a1", title: "Listens" }, ada(4), "a1")
-		EVENT_CATALOG.forEach((event, at) => {
+		EVENT_CATALOG.filter(({ on }) => EVENT_RECORDS[on].retired !== true).forEach((event, at) => {
 			const saved = made.automations.saveDraft(
 				"a1",
 				at,
@@ -143,17 +143,6 @@ describe("the events that start an automation", () => {
 		assert.strictEqual(started(made), 1)
 		made.docs.edit("d1", "archived", true, false, ada(12), "k3")
 		assert.strictEqual(started(made), 1)
-	})
-
-	it("hears a project update posted in its project, with the page it is on", () => {
-		const made = listening(named("update.created", "p1"))
-		made.updates.post(
-			{ id: "u1", project: "p1", health: "on_track", description: "Fine" },
-			ada(10),
-			"k1",
-		)
-		assert.strictEqual(started(made), 1)
-		assert.deepInclude(input(made), { type: "update", link: "/project/p1/updates" })
 	})
 
 	it("never starts from a direct conversation, what is said in it or a file put there", () => {
