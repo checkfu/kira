@@ -230,6 +230,9 @@ const CODE_STANDS = "code_stands"
 const RANK = NoticeReason.literals
 const rankOf = (cause: string) =>
 	`CASE ${cause}.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
+/** Whether a cause's key begins with one of these, up to a colon. */
+const keyBegins = (among: string) =>
+	`EXISTS (SELECT 1 FROM json_each(${among}) AS so WHERE substr(notice_causes.key, 1, length(so.value) + 1) = so.value || ':')`
 const MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]+)/gu
 const EXCERPT = 140
 const INBOX_TAKE = 200
@@ -540,17 +543,6 @@ export const makeNotices = (sql: Sql) => {
 				: undefined
 		}
 		if (type === "issue" && field === "assignee") {
-			// the one it was taken from hears no more of the assignment
-			if (typeof line.was === "string") {
-				sql.run(
-					`UPDATE notice_causes SET live = 0
-					WHERE reason = 'assigned' AND source_type = 'issue' AND source = ?
-						AND notice IN (SELECT id FROM notices WHERE person = ? AND subject_type = 'issue' AND subject = ?)`,
-					record,
-					line.was,
-					record,
-				)
-			}
 			if (typeof line.now !== "string") {
 				// taken from someone who was removed: whoever follows the issue hears it has nobody now
 				return typeof line.was === "string" && removed(line.was)
@@ -564,8 +556,6 @@ export const makeNotices = (sql: Sql) => {
 						}
 					: undefined
 			}
-			// someone has it again: the word that it had nobody is withdrawn
-			taken("issue", record)
 			// whoever is assigned follows it
 			follow(line.now, "issue", record, line.actor.at, false)
 			return {
@@ -644,7 +634,6 @@ export const makeNotices = (sql: Sql) => {
 		}
 		if (type === "project" && field === "lead" && typeof line.now === "string") {
 			follow(line.now, "project", record, line.actor.at, false)
-			taken("project", record)
 			return undefined
 		}
 		if (
@@ -687,8 +676,65 @@ export const makeNotices = (sql: Sql) => {
 	const concerns = (line: Line): ReadonlyArray<Concern> =>
 		[concern(line), statusTold(line)].filter((found) => found !== undefined)
 
-	/** Takes the notices a message or update caused back while it is down, and gives them back when it is up. */
-	const retracted = (line: Line) => {
+	/** Whether what a suggestion asks still waits to be decided: what told of it stands only while it does. */
+	const suggestionStands = (id: string, waits: boolean): void => {
+		sql.run(
+			"UPDATE notice_causes SET live = ? WHERE source_type = 'suggestion' AND source = ?",
+			waits ? 1 : 0,
+			id,
+		)
+	}
+
+	/**
+	 * What a line of history makes no longer so is withdrawn from whoever was told it, whoever wrote
+	 * the line: Kira itself, or history brought in, puts a thing right as a person does. What a
+	 * message or update caused goes while it is down, and is back when it is up.
+	 */
+	const pastBy = (line: Line) => {
+		const { type, field, record } = line
+		if (type === "issue" && field === "assignee") {
+			// the one it was taken from hears no more of the assignment, nor that their bot let it go
+			if (typeof line.was === "string") {
+				sql.run(
+					`UPDATE notice_causes SET live = 0
+					WHERE (reason = 'assigned' AND source_type = 'issue' AND source = ?1
+							OR reason = 'unassigned' AND source_type = 'code_session')
+						AND notice IN (SELECT id FROM notices WHERE person = ?2 AND subject_type = 'issue' AND subject = ?1)`,
+					record,
+					line.was,
+				)
+			}
+			if (typeof line.now === "string") {
+				taken("issue", record)
+			}
+		}
+		// a bot has it again: that its session ended and it has it no longer is past
+		if (type === "issue" && field === "delegate" && typeof line.now === "string") {
+			sql.run(
+				`UPDATE notice_causes SET live = 0
+				WHERE reason = 'unassigned' AND source_type = 'code_session' AND notice IN (
+					SELECT notices.id FROM people JOIN notices
+						ON notices.person = people.email AND notices.subject_type = 'issue' AND notices.subject = ?)`,
+				record,
+			)
+		}
+		if (type === "project" && field === "lead" && typeof line.now === "string") {
+			taken("project", record)
+		}
+		// an error that came back was put right, or is another's now
+		if (type === "error" && (field === "assignee" || (field === "state" && line.now !== "open"))) {
+			sql.run(
+				"UPDATE notice_causes SET live = 0 WHERE reason = 'regressed' AND source_type = 'error' AND source = ?",
+				record,
+			)
+		}
+		if (type === "suggestion" && field === "archived") {
+			suggestionStands(
+				record,
+				line.now !== true &&
+					!any(sql, "SELECT 1 FROM suggestions WHERE id = ? AND state = 'settled'", record),
+			)
+		}
 		if ((line.type === "message" || line.type === "update") && line.field === "archived") {
 			sql.run(
 				"UPDATE notice_causes SET live = ? WHERE source_type = ? AND source = ?",
@@ -700,6 +746,7 @@ export const makeNotices = (sql: Sql) => {
 	}
 
 	const tell = (line: Line) => {
+		pastBy(line)
 		// history brought in or written by Kira itself tells nobody, but for the errors clock:
 		// the issue it files and an error that came back tell whoever has them
 		if (
@@ -708,7 +755,6 @@ export const makeNotices = (sql: Sql) => {
 		) {
 			return
 		}
-		retracted(line)
 		for (const found of concerns(line)) {
 			tellOne(line, found)
 		}
@@ -881,11 +927,9 @@ export const makeNotices = (sql: Sql) => {
 		keys: ReadonlyArray<string>,
 		stillSo: ReadonlyArray<string> = [],
 	): void => {
-		const begins = (among: string) =>
-			`EXISTS (SELECT 1 FROM json_each(${among}) AS so WHERE substr(notice_causes.key, 1, length(so.value) + 1) = so.value || ':')`
 		sql.run(
 			`UPDATE notice_causes SET live = 0
-			WHERE source_type = ?1 AND source = ?2 AND live = 1 AND ${begins("?3")} AND NOT ${begins("?4")}`,
+			WHERE source_type = ?1 AND source = ?2 AND live = 1 AND ${keyBegins("?3")} AND NOT ${keyBegins("?4")}`,
 			sourceType,
 			source,
 			JSON.stringify(keys),
@@ -1191,6 +1235,8 @@ export const makeNotices = (sql: Sql) => {
 			},
 			at: number,
 		) => toldByBot({ ...notice, sourceType: "bot_task", source: notice.task }, at),
+
+		suggestionStands,
 
 		/** Whether what a bot's chat said of waiting on a yes still stands. */
 		botWaits: (chat: string): boolean =>

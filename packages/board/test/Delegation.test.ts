@@ -176,6 +176,28 @@ describe("a delegated session that ends", () => {
 		)
 	})
 
+	it("says no more that its bot let it go once a bot has it again, or it is another person's", () => {
+		const letGo = () => {
+			const made = board()
+			delegate(made, MAX, 10)
+			const [session] = sessionsOn(made)
+			runs(made, session?.id ?? "", 20)
+			assert.deepStrictEqual(reasons(made), ["unassigned"])
+			return made
+		}
+		const reasons = (made: ReturnType<typeof board>) =>
+			made.notices
+				.inbox(BEN)
+				.entries.flatMap((each) => each.reasons)
+				.filter((reason) => reason === "unassigned")
+		const again = letGo()
+		delegate(again, MAX, 30)
+		assert.deepStrictEqual(reasons(again), [])
+		const moved = letGo()
+		moved.issues.edit("i1", "assignee", BEN, ADA, ada(30), "moved")
+		assert.deepStrictEqual(reasons(moved), [])
+	})
+
 	it("tells one person once when the session and the issue are both theirs: on the issue, which says what the ending meant", () => {
 		const made = board()
 		made.issues.file(

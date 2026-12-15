@@ -116,6 +116,32 @@ describe("suggestions", () => {
 		assert.strictEqual(suggest([{ _tag: "Insert", markdown: "x", after: null }]), "Archived")
 	})
 
+	// SEEN of a bot's limit: the inbox went on saying what had long been settled
+	it("asks for a decision in the inbox until every change is decided, or it is withdrawn", () => {
+		const asked = (made: Made) =>
+			made.notices.inbox(ADA).entries.filter((entry) => entry.reasons.includes("suggested")).length
+		const made = board()
+		suggested(made)
+		assert.strictEqual(asked(made), 1)
+		made.suggestions.accept("s1", 0, false, ben(3000), "a1")
+		made.suggestions.reject("s1", 1, ben(3001))
+		assert.strictEqual(asked(made), 1)
+		made.suggestions.reject("s1", 2, ben(3002))
+		assert.strictEqual(asked(made), 0)
+		const back = board()
+		suggested(back)
+		back.suggestions.withdraw("s1", claude(3000))
+		assert.strictEqual(asked(back), 0)
+		// undoing its making takes it back, and undoing that asks again
+		const undone = board()
+		suggested(undone)
+		const line = undone.records.history("suggestion", "s1").at(-1)
+		undone.undo(line?.seq ?? 0, ben(3000), "u1")
+		assert.strictEqual(asked(undone), 0)
+		undone.undo(undone.records.history("suggestion", "s1").at(-1)?.seq ?? 0, ben(3001), "u2")
+		assert.strictEqual(asked(undone), 1)
+	})
+
 	it("only a person accepts; an accepted hunk is the person's next line of the doc's history", () => {
 		const made = board()
 		suggested(made)
@@ -333,7 +359,8 @@ describe("suggestions", () => {
 			},
 			ben(6000),
 		)
-		assert.strictEqual(made.notices.inbox(BEN).entries[0]?.excerpt, "Reorder")
+		// and what was taken back waits on nobody
+		assert.deepStrictEqual(made.notices.inbox(BEN).entries, [])
 		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.excerpt, "Mine")
 		// a purged doc takes the lines with it
 		made.docs.edit("d", "archived", false, true, ada(7000), "ka")

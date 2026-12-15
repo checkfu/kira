@@ -443,6 +443,17 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
 	})
 
+	it("an assignment Kira itself or an import changes away withdraws too, and tells nobody", () => {
+		for (const door of ["system", "import"] as const) {
+			const made = board()
+			made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+			made.issues.edit("t", "assignee", null, BEN, ada(), key())
+			made.issues.edit("t", "assignee", BEN, CY, person(ADA, 2, door), key())
+			assert.deepStrictEqual(inboxOf(made, BEN).entries, [], door)
+			assert.deepStrictEqual(inboxOf(made, CY).entries, [], door)
+		}
+	})
+
 	it("an issue's filer and assignee follow it: a comment there reaches them without their posting", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix", assignee: CY }, ada(), key())
