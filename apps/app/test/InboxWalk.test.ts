@@ -61,12 +61,14 @@ const seeded = () =>
 		)
 	})
 
+/** Where the router stands: its address and hash. */
+const at = (router: Router.Router) => `${router.location().url}${router.location().hash}`
+
 describe("j and k with a notice open", () => {
 	it("open the next and the one before in its place, at its message, and read it", async () => {
 		const { board, layer } = seeded()
 		const id = (channel: string) =>
 			String(board.notices.inbox(BEA).entries.find((entry) => entry.subject === channel)?.id)
-		const at = (router: Router.Router) => `${router.location().url}${router.location().hash}`
 		// the open one is the newest, "launch": j from the page, outside the list, opens "general"
 		const down = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(id("c2")), {})
