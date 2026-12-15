@@ -72,6 +72,9 @@ describe("the whiteboard library", () => {
 			yield* page.click(button("Board menu"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Library" }))
 			yield* TestHost.settle
+			// its picture is marked to turn over in the dark, as the board's ink does (base.css)
+			const picture = Locator.attr("data-board-ink", "")
+			yield* page.expect(Locator.inside(button("Put Login on the board"), picture)).toExist()
 			const undo = Locator.inside(Locator.attr("aria-label", "Library"), button("Undo"))
 			const put = button("Put Login on the board")
 			yield* page.expect(put).toExist()
