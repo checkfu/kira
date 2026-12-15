@@ -210,51 +210,12 @@ describe("code sessions", () => {
 		const before = sql.all("SELECT * FROM code_sessions")
 		migrate(sql, MIGRATIONS)
 		const after = sql.all("SELECT * FROM code_sessions")
+		// each of its columns as it was: what later versions add beside them is theirs to test
 		assert.deepStrictEqual(
-			after,
-			before.map((row) =>
-				// and the columns later versions added, empty
-				Object.assign({}, row, {
-					model: null,
-					checkfu: null,
-					failure: null,
-					said: null,
-					unsent: null,
-					issue: null,
-					bot: null,
-					standing: null,
-					task: null,
-					told: 0,
-					woken_at: null,
-					ended_why: null,
-					asked_by: null,
-					thread: null,
-					reviewed: 0,
-					pinned: 0,
-					base: null,
-					planning: 0,
-					ask_only: 0,
-					answered_at: null,
-					read_at: null,
-					reviews: null,
-					review_found: null,
-					review_saw: null,
-					named_at: null,
-					place: null,
-					work: null,
-					shown: null,
-					setup: null,
-					setup_answer: null,
-					asks: "never",
-					tokens: 0,
-					main: null,
-					end_asked_at: null,
-					plan_done: null,
-					plan_all: null,
-					standing_detail: null,
-				}),
-			),
+			after.map((row) => Object.fromEntries(Object.keys(before[0] ?? {}).map((k) => [k, row[k]]))),
+			before,
 		)
+		assert.lengthOf(after, 1)
 		// a terminal is still one session's alone
 		assert.throws(() =>
 			sql.run(
