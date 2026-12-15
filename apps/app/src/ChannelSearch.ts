@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { ago } from "./Dates.ts"
 import { Everything, nameOf, People } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { headerPopover } from "./HeaderPopover.ts"
 import { channelAtHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
@@ -113,6 +114,7 @@ export const ChannelSearch = Html.component({
 				open: model.open,
 				onToggle: (open) => ChannelSearchMessage.Toggled({ open }),
 				placement: "bottom-end",
+				style: headerPopover.fit,
 				label: "Search this conversation",
 				children: [
 					h.div.attrs(sx(styles.panel)).children(
