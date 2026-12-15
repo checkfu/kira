@@ -459,6 +459,24 @@ describe("whose change an arrival is, in the text as it is drawn", () => {
 		assert.isFalse(sameWords([link], [{ ...link, content: [{ text: "Plan", href: "/table/t1" }] }]))
 	})
 
+	it("is no change of words when the page writes its own address short, in a card or in a line", () => {
+		const site = "https://kira.test"
+		const at = (href: string, text = href): Block => ({
+			id: "two",
+			type: "paragraph",
+			content: [{ text: "See " }, { text, href }],
+		})
+		assert.isTrue(sameWords([at(`${site}/issue/KIR-1`)], [at("/issue/KIR-1")], site))
+		assert.isTrue(sameWords([at(`${site}/doc/doc_a`, "Plan")], [at("/doc/doc_a", "Plan")], site))
+		const alone = [{ ...at(`${site}/doc/doc_a`), content: [at(`${site}/doc/doc_a`).content[1]!] }]
+		const short = [{ ...at("/doc/doc_a"), content: [at("/doc/doc_a").content[1]!] }]
+		const cards = withCards(short, site, { issues: undefined, docs: new Map() }, String)
+		assert.strictEqual(cards[0]?.type, "embed")
+		assert.isTrue(sameWords(alone, cards, site))
+		// the same path on another site is another page
+		assert.isFalse(sameWords([at("https://b.example/issue/KIR-1")], [at("/issue/KIR-1")], site))
+	})
+
 	it("is the reader's own when a menu made it, and someone else's with their words in it", () => {
 		const typed = [line("one", "A few words"), line("two", "/head")]
 		const made = applyBlockType(

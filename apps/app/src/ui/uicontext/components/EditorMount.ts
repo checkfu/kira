@@ -1790,6 +1790,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	const undo: Array<Snapshot> = []
 	/** a card's action was just pressed, with no finger: the change it makes brings the caret to the text */
 	let pressedCard = false
+	/** the line an address was just pasted on, until the next edit: the page may draw it as a card */
+	let pastedLink: string | null = null
 	const redo: Array<Snapshot> = []
 	let lastKind = ""
 	let lastTime = 0
@@ -2613,6 +2615,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			undo.shift()
 		}
 		redo.length = 0
+		pastedLink = null
 		lastKind = kind
 		lastTime = now
 	}
@@ -4990,7 +4993,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// a web address pasted on its own lands as a link to it
 		const only = fragment.length === 1 ? fragment[0] : undefined
 		const words = only === undefined ? "" : plainText(only.content)
-		if (only !== undefined && /^https?:\/\/\S+$/u.test(url) && words.trim() === url) {
+		const isAddress = /^https?:\/\/\S+$/u.test(url) && words.trim() === url
+		if (only !== undefined && isAddress) {
 			const at = words.indexOf(url)
 			const around = [
 				{ text: words.slice(0, at) },
@@ -5000,6 +5004,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			fragment = [{ ...only, content: around.filter((part) => part.text !== "") }]
 		}
 		apply(replaceRange(doc, sel, fragment), "paste")
+		pastedLink = isAddress ? (selection?.focus.block ?? null) : null
 		if (args.linkChoices !== true || selection === null) {
 			return
 		}
@@ -6070,7 +6075,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				// Someone else's words arriving clear undo and redo: see historyOnArrival
 				const wordsChanged =
 					changed &&
-					!sameWords(doc, next.blocks) &&
+					// the page keeps its own addresses as paths: one pasted whole comes back short
+					!sameWords(doc, next.blocks, location.origin) &&
 					(stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)
 				// a menu can change what words do not say (a color): a step of the reader's all the same
 				if (stepOnArrival(arrival, arrival === "picked" ? changed : wordsChanged) === "Push") {
@@ -6101,7 +6107,25 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 					byId.has(keep.anchor.block) &&
 					byId.has(keep.focus.block)
 				) {
-					write(caretBeside(keep))
+					const line = byId.get(keep.anchor.block)
+					const at = doc.findIndex((block) => block.id === line?.id)
+					// pasted on the last line and drawn as a card, there is nowhere under it to write on
+					if (
+						line === undefined ||
+						line.id !== pastedLink ||
+						isTextBlock(line) ||
+						doc.slice(at + 1).some(isTextBlock)
+					) {
+						write(caretBeside(keep))
+					} else {
+						// of one step with the paste: one Cmd+Z takes out both
+						const under = lineAfter(doc, line.id)
+						pastedLink = null
+						doc = under.blocks
+						draw()
+						write({ anchor: under.caret, focus: under.caret })
+						emit()
+					}
 				} else if (keep !== null) {
 					// the caret's block went: it goes to the change, not to the top of the page
 					const caret = caretAtChange(was, doc, null)
