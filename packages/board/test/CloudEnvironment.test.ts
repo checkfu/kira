@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { CloudEnvironment, CloudKept, configOf, NO_CLOUD } from "../src/CloudEnvironment.ts"
+import {
+	cloudOf,
+	CloudEnvironment,
+	CloudText,
+	configOf,
+	isCloudText,
+	NO_CLOUD,
+} from "../src/CloudEnvironment.ts"
 
 // A project's cloud environment: what the form may hold, and what the agent service is sent for it.
 
@@ -29,21 +36,40 @@ describe("a project's cloud environment", () => {
 		assert.isTrue(
 			valid({
 				...NO_CLOUD,
-				network: { _tag: "Listed", hosts: ["api.example.com", "*.cdn.example.com"] },
+				network: { _tag: "Listed", hosts: ["api.example.com", "cdn.example.com"] },
 			}),
 		)
+		// exact names: no wildcard
+		assert.isFalse(valid({ ...NO_CLOUD, network: { _tag: "Listed", hosts: ["*.example.com"] } }))
 		assert.isFalse(
 			valid({ ...NO_CLOUD, network: { _tag: "Listed", hosts: ["https://api.example.com/x"] } }),
 		)
 		assert.isFalse(valid({ ...NO_CLOUD, network: { _tag: "Listed", hosts: ["has space.com"] } }))
 	})
 
-	it("is kept as one JSON text and read back, none for none", () => {
-		const cloud = { ...NO_CLOUD, apt: ["jq"], size: "standard-3" as const, browser: true }
-		const text = Schema.encodeSync(CloudKept)(cloud)
+	it("is kept with the host's environment made for it, as one JSON text, and read back", () => {
+		const stored = {
+			cloud: { ...NO_CLOUD, apt: ["jq"], size: "standard-3" as const, browser: true },
+			env: "env_1",
+		}
+		const text = Schema.encodeSync(CloudText)(stored)
 		assert.isString(text)
-		assert.deepStrictEqual(Schema.decodeSync(CloudKept)(text), cloud)
-		assert.isNull(Schema.decodeSync(CloudKept)(null))
+		assert.deepStrictEqual(cloudOf(text), { _tag: "Set", stored })
+		assert.isTrue(isCloudText(text))
+	})
+
+	it("says what it cannot read, and never takes it for none", () => {
+		assert.deepStrictEqual(cloudOf(null), { _tag: "None" })
+		assert.deepStrictEqual(cloudOf(undefined), { _tag: "None" })
+		for (const bad of [
+			"not json",
+			"{}",
+			'{"cloud":{"apt":[]},"env":"e"}',
+			'{"cloud":null,"env":"e"}',
+		]) {
+			assert.deepStrictEqual(cloudOf(bad), { _tag: "Unreadable" })
+			assert.isFalse(isCloudText(bad))
+		}
 	})
 
 	it("is sent to the service as only what is set, its network narrower than the default, never wider", () => {

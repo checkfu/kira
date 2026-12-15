@@ -1,4 +1,3 @@
-import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
 // A project's cloud environment, as the project keeps it: what its sessions' machines have installed
@@ -28,11 +27,11 @@ const PackageName = Schema.String.check(
 )
 const Packages = Schema.Array(PackageName).check(Schema.isMaxLength(CLOUD_PACKAGES_MOST))
 
-/** A host a limited network lets through: a name with no scheme, path or spaces. */
+/** A host a limited network lets through: its exact name, with no wildcard, scheme, path or spaces. */
 const Host = Schema.String.check(
 	Schema.isMinLength(1),
 	Schema.isMaxLength(253),
-	Schema.isPattern(/^(?:\*\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
+	Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u),
 )
 
 /**
@@ -86,10 +85,41 @@ export const NO_CLOUD: CloudEnvironment = {
 	browser: false,
 }
 
-/** The environment as it is kept: one JSON text, or none. */
-export const CloudKept = Schema.NullOr(Schema.fromJsonString(CloudEnvironment)).pipe(
-	Schema.withDecodingDefaultKey(Effect.succeed(null)),
-)
+/**
+ * What a project keeps: the environment as its form set it, and the host's environment made for
+ * exactly that. They go in one value so an undo puts back both, never a setting with another's
+ * environment.
+ */
+export const CloudStored = Schema.Struct({
+	cloud: CloudEnvironment,
+	/** the agent service's environment made from `cloud`: its id */
+	env: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+})
+export type CloudStored = typeof CloudStored.Type
+
+/** `CloudStored` as the project's one field holds it: JSON text. */
+export const CloudText = Schema.fromJsonString(CloudStored)
+
+
+/**
+ * A project's `cloud` field as it reads: none; what it holds; or a value that can not be read (a
+ * form of an older or newer make, or damage), which is said so and never taken for none.
+ */
+export type CloudRead =
+	| { readonly _tag: "None" }
+	| { readonly _tag: "Set"; readonly stored: CloudStored }
+	| { readonly _tag: "Unreadable" }
+
+const readCloud = Schema.decodeUnknownOption(CloudText)
+/** Whether a text is a readable `CloudStored`: what a project's `cloud` field may be set to. */
+export const isCloudText = (text: string): boolean => readCloud(text)._tag === "Some"
+export const cloudOf = (text: string | null | undefined): CloudRead => {
+	if (text === null || text === undefined) {
+		return { _tag: "None" }
+	}
+	const read = readCloud(text)
+	return read._tag === "Some" ? { _tag: "Set", stored: read.value } : { _tag: "Unreadable" }
+}
 
 /** What the service is sent for the environment, as `config`: only what is set. */
 export const configOf = (cloud: CloudEnvironment) => ({

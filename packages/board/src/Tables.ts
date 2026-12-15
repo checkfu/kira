@@ -2152,7 +2152,7 @@ CREATE INDEX code_terminals_of_session ON code_terminals (session, created_at);
 	// a short sound when a session of a person's comes to rest or asks: off until they turn it on
 	`
 ALTER TABLE person_settings ADD COLUMN notify_sound INTEGER NOT NULL DEFAULT 0;
-`,	// how far its agent's plan is, as its latest plan tool call set it (the screens' "3 of 7"): the
+`, // how far its agent's plan is, as its latest plan tool call set it (the screens' "3 of 7"): the
 	// steps done and all of them. Null until it has a plan. Written only when the numbers change, and
 	// never moves `updated_at`: that counts from when its run last moved, which a plan is not.
 	`
@@ -2162,5 +2162,10 @@ ALTER TABLE code_sessions ADD COLUMN plan_all INTEGER;
 	// a project's saved prompts for its coding sessions, as JSON: see SavedPrompts.ts. None: null
 	`
 ALTER TABLE projects ADD COLUMN prompts TEXT;
+`, // a project's cloud environment (CloudEnvironment.ts): what its sessions' machines have installed
+	// and how they reach out, with the agent service's environment made for it, as one JSON value;
+	// null until someone sets it. One column, so an undo puts back a setting with its own environment.
+	`
+ALTER TABLE projects ADD COLUMN cloud TEXT;
 `,
 ]
