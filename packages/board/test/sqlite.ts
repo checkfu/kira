@@ -43,7 +43,24 @@ const running = <A>(query: string, work: () => A): A => {
 }
 
 /** A database in memory, as a Durable Object's would be, with its limits. */
-export const memory = (): Sql => {
+export const memory = (): Sql => opened().sql
+
+/**
+ * Makes databases that each begin as `fill` left the first one. Running the migrations takes far
+ * longer than copying what they made, so a test that needs hundreds of boards copies one.
+ */
+export const copiesOf = (fill: (sql: Sql) => void): (() => Sql) => {
+	const first = opened()
+	fill(first.sql)
+	const image = first.database.serialize()
+	return () => {
+		const { database, sql } = opened()
+		database.deserialize(image)
+		return sql
+	}
+}
+
+const opened = (): { readonly database: DatabaseSync; readonly sql: Sql } => {
 	const database = new DatabaseSync(":memory:", {
 		limits: {
 			compoundSelect: COMPOUND_TERMS,
@@ -59,7 +76,7 @@ export const memory = (): Sql => {
 		}
 	}
 	let depth = 0
-	return {
+	const sql: Sql = {
 		all: (query, ...binds) => running(query, () => prepare(query).all(...binds)),
 		run: (query, ...binds) => {
 			running(query, () => prepare(query).run(...binds))
@@ -82,4 +99,5 @@ export const memory = (): Sql => {
 			}
 		},
 	}
+	return { database, sql }
 }
