@@ -14,6 +14,10 @@ export interface OnMainMenu {
 	readonly toolLocked: boolean
 	/** the board can be looked at and not changed: it has no tools */
 	readonly locked: boolean
+	/** the board is in view mode, or null for an archived one, which is only looked at */
+	readonly viewing: boolean | null
+	/** only the board, its tools and this menu are shown */
+	readonly zen: boolean
 	/** nothing is on the board */
 	readonly empty: boolean
 	/** something is picked, to bring into view */
@@ -85,6 +89,23 @@ export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
 							label: "Show hints",
 							checked: on.choices.hints,
 							sends: BoardMessage.Chose({ more: { hints: !on.choices.hints } }),
+						},
+					]),
+			"line",
+			{
+				label: "Zen mode",
+				shortcut: "alt+z",
+				checked: on.zen,
+				sends: BoardMessage.ToggledMode({ mode: "zen" }),
+			},
+			...(on.viewing === null
+				? []
+				: [
+						{
+							label: "View mode",
+							shortcut: "alt+r",
+							checked: on.viewing,
+							sends: BoardMessage.ToggledMode({ mode: "view" }),
 						},
 					]),
 			"line",

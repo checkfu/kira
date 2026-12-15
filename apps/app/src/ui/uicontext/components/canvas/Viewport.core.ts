@@ -152,8 +152,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * Where the zoom goes on a narrow canvas: at the top (the default), or at the start just above
 	 * a bar of tools at the bottom, `above` pixels up, so nothing floats over the drawing's top
 	 */
-	/** where the zoom sits: at the end of the canvas's foot, or at its start, where its level is a press to 100% */
-	zoomSide: Schema.optional(Schema.Literals(["start", "end"])),
+	/** where the zoom sits: at the end of the canvas's foot, or at its start, where its level is a press to 100%; `none` leaves it out */
+	zoomSide: Schema.optional(Schema.Literals(["start", "end", "none"])),
 	/** a zoom asked for from outside: what the zoom's menu picks ("fit", "selection", "2"), and a count that asks again */
 	zoomTo: Schema.optional(Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Number }))),
 	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),

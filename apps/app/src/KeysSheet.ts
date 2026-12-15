@@ -31,6 +31,7 @@ import { LOOK_KEYS } from "./whiteboard/Look.ts"
 import { onKeysAsked } from "./KeysAsked.ts"
 import { EXPORT_KEY } from "./whiteboard/ExportKey.ts"
 import { FIND_KEY } from "./whiteboard/FindBar.ts"
+import { MODES } from "./whiteboard/ModeKey.ts"
 import { PICTURE_KEY } from "./whiteboard/PictureKey.ts"
 import { offeredByName } from "./whiteboard/Offered.ts"
 
@@ -125,7 +126,7 @@ const SHEETS = {
 		},
 		// the canvas's own keys, then the board's for a look: copied from one, pasted on others
 		{ heading: "Picked shapes", entries: [...WHITEBOARD_SHAPES, ...LOOK_KEYS] },
-		{ heading: "The board", entries: [...WHITEBOARD_VIEW, FIND_KEY, EXPORT_KEY, PICTURE_KEY] },
+		{ heading: "The board", entries: [...WHITEBOARD_VIEW, ...MODES, FIND_KEY, EXPORT_KEY, PICTURE_KEY] },
 	],
 	design: () => [...anywhere(ON_A_CANVAS()), ...DESIGN_PARTS],
 	inbox: () => [

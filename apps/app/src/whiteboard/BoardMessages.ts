@@ -94,6 +94,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	RequestedCanvas: { event: CanvasViewportEvents },
 	PickedTool: { tool: CanvasTool },
 	ToggledToolLock: {},
+	/** the board put in a mode to look at it in, or back out of it */
+	ToggledMode: { mode: Schema.Literals(["zen", "view"]) },
 	/** the board is as narrow as a phone, or no longer */
 	MeasuredWidth: { narrow: Schema.Boolean },
 	/** a font of the board's has come: what was measured in its stand-in is measured again */
