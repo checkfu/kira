@@ -1,10 +1,7 @@
-import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
-import { runCardOf } from "@kira/board/ConversationRuns"
 import { browserUsed, handoffOf, hostLacks } from "@kira/board/CodeFeed"
 import type { CodeEvent, HostLacks } from "@kira/board/CodeFeed"
 import { keptDrawn } from "../Drawn.ts"
 import { keptAs } from "../Drafts.ts"
-import { only } from "../ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
@@ -13,11 +10,8 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { Made } from "@kira/board/ChatMade"
-import type { Cost } from "@kira/board/Costs"
-import { costOfTurn, costWords } from "../CostWords.ts"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
-import { footerState, heardIn, isWorking, turnKeeper, turnsOf, withAnswers } from "../CodeRun.ts"
+import { heardIn, isWorking, turnsOf, withAnswers } from "../CodeRun.ts"
 import { BotChatMadeOf } from "../kira/ChatMade.ts"
 import { ApprovalsPastOf } from "../kira/Notices.ts"
 import type { Turn } from "../CodeRun.ts"
@@ -35,13 +29,7 @@ import {
 	RetryBotChat,
 	settledAs,
 } from "../Kira.ts"
-import { ApprovalCards } from "../ApprovalCards.ts"
-import { BotAsks } from "./Asks.ts"
-import { HandoffCards } from "./Handoffs.ts"
-import { SecretAskCards } from "./SecretAsks.ts"
-import { Suggestions } from "./Suggestions.ts"
 import { Given, WaitingMessages } from "../WaitingMessages.ts"
-import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
 import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
@@ -51,21 +39,18 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { ConversationViewport } from "../ui/uicontext/components/ConversationViewport.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
-import { Prose } from "../ui/uicontext/components/Prose.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { botDoing, doingWords, stepOf } from "./Doing.ts"
 import type { BotDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
-import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
-import { color, corner, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
-import { spoken } from "./CallWords.ts"
-import { askedOf, doorAnswers, madeBy, MadeCards } from "./Made.ts"
-import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
-import { BotChatFiles, botFileHref, ChatFeedOf, SendToBot, sizeWord } from "./Chat.ts"
+import { askedOf, doorAnswers, madeBy } from "./Made.ts"
+import { BotChatFiles, ChatFeedOf, SendToBot } from "./Chat.ts"
+import { chatCards } from "./ChatCards.ts"
+import { shownTurns, TurnAt, turnLook, turnView } from "./TurnView.ts"
 import { conversationText, ExportConversation, exportName } from "./Export.ts"
 import { LibraryPanel } from "./Library.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
@@ -82,9 +67,6 @@ const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 /** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
-/** A turn, for what a command's row brings into view. */
-const TurnAt = Html.ref("BotChat.turn", "article")
-
 /** What is open beside the conversation: one at a time. */
 const Beside = Schema.Literals(["none", "files", "library", "commands"])
 
@@ -100,7 +82,6 @@ const styles = stylex.create({
 		minHeight: 0,
 	},
 	// with a panel open, the conversation and the panel share the width
-	embedded: { height: 440 },
 	withPanel: {
 		gridTemplateColumns: {
 			default: "minmax(0, 1fr) minmax(320px, 44%)",
@@ -194,60 +175,6 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 	},
-	transcript: {
-		display: "flex",
-		flexDirection: "column",
-		gap: space.xxl,
-		maxInlineSize: 760,
-		marginInline: "auto",
-		inlineSize: "100%",
-		paddingInline: space.xl,
-		paddingBlock: space.xxl,
-		boxSizing: "border-box",
-	},
-	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
-	// the bot's face over its answer, at the answer's own start
-	answerer: { display: "flex", alignItems: "center", marginBlockEnd: `calc(-1 * ${space.sm})` },
-	// Kira carrying a turn on at the service's cap: a quiet line, never a person's bubble
-	carriedOn: {
-		alignSelf: "flex-start",
-		margin: 0,
-		fontSize: font.sm,
-		color: color.muted,
-	},
-	/** a task's or a watch's run, which Kira sent: not the person's words */
-	runCard: {
-		alignSelf: "flex-start",
-		maxInlineSize: "min(85%, 560px)",
-		paddingInline: space.lg,
-		paddingBlock: space.sm,
-		borderRadius: corner.card,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		fontSize: font.sm,
-		color: color.muted,
-	},
-	runWords: { margin: 0, marginBlockStart: space.xs, whiteSpace: "pre-wrap", color: color.fg },
-	prompt: {
-		alignSelf: "flex-end",
-		maxInlineSize: "min(85%, 560px)",
-		paddingInline: space.lg,
-		paddingBlock: space.md,
-		borderRadius: corner.card,
-		backgroundColor: color.raised,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		fontSize: font.base,
-		lineHeight: 1.5,
-		color: color.fg,
-		whiteSpace: "pre-wrap",
-		overflowWrap: "anywhere",
-	},
-	// a group of calls, and under it the cards of what they made
-	calls: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0 },
-	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 	dock: {
 		gridColumn: "1",
 		gridRow: "5",
@@ -259,30 +186,6 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
-	files: {
-		display: "flex",
-		flexWrap: "wrap",
-		gap: space.sm,
-		margin: 0,
-		marginBlockEnd: space.sm,
-		padding: 0,
-		listStyle: "none",
-	},
-	file: {
-		display: "inline-flex",
-		alignItems: "baseline",
-		gap: space.sm,
-		paddingBlock: space.xs,
-		paddingInline: space.sm,
-		borderRadius: corner.control,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		color: color.fg,
-		fontSize: font.sm,
-		textDecoration: "none",
-	},
-	fileName: { fontWeight: 500 },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	starting: {
 		display: "flex",
@@ -426,8 +329,6 @@ export const BotChatPage = Html.component({
 	name: "BotChat",
 	props: Schema.Struct({
 		id: Schema.String,
-		/** shown inside a group's page: its feed and cards alone, with no header and no box to write in */
-		embedded: Schema.optional(Schema.Boolean),
 	}),
 	reads: { now: nowSource },
 	model: Schema.Struct({
@@ -737,382 +638,305 @@ export const BotChatPage = Html.component({
 				? { _tag: "Resting" }
 				: botDoing(bot, [chat])
 		const state = step === null ? chatWord(life) : (doingWords(doing, now) ?? chatWord(life))
-		const made = Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
-		return h.div
-			.attrs(
-				sx(
-					styles.chat,
-					h.props.embedded === true && styles.embedded,
-					model.beside !== "none" && styles.withPanel,
-				),
-			)
-			.children(
-				// the hidden sidebar comes back from the row's start, as a page's bar has it
-				h.props.embedded !== true &&
-					h.header.attrs(sx(styles.header)).children(
-						ShowSidebarButton(h),
-						h.a
-							.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
-							.children(
-								faced !== undefined && BotFace(h, { bot: faced, size: "sm", doing, now }),
-								name,
-							),
-						// the conversation is the bot's one with this person: it has no title of its own
-						chat.main === true
-							? h.span.attrs(sx(styles.title)).children("Your conversation")
-							: h.input
-									.attrs({
-										type: "text",
-										"aria-label": "Title",
-										// put away, it is read as it was: restored, it is renamed again
-										readonly: chat.archived === true || ended !== undefined ? "" : undefined,
-										...sx(record.field, styles.title),
-									})
-									.value(model.title ?? chat.title)
-									.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
-									.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
-						// how it stands, as a Code session's header says its facts
-						h.span
-							.attrs(sx(...factLook()))
-							.children(
-								FrameIcon(
-									h,
-									chat.archived === true || ended !== undefined ? "archive" : "pulse",
-									12,
-								),
-								ended !== undefined
-									? ended.stay === "retired"
-										? "Retired"
-										: "Deleted"
-									: chat.archived === true
-										? "Archived"
-										: state,
-							),
-						ended === undefined &&
-							(browsed || model.watching) &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-pressed": model.watching ? "true" : "false" })
-								.on(
-									"click",
-									model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
-								)
-								.children(browserButton(model.watching)),
-						chat.main === true &&
-							ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-								"Earlier conversations",
-							),
-						chat.main === true &&
-							ended === undefined &&
-							ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
-								"Settings",
-							),
-						ended !== undefined
-							? null
-							: chat.archived === true
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", ChatMessage.ClickedRestore())
-										.children("Restore")
-								: Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", ChatMessage.ClickedArchive())
-										.children(chat.main === true ? "Reset conversation" : "Archive"),
+		return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
+			// the hidden sidebar comes back from the row's start, as a page's bar has it
+			h.header.attrs(sx(styles.header)).children(
+				ShowSidebarButton(h),
+				h.a
+					.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
+					.children(
+						faced !== undefined && BotFace(h, { bot: faced, size: "sm", doing, now }),
+						name,
 					),
-				h.props.embedded !== true &&
-					h.div.attrs(sx(styles.beside)).children(
-						notes.length > 0 && h.p.attrs(sx(styles.note)).children(notes.join(" ")),
-						h.div.attrs(sx(styles.besideButtons)).children(
-							FilesButton(h, {
-								key: "files-button",
-								props: { open: model.beside === "files" },
-								onEmit: () => ChatMessage.ToggledBeside({ panel: "files" }),
-							}),
-							besideButton(h, "library", model.beside),
-							besideButton(h, "commands", model.beside),
-							// not while its feed is broken: the file would miss what came since, and not say so
-							turns.length > 0 &&
-								!lost &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ title: "Save this conversation as a markdown file" })
-									.on(
-										"click",
-										ChatMessage.ClickedExport({
-											title: chat.main === true ? `Conversation with ${name}` : chat.title,
-											bot: name,
-										}),
-									)
-									.children("Export"),
-						),
+				// the conversation is the bot's one with this person: it has no title of its own
+				chat.main === true
+					? h.span.attrs(sx(styles.title)).children("Your conversation")
+					: h.input
+							.attrs({
+								type: "text",
+								"aria-label": "Title",
+								// put away, it is read as it was: restored, it is renamed again
+								readonly: chat.archived === true || ended !== undefined ? "" : undefined,
+								...sx(record.field, styles.title),
+							})
+							.value(model.title ?? chat.title)
+							.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
+							.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
+				// how it stands, as a Code session's header says its facts
+				h.span
+					.attrs(sx(...factLook()))
+					.children(
+						FrameIcon(h, chat.archived === true || ended !== undefined ? "archive" : "pulse", 12),
+						ended !== undefined
+							? ended.stay === "retired"
+								? "Retired"
+								: "Deleted"
+							: chat.archived === true
+								? "Archived"
+								: state,
 					),
 				ended === undefined &&
-					(model.watching || hand._tag !== "Agent") &&
-					h.div.attrs(sx(styles.browser)).children(
-						hand._tag !== "Agent" &&
-							HandoffCard(h, {
-								key: `handoff:${h.props.id}`,
-								props: { kind: "bot", id: h.props.id, who: name, hand },
-								onEmit: (event) =>
-									event._tag === "Took"
-										? ChatMessage.TookBrowser({ ask: event.ask })
-										: ChatMessage.GaveBrowserBack(),
-							}),
-						model.watching &&
-							LiveFrame(h, {
-								key: `live:${h.props.id}`,
-								props: { kind: "bot", id: h.props.id, title: `The browser ${name} drives` },
-							}),
+					(browsed || model.watching) &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-pressed": model.watching ? "true" : "false" })
+						.on(
+							"click",
+							model.watching ? ChatMessage.ClickedHideBrowser() : ChatMessage.ClickedWatch(),
+						)
+						.children(browserButton(model.watching)),
+				chat.main === true &&
+					ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+						"Earlier conversations",
 					),
-				h.div.attrs(sx(styles.viewport)).children(
-					ConversationViewport(h, {
+				chat.main === true &&
+					ended === undefined &&
+					ButtonLink(h, hostedBotHref(chat.bot), { size: "sm", emphasis: "ghost" }).children(
+						"Settings",
+					),
+				ended !== undefined
+					? null
+					: chat.archived === true
+						? Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ChatMessage.ClickedRestore())
+								.children("Restore")
+						: Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ChatMessage.ClickedArchive())
+								.children(chat.main === true ? "Reset conversation" : "Archive"),
+			),
+			h.div.attrs(sx(styles.beside)).children(
+				notes.length > 0 && h.p.attrs(sx(styles.note)).children(notes.join(" ")),
+				h.div.attrs(sx(styles.besideButtons)).children(
+					FilesButton(h, {
+						key: "files-button",
+						props: { open: model.beside === "files" },
+						onEmit: () => ChatMessage.ToggledBeside({ panel: "files" }),
+					}),
+					besideButton(h, "library", model.beside),
+					besideButton(h, "commands", model.beside),
+					// not while its feed is broken: the file would miss what came since, and not say so
+					turns.length > 0 &&
+						!lost &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: "Save this conversation as a markdown file" })
+							.on(
+								"click",
+								ChatMessage.ClickedExport({
+									title: chat.main === true ? `Conversation with ${name}` : chat.title,
+									bot: name,
+								}),
+							)
+							.children("Export"),
+				),
+			),
+			ended === undefined &&
+				(model.watching || hand._tag !== "Agent") &&
+				h.div.attrs(sx(styles.browser)).children(
+					hand._tag !== "Agent" &&
+						HandoffCard(h, {
+							key: `handoff:${h.props.id}`,
+							props: { kind: "bot", id: h.props.id, who: name, hand },
+							onEmit: (event) =>
+								event._tag === "Took"
+									? ChatMessage.TookBrowser({ ask: event.ask })
+									: ChatMessage.GaveBrowserBack(),
+						}),
+					model.watching &&
+						LiveFrame(h, {
+							key: `live:${h.props.id}`,
+							props: { kind: "bot", id: h.props.id, title: `The browser ${name} drives` },
+						}),
+				),
+			h.div.attrs(sx(styles.viewport)).children(
+				ConversationViewport(h, {
+					key: h.props.id,
+					props: {
+						label: `Chat with ${name}`,
+						...(model.latest === "" ? {} : { latest: model.latest }),
+					},
+					slots: {
+						content: h.div.attrs(sx(turnLook.transcript)).children(
+							life._tag === "NotStarted" &&
+								ended === undefined &&
+								InlineNotice(h, {
+									tone: "danger",
+									text: life.why,
+									action: Button(h, { size: "sm" })
+										.on("click", ChatMessage.ClickedRetry())
+										.children("Try again"),
+								}),
+							// it never began, and now it won't
+							turns.length === 0 &&
+								ended !== undefined &&
+								chat.run === null &&
+								h.p.attrs(sx(styles.note)).children("Nothing was said here."),
+							turns.length === 0 &&
+								life._tag !== "NotStarted" &&
+								!lost &&
+								(ended === undefined || chat.run !== null) &&
+								h.p
+									.attrs({ role: "status", ...sx(styles.starting) })
+									.children(
+										h.span.attrs(sx(styles.spinner)),
+										starting
+											? bot?.state === "making"
+												? `${name} is being made…`
+												: `Starting ${name}…`
+											: "Reading the chat…",
+									),
+							// each drawn again only when it changed, or the bot's face did
+							shownTurns(events, turns, {
+								tools,
+								costs,
+								madeOf,
+								answerer: faced === undefined ? undefined : { bot: faced },
+							}).map((shown, index) =>
+								h.lazy(
+									turnView,
+									shown,
+									chat.id,
+									index === turns.length - 1,
+									prefixShown(h.queries.me),
+								),
+							),
+							lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
+						),
+					},
+				}),
+			),
+			h.div.attrs(sx(styles.dock)).children(
+				...chatCards(h, {
+					chat: chat.id,
+					bot: chat.bot,
+					name,
+					files: h.queries.files,
+					over: ended !== undefined,
+					asked: turns.at(-1)?.state === "asked",
+					onTold: (text) => ChatMessage.ToldAnswer({ text }),
+				}),
+				model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+				// what was written for the bot while it worked and is not read yet: kept by Kira, each
+				// with a way to take it back, and sent when the bot rests
+				ended === undefined &&
+					WaitingMessages(h, {
+						key: `waiting:${chat.id}`,
+						props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
+						onEmit: ({ given }) => ChatMessage.TookBack({ given }),
+					}),
+				ended !== undefined &&
+					InlineNotice(h, {
+						tone: "info",
+						text: `${name} ${ended.stay === "retired" ? "is retired" : "was deleted"}. You can read this conversation and export it.`,
+						action: ButtonLink(h, hostedBotHref(ended.id), {
+							size: "sm",
+							emphasis: "ghost",
+						}).children(`About ${name}`),
+					}),
+				ended === undefined &&
+					Composer(h, {
 						key: h.props.id,
 						props: {
-							label: `Chat with ${name}`,
-							...(model.latest === "" ? {} : { latest: model.latest }),
+							label: `Message ${name}`,
+							agentId: `bot-chat-composer:${h.props.id}`,
+							given: model.given,
+							...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
+							placeholder: starting
+								? `${name} is starting…`
+								: working
+									? `Tell ${name} something now…`
+									: `Reply to ${name}…`,
+							busy: working,
+							running: working && !starting,
+							// words written while it works can stop it and go, not only queue behind it
+							stopAndSend: true,
+							// while it works: Enter steers its turn, mod+Enter waits for it to end
+							whileRunning: "steer",
+							stopLabel: "Stop now",
+							disabledReason:
+								life._tag === "Starting" || life._tag === "NotStarted"
+									? `Wait for ${name} to start.`
+									: bot?.paused === true
+										? `${name} is paused.`
+										: null,
+							hints: false,
+							// the caret is in the box as the page opens, or as soon as the box takes words: a
+							// chat just begun opens while its bot starts, the box held, and what a person
+							// typed next went nowhere (SEEN after a first message from a bot's page). Only
+							// where the pointer is fine: on a touch screen the keyboard would cover the chat
+							autoFocus:
+								life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
+									? false
+									: "fine",
+							// pictures picked, pasted or dropped anywhere on the page go with the next message
+							attachments: true,
+							// a mic, where the browser can hear: what is said is written into the box
+							dictation: true,
+							// what was written stays until the send is answered: a send that failed can be sent again
+							outcome: sendOutcome(model.send),
 						},
-						slots: {
-							content: h.div.attrs(sx(styles.transcript)).children(
-								life._tag === "NotStarted" &&
-									ended === undefined &&
-									InlineNotice(h, {
-										tone: "danger",
-										text: life.why,
-										action: Button(h, { size: "sm" })
-											.on("click", ChatMessage.ClickedRetry())
-											.children("Try again"),
-									}),
-								// it never began, and now it won't
-								turns.length === 0 &&
-									ended !== undefined &&
-									chat.run === null &&
-									h.p.attrs(sx(styles.note)).children("Nothing was said here."),
-								turns.length === 0 &&
-									life._tag !== "NotStarted" &&
-									!lost &&
-									(ended === undefined || chat.run !== null) &&
-									h.p
-										.attrs({ role: "status", ...sx(styles.starting) })
-										.children(
-											h.span.attrs(sx(styles.spinner)),
-											starting
-												? bot?.state === "making"
-													? `${name} is being made…`
-													: `Starting ${name}…`
-												: "Reading the chat…",
-										),
-								// each drawn again only when it changed, or the bot's name or face did
-								keptTurns(
-									events,
-									turns.map((turn, index) => ({
-										id: turn.id,
-										turn,
-										cost: costOfTurn(costs, turn, turns[index + 1]),
-										parts: turn.items.map((item) =>
-											item._tag === "Text"
-												? { item }
-												: {
-														item,
-														calls: item.calls.map((call) =>
-															spoken(call, tools.get(call.id) ?? null),
-														),
-														made: madeOf(item.calls),
-													},
-										),
-									})),
-								).map((shown, index) =>
-									h.lazy(
-										turnView,
-										shown,
-										chat.id,
-										index === turns.length - 1,
-										prefixShown(h.queries.me),
-										faced,
-									),
-								),
-								lost && h.p.attrs(sx(styles.error)).children(CHAT_FEED_BROKEN),
-							),
-						},
-					}),
-				),
-				h.div.attrs(sx(styles.dock)).children(
-					// what it made is never shown as nothing when it only can't be read
-					readFailed(h.queries.files) &&
-						h.p
-							.attrs({ role: "status", ...sx(styles.note) })
-							.children(`Couldn't read the files ${name} made just now.`),
-					made.length > 0 &&
-						h.ul.attrs({ "aria-label": `Files ${name} made`, ...sx(styles.files) }).children(
-							made.map((file) =>
-								h.li.key(file.id).children(
-									h.a
-										.attrs({
-											href: botFileHref(chat.id, file.id),
-											download: file.name,
-											"aria-label": `Download ${file.name}, ${sizeWord(file.size)}`,
-											...sx(styles.file),
-										})
-										.children(
-											h.span.attrs(sx(styles.fileName)).children(file.name),
-											h.span.attrs(sx(styles.note)).children(sizeWord(file.size)),
-										),
-								),
-							),
-						),
-					// what it handed to other bots of its person's, each with its face and a link to its run
-					HandoffCards(h, { key: `handoffs:${chat.id}`, props: { id: chat.id } }),
-					// what it suggests: added or dismissed here. In any chat with it, as a check-in has one of
-					// its own until its person has a conversation with the bot
-					ended === undefined &&
-						Suggestions(h, { key: `suggestions:${chat.id}`, props: { bot: chat.bot } }),
-					// what the host holds its run for a yes on: read while the turn rests on one
-					ended === undefined &&
-						turns.at(-1)?.state === "asked" &&
-						BotAsks(h, { key: `host-asks:${chat.id}`, props: { id: chat.id, bot: chat.bot } }),
-					// what it holds for its person's yes, answered here, where it asked
-					ended === undefined &&
-						ApprovalCards(h, {
-							key: `asks:${chat.id}`,
-							props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
-							// the bot hears its person's answer in the chat, as if they had said it
-							onEmit: only({
-								Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
-							}),
-						}),
-					// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
-					ended === undefined &&
-						SecretAskCards(h, {
-							key: `secrets:${chat.id}`,
-							props: { bot: chat.bot, name },
-							onEmit: only({
-								Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
-							}),
-						}),
-					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-					// what was written for the bot while it worked and is not read yet: kept by Kira, each
-					// with a way to take it back, and sent when the bot rests
-					h.props.embedded !== true &&
-						ended === undefined &&
-						WaitingMessages(h, {
-							key: `waiting:${chat.id}`,
-							props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
-							onEmit: ({ given }) => ChatMessage.TookBack({ given }),
-						}),
-					h.props.embedded !== true &&
-						ended !== undefined &&
-						InlineNotice(h, {
-							tone: "info",
-							text: `${name} ${ended.stay === "retired" ? "is retired" : "was deleted"}. You can read this conversation and export it.`,
-							action: ButtonLink(h, hostedBotHref(ended.id), {
-								size: "sm",
-								emphasis: "ghost",
-							}).children(`About ${name}`),
-						}),
-					h.props.embedded !== true &&
-						ended === undefined &&
-						Composer(h, {
-							key: h.props.id,
-							props: {
-								label: `Message ${name}`,
-								agentId: `bot-chat-composer:${h.props.id}`,
-								given: model.given,
-								...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
-								placeholder: starting
-									? `${name} is starting…`
-									: working
-										? `Tell ${name} something now…`
-										: `Reply to ${name}…`,
-								busy: working,
-								running: working && !starting,
-								// words written while it works can stop it and go, not only queue behind it
-								stopAndSend: true,
-								// while it works: Enter steers its turn, mod+Enter waits for it to end
-								whileRunning: "steer",
-								stopLabel: "Stop now",
-								disabledReason:
-									life._tag === "Starting" || life._tag === "NotStarted"
-										? `Wait for ${name} to start.`
-										: bot?.paused === true
-											? `${name} is paused.`
-											: null,
-								hints: false,
-								// the caret is in the box as the page opens, or as soon as the box takes words: a
-								// chat just begun opens while its bot starts, the box held, and what a person
-								// typed next went nowhere (SEEN after a first message from a bot's page). Only
-								// where the pointer is fine: on a touch screen the keyboard would cover the chat
-								autoFocus:
-									life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
-										? false
-										: "fine",
-								// pictures picked, pasted or dropped anywhere on the page go with the next message
-								attachments: true,
-								// a mic, where the browser can hear: what is said is written into the box
-								dictation: true,
-								// what was written stays until the send is answered: a send that failed can be sent again
-								outcome: sendOutcome(model.send),
-							},
-							onEmit: (event) =>
-								event._tag === "Sent"
-									? ChatMessage.SentMessage({
-											text: event.text,
-											files: (event.files ?? []).map((file) => file.id),
-											// the composer names every send
-											request: event.request ?? "",
-											interrupts: event.interrupts === true,
-											...(event.how === undefined ? {} : { how: event.how }),
-										})
-									: event._tag === "Attached"
-										? ChatMessage.Attached({
-												ids: (event.files ?? []).map((file) => file.id),
-												added: event.added ?? [],
-											})
-										: event._tag === "RequestedStop"
-											? ChatMessage.RequestedStop()
-											: undefined,
-						}),
-				),
-				model.beside !== "none" &&
-					h.aside.attrs({ "aria-label": BESIDE[model.beside], ...sx(styles.panel) }).children(
-						h.div.attrs(sx(styles.panelHead)).children(
-							h.h2.attrs(sx(styles.panelTitle)).children(BESIDE[model.beside]),
-							CloseButton(h, {
-								label: `Close ${BESIDE[model.beside].toLowerCase()}`,
-								press: ChatMessage.ToggledBeside({ panel: model.beside }),
-							}),
-						),
-						model.beside === "files"
-							? FilesPanel(h, {
-									key: `files:${chat.id}`,
-									props: { kind: "bot", session: chat.id },
-								})
-							: model.beside === "library"
-								? LibraryPanel(h, {
-										key: `library:${chat.id}`,
-										props: {
-											chat: chat.id,
-											turns: turns.filter((turn) => turn.endedAt !== null).length,
-										},
+						onEmit: (event) =>
+							event._tag === "Sent"
+								? ChatMessage.SentMessage({
+										text: event.text,
+										files: (event.files ?? []).map((file) => file.id),
+										// the composer names every send
+										request: event.request ?? "",
+										interrupts: event.interrupts === true,
+										...(event.how === undefined ? {} : { how: event.how }),
 									})
-								: // until its feed has told of anything, what it ran is not known: not "none ran"
-									chat.run !== null && events.length === 0 && !lost
-									? h.p
-											.attrs({ role: "status", ...sx(styles.note) })
-											.children("Reading what it ran…")
-									: ShellPanel(h, {
-											key: `commands:${chat.id}`,
-											props: { entries: shellOf(turns), bot: true, unread: lost },
-											onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
-										}),
-					),
-				// mounted only while asked, so a page at rest holds no dialog
-				model.archiving._tag !== "Idle" &&
-					ConfirmDialog(h, {
-						key: "archive-chat",
-						open: true,
-						title: chat?.main === true ? "Start this conversation afresh?" : "Archive this chat?",
-						description: chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS,
-						confirmLabel: chat?.main === true ? "Reset" : "Archive",
-						confirmDisabled: model.archiving._tag === "Pending",
-						onCancel: ChatMessage.CanceledArchive(),
-						onConfirm: ChatMessage.ConfirmedArchive(),
+								: event._tag === "Attached"
+									? ChatMessage.Attached({
+											ids: (event.files ?? []).map((file) => file.id),
+											added: event.added ?? [],
+										})
+									: event._tag === "RequestedStop"
+										? ChatMessage.RequestedStop()
+										: undefined,
 					}),
-			)
+			),
+			model.beside !== "none" &&
+				h.aside.attrs({ "aria-label": BESIDE[model.beside], ...sx(styles.panel) }).children(
+					h.div.attrs(sx(styles.panelHead)).children(
+						h.h2.attrs(sx(styles.panelTitle)).children(BESIDE[model.beside]),
+						CloseButton(h, {
+							label: `Close ${BESIDE[model.beside].toLowerCase()}`,
+							press: ChatMessage.ToggledBeside({ panel: model.beside }),
+						}),
+					),
+					model.beside === "files"
+						? FilesPanel(h, {
+								key: `files:${chat.id}`,
+								props: { kind: "bot", session: chat.id },
+							})
+						: model.beside === "library"
+							? LibraryPanel(h, {
+									key: `library:${chat.id}`,
+									props: {
+										chat: chat.id,
+										turns: turns.filter((turn) => turn.endedAt !== null).length,
+									},
+								})
+							: // until its feed has told of anything, what it ran is not known: not "none ran"
+								chat.run !== null && events.length === 0 && !lost
+								? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Reading what it ran…")
+								: ShellPanel(h, {
+										key: `commands:${chat.id}`,
+										props: { entries: shellOf(turns), bot: true, unread: lost },
+										onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+									}),
+				),
+			// mounted only while asked, so a page at rest holds no dialog
+			model.archiving._tag !== "Idle" &&
+				ConfirmDialog(h, {
+					key: "archive-chat",
+					open: true,
+					title: chat?.main === true ? "Start this conversation afresh?" : "Archive this chat?",
+					description: chat?.main === true ? RESET_MEANS : ARCHIVE_MEANS,
+					confirmLabel: chat?.main === true ? "Reset" : "Archive",
+					confirmDisabled: model.archiving._tag === "Pending",
+					onCancel: ChatMessage.CanceledArchive(),
+					onConfirm: ChatMessage.ConfirmedArchive(),
+				}),
+		)
 	}),
 })
 
@@ -1129,117 +953,3 @@ const besideButton = (
 		.attrs({ "aria-pressed": open === panel ? "true" : "false" })
 		.on("click", ChatMessage.ToggledBeside({ panel }))
 		.children(BESIDE[panel])
-
-/**
- * What a bot wrote, as Markdown, with each issue key and web address in its words a link: the
- * same links a thread's messages have.
- */
-const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
-	const linked = (text: string) => h.span.children(...withLinks(h, text, prefix))
-	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) } })
-}
-
-/** The cards of what a group of calls made, or nothing where they made nothing. */
-const madeCards = <M>(h: Html.H<M>, key: string, made: ReadonlyArray<Made>) =>
-	made.length === 0 ? null : MadeCards(h, { key, props: { made } })
-
-/** A turn with what its groups of calls say, and what each made or changed in Kira. */
-interface ShownTurn {
-	readonly id: string
-	readonly turn: Turn
-	readonly cost: Cost | null
-	readonly parts: ReadonlyArray<
-		| { readonly item: TextItem }
-		| {
-				readonly item: ToolsItem
-				readonly calls: ReadonlyArray<ToolCall>
-				readonly made: ReadonlyArray<Made>
-		  }
-	>
-}
-type TextItem = Extract<Turn["items"][number], { readonly _tag: "Text" }>
-type ToolsItem = Extract<Turn["items"][number], { readonly _tag: "Tools" }>
-
-/** A chat's turns, each the same object until something in it changes. */
-const keptTurns = turnKeeper<ShownTurn>()
-
-/** One turn: all it shows is in what it is given, so it is drawn again only when that changes. */
-const turnView = <M>(
-	h: Html.H<M>,
-	{ turn, cost, parts }: ShownTurn,
-	chat: string,
-	last: boolean,
-	prefix: string,
-	bot: Faced | undefined,
-) => {
-	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
-	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
-	const run = runCardOf(turn.prompt)
-	return h.article
-		.key(turn.id)
-		.ref(TurnAt.at(turn.id))
-		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
-		.children(
-			isCarryOn(turn.prompt)
-				? h.div.attrs(sx(styles.carriedOn)).children(CARRIED_ON_WORDS)
-				: run !== undefined
-					? h.div
-							.attrs({
-								"aria-label": `${run.what}: ${run.title}, ${run.at}`,
-								...sx(styles.runCard),
-							})
-							.children(
-								h.span.children(`${run.what}: ${run.title}, ${run.at}`),
-								run.rest !== "" &&
-									h.details.children(
-										h.summary.children("What it was asked"),
-										h.p.attrs(sx(styles.runWords)).children(run.rest),
-									),
-							)
-					: h.div.attrs(sx(styles.prompt)).children(turn.prompt),
-			// who answers, above its answer: thinking until it does anything, working while it does
-			bot !== undefined &&
-				h.div.attrs(sx(styles.answerer)).children(
-					BotFace(h, {
-						bot,
-						size: "sm",
-						state:
-							turn.state !== "running" ? "idle" : turn.items.length === 0 ? "thinking" : "working",
-					}),
-				),
-			parts.map((part) =>
-				!("calls" in part)
-					? h.div
-							.key(part.item.id)
-							.attrs(sx(styles.text))
-							.children(written(h, part.item.body, prefix))
-					: h.div
-							.key(part.item.id)
-							.attrs(sx(styles.calls))
-							.children(
-								ToolCallGroup(h, {
-									key: `${turn.id}:${part.item.id}`,
-									props: {
-										id: `${chat}:${turn.id}:${part.item.id}`,
-										calls: part.calls,
-										agentId: `bot-calls:${chat}:${turn.id}:${part.item.id}`,
-									},
-								}),
-								madeCards(h, `made:${turn.id}:${part.item.id}`, part.made),
-							),
-			),
-			(turn.state !== "running" || last) &&
-				TurnFooter(h, {
-					key: `${chat}:${turn.id}`,
-					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
-					at: turn.endedAt ?? undefined,
-					// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
-					state: footerState(turn.state),
-					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
-					...(cost === null
-						? {}
-						: { cost: cost._tag === "NotKnown" ? "cost not known" : costWords(cost) }),
-					copy: answer?._tag === "Text" ? answer.body : undefined,
-				}),
-		)
-}

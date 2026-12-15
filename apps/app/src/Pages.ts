@@ -133,7 +133,7 @@ export const BotGroups = lazyPage("BotGroups", () =>
 	import("./bots/Groups.ts").then((module) => module.BotGroups),
 )
 export const BotGroupPage = lazyPage("BotGroupPage", () =>
-	import("./bots/Groups.ts").then((module) => module.BotGroupPage),
+	import("./bots/GroupPage.ts").then((module) => module.BotGroupPage),
 )
 
 type RouteOf<Tag extends (typeof AppRoute.Type)["_tag"]> = Extract<

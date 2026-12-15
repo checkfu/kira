@@ -1212,6 +1212,8 @@ const ComposerShown = Html.component({
 		modes: Schema.optional(
 			Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
 		),
+		/** what `modes` are, to a screen reader: "Who answers"; "Mode" when left out */
+		modesLabel: Schema.optional(Schema.String),
 		/** let the person attach files */
 		attachments: Schema.optional(Schema.Boolean),
 		/** with `attachments`: files dropped or pasted anywhere on the page attach here, as in a chat that is the whole page */
@@ -1932,7 +1934,7 @@ const ComposerShown = Html.component({
 				.children(
 					(h.props.modes?.length ?? 0) > 1 &&
 						h.select
-							.attrs({ "aria-label": "Mode", ...sx(styles.select) })
+							.attrs({ "aria-label": h.props.modesLabel ?? "Mode", ...sx(styles.select) })
 							.value(modeOf(model, h.props) ?? "")
 							.on("change", ({ value }) => ComposerMessage.ChangedMode({ mode: value }))
 							.children(
