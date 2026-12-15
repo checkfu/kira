@@ -1,5 +1,5 @@
 import { needsHostAt } from "@kira/board/AutomationLocal"
-import type { AutomationRun } from "@kira/board/Automations"
+import type { AutomationRun, Definition } from "@kira/board/Automations"
 import { PageLoading } from "./PageLoading.ts"
 import { stepAskPrefix } from "@kira/board/Approvals"
 import { SECRET_SHOWN } from "@kira/board/WebHeaders"
@@ -12,7 +12,7 @@ import { ApprovalCards } from "./ApprovalCards.ts"
 import { AskedSaid, BUSY, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { causeWords, money, runRing, wouldWords } from "./AutomationPage.ts"
 import { hostNotice } from "./AutomationsPage.ts"
-import { stepCalled } from "./AutomationSteps.ts"
+import { filteredWords, stepCalled } from "./AutomationSteps.ts"
 import { ENDED, madeFrom, numberOf } from "./AutomationWords.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { ago } from "./Dates.ts"
@@ -110,11 +110,13 @@ const took = (run: AutomationRun): string | null =>
 const STATE_WORDS = { queued: "Queued", running: "Running", waiting: "Waiting" } as const
 
 /** Where it stands, in a word or two. */
-const standsWords = (run: AutomationRun): string =>
+const standsWords = (run: AutomationRun, definition: Definition | undefined): string =>
 	run.state === "ended"
 		? run.endedHow === null
 			? "Ended"
-			: ENDED[run.endedHow]
+			: // a run a filter stopped is done, and says where
+				((run.endedHow === "done" ? filteredWords(definition, run.why) : null) ??
+				ENDED[run.endedHow])
 		: STATE_WORDS[run.state]
 
 /** What it was started with, being changed before it is run again; Shut while it isn't. */
@@ -373,7 +375,7 @@ export const AutomationRunPage = Html.component({
 						}`,
 					),
 					h.p.attrs(sx(styles.note)).children(
-						standsWords(run),
+						standsWords(run, definition),
 						// which run it was made from, and the way back to it
 						from !== null && [
 							" · ",
