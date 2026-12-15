@@ -133,7 +133,7 @@ export const RECIPES: ReadonlyArray<Recipe> = [
 					"MessagePost",
 					{
 						channel: filled("channel"),
-						body: "{{trigger.body.key}} is past its SLA: {{trigger.body.title}}",
+						body: "{{trigger.body.key}} is past its SLA ({{trigger.body.sla}}): {{trigger.body.title}}",
 					},
 					null,
 				),

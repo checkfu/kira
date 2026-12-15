@@ -513,6 +513,11 @@ describe("filling in the form", () => {
 		assert.includeMembers(words, ["Its key", "Its labels", "Its title", "Its description"])
 		assert.notInclude(words, "Its id")
 		assert.strictEqual(startedFields(event)[0]?.text, "{{trigger.body.key}}")
+		// one that is late says which SLA it is held to
+		assert.deepStrictEqual(
+			startedFields({ ...event, when: "happens", whenField: "sla_breached" })[0],
+			{ text: "{{trigger.body.sla}}", words: "Its SLA" },
+		)
 		assert.deepStrictEqual(startedFields({ ...event, kind: "webhook" }), [
 			{ text: "{{trigger.body}}", words: "What the webhook was sent" },
 		])
