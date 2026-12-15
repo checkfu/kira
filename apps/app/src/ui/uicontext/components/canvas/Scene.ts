@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { type Box, box, boxFromPoints, center, edgePoint, type Point, rotatedBounds, union } from "./Geometry.ts"
+import { facing, gapFor, Hold, placeOf } from "./Binding.ts"
+import { type Box, box, boxFromPoints, center, type Point, rotatedBounds, union } from "./Geometry.ts"
 import { fitLabels } from "./Labels.ts"
 import { boxAround, lineThrough } from "./Line.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
@@ -19,6 +20,9 @@ export const ShapeKind = /* @__PURE__ */ Schema.Literals([
 	"frame", "group", "rect", "ellipse", "text", "sticky", "line", "arrow", "draw", "image", "component", "instance", "diamond", "path",
 ])
 export type ShapeKind = typeof ShapeKind.Type
+
+/** An end of a line or an arrow: where it was put, and the shape it is on, if one, with its place there. */
+const End = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number, ...Hold.fields, shape: Schema.optional(Schema.String) })
 
 /** A point of a vector path, from the shape's corner, with its curve handles as offsets from it. */
 export const PathNode = /* @__PURE__ */ Schema.Struct({
@@ -188,8 +192,8 @@ const shapeFields = {
 	/** a highlighter stroke: wide and translucent, drawn under ink */
 	highlight: Schema.optional(Schema.Boolean),
 	/** a line or arrow's ends in world units, and the shapes they're attached to */
-	from: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number, shape: Schema.optional(Schema.String) })),
-	to: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number, shape: Schema.optional(Schema.String) })),
+	from: Schema.optional(End),
+	to: Schema.optional(End),
 	route: Schema.optional(Schema.Literals(["straight", "elbow", "curved"])),
 	/** a connector's ends: an arrow ends in an arrowhead and starts plain unless these say otherwise */
 	startHead: Schema.optional(ArrowHead),
@@ -305,19 +309,6 @@ export const isLocked = (index: SceneIndex, shape: Shape) => shape.locked === tr
 export const isContainer = (shape: Shape) => shape.kind === "frame" || shape.kind === "group" || shape.kind === "component" || shape.kind === "instance"
 export const isConnector = (shape: Shape) => shape.kind === "line" || shape.kind === "arrow"
 
-/** Where a connector meets a shape on its way toward `toward`: the outline of an ellipse or diamond, the box of the rest. */
-const attachPoint = (shape: Shape, toward: Point, gap = 6): Point => {
-	const b = box(shape.x, shape.y, shape.w, shape.h)
-	if (shape.kind !== "ellipse" && shape.kind !== "diamond") return edgePoint(b, toward, gap)
-	const c = center(b)
-	const dx = toward.x - c.x, dy = toward.y - c.y
-	const len = Math.hypot(dx, dy)
-	if (len === 0) return c
-	const rx = Math.max(1, b.w / 2), ry = Math.max(1, b.h / 2)
-	const t = shape.kind === "ellipse" ? 1 / Math.hypot(dx / rx, dy / ry) : 1 / (Math.abs(dx) / rx + Math.abs(dy) / ry)
-	return { x: c.x + dx * t + (dx / len) * gap, y: c.y + dy * t + (dy / len) * gap }
-}
-
 // --- bounds ---------------------------------------------------------------------------------------
 
 /** The points a connector passes between its ends, in world units: its `points`, which are relative to its x and y. */
@@ -334,8 +325,12 @@ export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point,
 	const toShape = to.shape === undefined ? undefined : index.byId.get(to.shape)
 	const fromBox = fromShape === undefined ? undefined : box(fromShape.x, fromShape.y, fromShape.w, fromShape.h)
 	const toBox = toShape === undefined ? undefined : box(toShape.x, toShape.y, toShape.w, toShape.h)
-	const towardTo = toBox === undefined ? to : center(toBox)
-	const towardFrom = fromBox === undefined ? from : center(fromBox)
+	const gap = gapFor(shape.strokeWidth)
+	// an end with a place on its shape is there, whichever way the line goes; the other faces it
+	const fromPlace = fromShape !== undefined && from.fixed !== undefined ? placeOf(fromShape, from.fixed, from.mode, gap) : undefined
+	const toPlace = toShape !== undefined && to.fixed !== undefined ? placeOf(toShape, to.fixed, to.mode, gap) : undefined
+	const towardTo = toPlace ?? (toBox === undefined ? to : center(toBox))
+	const towardFrom = fromPlace ?? (fromBox === undefined ? from : center(fromBox))
 	// an elbow leaves and enters at the middle of a side, so its corners land square
 	const via = connectorVia(shape)
 	if (shape.route === "elbow") {
@@ -347,16 +342,16 @@ export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point,
 				: { x: c.x, y: toward.y >= c.y ? b.y + b.h + 6 : b.y - 6 }
 		}
 		// with waypoints, each end faces its nearest waypoint
-		const facing = (b: Box, toward: Point) => side(b, toward, Math.abs(toward.x - center(b).x) >= Math.abs(toward.y - center(b).y))
+		const sideFacing = (b: Box, toward: Point) => side(b, toward, Math.abs(toward.x - center(b).x) >= Math.abs(toward.y - center(b).y))
 		return [
-			fromBox === undefined ? { x: from.x, y: from.y } : via === undefined ? side(fromBox, towardTo, across) : facing(fromBox, via[0]!),
-			toBox === undefined ? { x: to.x, y: to.y } : via === undefined ? side(toBox, towardFrom, across) : facing(toBox, via[via.length - 1]!),
+			fromPlace ?? (fromBox === undefined ? { x: from.x, y: from.y } : via === undefined ? side(fromBox, towardTo, across) : sideFacing(fromBox, via[0]!)),
+			toPlace ?? (toBox === undefined ? { x: to.x, y: to.y } : via === undefined ? side(toBox, towardFrom, across) : sideFacing(toBox, via[via.length - 1]!)),
 		]
 	}
 	// an end faces where the line goes next: its first turn, or the other end
 	return [
-		fromShape === undefined ? { x: from.x, y: from.y } : attachPoint(fromShape, via?.[0] ?? towardTo),
-		toShape === undefined ? { x: to.x, y: to.y } : attachPoint(toShape, via?.at(-1) ?? towardFrom),
+		fromPlace ?? (fromShape === undefined ? { x: from.x, y: from.y } : facing(fromShape, via?.[0] ?? towardTo, gap)),
+		toPlace ?? (toShape === undefined ? { x: to.x, y: to.y } : facing(toShape, via?.at(-1) ?? towardFrom, gap)),
 	]
 }
 
@@ -805,8 +800,13 @@ export const runCommand = (
 		case "flip-y": {
 			const bounds = selectionBounds(index, ids)!
 			// a connector is drawn from its ends, so they turn over with its box
+			// and an end's place on a shape that turns over too goes to its other side
+			const turning = new Set(ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
 			const over = (end: Shape["from"]) => end === undefined ? undefined : {
 				...end,
+				...(end.fixed !== undefined && end.shape !== undefined && turning.has(end.shape) && {
+					fixed: command === "flip-x" ? [1 - end.fixed[0], end.fixed[1]] as const : [end.fixed[0], 1 - end.fixed[1]] as const,
+				}),
 				...(command === "flip-x" ? { x: 2 * bounds.x + bounds.w - end.x } : { y: 2 * bounds.y + bounds.h - end.y }),
 			}
 			return {

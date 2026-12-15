@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { Hold } from "./Binding.ts"
 import { nearSegment, type Point } from "./Geometry.ts"
 import { halfway, isLoop, lineThrough, placeLine } from "./Line.ts"
 import { type CanvasChange, connectorEnds, connectorVia, isConnector, patch, type SceneIndex, type Shape } from "./Scene.ts"
@@ -21,8 +22,8 @@ export const LineDrag = /* @__PURE__ */ Schema.Struct({
 	]),
 	start: P,
 	current: P,
-	/** the shape an end on the move would be put on */
-	onto: Schema.NullOr(Schema.String),
+	/** the hold an end on the move would have on a shape */
+	onto: Schema.NullOr(Hold),
 	moved: Schema.Boolean,
 })
 export type LineDrag = typeof LineDrag.Type
@@ -81,7 +82,7 @@ export const dragged = (s: Shape, drag: LineDrag): CanvasChange => {
 	const alone = endHeld(s, what.at) !== null
 	return given(s, points.map((p, i) =>
 		!what.at.includes(i) ? p
-			: alone ? { ...current, ...(drag.onto !== null && { shape: drag.onto }) }
+			: alone ? { ...current, ...drag.onto }
 			: p.shape !== undefined ? p
 			: { x: p.x + current.x - start.x, y: p.y + current.y - start.y }))
 }

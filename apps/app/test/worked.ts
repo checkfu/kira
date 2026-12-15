@@ -110,6 +110,7 @@ export const worked = (
 			send({ _tag: "ReleasedPointer", ...here, ...held })
 		},
 		gesture: () => model.gesture,
+		hover: () => model.hover,
 		/** Two presses at one place on `target`, the second the double one. */
 		doubled: (
 			at: readonly [number, number],

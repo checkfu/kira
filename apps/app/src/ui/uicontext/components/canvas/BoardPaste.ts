@@ -93,10 +93,15 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 				const points = (Array.isArray(e["points"]) ? e["points"] as ReadonlyArray<unknown> : []).flatMap((p) => Array.isArray(p) && p.length >= 2 ? [[num(p[0]), num(p[1])] as const] : [])
 				if (points.length < 2) return []
 				const [first, last] = [points[0]!, points[points.length - 1]!]
-				const bound = (v: unknown) => ids.get(str(rec(v)?.["elementId"]))
+				const bound = (v: unknown) => {
+					const shape = ids.get(str(rec(v)?.["elementId"]))
+					const at = rec(v)?.["fixedPoint"]
+					// an end kept at a place inside its shape stays there; any other faces where the line goes
+					return shape === undefined ? undefined : { shape, ...(rec(v)?.["mode"] === "inside" && Array.isArray(at) && { fixed: [num(at[0]), num(at[1])] as const, mode: "inside" as const }) }
+				}
 				const fromShape = bound(e["startBinding"]), toShape = bound(e["endBinding"])
 				const elbow = e["elbowed"] === true
-				const { points: between, ...placed } = placeLine({ x: r2(x + first[0]), y: r2(y + first[1]), ...(fromShape !== undefined && { shape: fromShape }) }, { x: r2(x + last[0]), y: r2(y + last[1]), ...(toShape !== undefined && { shape: toShape }) }, elbow ? [] : points.slice(1, -1).map((p) => ({ x: r2(x + p[0]), y: r2(y + p[1]) })))
+				const { points: between, ...placed } = placeLine({ x: r2(x + first[0]), y: r2(y + first[1]), ...fromShape }, { x: r2(x + last[0]), y: r2(y + last[1]), ...toShape }, elbow ? [] : points.slice(1, -1).map((p) => ({ x: r2(x + p[0]), y: r2(y + p[1]) })))
 				return [{
 					...base, kind: type, name: type === "arrow" ? "Arrow" : "Line", ...stroke, ...(type === "line" && filled), ...placed,
 					...(between.length > 0 && { points: between }),

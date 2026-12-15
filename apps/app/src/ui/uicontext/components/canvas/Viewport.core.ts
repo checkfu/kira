@@ -7,7 +7,8 @@ import { themeSource } from "../theme/key.ts"
 import { bringIntoView, Camera, centerOn, fitBounds, fitWidth, initialCamera, panBy, stepZoom, toScreen, toWorld, visibleBounds, wheelZoom, zoomAt } from "./Camera.ts"
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCluster, type Point, rotatePoint, round, thinPoints, union } from "./Geometry.ts"
-import { aimedAt, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapesIn } from "./Hit.ts"
+import { bindDistance, Hold, holdAt, holdOf } from "./Binding.ts"
+import { aimedAt, ATTACH_PX, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapesIn } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
 	connectorEnds, connectorVia, HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
@@ -256,15 +257,15 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	Schema.TaggedStruct("Rotating", { ids: Schema.Array(Schema.String), origin: P, startAngle: Schema.Number, from: Schema.Number, angle: Schema.Number, bounds: B }),
 	Schema.TaggedStruct("Marquee", { start: P, current: P, base: Schema.Array(Schema.String), scope: Schema.NullOr(Schema.String) }),
 	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
-	Schema.TaggedStruct("Creating", { kind: Schema.String, start: P, current: P, centred: Schema.Boolean, from: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Creating", { kind: Schema.String, start: P, current: P, centred: Schema.Boolean, from: Schema.NullOr(Hold), to: Schema.NullOr(Hold) }),
 	/**
 	 * a line or an arrow put down point by point: where it starts and the shape it starts on, the
 	 * points pressed since and the shape the last of them is on, and where the next would go (`to`:
 	 * the shape under it)
 	 */
 	Schema.TaggedStruct("Pointing", {
-		kind: Schema.Literals(["line", "arrow"]), start: P, from: Schema.NullOr(Schema.String),
-		points: Schema.Array(P), on: Schema.NullOr(Schema.String), current: P, to: Schema.NullOr(Schema.String),
+		kind: Schema.Literals(["line", "arrow"]), start: P, from: Schema.NullOr(Hold),
+		points: Schema.Array(P), on: Schema.NullOr(Hold), current: P, to: Schema.NullOr(Hold),
 	}),
 	Schema.TaggedStruct("Drawing", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) }),
 	/** the pen tool's path so far, in world units: a press adds a node, a drag pulls out its curve */
@@ -280,8 +281,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	}),
 	Schema.TaggedStruct("Erasing", { ids: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("Linking", { from: Schema.String, current: P, to: Schema.NullOr(Schema.String) }),
-	/** one end of the connector `id` on the move: where it is, and the shape it would attach to there */
-	Schema.TaggedStruct("Ending", { id: Schema.String, end: ConnectorEnd, current: P, onto: Schema.NullOr(Schema.String) }),
+	/** one end of the connector `id` on the move: where it is, and the hold it would have on a shape there */
+	Schema.TaggedStruct("Ending", { id: Schema.String, end: ConnectorEnd, current: P, onto: Schema.NullOr(Hold) }),
 	/** a line open for its points to be changed: those picked, and what the pointer has hold of */
 	Schema.TaggedStruct("LineEditing", { id: Schema.String, picked: Schema.Array(Schema.Number), drag: Schema.NullOr(LineDrag) }),
 	/** a new point pulled out of a picked line, which is not open */
@@ -546,7 +547,7 @@ export const END_HANDLES: Readonly<Record<string, typeof ConnectorEnd.Type>> = {
 export const endChange = (index: SceneIndex, g: Extract<Gesture, { readonly _tag: "Ending" }>): CanvasChange | null => {
 	const line = index.byId.get(g.id)
 	if (line === undefined) return null
-	const moved = { x: g.current.x, y: g.current.y, ...(g.onto !== null && { shape: g.onto }) }
+	const moved = { x: g.current.x, y: g.current.y, ...g.onto }
 	// a ring starts and ends at one point, which moves as one
 	if (isLoop(line)) return dragged(line, { what: { _tag: "Points", at: [0] }, start: line.from ?? g.current, current: g.current, onto: null, moved: true })
 	const via = connectorVia(line)
@@ -577,6 +578,12 @@ const fromMiddle = (kind: string) => kind !== "line" && kind !== "arrow" && kind
 /** The box of the shape on the draw: from corner to corner, or about the pressed point. */
 export const creatingBox = (g: Extract<Gesture, { readonly _tag: "Creating" }>): Box =>
 	boxFromPoints(g.centred ? { x: 2 * g.start.x - g.current.x, y: 2 * g.start.y - g.current.y } : g.start, g.current)
+
+/** Where the ends of a line on the draw are, as it will be once let go. */
+export const creatingEnds = (index: SceneIndex, g: Extract<Gesture, { readonly _tag: "Creating" }>): readonly [Point, Point] => {
+	const [from, to] = endsApart(index, { ...g.start, ...g.from }, { ...g.current, ...g.to })
+	return connectorEnds(index, { id: "", kind: "line", name: "", parent: null, ...boxFromPoints(g.start, g.current), from, to })
+}
 
 type End = NonNullable<Shape["from"]>
 
@@ -837,12 +844,19 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		})
 		return { model: { ...base, counter: m.counter + 1, editing: id, draft: "", gesture: idle }, events: [change([create([label])]), select([shape.id])], focusDraft: true }
 	}
-	/** The shape an end of a line at `p` is put on: the one under it, or one it stops just short of; not `other`, its other end's. */
-	const landing = (target: string | null, p: Point, other: string | null) => {
-		const under = pickTarget(index, target, null, false)
+	/**
+	 * The hold an end of a line let go at `p` has: on the shape under it, or on one it stops just short
+	 * of; not on `other`, which its other end is on: an arrow from a shape to itself has no length. Mod
+	 * leaves the end its own, and Alt keeps it at its place inside.
+	 */
+	const landing = (at: { readonly target: string | null; readonly mod: boolean; readonly alt: boolean }, p: Point, other: string | null): Hold | null => {
+		if (at.mod) return null
+		const under = pickTarget(index, at.target, null, false)
 		const shape = under === null ? undefined : index.byId.get(under)
-		const found = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id : attachNear(index, p, m.camera.zoom)
-		return found === other ? null : found
+		const found = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id
+			: attachNear(index, p, props.sketch === undefined ? ATTACH_PX / m.camera.zoom : bindDistance(m.camera.zoom))
+		const on = found === null || found === other ? undefined : index.byId.get(found)
+		return on === undefined ? null : props.sketch === undefined ? { shape: on.id } : holdAt(on, p, { zoom: m.camera.zoom, inside: at.alt })
 	}
 	/** The line whose points are open, or asked to be: there, with points to change, and not locked. */
 	const openLine = (id: string) => {
@@ -851,11 +865,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 	}
 	const startLineEdit = (id: string): Result =>
 		openLine(id) === undefined ? none : { model: { ...m, gesture: { _tag: "LineEditing", id, picked: [], drag: null } }, events: [select([id])] }
-	/** What a line's drag has as the pointer goes to `p`, over `target`. */
-	const pulled = (line: Shape, drag: LineDrag, p: Point, target: string | null): LineDrag => {
+	/** What a line's drag has as the pointer goes to `p`. */
+	const pulled = (line: Shape, drag: LineDrag, p: Point, at: Parameters<typeof landing>[0]): LineDrag => {
 		const end = drag.what._tag === "Points" ? endHeld(line, drag.what.at) : null
 		const moved = drag.moved || Math.hypot(p.x - drag.start.x, p.y - drag.start.y) * m.camera.zoom > DRAG_PX
-		return { ...drag, current: whole(p), moved, onto: end === null ? null : landing(target, p, line[end === "from" ? "to" : "from"]?.shape ?? null) }
+		return { ...drag, current: whole(p), moved, onto: end === null ? null : landing(at, p, line[end === "from" ? "to" : "from"]?.shape ?? null) }
 	}
 	/** The line or arrow put down point by point, as far as it has been pressed: one step, picked, and the tool put away. */
 	const finishPoints = (g: Extract<Gesture, { readonly _tag: "Pointing" }>, base: CanvasViewportModel = m): Result => {
@@ -863,8 +877,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		const last = g.points.at(-1)
 		if (last === undefined) return { model: done, events: [] }
 		const closed = g.kind === "line" && g.points.length > 2 && last.x === g.start.x && last.y === g.start.y
-		const from = { ...g.start, ...(g.from !== null && !closed && { shape: g.from }) }
-		const to = { ...last, ...(g.on !== null && !closed && { shape: g.on }) }
+		const from = { ...g.start, ...(!closed && g.from) }
+		const to = { ...last, ...(!closed && g.on) }
 		const via = g.points.slice(0, -1)
 		const [a, b] = via.length > 0 ? [from, to] : endsApart(index, from, to)
 		const style = props.drawStyle
@@ -1001,7 +1015,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					if (message.shift) return out({ ...pre, gesture: { ...g, picked: g.picked.includes(n) ? g.picked.filter((each) => each !== n) : [...g.picked, n] } })
 					const picked = g.picked.includes(n) ? g.picked : [n]
 					const end = endHeld(line, picked)
-					return out({ ...pre, gesture: { ...g, picked, drag: { what: { _tag: "Points", at: [n, ...picked.filter((each) => each !== n)] }, start: at, current: at, onto: end === null ? null : line[end]?.shape ?? null, moved: false } } })
+					return out({ ...pre, gesture: { ...g, picked, drag: { what: { _tag: "Points", at: [n, ...picked.filter((each) => each !== n)] }, start: at, current: at, onto: end === null ? null : holdOf(line[end]), moved: false } } })
 				}
 				const run = line === undefined ? null : runAt(index, line, p, (message.touch === true ? 12 : 6) / m.camera.zoom)
 				// Alt on the line puts a point there
@@ -1026,7 +1040,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				// a press on the last point ends it: a double press does, and a finger's second tap
 				if (last === undefined ? near(g.start) : near(last)) return last === undefined ? out(pre) : finishPoints(g, pre)
 				if (closesLoop(g, at, m.camera.zoom)) return finishPoints({ ...g, points: [...g.points, g.start], on: null }, pre)
-				const on = landing(message.target, at, g.from)
+				const on = landing(message, at, g.from?.shape ?? null)
 				const next = { ...g, points: [...g.points, at], on, current: at, to: on }
 				// an arrow that reaches a shape is there, and an elbow has its two ends and nothing between
 				return (g.kind === "arrow" && on !== null) || props.drawStyle?.route === "elbow" ? finishPoints(next, pre) : out({ ...pre, gesture: next })
@@ -1062,8 +1076,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				return out({ ...pre, gesture: { _tag: "Erasing", ids: top === undefined ? [] : [top.id] } })
 			}
 			if (edit && editTools.has(tool)) {
-				const leaf = message.target === null ? null : pickTarget(index, message.target, null, false)
-				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), centred: false, from: tool === "arrow" || tool === "line" ? (leaf ?? attachNear(index, p, m.camera.zoom)) : null, to: null } })
+				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), centred: false, from: tool === "arrow" || tool === "line" ? landing(message, p, null) : null, to: null } })
 			}
 			// the select tool
 			if (message.handle !== null && message.handle !== "") {
@@ -1085,7 +1098,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				if (end !== undefined) {
 					const line = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
 					if (line === undefined || !isConnector(line) || isLocked(index, line)) return out(pre)
-					return out({ ...pre, gesture: { _tag: "Ending", id: line.id, end, current: whole(p), onto: line[end]?.shape ?? null } })
+					return out({ ...pre, gesture: { _tag: "Ending", id: line.id, end, current: whole(p), onto: holdOf(line[end]) } })
 				}
 				const ids = topmost(index, props.selection).filter((id) => !isLocked(index, index.byId.get(id)!))
 				if (ids.length === 0) return out(pre)
@@ -1175,7 +1188,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			switch (g._tag) {
 				case "Idle": {
 					const deep = message.mod || mode === "inspect"
-					const hover = props.tool === "select" ? pickAimed(aimed(message.target, p), p, deep) : props.tool === "comment" ? pickTarget(index, message.target, m.scope, deep) : null
+					const hover = props.tool === "select" ? pickAimed(aimed(message.target, p), p, deep) : props.tool === "comment" ? pickTarget(index, message.target, m.scope, deep)
+						// the shape a line started here would be on
+						: edit && props.sketch !== undefined && (props.tool === "arrow" || props.tool === "line") ? landing(message, p, null)?.shape ?? null : null
 					return { model: { ...base, hover }, events: presence }
 				}
 				case "Panning":
@@ -1270,15 +1285,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 						}
 					}
 					// an end just short of a shape is taken by it, as one on it is
-					const reached = g.kind === "arrow" || g.kind === "line" ? (pickTarget(index, message.target, null, false) ?? attachNear(index, current, base.camera.zoom)) : null
-					// not the shape it started on: an arrow from a shape to itself has no length
-					const to = reached === g.from ? null : reached
-					return { model: { ...base, gesture: { ...g, current, centred: message.alt && fromMiddle(g.kind), to: to === g.from ? null : to } }, events: presence }
+					const to = g.kind === "arrow" || g.kind === "line" ? landing(message, current, g.from?.shape ?? null) : null
+					return { model: { ...base, gesture: { ...g, current, centred: message.alt && fromMiddle(g.kind), to } }, events: presence }
 				}
 				case "Pointing": {
 					const at = message.shift ? steppedAngle(g.points.at(-1) ?? g.start, p) : whole(p)
 					const current = closesLoop(g, at, m.camera.zoom) ? g.start : at
-					return { model: { ...base, gesture: { ...g, current, to: current === g.start ? null : landing(message.target, at, g.from) } }, events: presence }
+					return { model: { ...base, gesture: { ...g, current, to: current === g.start ? null : landing(message, at, g.from?.shape ?? null) } }, events: presence }
 				}
 				case "Drawing":
 					return { model: { ...base, gesture: { ...g, points: thinPoints([...g.points, [p.x, p.y]], 1.5 / m.camera.zoom) } }, events: presence }
@@ -1304,19 +1317,17 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { model: { ...base, gesture: top === null || g.ids.includes(top) ? g : { ...g, ids: [...g.ids, top] } }, events: presence }
 				}
 				case "Ending": {
-					// as a new arrow's end: the shape under the pointer, or the one it stops just short of. Not
-					// the shape its other end is on: an arrow from a shape to itself has no length
-					const onto = landing(message.target, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
+					const onto = landing(message, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
 					return { model: { ...base, gesture: { ...g, current: whole(p), onto } }, events: presence }
 				}
 				case "LineEditing": {
 					const line = openLine(g.id)
 					if (line === undefined || g.drag === null) return { model: base, events: presence }
-					return { model: { ...base, gesture: { ...g, drag: pulled(line, g.drag, p, message.target) } }, events: presence }
+					return { model: { ...base, gesture: { ...g, drag: pulled(line, g.drag, p, message) } }, events: presence }
 				}
 				case "Bending": {
 					const line = openLine(g.id)
-					return { model: { ...base, gesture: line === undefined ? idle : { ...g, drag: pulled(line, g.drag, p, message.target) } }, events: presence }
+					return { model: { ...base, gesture: line === undefined ? idle : { ...g, drag: pulled(line, g.drag, p, message) } }, events: presence }
 				}
 				case "Linking": {
 					const to = boardAt(index, p, new Set([g.from, ...ancestorsOf(index, g.from).map((a) => a.id)]))
@@ -1419,7 +1430,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					if (kind === "line" || kind === "arrow") {
 						// a press without a drag on a whiteboard starts a line put down point by point
 						if (!drag) return props.sketch === undefined ? { model: done, events: [] } : { model: { ...m, gesture: { _tag: "Pointing", kind, start: g.start, from: g.from, points: [], on: null, current: g.start, to: null } }, events: [] }
-						const [from, to] = endsApart(index, { x: g.start.x, y: g.start.y, ...(g.from !== null && { shape: g.from }) }, { x: g.current.x, y: g.current.y, ...(g.to !== null && { shape: g.to }) })
+						const [from, to] = endsApart(index, { x: g.start.x, y: g.start.y, ...g.from }, { x: g.current.x, y: g.current.y, ...g.to })
 						shape = newShape(props, kind, id, boxFromPoints(g.start, g.current), { from, to, route: props.drawStyle?.route ?? "straight" })
 					} else if (kind === "image") {
 						const image = props.image
