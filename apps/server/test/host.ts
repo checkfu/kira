@@ -245,3 +245,14 @@ interface StartAsked {
 	readonly bare?: true | undefined
 	readonly review?: true | undefined
 }
+
+/** All a start tells an agent, in the order it is told: what Kira says, what is asked, what is given. */
+export const toldOf = (
+	start:
+		| {
+				readonly about?: string | undefined
+				readonly text: string
+				readonly given?: string | undefined
+		  }
+		| undefined,
+): string => [start?.about ?? "", start?.text ?? "", start?.given ?? ""].join("\n\n")

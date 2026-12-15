@@ -14,7 +14,7 @@ import { CantAsk, CheckfuError } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import {
 	attemptOf,
-	BRIEF_END,
+	BRIEF_MOST,
 	briefOf,
 	ASK_ONLY_BRIEF,
 	PLAN_FIRST_BRIEF,
@@ -49,6 +49,7 @@ const checkfuAnswering = (
 	type Asked = {
 		readonly attempt: string
 		readonly text: string
+		readonly about?: string | undefined
 		readonly repo?: string | undefined
 		readonly environment?: string | undefined
 		readonly project?: string | undefined
@@ -278,15 +279,15 @@ describe("starting a run", () => {
 			Effect.gen(function* () {
 				const board = makeBoard(memory())
 				board.people.join(ADA, "Ada", ada)
-				const starts: Array<Told<"plan" | "text">> = []
+				const starts: Array<Told<"plan" | "text" | "about">> = []
 				const host = (fails: boolean) => ({
 					...nothingChanged,
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
 					end: () => Effect.void,
-					start: (options: Told<"plan" | "text">) => {
-						starts.push({ plan: options.plan, text: options.text })
+					start: (options: Told<"plan" | "text" | "about">) => {
+						starts.push({ plan: options.plan, text: options.text, about: options.about })
 						return fails
 							? Effect.fail(new CheckfuError({ status: 500, message: "down" }))
 							: Effect.succeed("cf_1")
@@ -305,8 +306,8 @@ describe("starting a run", () => {
 					[true, true],
 				)
 				for (const each of starts) {
-					assert.isTrue(each.text.startsWith(PLAN_FIRST_BRIEF))
-					assert.isTrue(each.text.endsWith("Fix the form"))
+					assert.isTrue(each.about?.startsWith(PLAN_FIRST_BRIEF))
+					assert.strictEqual(each.text, "Fix the form")
 				}
 				assert.strictEqual(board.code.get("s1")?.mode, "plans_first")
 				// once approved, a session started again has its agent's own tools and no plan-first words
@@ -314,7 +315,7 @@ describe("starting a run", () => {
 				starts.length = 0
 				const again = board.code.host({ id: "s2", title: "Go", prompt: "Next" }, ada, "k2")
 				yield* startRun(board, host(false), again, ada)
-				assert.deepStrictEqual(starts, [{ plan: undefined, text: "Next" }])
+				assert.deepStrictEqual(starts, [{ plan: undefined, text: "Next", about: undefined }])
 			}),
 	)
 
@@ -327,15 +328,15 @@ describe("starting a run", () => {
 				board.people.join(ADA, "Ada", ada)
 				board.projects.create({ id: "p", title: "Launch", description: "Ship it." }, ada, "kp")
 				board.projects.edit("p", "repo", null, "https://github.com/acme/app", ada, "kr")
-				const starts: Array<Told<"askOnly" | "text">> = []
+				const starts: Array<Told<"askOnly" | "text" | "about">> = []
 				const host = {
 					...nothingChanged,
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
 					end: () => Effect.void,
-					start: (options: Told<"askOnly" | "text">) => {
-						starts.push({ askOnly: options.askOnly, text: options.text })
+					start: (options: Told<"askOnly" | "text" | "about">) => {
+						starts.push({ askOnly: options.askOnly, text: options.text, about: options.about })
 						return Effect.succeed("cf_1")
 					},
 				}
@@ -346,9 +347,9 @@ describe("starting a run", () => {
 				)
 				yield* startRun(board, host, made, ada)
 				assert.strictEqual(starts[0]?.askOnly, true)
-				const text = starts[0]?.text ?? ""
+				assert.strictEqual(starts[0]?.text, "How does login work?")
+				const text = starts[0]?.about ?? ""
 				assert.isTrue(text.startsWith(ASK_ONLY_BRIEF))
-				assert.isTrue(text.endsWith("How does login work?"))
 				assert.include(text, "cloned at")
 				assert.notInclude(text, "branch named")
 				assert.notInclude(text, "pull request for your branch")
@@ -526,11 +527,29 @@ describe("starting a run", () => {
 				run: "cf_1",
 			})
 			assert.strictEqual(asked[0]?.attempt, "s1")
-			assert.include(asked[0]?.text ?? "", "Ship it.")
-			assert.include(asked[0]?.text ?? "", "KIR-1 Write the page (backlog)")
-			assert.isTrue(asked[0]?.text.endsWith(`${BRIEF_END}Build it`))
+			assert.include(asked[0]?.about ?? "", "Ship it.")
+			assert.include(asked[0]?.about ?? "", "KIR-1 Write the page (backlog)")
+			assert.strictEqual(asked[0]?.text, "Build it")
 		}),
 	)
+
+	it("tells the agent no more of a project than it has room for, and says what it left out", () => {
+		const { board } = started()
+		for (let at = 0; at < 200; at += 1) {
+			board.issues.file({ id: `long${at}`, title: "x".repeat(200), project: "p" }, ada, `l${at}`)
+		}
+		const many = briefOf(board, "p", "s1")
+		assert.isAtMost(many.length, BRIEF_MOST)
+		assert.isAbove(many.length, BRIEF_MOST - 1000)
+		assert.include(many, "Ship it.")
+		assert.match(many, /\d+ and more of its issues are not listed here\.$/u)
+		// a long description leaves room for some of the issues
+		board.projects.edit("p", "description", "Ship it.", "y".repeat(60_000), ada, "kd")
+		const long = briefOf(board, "p", "s1")
+		assert.isAtMost(long.length, BRIEF_MOST)
+		assert.include(long, "The description goes on in Kira.")
+		assert.include(long, `- KIR-2 ${"x".repeat(200)}`)
+	})
 
 	it.effect("tells a session started from an issue the issue, after its project", () =>
 		Effect.gen(function* () {
@@ -543,11 +562,11 @@ describe("starting a run", () => {
 			)
 			const { asked, checkfu } = checkfuAnswering(["cf_3"])
 			yield* startRun(board, checkfu, session, ada)
-			const text = asked[0]?.text ?? ""
+			const text = asked[0]?.about ?? ""
 			assert.include(text, 'This session works on the issue KIR-1, "Write the page"')
 			assert.include(text, '"Fixes KIR-1"')
 			assert.isBelow(text.indexOf("Ship it."), text.indexOf("works on the issue"))
-			assert.isTrue(text.endsWith(`${BRIEF_END}Fix it`))
+			assert.strictEqual(asked[0]?.text, "Fix it")
 		}),
 	)
 
@@ -562,7 +581,7 @@ describe("starting a run", () => {
 				board.projects.edit("p", "repo", null, "https://github.com/acme/api", ada, "k4")
 				yield* startRun(board, first.checkfu, session, ada)
 				assert.strictEqual(first.asked[0]?.repo, "https://github.com/acme/api")
-				const text = first.asked[0]?.text ?? ""
+				const text = first.asked[0]?.about ?? ""
 				assert.include(text, "acme/api, is cloned at /workspace/api.")
 				assert.include(text, "a branch named kira/s1")
 				assert.include(text, "Never push to the repository's default branch")
@@ -601,7 +620,7 @@ describe("starting a run", () => {
 					[kept.asked[0]?.environment, kept.asked[0]?.vaults],
 					["env_node", ["vault_gh", "vault_npm"]],
 				)
-				assert.include(kept.asked[0]?.text ?? "", "If `gh` is signed in, open a pull request")
+				assert.include(kept.asked[0]?.about ?? "", "If `gh` is signed in, open a pull request")
 				// a project with neither asks the host for neither, and says nothing of `gh`
 				board.projects.edit("p", "vaults", "vault_gh vault_npm", null, ada, "k7")
 				assert.notInclude(briefOf(board, "p", "s1"), "gh")
@@ -652,12 +671,12 @@ describe("starting a run", () => {
 				assert.isUndefined(plain?.bare)
 				const named = yield* run("a2", { kind: "branch", name: "release/2" })
 				assert.strictEqual(named?.branch, "release/2")
-				assert.include(named?.text ?? "", "release/2")
+				assert.include(named?.about ?? "", "release/2")
 				// a pull request of the team's own: its branch, with the project's access
 				const own = yield* run("a3", { kind: "pull", number: 7 })
 				assert.strictEqual(own?.branch, "fix/7")
 				assert.deepStrictEqual(own?.vaults, ["vault_gh"])
-				assert.include(own?.text ?? "", "pull request #7")
+				assert.include(own?.about ?? "", "pull request #7")
 				// one from a fork: someone else's code. No secrets of the project, no project's access, no
 				// branch of the fork's naming, and it is told whose code it is
 				const foreign = yield* run("a4", { kind: "pull", number: 8 })
@@ -665,8 +684,8 @@ describe("starting a run", () => {
 				assert.isUndefined(foreign?.project)
 				assert.isUndefined(foreign?.branch)
 				assert.strictEqual(foreign?.bare, true)
-				assert.include(foreign?.text ?? "", "someone else's code")
-				assert.include(foreign?.text ?? "", "refs/pull/8/head")
+				assert.include(foreign?.about ?? "", "someone else's code")
+				assert.include(foreign?.about ?? "", "refs/pull/8/head")
 			}),
 	)
 

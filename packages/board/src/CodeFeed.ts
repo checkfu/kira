@@ -62,6 +62,38 @@ export const CodeEvent = Schema.Struct({
 export type CodeEvent = typeof CodeEvent.Type
 
 /**
+ * How each message begins that tells an agent of its session (its project, its issue, the changes
+ * to review) and is Kira's, not its person's. The host reads all the first messages as one turn.
+ */
+export const ABOUT_SESSION = "[From Kira, about this session]\n\n"
+
+/**
+ * The events with a session's first messages as the one its person sent: what Kira told the agent
+ * is left out, and a prompt that went in several is put together, under the first one's id. A
+ * session from before ABOUT_SESSION has one first message, left as it is.
+ */
+export const withOneOpening = (events: ReadonlyArray<CodeEvent>): ReadonlyArray<CodeEvent> => {
+	const from = events.findIndex((event) => event.type === "user.message")
+	if (from === -1) {
+		return events
+	}
+	const after = events.findIndex((event, at) => at > from && event.type !== "user.message")
+	const until = after === -1 ? events.length : after
+	const opening = events.slice(from, until)
+	const asked = opening.filter((event) => !event.text.startsWith(ABOUT_SESSION))
+	const first = asked[0]
+	// nothing of Kira's among them: each is a message of its own, as its person sent it
+	if (first === undefined || asked.length === opening.length) {
+		return events
+	}
+	return [
+		...events.slice(0, from),
+		{ ...first, text: asked.map((event) => event.text).join("") },
+		...events.slice(until),
+	]
+}
+
+/**
  * How a tool call went, from everything the session's events say of it. One that stopped to ask
  * and has no answer yet has not run (`Waiting`); one its person denied never ran (`Denied`, with
  * the reason they gave, or none). Neither is a failure, and neither changed anything.

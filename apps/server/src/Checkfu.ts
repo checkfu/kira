@@ -44,6 +44,7 @@ import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
 import type { Spend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
+import { openingOf, piecesOf } from "./HostMessages.ts"
 import { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "./HostWork.ts"
 
 /**
@@ -1649,7 +1650,12 @@ export const makeCheckfu = (
 			readonly attempt: string
 			readonly model: string
 			readonly title: string
+			/** what its person asks */
 			readonly text: string
+			/** what Kira tells its agent before that: its project, its issue, how it is to work */
+			readonly about?: string | undefined
+			/** what it is given to work on, after that: the changes it is to review */
+			readonly given?: string | undefined
 			/** The repository it works on, cloned into its workspace; none for an empty one. */
 			readonly repo?: string | undefined
 			/** the project it belongs to: access its form made for another project is not used */
@@ -1747,7 +1753,7 @@ export const makeCheckfu = (
 							...(access === undefined
 								? {}
 								: { machine_credentials: [{ credential_id: access.credential }] }),
-							initial_events: [userMessage(options.text)],
+							initial_events: openingOf(options).map((text) => userMessage(text)),
 						}),
 					),
 				)
@@ -1794,14 +1800,10 @@ export const makeCheckfu = (
 						}),
 					),
 				)
-				yield* post(
-					made.id,
-					[
-						{ type: "system.message", content: [{ type: "text", text: options.context }] },
-						userMessage(options.text),
-					],
-					`kira-fork-${options.attempt}`,
-				)
+				yield* say(made.id, options.text, {
+					before: [{ type: "system.message", content: [{ type: "text", text: options.context }] }],
+					once: `kira-fork-${options.attempt}`,
+				})
 				return made.id
 			})
 
@@ -2137,6 +2139,44 @@ export const makeCheckfu = (
 					HttpClientRequest.bodyJsonUnsafe({ events }),
 				),
 			).pipe(Effect.asVoid)
+
+		/**
+		 * Sends what a person says, as several messages when it is too long for one. Those after the
+		 * first are read in the turn it starts (`steer`) unless the caller says how they go, so the
+		 * agent works from the whole. A release that does not know the field is sent it without, and
+		 * reads what follows the first once that turn is over: the caller is told.
+		 */
+		const say = (
+			session: string,
+			text: string,
+			how: {
+				readonly before?: ReadonlyArray<unknown>
+				readonly pictures?: ReadonlyArray<Picture>
+				readonly once?: string | undefined
+				readonly whileRunning?: WhileRunning | undefined
+			},
+		): Effect.Effect<"asked" | "without", CheckfuError> => {
+			const pieces = piecesOf(text)
+			const mode = how.whileRunning ?? (pieces.length === 1 ? undefined : "steer")
+			const go = (asked?: WhileRunning) =>
+				post(
+					session,
+					[
+						...(how.before ?? []),
+						...pieces.map((piece, index) =>
+							userMessage(piece, index === 0 ? how.pictures : [], asked),
+						),
+					],
+					how.once,
+				)
+			return go(mode).pipe(
+				Effect.as("asked" as const),
+				Effect.catchIf(
+					(error) => mode !== undefined && refusesWhileRunning(error),
+					() => Effect.as(go(), "without" as const),
+				),
+			)
+		}
 
 		/** The calls of one of Kira's own tools a session's agent made that nothing has answered, the newest first. */
 		const unanswered = (session: string, tool: string) =>
@@ -2628,7 +2668,7 @@ export const makeCheckfu = (
 										})),
 									}
 								: {}),
-							initial_events: [userMessage(options.text)],
+							initial_events: openingOf(options).map((text) => userMessage(text)),
 						}),
 					),
 				)
@@ -2874,14 +2914,7 @@ export const makeCheckfu = (
 				/** what the host does with it while the agent works; none: as it did before it was asked */
 				whileRunning?: WhileRunning,
 			): Effect.Effect<"asked" | "without", CheckfuError> =>
-				post(session, [userMessage(text, pictures, whileRunning)], once).pipe(
-					Effect.as("asked" as const),
-					// an older release does not know the field: the message goes without it, and so waits its
-					// turn as it always did. The caller is told, to say so.
-					Effect.catchIf(
-						(error) => whileRunning !== undefined && refusesWhileRunning(error),
-						() => Effect.as(post(session, [userMessage(text, pictures)], once), "without" as const),
-					),
+				say(session, text, { pictures, once, whileRunning }).pipe(
 					Effect.withSpan("Checkfu.message", { attributes: { "checkfu.session": session } }),
 				),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),

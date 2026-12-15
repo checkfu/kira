@@ -1,4 +1,4 @@
-import { callStates, changedNothing, pathIn } from "@kira/board/CodeFeed"
+import { callStates, changedNothing, pathIn, withOneOpening } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { ChangedFile } from "./ui/uicontext/components/Diff.ts"
 
@@ -126,7 +126,7 @@ export const changesOf = (
 export const firstChangedIn = (events: ReadonlyArray<CodeEvent>): string | null => {
 	const stateOf = callStates(events)
 	let turn: string | null = null
-	for (const event of events) {
+	for (const event of withOneOpening(events)) {
 		if (event.type === "user.message") {
 			turn = event.id
 		} else if (

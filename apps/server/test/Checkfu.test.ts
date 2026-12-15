@@ -1288,6 +1288,35 @@ describe("a host that does not answer", () => {
 			}),
 	)
 
+	it.effect("sends a message too long for one as several, read in the turn the first starts", () =>
+		Effect.gen(function* () {
+			for (const knows of [true, false]) {
+				const bodies: Array<string> = []
+				const checkfu = yield* client(
+					slow((_path, request) => {
+						const body =
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+						bodies.push(body)
+						return Effect.succeed(
+							!knows && body.includes("while_running")
+								? Response.json(
+										{ type: "error", error: { message: "Unrecognized key: while_running" } },
+										{ status: 400 },
+									)
+								: Response.json({}),
+						)
+					}),
+				)
+				const kind = yield* checkfu.message("sesn_1", "Word ".repeat(8000))
+				const modes = eventsOf(bodies.at(-1) ?? "").events.map((each) => each.while_running ?? null)
+				assert.deepStrictEqual(
+					[kind, modes],
+					knows ? ["asked", ["steer", "steer", "steer"]] : ["without", [null, null, null]],
+				)
+			}
+		}),
+	)
+
 	it.effect("does not send a message again for any other refusal", () =>
 		Effect.gen(function* () {
 			let sent = 0
