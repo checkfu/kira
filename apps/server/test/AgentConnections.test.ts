@@ -26,7 +26,7 @@ const sessionOf = Schema.decodeEffect(
 	Schema.fromJsonString(
 		Schema.Struct({
 			vault_ids: Schema.Array(Schema.String),
-			agent: Schema.Struct({ id: Schema.String, ...AgentSent.fields }),
+			agent: Schema.Struct({ id: Schema.String, overrides: AgentSent }),
 		}),
 	),
 )
@@ -186,17 +186,19 @@ describe("what the host is sent of a bot's connections", () => {
 				text: "Hello",
 				teammate: { door: DOOR },
 			})
-			const body = yield* sessionOf(
-				sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}",
-			)
+			const started = sent.find((each) => each.line === "POST /v1/sessions")?.body ?? "{}"
+			// what this session changes of its agent is under `overrides`: the agent service refuses a
+			// field it doesn't know, so one beside the id started no teammate's chat at all
+			assert.deepStrictEqual(Object.keys(JSON.parse(started).agent), ["type", "id", "overrides"])
+			const body = yield* sessionOf(started)
 			assert.deepStrictEqual(body.vault_ids, ["vlt_ben"])
 			assert.strictEqual(body.agent.id, "agent_host_1")
 			assert.deepStrictEqual(
-				body.agent.mcp_servers.map((each) => [each.name, each.url]),
+				body.agent.overrides.mcp_servers.map((each) => [each.name, each.url]),
 				[["kira", `${DOOR}${BOT_DOOR_PATH}`]],
 			)
 			// and none of the tools of a connection: only the door's, the browser's and the host's own
-			assert.isFalse(JSON.stringify(body.agent.tools).includes("app_"))
+			assert.isFalse(JSON.stringify(body.agent.overrides.tools).includes("app_"))
 			// the owner's chat names the agent alone, as it did
 			sent.length = 0
 			yield* checkfu.startChat({
