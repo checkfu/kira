@@ -68,6 +68,9 @@ export const snapped = (
 	return { dx: x?.by ?? 0, dy: y?.by ?? 0, guides }
 }
 
+const edge = (way: -1 | 0 | 1, start: number, size: number) =>
+	way === 0 ? [] : [way === -1 ? start : start + size]
+
 /**
  * Where a box being resized snaps: only the edges its handle moves, each meeting an x or y worth
  * meeting when it comes within reach. `moves` says which way the handle pulls each axis: back to
@@ -81,8 +84,6 @@ export const edgesSnapped = (
 	frame: Box,
 	reach = SNAP_REACH,
 ): Snapped => {
-	const edge = (way: -1 | 0 | 1, start: number, size: number) =>
-		way === 0 ? [] : [way === -1 ? start : start + size]
 	const x = nearest(edge(moves.x, sizing.x, sizing.width), targets.xs, reach)
 	const y = nearest(edge(moves.y, sizing.y, sizing.height), targets.ys, reach)
 	const guides = [

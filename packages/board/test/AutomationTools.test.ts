@@ -75,17 +75,18 @@ describe("the address a credential is for", () => {
 	})
 })
 
+const say = (
+	connection: string | null,
+	tool: string | null,
+	before?: (board: ReturnType<typeof setUp>) => void,
+) => problemsOf(calling(connection, tool), before).join("|")
+
 describe("a tool step", () => {
 	it("can be turned on when its connection is the bot's own and working, and its tool confirmed", () => {
 		assert.deepStrictEqual(problemsOf(calling("c1", "search", { query: "{{trigger.body.q}}" })), [])
 	})
 
 	it("says exactly what is missing", () => {
-		const say = (
-			connection: string | null,
-			tool: string | null,
-			before?: (board: ReturnType<typeof setUp>) => void,
-		) => problemsOf(calling(connection, tool), before).join("|")
 		assert.include(say(null, "search"), "Name its connection and its tool")
 		assert.include(say("c1", null), "Name its connection and its tool")
 		assert.include(say("nope", "search"), "no connection nope")

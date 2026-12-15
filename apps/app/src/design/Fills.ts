@@ -128,6 +128,10 @@ const listed = (value: string | undefined): ReadonlyArray<string> =>
 /** Whether a text's background is cut to its letters: what it is painted with is its background. */
 const cutToLetters = (styles: Styles): boolean => styles["background-clip"] === "text"
 
+// a list shorter than the layers starts over, as CSS has it
+const nth = (list: ReadonlyArray<string>, index: number, plain: string) =>
+	list[index % Math.max(1, list.length)] ?? plain
+
 /** A layer's fills, the one on top first. */
 export const readFills = (styles: Styles, text: boolean): ReadonlyArray<Fill> => {
 	const bottom = styles[text && !cutToLetters(styles) ? "color" : "background-color"] ?? ""
@@ -138,9 +142,6 @@ export const readFills = (styles: Styles, text: boolean): ReadonlyArray<Fill> =>
 	const sizes = listed(styles["background-size"])
 	const positions = listed(styles["background-position"])
 	const repeats = listed(styles["background-repeat"])
-	// a list shorter than the layers starts over, as CSS has it
-	const nth = (list: ReadonlyArray<string>, index: number, plain: string) =>
-		list[index % Math.max(1, list.length)] ?? plain
 	return [
 		...listed(styles["background-image"]).map((css, index): Fill => {
 			const size = nth(sizes, index, PLAIN.size)

@@ -79,6 +79,10 @@ const boardPictured = (asked: BoardLook) =>
 		return yield* sendable({ ...drawing, svg: yield* carrying(drawing.svg) })
 	})
 
+/** Sends a request; an answer that isn't a success fails. */
+const sendBy = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest) =>
+	http.execute(request).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk))
+
 /**
  * Answers what an agent asked of this page about the design or the whiteboard it has open: a
  * layer's or the board's picture, where layers are drawn, or what is selected. The server waits for it; a page that cannot says so, so
@@ -96,10 +100,9 @@ export class DrawLook extends Command.Service<DrawLook>()("kira/DrawLook", {
 	static readonly layer = this.toLayer(
 		Effect.map(HttpClient.HttpClient, (http) => ({ look, selected }) => {
 			const at = `${LOOK_PATH}${look}`
-			const send = (request: HttpClientRequest.HttpClientRequest) =>
-				http.execute(request).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk))
 			const tell = (told: LookTold) =>
-				send(
+				sendBy(
+					http,
 					HttpClientRequest.put(at).pipe(
 						HttpClientRequest.bodyText(JSON.stringify(told), "application/json"),
 					),
@@ -126,7 +129,8 @@ export class DrawLook extends Command.Service<DrawLook>()("kira/DrawLook", {
 						const { bytes, scale } = yield* asked._tag === "Board"
 							? boardPictured(asked)
 							: pictured(http, asked)
-						return yield* send(
+						return yield* sendBy(
+							http,
 							HttpClientRequest.put(`${at}?scale=${scale}`).pipe(
 								HttpClientRequest.bodyUint8Array(bytes, "image/png"),
 							),

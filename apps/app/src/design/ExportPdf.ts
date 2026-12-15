@@ -20,9 +20,10 @@ export interface PdfPage {
 /** Objects a page takes: itself, its picture and what draws it. */
 const EACH = 3
 
+// the catalog is 1 and the list of pages 2; each page's three follow
+const first = (index: number) => 3 + index * EACH
+
 export const picturesPdf = (pages: ReadonlyArray<PdfPage>): Uint8Array<ArrayBuffer> => {
-	// the catalog is 1 and the list of pages 2; each page's three follow
-	const first = (index: number) => 3 + index * EACH
 	const document = pdfDocument([
 		[encode("<< /Type /Catalog /Pages 2 0 R >>")],
 		[

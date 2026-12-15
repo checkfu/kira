@@ -63,6 +63,11 @@ export const ONE_CHANGE = { layer: Schema.optional(Schema.String), ...PARTS }
 /** The most layers one change names. */
 export const CHANGED_LAYERS = 100
 
+const flag = (value: boolean | undefined) => (value === undefined ? undefined : value ? "1" : "")
+
+/** A part that null takes off: the canvas writes that as no words. */
+const orNone = (value: string | null | undefined) => (value === null ? "" : value)
+
 /** One layer's change as ops. Refused when a style is not allowed, or it changes nothing. */
 export const changeOps = (change: LayerChange, stem: string): ReadonlyArray<Op> => {
 	const { layer } = change
@@ -89,9 +94,6 @@ export const changeOps = (change: LayerChange, stem: string): ReadonlyArray<Op> 
 		value: string | undefined,
 	): ReadonlyArray<Op> =>
 		value === undefined ? [] : [{ _tag: "SetLayer", id: `${stem}${id}`, layer, slot: name, value }]
-	/** A part that null takes off: the canvas writes that as no words. */
-	const orNone = (value: string | null | undefined) => (value === null ? "" : value)
-	const flag = (value: boolean | undefined) => (value === undefined ? undefined : value ? "1" : "")
 	const ops = [
 		...styles.flatMap(([prop, value]) =>
 			value === null ? [style(`off:${prop}`, prop, null)] : [],

@@ -84,6 +84,11 @@ const setUp = (trust: "trusted" | "untrusted" = "trusted") => {
 
 const framed = (inner: string) => `<div style="width: 100px; display: flex">${inner}</div>`
 
+const font = (from?: string, family = "Acme") => ({
+	command: "DesignSetFont",
+	input: { design: "d1", family, ...(from === undefined ? {} : { from }) },
+})
+
 describe("pictures and fonts a bot names by a web address", () => {
 	it.effect("a picture is read once, kept with the design, and drawn from there", () =>
 		Effect.gen(function* () {
@@ -152,10 +157,6 @@ describe("pictures and fonts a bot names by a web address", () => {
 	it.effect("a font is given to a design from its file, and taken off again", () =>
 		Effect.gen(function* () {
 			const { board, run } = setUp()
-			const font = (from?: string, family = "Acme") => ({
-				command: "DesignSetFont",
-				input: { design: "d1", family, ...(from === undefined ? {} : { from }) },
-			})
 			const given = yield* run("act_many", {
 				commands: [
 					font("https://fonts.example.com/acme.woff2"),
