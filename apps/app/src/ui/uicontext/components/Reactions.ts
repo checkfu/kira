@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema, Stream } from "effect"
 import { Popover, PopoverTrigger } from "./Popover.ts"
 import { sx } from "./Sx.ts"
-import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 
 // Reactions: the small emoji answers under a message ("👍 3"), and a picker to add one. A chip shows
 // the emoji and how many reacted; the reader's own reaction is tinted and pressed, and pressing a

@@ -310,10 +310,12 @@ export const measureBetween = (a: Box, b: Box): ReadonlyArray<Measure> => {
 		cx = a.x + a.w / 2
 	const inside = a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h
 	if (inside) {
-		out.push({ axis: "x", from: b.x, to: a.x, at: cy, size: a.x - b.x })
-		out.push({ axis: "x", from: a.x + a.w, to: b.x + b.w, at: cy, size: b.x + b.w - (a.x + a.w) })
-		out.push({ axis: "y", from: b.y, to: a.y, at: cx, size: a.y - b.y })
-		out.push({ axis: "y", from: a.y + a.h, to: b.y + b.h, at: cx, size: b.y + b.h - (a.y + a.h) })
+		out.push(
+			{ axis: "x", from: b.x, to: a.x, at: cy, size: a.x - b.x },
+			{ axis: "x", from: a.x + a.w, to: b.x + b.w, at: cy, size: b.x + b.w - (a.x + a.w) },
+			{ axis: "y", from: b.y, to: a.y, at: cx, size: a.y - b.y },
+			{ axis: "y", from: a.y + a.h, to: b.y + b.h, at: cx, size: b.y + b.h - (a.y + a.h) },
+		)
 		return out.filter((m) => m.size > 0)
 	}
 	if (b.x >= a.x + a.w) {

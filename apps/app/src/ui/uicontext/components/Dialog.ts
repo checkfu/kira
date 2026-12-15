@@ -21,7 +21,7 @@ import {
 	typography,
 } from "./tokens.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
-import { labels, localeSource } from "./Locale.ts"
+import { labels } from "./Locale.ts"
 import { dialogLabels } from "./locale/en/dialog.ts"
 
 const { t } = labels(dialogLabels)

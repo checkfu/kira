@@ -31,7 +31,6 @@ import { StepPicker } from "./StepPicker.ts"
 import { SampleEmail } from "./SampleEmail.ts"
 import { pullLines, withPull } from "./domain/EmailParser.ts"
 import { Outcome, pendingOf, refusalOf } from "./domain/Outcome.ts"
-import { RunStatus } from "./domain/Run.ts"
 import {
 	conditionsFromGroups,
 	conditionsHold,
@@ -1413,7 +1412,11 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					? $.emit(StepPanelEvents.RequestedConnect({ id: p.id }))
 					: m
 			case "ClickedReconnect":
-				return editable(p) && idle(p) && p.can.includes("connect") && p.account?.value != null
+				return editable(p) &&
+					idle(p) &&
+					p.can.includes("connect") &&
+					p.account?.value !== undefined &&
+					p.account?.value !== null
 					? $.emit(StepPanelEvents.RequestedConnect({ id: p.id, account: p.account.value }))
 					: m
 			case "ClickedRefreshOptions":
@@ -1574,10 +1577,7 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				if (all.length === 0) {
 					return m
 				}
-				const at = Math.max(
-					0,
-					all.findIndex((t) => t === active),
-				)
+				const at = Math.max(0, all.indexOf(active))
 				const next = all[(at + (message.key === "ArrowUp" ? -1 : 1) + all.length) % all.length]!
 				return $.evolve({ pickActive: next }).run(
 					HtmlCommand.scrollIntoView(DataOptionRef.at(next), silent, { block: "nearest" }),
@@ -2489,7 +2489,10 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 							? "The step changed since its test. Test it again to continue."
 							: "Test the step to continue."
 		const continueLabel =
-			lastStage && test?.samples?.value != null && current === "test"
+			lastStage &&
+			test?.samples?.value !== undefined &&
+			test?.samples?.value !== null &&
+			current === "test"
 				? "Continue with selected record"
 				: "Continue"
 

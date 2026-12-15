@@ -4,7 +4,7 @@ import { Checkbox } from "./Checkbox.ts"
 import { sx, liveRegion } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
 import { color, density, font, leading, space, stroke, weight } from "./tokens.stylex.ts"
-import { labels, localeSource } from "./Locale.ts"
+import { labels } from "./Locale.ts"
 import { checkboxGroupLabels } from "./locale/en/checkboxGroup.ts"
 
 const { t } = labels(checkboxGroupLabels)

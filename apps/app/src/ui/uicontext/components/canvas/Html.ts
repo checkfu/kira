@@ -68,7 +68,7 @@ const parseHtml = (html: string): Node => {
 	const tags = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gu
 	let at = 0
 	for (let m = tags.exec(clean); m !== null; m = tags.exec(clean)) {
-		const top = stack[stack.length - 1]!
+		const top = stack.at(-1)!
 		if (m.index > at) {
 			top.children.push({
 				tag: "#text",
@@ -106,7 +106,7 @@ const parseHtml = (html: string): Node => {
 		}
 	}
 	if (at < clean.length) {
-		stack[stack.length - 1]!.children.push({
+		stack.at(-1)!.children.push({
 			tag: "#text",
 			attrs: {},
 			children: [],
@@ -420,12 +420,12 @@ export const htmlToShapes = (
 				kept[k] = parent[k]
 			}
 		}
-		const classes = (node.attrs["class"] ?? "").split(/\s+/u).filter((c) => c !== "")
+		const classes = new Set((node.attrs["class"] ?? "").split(/\s+/u))
 		const matched = rules
 			.filter(
 				(r) =>
 					(r.tag === undefined || r.tag === node.tag) &&
-					r.classes.every((c) => classes.includes(c)) &&
+					r.classes.every((c) => classes.has(c)) &&
 					(r.id === undefined || r.id === node.attrs["id"]) &&
 					(r.tag !== undefined || r.classes.length > 0 || r.id !== undefined),
 			)

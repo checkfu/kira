@@ -162,5 +162,5 @@ export const choiceWords = (
 		choice.effort === "default" ? null : `${effortName[choice.effort]} effort`,
 		choice.fast ? "Fast" : null,
 	]
-		.filter((w): w is string => w != null && w !== "")
+		.filter((w): w is string => w !== undefined && w !== null && w !== "")
 		.join(" · ")

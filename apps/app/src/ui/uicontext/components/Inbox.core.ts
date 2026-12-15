@@ -304,7 +304,9 @@ export const movedTo = (
  * (`current`) the row moved to opens in its place, so the keys walk the rows as the reader reads.
  */
 export const walksTo = (props: InboxProps, item: string): "move" | "follow" =>
-	props.current == null || props.current === item ? "move" : "follow"
+	props.current === undefined || props.current === null || props.current === item
+		? "move"
+		: "follow"
 
 /**
  * Every key the list answers, once: the names it listens for (`on`), how a sheet of keys shows them
@@ -399,7 +401,7 @@ export const InboxLogic = InboxDefinition.logic({
 			PressedKey: ({ key }) => {
 				// undo works on an empty list too: the last row done is the one to bring back
 				if (key === "z") {
-					return props.undo == null
+					return props.undo === undefined || props.undo === null
 						? $.model
 						: $.emit(InboxEvents.RequestedUndo({ id: props.undo.id }))
 				}
@@ -463,7 +465,9 @@ export const InboxLogic = InboxDefinition.logic({
 			ClickedUnsnooze: ({ item }) =>
 				has(item) ? moveOn(item).emit(InboxEvents.RequestedSnooze({ item, until: null })) : $.model,
 			ClickedUndo: () =>
-				props.undo == null ? $.model : $.emit(InboxEvents.RequestedUndo({ id: props.undo.id })),
+				props.undo === undefined || props.undo === null
+					? $.model
+					: $.emit(InboxEvents.RequestedUndo({ id: props.undo.id })),
 			ClickedMarkAllRead: () => {
 				const unread = inboxRows(props.items, "all", props.now)
 					.filter((i) => !i.read && i.fixed !== true)

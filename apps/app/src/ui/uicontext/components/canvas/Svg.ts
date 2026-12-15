@@ -60,7 +60,7 @@ export const parseTree = (text: string): SvgNode | null => {
 	for (const m of clean.matchAll(
 		/<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/gu,
 	)) {
-		const top = stack[stack.length - 1]!
+		const top = stack.at(-1)!
 		if (m[5] !== undefined) {
 			top.text += decode(m[5])
 			continue
@@ -291,7 +291,7 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 		if (sub === null) {
 			start(x, y)
 		}
-		const last = sub!.nodes[sub!.nodes.length - 1]!
+		const last = sub!.nodes.at(-1)!
 		last.out = { x: c1x - last.x, y: c1y - last.y }
 		sub!.nodes.push({ x: px, y: py, in: { x: c2x - px, y: c2y - py } })
 	}
@@ -306,7 +306,7 @@ export const parsePathData = (d: string): ReadonlyArray<Sub> => {
 				const s: Sub = sub
 				s.closed = true
 				const first = s.nodes[0]!,
-					last = s.nodes[s.nodes.length - 1]!
+					last = s.nodes.at(-1)!
 				if (
 					s.nodes.length > 1 &&
 					Math.abs(first.x - last.x) < 1e-6 &&

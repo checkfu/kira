@@ -66,11 +66,14 @@ export const PickFailure = /* @__PURE__ */ Schema.Literals([
 ])
 export type PickFailure = typeof PickFailure.Type
 
-export class PickFailed extends Schema.TaggedError<PickFailed>()("PickFailed", {
-	reason: PickFailure,
-	/** the name of the file it's about, for "unreadable" and "refused" */
-	file: Schema.optional(Schema.String),
-}) {}
+export class PickFailed extends Schema.TaggedError<PickFailed, { readonly brand: unique symbol }>()(
+	"PickFailed",
+	{
+		reason: PickFailure,
+		/** the name of the file it's about, for "unreadable" and "refused" */
+		file: Schema.optional(Schema.String),
+	},
+) {}
 
 /**
  * Opens the system's picker and succeeds with what the person chose: an empty list when they
@@ -209,8 +212,8 @@ export const filePickerLayer = (source: FileSource): Layer.Layer<PickFiles> => {
 					type: file.mimeType || typeOfName(name),
 					size: file.size ?? 0,
 					uri: file.uri,
-					...(file.width == null ? {} : { width: file.width }),
-					...(file.height == null ? {} : { height: file.height }),
+					...(file.width === undefined || file.width === null ? {} : { width: file.width }),
+					...(file.height === undefined || file.height === null ? {} : { height: file.height }),
 				}
 			})
 			const kept = accept.length === 0 ? chosen : chosen.filter((file) => matchesType(file, accept))

@@ -91,7 +91,10 @@ export type RecordFilesEvents = typeof RecordFilesEvents.Type
 const answerTo = (props: RecordFilesProps, model: RecordFilesModel) =>
 	model.sent === null
 		? undefined
-		: outcomeFor(props.outcome == null ? [] : [props.outcome], model.sent.request)
+		: outcomeFor(
+				props.outcome === undefined || props.outcome === null ? [] : [props.outcome],
+				model.sent.request,
+			)
 
 /** The request in flight, if the app hasn't answered it yet. */
 export const inFlight = (props: RecordFilesProps, model: RecordFilesModel) => {

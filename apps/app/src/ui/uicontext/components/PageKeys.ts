@@ -142,7 +142,12 @@ export const takesPageKey = (event: KeyboardEvent): boolean => {
 	}
 	const surface = target?.closest(layer)
 	// a toast is a dialog in the top layer, but it never takes typing
-	if (surface != null && !leaving(surface) && surface.closest("[data-toast-viewport]") === null) {
+	if (
+		surface !== undefined &&
+		surface !== null &&
+		!leaving(surface) &&
+		surface.closest("[data-toast-viewport]") === null
+	) {
 		return false
 	}
 	const document = target?.ownerDocument ?? globalThis.document

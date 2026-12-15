@@ -55,7 +55,7 @@ export const canUndo = (history: SceneHistory) => history.past.length > 0
 export const canRedo = (history: SceneHistory) => history.future.length > 0
 
 export const undo = (state: Edit): Edit => {
-	const last = state.history.past[state.history.past.length - 1]
+	const last = state.history.past.at(-1)
 	if (last === undefined) {
 		return state
 	}

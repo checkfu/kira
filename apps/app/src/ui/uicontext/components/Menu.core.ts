@@ -183,6 +183,10 @@ export const eventOf = (
 				}
 				break
 			}
+			// neither can be picked
+			case "Label":
+			case "Separator":
+				break
 		}
 	}
 	return undefined

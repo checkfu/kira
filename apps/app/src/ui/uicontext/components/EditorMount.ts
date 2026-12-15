@@ -3696,7 +3696,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	}
 	/** Whether an event is a table's: one the listener below gives the table, and the text's handlers leave alone. */
 	const inTable = (event: Event) =>
-		(event.target as Element | null)?.closest?.("[data-table]") != null
+		((event.target as Element | null)?.closest?.("[data-table]") ?? null) !== null
 	for (const type of [
 		"beforeinput",
 		"input",
@@ -4279,7 +4279,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const up = event.key === "ArrowUp"
 		const index = doc.findIndex((b) => b.id === sel.focus.block)
 		const runs = columnRuns(doc)
-		const shown = (i: number) => nodes.get(doc[i]!.id)?.el.offsetParent != null
+		const shown = (i: number) => (nodes.get(doc[i]!.id)?.el.offsetParent ?? null) !== null
 		const caret = caretRect(sel)
 		const box = (
 			containerOf(sel.focus.block) ?? nodes.get(sel.focus.block)?.el
@@ -4335,7 +4335,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const spans = run.columns.flatMap((column) => {
 			const last = column.filter(shown).at(-1)
 			const el = last === undefined ? undefined : nodes.get(doc[last]!.id)?.el.parentElement
-			if (last === undefined || el == null) {
+			if (last === undefined || el === undefined || el === null) {
 				return []
 			}
 			const r = el.getBoundingClientRect()
@@ -5100,7 +5100,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			return
 		}
 		// while its menu is open the gutter stays put; focus left on the handle doesn't pin it
-		if (gutter()?.querySelector("[data-popup-open]") != null) {
+		if ((gutter()?.querySelector("[data-popup-open]") ?? null) !== null) {
 			return
 		}
 		if (!inBand(event.clientX, event.clientY)) {
@@ -5532,7 +5532,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const g = gutter()
 			// the handle itself, not the block menu that opens inside it
 			const handle =
-				target?.closest?.("[data-menu-popup]") == null
+				(target?.closest?.("[data-menu-popup]") ?? null) === null
 					? (target?.closest?.("[data-block-handle]") ?? null)
 					: null
 			if (handle !== null && g !== null && g.contains(handle) && event.button === 0) {
@@ -5550,7 +5550,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const g = gutter()
 			// the handle itself, not the block menu that opens inside it
 			const handle =
-				target?.closest?.("[data-menu-popup]") == null
+				(target?.closest?.("[data-menu-popup]") ?? null) === null
 					? (target?.closest?.("[data-block-handle]") ?? null)
 					: null
 			if (
@@ -5665,7 +5665,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			const g = gutter()
 			// the handle itself, not the block menu that opens inside it
 			const handle =
-				target?.closest?.("[data-menu-popup]") == null
+				(target?.closest?.("[data-menu-popup]") ?? null) === null
 					? (target?.closest?.("[data-block-handle]") ?? null)
 					: null
 			if (handle !== null && g !== null && g.contains(handle) && event.detail > 0) {
@@ -5689,7 +5689,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (
 				event.key !== "Escape" ||
 				blockSel.length === 0 ||
-				target?.closest?.("[data-menu-popup]") == null ||
+				(target?.closest?.("[data-menu-popup]") ?? null) === null ||
 				!(gutter()?.contains(target) ?? false)
 			) {
 				return

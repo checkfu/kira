@@ -59,7 +59,6 @@ import {
 	Mark,
 	MentionRef,
 	offsetText,
-	paragraph,
 	plainText,
 	lineAfter,
 	pressEnter,
@@ -88,7 +87,6 @@ import {
 	EditorChangeToken,
 	EditorEvents,
 	EditorProps,
-	EditorUpload,
 	itemKey,
 	linkPages,
 	menuItems,
@@ -1395,7 +1393,10 @@ const FadeHiddenEdges = /* @__PURE__ */ Mount.make(
 				sizes.observe(node)
 				node.addEventListener("scroll", edges, { passive: true })
 				edges()
-				return () => (sizes.disconnect(), node.removeEventListener("scroll", edges))
+				return () => {
+					sizes.disconnect()
+					node.removeEventListener("scroll", edges)
+				}
 			}),
 			(stop) => Effect.sync(stop),
 		).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),

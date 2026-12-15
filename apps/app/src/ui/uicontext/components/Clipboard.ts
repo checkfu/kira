@@ -12,10 +12,10 @@ export interface ClipboardShape {
 	readonly read?: () => Effect.Effect<string, ClipboardUnavailable>
 }
 
-export class ClipboardUnavailable extends Schema.TaggedError<ClipboardUnavailable>()(
-	"ClipboardUnavailable",
-	{ cause: Schema.Unknown },
-) {}
+export class ClipboardUnavailable extends Schema.TaggedError<
+	ClipboardUnavailable,
+	{ readonly brand: unique symbol }
+>()("ClipboardUnavailable", { cause: Schema.Unknown }) {}
 
 /** A clipboard from a function that writes text. */
 export const writeWith = (write: (text: string) => Promise<unknown> | unknown): ClipboardShape => ({
@@ -66,7 +66,7 @@ export const readClipboard: Effect.Effect<string, ClipboardUnavailable> =
 	/* @__PURE__ */ Effect.gen(function* () {
 		const clipboard = yield* Clipboard
 		return clipboard.read === undefined
-			? yield* Effect.fail(new ClipboardUnavailable({ cause: "Can't read" }))
+			? yield* new ClipboardUnavailable({ cause: "Can't read" })
 			: yield* clipboard.read()
 	})
 
@@ -84,6 +84,5 @@ export const ReadText = /* @__PURE__ */ Command.make(
 export const CopyText = /* @__PURE__ */ Command.make(
 	"uicontext/CopyText",
 	{ args: { text: Schema.String }, mode: "switch" },
-	({ text }) =>
-		writeClipboard(text).pipe(Effect.match({ onSuccess: () => true, onFailure: () => false })),
+	({ text }) => writeClipboard(text).pipe(Effect.isSuccess),
 )

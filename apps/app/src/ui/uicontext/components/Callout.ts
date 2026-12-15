@@ -6,7 +6,7 @@ import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, font, leading, space, stroke, weight } from "./tokens.stylex.ts"
 import type { Tone } from "./variants.ts"
-import { labels, localeSource } from "./Locale.ts"
+import { labels } from "./Locale.ts"
 import { calloutLabels } from "./locale/en/callout.ts"
 
 const { t } = labels(calloutLabels)

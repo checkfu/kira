@@ -367,7 +367,7 @@ export const readBoard = (
 				if (points.length < 2) {
 					return []
 				}
-				const [first, last] = [points[0]!, points[points.length - 1]!]
+				const [first, last] = [points[0]!, points.at(-1)!]
 				const bound = (v: unknown, end: "from" | "to") => {
 					const on = str(rec(v)?.["elementId"])
 					const shape = ids.get(on)

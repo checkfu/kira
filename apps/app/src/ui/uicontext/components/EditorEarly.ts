@@ -32,7 +32,7 @@ export function catchEarlyInput() {
 			node.nodeType === 1 ? (node as Element) : node.parentElement
 		)?.closest<HTMLElement>("[data-block]")
 		const block = blockEl?.dataset.block
-		if (blockEl == null || block === undefined) {
+		if (blockEl === undefined || blockEl === null || block === undefined) {
 			return null
 		}
 		const range = document.createRange()
@@ -43,7 +43,7 @@ export function catchEarlyInput() {
 		for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
 			if (
 				!range.intersectsNode(text) ||
-				text.parentElement?.closest("[aria-hidden=true]") != null
+				(text.parentElement?.closest("[aria-hidden=true]") ?? null) !== null
 			) {
 				continue
 			}

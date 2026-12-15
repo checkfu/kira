@@ -322,8 +322,8 @@ const smoothPath = (pieces: ReturnType<typeof smoothPieces>) =>
 /** The middle of a polyline's longest run: where its label sits. */
 const longestMid = (pts: ReadonlyArray<Point>): Point => {
 	let best = {
-			x: (pts[0]!.x + pts[pts.length - 1]!.x) / 2,
-			y: (pts[0]!.y + pts[pts.length - 1]!.y) / 2,
+			x: (pts[0]!.x + pts.at(-1)!.x) / 2,
+			y: (pts[0]!.y + pts.at(-1)!.y) / 2,
 		},
 		length = -1
 	for (let i = 1; i < pts.length; i++) {
@@ -400,7 +400,7 @@ export const routePath = (
 		if (route !== "curved") {
 			return {
 				d: [a, ...via, b].map((p, i) => `${i === 0 ? "M" : "L"}${pt(p)}`).join(" "),
-				before: via[via.length - 1]!,
+				before: via.at(-1)!,
 				after: via[0]!,
 				mid,
 			}
@@ -408,7 +408,7 @@ export const routePath = (
 		const pieces = smoothPieces([a, ...via, b])
 		return {
 			d: smoothPath(pieces),
-			before: pieces[pieces.length - 1]![2],
+			before: pieces.at(-1)![2],
 			after: pieces[0]![1],
 			mid,
 		}
@@ -417,7 +417,7 @@ export const routePath = (
 		const pts = squarePoints(a, b, via)
 		const { runs, turns } = rounded(pts)
 		const d = `M${pt(a)}${runs.map(([, end], i) => ` L${pt(end)}${turns[i] === undefined ? "" : turnPath(turns[i])}`).join("")}`
-		return { d, before: pts[pts.length - 2]!, after: pts[1]!, mid: longestMid(pts) }
+		return { d, before: pts.at(-2)!, after: pts[1]!, mid: longestMid(pts) }
 	}
 	return {
 		d: `M${pt(a)} L${pt(b)}`,
@@ -501,7 +501,7 @@ export const inkOutline = (
 			[cx, cy] = points[i + 1]!
 		smooth.push({ x: (ax + bx * 2 + cx) / 4, y: (ay + by * 2 + cy) / 4 })
 	}
-	smooth.push({ x: points[points.length - 1]![0], y: points[points.length - 1]![1] })
+	smooth.push({ x: points.at(-1)![0], y: points.at(-1)![1] })
 	const n = smooth.length
 	const widths: Array<number> = []
 	let pressure = pressed === undefined ? 0.6 : heft(0)
@@ -536,7 +536,7 @@ export const inkOutline = (
 		for (let i = 1; i < pts.length - 1; i++) {
 			d += ` Q${pt(pts[i]!)} ${r2((pts[i]!.x + pts[i + 1]!.x) / 2)} ${r2((pts[i]!.y + pts[i + 1]!.y) / 2)}`
 		}
-		return `${d} L${pt(pts[pts.length - 1]!)}`
+		return `${d} L${pt(pts.at(-1)!)}`
 	}
 	const endR = widths[n - 1]!,
 		startR = widths[0]!

@@ -374,7 +374,7 @@ const movesOf = (model: RecordListModel, props: RecordListProps): Moves => {
 	}
 	const groupBy = viewOf(props.view, "list").groupBy
 	const groupOf = (item: Item) =>
-		groupBy == null
+		groupBy === undefined || groupBy === null
 			? ""
 			: groupValue(
 					values.findLast((v) => v.item === item.id && v.key === groupBy)?.value ??
@@ -1930,7 +1930,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			}
 			const picked = menuPick(value, NONE)
 			// a choice of the field offered beside this one sets that field, and leaves this one
-			if (picked._tag === "Also") return commitMany(picked.key, rows, () => picked.value, true)
+			if (picked._tag === "Also") {
+				return commitMany(picked.key, rows, () => picked.value, true)
+			}
 			const next = picked._tag === "None" ? null : choiceValue(property, picked.value)
 			return commitMany(key, rows, () => next, true)
 		}

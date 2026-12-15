@@ -114,7 +114,10 @@ export const titleOf = (link: Pick<RecordLink, "url" | "title">) =>
 const answerTo = (props: RecordLinksProps, model: RecordLinksModel) =>
 	model.sent === null
 		? undefined
-		: outcomeFor(props.outcome == null ? [] : [props.outcome], model.sent.request)
+		: outcomeFor(
+				props.outcome === undefined || props.outcome === null ? [] : [props.outcome],
+				model.sent.request,
+			)
 
 /** The request in flight, if the app hasn't answered it yet. */
 export const inFlight = (props: RecordLinksProps, model: RecordLinksModel) => {
