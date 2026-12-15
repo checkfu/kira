@@ -71,6 +71,7 @@ export const TABLES = [
 	"automation_step_outputs",
 	"automation_hooks",
 	"automation_secrets",
+	"secret_asks",
 	"automation_notices",
 	"imports",
 	"read_marks",

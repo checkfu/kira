@@ -1999,4 +1999,23 @@ ALTER TABLE design_tokens ADD COLUMN description TEXT;
 	`
 ALTER TABLE issues ADD COLUMN estimate INTEGER;
 `,
+	// a bot asking its person for a secret: the words of the ask, never the value. The card in the
+	// bot's chat sends the value to the agent service by the ask's id; saving closes it
+	`
+CREATE TABLE secret_asks (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	name TEXT NOT NULL,
+	site TEXT NOT NULL,
+	header TEXT NOT NULL,
+	before TEXT NOT NULL,
+	why TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	ended_at INTEGER,
+	ended TEXT
+) STRICT;
+CREATE UNIQUE INDEX secret_asks_open ON secret_asks (person, bot, name) WHERE ended_at IS NULL;
+`,
 ]

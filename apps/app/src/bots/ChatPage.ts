@@ -26,6 +26,7 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { ApprovalCards } from "../ApprovalCards.ts"
+import { SecretAskCards } from "./SecretAsks.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
@@ -668,6 +669,14 @@ export const BotChatPage = Html.component({
 						key: `asks:${chat.id}`,
 						props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
 						// the bot hears its person's answer in the chat, as if they had said it
+						onEmit: only({
+							Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
+						}),
+					}),
+					// what the bot asked its person for, a secret: said where it would go; the bot hears the answer
+					SecretAskCards(h, {
+						key: `secrets:${chat.id}`,
+						props: { bot: chat.bot, name },
 						onEmit: only({
 							Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
 						}),

@@ -1700,6 +1700,29 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				)
 				return { done: `Set the watch ${watch.id}: when a message says "${watch.phrase}"` }
 			}
+			case "SecretAsk": {
+				const given = decode(Acts.SecretAsk.input, input)
+				const asked = board.secretAsks.ask(
+					{
+						id: call.newId("ask"),
+						secret: {
+							name: given.name,
+							site: given.site,
+							header: given.header,
+							before: given.before ?? "",
+						},
+						why: given.why,
+					},
+					call.actor.by,
+					call.actor,
+				)
+				return {
+					done:
+						"saved" in asked
+							? `${given.name} is already saved: use it as {{secrets.${given.name}}} in an automation's web step.`
+							: `Asked your person for ${asked.ask.name}: they see a card in this chat saying it goes to ${asked.ask.site} in the ${asked.ask.header} header. You are told here when they save or decline. Wait for that; you never see the value.`,
+				}
+			}
 			case "WatchRemove": {
 				const given = decode(Acts.WatchRemove.input, input)
 				board.watches.remove(given.watch, call.actor)
