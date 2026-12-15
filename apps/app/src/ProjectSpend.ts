@@ -82,6 +82,8 @@ export const ProjectSpend = Html.component({
 	}),
 	message: ProjectSpendMessage,
 	queries: { detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) } },
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, saving: 0 }),
 }).make({
 	init: () => ({ writing: NOTHING, saving: 0, error: null }),
 	update: ($, message) => {

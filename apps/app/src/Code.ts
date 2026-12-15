@@ -22,9 +22,6 @@ const HARNESS_LABELS: Record<SessionHarness, string> = {
 	codex: "Codex",
 }
 
-/** The tools to pick from, in the order the board names them. */
-export const HARNESSES = MachineHarness.literals.map((id) => ({ id, label: HARNESS_LABELS[id] }))
-
 /** A coding tool's name as people know it. */
 export const harnessLabel = (harness: SessionHarness) => HARNESS_LABELS[harness]
 

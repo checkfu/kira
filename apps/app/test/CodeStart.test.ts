@@ -30,6 +30,25 @@ import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 const BEA = "bea@example.com"
 const STUDIO = `machine_${"a".repeat(32)}`
 const LAPTOP = `machine_${"b".repeat(32)}`
+const tool = (id: "claude-code" | "codex", installed: boolean) => ({
+	tool: id,
+	installed,
+	model: null,
+	usual: null,
+})
+
+/** What a machine says of how it is set up: which tools are installed on it. */
+const setUp = (claude: boolean, codex: boolean) => ({
+	_tag: "Stands" as const,
+	arrangement: {
+		start: "/Users/bea",
+		folders: [],
+		offered: [],
+		tools: [tool("claude-code", claude), tool("codex", codex)],
+	},
+})
+const SET_UP = setUp(true, true)
+
 const machine = (id: string, name: string, owner: string, online = true) => ({
 	id,
 	name,
@@ -58,6 +77,16 @@ const memory = (): Sql => {
 		atomically: (work) => work(),
 	}
 }
+
+/** Starting "Tidy up" on the studio machine, on one of its tools. */
+const starts = (harness: "claude-code" | "codex") =>
+	StartCode.make({
+		prompt: "Tidy up",
+		project: null,
+		machine: STUDIO,
+		harness,
+		askedIn: null,
+	}).pipe(answered)
 
 describe("starting a session", () => {
 	it("starts on the agents' host when there is one, on its first model, with no machine needed", () => {
@@ -106,6 +135,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(Locator.text("model time", { exact: false }))
 				.toBeAbsent()
@@ -166,9 +196,53 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("switch", { name: ASKS_LABEL }))
 				.toBeAbsent()
+		})
+	})
+
+	it("on a machine, offers the tools installed there and starts on one of them", () => {
+		const sent = { _tag: "Sent" as const, text: "Tidy up", mode: null, queued: false }
+		for (const { has, on } of [
+			{ has: [false, true], on: "codex" },
+			{ has: [true, true], on: "claude-code" },
+			// with neither, both stay
+			{ has: [false, false], on: "claude-code" },
+		] as const) {
+			scene((s) => {
+				s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+					.loaded("projects", [])
+					.loaded("models", [])
+					.loaded("setup", setUp(has[0], has[1]))
+					.mounted(ReadAsks, NEVER_CHOSEN)
+					.childEmit(Composer, "start", sent)
+					.expectExact(starts(on))
+					.resolve(StartCode, { id: "code_1" })
+					.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			})
+		}
+	})
+
+	it("on a machine that does not say how it is set up, starts as it always did", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.loadFailed("setup", "The machine's connector is an earlier one.")
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Tidy up",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(starts("claude-code"))
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
 
@@ -198,6 +272,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				// no host is set up here: the server answers no models
 				.loaded("models", [])
+				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				// nothing says a host is missing: Code works on the machine
 				.expect(HtmlLocator.role("status"))
@@ -244,6 +319,7 @@ describe("starting a session", () => {
 							.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 							.loaded("projects", [])
 							.loaded("models", [])
+							.loaded("setup", SET_UP)
 							.mounted(ReadAsks, NEVER_CHOSEN)
 							// no host is no reason to say a session from an issue cannot run
 							.expect(HtmlLocator.role("status"))
@@ -619,6 +695,7 @@ describe("words written while a session starts", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
@@ -655,6 +732,7 @@ describe("words written while a session starts", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
