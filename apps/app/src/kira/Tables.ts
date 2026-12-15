@@ -109,7 +109,11 @@ export class ArchivedRowsOf extends Query.InfiniteService<ArchivedRowsOf>()("kir
 	)
 }
 
-/** Makes a table at the top, or in a doc, under a new id, with a Name field to start with, and answers the id. */
+/**
+ * Makes a table under a new id, with a Name field to start with, and answers the id. One in a doc
+ * is written in where it stands, so it starts with something to write in: a second column and
+ * three empty rows. One at the top opens as a page and starts with none: left as it was, it goes.
+ */
 export class CreateTable extends AppCommand.Service<CreateTable>()("kira/CreateTable", {
 	args: {
 		title: Title,
@@ -122,38 +126,45 @@ export class CreateTable extends AppCommand.Service<CreateTable>()("kira/CreateT
 	invalidates: () => [TablesOf],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed, newId) =>
-				({ title, doc, project }) =>
-					Effect.tap(newId("table"), (id) =>
-						Effect.andThen(
-							UiRpc.wrap(
-								keyed((key) =>
-									client.TableCreate({
-										table: {
-											id,
-											title,
-											...(doc === undefined ? {} : { doc }),
-											...(project === undefined ? {} : { project }),
-										},
-										key,
-									}),
-								),
-							),
-							Effect.flatMap(newId("field"), (field) =>
-								UiRpc.wrap(
-									keyed((key) =>
-										client.FieldAdd({
-											table: id,
-											field: { id: field, name: "Name", kind: "text" },
-											key,
-										}),
-									),
-								),
-							),
-						),
+		withClient((client, keyed, newId) => {
+			const addField = (table: string, name: string) =>
+				Effect.flatMap(newId("field"), (id) =>
+					UiRpc.wrap(
+						keyed((key) => client.FieldAdd({ table, field: { id, name, kind: "text" }, key })),
 					),
-		),
+				)
+			const addRow = (table: string) =>
+				Effect.flatMap(newId("row"), (id) =>
+					UiRpc.wrap(keyed((key) => client.RowAdd({ row: { id, table, cells: {} }, key }))),
+				)
+			return ({ title, doc, project }) =>
+				Effect.gen(function* () {
+					const id = yield* newId("table")
+					yield* UiRpc.wrap(
+						keyed((key) =>
+							client.TableCreate({
+								table: {
+									id,
+									title,
+									...(doc === undefined ? {} : { doc }),
+									...(project === undefined ? {} : { project }),
+								},
+								key,
+							}),
+						),
+					)
+					yield* addField(id, "Name")
+					if (doc !== undefined) {
+						// the table stands without these: one that is refused is added by hand
+						const row = Effect.ignore(addRow(id))
+						yield* Effect.all([Effect.ignore(addField(id, "Notes")), row, row, row], {
+							concurrency: "unbounded",
+							discard: true,
+						})
+					}
+					return id
+				})
+		}),
 	)
 }
 
