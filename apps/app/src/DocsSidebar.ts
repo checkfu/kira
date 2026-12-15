@@ -1,5 +1,6 @@
 import { DEPTH } from "@kira/board/Docs"
 import type { DocListed } from "@kira/board/Docs"
+import type { DataTable } from "@kira/board/DataTables"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { ListNavigation } from "effect/ui/kit"
@@ -41,6 +42,9 @@ import {
 } from "./doc/Moving.ts"
 import type { Aim, Place } from "./doc/Moving.ts"
 import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
+import { entriesOf, entriesUnder, factsOf } from "./doc/Entries.ts"
+import type { Entry } from "./doc/Entries.ts"
+import { NewEntry } from "./NewEntry.ts"
 import { DocRowActions } from "./doc/RowActions.ts"
 import { CopyText } from "./Clipboard.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -62,8 +66,9 @@ import {
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
-// start one. Docs on an issue are listed on their issue. A doc folds the docs inside it away
+// Docs' sidebar: every doc and table at the top, with what is inside each doc under it, and one
+// New, which offers both. Docs and tables are one list (doc/Entries.ts): a table is a row with a
+// table's icon, and holds nothing. Docs on an issue are listed on their issue. A doc folds the docs inside it away
 // from a chevron in its icon's place, there while the row is pointed at, or always on a touch
 // screen; one with none inside starts folded, and opened says so. At a row's end are "+", a new
 // doc inside it, and "…" (doc/RowActions.ts), there while the row is pointed at or holds the focus. Opening a doc inside a fold made from another page opens the fold, to show where it is.
@@ -89,7 +94,6 @@ import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts
 const KINDS = {
 	doc: {
 		heading: "Docs",
-		create: "New doc",
 		failed: "the docs",
 		icon: "doc",
 		href: docHref,
@@ -340,27 +344,20 @@ const MarkOpened = Command.make(
 		}),
 )
 
-/** A doc as the list draws it, or that it holds none: `level` is how many docs the doc is inside. */
-interface Shown {
-	readonly _tag: "Doc" | "NoneInside"
-	readonly doc: DocListed
+/** A row as the list draws it, or that a doc holds none: `level` is how many docs it is inside. */
+type Shown = (Entry | { readonly _tag: "NoneInside"; readonly doc: DocListed }) & {
 	readonly level: number
-}
-
-/** The docs under each place, oldest first: the order the board lists them in. */
-export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
-	const under = new Map<string | null, Array<DocListed>>()
-	for (const doc of docs) {
-		const inside = under.get(doc.home) ?? []
-		inside.push(doc)
-		under.set(doc.home, inside)
-	}
-	return under
 }
 
 /** The docs read, or none yet. */
 const docsOf = (read: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DocListed> => [])
+
+/** The live tables read, or none yet. */
+const tablesOf = (read: AsyncResult.AsyncResult<ReadonlyArray<DataTable>, unknown>) =>
+	Option.getOrElse(AsyncResult.value(read), (): ReadonlyArray<DataTable> => []).filter(
+		(table) => !table.archived,
+	)
 
 const sameAim = (a: Aim, b: Aim): boolean =>
 	a._tag === "To" && b._tag === "To" ? samePlace(a.place, b.place) : a._tag === b._tag
@@ -396,9 +393,16 @@ const DocsSidebarShown = Html.component({
 		// the archived ones too: the list at the foot keeps those archived themselves
 		all: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind, archived: true } }) },
 		projects: { query: Projects, args: () => ({}) },
-		tables: { query: TablesOf, args: () => ({}) },
+		// those in a doc too: each is drawn under its doc
+		tables: {
+			query: TablesOf,
+			args: ({ props }) => (props.kind === "doc" ? { inDocs: true } : undefined),
+		},
 		// the archived ones too: an archived table waits in the list at the foot, as a doc does
-		allTables: { query: TablesOf, args: () => ({ archived: true }) },
+		allTables: {
+			query: TablesOf,
+			args: ({ props }) => (props.kind === "doc" ? { archived: true } : undefined),
+		},
 	},
 }).make({
 	init: () => ({
@@ -482,7 +486,7 @@ const DocsSidebarShown = Html.component({
 			ToggledArchived: () => $.evolve({ archived: toggledShelf }),
 			PickedUp: ({ id }) => $.evolve({ drag: { _tag: "Dragging", doc: id, aim: NOWHERE } }),
 			DraggedOver: (over) => {
-				const aim = aimedAt(docsOf($.queries.docs), over.item, over)
+				const aim = aimedAt(docsOf($.queries.docs), over.item, over, tablesOf($.queries.tables))
 				// each pixel is told: only a new aim draws anything
 				return $.model.drag._tag === "Dragging" && sameAim($.model.drag.aim, aim)
 					? $.model
@@ -494,7 +498,7 @@ const DocsSidebarShown = Html.component({
 			DroppedOn: (over) => {
 				const docs = docsOf($.queries.docs)
 				const doc = docs.find((each) => each.id === over.item)
-				const aim = aimedAt(docs, over.item, over)
+				const aim = aimedAt(docs, over.item, over, tablesOf($.queries.tables))
 				const put = $.evolve({ drag: STILL })
 				if (doc === undefined || aim._tag === "Nowhere") {
 					return put
@@ -561,10 +565,14 @@ const DocsSidebarShown = Html.component({
 		const listed = docsOf(h.queries.docs)
 		// a design file or a whiteboard is listed flat, wherever it sits
 		const docs = props.kind === "doc" ? listed : listed.map((doc) => ({ ...doc, home: null }))
-		const under = docsUnder(docs)
-		// a fold made from another page opens when the doc opened since is inside it
+		const tables = props.kind === "doc" ? tablesOf(h.queries.tables) : []
+		const entries = entriesOf(docs, tables)
+		const under = entriesUnder(entries)
+		// a fold made from another page opens when the doc or table opened since is inside it
 		const path = new Set(
-			props.current === null ? [] : docsAbove(docs, props.current).map((d) => d.id),
+			props.current === null
+				? []
+				: docsAbove(entries.map(factsOf), props.current).map((above) => above.id),
 		)
 		const inside = (doc: DocListed) => (under.get(`doc:${doc.id}`) ?? []).length > 0
 		// one with none inside starts shut: opened, it says it has none
@@ -578,9 +586,11 @@ const DocsSidebarShown = Html.component({
 			...(shut(doc)
 				? []
 				: inside(doc)
-					? (under.get(`doc:${doc.id}`) ?? []).flatMap((inner) => tree(inner, level + 1))
+					? (under.get(`doc:${doc.id}`) ?? []).flatMap((inner) => drawn(inner, level + 1))
 					: [{ _tag: "NoneInside" as const, doc, level }]),
 		]
+		const drawn = (entry: Entry, level: number): ReadonlyArray<Shown> =>
+			entry._tag === "Doc" ? tree(entry.doc, level) : [{ ...entry, level }]
 		// docs with no project first, then each project's; a doc on an issue shows on its issue
 		// designs and whiteboards are flat lists: the one changed last is first. Docs keep the
 		// order of their tree
@@ -588,22 +598,28 @@ const DocsSidebarShown = Html.component({
 			props.kind === "doc"
 				? (under.get(null) ?? [])
 				: (under.get(null) ?? []).toSorted(
-						(a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1),
+						(a, b) =>
+							factsOf(b).updatedAt - factsOf(a).updatedAt ||
+							(factsOf(a).id < factsOf(b).id ? 1 : -1),
 					)
 		const now = nowOf(h)
-		const loose = tops.filter((doc) => doc.project === null).flatMap((doc) => tree(doc, 0))
+		const loose = tops
+			.filter((entry) => factsOf(entry).project === null)
+			.flatMap((entry) => drawn(entry, 0))
 		const sections = liveProjectsOf(h.queries.projects)
 			.map((project) => ({
 				project,
-				docs: tops.filter((doc) => doc.project === project.id).flatMap((doc) => tree(doc, 0)),
+				rows: tops
+					.filter((entry) => factsOf(entry).project === project.id)
+					.flatMap((entry) => drawn(entry, 0)),
 			}))
-			.filter((section) => section.docs.length > 0)
-		// the docs as they are drawn, top to bottom: what the arrow keys move through
-		const order = [...loose, ...sections.flatMap((section) => section.docs)].flatMap(
-			({ _tag, doc }) => (_tag === "Doc" ? [doc.id] : []),
+			.filter((section) => section.rows.length > 0)
+		// the rows as they are drawn, top to bottom: what the arrow keys move through
+		const order = [...loose, ...sections.flatMap((section) => section.rows)].flatMap((shown) =>
+			shown._tag === "NoneInside" ? [] : [factsOf(shown).id],
 		)
 		// archived themselves; those put away with one above them come back with it
-		// each opens its page, which offers Restore; tables only beside docs, where they are listed
+		// each opens its page, which offers Restore
 		const archived = [
 			...Option.getOrElse(AsyncResult.value(h.queries.all), () => []).flatMap((doc) =>
 				doc.archived
@@ -641,114 +657,131 @@ const DocsSidebarShown = Html.component({
 				})
 				.children(rows.map(row))
 		}
-		const link = (doc: DocListed, level: number) =>
-			h.a
-				.attrs({
-					href: kind.href(doc.id),
-					"aria-current": props.current === doc.id ? "page" : undefined,
-					...sx(
-						sidebar.link,
-						INDENT[level] ?? indent.l4,
-						nests && styles.acted,
-						props.current === doc.id && sidebar.current,
-						goes({ home: `doc:${doc.id}`, project: null }) && styles.into,
-					),
-				})
-				.ref(Row.at(doc.id))
-				// Enter on a doc opens it for writing: the caret goes to its title. With a modifier the
-				// browser's own opening (a new tab) is left alone, and a click keeps focus where it is.
-				// An arrow key, Home or End goes to another doc, when there is one that way
-				.on(
-					"keydown",
-					(press) => {
-						const { key, shift, meta, ctrl, alt } = press
-						if (props.kind === "doc" && key === "Enter" && !shift && !meta && !ctrl && !alt) {
-							return DocsSidebarMessage.EnteredDoc({ id: doc.id })
-						}
-						if (!ListNavigation.isKey(press)) {
-							return undefined
-						}
-						const to = ListNavigation.target(key, {
-							at: order.indexOf(doc.id),
-							last: order.length - 1,
-							loop: "none",
-						})
-						const id = to === undefined ? undefined : order[to]
-						return id === undefined || id === doc.id
-							? undefined
-							: DocsSidebarMessage.MovedTo({ id })
-					},
-					{ preventDefault: true },
-				)
-				.children(
-					nests
-						? h.span.attrs(sx(styles.icon, sidebar.icon)).children(FrameIcon(h, kind.icon))
-						: sidebarIcon(h, kind.icon),
-					h.span.attrs(sx(styles.title)).children(doc.title),
-					// not part of the row's name: a row is found and spoken by its title alone
-					h.span
-						.attrs({ "aria-hidden": "true", ...sx(styles.when) })
-						.children(ago(doc.updatedAt, now)),
-				)
-		const row = ({ _tag, doc, level }: Shown) =>
-			_tag === "NoneInside"
-				? h.div
-						.key(`none:${doc.id}`)
-						.attrs(sx(styles.none, NONE_AT[level] ?? noneAt.l4))
-						.children("No docs inside")
-				: nests
-					? h.div
-							.key(doc.id)
-							.attrs({
-								...dragSortAttrs.item(doc.id),
-								...dragSortAttrs.into(doc.id),
-								"data-drop": goes({ home: `doc:${doc.id}`, project: null }) ? "inside" : undefined,
-								...sx(styles.branch, docBranch),
+		const link = (entry: Entry, level: number) => {
+			const { id, title, updatedAt } = factsOf(entry)
+			return (
+				h.a
+					.attrs({
+						href: entry._tag === "Doc" ? kind.href(id) : tableHref(id),
+						"aria-current": props.current === id ? "page" : undefined,
+						...sx(
+							sidebar.link,
+							INDENT[level] ?? indent.l4,
+							nests && styles.acted,
+							props.current === id && sidebar.current,
+							goes({ home: `doc:${id}`, project: null }) && styles.into,
+						),
+					})
+					.ref(Row.at(id))
+					// Enter on a doc opens it for writing: the caret goes to its title. With a modifier the
+					// browser's own opening (a new tab) is left alone, and a click keeps focus where it is.
+					// An arrow key, Home or End goes to another doc, when there is one that way
+					.on(
+						"keydown",
+						(press) => {
+							const { key, shift, meta, ctrl, alt } = press
+							const plain = !shift && !meta && !ctrl && !alt
+							if (nests && entry._tag === "Doc" && key === "Enter" && plain) {
+								return DocsSidebarMessage.EnteredDoc({ id })
+							}
+							if (!ListNavigation.isKey(press)) {
+								return undefined
+							}
+							const to = ListNavigation.target(key, {
+								at: order.indexOf(id),
+								last: order.length - 1,
+								loop: "none",
 							})
-							.children(
-								link(doc, level),
-								h.button
-									.attrs({
-										type: "button",
-										"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
-										"aria-expanded": shut(doc) ? "false" : "true",
-										...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
-									})
-									.on(
-										"click",
-										inside(doc)
-											? DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) })
-											: DocsSidebarMessage.ToggledNone({ id: doc.id }),
-									)
-									.children(
-										h.span
-											.attrs(sx(styles.chevron, shut(doc) && styles.folded))
-											.children(FrameIcon(h, "chevronDown", 14)),
-									),
-								h.div.attrs(sx(styles.actions)).children(
-									DocRowActions(h, {
-										key: `actions:${doc.id}`,
-										props: {
-											id: doc.id,
-											title: doc.title,
-											home: doc.home,
-											holds: level + 1 < DEPTH,
-										},
-										onEmit: {
-											AskedNewInside: () => DocsSidebarMessage.AskedNewInside({ id: doc.id }),
-											AskedCopyLink: () =>
-												DocsSidebarMessage.AskedCopyLink({ id: doc.id, title: doc.title }),
-											AskedArchive: () =>
-												DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
-											Renamed: ({ to }) =>
-												DocsSidebarMessage.Renamed({ id: doc.id, was: doc.title, to }),
-											Placed: ({ home }) => DocsSidebarMessage.Placed({ id: doc.id, home }),
-											LetGo: () => DocsSidebarMessage.MovedTo({ id: doc.id }),
-										},
-									}),
+							const next = to === undefined ? undefined : order[to]
+							return next === undefined || next === id
+								? undefined
+								: DocsSidebarMessage.MovedTo({ id: next })
+						},
+						{ preventDefault: true },
+					)
+					.children(
+						entry._tag === "Table"
+							? sidebarIcon(h, "grid")
+							: nests
+								? h.span.attrs(sx(styles.icon, sidebar.icon)).children(FrameIcon(h, kind.icon))
+								: sidebarIcon(h, kind.icon),
+						h.span.attrs(sx(styles.title)).children(title),
+						// not part of the row's name: a row is found and spoken by its title alone
+						h.span
+							.attrs({ "aria-hidden": "true", ...sx(styles.when) })
+							.children(ago(updatedAt, now)),
+					)
+			)
+		}
+		const row = (shown: Shown) => {
+			const { level } = shown
+			if (shown._tag === "NoneInside") {
+				return h.div
+					.key(`none:${shown.doc.id}`)
+					.attrs(sx(styles.none, NONE_AT[level] ?? noneAt.l4))
+					.children("No docs inside")
+			}
+			if (shown._tag === "Table") {
+				return h.div
+					.key(shown.table.id)
+					.attrs({ ...dragSortAttrs.into(shown.table.id), ...sx(styles.branch) })
+					.children(link(shown, level))
+			}
+			const { doc } = shown
+			return nests
+				? h.div
+						.key(doc.id)
+						.attrs({
+							...dragSortAttrs.item(doc.id),
+							...dragSortAttrs.into(doc.id),
+							"data-drop": goes({ home: `doc:${doc.id}`, project: null }) ? "inside" : undefined,
+							...sx(styles.branch, docBranch),
+						})
+						.children(
+							link(shown, level),
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
+									"aria-expanded": shut(doc) ? "false" : "true",
+									...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
+								})
+								.on(
+									"click",
+									inside(doc)
+										? DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) })
+										: DocsSidebarMessage.ToggledNone({ id: doc.id }),
+								)
+								.children(
+									h.span
+										.attrs(sx(styles.chevron, shut(doc) && styles.folded))
+										.children(FrameIcon(h, "chevronDown", 14)),
 								),
-							)
-					: link(doc, level).key(doc.id)
+							h.div.attrs(sx(styles.actions)).children(
+								DocRowActions(h, {
+									key: `actions:${doc.id}`,
+									props: {
+										id: doc.id,
+										title: doc.title,
+										home: doc.home,
+										holds: level + 1 < DEPTH,
+									},
+									onEmit: {
+										AskedNewInside: () => DocsSidebarMessage.AskedNewInside({ id: doc.id }),
+										AskedCopyLink: () =>
+											DocsSidebarMessage.AskedCopyLink({ id: doc.id, title: doc.title }),
+										AskedArchive: () =>
+											DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
+										Renamed: ({ to }) =>
+											DocsSidebarMessage.Renamed({ id: doc.id, was: doc.title, to }),
+										Placed: ({ home }) => DocsSidebarMessage.Placed({ id: doc.id, home }),
+										LetGo: () => DocsSidebarMessage.MovedTo({ id: doc.id }),
+									},
+								}),
+							),
+						)
+				: link(shown, level).key(doc.id)
+		}
 		const nav = h.nav.attrs({
 			"aria-label": kind.heading,
 			...dragSortAttrs.outerScroll,
@@ -756,61 +789,34 @@ const DocsSidebarShown = Html.component({
 		})
 		return (nests ? nav.onMount(DocRowDrag({})) : nav).children(
 			props.bare !== true && sidebarHeading(h, kind.heading),
-			h.button
-				.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
-				.on("click", DocsSidebarMessage.ClickedNew())
-				.children(sidebarIcon(h, "plus"), kind.create),
+			"create" in kind
+				? h.button
+						.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
+						.on("click", DocsSidebarMessage.ClickedNew())
+						.children(sidebarIcon(h, "plus"), kind.create)
+				: NewEntry(h, {
+						key: "new",
+						props: { look: "row" },
+						onEmit: {
+							ChoseDoc: () => DocsSidebarMessage.ClickedNew(),
+							ChoseTable: () => DocsSidebarMessage.ClickedNewTable(),
+						},
+					}),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-			failedRead(h, kind.failed, h.queries.docs),
+			failedRead(h, kind.failed, h.queries.docs) ??
+				(nests ? failedRead(h, "the tables", h.queries.tables) : null),
 			// with none yet, its New row above is all it holds: a sidebar holds rows, not sentences
 			loose.length > 0 && level(null, loose),
-			sections.map(({ project, docs: inside }) =>
+			sections.map(({ project, rows }) =>
 				h.section
 					.key(project.id)
 					.attrs({ "aria-label": project.title, ...sx(sidebar.group) })
 					.children(
 						h.h3.attrs(sx(sidebar.groupName)).children(project.title),
-						level(project.id, inside),
+						level(project.id, rows),
 					),
 			),
-			// tables sit beside docs: at the top of the workspace, each a page of rows
-			props.kind === "doc" &&
-				h.section
-					.key("tables")
-					.attrs({ "aria-label": "Tables", ...sx(sidebar.group) })
-					.children(
-						h.h3.attrs(sx(sidebar.groupName)).children("Tables"),
-						Option.getOrElse(AsyncResult.value(h.queries.tables), () => []).flatMap((table) =>
-							table.archived
-								? []
-								: [
-										h.a
-											.key(table.id)
-											.attrs({
-												href: tableHref(table.id),
-												"aria-current": props.current === table.id ? "page" : undefined,
-												...sx(
-													sidebar.link,
-													indent.l0,
-													props.current === table.id && sidebar.current,
-												),
-											})
-											.children(
-												sidebarIcon(h, "grid"),
-												h.span.attrs(sx(styles.title)).children(table.title),
-												// as a doc's row: dim, and not part of the row's name
-												h.span
-													.attrs({ "aria-hidden": "true", ...sx(styles.when) })
-													.children(ago(table.updatedAt, now)),
-											),
-									],
-						),
-						h.button
-							.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
-							.on("click", DocsSidebarMessage.ClickedNewTable())
-							.children(sidebarIcon(h, "plus"), "New table"),
-					),
 			archivedShelf(h, {
 				shelf: model.archived,
 				onToggle: DocsSidebarMessage.ToggledArchived(),

@@ -395,8 +395,8 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
 
 /**
  * A click on a link inside the drawer closes it: the person is going somewhere. So does a click on
- * a button that says it opens a page of its own (`data-opens-page`): New table makes one and goes
- * to it, and the page's name field only takes the caret once it has read its rows.
+ * anything that says it opens a page of its own (`data-opens-page`): a new table is
+ * made and gone to, and its page's name field only takes the caret once it has read its rows.
  */
 const CloseOnLink = /* @__PURE__ */ Mount.makeStream("AppShell.CloseOnLink", {}, (node: HTMLElement) =>
 	Stream.callback<null>((queue) =>

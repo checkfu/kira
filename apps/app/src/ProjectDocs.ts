@@ -5,7 +5,10 @@ import { Making } from "./Making.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { docsUnder } from "./DocsSidebar.ts"
+import type { DataTable } from "@kira/board/DataTables"
+import { entriesOf, entriesUnder, factsOf } from "./doc/Entries.ts"
+import type { Entry } from "./doc/Entries.ts"
+import { NewEntry } from "./NewEntry.ts"
 import {
 	CreateDoc,
 	CreateTable,
@@ -18,19 +21,18 @@ import {
 	UNTITLED,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
-import { NotLoaded } from "./NotLoaded.ts"
+import { failedRead, NotLoaded } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A project's docs: every doc at its top, with the docs inside each under it, the way Docs'
-// sidebar shows them under the project, and a way to start one in the project. The tables that
-// name the project follow, with a way to start one of those too.
+// sidebar shows them under the project, the tables that name the project among them, and one New
+// for both.
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: 12, padding: 32 },
@@ -79,14 +81,20 @@ const ProjectDocsMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 })
 
-/** Each doc of a project in the order it is drawn, with how far in it sits. */
-export const projectTree = (docs: ReadonlyArray<DocListed>) => {
-	const under = docsUnder(docs)
+/** Each doc and table of a project in the order it is drawn, with how far in it sits. */
+export const projectTree = (
+	docs: ReadonlyArray<DocListed>,
+	tables: ReadonlyArray<DataTable> = [],
+) => {
+	const under = entriesUnder(entriesOf(docs, tables))
 	const walk = (
 		home: string | null,
 		level: number,
-	): ReadonlyArray<{ readonly doc: DocListed; readonly level: number }> =>
-		(under.get(home) ?? []).flatMap((doc) => [{ doc, level }, ...walk(`doc:${doc.id}`, level + 1)])
+	): ReadonlyArray<{ readonly entry: Entry; readonly level: number }> =>
+		(under.get(home) ?? []).flatMap((entry) => [
+			{ entry, level },
+			...(entry._tag === "Doc" ? walk(`doc:${entry.doc.id}`, level + 1) : []),
+		])
 	return walk(null, 0)
 }
 
@@ -100,7 +108,8 @@ export const ProjectDocs = Html.component({
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		docs: { query: Docs, args: ({ props }) => ({ filter: { project: props.id } }) },
-		tables: { query: TablesOf, args: ({ props }) => ({ project: props.id }) },
+		// every live one: those in this project's docs name no project of their own
+		tables: { query: TablesOf, args: () => ({ inDocs: true }) },
 	},
 }).make({
 	init: () => ({ error: null, making: "ready" as const }),
@@ -158,9 +167,12 @@ export const ProjectDocs = Html.component({
 	],
 	view: (h, model) => {
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
-		const tables = Option.getOrElse(AsyncResult.value(h.queries.tables), () => [])
 		const tree = projectTree(
 			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
+			// one in a doc is drawn under its doc, when that is in the project
+			Option.getOrElse(AsyncResult.value(h.queries.tables), () => []).filter(
+				(table) => table.home !== null || table.project === h.props.id,
+			),
 		)
 		return Page(
 			h,
@@ -198,55 +210,41 @@ export const ProjectDocs = Html.component({
 				h,
 				{ width: "narrow", style: styles.body },
 				!(detail?.project.archived ?? false) &&
-					h.div
-						.attrs(sx(styles.bar))
-						.children(
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ProjectDocsMessage.ClickedNew())
-								.children(FrameIcon(h, "plus"), "New doc"),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ProjectDocsMessage.ClickedNewTable())
-								.children(FrameIcon(h, "plus"), "New table"),
-						),
+					h.div.attrs(sx(styles.bar)).children(
+						NewEntry(h, {
+							key: "new",
+							props: { look: "header" },
+							onEmit: {
+								ChoseDoc: () => ProjectDocsMessage.ClickedNew(),
+								ChoseTable: () => ProjectDocsMessage.ClickedNewTable(),
+							},
+						}),
+					),
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				!AsyncResult.isFailure(h.queries.docs) && failedRead(h, "the tables", h.queries.tables),
 				AsyncResult.isFailure(h.queries.docs)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "the docs" } })
 					: tree.length === 0
 						? AsyncResult.isSuccess(h.queries.docs) &&
+							AsyncResult.isSuccess(h.queries.tables) &&
 							h.p.attrs(sx(styles.empty)).children("No docs in this project yet.")
 						: h.ul.attrs({ "aria-label": "Docs", ...sx(styles.list) }).children(
-								tree.map(({ doc, level }) =>
-									h.li.key(doc.id).children(
+								tree.map(({ entry, level }) => {
+									const { id, title } = factsOf(entry)
+									return h.li.key(id).children(
 										h.a
 											.attrs({
-												href: docHref(doc.id),
+												href: entry._tag === "Doc" ? docHref(id) : tableHref(id),
 												...sx(styles.row, INDENT[level] ?? indent.l4),
 											})
 											.children(
-												FrameIcon(h, "doc"),
-												h.span.attrs(sx(styles.title)).children(doc.title),
+												FrameIcon(h, entry._tag === "Doc" ? "doc" : "grid"),
+												h.span.attrs(sx(styles.title)).children(title),
 											),
-									),
-								),
+									)
+								}),
 							),
-				tables.length > 0 &&
-					h.ul
-						.attrs({ "aria-label": "Tables", ...sx(styles.list) })
-						.children(
-							tables.map((table) =>
-								h.li
-									.key(table.id)
-									.children(
-										h.a
-											.attrs({ href: tableHref(table.id), ...sx(styles.row, indent.l0) })
-											.children(
-												FrameIcon(h, "grid"),
-												h.span.attrs(sx(styles.title)).children(table.title),
-											),
-									),
-							),
-						),
 			),
 		)
 	},

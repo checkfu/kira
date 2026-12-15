@@ -5,6 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { factsOf } from "../src/doc/Entries.ts"
 import { projectTree, ProjectDocs } from "../src/ProjectDocs.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -76,17 +77,18 @@ describe("a project's docs", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("lists the tables that name the project, and starts one in it", async () => {
+	it("lists the tables that name the project among its docs, and starts one in it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage, {})
 			yield* TestHost.settle
-			const tables = HtmlLocator.role("list", { name: "Tables" })
+			const tables = HtmlLocator.role("list", { name: "Docs" })
 			yield* page
 				.expect(Locator.inside(tables, HtmlLocator.role("link", { name: "Launch tasks" })))
 				.toHaveAttribute("href", "/table/t1")
 			yield* page.expect(HtmlLocator.role("link", { name: "Other tasks" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "New table" }))
+			yield* page.click(HtmlLocator.role("button", { name: "New" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Table" }))
 			yield* TestHost.settle
 			const made = board.tables.list("p1").find((table) => table.id !== "t1")
 			assert.strictEqual(made?.title, "Untitled table")
@@ -105,7 +107,7 @@ describe("a project's docs", () => {
 				listed("b", null),
 				listed("a1", "doc:a"),
 				listed("a11", "doc:a1"),
-			]).map(({ doc, level }) => `${doc.id}:${level}`),
+			]).map(({ entry, level }) => `${factsOf(entry).id}:${level}`),
 			["a:0", "a1:1", "a11:2", "b:0"],
 		)
 	})
@@ -118,7 +120,7 @@ describe("a project's docs", () => {
 			const page = yield* HtmlPlay.make(stage, {})
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("No docs in this project yet.")).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "New doc" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

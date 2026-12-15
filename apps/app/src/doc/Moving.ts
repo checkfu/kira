@@ -64,15 +64,26 @@ export const aimedAt = (
 	docs: ReadonlyArray<DocListed>,
 	id: string,
 	over: { readonly into: string; readonly y: number; readonly height: number },
+	/** the tables listed among them: nothing goes inside one, so its whole row means its level */
+	tables: ReadonlyArray<Pick<DocListed, "id" | "home" | "project">> = [],
 ): Aim => {
 	const doc = docs.find((each) => each.id === id)
 	const row = docs.find((each) => each.id === over.into)
+	const table = tables.find((each) => each.id === over.into)
 	// let go where it was picked up: the way to change one's mind
-	if (doc === undefined || row === undefined || row.id === id) {
+	if (doc === undefined || over.into === id) {
+		return NOWHERE
+	}
+	const place =
+		row === undefined
+			? table === undefined
+				? undefined
+				: placeOf(table)
+			: pointedAt(row, over.y, over.height)
+	if (place === undefined) {
 		return NOWHERE
 	}
 	const within = withinOf(docs, id)
-	const place = pointedAt(row, over.y, over.height)
 	if (place.home !== null && within.has(place.home.slice("doc:".length))) {
 		return { _tag: "Refused", why: "A doc can't go inside itself or a doc inside it." }
 	}
