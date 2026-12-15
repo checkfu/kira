@@ -28,6 +28,7 @@ import {
 	ProjectPickers,
 	leadField,
 	projectStatusField,
+	sessionHoursField,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
@@ -203,6 +204,7 @@ export const repoWords = (repo: string) => repo.replace(/^https?:\/\//u, "")
 const NARROW_PAGE = "@container page (max-width: 759px)"
 
 const styles = stylex.create({
+	limitNote: { margin: 0, paddingInline: 8, fontSize: font.sm, color: color.muted },
 	// on a narrow page the properties are chips on wrapping lines: this one's line is set off from
 	// the one above it as those are from each other
 	repo: {
@@ -308,6 +310,10 @@ const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
 
 /** A project's fields, as its activity words them. */
+/** Under the time limit: it counts as it stands when a session is looked at, not when it began. */
+export const TIME_LIMIT_NOTE =
+	"A session is ended at this limit, as it stands when it is looked at: a shorter one can end a long run at once."
+
 export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
 	projectStatusField,
 	priorityField,
@@ -315,6 +321,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 	{ key: "start", label: "Start date", kind: "date" },
 	{ key: "target", label: "Target date", kind: "date" },
 	{ key: "repo", label: "Repository", kind: "url" },
+	sessionHoursField,
 ]
 
 export const ProjectPage = Html.component({
@@ -975,11 +982,16 @@ const projectView = (
 							host: {
 								environment: project.environment,
 								vaults: project.vaults,
+								sessionHours: project.session_hours ?? null,
 								environments: host.environments,
 								vaultsToPick: host.vaults,
 							},
 						}),
 			}),
+			// what the time limit means, under it: it is read when a session is looked at
+			host !== undefined &&
+				project.repo !== null &&
+				h.p.attrs(sx(styles.limitNote)).children(TIME_LIMIT_NOTE),
 			// where its code is kept: coding sessions of the project work on it. A row like the
 			// others; pressed, its address is edited in its place
 			h.div.attrs(sx(styles.repo)).children(

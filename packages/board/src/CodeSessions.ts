@@ -648,9 +648,15 @@ export const DEADLINES: Readonly<
 export const ASK_WAITS = HOUR
 
 /** The deadline of a run standing this way since `since`: when it is due, and why it would end. */
-export const deadlineOf = (standing: CodeStanding | null, since: number) => {
+export const deadlineOf = (
+	standing: CodeStanding | null,
+	since: number,
+	/** its project's hours for a run at work, when it sets them: one otherwise */
+	hours: number | null = null,
+) => {
 	const rule = DEADLINES[standing ?? "working"]
-	return { due: since + rule.after, why: rule.why }
+	const after = (standing ?? "working") === "working" ? (hours ?? 1) * HOUR : rule.after
+	return { due: since + after, why: rule.why }
 }
 
 /** How many runs one person may have going on the host at once: more wait for one to end. */
@@ -664,7 +670,7 @@ const WAITS_TO_START =
 /** A run on the host that has not ended, whose deadline the clock checks with the host. */
 const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended'`
 /** When such a run is due, in SQL: since its row last moved, by how it stands. */
-const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} WHEN 'idle' THEN ${DEADLINES.idle.after} ELSE ${HOUR} END`
+const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} WHEN 'idle' THEN ${DEADLINES.idle.after} ELSE COALESCE((SELECT session_hours FROM projects WHERE projects.id = code_sessions.project), 1) * ${HOUR} END`
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
