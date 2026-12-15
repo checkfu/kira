@@ -9,13 +9,14 @@ import {
 	automateHref,
 	changeOf,
 	inProject,
+	newAutomationProps,
 	postedIn,
 	rowIn,
 	triggerFrom,
 	withLabel,
 } from "../src/AutomateLink.ts"
 import { formOf, STARTER } from "../src/AutomationForm.ts"
-import { AutomationNewPage, newAutomationProps } from "../src/AutomationNewPage.ts"
+import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"

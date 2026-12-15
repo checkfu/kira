@@ -4,16 +4,10 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { GetMe } from "./Kira.ts"
+import { arrivingInside, lazyPage } from "./LazyPage.ts"
 import { AppRoute } from "./routes.ts"
 import { Appearance } from "./settings/Appearance.ts"
-import { Backup } from "./settings/Backup.ts"
 import { Import } from "./settings/Import.ts"
-import { Mcp } from "./settings/Mcp.ts"
-import { Labels } from "./settings/Labels.ts"
-import { Members } from "./settings/Members.ts"
-import { Notifications } from "./settings/Notifications.ts"
-import { Profile } from "./settings/Profile.ts"
-import { Workspace } from "./settings/Workspace.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -22,6 +16,27 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// Each section but the first is fetched when it is opened
+const Backup = lazyPage("Backup", () =>
+	import("./settings/Backup.ts").then((module) => module.Backup),
+)
+const Mcp = lazyPage("Mcp", () => import("./settings/Mcp.ts").then((module) => module.Mcp))
+const Labels = lazyPage("Labels", () =>
+	import("./settings/Labels.ts").then((module) => module.Labels),
+)
+const Members = lazyPage("Members", () =>
+	import("./settings/Members.ts").then((module) => module.Members),
+)
+const Notifications = lazyPage("Notifications", () =>
+	import("./settings/Notifications.ts").then((module) => module.Notifications),
+)
+const Profile = lazyPage("Profile", () =>
+	import("./settings/Profile.ts").then((module) => module.Profile),
+)
+const Workspace = lazyPage("Workspace", () =>
+	import("./settings/Workspace.ts").then((module) => module.Workspace),
+)
 
 // Settings: one dialog, a list of sections at its side, and the open section beside it. Each
 // section is its own file under settings/, with its own state and its own reads; this file
@@ -212,26 +227,27 @@ const styles = stylex.create({
 
 /** The open section. One that links to a page behind Settings says so, and Settings closes. */
 const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
+	const fallback = arrivingInside(h)
 	const left = () => SettingsMessage.ChangedOpen({ open: false })
 	switch (section) {
 		case "appearance":
 			return Appearance(h, { key: "appearance" })
 		case "profile":
-			return Profile(h, { key: "profile" })
+			return Profile(h, { key: "profile", fallback })
 		case "notifications":
-			return Notifications(h, { key: "notifications" })
+			return Notifications(h, { key: "notifications", fallback })
 		case "workspace":
-			return Workspace(h, { key: "workspace" })
+			return Workspace(h, { key: "workspace", fallback })
 		case "members":
-			return Members(h, { key: "members", onEmit: left })
+			return Members(h, { key: "members", fallback, onEmit: left })
 		case "labels":
-			return Labels(h, { key: "labels" })
+			return Labels(h, { key: "labels", fallback })
 		case "import":
 			return Import(h)
 		case "backup":
-			return Backup(h, { key: "backup" })
+			return Backup(h, { key: "backup", fallback })
 		case "mcp":
-			return Mcp(h, { key: "mcp", onEmit: left })
+			return Mcp(h, { key: "mcp", fallback, onEmit: left })
 	}
 }
 

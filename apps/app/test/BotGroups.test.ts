@@ -7,14 +7,13 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	AnswerPass,
-	BotGroupPage,
-	BotGroups,
 	GroupOf,
 	GroupsOf,
 	MakeGroup,
 	PutAwayGroup,
 	SayToGroup,
-} from "../src/bots/Groups.ts"
+} from "../src/bots/GroupCalls.ts"
+import { BotGroupPage, BotGroups } from "../src/bots/Groups.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"

@@ -17,7 +17,7 @@ import {
 	MakeGroup,
 	PutAwayGroup,
 	SayToGroup,
-} from "./bots/Groups.ts"
+} from "./bots/GroupCalls.ts"
 import { CodeFilesReads } from "./CodeFiles.ts"
 import { ForgetHostHook, HostHookOf, RegisterHostHook } from "./settings/HostHook.ts"
 import {
@@ -37,6 +37,7 @@ import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
 import { kiraOver } from "./Kira.ts"
+import { LoadAfresh } from "./LazyPage.ts"
 import { ReloadPage } from "./PageStays.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
@@ -80,6 +81,8 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		KeptLayers,
 		// the one way on from a page a fault stopped
 		ReloadPage.layer,
+		// and from one whose code a deploy took away
+		LoadAfresh.layer,
 		// a browser has no system pickers: files come by a drop, a paste or the browser's own file
 		// field, and a pick asked for anyway is answered "unavailable" rather than left unanswered
 		filePickerLayer({}),

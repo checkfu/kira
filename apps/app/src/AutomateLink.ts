@@ -1,5 +1,5 @@
 import { Trigger } from "@kira/board/Automations"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { Command, Router } from "effect/ui"
 import { AppRoute } from "./routes.ts"
 
@@ -12,6 +12,18 @@ type EventTrigger = Extract<Trigger, { readonly kind: "event" }>
 const TriggerText = Schema.fromJsonString(Trigger)
 export const triggerFrom = Schema.decodeUnknownOption(TriggerText)
 const triggerText = Schema.encodeSync(TriggerText)
+
+/** What a new automation's page begins with, from its address: a trigger that can't be read is left out. */
+export const newAutomationProps = (search: {
+	readonly from?: string | undefined
+	readonly trigger?: string | undefined
+}) => ({
+	...(search.from === undefined ? {} : { from: search.from }),
+	...Option.match(triggerFrom(search.trigger), {
+		onNone: () => ({}),
+		onSome: (trigger) => ({ trigger }),
+	}),
+})
 
 /** What the menus of a record call it. */
 export const AUTOMATE = { value: "automate", label: "Automate…" } as const
