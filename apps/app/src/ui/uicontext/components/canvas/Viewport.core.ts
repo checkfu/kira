@@ -15,6 +15,7 @@ import {
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { SKETCH_LEADING, stickyHeight } from "./Sketch.ts"
+import { fitText, narrowest, resizeWords, scalesWords, sizedTexts, textBoxOf } from "./TextBox.ts"
 import { fitLabel, heightToHold, heldBy, labelOf } from "./Labels.ts"
 import { PasteSource } from "./Clipboard.ts"
 import { PasteAsk } from "./PasteAsk.ts"
@@ -678,6 +679,23 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 	}
 }
 
+/** A whiteboard's text begun at a point: empty, its first line across it, to hug what is typed. */
+const textAt = (props: CanvasViewportProps, id: string, p: Point): Shape => {
+	const shape = newShape(props, "text", id, { x: Math.round(p.x), y: Math.round(p.y), w: 1, h: 1 }, { textBox: "hug" })
+	const { h } = fitText(shape)
+	return { ...shape, y: Math.round(p.y - h / 2), h }
+}
+
+/** The widest a pasted text is before its lines wrap. */
+const PASTED_W = 480
+
+/** Words pasted on a whiteboard, in the middle of `p`: as wide as they are, and wrapped when that is too wide to read. */
+const pastedText = (shape: Shape, p: Point): Shape => {
+	const hug = fitText(shape)
+	const fitted = hug.w <= PASTED_W ? hug : fitText({ ...shape, w: PASTED_W, textBox: "wrap" })
+	return { ...fitted, x: Math.round(p.x - fitted.w / 2), y: Math.round(p.y - fitted.h / 2) }
+}
+
 export type Result = { readonly model: CanvasViewportModel; readonly events: ReadonlyArray<ViewportEvent>; readonly focusDraft?: boolean; readonly fadeTrail?: boolean }
 
 const settleCamera = (model: CanvasViewportModel, camera: Camera): Result => ({ model: { ...model, camera, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] })
@@ -745,6 +763,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		}
 		// a shape's words wrap to it, and it grows to hold them, as the scene settles (`fitLabels`)
 		if (heldBy(index, shape) !== undefined) return [change([patch([{ id: shape.id, patch: { text } }])])]
+		// a text layer's name follows what it says until it's renamed
+		const name = namedByText(shape) && textName(text) !== "" ? { name: textName(text) } : {}
+		// a whiteboard's text is fitted to its words the same way, hugging them or wrapping them
+		if (shape.kind === "text" && props.sketch !== undefined) return [change([patch([{ id: shape.id, patch: { text, textBox: textBoxOf(shape), ...name } }])])]
 		const lines = text.split("\n")
 		const fontSize = shape.font?.size ?? 16
 		const lh = fontSize * (shape.font?.lineHeight ?? 1.4)
@@ -753,8 +775,6 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			h: Math.ceil(Math.max(shape.h, lines.length * lh)),
 			w: Math.ceil(Math.max(shape.w, ...lines.map((l) => l.length * fontSize * 0.56 + 4))),
 		} : {}
-		// a text layer's name follows what it says until it's renamed
-		const name = namedByText(shape) && textName(text) !== "" ? { name: textName(text) } : {}
 		return [change([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])]
 	}
 	const finishDraft = (): Result => {
@@ -980,7 +1000,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				if (message.clicks >= 2 && edit && props.sketch !== undefined) {
 					const id = idAt(0)
 					const board = boardAt(index, p, new Set())
-					const shape = newShape(props, "text", id, { x: Math.round(p.x), y: Math.round(p.y - 12), w: 120, h: 24 })
+					const shape = textAt(props, id, p)
 					return {
 						model: { ...pre, counter: m.counter + 1, editing: id, draft: "" },
 						events: [...preEvents, change([create([board === null ? shape : { ...shape, parent: board }])]), select([id])],
@@ -1048,8 +1068,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const dx = p.x - g.start.x, dy = p.y - g.start.y
 					const single = g.ids.length === 1 ? index.byId.get(g.ids[0]!) : undefined
 					const rotation = single?.rotation ?? 0
+					// words keep their shape: sized by a corner, whatever holds them does too
+					const texts = props.sketch === undefined ? [] : sizedTexts(index, g.ids)
+					const scaled = texts.length > 0 && scalesWords(g.handle)
 					const keepRatio = message.shift || single?.kind === "image"
-					const options = { keepRatio: single?.kind === "image" ? !message.shift : keepRatio, fromCenter: message.alt }
+					const options = { keepRatio: single?.kind === "image" ? !message.shift : scaled || (keepRatio && (single === undefined || texts[0] !== single)), fromCenter: message.alt }
 					if (rotation !== 0 && single !== undefined && !isConnector(single)) {
 						const turned = resizeTurned(g.from, rotation, g.handle, dx, dy, options)
 						return { model: { ...base, gesture: { ...g, to: { x: Math.round(turned.x), y: Math.round(turned.y), w: Math.max(1, Math.round(turned.w)), h: Math.max(1, Math.round(turned.h)) }, guides: [], gaps: [], hints: [] } }, events: presence }
@@ -1074,6 +1097,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 						const h = Math.max(to.h, heightToHold(single, words, Math.max(1, to.w)))
 						const rises = g.handle.includes("n") && to.y < g.from.y + g.from.h
 						to = { ...to, y: rises ? to.y + to.h - h : to.y, h }
+					}
+					// a text pulled by a side is no narrower than a letter, and as tall as its lines
+					if (single !== undefined && texts[0] === single && !scaled) {
+						const w = Math.max(to.w, narrowest(single))
+						to = { x: to.w >= w ? to.x : message.alt ? Math.round(g.from.x + (g.from.w - w) / 2) : g.handle === "w" ? g.from.x + g.from.w - w : g.from.x, y: to.y, w, h: fitText({ ...single, w, textBox: "wrap" }).h }
 					}
 					// the distances from the sides being dragged to what's nearest them
 					const sides = [g.handle.includes("w") && "left", g.handle.includes("e") && "right", g.handle.includes("n") && "top", g.handle.includes("s") && "bottom"].filter((x): x is "left" | "right" | "top" | "bottom" => x !== false)
@@ -1222,7 +1250,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				}
 				case "Resizing": {
 					if (g.to.x === g.from.x && g.to.y === g.from.y && g.to.w === g.from.w && g.to.h === g.from.h) return { model: done, events: [] }
-					return { model: { ...done, dropped: hold(props, index, g) }, events: [change([resizeChanges(props.shapes, g.ids, g.from, { ...g.to, w: Math.max(1, g.to.w), h: Math.max(1, g.to.h) })])] }
+					return { model: { ...done, dropped: hold(props, index, g) }, events: [change([resizing(props, index, g)])] }
 				}
 				case "Rotating":
 					return g.angle === g.from ? { model: done, events: [] } : { model: { ...done, dropped: hold(props, index, g) }, events: [change(rotateChanges(props.shapes, g))] }
@@ -1252,8 +1280,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					} else {
 						const sizes: Partial<Record<ShapeKind, readonly [number, number]>> = { frame: [100, 100], rect: [100, 100], ellipse: [100, 100], diamond: [120, 100], text: [120, 24], sticky: [200, 200] }
 						const [w, h] = sizes[kind] ?? [100, 100]
+						// a click starts a whiteboard's text as wide as its words; a drag says how wide they run
+						const across = Math.abs(g.current.x - g.start.x) * m.camera.zoom > DRAG_PX
 						const b = drag ? creatingBox(g) : kind === "text" ? box(g.start.x, g.start.y - 12, w, h) : box(g.start.x - w / 2, g.start.y - h / 2, w, h)
-						shape = newShape(props, kind, id, { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(1, Math.round(b.w)), h: Math.max(1, Math.round(b.h)) })
+						const made = { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(1, Math.round(b.w)), h: Math.max(1, Math.round(b.h)) }
+						shape = kind !== "text" || props.sketch === undefined ? newShape(props, kind, id, made)
+							: across ? fitText(newShape(props, kind, id, made, { textBox: "wrap" })) : textAt(props, id, g.start)
 					}
 					const board = kind === "frame" ? null : boardAt(index, g.start, new Set())
 					// default text reads on what it's placed on: light ink on a dark frame or shape
@@ -1513,7 +1545,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const p = { x: view.x + view.w / 2, y: view.y + view.h / 2 }
 			const id = idAt(0)
 			const board = boardAt(index, p, new Set())
-			const shape = newShape(props, "text", id, { x: Math.round(p.x - w / 2), y: Math.round(p.y - h / 2), w, h }, { text: message.text, ...(board !== null && { parent: board }) })
+			const extra = { text: message.text, ...(board !== null && { parent: board }) }
+			const shape = props.sketch === undefined
+				? newShape(props, "text", id, { x: Math.round(p.x - w / 2), y: Math.round(p.y - h / 2), w, h }, extra)
+				: pastedText(newShape(props, "text", id, box(p.x, p.y, 1, 1), { ...extra, textBox: "hug" }), p)
 			return { model: { ...m, counter: m.counter + 1 }, events: [change([create([shape])]), select([id])] }
 		}
 		case "AskedPaste": {
@@ -1599,6 +1634,13 @@ export const rotateChanges = (shapes: ReadonlyArray<Shape>, g: Extract<Gesture, 
 	})
 }
 
+/** What a resize changes: each box, and on a whiteboard the words in the texts it sizes. */
+const resizing = (props: CanvasViewportProps, index: SceneIndex, g: Extract<Gesture, { readonly _tag: "Resizing" }>): CanvasChange => {
+	const to = { ...g.to, w: Math.max(1, g.to.w), h: Math.max(1, g.to.h) }
+	const change = resizeChanges(props.shapes, g.ids, g.from, to)
+	return props.sketch === undefined ? change : resizeWords(change, sizedTexts(index, g.ids), g.handle, g.from, to, g.ids.length === 1 && index.byId.get(g.ids[0]!)?.kind === "text")
+}
+
 /** What a drop leaves on screen until the app answers: the preview of the gesture, and the shapes it started from. */
 const hold = (props: CanvasViewportProps, index: SceneIndex, g: Gesture): CanvasViewportModel["dropped"] => {
 	const shapes = [...previewOf(props, index, g).values()]
@@ -1623,7 +1665,7 @@ export const previewOf = (props: CanvasViewportProps, index: SceneIndex, g: Gest
 		}
 	}
 	if (g._tag === "Moving" && g.started && !g.duplicate) apply([moveChanges(props.shapes, g.ids, g.dx, g.dy)])
-	if (g._tag === "Resizing") apply([resizeChanges(props.shapes, g.ids, g.from, { ...g.to, w: Math.max(1, g.to.w), h: Math.max(1, g.to.h) })])
+	if (g._tag === "Resizing") apply([resizing(props, index, g)])
 	if (g._tag === "Rotating") apply(rotateChanges(props.shapes, g))
 	if (g._tag === "Ending") { const moved = endChange(index, g); if (moved !== null) apply([moved]) }
 	if (g._tag === "Spacing") {

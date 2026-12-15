@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { type Box, box, boxFromPoints, center, edgePoint, type Point, rotatedBounds, union } from "./Geometry.ts"
 import { fitLabels } from "./Labels.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
+import { fitTexts } from "./TextBox.ts"
 
 // The shape model every canvas shares: whiteboards, diagrams and design editors. A scene is a flat,
 // ordered array of shapes. `parent` makes the tree (frames and groups hold shapes), and array order
@@ -96,6 +97,10 @@ export const TextStyle = /* @__PURE__ */ Schema.Struct({
 })
 export type TextStyle = typeof TextStyle.Type
 
+/** How a whiteboard's text gets its box: as wide as its words, or a width its words wrap to. */
+export const TextBox = /* @__PURE__ */ Schema.Literals(["hug", "wrap"])
+export type TextBox = typeof TextBox.Type
+
 export const Sizing = /* @__PURE__ */ Schema.Literals(["fixed", "hug", "fill"])
 export type Sizing = typeof Sizing.Type
 export const LayoutAlign = /* @__PURE__ */ Schema.Literals(["start", "center", "end"])
@@ -169,6 +174,8 @@ const shapeFields = {
 	roughness: Schema.optional(Schema.Number),
 	text: Schema.optional(Schema.String),
 	font: Schema.optional(TextStyle),
+	/** a whiteboard text's way to its box; one kept without it keeps the box it has */
+	textBox: Schema.optional(TextBox),
 	/** a freehand stroke's points, relative to x and y */
 	points: Schema.optional(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
 	/** a `path` layer's nodes and curves */
@@ -426,8 +433,8 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 export const applyChanges = (shapes: ReadonlyArray<Shape>, changes: ReadonlyArray<CanvasChange>): ReadonlyArray<Shape> =>
 	settle(changes.reduce(applyOne, shapes))
 
-/** Fits each shape to the words it holds and each group around its children, and lays out each auto-layout frame. */
-export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => fitGroups(layoutFrames(fitLabels(shapes)))
+/** Fits each text to its words, each shape to the words it holds and each group around its children, and lays out each auto-layout frame. */
+export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => fitGroups(layoutFrames(fitLabels(fitTexts(shapes))))
 
 const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const groups = shapes.filter((s) => s.kind === "group")

@@ -19,6 +19,7 @@ import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./L
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
+import { fitText, textLines } from "./TextBox.ts"
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
@@ -728,6 +729,7 @@ const styles = stylex.create({
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: { maxWidth: 400, whiteSpace: "nowrap", fontFamily: "inherit", fontSize: font.xs, lineHeight: leading.body, color: color.fg, pointerEvents: "auto" },
+	editorHug: { whiteSpace: "pre", overflowWrap: "normal" },
 	editorSticky: { textAlign: "center", padding: space.xl, boxSizing: "border-box" },
 	chrome: {
 		position: "absolute",
@@ -861,6 +863,8 @@ type H = Html.H<CanvasViewportMessage>
 // the text bar's size, to keep it inside the view
 const TEXT_BAR_H = 32
 const TEXT_BAR_W = 520
+/** The room a text field keeps past its words for the caret. */
+const CARET_W = 2
 const textBarKeys: ReadonlySet<string> = new Set(["b", "i", "u"])
 
 /** One shape and what's inside it, placed relative to its parent at `ox`, `oy`. */
@@ -963,7 +967,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 	const deco = s.kind === "text" && (font.italic === true || (font.decoration ?? "none") !== "none") ? decoOf(font) : null
 	// a shape's words break where they were measured to, the same here as in an export
 	const held = s.kind === "text" ? heldBy(index, shape) : undefined
-	const words = held === undefined ? undefined : labelLines(preview.get(held.id) ?? held, s)
+	const words = held !== undefined ? labelLines(preview.get(held.id) ?? held, s) : s.kind === "text" && s.textBox !== undefined ? textLines(s) : undefined
 	const body = s.kind === "text" || s.kind === "sticky"
 		? editing === s.id ? null : words === undefined
 			? h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
@@ -1237,7 +1241,10 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			? new Map([...moving, [typing.id, { ...typing, h: Math.max(typing.h, stickyHeight(typing, model.draft)) }]])
 			: typing !== undefined && holder !== undefined
 				? new Map([...moving, ...fitLabel(moving.get(holder.id) ?? holder, { ...typing, text: model.draft }).map((each) => [each.id, each] as const)])
-				: moving
+				// and a text of its own, as it is fitted to its words
+				: typing?.kind === "text" && typing.textBox !== undefined
+					? new Map([...moving, [typing.id, fitText({ ...typing, text: model.draft })]])
+					: moving
 		const live: SceneIndex = preview.size === 0 ? index : indexScene(props.shapes.map((s) => preview.get(s.id) ?? s))
 		const top = index.children.get(null) ?? []
 		const view = visibleBounds(camera, model.size)
@@ -1582,7 +1589,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					// a label types at its connector's middle, over the line
 					const mid = conn ? (() => { const [a, b] = connectorEnds(live, s); return routePath(a, b, s.route, connectorVia(s)).mid })() : null
 					const lines = Math.max(1, model.draft.split("\n").length)
-					const box0 = mid === null
+					// a whiteboard's text is as large as what is typed so far (`live`); the caret takes a little more
+					const fitted = holder === undefined && s.kind === "text" && s.textBox !== undefined
+					const box0 = fitted ? { x: s.x - CARET_W * (font.align === "center" ? 0.5 : font.align === "right" ? 1 : 0), y: s.y, w: s.w + CARET_W, h: s.h } : mid === null
 						? { x: s.x, y: s.y, w: holder === undefined ? Math.max(s.w, 40) : s.w, h: Math.max(s.h, font.size * font.lineHeight) }
 						: { x: mid.x - 110, y: mid.y - (lines * font.size * 1.25) / 2, w: 220, h: lines * font.size * 1.25 }
 					const at = toScreen(camera, { x: box0.x, y: box0.y })
@@ -1598,7 +1607,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						spellcheck: "false",
 						rows: "1",
 						...sx(
-							styles.editor, s.kind === "sticky" && styles.editorSticky, conn && styles.editorLabel,
+							styles.editor, s.kind === "sticky" && styles.editorSticky, fitted && s.textBox === "hug" && styles.editorHug, conn && styles.editorLabel,
 							dyn.place("0px", "0px", px(box0.w), px(box0.h)),
 							dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px) scale(${camera.zoom})`),
 							dyn.type(`${font.family}, Inter, ui-sans-serif, system-ui, sans-serif`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" || conn ? "center" : font.align, textColor),
