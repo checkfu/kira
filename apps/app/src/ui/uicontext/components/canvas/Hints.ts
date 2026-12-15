@@ -5,6 +5,8 @@ import type { CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.t
 
 const finishing = "Click on last point or press Escape or Enter to finish"
 
+const END_HINT = "Hold Cmd or Ctrl to keep the end off shapes, Alt to fix it where you let go"
+
 /** The line for what is being done now, or null where nothing needs saying. */
 export const hintOf = (props: Pick<CanvasViewportProps, "tool" | "shapes" | "selection" | "drawStyle">, model: Pick<CanvasViewportModel, "gesture" | "editing">): string | null => {
 	const g = model.gesture
@@ -14,6 +16,10 @@ export const hintOf = (props: Pick<CanvasViewportProps, "tool" | "shapes" | "sel
 		case "Pointing": return finishing
 		// a picture keeps its proportions until Shift lets them go
 		case "Resizing": return g.ids.length === 1 && kindOf(g.ids[0]) === "image" ? "Hold Shift to change the proportions, Alt to size from the middle" : "Hold Shift to keep proportions, Alt to size from the middle"
+		case "Ending": return END_HINT
+		case "Creating":
+			if (g.kind === "arrow" || g.kind === "line") return END_HINT
+			break
 		case "Rotating": return "Hold Shift to turn by 15 degrees at a time"
 		default: break
 	}
