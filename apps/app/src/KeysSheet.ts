@@ -7,6 +7,7 @@ import { DESIGN_PARTS } from "./design/Keys.ts"
 import { ISSUE_KEYS } from "./fields.ts"
 import { FIELD_NAMES, ISSUE_LIST_KEYS, ISSUE_PAGE_KEYS } from "./issue/Keys.ts"
 import { IN_SEARCH } from "./Search.ts"
+import { SETTINGS_KEYS } from "./Settings.ts"
 import type { Mark } from "./ui/uicontext/components/Blocks.ts"
 import { SHELL_KEYS } from "./ui/uicontext/components/AppShell.ts"
 import { LINK_KEY, MARK_KEYS } from "./ui/uicontext/components/EditorMount.ts"
@@ -54,6 +55,7 @@ export const ANYWHERE: ReadonlyArray<KeymapEntry> = [
 	},
 	{ keys: ["c"], does: "New issue; inside a project, in that project" },
 	{ keys: ["mod+z"], does: "Undo your last change" },
+	{ keys: SETTINGS_KEYS.keys, does: SETTINGS_KEYS.does },
 	{ keys: SHEET_KEYS.keys, does: SHEET_KEYS.does },
 	...SHELL_KEYS.map(({ keys, label }) => ({ keys, does: appShellLabels[label] })),
 ]
