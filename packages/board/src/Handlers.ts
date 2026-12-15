@@ -10,7 +10,7 @@ import { actorOf } from "./Bots.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { makeDoor, personsOwn } from "./Door.ts"
-import { automationHookPath, newHookSecret } from "./HookSecret.ts"
+import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
@@ -795,13 +795,15 @@ export const handlers = (
 			read("StaleRuleCount", headers, (actor) => board.stale.count(rule, project, does, actor.at)),
 		StaleRuleSet: ({ rule, project, does, key }, { headers }) =>
 			change("StaleRuleSet", headers, (actor) => board.stale.set(rule, project, does, actor, key)),
-		AutomationHookMake: ({ id, key }, { headers }) =>
-			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
-				change("AutomationHookMake", headers, (actor) => ({
-					path: board.automations.makeHook(id, digest, actor, key)
-						? automationHookPath(id, secret)
-						: null,
-				})),
+		AutomationHookMake: ({ id, key, by }, { headers }) =>
+			Effect.flatMap(by === "email" ? newMailSecret : newHookSecret, ({ secret, digest }) =>
+				change("AutomationHookMake", headers, (actor) => {
+					const made = board.automations.makeHook(id, digest, actor, key)
+					return {
+						path: made && by !== "email" ? automationHookPath(id, secret) : null,
+						secret: made && by === "email" ? secret : null,
+					}
+				}),
 			),
 		AutomationRunRetry: ({ was, key }, { headers }) =>
 			change("AutomationRunRetry", headers, (actor) => ({

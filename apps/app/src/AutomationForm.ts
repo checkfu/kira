@@ -1470,7 +1470,7 @@ export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
 
 /**
  * What a step can take from what started its run, by name: an event's record field by field (an
- * issue's key and labels too), a webhook's or an email's whole delivery; nothing for a run by hand or
+ * issue's key and labels too), an email's parts, a webhook's whole delivery; nothing for a run by hand or
  * on a schedule.
  */
 export const startedFields = (
@@ -1498,7 +1498,12 @@ export const startedFields = (
 		case "webhook":
 			return [{ text: WHAT_STARTED_IT, words: "What the webhook was sent" }]
 		case "email":
-			return [{ text: WHAT_STARTED_IT, words: "The email" }]
+			return [
+				{ text: "{{trigger.body.subject}}", words: "Its subject" },
+				{ text: "{{trigger.body.from}}", words: "Who it says it is from" },
+				{ text: "{{trigger.body.text}}", words: "What it says" },
+				{ text: WHAT_STARTED_IT, words: "The whole email" },
+			]
 		case "manual":
 		case "schedule":
 			return []

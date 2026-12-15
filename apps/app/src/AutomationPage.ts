@@ -331,9 +331,27 @@ export const triggerWords = (trigger: Trigger, nameBy: NameOf = () => undefined)
 	}
 }
 
-/** Said on a version that starts by email: nothing delivers mail to an automation yet. */
+/** Said on a version that starts by email, in a workspace with no mail address. */
 export const EMAIL_STARTS_NOTHING =
-	"Nothing delivers email to an automation yet, so this one never starts. Pick another start in a new draft."
+	"This workspace takes no email yet, so this one never starts. Whoever runs it sets a mail address: the README says how, under “Email to an automation”. Or pick another start in a new draft."
+
+/** What a trigger with an address of its own says about it, by what sends to it. */
+const ADDRESSED = {
+	webhook: {
+		heading: "Webhook",
+		label: "Webhook address",
+		says: "Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
+	},
+	email: {
+		heading: "Email",
+		label: "Email address",
+		says: "An email to its address starts a run, marked outside: anyone with the address can send one, and who it says it is from is not proven. What is attached is not kept, only its names. A new address replaces the one before, which keeps working ten minutes.",
+	},
+} as const
+
+/** Whether a trigger has an address of its own, which its person makes on its page. */
+const isAddressed = (kind: Trigger["kind"]): kind is keyof typeof ADDRESSED =>
+	Object.hasOwn(ADDRESSED, kind)
 
 /** Cents as dollars, as a run shows what it spent. */
 export const money = (cents: number): string => `$${(cents / 100).toFixed(2)}`
@@ -1037,27 +1055,42 @@ export const AutomationPage = Html.component({
 					onSuccess: () => onDone(null),
 					onFailure: (failure: typeof Failure.Type) => onDone(failureText(failure)),
 				})
-			/** A new webhook address, in place of the one shown: the question about it is answered. */
-			const makeHook = () =>
-				detail === undefined
-					? $.evolve({ askingHook: false })
-					: Option.isNone(AsyncResult.value($.queries.door))
-						? // its address is built on the door's: unread, it would be given the wrong one
-							$.evolve({ askingHook: false, asked: { _tag: "Failed", text: DOOR_UNREAD } })
-						: $.evolve({ askingHook: false, asked: BUSY, address: null }).run(
-								MakeAutomationHook.make({
-									id: detail.automation.id,
-									door: Option.getOrNull(
-										Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
-									),
-								}).pipe(
-									Command.match({
-										onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
-										onFailure: (failure: typeof Failure.Type) =>
-											AutomationPageMessage.Done({ error: failureText(failure) }),
-									}),
-								),
-							)
+			/** What turns it on now, by its kind: the live version's trigger. */
+			const liveKind = detail?.versions.find((version) => version.number === detail.automation.live)
+				?.definition.trigger.kind
+			/** A new webhook or email address, in place of the one shown: the question about it is answered. */
+			const makeHook = () => {
+				if (detail === undefined) {
+					return $.evolve({ askingHook: false })
+				}
+				const door = Option.getOrUndefined(AsyncResult.value($.queries.door))
+				if (door === undefined) {
+					// its address is built on the door's: unread, it would be given the wrong one
+					return $.evolve({ askingHook: false, asked: { _tag: "Failed", text: DOOR_UNREAD } })
+				}
+				const address = door.mail
+				if (liveKind === "email" && address === undefined) {
+					return $.evolve({
+						askingHook: false,
+						asked: { _tag: "Failed", text: EMAIL_STARTS_NOTHING },
+					})
+				}
+				return $.evolve({ askingHook: false, asked: BUSY, address: null }).run(
+					MakeAutomationHook.make({
+						id: detail.automation.id,
+						takes:
+							liveKind === "email" && address !== undefined
+								? { _tag: "Email", address }
+								: { _tag: "Webhook", door: door.url },
+					}).pipe(
+						Command.match({
+							onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
+							onFailure: (failure: typeof Failure.Type) =>
+								AutomationPageMessage.Done({ error: failureText(failure) }),
+						}),
+					),
+				)
+			}
 			/** Turns the draft to the other way of writing it, when it is written this way. */
 			const turn = (from: Draft["_tag"]) => {
 				const now = $.model.draft
@@ -1269,9 +1302,7 @@ export const AutomationPage = Html.component({
 				// an address shown, or one in use, is not let go by a press: asked first, saying what goes
 				ClickedMakeHook: () =>
 					detail !== undefined &&
-					($.model.address !== null ||
-						detail.versions.find((version) => version.number === detail.automation.live)?.definition
-							.trigger.kind === "webhook")
+					($.model.address !== null || (liveKind !== undefined && isAddressed(liveKind)))
 						? $.evolve({ askingHook: true })
 						: makeHook(),
 				ConfirmedMakeHook: () => makeHook(),
@@ -1598,6 +1629,14 @@ export const AutomationPage = Html.component({
 			const live: AutomationVersion | undefined = versions.find(
 				(version) => version.number === automation.live,
 			)
+			// its own address, for a live version that has one: an email's only where the workspace has a mail address
+			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
+			const mailless = door !== undefined && door.mail === undefined
+			const starts = live?.definition.trigger.kind
+			const addressed =
+				starts === undefined || !isAddressed(starts) || (starts === "email" && mailless)
+					? undefined
+					: ADDRESSED[starts]
 			const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => [])
 			const choices = runsAsChoices(
 				Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
@@ -2070,6 +2109,7 @@ export const AutomationPage = Html.component({
 															}`,
 														}),
 													latest.definition.trigger.kind === "email" &&
+														mailless &&
 														InlineNotice(h, { tone: "warning", text: EMAIL_STARTS_NOTHING }),
 													latest.definition.budget === 0 &&
 														InlineNotice(h, {
@@ -2265,18 +2305,14 @@ export const AutomationPage = Html.component({
 														runsAs: latest.definition.bot,
 													},
 												}),
-											live?.definition.trigger.kind === "webhook" &&
+											addressed !== undefined &&
 												h.section.attrs(sx(styles.section)).children(
-													h.h2.attrs(sx(quietList.heading)).children("Webhook"),
+													h.h2.attrs(sx(quietList.heading)).children(addressed.heading),
 													model.address === null
-														? h.p
-																.attrs(sx(styles.note))
-																.children(
-																	"Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
-																)
+														? h.p.attrs(sx(styles.note)).children(addressed.says)
 														: h.div.children(
 																Input(h)
-																	.attrs({ "aria-label": "Webhook address", readonly: "" })
+																	.attrs({ "aria-label": addressed.label, readonly: "" })
 																	.value(model.address),
 																h.p
 																	.attrs(sx(styles.note))

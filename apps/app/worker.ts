@@ -24,6 +24,8 @@ interface Env {
 	readonly ACCESS_AUD?: string
 	/** Where this run's door is reached from outside, when it was told: a local run behind a tunnel. */
 	readonly DOOR_URL?: string
+	/** The address automations are sent email at, each with its secret after a "+", when there is one. */
+	readonly MAIL_ADDRESS?: string
 }
 
 interface Access {
@@ -134,7 +136,10 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 		return Response.json({ error: "That didn't come from Kira's own page." }, { status: 403 })
 	}
 	if (path === "/api/door") {
-		return Response.json({ url: doorOf(request, env) })
+		return Response.json({
+			url: doorOf(request, env),
+			...(env.MAIL_ADDRESS === undefined ? {} : { mail: env.MAIL_ADDRESS }),
+		})
 	}
 	const forwarded = new Request(request)
 	dropClaims(forwarded.headers)

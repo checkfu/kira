@@ -1599,13 +1599,23 @@ export class AutomationTurnOn extends Rpc.make("AutomationTurnOn", {
 }) {}
 
 /**
- * A new webhook address for an automation, by a person. The address holds its secret and is
+ * A new webhook or email address for an automation, by a person. The address holds its secret and is
  * answered only this once; the one before keeps working ten minutes. Sent again with the same key,
  * nothing new is made and no address is answered.
  */
 export class AutomationHookMake extends Rpc.make("AutomationHookMake", {
-	payload: { id: Id, key: Key },
-	success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+	payload: {
+		id: Id,
+		key: Key,
+		/** what sends to it; absent, a webhook */
+		by: Schema.optionalKey(Schema.Literals(["webhook", "email"])),
+	},
+	success: Schema.Struct({
+		/** a webhook's address, after the door's */
+		path: Schema.NullOr(Schema.String),
+		/** an email address's secret, for after the "+" of the workspace's */
+		secret: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
 	error: Refused,
 }) {}
 

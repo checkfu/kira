@@ -22,6 +22,26 @@ export const newHookSecret = Effect.suspend(() => {
 	return Effect.map(digestOf(secret), (digest) => ({ secret, digest }))
 })
 
+/**
+ * An email address's secret and its digest: 16 random bytes as hex. It goes between a "+" and
+ * the @ of the workspace's mail address, where 64 characters fit at most and either case may come.
+ */
+export const newMailSecret = Effect.suspend(() => {
+	const secret = hex(crypto.getRandomValues(new Uint8Array(16)))
+	return Effect.map(digestOf(secret), (digest) => ({ secret, digest }))
+})
+
+/** The workspace's mail address as it is set: none, or a name and a domain, the name short enough for a secret after it. */
+export const MAIL_ADDRESS = /^$|^[^\s@+]{1,31}@[^\s@]+$/u
+
+/** An automation's own address: the workspace's, with the secret after a "+". */
+export const mailAddressWith = (address: string, secret: string): string =>
+	address.replace("@", `+${secret}@`)
+
+/** The secret an email address holds; undefined for one that is no automation's. */
+export const mailSecretIn = (address: string): string | undefined =>
+	/\+([0-9a-f]{32})@[^@]+$/u.exec(address.trim().toLowerCase())?.[1]
+
 /** Whether two digests are the same, taking as long whichever character differs. */
 export const sameDigest = (one: string, other: string): boolean => {
 	if (one.length !== other.length) {
@@ -38,6 +58,8 @@ export const sameDigest = (one: string, other: string): boolean => {
 export const GITHUB_HOOK_MOST = 1_000_000
 /** The most an automation's delivery may weigh. */
 export const AUTOMATION_HOOK_MOST = 256 * 1024
+/** The most a whole email to an automation may weigh, what is attached included: only its words are kept. */
+export const AUTOMATION_MAIL_MOST = 10 * 1024 * 1024
 /** An automation's address after its prefix: its id, encoded, then its secret. */
 const AUTOMATION_SHAPE = /^[^/]{1,600}\/[0-9a-f]{64}$/u
 
