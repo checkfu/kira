@@ -28,6 +28,8 @@ interface Host {
 /** How the bot stands, by the service's word. */
 interface Turn {
 	now: "ready" | "working"
+	/** the runs whose turn stopped to ask for a yes: nothing is sent to them */
+	asking?: ReadonlySet<string>
 }
 
 const setUp = Effect.gen(function* () {
@@ -66,7 +68,8 @@ const setUp = Effect.gen(function* () {
 					asked.push(`drop ${budget}`)
 					return answer(undefined)
 				},
-				latest: () => Effect.sync(() => ({ turn: turn.now, said: null, asks: false })),
+				latest: (run) =>
+					Effect.sync(() => ({ turn: turn.now, said: null, asks: turn.asking?.has(run) === true })),
 				message: (_run, text) =>
 					Effect.sync(() => {
 						sent.push(text)
@@ -189,6 +192,51 @@ describe("a bot's monthly limit on the agent service", () => {
 				assert.strictEqual(yield* clock.nextDue(T + 5001), to)
 				assert.strictEqual(yield* clock.nextDue(to), null)
 				assert.strictEqual(stands(to), "Within")
+			}),
+	)
+
+	it.effect(
+		"chats that cannot be sent to are tried less and less, and do not keep the rest from going",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, waits, sent, turn, set } = yield* setUp
+				const stuck = Array.from(
+					{ length: 12 },
+					(_, at) => `chat_${String(at + 2).padStart(8, "0")}`,
+				)
+				const all = [CHAT, ...stuck]
+				for (const [at, chat] of all.entries()) {
+					if (chat !== CHAT) {
+						board.hosted.startChat({ id: chat, bot: MAX, text: "Hi" }, person(ADA, 4))
+					}
+					board.hosted.attach(chat, `sesn_${at}`, 5)
+					// the free one was at rest last: the stuck ones come first
+					board.hosted.stood(chat, "idle", chat === CHAT ? 100 : 6 + at)
+				}
+				// the twelve older ones wait on a yes of their agent's; the thirteenth is free to go
+				turn.asking = new Set(stuck.map((_, at) => `sesn_${at + 1}`))
+				set(FIVE, T)
+				yield* clock.tend(T)
+				for (const chat of all) {
+					board.codeWaiting.add(
+						{ id: `w_${chat}`, session: chat, text: chat, held: "limit" },
+						person(ADA, T),
+					)
+				}
+				set(2 * FIVE, T + 1)
+				yield* clock.tend(T + 1)
+				yield* waits.tend(T + 2)
+				yield* waits.tend(T + 2 + 5000)
+				// the one that can go went, though twelve before it could not
+				assert.deepStrictEqual(sent, [CHAT])
+				// and the others are asked after less and less often, until it is an hour between
+				let at = T + 2 + 5000
+				for (let tried = 0; tried < 40; tried += 1) {
+					const due = (yield* waits.nextDue(at)) ?? at
+					at = Math.max(at, due)
+					yield* waits.tend(at)
+				}
+				assert.isAtLeast(((yield* waits.nextDue(at)) ?? at) - at, 30 * 60_000)
 			}),
 	)
 
