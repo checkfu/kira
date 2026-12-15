@@ -121,14 +121,14 @@ export const toggledChoice = (
 	value: ReadonlyArray<string>,
 	choice: string,
 	on: boolean,
-) => options.map((o) => o.value).filter((v) => (v === choice ? on : value.includes(v)))
+) => options.flatMap(({ value: v }) => ((v === choice ? on : value.includes(v)) ? [v] : []))
 
 /** What the All checkbox turns on: every enabled choice, keeping disabled ones as they are; or none. */
 export const toggledAll = (
 	options: ReadonlyArray<CheckboxChoice>,
 	value: ReadonlyArray<string>,
 	on: boolean,
-) => options.filter((o) => (o.disabled === true ? value.includes(o.value) : on)).map((o) => o.value)
+) => options.flatMap((o) => ((o.disabled === true ? value.includes(o.value) : on) ? [o.value] : []))
 
 /** Several choices under one question, any number of them on. */
 export const CheckboxGroup = <M>(h: Html.H<M>, options: CheckboxGroupOptions<M>) => {

@@ -923,10 +923,7 @@ const dispatched = (
 const joined = (
 	messages: ReadonlyArray<{ readonly words: string; readonly files: ReadonlyArray<ComposerFile> }>,
 ) => ({
-	words: messages
-		.map((m) => m.words.trim())
-		.filter((words) => words !== "")
-		.join("\n\n"),
+	words: messages.flatMap((m) => m.words.trim() || []).join("\n\n"),
 	files: messages.flatMap((m) => m.files),
 })
 /** Why the latest send was refused, while it says so. */

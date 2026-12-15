@@ -151,7 +151,8 @@ export const boardFile = (
 			...homeOf(index, s),
 			roundness: null,
 			seed:
-				[...id].reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)!) >>> 0, 7) % 2_147_483_647,
+				Array.from(id).reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)!) >>> 0, 7) %
+				2_147_483_647,
 			version: 1,
 			versionNonce: 0,
 			isDeleted: false,

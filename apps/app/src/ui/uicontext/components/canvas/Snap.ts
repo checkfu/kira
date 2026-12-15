@@ -69,7 +69,7 @@ const bestOffset = (
 	let best: number | null = null
 	const at = [
 		...targets.flatMap((t) => edges(t, axis).map(([, v]) => v)),
-		...lines.filter((l) => l.axis === axis).map((l) => l.at),
+		...lines.flatMap((l) => (l.axis === axis ? [l.at] : [])),
 	]
 	for (const [edge, value] of edges(moving, axis)) {
 		if (only !== undefined && !only.includes(edge)) {

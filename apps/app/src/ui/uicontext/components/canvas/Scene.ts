@@ -561,25 +561,26 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 			const gone = new Set(
 				change.ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]),
 			)
-			return shapes
-				.filter((s) => !gone.has(s.id))
-				.map((s) => {
-					// a connector attached to a removed shape keeps its last end, unattached
-					if (!isConnector(s)) {
-						return s
-					}
-					const fromGone = s.from?.shape !== undefined && gone.has(s.from.shape)
-					const toGone = s.to?.shape !== undefined && gone.has(s.to.shape)
-					if (!fromGone && !toGone) {
-						return s
-					}
-					const [a, b] = connectorEnds(index, s)
-					return {
-						...s,
-						from: fromGone ? { x: a.x, y: a.y } : s.from,
-						to: toGone ? { x: b.x, y: b.y } : s.to,
-					}
-				})
+			return shapes.flatMap((s) => {
+				if (gone.has(s.id)) {
+					return []
+				}
+				// a connector attached to a removed shape keeps its last end, unattached
+				if (!isConnector(s)) {
+					return s
+				}
+				const fromGone = s.from?.shape !== undefined && gone.has(s.from.shape)
+				const toGone = s.to?.shape !== undefined && gone.has(s.to.shape)
+				if (!fromGone && !toGone) {
+					return s
+				}
+				const [a, b] = connectorEnds(index, s)
+				return {
+					...s,
+					from: fromGone ? { x: a.x, y: a.y } : s.from,
+					to: toGone ? { x: b.x, y: b.y } : s.to,
+				}
+			})
 		}
 		case "Reparent": {
 			const index = indexScene(shapes)

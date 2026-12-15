@@ -1,7 +1,9 @@
 import { Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Stream } from "effect"
+import { compactCount, REACTION_CHOICES } from "./domain/Comment.ts"
+import type { Reaction } from "./domain/Comment.ts"
 import { Popover, PopoverTrigger } from "./Popover.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner } from "./tokens.stylex.ts"
@@ -14,70 +16,7 @@ import { color, font, motion, space, corner } from "./tokens.stylex.ts"
 //   Reactions(h, { reactions: message.reactions, onToggle: (emoji, on) => Msg.Reacted({ emoji, on }),
 //     picker: { id: `react-${message.id}`, open, onToggle: (open) => Msg.ToggledPicker({ open }) } })
 
-export const Reaction = Schema.Struct({
-	emoji: Schema.String,
-	count: Schema.Number,
-	/** the reader reacted with this one */
-	mine: Schema.Boolean,
-	/** who reacted, for the chip's tooltip: "Ada, Ben and Scout" */
-	names: Schema.optional(Schema.Array(Schema.String)),
-})
-export type Reaction = typeof Reaction.Type
-
-/** The picker's choices: a short, calm set that covers what a team says with a reaction. */
-export const REACTION_CHOICES = [
-	"👍",
-	"❤️",
-	"🎉",
-	"👀",
-	"✅",
-	"🙏",
-	"😄",
-	"🚀",
-	"🔥",
-	"💯",
-	"🤔",
-	"👎",
-] as const
-
-/** The reactions after the reader toggles `emoji`: the pure update an app applies optimistically. */
-export const toggleReaction = (
-	reactions: ReadonlyArray<Reaction>,
-	emoji: string,
-	on: boolean,
-	me?: string,
-): ReadonlyArray<Reaction> => {
-	const found = reactions.find((r) => r.emoji === emoji)
-	if (found === undefined) {
-		return on
-			? [
-					...reactions,
-					{ emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) },
-				]
-			: reactions
-	}
-	if (found.mine === on) {
-		return reactions
-	}
-	return reactions
-		.map((r) =>
-			r.emoji !== emoji
-				? r
-				: {
-						...r,
-						mine: on,
-						count: r.count + (on ? 1 : -1),
-						...(r.names === undefined || me === undefined
-							? {}
-							: { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }),
-					},
-		)
-		.filter((r) => r.count > 0)
-}
-
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
-/** A chip's count, short enough for a chip: 1.2K past a thousand. The label keeps the exact number. */
-export const compactCount = (n: number) => (n < 1000 ? String(n) : compact.format(n))
+export { Reaction, REACTION_CHOICES, toggleReaction, compactCount } from "./domain/Comment.ts"
 
 const listOf = (names: ReadonlyArray<string>) =>
 	names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`

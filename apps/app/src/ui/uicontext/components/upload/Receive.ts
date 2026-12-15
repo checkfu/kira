@@ -46,10 +46,7 @@ export const pastedFiles = (data: DataTransfer | null): ReadonlyArray<File> => {
 	const fromItems =
 		files.length > 0
 			? []
-			: [...data.items]
-					.filter((i) => i.kind === "file")
-					.map((i) => i.getAsFile())
-					.filter((f): f is File => f !== null)
+			: [...data.items].flatMap((i) => (i.kind === "file" && i.getAsFile()) || [])
 	return [...files, ...fromItems].map(pastedNamed)
 }
 

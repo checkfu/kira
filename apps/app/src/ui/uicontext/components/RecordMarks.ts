@@ -48,7 +48,7 @@ const widthOf = (character: string) =>
 
 /** The width that holds the widest of these keys, so what follows them lines up from row to row. */
 export const recordKeyWidth = (keys: ReadonlyArray<string>) =>
-	`${Math.ceil(Math.max(0, ...keys.map((key) => [...key].reduce((sum, each) => sum + widthOf(each), 0))))}ch`
+	`${Math.ceil(Math.max(0, ...keys.map((key) => Array.from(key).reduce((sum, each) => sum + widthOf(each), 0))))}ch`
 
 /** A value with a mark before it, both in the value's colour: a clock and "3h left", red once late. */
 export const MarkedValue = <M>(

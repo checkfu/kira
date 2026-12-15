@@ -673,7 +673,7 @@ const drawText = (
 					w.missing += missing
 					return []
 				}
-				return [{ drawn, width: drawn.width + spacing * [...run].length }]
+				return [{ drawn, width: drawn.width + spacing * Array.from(run).length }]
 			},
 		)
 		if (parts.every((p) => "bytes" in p && p.bytes.trim() === "")) {

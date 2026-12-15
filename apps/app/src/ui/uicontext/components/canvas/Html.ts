@@ -711,13 +711,13 @@ export const htmlToShapes = (
 	const direct = out.filter((s) => s.parent === top)
 	const lifted =
 		direct.length === 1 && direct[0]!.kind === "frame"
-			? out
-					.filter((s) => s.id !== top)
-					.map((s) =>
-						s.id === direct[0]!.id
+			? out.flatMap((s) =>
+					s.id === top
+						? []
+						: s.id === direct[0]!.id
 							? { ...s, parent: null, ...(title !== null && { name: title }) }
 							: s,
-					)
+				)
 			: out
 	return settle(lifted).map((s) => ({ ...s, x: Math.round(s.x), y: Math.round(s.y) }))
 }
