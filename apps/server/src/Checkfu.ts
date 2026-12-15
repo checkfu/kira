@@ -2073,7 +2073,7 @@ export const makeCheckfu = (
 			/** what its person asks */
 			readonly text: string
 			/** what goes with `text` when it is not only a person's words (SentWith.ts) */
-			readonly sent?: SentWith
+			readonly sent?: SentWith | undefined
 			/** what Kira tells its agent before that: its project, its issue, how it is to work */
 			readonly about?: string | undefined
 			/** what it is given to work on, after that: the changes it is to review */

@@ -1,6 +1,7 @@
 import { readPaths } from "@kira/board/SentWith"
 import type { SentFile } from "@kira/board/SentWith"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
+import type { Turn } from "./CodeRun.ts"
 import { codeAfterHref } from "./routes.ts"
 
 // Carrying a session on in a new one. A session on the host that is over hears nothing more:
@@ -106,7 +107,7 @@ export const askedFirst = (prompt: string): string => {
 export const firstAsked = (
 	prompt: string,
 	files: ReadonlyArray<SentFile> | undefined,
-): { readonly prompt: string; readonly files?: ReadonlyArray<SentFile> } => {
+): Pick<Turn, "prompt" | "files"> => {
 	const said = readPaths(askedFirst(prompt))
 	const sent = files ?? said.files
 	return { prompt: said.text, ...(sent.length === 0 ? {} : { files: sent }) }

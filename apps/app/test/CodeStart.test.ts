@@ -449,6 +449,7 @@ describe("starting a session", () => {
 					id: "code_chosen",
 					machine: STUDIO,
 					text: "Read the spec",
+					attached: [],
 					failed: [],
 				})
 				.expectExact(
