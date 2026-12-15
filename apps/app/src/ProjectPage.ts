@@ -7,7 +7,7 @@ import { HOOK_EVENTS } from "@kira/board/HookEvents"
 import type { HookHeard } from "@kira/board/HookEvents"
 import { APART, TELLS_A_DAY } from "@kira/board/PullComments"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -129,8 +129,6 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
 	/** the repository's row was pressed: its address is edited in its place */
 	ClickedRepo: {},
-	/** the repository's field has the keyboard */
-	RepoFocused: {},
 	/** Escape in the repository's field: what was typed goes, and the row comes back */
 	CanceledRepo: {},
 	/** the repository's field was left: with nothing typed that waits, the row comes back */
@@ -596,9 +594,8 @@ export const ProjectPage = Html.component({
 			},
 			ClickedRepo: () =>
 				$.evolve({ repoRow: "editing" as const }).run(
-					HtmlCommand.focus(RepoField, () => ProjectPageMessage.RepoFocused()),
+					HtmlCommand.focus(RepoField, () => Component.noop),
 				),
-			RepoFocused: () => $.model,
 			CanceledRepo: () =>
 				$.evolve({
 					repoRow: "row" as const,

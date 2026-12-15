@@ -26,8 +26,6 @@ const WelcomeMessage = UiSchema.TaggedEnum({
 	PickedBackup: { file: Schema.instanceOf(File) },
 	/** the board answered the join: joined (null), or not, with why */
 	JoinSettled: { error: Schema.NullOr(Schema.String) },
-	/** what the screens hold was read again, for a member */
-	Refreshed: {},
 	/** a backup that came in reloads the page; only a failure is heard */
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
@@ -171,11 +169,8 @@ export const Welcome = Html.component({
 			// the app takes the screen
 			JoinSettled: ({ error }) =>
 				error === null
-					? $.evolve({ asked: JOINED }).run(
-							RefreshAll.make({}).pipe(Command.as(WelcomeMessage.Refreshed())),
-						)
+					? $.evolve({ asked: JOINED }).run(RefreshAll.make({}).pipe(Command.asNoop))
 					: $.evolve({ asked: ended(error) }),
-			Refreshed: () => $.model,
 			PickedBackup: ({ file }) =>
 				waiting($.model.asked)
 					? $.model
@@ -304,7 +299,7 @@ export const Welcome = Html.component({
 export const ForMembers = Html.component({
 	name: "ForMembers",
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	slots: ["content"],
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
 }).make({

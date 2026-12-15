@@ -131,7 +131,7 @@ describe("the browser notice when a bot waits", () => {
 		body: "It waits for your answer in its chat.",
 		href: `/bots/chats/${TASK}`,
 		tag: `kira-bot-${TASK}`,
-	}).pipe(Command.as(BotsNeedYouMessage.Done()))
+	}).pipe(Command.asNoop)
 	const play = (over: {
 		readonly first: BotChat["standing"]
 		readonly visible: boolean

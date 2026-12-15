@@ -87,7 +87,6 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	/** one was taken from that list: its words are in the description, the caret after them */
 	TookName: { description: Schema.String, caret: Schema.Int },
 	EnteredTitle: {},
-	Focused: {},
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -192,9 +191,7 @@ export const NewIssueKey = Html.component({
 				const pastes = $.model.pastes + 1
 				const draft = picturesPasted($.model.draft, pastes, pictures)
 				return $.evolve({ draft, pastes }).run(
-					caretInDescription(draft.naming.caret ?? draft.description.length, () =>
-						NewIssueKeyMessage.Focused(),
-					),
+					caretInDescription(draft.naming.caret ?? draft.description.length),
 					...uploadPictures(pastes, pictures, (answer) =>
 						NewIssueKeyMessage.AnsweredPicture({ answer }),
 					),
@@ -203,11 +200,8 @@ export const NewIssueKey = Html.component({
 			AnsweredPicture: ({ answer }) => $.evolve({ draft: (d) => pictureAnswered(d, answer) }),
 			MovedNaming: ({ at }) => writes((d) => ({ ...d, naming: at })),
 			TookName: ({ description, caret }) =>
-				writes((d) => describedAs(d, description, caret)).run(
-					caretInDescription(caret, () => NewIssueKeyMessage.Focused()),
-				),
-			EnteredTitle: () => $.run(toDescription(() => NewIssueKeyMessage.Focused())),
-			Focused: () => $.model,
+				writes((d) => describedAs(d, description, caret)).run(caretInDescription(caret)),
+			EnteredTitle: () => $.run(toDescription()),
 			OpenedPicker: ({ key }) =>
 				writes((d) => ({ ...d, picker: openPicker(key) })).run(focusOpened(PickerSearch)),
 			ClosedPicker: () => writes((d) => ({ ...d, picker: closedPicker })),

@@ -3,7 +3,7 @@ import type { MachineListed } from "@kira/board/Machines"
 import { SessionTerminal, TERMINALS_A_SESSION } from "@kira/board/CodeTerminals"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { CloseTerminal, closesWords, OpenTerminal } from "./CodeRun.ts"
@@ -93,7 +93,6 @@ const MachineTerminalsMessage = UiSchema.TaggedEnum({
 	AskedClose: { id: Schema.String },
 	CanceledClose: {},
 	ConfirmedClose: {},
-	Closed: {},
 	Refused: { reason: Schema.String },
 })
 
@@ -138,7 +137,7 @@ export const MachineTerminals = Html.component({
 			$.evolve({ closing: null, error: null }).run(
 				CloseTerminal.make({ session, terminal }).pipe(
 					Command.match({
-						onSuccess: () => MachineTerminalsMessage.Closed(),
+						onSuccess: () => Component.noop,
 						onFailure: (reason: string) => MachineTerminalsMessage.Refused({ reason }),
 					}),
 				),
@@ -165,7 +164,6 @@ export const MachineTerminals = Html.component({
 					: $.evolve({ closing: id }),
 			CanceledClose: () => $.evolve({ closing: null }),
 			ConfirmedClose: () => ($.model.closing === null ? $.model : close($.model.closing)),
-			Closed: () => $.model,
 			Refused: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},

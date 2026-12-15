@@ -68,7 +68,6 @@ const ApprovalGroupMessage = UiSchema.TaggedEnum({
 	},
 	/** one of them was answered by itself */
 	Settled: { said: Schema.String },
-	Refreshed: {},
 })
 
 const openOf = (
@@ -121,9 +120,8 @@ export const ApprovalGroup = Html.component({
 						}),
 					)
 					// a yes makes or archives records: every screen reads again, once for all of them
-					.run(RefreshAll.make({}).pipe(Command.as(ApprovalGroupMessage.Refreshed()))),
+					.run(RefreshAll.make({}).pipe(Command.asNoop)),
 			Settled: ({ said }) => $.evolve({ answer: { _tag: "Said", said, settled: [] } }),
-			Refreshed: () => $.model,
 		}),
 	view: (h, { answer }) => {
 		const settled = answer._tag === "Said" ? answer.settled : []

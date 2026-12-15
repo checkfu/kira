@@ -169,7 +169,6 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	},
 	Saved: { id: Schema.String, error: Schema.NullOr(Schema.String) },
 	ClickedCancel: {},
-	Went: {},
 	/** a move away while the draft holds changes: held, to ask first */
 	Leaving: { attempt: Router.Attempt },
 	StayedOnDraft: {},
@@ -346,9 +345,7 @@ export const AutomationNewPage = Html.component({
 		const opened = (id: string) =>
 			// saved: nothing is left to lose, so the move to it is not held
 			$.evolve({ asked: IDLE, edited: false }).run(
-				Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
-					Command.as(NewAutomationMessage.Went()),
-				),
+				Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(Command.asNoop),
 			)
 		return NewAutomationMessage.match(message, {
 			TypedTitle: ({ value }) => $.evolve({ title: value }),
@@ -454,12 +451,7 @@ export const AutomationNewPage = Html.component({
 			},
 			Saved: ({ id, error }) => (error === null ? opened(id) : $.evolve({ asked: ended(error) })),
 			ClickedCancel: () =>
-				$.run(
-					Router.push(AppRoute, AppRoute.Automations()).pipe(
-						Command.as(NewAutomationMessage.Went()),
-					),
-				),
-			Went: () => $.model,
+				$.run(Router.push(AppRoute, AppRoute.Automations()).pipe(Command.asNoop)),
 			Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
 			StayedOnDraft: () => $.evolve({ leaving: null }),
 			// let go of, the draft no longer holds the move, and it goes on

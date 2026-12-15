@@ -67,7 +67,6 @@ export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
  */
 export class RereadThread extends Command.Service<RereadThread>()("kira/RereadThread", {
 	args: { homeType: HomeType, home: Id },
-	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(Effect.succeed((args) => Thread.invalidate(args)))
 }

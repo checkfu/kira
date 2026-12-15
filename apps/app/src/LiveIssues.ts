@@ -4,7 +4,7 @@ import { Clock, Effect, Ref, Schema, Stream } from "effect"
 import { RefreshAll } from "./Kira.ts"
 import { Pulses } from "./PulseLine.ts"
 
-const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
+const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {} })
 
 /** How long a burst (an import, a bot filing a batch) gets to finish before the lists read. */
 const SETTLE = 400
@@ -75,9 +75,7 @@ export const LiveIssues = Html.component({
 	],
 	update: ($, message) =>
 		LiveIssuesMessage.match(message, {
-			Pulsed: () =>
-				$.set($.model).run(RefreshAll.make({}).pipe(Command.as(LiveIssuesMessage.Refreshed()))),
-			Refreshed: () => $.model,
+			Pulsed: () => $.set($.model).run(RefreshAll.make({}).pipe(Command.asNoop)),
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),
 })

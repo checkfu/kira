@@ -74,7 +74,6 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	/** A session to go to: one just started, or one of the recent ones. */
 	RequestedOpen: { id: Schema.String },
-	Navigated: {},
 })
 
 /** A row was opened: the session its address names. */
@@ -120,12 +119,7 @@ export const CodeHome = Html.component({
 		CodeHomeMessage.match(message, {
 			PickedProject: ({ project }) => $.evolve({ project }),
 			RequestedOpen: ({ id }) =>
-				$.run(
-					Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
-						Command.as(CodeHomeMessage.Navigated()),
-					),
-				),
-			Navigated: () => $.model,
+				$.run(Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(Command.asNoop)),
 		}),
 	head: () => [Head.title("Code")],
 	view: (h, model) => {

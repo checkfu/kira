@@ -173,8 +173,6 @@ const MachinesMessage = UiSchema.TaggedEnum({
 	ClickedDisconnect: { id: Schema.String },
 	Disconnected: { error: Schema.NullOr(Schema.String) },
 	ClickedRename: { id: Schema.String, name: Schema.String },
-	/** the name's field has the caret */
-	FocusedName: {},
 	TypedName: { name: Schema.String },
 	CanceledRename: {},
 	SubmittedName: {},
@@ -246,9 +244,8 @@ export const CodeMachinesPage = Html.component({
 				// is honoured once for a page, so a second rename typed into nothing
 				ClickedRename: ({ id, name }) =>
 					$.evolve({ error: null, naming: { id, name } }).run(
-						HtmlCommand.focus(NameField, () => MachinesMessage.FocusedName()),
+						HtmlCommand.focus(NameField, () => Component.noop),
 					),
-				FocusedName: () => $.model,
 				TypedName: ({ name }) =>
 					$.evolve({ naming: (naming) => (naming === null ? null : { ...naming, name }) }),
 				CanceledRename: () => $.evolve({ naming: null }),

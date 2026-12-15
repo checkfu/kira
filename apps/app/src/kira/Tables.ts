@@ -322,7 +322,6 @@ export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 /** Reads a table's rows again: after a write refused because someone else's landed first. */
 export class RereadRows extends Command.Service<RereadRows>()("kira/RereadRows", {
 	args: { table: Id },
-	success: Schema.Void,
 }) {
 	static readonly layer = this.toLayer(Effect.succeed(({ table }) => RowsOf.invalidate({ table })))
 }

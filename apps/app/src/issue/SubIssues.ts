@@ -1,7 +1,7 @@
 import { SubIssue } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { issueFields } from "../fields.ts"
 import { issueKey } from "../Issue.ts"
@@ -27,8 +27,6 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 	Closed: {},
 	/** the filing of `title` has its answer: kept, or why not */
 	Settled: { title: Schema.String, reason: Schema.NullOr(Schema.String) },
-	/** the field just opened has the caret */
-	Focused: {},
 })
 
 const Field = Html.ref("SubIssues.field", "input")
@@ -78,9 +76,8 @@ export const SubIssues = Html.component({
 			// the field takes the caret each time it opens: the next keys are the title
 			ClickedAdd: () =>
 				$.evolve({ typing: (typing) => typing ?? "" }).run(
-					HtmlCommand.focus(Field, () => SubIssuesMessage.Focused()),
+					HtmlCommand.focus(Field, () => Component.noop),
 				),
-			Focused: () => $.model,
 			Typed: ({ title }) => ($.model.typing === null ? $.model : $.evolve({ typing: title })),
 			Submitted: () => {
 				const title = ($.model.typing ?? "").trim()

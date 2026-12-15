@@ -141,11 +141,8 @@ const READ_BACK = "5 seconds"
 export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** Escape, and where focus was: `escapeDoes` says whether it goes back, lets go of the focus, or waits */
 	PressedEscape: { focus: EscapeFocus },
-	/** focus went to the page's own container, off the field or control it was on */
-	LetGo: {},
 	/** a move out of Triage: into the backlog, declined (canceled), or a duplicate of another issue */
 	Triaged: { move: Schema.Literals(["accept", "decline", "duplicate"]) },
-	Left: {},
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	/** the board kept someone else's title over the one sent: `words` is the one it did not take */
@@ -548,22 +545,16 @@ export const IssuePage = Html.component({
 					return does === "leave"
 						? // beside a list, back to the list: the page before this may be another row's
 							$.reads.beside === undefined
-							? $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left())))
-							: $.run(
-									FollowLink.make({ href: $.reads.beside.back.href }).pipe(
-										Command.as(IssuePageMessage.Left()),
-									),
-								)
+							? $.run(leaveIssue.pipe(Command.asNoop))
+							: $.run(FollowLink.make({ href: $.reads.beside.back.href }).pipe(Command.asNoop))
 						: does === "blur"
 							? $.run(
-									HtmlCommand.focus(PageRoot, () => IssuePageMessage.LetGo(), {
+									HtmlCommand.focus(PageRoot, () => Component.noop, {
 										preventScroll: true,
 									}),
 								)
 							: $.model
 				},
-				LetGo: () => $.model,
-				Left: () => $.model,
 				TypedTitle: ({ id, title }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
@@ -721,7 +712,7 @@ export const IssuePage = Html.component({
 				StepKept: ({ to }) =>
 					$.run(
 						Router.replace(AppRoute, issueRoute(prefixShown($.queries.me), to)).pipe(
-							Command.as(IssuePageMessage.Left()),
+							Command.asNoop,
 						),
 					),
 			})

@@ -1,6 +1,6 @@
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { chatLifeOf } from "@kira/board/HostedBots"
-import { Command, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -301,7 +301,6 @@ const BotsSidebarMessage = UiSchema.TaggedEnum({
 	ToggledOperator: {},
 	/** a bot's bell pressed: mute it, or stop */
 	PressedMute: { id: Schema.String, on: Schema.Boolean },
-	Muted: {},
 })
 
 export const BotsSidebar = Html.component({
@@ -346,12 +345,11 @@ export const BotsSidebar = Html.component({
 					// the bell shows what the server keeps: one that could not be kept is as it was
 					MuteBot.make({ id, on }).pipe(
 						Command.match({
-							onSuccess: () => BotsSidebarMessage.Muted(),
-							onFailure: () => BotsSidebarMessage.Muted(),
+							onSuccess: () => Component.noop,
+							onFailure: () => Component.noop,
 						}),
 					),
 				),
-			Muted: () => $.model,
 		}),
 	view: (h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])

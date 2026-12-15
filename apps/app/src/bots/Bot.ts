@@ -139,7 +139,6 @@ const BotMessage = UiSchema.TaggedEnum({
 	ConfirmedRemove: {},
 	Removed: { error: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
-	Navigated: {},
 	/** a move away while its instructions are changed and not saved: asked about first */
 	Leaving: { attempt: Router.Attempt },
 	KeptEditing: {},
@@ -267,9 +266,7 @@ const started = Command.match({
 
 /** The new chat's page. */
 const openChat = (id: string) =>
-	Router.push(AppRoute, AppRoute.BotChat({ params: { id } })).pipe(
-		Command.as(BotMessage.Navigated()),
-	)
+	Router.push(AppRoute, AppRoute.BotChat({ params: { id } })).pipe(Command.asNoop)
 
 /**
  * The words written after Send, kept where the new chat's box reads its draft from, before the page
@@ -521,10 +518,9 @@ const BotHomeShown = Html.component({
 					? $.evolve({ error })
 					: // gone, its unsaved instructions go with it: the move away is not held
 						$.evolve({ mode: IDLE }).run(
-							Router.push(AppRoute, AppRoute.BotsYours()).pipe(Command.as(BotMessage.Navigated())),
+							Router.push(AppRoute, AppRoute.BotsYours()).pipe(Command.asNoop),
 						),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
-			Navigated: () => $.model,
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),
 			Left: () => {

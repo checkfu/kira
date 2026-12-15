@@ -87,11 +87,12 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	ConfirmedArchive: {},
 	CanceledArchive: {},
 	Archived: { reason: Schema.NullOr(Schema.String) },
-	Navigated: {},
 	ChangedDisplay: { display: WorkspaceDisplay },
 	/** Operator's name pressed: its pages shown, or folded away */
 	ToggledOperator: {},
 })
+
+const go = (route: typeof AppRoute.Type) => Router.push(AppRoute, route).pipe(Command.asNoop)
 
 export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
@@ -143,8 +144,6 @@ export const CodeSidebar = Html.component({
 		operator: null,
 	}),
 	update: ($, message) => {
-		const go = (route: typeof AppRoute.Type) =>
-			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
 		const archive = (id: string) =>
 			$.evolve({ error: null, archiving: null }).run(
 				EditCode.make({ id, field: "archived", was: false, to: true }).pipe(
@@ -199,7 +198,6 @@ export const CodeSidebar = Html.component({
 			ConfirmedArchive: () => ($.model.archiving === null ? $.model : archive($.model.archiving)),
 			CanceledArchive: () => $.evolve({ archiving: null }),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
-			Navigated: () => $.model,
 			ChangedDisplay: ({ display }) => $.evolve({ display: () => display }),
 		})
 	},

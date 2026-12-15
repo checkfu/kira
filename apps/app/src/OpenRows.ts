@@ -1,7 +1,6 @@
 import type { RowOpen } from "@kira/board/DataTables"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { RowsOpenOf } from "./Kira.ts"
@@ -62,7 +61,7 @@ export const OpenRows = Html.component({
 	name: "OpenRows",
 	props: Schema.Struct({}),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: Schema.Never,
 	queries: { rows: { query: RowsOpenOf, args: () => ({}) } },
 }).make({
 	init: () => ({}),

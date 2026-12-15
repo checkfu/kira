@@ -80,7 +80,6 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	/** Docs' page makes tables too, as its sidebar does: a phone's sidebar is put away */
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	Went: {},
 	ReadVisits: { visited: Visited },
 })
 
@@ -202,9 +201,7 @@ export const DocsPage = Html.component({
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
-								Command.as(DocsPageMessage.Went()),
-							),
+							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(Command.asNoop),
 						),
 			ClickedNewTable: () =>
 				$.model.making === "making"
@@ -222,11 +219,8 @@ export const DocsPage = Html.component({
 				id === null
 					? $.evolve({ error: reason, making: "ready" })
 					: $.evolve({ making: "ready" }).run(
-							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
-								Command.as(DocsPageMessage.Went()),
-							),
+							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(Command.asNoop),
 						),
-			Went: () => $.model,
 			ReadVisits: ({ visited }) => $.evolve({ visited }),
 		}),
 	head: ({ props }) => [Head.title(KINDS[props.kind].heading)],

@@ -155,8 +155,6 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
-const FrameMessage = UiSchema.TaggedEnum({ Noop: {} })
-
 /**
  * The live view in a frame. Mounted only while it is shown, so each showing asks for a new link;
  * it says so while it asks, and in words when it cannot be had.
@@ -165,7 +163,7 @@ export const LiveFrame = Html.component({
 	name: "LiveFrame",
 	props: Schema.Struct({ kind: BrowserKind, id: Schema.String, title: Schema.String }),
 	model: Schema.Struct({}),
-	message: FrameMessage,
+	message: Schema.Never,
 	queries: {
 		link: { query: BrowserLink, args: ({ props }) => ({ kind: props.kind, id: props.id }) },
 	},
