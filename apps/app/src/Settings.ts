@@ -1,5 +1,5 @@
 import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -92,8 +92,17 @@ export const settingsTitle = (at: string | null): string => {
  */
 const Came = Schema.Literals(["Rail", "Linked", "Landed"])
 
+/**
+ * The key that opens Settings from any page, ⌘, (Ctrl+, off a Mac), as the apps people know
+ * have it: bound below, and listed in the keys sheet with what works anywhere. A text field has
+ * no use for it, so it works there too.
+ */
+export const SETTINGS_KEYS = { keys: ["mod+,"], does: "Open Settings" } as const
+
 export const SettingsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
+	/** ⌘, from any page: Settings, open where it was last */
+	PressedKey: {},
 	Picked: { section: Section },
 	/** the account at the rail's foot: Settings, open at Profile */
 	ClickedAccount: {},
@@ -247,8 +256,14 @@ export const Settings = Html.component({
 		props.at !== null && props.at !== previous.at
 			? SettingsMessage.Addressed({ at: props.at })
 			: undefined,
+	subscriptions: () => [
+		HtmlSubscription.shortcuts([
+			{ key: ",", mod: true, whileTyping: true, message: SettingsMessage.PressedKey() },
+		]),
+	],
 	update: ($, message) =>
 		SettingsMessage.match(message, {
+			PressedKey: () => ($.model.open ? $.model : $.evolve({ open: true, came: "Rail" })),
 			// closed (the close button, Escape, a press beside it) while its address is in the bar: the
 			// address goes back where the person came from, or home
 			ChangedOpen: ({ open }) => {
