@@ -54,7 +54,7 @@ const withTwoSteps = () =>
 	})
 
 const prompt = HtmlLocator.label("What its bot is asked")
-const seconds = HtmlLocator.label("Seconds to wait")
+const seconds = HtmlLocator.label("How long to wait")
 const closeIt = HtmlLocator.role("button", { name: "Close" })
 const more = HtmlLocator.role("button", { name: "More" })
 const editAsNew = HtmlLocator.role("menuitem", { name: "Edit as a new draft" })
@@ -68,7 +68,7 @@ describe("a step's settings in the builder", () => {
 			yield* page.click(editAsNew)
 			// the cards say what each step does; no step's fields are open
 			yield* page.expect(Locator.text("Summarize yesterday's issues.")).toExist()
-			yield* page.expect(Locator.text("60 seconds")).toExist()
+			yield* page.expect(Locator.text("1 minute")).toExist()
 			yield* page.expect(prompt).toBeAbsent()
 			yield* page.expect(seconds).toBeAbsent()
 			// a card opens its step's settings: that step's, and not the other's
