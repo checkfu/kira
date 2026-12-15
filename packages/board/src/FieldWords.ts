@@ -1,0 +1,434 @@
+import type { EventOn } from "./AutomationEvents.ts"
+import { HARNESS_LABELS } from "./CodeSessions.ts"
+import type { EndedWhy } from "./CodeSessions.ts"
+import type { Condition, ConditionValue } from "./Conditions.ts"
+import { OPERATOR_WORDS, operatorOf, valueOf, WAS } from "./Conditions.ts"
+import type { DocKind } from "./Docs.ts"
+import type { ErrorState } from "./Errors.ts"
+import type { Status } from "./Issues.ts"
+import type { ProjectStatus } from "./Projects.ts"
+import type { PullRequestState } from "./PullRequests.ts"
+import type { Health } from "./Updates.ts"
+import type { Priority } from "./Values.ts"
+
+// Every field of a record a condition or a change may name, in a person's words: what it is called,
+// what it holds, and how a value of it reads. A definition keeps the column and the id ("assignee",
+// an email; "project", an id); nothing shows either to a person. The builder's pickers, an
+// automation's page and the list all read this one dictionary.
+
+/** Each status as a person reads it. */
+export const STATUS_WORDS = {
+	triage: "Triage",
+	backlog: "Backlog",
+	todo: "Todo",
+	in_progress: "In Progress",
+	in_review: "In Review",
+	done: "Done",
+	canceled: "Canceled",
+	duplicate: "Duplicate",
+} as const satisfies Readonly<Record<Status, string>>
+
+export const PRIORITY_WORDS = {
+	urgent: "Urgent",
+	high: "High",
+	medium: "Medium",
+	low: "Low",
+	none: "No priority",
+} as const satisfies Readonly<Record<Priority, string>>
+
+export const PROJECT_STATUS_WORDS = {
+	backlog: "Backlog",
+	planned: "Planned",
+	started: "In Progress",
+	paused: "Paused",
+	completed: "Completed",
+	canceled: "Canceled",
+} as const satisfies Readonly<Record<ProjectStatus, string>>
+
+export const HEALTH_WORDS = {
+	on_track: "On track",
+	at_risk: "At risk",
+	off_track: "Off track",
+} as const satisfies Readonly<Record<Health, string>>
+
+const DOC_KIND_WORDS = {
+	doc: "Doc",
+	design: "Design",
+	whiteboard: "Whiteboard",
+} as const satisfies Readonly<Record<DocKind, string>>
+
+const ERROR_STATE_WORDS = {
+	open: "Open",
+	resolved: "Resolved",
+	ignored: "Ignored",
+} as const satisfies Readonly<Record<ErrorState, string>>
+
+const PULL_REQUEST_WORDS = {
+	open: "Open",
+	merged: "Merged",
+	closed: "Closed",
+} as const satisfies Readonly<Record<PullRequestState, string>>
+
+const ENDED_WORDS = {
+	finished: "It finished",
+	failed: "It failed",
+	stopped: "It was stopped",
+	at_budget: "It reached its budget",
+	timed_out: "It ran out of time",
+	refused: "It was refused",
+	unanswered: "It was never answered",
+} as const satisfies Readonly<Record<EndedWhy, string>>
+
+/** What a field keeps the id of, said by its name. */
+export type NamedKind =
+	| "person"
+	| "bot"
+	| "actor"
+	| "project"
+	| "label"
+	| "channel"
+	| "table"
+	| "issue"
+	| "doc"
+
+/** What a field holds: which control picks a value of it, and how a value reads. */
+export type Holds =
+	| { readonly _tag: "Choice"; readonly words: Readonly<Record<string, string>> }
+	/** one record or person, kept as its id; `none` is how nobody or nothing reads, where it may be */
+	| { readonly _tag: "Named"; readonly of: NamedKind; readonly none: string | null }
+	/** a list of labels */
+	| { readonly _tag: "Labels" }
+	/** a yes or no: its label reads after "it is" */
+	| { readonly _tag: "Flag" }
+	/** a calendar day, kept as a number */
+	| { readonly _tag: "Day" }
+	/** a moment, kept as milliseconds */
+	| { readonly _tag: "Moment" }
+	| { readonly _tag: "Number" }
+	| { readonly _tag: "Text" }
+
+export interface FieldWords {
+	/** the column, as a definition keeps it */
+	readonly field: string
+	readonly label: string
+	readonly holds: Holds
+	/** whether the builder offers it for a condition: one only Kira reads is named, never offered */
+	readonly offered: boolean
+}
+
+const TEXT: Holds = { _tag: "Text" }
+const FLAG: Holds = { _tag: "Flag" }
+const DAY: Holds = { _tag: "Day" }
+const MOMENT: Holds = { _tag: "Moment" }
+const NUMBER: Holds = { _tag: "Number" }
+const LABELS: Holds = { _tag: "Labels" }
+const choice = (words: Readonly<Record<string, string>>): Holds => ({ _tag: "Choice", words })
+const named = (of: NamedKind, none: string | null = null): Holds => ({ _tag: "Named", of, none })
+
+const offered = (field: string, label: string, holds: Holds): FieldWords => ({
+	field,
+	label,
+	holds,
+	offered: true,
+})
+const kept = (field: string, label: string, holds: Holds): FieldWords => ({
+	field,
+	label,
+	holds,
+	offered: false,
+})
+
+const TITLE = offered("title", "Title", TEXT)
+const DESCRIPTION = offered("description", "Description", TEXT)
+const PRIORITY = offered("priority", "Priority", choice(PRIORITY_WORDS))
+const PROJECT = offered("project", "Project", named("project", "no project"))
+const MAKER = offered("created_by", "Creator", named("person"))
+const ARCHIVED = offered("archived", "Archived", FLAG)
+/** What every record keeps for Kira itself. */
+const ITS_OWN: ReadonlyArray<FieldWords> = [
+	kept("id", "Id", TEXT),
+	kept("number", "Number", NUMBER),
+	kept("created_at", "Time made", MOMENT),
+	kept("updated_at", "Last change", MOMENT),
+]
+const CANVAS = kept("canvas", "Drawing", NUMBER)
+
+/** Each type of record's fields, in the order a person is offered them. */
+export const FIELDS: { readonly [On in EventOn]: ReadonlyArray<FieldWords> } = {
+	issue: [
+		offered("labels", "Labels", LABELS),
+		offered("status", "Status", choice(STATUS_WORDS)),
+		PRIORITY,
+		offered("assignee", "Assignee", named("person", "no one")),
+		offered("delegate", "Bot", named("bot", "no bot")),
+		PROJECT,
+		offered("due", "Due date", DAY),
+		TITLE,
+		DESCRIPTION,
+		ARCHIVED,
+		kept("parent", "Parent issue", named("issue", "no issue")),
+		kept("original", "Original issue", named("issue", "no issue")),
+		...ITS_OWN,
+	],
+	project: [
+		offered("status", "Status", choice(PROJECT_STATUS_WORDS)),
+		PRIORITY,
+		offered("lead", "Lead", named("person", "no one")),
+		offered("start", "Start date", DAY),
+		offered("target", "Target date", DAY),
+		TITLE,
+		DESCRIPTION,
+		offered("repo", "Repository", TEXT),
+		ARCHIVED,
+		...ITS_OWN,
+	],
+	update: [
+		offered("health", "Health", choice(HEALTH_WORDS)),
+		PROJECT,
+		offered("author", "Author", named("person")),
+		offered("description", "Text", TEXT),
+		ARCHIVED,
+		...ITS_OWN,
+	],
+	doc: [
+		offered("kind", "Kind", choice(DOC_KIND_WORDS)),
+		TITLE,
+		offered("text", "Text", TEXT),
+		PROJECT,
+		MAKER,
+		ARCHIVED,
+		kept("home", "Place", TEXT),
+		kept("body", "Text", TEXT),
+		CANVAS,
+		...ITS_OWN,
+	],
+	design: [TITLE, PROJECT, MAKER, ARCHIVED, CANVAS, ...ITS_OWN],
+	whiteboard: [TITLE, PROJECT, MAKER, ARCHIVED, CANVAS, ...ITS_OWN],
+	table: [TITLE, PROJECT, MAKER, ARCHIVED, kept("fields", "Columns", TEXT), ...ITS_OWN],
+	row: [
+		offered("table_id", "Table", named("table")),
+		offered("assignee", "Assignee", named("person", "no one")),
+		MAKER,
+		ARCHIVED,
+		kept("cells", "Cells", TEXT),
+		...ITS_OWN,
+	],
+	channel: [offered("title", "Name", TEXT), DESCRIPTION, PROJECT, MAKER, ARCHIVED, ...ITS_OWN],
+	message: [
+		offered("home", "Channel", named("channel")),
+		offered("author", "Author", named("actor")),
+		offered("body", "Text", TEXT),
+		offered("resolved", "Resolved", FLAG),
+		ARCHIVED,
+		kept("home_type", "Place", TEXT),
+		kept("parent", "Thread", TEXT),
+		...ITS_OWN,
+	],
+	file: [
+		offered("name", "Name", TEXT),
+		offered("kind", "File type", TEXT),
+		offered("size", "Size in bytes", NUMBER),
+		offered("uploader", "Uploader", named("person")),
+		ARCHIVED,
+		kept("home_type", "Place", TEXT),
+		kept("home", "Place", TEXT),
+		...ITS_OWN,
+	],
+	code_session: [
+		TITLE,
+		offered("owner", "Person", named("person")),
+		PROJECT,
+		offered("harness", "Coding agent", choice(HARNESS_LABELS)),
+		offered("model", "Model", TEXT),
+		offered("ended_why", "Reason it ended", choice(ENDED_WORDS)),
+		offered("reviewed", "Reviewed", FLAG),
+		ARCHIVED,
+		...ITS_OWN,
+	],
+	pull_request: [
+		offered("repo", "Repository", TEXT),
+		TITLE,
+		offered("state", "State", choice(PULL_REQUEST_WORDS)),
+		offered("check", "Check", TEXT),
+		kept("check_url", "Check's address", TEXT),
+		kept("url", "Address", TEXT),
+		kept("opened_at", "Time opened", MOMENT),
+		...ITS_OWN,
+	],
+	error: [
+		TITLE,
+		offered("source", "Source", TEXT),
+		offered("state", "State", choice(ERROR_STATE_WORDS)),
+		PROJECT,
+		offered("assignee", "Assignee", named("person", "no one")),
+		offered("first_release", "First release", TEXT),
+		offered("last_release", "Last release", TEXT),
+		ARCHIVED,
+		...ITS_OWN,
+	],
+	deploy: [
+		offered("worker", "Worker", TEXT),
+		offered("version", "Version", TEXT),
+		offered("tag", "Tag", TEXT),
+		offered("message", "Message", TEXT),
+		offered("sha", "Commit", TEXT),
+		offered("current", "Running now", FLAG),
+		kept("first_seen", "Time first seen", MOMENT),
+		...ITS_OWN,
+	],
+}
+
+/** Who made the change: no column of the record, so it is asked of any. */
+const BY: ReadonlyArray<FieldWords> = [
+	kept("by", "Changed by", named("actor")),
+	kept("by_kind", "Changed by", choice({ person: "a person", agent: "a bot", system: "Kira" })),
+]
+
+/** A column no dictionary names, read as words: one kept by a newer version, or written by hand. */
+const unnamed = (field: string): FieldWords =>
+	kept(field, field.replaceAll(/[._]+/gu, " ").trim() || "Field", TEXT)
+
+/** A field a condition names, in words, and whether it is asked of the record before the change. */
+export interface FieldAsked {
+	readonly words: FieldWords
+	readonly before: boolean
+}
+
+export const fieldAsked = (on: EventOn, field: string): FieldAsked => {
+	const before = field.startsWith(WAS)
+	const column = before ? field.slice(WAS.length) : field
+	const from = before ? FIELDS[on] : [...BY, ...FIELDS[on]]
+	return { words: from.find((each) => each.field === column) ?? unnamed(column), before }
+}
+
+/** The name of what an id is of; undefined while it isn't read, or once it is gone. */
+export type NameOf = (of: NamedKind, id: string) => string | undefined
+
+/** What stands in for a name that isn't known: never the id. */
+const SOME = {
+	person: "a person",
+	bot: "a bot",
+	actor: "a person or a bot",
+	project: "a project",
+	label: "a label",
+	channel: "a channel",
+	table: "a table",
+	issue: "an issue",
+	doc: "a doc",
+} as const satisfies Readonly<Record<NamedKind, string>>
+
+export const namedWords = (of: NamedKind, id: string, nameOf: NameOf): string =>
+	nameOf(of, id) ?? SOME[of]
+
+/** A date in UTC, where a day's own number was put: "Dec 31, 2026". */
+const DATE = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "numeric",
+	year: "numeric",
+	timeZone: "UTC",
+})
+
+const dayWords = (day: number): string =>
+	DATE.format(Date.UTC(Math.floor(day / 10_000), (Math.floor(day / 100) % 100) - 1, day % 100))
+
+/** A value as it reads where no field says more of it. */
+const plainWords = (value: ConditionValue): string =>
+	value === null || value === ""
+		? "empty"
+		: typeof value === "boolean"
+			? value
+				? "yes"
+				: "no"
+			: typeof value === "number"
+				? String(value)
+				: `"${value}"`
+
+/** One value of a field, as a person reads it: "Urgent", "Ada", "Dec 31, 2026". */
+export const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: NameOf): string => {
+	switch (holds._tag) {
+		case "Choice":
+			return Object.entries(holds.words).find(([each]) => each === value)?.[1] ?? plainWords(value)
+		case "Named":
+			return value === null && holds.none !== null
+				? holds.none
+				: typeof value === "string" && value !== ""
+					? namedWords(holds.of, value, nameOf)
+					: plainWords(value)
+		case "Labels":
+			return typeof value === "string" && value !== ""
+				? namedWords("label", value, nameOf)
+				: plainWords(value)
+		case "Day":
+			return typeof value === "number" ? dayWords(value) : plainWords(value)
+		case "Moment":
+			return typeof value === "number" ? DATE.format(value) : plainWords(value)
+		case "Flag":
+			return value === 1 || value === 0 ? plainWords(value === 1) : plainWords(value)
+		case "Number":
+		case "Text":
+			return plainWords(value)
+	}
+}
+
+/** A label inside a sentence: "its due date". */
+const inSentence = (label: string): string => `${label.charAt(0).toLowerCase()}${label.slice(1)}`
+
+/** Whether a yes or no is asked to be yes; undefined for a question of it that is neither. */
+const askedYes = (condition: Condition): boolean | undefined => {
+	const value = "is" in condition ? condition.is : "isNot" in condition ? condition.isNot : null
+	const yes = value === true || value === 1 ? true : value === false || value === 0 ? false : null
+	return yes === null ? undefined : "isNot" in condition ? !yes : yes
+}
+
+const isList = (
+	value: ConditionValue | ReadonlyArray<ConditionValue>,
+): value is ReadonlyArray<ConditionValue> => Array.isArray(value)
+
+/**
+ * One condition as a person reads it, after "if": "its priority is Urgent", "it has the label Bug",
+ * "it isn't archived", "its status before the change is Todo".
+ */
+export const conditionWords = (on: EventOn, condition: Condition, nameOf: NameOf): string => {
+	const { words, before } = fieldAsked(on, condition.field)
+	const { holds } = words
+	const then = before ? " before the change" : ""
+	const yes = holds._tag === "Flag" ? askedYes(condition) : undefined
+	if (yes !== undefined) {
+		const is = before ? (yes ? "was" : "wasn't") : yes ? "is" : "isn't"
+		return `it ${is} ${inSentence(words.label)}${then}`
+	}
+	if (holds._tag === "Labels") {
+		if ("has" in condition || "hasNot" in condition) {
+			const has = before
+				? "has" in condition
+					? "had"
+					: "didn't have"
+				: "has" in condition
+					? "has"
+					: "doesn't have"
+			const label = "has" in condition ? condition.has : condition.hasNot
+			return `it ${has} the label ${fieldValueWords(holds, label, nameOf)}${then}`
+		}
+		if ("isEmpty" in condition || "isNotEmpty" in condition) {
+			return `it ${before ? "had" : "has"} ${"isEmpty" in condition ? "no labels" : "a label"}${then}`
+		}
+	}
+	const operator = operatorOf(condition)
+	const value = valueOf(condition)
+	const said = (each: ConditionValue) => fieldValueWords(holds, each, nameOf)
+	const subject = BY.includes(words)
+		? "the one who changed it"
+		: `its ${inSentence(words.label)}${then}`
+	const compared =
+		value === undefined
+			? ""
+			: ` ${isList(value) ? value.map((each) => said(each)).join(", ") : said(value)}`
+	return `${subject} ${OPERATOR_WORDS[operator]}${compared}`
+}
+
+/** Fields that are several things: "its labels change". */
+const MANY: ReadonlySet<string> = new Set(["labels", "fields", "cells"])
+
+/** A change of a field, after its record: "due date changes", "labels change". */
+export const changeWords = (on: EventOn, field: string): string =>
+	`${inSentence(fieldAsked(on, field).words.label)} ${MANY.has(field) ? "change" : "changes"}`

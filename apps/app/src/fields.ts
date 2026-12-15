@@ -1,3 +1,4 @@
+import { HEALTH_WORDS } from "@kira/board/FieldWords"
 import { dayLabel, filedOn, fullDay, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
@@ -113,9 +114,9 @@ export const priorityField: Property = {
 export const issueFields: ReadonlyArray<Property> = [statusField, priorityField]
 
 const HEALTHS = [
-	{ value: "on_track", label: "On track", color: color.success },
-	{ value: "at_risk", label: "At risk", color: color.warning },
-	{ value: "off_track", label: "Off track", color: color.danger },
+	{ value: "on_track", label: HEALTH_WORDS.on_track, color: color.success },
+	{ value: "at_risk", label: HEALTH_WORDS.at_risk, color: color.warning },
+	{ value: "off_track", label: HEALTH_WORDS.off_track, color: color.danger },
 ] as const
 
 /** How a project is going, from its latest update: a coloured dot and its words. */

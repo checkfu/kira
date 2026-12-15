@@ -1,5 +1,6 @@
 import type { Change, Day, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
+import { PRIORITY_WORDS, STATUS_WORDS } from "@kira/board/FieldWords"
 import { OPEN, Status } from "@kira/board/Issues"
 import type { Issue as BoardIssue, IssueListed } from "@kira/board/Issues"
 
@@ -57,25 +58,10 @@ export const STATUSES: ReadonlyArray<Status> = [
 	...Status.literals.filter((status) => status !== "triage"),
 	"triage",
 ]
-export const statusLabel: Record<Status, string> = {
-	triage: "Triage",
-	backlog: "Backlog",
-	todo: "Todo",
-	in_progress: "In Progress",
-	in_review: "In Review",
-	done: "Done",
-	canceled: "Canceled",
-	duplicate: "Duplicate",
-}
+export const statusLabel: Record<Status, string> = STATUS_WORDS
 
 export const PRIORITIES: ReadonlyArray<Priority> = ["urgent", "high", "medium", "low", "none"]
-export const priorityLabel: Record<Priority, string> = {
-	urgent: "Urgent",
-	high: "High",
-	medium: "Medium",
-	low: "Low",
-	none: "No priority",
-}
+export const priorityLabel: Record<Priority, string> = PRIORITY_WORDS
 
 export interface IssueChange {
 	readonly title?: string
