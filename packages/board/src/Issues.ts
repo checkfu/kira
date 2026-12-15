@@ -299,6 +299,14 @@ const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	due: [{ expr: "(issues.due IS NULL)" }, { expr: "COALESCE(issues.due, 0)" }],
 	// by points, the smallest first, those with none last
 	estimate: [{ expr: "(issues.estimate IS NULL)" }, { expr: "COALESCE(issues.estimate, 0)" }],
+	// by the milestone's place among its project's, those with none last
+	milestone: [
+		{ expr: `(${MILESTONE_NOW} IS NULL)` },
+		{
+			expr: `COALESCE((SELECT milestones.position FROM milestones WHERE milestones.id = ${MILESTONE_NOW}), '')`,
+		},
+		{ expr: `COALESCE(${MILESTONE_NOW}, '')` },
+	],
 	// by the month it was filed, the newest first
 	created: [{ expr: "strftime('%Y-%m', issues.created_at / 1000, 'unixepoch')", desc: true }],
 }

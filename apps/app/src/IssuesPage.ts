@@ -138,6 +138,7 @@ import {
 	Bots,
 	ALL_LABELS,
 	LabelsOf,
+	MilestonesOf,
 	botsOf,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -551,6 +552,8 @@ const IssuesPageShown = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
+		// every project's milestones: the groups of a list grouped by milestone
+		milestones: { query: MilestonesOf, args: () => ({}) },
 		stars: { query: StarsOf, args: () => ({}) },
 	},
 }).make({
@@ -1269,6 +1272,7 @@ const IssuesPageShown = Html.component({
 										botsOf(h.queries.bots),
 										AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 										issues,
+										AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 									),
 									view:
 										h.props.list === "triage"

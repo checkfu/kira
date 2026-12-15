@@ -1,0 +1,90 @@
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { changeOf, milestoneField } from "../src/fields.ts"
+import { pickedChange } from "../src/IssuePickers.ts"
+import { ProjectMilestones } from "../src/ProjectMilestones.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, world } from "./world.ts"
+
+// A project's milestones on its page: each with its progress, made, renamed, moved to a day and
+// deleted as the board keeps them; and what an issue's page picks from them.
+
+const seeded = () =>
+	world((board) => {
+		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "pk")
+		board.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, person(BEA, 1), "m1")
+		board.issues.file({ id: "a", title: "One", project: "p1" }, person(BEA, 2), "k1")
+		board.issues.file({ id: "b", title: "Two", project: "p1" }, person(BEA, 2), "k2")
+		board.issues.edit("a", "milestone", null, "m1", person(BEA, 3), "e1")
+		board.issues.edit("b", "milestone", null, "m1", person(BEA, 3), "e2")
+		board.issues.edit("b", "status", "backlog", "done", person(BEA, 4), "e3")
+	})
+
+describe("a project's milestones", () => {
+	it("show how far along each is, and make, rename and delete one as the board keeps them", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			yield* page.expect(HtmlLocator.role("group", { name: "Alpha" })).toExist()
+			yield* page.expect(Locator.text("1 of 2")).toExist()
+			yield* page.expect(HtmlLocator.role("progressbar", { name: "Alpha: 1 of 2 done" })).toExist()
+			yield* page.type(HtmlLocator.label("New milestone's name"), "Beta")
+			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
+			yield* TestHost.settle
+			assert.isDefined(board.milestones.named("p1", "Beta"))
+			yield* page.expect(HtmlLocator.role("group", { name: "Beta" })).toExist()
+			yield* page.type(HtmlLocator.label("Rename Alpha"), "First")
+			yield* page.change(HtmlLocator.label("Rename Alpha"), "First")
+			yield* TestHost.settle
+			assert.strictEqual(board.milestones.get("m1")?.name, "First")
+			yield* page.click(HtmlLocator.role("button", { name: "Delete First" }))
+			yield* TestHost.settle
+			assert.isTrue(board.milestones.get("m1")?.archived)
+			yield* page.expect(HtmlLocator.role("group", { name: "First" })).toBeAbsent()
+			// its issues read as in none
+			assert.isNull(board.issues.get("a")?.milestone)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("say why when a name is taken", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			yield* page.type(HtmlLocator.label("New milestone's name"), "alpha")
+			yield* page.click(HtmlLocator.role("button", { name: "Add" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+			yield* page.expect(HtmlLocator.label("New milestone's name")).toHaveValue("alpha")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.lengthOf(board.milestones.of("p1"), 1)
+	})
+})
+
+describe("an issue's milestone as a field", () => {
+	it("is one of its project's, each a choice, with none as the way to clear it", () => {
+		const listed = [
+			{
+				id: "m1",
+				project: "p1",
+				name: "Alpha",
+				target: null,
+				position: "a",
+				archived: false,
+				createdAt: 1,
+				issues: 0,
+				done: 0,
+			},
+		]
+		assert.deepStrictEqual(
+			milestoneField(listed).options?.map((option) => [option.value, option.label]),
+			[["m1", "Alpha"]],
+		)
+		assert.deepStrictEqual(changeOf("milestone", "m1"), { milestone: "m1" })
+		assert.deepStrictEqual(changeOf("milestone", null), { milestone: null })
+		assert.deepStrictEqual(pickedChange("milestone", "m1"), { milestone: "m1" })
+		assert.deepStrictEqual(pickedChange("milestone", ":none"), { milestone: null })
+	})
+})

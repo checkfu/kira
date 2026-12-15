@@ -16,7 +16,7 @@ import { ESTIMATES, Estimate } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
-import type { BotChoice, Label } from "./Kira.ts"
+import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { dayFromIso, dayToIso, projectRing } from "./Project.ts"
 
@@ -167,6 +167,8 @@ export const toItem =
 			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 			due: dayToIso(issue.due),
 			estimate: issue.estimate === null ? null : String(issue.estimate),
+			// the group by milestone: an id, named by the field `groupFields` makes
+			milestone: issue.milestone,
 			// what the groups by due day and by month filed are made of: not a column of its own
 			dueDay: dayToIso(issue.due),
 			createdMonth: monthOf(issue.createdAt),
@@ -217,6 +219,9 @@ export const changeOf = (key: string, value: Value): IssueChange | undefined => 
 				? { estimate: points }
 				: undefined
 	}
+	if (key === "milestone" && (value === null || typeof value === "string")) {
+		return { milestone: value === null || value === "" ? null : value }
+	}
 	if (key === "assignee" && (value === null || typeof value === "string")) {
 		return { assignee: value === null || value === "" ? null : value }
 	}
@@ -241,6 +246,50 @@ export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 		glyph: projectRing(project.status),
 	})),
 })
+
+/**
+ * The milestone field on an issue's page: the milestones of the issue's own project, each with
+ * how many of its issues are done. Offered only where the project has some.
+ */
+export const milestoneField = (milestones: ReadonlyArray<MilestoneListed>): Property => ({
+	key: "milestone",
+	label: "Milestone",
+	kind: "select",
+	empty: "No milestone",
+	options: milestones.map((milestone) => ({
+		value: milestone.id,
+		label: milestone.name,
+	})),
+})
+
+/**
+ * What a list's group by milestone is made of: a group for each milestone, the projects in the
+ * order of their names and each project's in the order it keeps them, named with its project's
+ * where more than one project has milestones. Not a column, and set on the issue's page.
+ */
+const milestoneGroupField = (
+	milestones: ReadonlyArray<MilestoneListed>,
+	projects: ReadonlyArray<Project>,
+): Property => {
+	const titles = new Map(projects.map((project) => [project.id, project.title]))
+	const several = new Set(milestones.map((milestone) => milestone.project)).size > 1
+	const ordered = milestones.toSorted((a, b) =>
+		(titles.get(a.project) ?? "").localeCompare(titles.get(b.project) ?? ""),
+	)
+	return {
+		key: "milestone",
+		label: "Milestone",
+		kind: "select",
+		empty: "No milestone",
+		readOnly: "Set on the issue's page",
+		options: ordered.map((milestone) => ({
+			value: milestone.id,
+			label: several
+				? `${titles.get(milestone.project) ?? "Project"} · ${milestone.name}`
+				: milestone.name,
+		})),
+	}
+}
 
 /** A field that names another issue, picked from the issues a search finds. */
 const issueField =
@@ -371,7 +420,11 @@ const monthOf = (time: number): string => {
  * month the issues held fall in, the soonest due first and the latest filed first. They are not
  * columns, and name nothing a person edits.
  */
-export const groupFields = (issues: ReadonlyArray<Issue>): ReadonlyArray<Property> => {
+export const groupFields = (
+	issues: ReadonlyArray<Issue>,
+	milestones: ReadonlyArray<MilestoneListed> = [],
+	projects: ReadonlyArray<Project> = [],
+): ReadonlyArray<Property> => {
 	const days = [
 		...new Set(issues.flatMap((issue) => (issue.due === null ? [] : [dayToIso(issue.due) ?? ""]))),
 	]
@@ -389,6 +442,7 @@ export const groupFields = (issues: ReadonlyArray<Issue>): ReadonlyArray<Propert
 			readOnly: "Set on the issue's page",
 			options: days.map((day) => ({ value: day, label: dayLabel(dayFromIso(day)) ?? day })),
 		},
+		milestoneGroupField(milestones, projects),
 		{
 			key: "createdMonth",
 			label: "Created",
@@ -411,6 +465,7 @@ export const listFields = (
 	bots: ReadonlyArray<BotChoice> = [],
 	labels: ReadonlyArray<Label> = [],
 	issues: ReadonlyArray<Issue> = [],
+	milestones: ReadonlyArray<MilestoneListed> = [],
 ): ReadonlyArray<Property> => [
 	...issueFields,
 	assigneeField(people),
@@ -422,7 +477,7 @@ export const listFields = (
 	dueField,
 	{ key: "sla", label: "SLA", kind: "text", empty: "", readOnly: "Counted down to by its SLA" },
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
-	...groupFields(issues),
+	...groupFields(issues, milestones, projects),
 	{
 		key: "subIssues",
 		label: "Sub-issues done",

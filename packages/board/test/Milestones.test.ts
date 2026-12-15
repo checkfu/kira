@@ -136,4 +136,16 @@ describe("an issue's milestone", () => {
 		made.issues.edit("a", "milestone", null, "m2", ada(7), "e3")
 		assert.strictEqual(made.issues.get("a")?.milestone, "m2")
 	})
+
+	it("groups a list by milestone in the project's order, those with none last", () => {
+		const made = board()
+		made.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, ada(4), "m1")
+		made.milestones.create({ id: "m2", project: "p1", name: "Beta" }, ada(4), "m2")
+		made.issues.edit("a", "milestone", null, "m2", ada(5), "e1")
+		made.issues.edit("b", "milestone", null, "m1", ada(6), "e2")
+		const order = made.issues
+			.list({}, { order: "oldest", group: "milestone", take: 9 })
+			.entries.map((each) => each.id)
+		assert.deepStrictEqual(order, ["b", "a", "c"])
+	})
 })

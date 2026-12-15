@@ -15,6 +15,7 @@ export const ISSUE_GROUP_KEYS = [
 	"delegate",
 	"due",
 	"estimate",
+	"milestone",
 	"created",
 ] as const
 
@@ -36,6 +37,7 @@ export const ISSUE_GROUP_LABELS = {
 	delegate: "Bot",
 	due: "Due date",
 	estimate: "Estimate",
+	milestone: "Milestone",
 	created: "Created",
 } as const satisfies Readonly<Record<IssueGroup, string>>
 

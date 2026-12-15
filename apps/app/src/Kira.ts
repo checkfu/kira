@@ -26,6 +26,7 @@ import { RepeatsData } from "./kira/Repeats.ts"
 import { AutomationSecretsData } from "./kira/AutomationSecrets.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
 import { LabelsData } from "./kira/Labels.ts"
+import { MilestonesData } from "./kira/Milestones.ts"
 
 /**
  * The screens' data: every read and change goes to the workspace's board
@@ -388,6 +389,8 @@ export {
 	nextLabelColor,
 } from "./kira/Labels.ts"
 export type { Label } from "./kira/Labels.ts"
+export { CreateMilestone, EditMilestone, MilestonesOf } from "./kira/Milestones.ts"
+export type { MilestoneListed } from "./kira/Milestones.ts"
 
 export { RepeatIssue } from "./kira/Repeats.ts"
 
@@ -415,6 +418,7 @@ const everything = together(
 	HostedBotsData,
 	ConnectionsData,
 	LabelsData,
+	MilestonesData,
 )
 
 /**

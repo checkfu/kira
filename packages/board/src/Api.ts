@@ -1285,9 +1285,12 @@ export class LabelEdit extends Rpc.make("LabelEdit", {
 	error: Refused,
 }) {}
 
-/** A project's live milestones in the order it keeps them, each with how far along it is. */
+/**
+ * A project's live milestones in the order it keeps them, each with how far along it is; every
+ * project's when none is named.
+ */
 export class Milestones extends Rpc.make("Milestones", {
-	payload: { project: Id },
+	payload: { project: Schema.optional(Id) },
 	success: Schema.Array(MilestoneListed),
 	error: Refused,
 }) {}
