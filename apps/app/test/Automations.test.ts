@@ -884,6 +884,11 @@ describe("a new automation", () => {
 		assert.strictEqual(made?.latest, 0)
 		assert.strictEqual(board.hosted.chats(HELPER, BEA).length, 1)
 		assert.include(board.hosted.chats(HELPER, BEA)[0]?.title ?? "", "Post yesterday")
+		// and asked for a short name, in place of the one from the words
+		assert.include(
+			board.hosted.unstarted(10)[0]?.first ?? "",
+			`name = { was: "Post yesterday's new issues at 9", to:`,
+		)
 		// its page is told the chat drafting it, to say the bot is at work
 		assert.strictEqual(
 			at,
@@ -2530,15 +2535,31 @@ describe("an automation's words", () => {
 	})
 
 	it("asks the drafting bot to pass each step's answer on, and to set a budget", () => {
-		const ask = draftAsk({ id: "a1", title: "Morning summary", was: 0, words: "Post the list." })
+		const ask = draftAsk({
+			id: "a1",
+			title: "Morning summary",
+			was: 0,
+			words: "Post the list.",
+			named: null,
+		})
 		assert.include(ask, "{{nodes.<step id>.output}}")
 		assert.include(ask, "0 stops every run")
 	})
 
 	it("asks the drafting bot to act in Kira from an agent step, and to say what it can't", () => {
-		const ask = draftAsk({ id: "a1", title: "Bugs", was: 0, words: "Reply to bugs." })
+		const ask = draftAsk({ id: "a1", title: "Bugs", was: 0, words: "Reply to bugs.", named: null })
 		assert.include(ask, "in an agent step")
 		assert.include(ask, "tell me rather than leaving it out")
+	})
+
+	// SEEN: one drafted from plain words kept the person's whole sentence as its title
+	it("asks the drafting bot for a short name only while its title is the one made from the words", () => {
+		const words = "When run by hand, reply with the single word PLAIN"
+		const asked = draftAsk({ id: "a1", title: words, was: 0, words, named: words })
+		assert.include(asked, `name = { was: "${words}", to:`)
+		assert.include(asked, "2 to 5 words")
+		const theirs = draftAsk({ id: "a1", title: "PLAIN replies", was: 0, words, named: null })
+		assert.notInclude(theirs, "name = {")
 	})
 
 	// SEEN: "When a issue changes" for a trigger waiting on a label, and "kira · act" for a post

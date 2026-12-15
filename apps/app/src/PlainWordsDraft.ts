@@ -77,6 +77,8 @@ export const draftAsk = (automation: {
 	/** the newest version's number: 0 before the first */
 	readonly was: number
 	readonly words: string
+	/** its title while that is the one made from the words, for the bot to name it in its place; null once a person named it */
+	readonly named: string | null
 }) =>
 	[
 		`Draft the automation "${automation.title}" (id ${automation.id}) from what I want it to do:`,
@@ -87,6 +89,11 @@ export const draftAsk = (automation: {
 		"A step sees nothing of the steps before it unless you pass it on: put {{nodes.<step id>.output}} in a later step's prompt for what that step gave back.",
 		"Give it a budget in cents that a run can live within: a run that spends more is stopped, so 0 stops every run. About 25 cents for each agent step is plenty unless I said otherwise.",
 		"Do anything in Kira, such as posting a message or changing an issue, in an agent step: you act in Kira. Tool steps call connected apps, which Kira doesn't hold yet. For a trigger on a change in Kira, say which change starts it (`when`), as AutomationSaveDraft describes. If what I asked for can't be said, tell me rather than leaving it out.",
+		...(automation.named === null
+			? []
+			: [
+					`Name it too, in 2 to 5 words that say what it does, such as "Weekly bug list": save the draft with name = { was: ${JSON.stringify(automation.named)}, to: "<its name>" }.`,
+				]),
 		"Don't turn it on: I read it and turn it on myself. Tell me in a few lines what you drafted and anything you couldn't.",
 	].join("\n")
 
@@ -218,7 +225,13 @@ const PlainWordsShown = Html.component({
 			return $.evolve({ asked: BUSY, made: id, from: 0 }).run(
 				StartBotChat.make({
 					bot: bot.id,
-					text: draftAsk({ id, title: titleFrom($.model.words), was: 0, words: $.model.words }),
+					text: draftAsk({
+						id,
+						title: titleFrom($.model.words),
+						was: 0,
+						words: $.model.words,
+						named: titleFrom($.model.words),
+					}),
 				}).pipe(
 					Command.match({
 						onSuccess: (chat) => PlainWordsMessage.Started({ chat: chat.id, error: null }),
@@ -266,10 +279,11 @@ const PlainWordsShown = Html.component({
 						),
 					)
 				}
+				const fromWords = titleFrom($.model.words)
 				return $.evolve({
 					asked: BUSY,
 					from: $.props.was,
-					naming: $.props.title === UNTITLED ? titleFrom($.model.words) : null,
+					naming: $.props.title === UNTITLED ? fromWords : null,
 				}).run(
 					StartBotChat.make({
 						bot: bot.id,
@@ -278,6 +292,8 @@ const PlainWordsShown = Html.component({
 							title: $.props.title,
 							was: $.props.was,
 							words: $.model.words,
+							// untitled, it is named from the words as its chat starts, and the bot names it from there
+							named: $.props.title === UNTITLED || $.props.title === fromWords ? fromWords : null,
 						}),
 					}).pipe(
 						Command.match({

@@ -1312,6 +1312,12 @@ export const Acts = {
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 			was: Schema.Int,
 			definition: DoorDefinition,
+			name: Schema.optional(
+				Schema.Struct({ was: Schema.String, to: Title }).annotate({
+					description:
+						"Only when you are asked for one: a short name for it, 2 to 5 words, in `to`, and in `was` the title you were given. It is renamed only while its title is still that one: a name a person gave it stands.",
+				}),
+			),
 		}),
 	},
 	AutomationTurnOff: {
