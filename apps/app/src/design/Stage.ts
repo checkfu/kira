@@ -121,6 +121,8 @@ export const stageMessages = {
 	Computed: { values: Schema.Record(Schema.String, Schema.String) },
 	/** where each layer picked beside the selected one is, in the stage's own pixels */
 	MeasuredAlso: { boxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })) },
+	/** where the page's only frame is when nothing is picked, in the stage's own pixels */
+	MeasuredLone: { box: Schema.NullOr(Box) },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
 	Pinned: {
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
@@ -1097,6 +1099,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				let lastView = ""
 				let lastPins = ""
 				let lastAlso = ""
+				let lastLone = ""
 				let measuring = 0
 				const measure = () => {
 					measuring = 0
@@ -1148,6 +1151,29 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 										},
 									]
 						})
+					// the page's only frame, read where it is drawn while nothing is picked: what a save
+					// of the page is sized by (KIR-252)
+					const loneId = node.getAttribute("data-lone")
+					const loneRect =
+						loneId === null
+							? undefined
+							: node
+									.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(loneId)}"]`)
+									?.getBoundingClientRect()
+					const lone =
+						loneRect === undefined
+							? null
+							: {
+									x: Math.round(loneRect.left - stage.left),
+									y: Math.round(loneRect.top - stage.top),
+									width: Math.round(loneRect.width),
+									height: Math.round(loneRect.height),
+								}
+					const loneSaid = JSON.stringify(lone)
+					if (loneSaid !== lastLone) {
+						lastLone = loneSaid
+						offer(StageMessage.MeasuredLone({ box: lone }))
+					}
 					const alsoSaid = JSON.stringify(boxes)
 					if (alsoSaid !== lastAlso) {
 						lastAlso = alsoSaid
@@ -1645,6 +1671,20 @@ export const arranged = (layers: ReadonlyArray<Layer>, page: string | undefined)
 	return { tops, inside: (frame: string): ReadonlyArray<Layer> => inside.get(frame) ?? [] }
 }
 
+/**
+ * The page's only frame, when it has just one: what saving the page as a picture is, with nothing
+ * picked (KIR-252). With none or several there is no one frame the page is.
+ */
+export const loneFrame = (
+	layers: ReadonlyArray<Layer>,
+	page: string | undefined,
+): Layer | undefined => {
+	const frames = arranged(layers, page).tops.filter(
+		(each) => each.kind === "frame" && !each.deleted,
+	)
+	return frames.length === 1 ? frames[0] : undefined
+}
+
 /** Someone else's pointer over the stage. */
 /**
  * Loads the fonts the design carries into the page's document, so its layers are drawn in them;
@@ -1681,6 +1721,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly selected: string | null
 		/** the other layers selected with it, picked with shift */
 		readonly also: ReadonlySet<string>
+		/** the page's only frame while nothing is picked: measured where it is drawn */
+		readonly lone?: string | null
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
 		/** what was typed for that text before it was made: it opens with these words, the caret after */
@@ -1832,6 +1874,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			tabindex: "0",
 			"data-selected": selected ?? undefined,
 			"data-also": [...options.also].join(" ") || undefined,
+			"data-lone": options.lone ?? undefined,
 			"data-zoom": String(camera.zoom),
 			"data-html": options.html ?? undefined,
 			"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
