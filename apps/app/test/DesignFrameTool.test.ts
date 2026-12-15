@@ -165,7 +165,7 @@ describe("the frame tool", () => {
 		assert.deepStrictEqual(sizeOf(made(board)[0]), ["595px", "842px", undefined, undefined])
 	})
 
-	it("names the frame made around a loose shape after the shape, which stays picked", async () => {
+	it("names the frame made around a loose shape Frame, and the shape stays picked", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
@@ -177,7 +177,7 @@ describe("the frame tool", () => {
 			})
 			yield* TestHost.settle
 			const [around] = made(board)
-			assert.strictEqual(around?.name, "Rectangle")
+			assert.strictEqual(around?.name, "Frame")
 			const shape = board.designs
 				.edit("f", 0, [], person(BEA, 9))
 				.layers.find((each) => each.parent === around?.id)
