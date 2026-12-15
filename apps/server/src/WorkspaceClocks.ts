@@ -1,6 +1,6 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { WINDOW } from "@kira/board/Errors"
-import { Clock, Effect } from "effect"
+import { Clock, Effect, Option } from "effect"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import type { AutomationRunner } from "./AutomationRunner.ts"
 import { makeBotBudgetClock } from "./BotBudgetClock.ts"
@@ -11,6 +11,7 @@ import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeLimitClock } from "./LimitClock.ts"
 import { makePullClock } from "./PullClock.ts"
 import { makeScheduler } from "./Scheduler.ts"
+import { Board, Host, Pulse } from "./Services.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
 
 // Everything a workspace does on time, on the object's one alarm: each clock, and the scheduler
@@ -34,7 +35,29 @@ const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW 
 /** ERRORS_DUE: where the object's storage keeps when the errors clock next runs. */
 const ERRORS_DUE = "clock:errors"
 
-export const makeWorkspaceClocks = ({
+/** What the clocks are given besides the services they read (the board, the pulse, the host where there is one). */
+export interface WorkspaceClocksGiven {
+	readonly storage: ClockStorage
+	/** automations' runs on the agent service: sent, started and followed while any is going */
+	readonly runner: AutomationRunner
+	/** deletes what is kept in Kira's bucket under a key: whether it is gone */
+	readonly erase: (key: string) => Effect.Effect<boolean>
+	/** tells the pages, and tends what a change may have left to do */
+	readonly settle: Effect.Effect<void>
+	/** the earliest wake the alarm's other user holds */
+	readonly other: Effect.Effect<number | null>
+}
+
+/**
+ * Every clock of the workspace and the scheduler that holds them, made from the board, the host (none,
+ * and what runs on it has no clock) and the pulse that tells open pages, as the services give them.
+ */
+export const makeWorkspaceClocks = (given: WorkspaceClocksGiven) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host), Pulse]), ([board, host, { tell }]) =>
+		clocksOf({ ...given, board, checkfu: Option.getOrUndefined(host), tell }),
+	)
+
+const clocksOf = ({
 	board,
 	storage,
 	checkfu,
@@ -43,21 +66,11 @@ export const makeWorkspaceClocks = ({
 	tell,
 	settle,
 	other,
-}: {
-	readonly board: Board
-	readonly storage: ClockStorage
-	/** the agents' host; none, and what runs on it has no clock */
+}: WorkspaceClocksGiven & {
+	readonly board: TheBoard
 	readonly checkfu: Checkfu | undefined
-	/** automations' runs on the agent service: sent, started and followed while any is going */
-	readonly runner: AutomationRunner
-	/** deletes what is kept in Kira's bucket under a key: whether it is gone */
-	readonly erase: (key: string) => Effect.Effect<boolean>
 	/** tells every open page the pulse, if it moved */
 	readonly tell: Effect.Effect<void>
-	/** tells the pages, and tends what a change may have left to do */
-	readonly settle: Effect.Effect<void>
-	/** the earliest wake the alarm's other user holds */
-	readonly other: Effect.Effect<number | null>
 }) => {
 	const errorsDue = Effect.promise(() => storage.get(ERRORS_DUE))
 	/**
