@@ -1,6 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
+import { changedViews, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
 import { Effect, Option, Schema, Semaphore } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
@@ -232,6 +233,28 @@ export class EditField extends Command.Service<EditField>()("kira/EditField", {
 	)
 }
 
+/** Changes one part of how a table is shown, for everyone: shown here at once. */
+export class ChangeTableView extends Command.Service<ChangeTableView>()("kira/ChangeTableView", {
+	args: { table: Id, change: ViewChange },
+	success: Schema.Void,
+	error: Failure,
+	optimistic: ({ table, change }) => [
+		TableOf.patch({ id: table }, (held) => ({
+			...held,
+			views: changedViews(held.views, change),
+		})),
+	],
+	invalidates: ({ table }) => [TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ table, change }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.TableViewChange({ table, change, key })))),
+		),
+	)
+}
+
 /** Adds a row, under a new id, with the cells given, and answers its id. */
 export class AddRow extends Command.Service<AddRow>()("kira/AddRow", {
 	args: { table: Id, cells: Cells },
@@ -381,6 +404,7 @@ export const TablesData = together(
 	held(DiscardTable),
 	held(AddField),
 	held(EditField),
+	held(ChangeTableView),
 	held(AddRow),
 	held(SetCells),
 	held(RereadRows),

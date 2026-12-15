@@ -984,6 +984,10 @@ export const handlers = (
 			change("FieldEdit", headers, (actor) =>
 				board.tables.editField(table, field, what, actor, key),
 			),
+		TableViewChange: ({ table, change: what, key }, { headers }) =>
+			change("TableViewChange", headers, (actor) =>
+				board.tables.changeView(table, what, actor, key),
+			),
 		RowList: ({ table, after, take, archived }, { headers }) =>
 			read("RowList", headers, () =>
 				board.tables.rows(table, {
