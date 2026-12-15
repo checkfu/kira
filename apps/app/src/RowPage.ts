@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Cells } from "@kira/board/DataTables"
+import { Cells, cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -83,7 +83,7 @@ const words = (
 			? `${value.type} ${value.id}`
 			: field?.kind === "person" && typeof value === "string"
 				? (names.get(value) ?? value)
-				: String(value)
+				: cellSaid(value, field?.kind)
 
 /** A cell as its table's grid shows it: a date as the day it is ("Dec 20"), the rest as words. */
 const shown = (
