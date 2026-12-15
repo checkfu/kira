@@ -158,7 +158,7 @@ describe("the issue page, under the description", () => {
 describe("the issue's due date", () => {
 	it("is a property beside the others: none at first, and a day picked is saved as the issue's", () => {
 		scene(detail, (s) => {
-			s.expect(HtmlLocator.role("button", { name: "Due date" }))
+			s.expect(HtmlLocator.role("button", { name: "Due date: No due date" }))
 				.toHaveCount(1)
 				.childEmit(DatePicker, "due", DatePickerEvents.Picked({ value: "2027-03-31" }))
 				.expectExact(editIssue(ON_ITS_PAGE, issue, { due: 20_270_331 }))

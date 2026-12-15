@@ -100,7 +100,7 @@ describe.each(stages)("the New issue dialog's labels, opened by $name", ({ list 
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened(list)
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.type(search, "Perf")
 			yield* page.expect(newLabelRow).toExist()
 			yield* page.expect(Locator.text("No matches")).toBeAbsent()
@@ -112,7 +112,7 @@ describe.each(stages)("the New issue dialog's labels, opened by $name", ({ list 
 		await Effect.gen(function* () {
 			const page = yield* opened(list)
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.type(search, "Perf")
 			// Enter in the search presses the new-label row: the kit's EnterAddsChoice clicks it (a
 			// mount, which the test host does not run, so the test clicks it as the mount does)
