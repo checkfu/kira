@@ -412,6 +412,18 @@ const RunPress = Schema.Union([
 
 const OPEN = { _tag: "Open" as const }
 
+/**
+ * Run now on one that is off: asked first whether to turn on the version shown and run it, then
+ * TurningOn while that is on its way, and its run asked for once it is on.
+ */
+const RunAsk = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Asking", {}),
+	Schema.TaggedStruct("TurningOn", {}),
+])
+
+const NOT_ASKING = { _tag: "Closed" as const }
+
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
@@ -429,6 +441,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	/** "on", "latest" (a newer version on in place of the one that is), or "off" */
 	PickedState: { value: Schema.String },
 	ClickedRun: {},
+	/** Run now on one that is off, asked about: turned on and run, or nothing */
+	ConfirmedTurnOnAndRun: {},
+	CanceledTurnOnAndRun: {},
 	ClickedTry: { version: Schema.NullOr(Schema.Int) },
 	/** a test that would spend is asked about first */
 	AskedTest: { version: Schema.Int, step: Schema.String },
@@ -575,6 +590,27 @@ const draftingHint = (drafting: AskedToDraft): string => {
 	}
 }
 
+/** Asks for a run of one that is on, now, and says what came of it. */
+const runNow = (id: string) =>
+	RunAutomationNow.make({ id }).pipe(
+		Command.match({
+			onSuccess: (ran) =>
+				AutomationPageMessage.Ran({
+					// run by hand to see it go, as a try is
+					opens: ran.outcome === "admitted" ? ran.run : null,
+					about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
+					said:
+						ran.outcome === "admitted"
+							? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
+							: ran.outcome === "dropped"
+								? `No run started: ${ran.why}`
+								: "No run started.",
+				}),
+			onFailure: (failure: typeof Failure.Type) =>
+				AutomationPageMessage.Done({ error: failureText(failure) }),
+		}),
+	)
+
 /** Run now's press, held for a while after it was turned on, as the page's clock says. */
 const holding = (
 	press: typeof RunPress.Type,
@@ -631,11 +667,13 @@ const newAddressMeans = (shown: boolean) =>
 		? `The address shown now won't be shown again. It keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops.`
 		: `If it has an address already, that one keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops. Whatever sends to it needs the new one.`
 
-/** What archiving an automation does, asked before it is done. */
-/** What an automation that is off says of running it: by hand once on, or tried first, step by step. */
-export const OFF_RUNS_BY_HAND =
-	"Turn it on to run it by hand. To try it first, use Test to here on a step."
+/** What an automation that is off says of trying it: a step at a time, without turning it on. */
+export const TEST_WITHOUT_TURNING_ON = "Test to here on a step tries it without turning it on."
 
+/** What Run now on one that is off does after its run, asked before it is turned on. */
+export const STAYS_ON = "It stays on after this run, until it is turned off here."
+
+/** What archiving an automation does, asked before it is done. */
 export const ARCHIVE_MEANS =
 	"It is turned off and moves from the automations list to Archived, so nothing starts it again. Its versions and runs are kept, and it can be restored."
 
@@ -789,6 +827,8 @@ export const AutomationPage = Html.component({
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literals(["state"]), query: Schema.String })),
 		/** whether Run now takes a press, held a moment after it was turned on */
 		press: RunPress,
+		/** Run now on one that is off: asked about, then turning it on to run it */
+		runAsk: RunAsk.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOT_ASKING))),
 		/**
 		 * Its turning on or off, while on its way: the in-between piece archiving uses
 		 * (Archiving.ts), `archived` there being what was asked of `on`. The button pressed says
@@ -800,7 +840,7 @@ export const AutomationPage = Html.component({
 	}),
 	message: AutomationPageMessage,
 	// Back, forward and a reload start no call again: nothing is on its way
-	restore: (model) => ({ ...model, turning: AS_READ }),
+	restore: (model) => ({ ...model, turning: AS_READ, runAsk: NOT_ASKING }),
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
@@ -842,6 +882,7 @@ export const AutomationPage = Html.component({
 		archiving: false,
 		picker: null,
 		press: OPEN,
+		runAsk: NOT_ASKING,
 		turning: AS_READ,
 		refused: null,
 	}),
@@ -920,15 +961,23 @@ export const AutomationPage = Html.component({
 					)
 				: $.evolve({ asked: { _tag: "Failed", text: other.refused } })
 		}
-		/** Turns on the version shown, with the policies picked; the state's picker closes. */
-		const turnOn = (backlog: Backlog | null) => {
+		/**
+		 * Turns on the version shown, with the policies picked; the state's picker closes. `thenRun`:
+		 * asked for by Run now, it is run once it is on.
+		 */
+		const turnOn = (backlog: Backlog | null, thenRun: boolean) => {
 			const latest = detail?.automation
 			const to = latest === undefined ? null : archivingTo($.model.turning, latest.id, true)
 			if (latest === undefined || latest.latestDigest === null || to === null) {
-				return $.evolve({ picker: null })
+				return $.evolve({ picker: null, runAsk: NOT_ASKING })
 			}
 			// shown at once, sent once: see Archiving.ts
-			return $.evolve({ asked: withoutFailure($.model.asked), picker: null, turning: to }).run(
+			return $.evolve({
+				asked: withoutFailure($.model.asked),
+				picker: null,
+				turning: to,
+				runAsk: thenRun ? { _tag: "TurningOn" } : NOT_ASKING,
+			}).run(
 				TurnOnAutomation.make({
 					id: latest.id,
 					was: latest.latest,
@@ -958,11 +1007,19 @@ export const AutomationPage = Html.component({
 		const handled = AutomationPageMessage.match(message, {
 			PickedPolicy: ({ step, policy }) =>
 				$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
-			ClickedTurnOn: ({ backlog }) => turnOn(backlog),
+			ClickedTurnOn: ({ backlog }) => turnOn(backlog, false),
+			// on, and asked to run by Run now: its run is asked for at once, Run now held all the same
 			TurnedOn: ({ error }) =>
-				error === null
-					? $.evolve({ asked: IDLE, press: { _tag: "Turned" }, turning: AS_READ })
-					: $.evolve({ asked: ended(error), turning: AS_READ }),
+				error !== null
+					? $.evolve({ asked: ended(error), turning: AS_READ, runAsk: NOT_ASKING })
+					: $.model.runAsk._tag === "TurningOn" && detail !== undefined
+						? $.evolve({
+								asked: BUSY,
+								press: { _tag: "Turned" },
+								turning: AS_READ,
+								runAsk: NOT_ASKING,
+							}).run(runNow(detail.automation.id))
+						: $.evolve({ asked: IDLE, press: { _tag: "Turned" }, turning: AS_READ }),
 			TurnedOff: ({ error }) => $.evolve({ asked: ended(error), turning: AS_READ }),
 			HeldUntil: ({ until }) =>
 				$.model.press._tag === "Turned" ? $.evolve({ press: { _tag: "Held", until } }) : $.model,
@@ -980,31 +1037,21 @@ export const AutomationPage = Html.component({
 				value === "off" && detail?.automation.on === true
 					? turnOff()
 					: (value === "on" && detail?.automation.on === false) || value === "latest"
-						? turnOn(null)
+						? turnOn(null, false)
 						: $.evolve({ picker: null }),
+			// off, it is asked first whether to turn it on and run it
 			ClickedRun: () =>
-				detail === undefined || $.model.press._tag !== "Open"
+				detail === undefined
 					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							RunAutomationNow.make({ id: detail.automation.id }).pipe(
-								Command.match({
-									onSuccess: (ran) =>
-										AutomationPageMessage.Ran({
-											// run by hand to see it go, as a try is
-											opens: ran.outcome === "admitted" ? ran.run : null,
-											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
-											said:
-												ran.outcome === "admitted"
-													? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
-													: ran.outcome === "dropped"
-														? `No run started: ${ran.why}`
-														: "No run started.",
-										}),
-									onFailure: (failure: typeof Failure.Type) =>
-										AutomationPageMessage.Done({ error: failureText(failure) }),
-								}),
-							),
-						),
+					: !detail.automation.on
+						? $.evolve({ runAsk: { _tag: "Asking" } })
+						: $.model.press._tag !== "Open"
+							? $.model
+							: $.evolve({ asked: BUSY }).run(runNow(detail.automation.id)),
+			ConfirmedTurnOnAndRun: () =>
+				$.model.runAsk._tag === "Asking" ? turnOn(null, true) : $.model,
+			CanceledTurnOnAndRun: () =>
+				$.model.runAsk._tag === "Asking" ? $.evolve({ runAsk: NOT_ASKING }) : $.model,
 			ClickedRetry: ({ run }) =>
 				detail === undefined
 					? $.model
@@ -1591,6 +1638,14 @@ export const AutomationPage = Html.component({
 				: turnOn === undefined
 					? []
 					: [
+							// off, it asks first whether to turn it on and run it; it stands where it does once on
+							Button(h, { size: "sm" })
+								.attrs({
+									disabled: busy || turning !== null ? "" : undefined,
+									"aria-busy": model.runAsk._tag === "TurningOn" ? "true" : undefined,
+								})
+								.on("click", AutomationPageMessage.ClickedRun())
+								.children("Run now"),
 							Button(h, { size: "sm" })
 								.attrs({
 									disabled: busy ? "" : undefined,
@@ -2200,6 +2255,17 @@ export const AutomationPage = Html.component({
 						onCancel: AutomationPageMessage.StayedOnDraft(),
 						onConfirm: AutomationPageMessage.LeftDraft(),
 					}),
+					// Run now on one that is off: turned on, then run, or nothing
+					turnOn !== undefined &&
+						ConfirmDialog(h, {
+							key: "turn-on-and-run",
+							open: model.runAsk._tag === "Asking",
+							title: `Turn on version ${turnOn.number} and run it now?`,
+							description: STAYS_ON,
+							confirmLabel: "Turn on and run",
+							onCancel: AutomationPageMessage.CanceledTurnOnAndRun(),
+							onConfirm: AutomationPageMessage.ConfirmedTurnOnAndRun(),
+						}),
 					ConfirmDialog(h, {
 						key: "archive-automation",
 						open: model.archiving,
@@ -2238,7 +2304,12 @@ export const AutomationPage = Html.component({
 								: []),
 							// off, with a version to turn on: no Run now until it is, and a step can be tried before
 							...(!automation.on && turnOn !== undefined
-								? [h.p.key("runs-by-hand").attrs(sx(styles.stateNote)).children(OFF_RUNS_BY_HAND)]
+								? [
+										h.p
+											.key("test-without-on")
+											.attrs(sx(styles.stateNote))
+											.children(TEST_WITHOUT_TURNING_ON),
+									]
 								: []),
 							...facts.map((fact) => PropertyFact(h, fact, "rows")),
 						],
