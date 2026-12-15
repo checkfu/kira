@@ -3,10 +3,11 @@ import { placeBetween } from "./Body.ts"
 import type { Edit } from "./Body.ts"
 import { digestOf, marked } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
-import { checkTokenValue, pagesOf, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
+import { checkFamily, checkTokenValue, pagesOf, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
 import { DEPTH_LIMIT } from "./CanvasHtml.ts"
 import { layerOutline } from "./CanvasOutline.ts"
 import { changeOps } from "./DesignWrites.ts"
+import { leftOut, quoted } from "./FromWeb.ts"
 import { CANVAS_OPS, stemOf, TextStyleValue } from "./Designs.ts"
 import {
 	holdsLabel,
@@ -1017,7 +1018,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				const canvas = board.designs.canvas(design.id)
 				const left = out.length === 0 ? "" : ` Left out, as not allowed: ${out.join("; ")}.`
 				return {
-					done: `Drew on ${design.title}: ${tops.length === 1 ? "layer" : "layers"} ${tops.join(", ")} and what is in them.${left}`,
+					done: `Drew on ${design.title}: ${tops.length === 1 ? "layer" : "layers"} ${tops.join(", ")} and what is in them.${left}${leftOut(given.html, call.unread)}`,
 					doc: design.id,
 					drawn: tops
 						.flatMap((id) => canvas.layers.get(id) ?? [])
@@ -1218,6 +1219,47 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						given.value === undefined
 							? `Deleted the token ${given.token} of ${design.title}`
 							: `Set the token ${given.token} of ${design.title} to ${given.value}`,
+					doc: design.id,
+				}
+			}
+			case "DesignSetFont": {
+				const given = decode(Acts.DesignSetFont.input, input)
+				const design = findDesign(given.design)
+				if (!checkFamily(given.family)) {
+					throw refusal(
+						"BadInput",
+						"A font's name is letters, digits, spaces and hyphens, at most 40, and not a word CSS keeps, such as serif.",
+					)
+				}
+				const { fonts } = board.designs.canvas(design.id)
+				if (given.from === undefined && fonts.get(given.family)?.deleted !== false) {
+					throw refusal("NotFound", `${design.title} has no font named ${given.family}.`)
+				}
+				// the server put the file it read in place of the address: one still here was not read
+				if (given.from !== undefined && !given.from.startsWith("/")) {
+					throw refusal(
+						"BadInput",
+						`The font at ${quoted(given.from)} wasn't brought in: ${call.unread?.get(given.from) ?? "it was not read"}.`,
+					)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetFont",
+							id: `${stemOf(key)}font`,
+							family: given.family,
+							file: given.from ?? null,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						given.from === undefined
+							? `Took the font ${given.family} off ${design.title}`
+							: `Gave ${design.title} the font ${given.family}`,
 					doc: design.id,
 				}
 			}

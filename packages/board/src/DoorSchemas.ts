@@ -1,6 +1,7 @@
 import { Effect, Result, Schema, SchemaAST } from "effect"
 import { DesignAnswer } from "./DesignReads.ts"
 import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
+import type { Unread } from "./FromWeb.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
 import { Health } from "./Updates.ts"
 import { Definition, Problem } from "./Automations.ts"
@@ -1117,7 +1118,7 @@ export const Acts = {
 		}),
 	},
 	DesignDraw: {
-		does: "Draw on a design by writing HTML with inline styles: each element becomes a layer. An element holding only words is a text, an svg a drawing, an img an image, any other a frame laid out by its CSS (use display: flex). With `into` (a frame's data-layer id) the layers go at the end of that frame; without, each top element becomes a frame of its own on the page (the first page, or `page` by name): give it a width. Only the style attribute is read: no classes, style sheets or scripts. A style that is not allowed is left out and named in the answer; nothing loads from other sites. With `replace`, what is in the frame `into` is taken off first, in the same edit. All of it is drawn or none. The answer's drawn lists the new layers with their ids.",
+		does: "Draw on a design by writing HTML with inline styles: each element becomes a layer. An element holding only words is a text, an svg a drawing, an img an image, any other a frame laid out by its CSS (use display: flex). With `into` (a frame's data-layer id) the layers go at the end of that frame; without, each top element becomes a frame of its own on the page (the first page, or `page` by name): give it a width. Only the style attribute is read: no classes, style sheets or scripts. A style that is not allowed is left out and named in the answer; nothing loads from other sites: a picture named by an https address (an img's src, or a background-image) is read once and kept with the design, and one that can't be is left out and named. With `replace`, what is in the frame `into` is taken off first, in the same edit. All of it is drawn or none. The answer's drawn lists the new layers with their ids.",
 		input: Schema.Struct({
 			design: DocId,
 			html: Schema.String.check(Schema.isMaxLength(400_000)),
@@ -1196,6 +1197,18 @@ export const Acts = {
 			}),
 			value: Schema.optional(
 				Schema.String.annotate({ description: "A CSS value: a color, a size, a font" }),
+			),
+		}),
+	},
+	DesignSetFont: {
+		does: "Give a design a font to draw with, from a WOFF2, WOFF, TTF or OTF file at an https address: it is read once and kept with the design, so everyone sees it. Layers then use it as font-family. Use a font you may share. Leave from out to take the font off. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			family: Schema.String.annotate({
+				description: "The font's name, as font-family names it: letters, digits, spaces, hyphens",
+			}),
+			from: Schema.optional(
+				Schema.String.annotate({ description: "The font file's https address" }),
 			),
 		}),
 	},
@@ -1463,6 +1476,7 @@ export const COMMANDS = [
 	"DesignMovePage",
 	"DesignRemovePage",
 	"DesignSetToken",
+	"DesignSetFont",
 	"DesignSetTextStyle",
 	"WhiteboardCreate",
 	"WhiteboardDraw",
@@ -1572,6 +1586,8 @@ export interface DoorCall {
 	readonly inRun?: string | undefined
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
+	/** Why each web address this call's commands name was not brought in, by the address (FromWeb.ts). */
+	readonly unread?: Unread | undefined
 	/** A new record's id. */
 	readonly newId: (
 		type:

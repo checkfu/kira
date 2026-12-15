@@ -125,6 +125,7 @@ export const REACH = {
 			"DesignMovePage",
 			"DesignRemovePage",
 			"DesignSetToken",
+			"DesignSetFont",
 			"DesignSetTextStyle",
 		],
 	},
