@@ -723,3 +723,78 @@ describe("the issue list's row", () => {
 		])
 	})
 })
+
+// KIR-264: "My issues" is gone: the Issues page is what is mine in four ways, then the whole list.
+// Its pills, in order: Assigned, Created, Subscribed, Activity, All. The one lit is the address's.
+const IssuesAt = (list: "all" | "mine", mine: "assigned" | "created" | "subscribed" | "activity") =>
+	Html.component({
+		name: "IssuesAt",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () =>
+									IssuesPage(h, {
+										key: "page",
+										props: { project: null, list, mine, layout: "list" },
+									}),
+							}),
+					}),
+			}),
+	})
+
+describe("the Issues page's pills", () => {
+	it("are Assigned, Created, Subscribed, Activity and All; Assigned is lit on the personal page", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(IssuesAt("mine", "assigned"), {})
+			yield* TestHost.settle
+			const pills = page.root
+				.all(HtmlLocator.role("radio"))
+				.map((node) => Locator.textOf(node).trim())
+			assert.deepStrictEqual(pills, ["Assigned", "Created", "Subscribed", "Activity", "All"])
+			yield* page
+				.expect(HtmlLocator.role("radio", { name: "Assigned" }))
+				.toHaveAttribute("aria-checked", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("light All on the whole list, and Created changes the address and lists what I filed", async () => {
+		const { layer } = world((made) => {
+			made.people.invite("sam@example.com", person(BEA, 1))
+			made.people.join("sam@example.com", "Sam", person("sam@example.com", 2))
+			made.issues.file({ id: "mine", title: "I filed this" }, person(BEA, 3), "k1")
+			made.issues.file(
+				{ id: "theirs", title: "Sam filed this" },
+				person("sam@example.com", 4),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			const all = yield* HtmlPlay.make(IssuesAt("all", "assigned"), {})
+			yield* TestHost.settle
+			yield* all
+				.expect(HtmlLocator.role("radio", { name: "All" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* all.expect(Locator.text("Sam filed this")).toExist()
+			yield* all.click(HtmlLocator.role("radio", { name: "Created" }))
+			yield* TestHost.settle
+			assert.match(router.location().url, /\/my-issues\?tab=created$/u)
+			const created = yield* HtmlPlay.make(IssuesAt("mine", "created"), {})
+			yield* TestHost.settle
+			yield* created.expect(Locator.text("I filed this")).toExist()
+			yield* created.expect(Locator.text("Sam filed this")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+})

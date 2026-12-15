@@ -49,8 +49,8 @@ export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 	{ id: "new:issue", label: "New issue", icon: "issues", key: "c", does: { _tag: "NewIssue" } },
 	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
 	{ id: "new:channel", label: "New channel", icon: "chat", does: { _tag: "NewChannel" } },
-	go("issues", "Issues", "issues", AppRoute.print(AppRoute.Issues())),
-	go("my-issues", "My issues", "person", AppRoute.print(AppRoute.MyIssues())),
+	go("issues", "Issues", "issues", AppRoute.print(AppRoute.MyIssues())),
+	go("all-issues", "All issues", "issues", AppRoute.print(AppRoute.Issues())),
 	...GO_TO.flatMap(({ section, label }) => {
 		const shown = SECTIONS.find((each) => each.id === section)
 		return shown === undefined || shown.icon === "home"

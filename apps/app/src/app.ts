@@ -288,6 +288,7 @@ export const app = createApp({
 					props: {
 						project: null,
 						list: "mine",
+						mine: route.search.tab ?? "assigned",
 						layout: route.search.view ?? "list",
 						chosen: chosenOf(route.search),
 					},
@@ -628,11 +629,12 @@ export const app = createApp({
 				case "home":
 					return [
 						sidebarHeading(h, label),
+						// one entry: Assigned first; the whole list is its last pill, so it is lit on both pages
 						sidebarLink(h, {
 							href: AppRoute.print(AppRoute.MyIssues()),
-							current: route._tag === "MyIssues",
-							icon: "person",
-							label: "My issues",
+							current: route._tag === "MyIssues" || route._tag === "Issues",
+							icon: "issues",
+							label: "Issues",
 						}),
 						sidebarLink(
 							h,
@@ -644,12 +646,6 @@ export const app = createApp({
 							},
 							TriageCount(h, { key: "triage-count" }),
 						),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Issues()),
-							current: route._tag === "Issues",
-							icon: "issues",
-							label: "Issues",
-						}),
 						sidebarLink(h, {
 							href: AppRoute.print(AppRoute.Projects()),
 							current:
