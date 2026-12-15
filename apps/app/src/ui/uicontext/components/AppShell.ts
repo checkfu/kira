@@ -561,8 +561,9 @@ const styles = stylex.create({
 	// the toggle column: a slim column while the sidebar is collapsed; on narrow frames, a bar on top
 	toggleBar: {
 		gridArea: "toggle",
-		// shown while collapsed: by the Model, or before it hears what this browser kept
-		display: { default: shellVars.toggleDisplay as "none", [narrowQuery]: "flex" },
+		// shown while collapsed: by the Model, or before it hears what this browser kept. Each of its
+		// shapes steps aside, as the rail does, for what has the frame to itself
+		display: { default: shellVars.toggleDisplay as "none", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" } },
 		flexShrink: 0,
 		flexDirection: { default: "column", [narrowQuery]: "row" },
 		alignItems: "center",
@@ -573,15 +574,15 @@ const styles = stylex.create({
 		borderBottomStyle: "solid",
 		borderBottomColor: color.line,
 	},
-	toggleBarShown: { display: "flex" },
+	toggleBarShown: { display: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" } } },
 	// the app's name beside the button, on a phone only: the collapsed column on a wide frame has no room
 	toggleTitle: { display: { default: "none", [narrowQuery]: "block" }, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
 		fontSize: font.base, fontWeight: weight.semibold, color: color.fg },
 	// with a rail, the bar on top is only the phone's
-	toggleBarRail: { display: { default: "none", [narrowQuery]: "flex" } },
+	toggleBarRail: { display: { default: "none", [narrowQuery]: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none" } } },
 	// the page's header, or the tab strip, holds the narrow button: no bar on top
-	toggleBarNoBar: { display: { default: shellVars.toggleDisplay as "none", [narrowQuery]: "none" } },
-	toggleBarCollapsedNoBar: { display: { default: "flex", [narrowQuery]: "none" } },
+	toggleBarNoBar: { display: { default: shellVars.toggleDisplay as "none", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: "none" } },
+	toggleBarCollapsedNoBar: { display: { default: "flex", [stylex.when.ancestor(":has([data-frame-alone])", frameHost)]: "none", [narrowQuery]: "none" } },
 	// a page header's sidebar button: shown only while the sidebar is a drawer
 	headerToggle: { display: { default: "none", [narrowQuery]: "inline-flex" }, flexShrink: 0 },
 	// the hidden sidebar's button in a page's header: never on a phone, which keeps its own
