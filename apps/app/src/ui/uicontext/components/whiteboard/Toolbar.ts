@@ -225,10 +225,10 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 				.children(Icon(h, "penMode")),
 		!compact && h.span.key("sep-lock").attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
 		compact
-			? all.filter((t) => inBar.includes(t.tool)).map(button)
-			: boardTools.filter(offered).map(button),
+			? all.flatMap((t) => (inBar.includes(t.tool) ? [button(t)] : []))
+			: boardTools.flatMap((t) => (offered(t) ? [button(t)] : [])),
 		!compact && h.span.key("sep-extra").attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
-		!compact && extraTools.filter(offered).map(button),
+		!compact && extraTools.flatMap((t) => (offered(t) ? [button(t)] : [])),
 		compact &&
 			h.span
 				.key("more")

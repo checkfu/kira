@@ -213,7 +213,7 @@ export const dueToArchive = (
 		return []
 	}
 	const cutoff = Date.parse(now) - hours * 3_600_000
-	return rows.filter((r) => finished(r) && Date.parse(r.activeAt) <= cutoff).map((r) => r.id)
+	return rows.flatMap((r) => (finished(r) && Date.parse(r.activeAt) <= cutoff ? [r.id] : []))
 }
 
 const compare =
@@ -431,9 +431,10 @@ export const displayEntries = (
 				]
 			: [],
 	]
-	const kept = clusters
-		.map((cluster) => cluster.filter((entry): entry is MenuEntry => entry !== false))
-		.filter((cluster) => cluster.length > 0)
+	const kept = clusters.flatMap((cluster) => {
+		const entries = cluster.filter((entry): entry is MenuEntry => entry !== false)
+		return entries.length > 0 ? [entries] : []
+	})
 	return kept.flatMap((cluster, i) =>
 		i === 0 ? cluster : [{ _tag: "Separator" } as const, ...cluster],
 	)

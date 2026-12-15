@@ -794,7 +794,7 @@ const pastedValue = (property: Property, text: string): Value => {
 				.filter((t) => t !== "")
 				.map(choice)
 		case "rating": {
-			const stars = [...trimmed].filter((c) => c === "★").length
+			const stars = Array.from(trimmed).filter((c) => c === "★").length
 			return stars > 0 ? stars : parseInput(property, text)
 		}
 		case "checkbox":

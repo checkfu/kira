@@ -638,8 +638,10 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 				}
 			}
 			area = runs
-				.filter((r) => r.length > 0)
-				.map((r) => {
+				.flatMap((r) => {
+					if (r.length === 0) {
+						return []
+					}
 					const topLine = linePath(
 						r.map((i) => [position(i), tops[i] ?? 0] as const),
 						curve,

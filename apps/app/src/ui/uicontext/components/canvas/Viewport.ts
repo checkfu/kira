@@ -210,10 +210,7 @@ const filesIn = (data: DataTransfer | null): ReadonlyArray<File> => {
 	}
 	return data.files.length > 0
 		? [...data.files]
-		: [...data.items]
-				.filter((i) => i.kind === "file")
-				.map((i) => i.getAsFile())
-				.filter((f): f is File => f !== null)
+		: [...data.items].flatMap((i) => (i.kind === "file" && i.getAsFile()) || [])
 }
 const isSvgFile = (f: File) => f.type === "image/svg+xml" || /\.svg$/iu.test(f.name)
 /** Pictures to place as images; an SVG comes in as layers instead. */

@@ -150,9 +150,9 @@ export const snapSpacing = (
 		return { value, hit: null }
 	}
 	const moving = new Set(spacingTargets(handle, sides))
-	const others = (["gap", ...order] as const)
-		.filter((h) => !moving.has(h) && (h !== "gap" || hasGap(layout)))
-		.map((h) => spacingValue(frame, h))
+	const others = (["gap", ...order] as const).flatMap((h) =>
+		!moving.has(h) && (h !== "gap" || hasGap(layout)) ? [spacingValue(frame, h)] : [],
+	)
 	let best: number | null = null
 	for (const c of others) {
 		if (

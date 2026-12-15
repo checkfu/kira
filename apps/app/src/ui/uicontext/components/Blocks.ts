@@ -2283,7 +2283,7 @@ const writeEmphasis = (given: ReadonlyArray<Piece>, crossing: Crossing): string 
 const readsAs = (written: string, pieces: ReadonlyArray<Piece>) => {
 	const chars = (content: ReadonlyArray<Inline>) =>
 		content.flatMap((inline) =>
-			[...inline.text].map(
+			Array.from(inline.text).map(
 				(char) =>
 					`${char}${/\s/u.test(char) ? "" : [...(inline.marks ?? [])].toSorted().join()}|${inline.href ?? ""}`,
 			),
@@ -4492,7 +4492,7 @@ export const syncBlocks = (
 ): ReadonlyArray<Block> => {
 	if (synced === undefined) {
 		const gone = new Set(
-			blocks.filter((b) => ids.includes(b.id) && b.synced !== undefined).map((b) => b.synced),
+			blocks.flatMap((b) => (ids.includes(b.id) && b.synced !== undefined ? [b.synced] : [])),
 		)
 		return blocks.map((b) =>
 			b.synced !== undefined && gone.has(b.synced) ? (({ synced: _, ...rest }) => rest)(b) : b,

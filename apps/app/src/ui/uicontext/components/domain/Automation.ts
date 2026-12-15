@@ -301,14 +301,14 @@ export const draftChoices = (
 ) => ({
 	when: [
 		{ value: "added", label: `a ${noun} is added` },
-		...fields.filter((f) => f.kind === "select").map((f) => ({ value: f.key, label: f.label })),
+		...fields.flatMap((f) => (f.kind === "select" ? [{ value: f.key, label: f.label }] : [])),
 	],
 	to: (fields.find((f) => f.key === draft.when)?.options ?? []).map((o) => ({
 		value: o.value,
 		label: o.label,
 	})),
 	field: [
-		...fields.filter(settable).map((f) => ({ value: f.key, label: f.label })),
+		...fields.flatMap((f) => (settable(f) ? [{ value: f.key, label: f.label }] : [])),
 		{ value: "", label: "nothing" },
 	],
 	value: targetsIn(fields, draft.field).map(({ value, label }) => ({ value, label })),
