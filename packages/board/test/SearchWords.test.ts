@@ -20,6 +20,7 @@ describe("the words of a search", () => {
 			assert.doesNotThrow(() => board.issues.list({ text }, page), undefined, asked)
 			assert.doesNotThrow(() => board.projects.list({ text }), undefined, asked)
 			assert.doesNotThrow(() => board.docs.list({ text }, page), undefined, asked)
+			assert.doesNotThrow(() => board.messages.find(text, 5, ADA), undefined, asked)
 		}
 		assert.deepStrictEqual(
 			board.issues.list({ text: "plan\0" }, page).entries.map((each) => each.id),
