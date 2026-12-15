@@ -52,6 +52,22 @@ const SHOWN = SHOWN_PICTURES
 /** A name safe inside a header: what is left is letters, digits and a few marks. */
 const headerName = (name: string) => encodeURIComponent(name).replaceAll("'", "%27")
 
+/**
+ * What a browser may keep of a file. A picture shown in a page is kept by its reader's browser, which
+ * asks before each use whether they may still see it and is answered without the bytes. Any other
+ * file is not kept at all: on a computer others use, a document would stay on its disk.
+ */
+const keeping = (shown: boolean, digest: string) =>
+	shown
+		? { etag: `"${digest}"`, "cache-control": "private, no-cache" }
+		: { "cache-control": "private, no-store" }
+
+/** Whether the browser says it holds these bytes: whichever of its tags, weakened on the way or not. */
+const hasAlready = (headers: Headers.Headers, digest: string) =>
+	Option.getOrElse(Headers.get(headers, "if-none-match"), () => "")
+		.split(",")
+		.some((tag) => tag.trim().replace(/^W\//u, "") === `"${digest}"`)
+
 export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, R, BodyE>) => {
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
@@ -131,7 +147,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 	const readable = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* caller
-			const { file, blob } = yield* askBoard(() => board.files.bytesOf(id, actor))
+			const { file, blob, digest } = yield* askBoard(() => board.files.bytesOf(id, actor))
 			const read = (part?: typeof FIRST) =>
 				bucket.get(blob, part).pipe(
 					Effect.mapError(
@@ -142,14 +158,20 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 						() => new Answered({ status: 404, message: "The file's bytes are gone." }),
 					),
 				)
-			return { file, read }
+			return { file, digest, read }
 		})
 
 	const download = (id: string) =>
 		Effect.gen(function* () {
-			const { file, read } = yield* readable(id)
-			const object = yield* read()
+			const { file, digest, read } = yield* readable(id)
 			const shown = SHOWN.has(file.kind)
+			const kept = keeping(shown, digest)
+			const { headers } = yield* HttpServerRequest
+			// asked only once this member was let in: a picture's bytes never change under its id
+			if (shown && hasAlready(headers, digest)) {
+				return HttpServerResponse.empty({ status: 304, headers: kept })
+			}
+			const object = yield* read()
 			return HttpServerResponse.stream(object.body, {
 				contentType: shown ? file.kind : "application/octet-stream",
 				headers: {
@@ -158,7 +180,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 					"x-content-type-options": "nosniff",
 					"content-security-policy": "default-src 'none'; sandbox",
 					"content-disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${headerName(file.name)}`,
-					"cache-control": "private, no-store",
+					...kept,
 				},
 			})
 		})

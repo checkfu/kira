@@ -73,6 +73,7 @@ const setUp = () => {
 		path: string,
 		as: string | undefined,
 		body?: Buffer,
+		held?: string,
 	): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
 		Option.getOrThrow(files.route(new URL(path, "http://kira").pathname, method)).pipe(
 			Effect.provideService(
@@ -83,6 +84,7 @@ const setUp = () => {
 						headers: {
 							...(as === undefined ? {} : { [ACTOR_HEADER]: as }),
 							...(body === undefined ? {} : { "content-length": String(body.length) }),
+							...(held === undefined ? {} : { "if-none-match": held }),
 						},
 						...(body === undefined ? {} : { body: new Uint8Array(body) }),
 					}),
@@ -115,8 +117,41 @@ describe("a file's bytes", () => {
 			assert.strictEqual(read.headers["content-disposition"], "inline; filename*=UTF-8''shot.png")
 			assert.strictEqual(read.headers["x-content-type-options"], "nosniff")
 			assert.strictEqual(read.headers["content-security-policy"], "default-src 'none'; sandbox")
-			assert.strictEqual(read.headers["cache-control"], "private, no-store")
+			assert.strictEqual(read.headers["cache-control"], "private, no-cache")
 		}),
+	)
+
+	it.effect(
+		"are not sent again for a picture the reader's browser holds, if they may still see it",
+		() =>
+			Effect.gen(function* () {
+				const { ask, put } = setUp()
+				yield* put("file_1", "shot.png", "image/png", PNG, ADA)
+				const first = yield* ask("GET", "/api/files/file_1", ADA)
+				const tag = first.headers["etag"] ?? ""
+				assert.match(tag, /^"[0-9a-f]{64}"$/u)
+				const again = (held: string, as = ADA) =>
+					Effect.map(
+						ask("GET", "/api/files/file_1", as, undefined, held),
+						(answer) => answer.status,
+					)
+				const kept = yield* ask("GET", "/api/files/file_1", ADA, undefined, tag)
+				assert.deepStrictEqual(
+					[kept.status, kept.headers["etag"], kept.headers["cache-control"], kept.body._tag],
+					[304, tag, "private, no-cache", "Empty"],
+				)
+				assert.strictEqual(yield* again(`"other", W/${tag}`), 304)
+				assert.strictEqual(yield* again('"other"'), 200)
+				// who may see it is asked each time: a stranger who knows the tag learns nothing
+				assert.notInclude([200, 304], yield* again(tag, EVE))
+				// anything else is never kept, so its tag is not given
+				yield* put("file_2", "plan.txt", "text/plain", PNG, ADA)
+				const plan = yield* ask("GET", "/api/files/file_2", ADA, undefined, tag)
+				assert.deepStrictEqual(
+					[plan.status, plan.headers["etag"], plan.headers["cache-control"]],
+					[200, undefined, "private, no-store"],
+				)
+			}),
 	)
 
 	it.effect(
