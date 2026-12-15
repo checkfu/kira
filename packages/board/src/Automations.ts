@@ -26,7 +26,7 @@ import { changedInput, inputWords } from "./AutomationFill.ts"
 import { couldHold, RunOn, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
-import { localSafe } from "./AutomationLocal.ts"
+import { localSafe, needsHostAt, needsHostWords } from "./AutomationLocal.ts"
 import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
 import { arriving, PACE_FIELDS, queueMostOf, ROOM } from "./AutomationPace.ts"
 import {
@@ -1756,6 +1756,8 @@ export interface Whose {
 	 * the bot that asks; absent, none is told
 	 */
 	readonly askWaiting?: (approval: Approval, person: string) => Happened
+	/** whether this workspace has an agent service; absent, it has */
+	readonly agentService?: boolean
 }
 
 /** Whether a trigger is "a message mentions somebody": one a later edit that names them is too. */
@@ -2098,6 +2100,15 @@ export const makeAutomations = (
 			(row) => ({ ...row, outside: row.outside === 1 }),
 		)[0]
 	/**
+	 * Why no run of this definition could ever start here: a step needs the agent service, and this
+	 * workspace has none. Null where one could. Asked before anything is turned on or queued, so a
+	 * run never waits for what won't come.
+	 */
+	const cannotStart = (definition: Definition): string | null => {
+		const needs = whose.agentService === false ? needsHostAt(definition) : undefined
+		return needs === undefined ? null : `${needsHostWords(needs)}, and this workspace has none.`
+	}
+	/**
 	 * Decides whether a trigger starts a run. While the automation is off nothing is recorded,
 	 * so no one outside can fill its history. A key seen before is a repeat and starts nothing;
 	 * keys are kept thirty days, and older ones go each time one is admitted; a key that says it
@@ -2200,6 +2211,10 @@ export const makeAutomations = (
 					at,
 				)
 				return drop(why)
+			}
+			const never = cannotStart(live.definition)
+			if (never !== null) {
+				return dropTold(never)
 			}
 			const busy = arriving(live.definition, {
 				cause: trigger.cause.kind,
@@ -3339,6 +3354,10 @@ export const makeAutomations = (
 					if (shown.problems.length > 0) {
 						throw refusal("NotAllowedHere", "Fix its problems before turning it on.")
 					}
+					const never = cannotStart(shown.definition)
+					if (never !== null) {
+						throw refusal("NotAllowedHere", never)
+					}
 					if (!Schema.is(Policies)(policies)) {
 						throw refusal("BadInput")
 					}
@@ -3931,7 +3950,12 @@ export const makeAutomations = (
 				}
 				mustTestAlone(id)
 			}
-			const { trigger } = tried ?? version(id, existing(id).live ?? 0)?.definition ?? {}
+			const runs = tried ?? version(id, existing(id).live ?? 0)?.definition
+			const never = runs === undefined ? null : cannotStart(runs)
+			if (never !== null) {
+				throw refusal("NotAllowedHere", never)
+			}
+			const trigger = runs?.trigger
 			// a try of one that takes a record makes do with the newest
 			const given =
 				tried !== undefined && how.record === undefined ? null : givenTo(trigger, how.record, actor)
@@ -5256,6 +5280,26 @@ export const makeAutomations = (
 					)
 				}
 			}),
+
+		/**
+		 * Queued runs no pass could ever start, each with why: a step of theirs needs the agent
+		 * service, and this workspace has none. They were queued before that was refused, or before
+		 * the service was taken away; the runner ends them, so none holds its automation's turn.
+		 */
+		neverStart: (): ReadonlyArray<{ readonly run: string; readonly why: string }> =>
+			whose.agentService !== false
+				? []
+				: rows(
+						sql,
+						Schema.Struct({ run: Schema.String, definition: Schema.fromJsonString(Definition) }),
+						`SELECT run.id AS run, version.definition FROM automation_runs AS run
+						JOIN automation_versions AS version ON version.automation = run.automation
+							AND version.number = run.version
+						WHERE run.state = 'queued' ORDER BY run.created_at, run.id`,
+					).flatMap(({ run, definition }) => {
+						const why = cannotStart(definition)
+						return why === null ? [] : [{ run, why }]
+					}),
 
 		/**
 		 * Queued runs that will never start end: those of one turned off, and those pinned to a

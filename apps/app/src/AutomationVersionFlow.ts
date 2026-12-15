@@ -1,17 +1,11 @@
+import { STEP_WORDS, stepsInOrder } from "@kira/board/AutomationOrder"
 import type { AutomationVersion, Definition } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { unnamed } from "./AutomationForm.ts"
-import {
-	inWords,
-	STEP_WORDS,
-	stepSentenceParts,
-	stepsInOrder,
-	stepTitle,
-	wayWords,
-} from "./AutomationSteps.ts"
+import { inWords, stepSentenceParts, stepTitle, wayWords } from "./AutomationSteps.ts"
 import { capitalized } from "./ScheduleWords.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"

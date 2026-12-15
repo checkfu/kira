@@ -76,4 +76,24 @@ describe("which step needs the agent service", () => {
 			{ step: "c", kind: "agent", number: 3 },
 		)
 	})
+
+	// a saved definition's steps come back in any order: the number is the one its page shows
+	it("is numbered as its page numbers it, not by the order it is kept in", () => {
+		assert.deepStrictEqual(
+			needsHostAt({
+				...flow({
+					file: { kind: "act", command: "IssueFile", input: {}, next: null },
+					each: {
+						kind: "loop",
+						items: "{{trigger.body.items}}",
+						max: 10,
+						each: "file",
+						next: null,
+					},
+				}),
+				start: "each",
+			}),
+			{ step: "each", kind: "loop", number: 1 },
+		)
+	})
 })

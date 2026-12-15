@@ -1,7 +1,8 @@
+import { stepsInOrder } from "@kira/board/AutomationOrder"
 import type { Definition } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
-import { stepCalled, stepsInOrder } from "./AutomationSteps.ts"
+import { stepCalled } from "./AutomationSteps.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 

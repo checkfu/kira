@@ -2,8 +2,8 @@ import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./Automatio
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { needsHostWords } from "@kira/board/AutomationLocal"
 import type { Automation, AutomationGlance, Step } from "@kira/board/Automations"
-import { STEP_WORDS } from "./AutomationSteps.ts"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -89,18 +89,12 @@ export const hostNotice = (
 	if (needs === null) {
 		return null
 	}
-	const step = `Step ${needs.number}, ${stepWord(needs.kind)}, needs the agent service`
+	const step = needsHostWords(needs)
 	return AsyncResult.isFailure(models)
 		? `${step}, which didn't answer, so it will not start until it can. Reload to try again.`
 		: AsyncResult.isSuccess(models) && models.value.length === 0
 			? `${step}, and this workspace has none.`
 			: null
-}
-
-/** A step's kind as a word that starts a sentence: "Bot", "Web request". */
-const stepWord = (kind: Step["kind"]): string => {
-	const word = STEP_WORDS[kind]
-	return `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { Schema } from "effect"
 import { fillText } from "./AutomationFill.ts"
+import { STEP_WORDS, stepsInOrder } from "./AutomationOrder.ts"
 import type { Definition, Step } from "./Automations.ts"
 import { comparisonsOf } from "./RuleTests.ts"
 import type { RuleComparison, RuleTest } from "./RuleTests.ts"
@@ -24,20 +25,33 @@ export const LOCAL_STEPS: ReadonlySet<Step["kind"]> = new Set([
 ])
 
 /**
- * The first step Kira's own runner can't run, by its id, its kind and its place (the first is 1):
- * the one that needs the agent service. None when every step is one Kira runs itself.
+ * The first step Kira's own runner can't run, by its id, its kind and its place as its page numbers
+ * it (the first is 1): the one that needs the agent service. None when every step is one Kira runs
+ * itself. SEEN: "Step 2, For each" of a For each at step 1, whose item's step was kept before it.
  */
 export const needsHostAt = (
 	definition: Definition,
 ): { readonly step: string; readonly kind: Step["kind"]; readonly number: number } | undefined => {
-	const steps = Object.entries(definition.steps)
-	const at = steps.findIndex(([, step]) => !LOCAL_STEPS.has(step.kind))
+	const steps = stepsInOrder(definition)
+	const at = steps.findIndex(({ step }) => !LOCAL_STEPS.has(step.kind))
 	const found = steps[at]
-	return found === undefined ? undefined : { step: found[0], kind: found[1].kind, number: at + 1 }
+	return found === undefined
+		? undefined
+		: { step: found.name, kind: found.step.kind, number: at + 1 }
+}
+
+/** That step in words: "Step 1, For each, needs the agent service". */
+export const needsHostWords = (needs: {
+	readonly number: number
+	readonly kind: Step["kind"]
+}): string => {
+	const word = STEP_WORDS[needs.kind]
+	return `Step ${needs.number}, ${word.slice(0, 1).toUpperCase()}${word.slice(1)}, needs the agent service`
 }
 
 /** Whether every step of a definition is one Kira runs itself: then its runs need no agent service. */
-export const localSafe = (definition: Definition): boolean => needsHostAt(definition) === undefined
+export const localSafe = (definition: Definition): boolean =>
+	Object.values(definition.steps).every((step) => LOCAL_STEPS.has(step.kind))
 
 /** What a step reads: the trigger's body, and what each step before it gave back. */
 export interface Scope {
