@@ -129,6 +129,7 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "ProjectCreate":
 		case "ProjectArchive":
 		case "UndoSession":
+		case "InstructionsSet":
 		case "act_many":
 			return told()
 		case "CodeStart": {

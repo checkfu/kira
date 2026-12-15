@@ -1200,10 +1200,10 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		act: (path: string, method: string) => {
 			const [, arrangeOf] = ARRANGE_ROUTE.exec(path) ?? []
 			if (arrangeOf !== undefined) {
-				return Option.map(
-					Option.fromUndefinedOr(method === "GET" || method === "POST" ? method : undefined),
-					(found) =>
-						answering(`${method} ${path}`, arrange(arrangeOf, found), "Kira couldn't do that."),
+				const asked =
+					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
+				return Option.map(Option.fromUndefinedOr(asked), (found) =>
+					answering(`${method} ${path}`, arrange(arrangeOf, found), "Kira couldn't do that."),
 				)
 			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []

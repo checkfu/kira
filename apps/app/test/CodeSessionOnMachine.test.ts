@@ -35,6 +35,7 @@ import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
 import { CodeWaitingList, SendWaitingNow } from "../src/WaitingMessages.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -61,7 +62,11 @@ const Page = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+						}),
 				}),
 		}),
 })
@@ -1006,10 +1011,7 @@ describe("A session on a machine, on the session page", () => {
 		assert.include(words({ ...worktree, stays: "new_reason" }, true), "it could not be saved whole")
 		// it did not begin where it was asked to: said in plain words ahead of where it works
 		const fell = (why: string, name?: string) =>
-			words(
-				{ ...worktree, fellBack: { why, ...(name === undefined ? {} : { name }) } } as never,
-				false,
-			)
+			words({ ...worktree, fellBack: { why, ...(name === undefined ? {} : { name }) } }, false)
 		assert.strictEqual(
 			fell("origin_unreachable", "release/2"),
 			"Origin could not be reached, so this started from your local copy of release/2. Its work is kept on Studio, on branch kira/s, in its worktree:",

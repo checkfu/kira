@@ -619,10 +619,11 @@ export const makeHostedBots = (
 				if (actor.kind !== "agent" || actor.by !== id || actor.for !== found.owner) {
 					throw refusal(actor.kind === "agent" ? "NotYours" : "PeopleOnly")
 				}
+				const { length } = text
 				if (!Schema.is(Instructions)(text)) {
 					throw refusal(
 						"BadInput",
-						`Instructions are at most ${BOT_INSTRUCTIONS_MOST} characters: this has ${text.length}.`,
+						`Instructions are at most ${BOT_INSTRUCTIONS_MOST} characters: this has ${length}.`,
 					)
 				}
 				sql.run(

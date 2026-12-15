@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import type { FieldControlAttrs } from "../ui/uicontext/components/FormControls.ts"
 import {
 	PersonaAvatar,
 	PersonaColor,
@@ -97,7 +98,7 @@ const styles = stylex.create({
 export const FacePicker = <M>(
 	h: Html.H<M>,
 	options: {
-		readonly attrs: Readonly<Record<string, string>>
+		readonly attrs: FieldControlAttrs
 		readonly picked: string
 		readonly onPick: (mark: string) => M
 	},
