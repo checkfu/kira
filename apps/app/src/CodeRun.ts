@@ -105,6 +105,8 @@ export const call = <S extends Schema.Top & { readonly DecodingServices: never }
 /** Start a session on the agents' host: it is recorded as yours, then the server asks the host to run it. */
 export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 	args: {
+		/** the session's id, when the page chose it ahead (files were given to it first); else made here */
+		id: Schema.optional(Schema.String),
 		prompt: Schema.String,
 		project: Schema.NullOr(Schema.String),
 		model: Schema.String,
@@ -132,9 +134,9 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, model, askedIn, issue, asks }) =>
+			return ({ id: chosen, prompt, project, model, askedIn, issue, asks }) =>
 				Effect.gen(function* () {
-					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
 					yield* client.CodeHost({

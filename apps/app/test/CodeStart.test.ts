@@ -5,6 +5,7 @@ import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
+import { HoldForNewSession } from "../src/CodeStartFiles.ts"
 import {
 	ASKS_LABEL,
 	KeepAsks,
@@ -14,6 +15,7 @@ import {
 } from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 
 // Starting a session, driven as a person drives it: on the agents' host where there is one, or on
@@ -251,6 +253,96 @@ describe("starting a session", () => {
 				),
 			),
 		)
+	})
+
+	it("on the host, gives the files picked to the session before it, then starts it under the id they were given for", () => {
+		const file = new File(["spec"], "spec.pdf", { type: "application/pdf" })
+		const attached = { id: "f1", name: "spec.pdf", type: "application/pdf", size: 4, preview: null }
+		const held = Command.match({
+			onSuccess: (_: {
+				readonly id: string
+				readonly text: string
+				readonly failed: ReadonlyArray<{ readonly name: string; readonly why: string }>
+			}) => "held",
+			onFailure: (_: string) => "failed",
+		})
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.childEmit(Composer, "start", {
+					_tag: "Attached",
+					names: ["spec.pdf"],
+					files: [attached],
+					added: [{ id: "f1", file }],
+				})
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Read the spec",
+					mode: null,
+					queued: false,
+					files: [attached],
+				})
+				.expectExact(HoldForNewSession.make({ text: "Read the spec", files: [file] }).pipe(held))
+				// one of two files did not go: the session is told only of the one it has
+				.resolve(HoldForNewSession, {
+					id: "code_chosen",
+					text: "Read the spec\n\nAttached:\n- /mnt/session/uploads/a/spec.pdf",
+					failed: [
+						{ name: "big.zip", why: "big.zip is too big: a session takes files up to 20 MB." },
+					],
+				})
+				.expectExact(
+					HostCode.make({
+						id: "code_chosen",
+						prompt: "Read the spec\n\nAttached:\n- /mnt/session/uploads/a/spec.pdf",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+						asks: "commands_and_files",
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_chosen" })
+				// the file that did not go is named, so no one thinks the agent read it
+				.sent(
+					ToastProvider,
+					showToast({
+						id: "code-start-files",
+						title: "Not attached: big.zip (big.zip is too big: a session takes files up to 20 MB.)",
+						timeout: 12_000,
+					}),
+				)
+				.emitted(StartSessionEvents.Started({ id: "code_chosen" }))
+		})
+	})
+
+	it("says why when the files could not be sent, and starts nothing", () => {
+		const file = new File(["spec"], "spec.pdf", { type: "application/pdf" })
+		const attached = { id: "f1", name: "spec.pdf", type: "application/pdf", size: 4, preview: null }
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.childEmit(Composer, "start", {
+					_tag: "Attached",
+					names: ["spec.pdf"],
+					files: [attached],
+					added: [{ id: "f1", file }],
+				})
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Read the spec",
+					mode: null,
+					queued: false,
+					files: [attached],
+				})
+				.fail(HoldForNewSession, "Couldn't reach the server.")
+		})
 	})
 
 	it("with no host and no machine, says what to do: connect a machine first, or set up the host", () => {

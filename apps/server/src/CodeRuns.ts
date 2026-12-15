@@ -342,6 +342,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		const environment = project?.environment ?? (cloud._tag === "Set" ? cloud.stored.env : null)
 		const vaults = vaultsOf(project?.vaults ?? null)
 		const prompt = session.prompt
+		const held = board.code
+			.heldFiles(session.id, session.owner)
+			.map(({ file, path }) => ({ file, path }))
 		const started = yield* Effect.gen(function* () {
 			// a session that names no model runs on the host's first
 			const model = session.model ?? (yield* checkfu.models())[0]
@@ -376,6 +379,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(environment === null ? {} : { environment }),
 				...(vaults.length === 0 ? {} : { vaults }),
 				...(session.asks === "never" ? {} : { asks: session.asks }),
+				// what its person gave it before it began, theirs alone, placed in its uploads
+				...(held.length === 0 ? {} : { files: held }),
 				text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)

@@ -2,6 +2,7 @@ import { SecureRandom } from "effect/crypto"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
+import { HoldForNewSession } from "./CodeStartFiles.ts"
 import { BotAsksOf } from "./bots/Asks.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
@@ -59,6 +60,7 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveConnectionKey.layer,
 		BotChatFiles.layer.pipe(Layer.provide(kira)),
 		HoldForNewChat.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
+		HoldForNewSession.layer.pipe(Layer.provide(kira), Layer.provide(SecureRandom.layerWebCrypto)),
 	).pipe(Layer.provideMerge(FetchHttpClient.layer))
 }
 

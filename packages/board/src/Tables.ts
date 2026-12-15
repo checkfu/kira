@@ -2225,4 +2225,19 @@ ALTER TABLE code_sessions ADD COLUMN setup_answer TEXT;
 	`
 ALTER TABLE code_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
 `,
+	// files a person gave a session before it began (CODE-32): each already on the host, placed in its
+	// run's uploads when the session starts. Kept by the person who sent it and for the id the page chose
+	// for the session, so no one adds to another's; a file is held once (the host's file id is unique).
+	`
+CREATE TABLE code_start_files (
+	session TEXT NOT NULL,
+	person TEXT NOT NULL,
+	file TEXT NOT NULL UNIQUE,
+	path TEXT NOT NULL,
+	name TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (session, file)
+) STRICT;
+CREATE INDEX code_start_files_age ON code_start_files (created_at);
+`,
 ]
