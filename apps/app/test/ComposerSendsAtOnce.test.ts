@@ -63,6 +63,12 @@ const refuse = HtmlLocator.role("button", { name: "Answer: refused" })
 const accept = HtmlLocator.role("button", { name: "Answer: taken" })
 /** The sent words' line, while they are on their way. */
 const onItsWay = Locator.text("Sending…")
+/** What stands after the textarea: the attached files are before it, and Send's row is after. */
+const afterTheWords = Locator.make("what stands after the textarea", (root) => {
+	const all = Locator.elements(root)
+	return all.slice(all.findIndex((each) => each.tag === "textarea") + 1)
+})
+const besideSend = Locator.and(onItsWay, afterTheWords)
 
 describe("the message box, while a message is on its way", () => {
 	it("is empty and takes the next words at once; the sent words show as on their way", async () => {
@@ -83,6 +89,17 @@ describe("the message box, while a message is on its way", () => {
 			yield* TestHost.settle
 			yield* page.expect(onItsWay).toBeAbsent()
 			yield* page.expect(box).toHaveValue("next")
+		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+	})
+
+	// SEEN: a row of its own above the box came and went with each send, and the box jumped (KIR-530)
+	it("says it is on its way in Send's own row, which is there before and after", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.type(box, "first words")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(besideSend).toExist()
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 	})
 

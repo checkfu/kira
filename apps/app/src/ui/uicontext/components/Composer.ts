@@ -32,7 +32,7 @@ import { type Received, ReceiveFiles } from "./upload/Receive.ts"
 // channel opened again) and is let go of once the message is sent.
 //
 // With `outcome` (the app answers each send), the box empties the moment a message is sent and
-// takes the next words at once: the sent words show above it as on their way, and Send waits
+// takes the next words at once: "Sending…" shows beside Send if it is slow, and Send waits
 // until the answer comes (one message on its way at a time; the box stays open for the next).
 // Refused, the words go back into the box if it is still empty; if new words were written, the
 // refused ones are offered to put back, before the new ones, so neither is lost.
@@ -312,6 +312,12 @@ const styles = stylex.create({
 	// said as the app's other archived notes are: muted words, not a warning
 	reason: { fontSize: font.sm, color: color.muted },
 	progress: { fontSize: font.sm, color: color.muted, fontVariantNumeric: "tabular-nums" },
+	// seen only once a send is slow: most land before anyone could read it
+	late: {
+		flexShrink: 0,
+		animationName: stylex.keyframes({ from: { visibility: "hidden" }, to: { visibility: "hidden" } }),
+		animationDuration: "600ms",
+	},
 	refusal: { margin: 0, fontSize: font.sm, color: color.danger },
 	// the words sent, above the box, quiet while they are on their way or offered back
 	onItsWay: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, minHeight: 28, paddingInline: space.sm, fontSize: font.sm, color: color.muted },
@@ -1238,15 +1244,9 @@ const ComposerShown = Html.component({
 			: form
 		return receiving
 			.children(
-				// a message on its way, while the box takes the next words: said as on its way, and
-				// not echoed here, so its words show once, where the thread puts them when it lands.
-				// SEEN: the whole message sat above the box for a moment, then again in the thread.
-				// Those sent after it wait below, in the order they will go, with their words
-				send?._tag === "Sending" &&
-					h.div.key("on-its-way").attrs({ role: "status", ...sx(styles.onItsWay) }).children(
-						h.span.attrs(sx(styles.onItsWayWords)),
-						h.span.attrs(sx(styles.progress)).children(h.props.busy === true ? "Queuing…" : "Sending…"),
-					),
+				// a message on its way is not echoed here, so its words show once, where the thread puts
+				// them when it lands; that it is on its way is said beside Send. Those sent after it wait
+				// here, in the order they will go, with their words
 				...(send?._tag === "Sending" ? send.queued : []).map((queued, index) =>
 					h.div.key(`queued:${index}`).attrs(sx(styles.onItsWay)).children(
 						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(queued)),
@@ -1430,6 +1430,10 @@ const ComposerShown = Html.component({
 						),
 					blocked && h.span.attrs({ role: "status", ...sx(styles.reason) }).children(h.props.disabledReason ?? ""),
 					h.span.attrs(sx(styles.spacer)),
+					// in the row that is always there, so the box keeps its size while a message goes.
+					// SEEN: a row of its own came and went with each send, and the box jumped (KIR-530)
+					sending &&
+						h.span.key("on-its-way").attrs({ role: "status", ...sx(styles.progress, styles.late) }).children(h.props.busy === true ? "Queuing…" : "Sending…"),
 					h.props.hints !== false && !blocked &&
 						h.span.key("hints").attrs({ "aria-hidden": "true", ...sx(styles.hints) }).children(
 							stop
