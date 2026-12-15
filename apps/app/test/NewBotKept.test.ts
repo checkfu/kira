@@ -80,7 +80,7 @@ const newBot = Locator.inside(
 )
 const todo = HtmlLocator.role("textbox", { name: "What it should do" })
 /** what a bot is made without, until More is pressed */
-const more = Locator.inside(dialog, HtmlLocator.role("button", { name: "More" }))
+const more = Locator.inside(dialog, HtmlLocator.role("button", { name: "Say what it should do" }))
 /** What a new bot should do, kept for Bea. */
 const KEPT_AT = `composer-draft:${BEA}:unsaved:new-bot-instructions`
 

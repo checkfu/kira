@@ -331,6 +331,12 @@ const press = (name: string, inside?: Locator.Locator): Step => ({
 	what: within(inside, HtmlLocator.role("button", { name })),
 })
 
+/** A bot with no conversation yet keeps its tasks and watches behind one line. */
+const unfold: Step = {
+	_tag: "Press",
+	what: HtmlLocator.role("button", { name: /^More about/u }),
+}
+
 /** Chooses the item of that name in the menu open. */
 const pick = (name: string): Step => ({
 	_tag: "Press",
@@ -369,6 +375,7 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 		"a bot's task",
 		`/bots/yours/${BOT}`,
 		[
+			unfold,
 			press("Add a task"),
 			fill("What to do", "Sum up the day", region("On its own")),
 			press("Set task"),
@@ -378,6 +385,7 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 		"a bot's watch",
 		`/bots/yours/${BOT}`,
 		[
+			unfold,
 			press("Add a watch"),
 			fill("When a message says", "deploy", region("When someone says")),
 			fill("What to do", "Say what shipped", region("When someone says")),
