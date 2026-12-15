@@ -1,9 +1,18 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { branchOf, filesOf, holdsSecret, makePlaces, worktreesPath } from "../src/Places.ts"
 
 // Against git itself, in folders made for each test: what is pinned here is what git then holds.
@@ -324,6 +333,92 @@ describe("what Kira has not taken", () => {
 			expect(yield* places.unworked()).toEqual([])
 			writeFileSync(join(cwd, "later.txt"), "by hand\n")
 			expect(yield* places.unworked()).toEqual([])
+		}),
+	)
+})
+
+describe("the files git ignores that a worktree starts with", () => {
+	/** Writes a file of the repository's folder, with the folders it is in. */
+	const put = (dir: string, path: string, text = path) => {
+		mkdirSync(dirname(join(dir, path)), { recursive: true })
+		writeFileSync(join(dir, path), text)
+	}
+	const ignoring = (...lines: ReadonlyArray<string>) => {
+		const made = scratch()
+		put(made.repo, ".gitignore", `${lines.join("\n")}\n`)
+		sh(made.repo, "commit", "-qam", "ignore")
+		return made
+	}
+
+	it.effect("are the ones named .env, wherever they stand, and nothing else", () =>
+		Effect.gen(function* () {
+			const { repo } = ignoring(".env*", "*.log", "node_modules/")
+			put(repo, ".env", "A=1")
+			put(repo, "app/.env.local")
+			put(repo, "out.log")
+			put(repo, "node_modules/x/.env")
+			// new, and not ignored: its person's own unfinished work, which stays theirs
+			put(repo, "app/notes.txt")
+			const { cwd } = yield* makePlaces().house("code_a", repo)
+			expect(readFileSync(join(cwd, ".env"), "utf8")).toBe("A=1")
+			expect(existsSync(join(cwd, "app/.env.local"))).toBe(true)
+			for (const path of ["out.log", "node_modules", "app/notes.txt"]) {
+				expect(existsSync(join(cwd, path))).toBe(false)
+			}
+			expect(sh(cwd, "status", "--porcelain")).toBe("")
+			// they are no work of the session's: one that did nothing is still cleared
+			expect((yield* makePlaces().settle("code_a"))?._tag).toBe("Cleared")
+			expect(existsSync(join(repo, ".env"))).toBe(true)
+		}),
+	)
+
+	it.effect("are what .worktreeinclude names instead, when the folder has one", () =>
+		Effect.gen(function* () {
+			const { repo } = ignoring(".env*", "data/", "certs/")
+			put(repo, ".env")
+			put(repo, "data/seed.db")
+			put(repo, "data/cache/big.bin")
+			put(repo, "certs/dev.pem")
+			put(repo, "app/notes.txt")
+			put(repo, ".worktreeinclude", "data/*\n!data/cache/\n*.pem\nnotes.txt\n")
+			const { cwd } = yield* makePlaces().house("code_a", repo)
+			expect(existsSync(join(cwd, "data/seed.db"))).toBe(true)
+			expect(existsSync(join(cwd, "certs/dev.pem"))).toBe(true)
+			for (const path of [".env", "data/cache", "app/notes.txt"]) {
+				expect(existsSync(join(cwd, path))).toBe(false)
+			}
+		}),
+	)
+
+	it.effect("are never read or written through a link out of the folder", () =>
+		Effect.gen(function* () {
+			const { root, repo } = scratch()
+			const outside = join(root, "outside")
+			put(outside, "secret", "not yours")
+			put(repo, ".gitignore", ".env*\n")
+			// where its branch has a link, its person's folder has a real folder now
+			symlinkSync(outside, join(repo, "conf"))
+			sh(repo, "add", ".")
+			sh(repo, "commit", "-q", "-m", "link")
+			rmSync(join(repo, "conf"))
+			put(repo, "conf/.env", "A=1")
+			symlinkSync(join(outside, "secret"), join(repo, ".env"))
+			const { cwd, place } = yield* makePlaces().house("code_a", repo)
+			expect(place._tag).toBe("Worktree")
+			expect(existsSync(join(cwd, ".env"))).toBe(false)
+			expect(existsSync(join(outside, ".env"))).toBe(false)
+		}),
+	)
+
+	it.effect("stay out when the worktree would not ignore them, so none ends up in a commit", () =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			// ignored by a line not committed yet: the worktree's own .gitignore has no such line
+			put(repo, ".gitignore", "ignored/\n.env\n")
+			put(repo, ".env", "A=1")
+			const { cwd } = yield* makePlaces().house("code_a", repo)
+			expect(existsSync(join(cwd, ".env"))).toBe(false)
+			expect(sh(cwd, "status", "--porcelain")).toBe("")
 		}),
 	)
 })
