@@ -152,6 +152,7 @@ import { Projects } from "./kira/Issues.ts"
 import { AutomationsOf } from "./kira/Automations.ts"
 import { peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
 	color,
@@ -181,6 +182,14 @@ const styles = stylex.create({
 		cursor: "pointer",
 		textDecorationLine: { default: "none", ":hover": "underline" },
 		textUnderlineOffset: 3,
+		// a finger gets 44px around its words
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	column: {
 		paddingBlock: space.xl,
