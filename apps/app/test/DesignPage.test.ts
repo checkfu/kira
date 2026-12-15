@@ -279,6 +279,10 @@ const cameraOf = (style: string) => {
 /** A length in pixels, as a number: "80px" is 80. */
 const px = (value: string | undefined) => Number((value ?? "").replace("px", ""))
 
+/** A section of the inspector, and the fields it shows. */
+const region = (name: string) => HtmlLocator.role("region", { name })
+const fieldsIn = (name: string) => Locator.tag("input").pipe(Locator.inside(region(name)))
+
 describe("a design file's page", () => {
 	// a phone has no tools for a design: with something on the page it said nothing about that,
 	// and a press on a layer did nothing. The words are in the page for a narrow screen to show
@@ -401,7 +405,7 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
 			yield* page.change(HtmlLocator.label("Font size"), "32px")
 			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32")
-			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
 			// a value the board will not keep
 			yield* page.change(HtmlLocator.label("Color"), "url(javascript:alert(1))")
@@ -668,7 +672,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			const size = HtmlLocator.role("region", { name: "Size" })
+			const size = HtmlLocator.role("region", { name: "Layout" })
 			// W and H inside their fields; the number alone in each, the unit after it
 			for (const [caption, name] of [
 				["W", "Width"],
@@ -771,6 +775,7 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
 			yield* page.change(HtmlLocator.label("Min width"), "120px")
 			yield* page.change(HtmlLocator.label("Max height"), "400px")
+			yield* page.click(HtmlLocator.role("button", { name: "Add filter" }))
 			yield* page.change(HtmlLocator.label("Backdrop"), "blur(8px)")
 			yield* page.expect(HtmlLocator.label("Rotation")).toHaveValue("12deg")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -883,12 +888,12 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page.type(HtmlLocator.label("Text"), "Goodb")
+			yield* page.type(HtmlLocator.label("Words"), "Goodb")
 			// the page draws again while the words are half typed: they stay
 			yield* page.click(HtmlLocator.role("button", { name: "Zoom in" }))
-			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Goodb")
-			yield* page.type(HtmlLocator.label("Text"), "Goodbye")
-			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Goodb")
+			yield* page.type(HtmlLocator.label("Words"), "Goodbye")
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Goodbye")
@@ -941,10 +946,13 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add border" }))
+			// its style taken away, so the width is what brings one
 			yield* page.change(
-				HtmlLocator.label("Width", { exact: true }).pipe(Locator.inside(border)),
-				"2",
+				HtmlLocator.label("Style", { exact: true }).pipe(Locator.inside(border)),
+				"",
 			)
+			yield* page.change(HtmlLocator.label("Border width").pipe(Locator.inside(border)), "2")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(card(), {
 			...four("border-", "-width", "2px"),
@@ -972,9 +980,9 @@ describe("a design file's page", () => {
 		const rows: ReadonlyArray<
 			readonly [string, string | null, string, string, Record<string, string>]
 		> = [
-			["card", "Size", "Width", "320", { width: "320px" }],
-			["card", "Size", "Width", "50%", { width: "50%" }],
-			["card", "Size", "Height", "56", { height: "56px" }],
+			["card", "Layout", "Width", "320", { width: "320px" }],
+			["card", "Layout", "Width", "50%", { width: "50%" }],
+			["card", "Layout", "Height", "56", { height: "56px" }],
 			["card", null, "Min width", "100", { "min-width": "100px" }],
 			["card", null, "Max height", "1.5", { "max-height": "1.5px" }],
 			["card", null, "Rotation", "45", { rotate: "45deg" }],
@@ -1019,6 +1027,10 @@ describe("a design file's page", () => {
 				if ((label.startsWith("Min ") || label.startsWith("Max ")) && !limits) {
 					yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
 					limits = true
+				}
+				// a layer with no border shows its heading alone, until one is added
+				if (label === "Border width") {
+					yield* page.click(HtmlLocator.role("button", { name: "Add border" }))
 				}
 				const field = HtmlLocator.label(label, { exact: true })
 				yield* page.change(
@@ -1193,7 +1205,7 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			// the new text is selected: the inspector shows its words
-			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
 			// the new text opens to be written in; left as it is, as Escape leaves it
 			const fresh =
@@ -1309,7 +1321,7 @@ describe("a design file's page", () => {
 			// the text tool is taken in hand, then pressed again to add it at once
 			yield* page.press("t")
 			yield* page.press("t")
-			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
 			// the new text opens to be written in; left as it is, as Escape leaves it
 			const fresh =
 				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
@@ -1346,7 +1358,7 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
-			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
 			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /Send back/u }))
@@ -1377,6 +1389,43 @@ describe("a design file's page", () => {
 		)
 	})
 
+	// the sections a frame with nothing added to it shows: those it has, then a heading for each it
+	// could have, with no field until "+" is pressed
+	it("shows a layer's sections in order, and one it has nothing of as its heading alone", async () => {
+		const { board, layer } = seeded()
+		const bare = ["Outline", "Border", "Shadow", "Inner shadow", "Filters"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			for (const name of ["Layer", "Layout", "Radius", "Blending", "Fill", ...bare]) {
+				yield* page.expect(region(name)).toExist()
+			}
+			for (const name of bare) {
+				yield* page.expect(fieldsIn(name)).toHaveCount(0)
+			}
+			yield* page.expect(region("Text")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Add outline" }))
+			yield* page.expect(HtmlLocator.label("Outline width")).toHaveValue("1")
+			yield* page.click(HtmlLocator.role("button", { name: "Add inner shadow" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.change(HtmlLocator.label("Inner shadow 1 blur"), "3")
+			yield* page.expect(HtmlLocator.label("Shadow 1 blur", { exact: true })).toHaveValue("12")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		assert.strictEqual(card()["box-shadow"], "inset 0 4px 3px 0 #00000026, 0 4px 12px 0 #00000026")
+		assert.deepInclude(card(), { "outline-width": "1px", "outline-style": "solid" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Remove outline" }))
+			yield* page.expect(fieldsIn("Outline")).toHaveCount(0)
+			yield* page.click(HtmlLocator.role("button", { name: "Flip left to right" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rotate 90°" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notProperty(card(), "outline-width")
+		assert.deepInclude(card(), { scale: "-1 1", rotate: "90deg" })
+	})
+
 	it("gives a frame a border on every side and a shadow", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
@@ -1387,6 +1436,7 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Shadow 1 blur"), "24")
 			yield* page.change(HtmlLocator.label("Shadow 1 color"), "rgba(0, 0, 0, 0.2)")
 			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("rgba(0, 0, 0, 0.2)")
+			yield* page.click(HtmlLocator.role("button", { name: "Add border" }))
 			yield* page.change(
 				Locator.inside(
 					HtmlLocator.role("region", { name: "Border" }),
@@ -1602,10 +1652,10 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Hello there"))
-			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* TestHost.settle
 			for (const shift of [false, true]) {
-				yield* page.focus(HtmlLocator.label("Text"))
+				yield* page.focus(HtmlLocator.label("Words"))
 				yield* page.press("z", { code: "KeyZ", meta: true, shift })
 				yield* page.expectIgnored()
 				assert.strictEqual(words(), "Goodbye", `shift: ${shift}`)
@@ -1662,7 +1712,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Hello there"))
-			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* TestHost.settle
 			yield* page.click(layerRow("Card"))
 			yield* page.press("z", { code: "KeyZ", meta: true })
@@ -1909,7 +1959,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(layerRow("Hello there"))
-			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* TestHost.settle
 			yield* page.click(layerRow("Card"))
 			yield* page.press("z", { code: "KeyZ", meta: true })
@@ -2181,7 +2231,7 @@ describe("a design file's page", () => {
 	it("draws a resize undone as the board has it, not as it was dragged", async () => {
 		const { board, layer } = seeded()
 		const width = Locator.inside(
-			HtmlLocator.role("region", { name: "Size" }),
+			HtmlLocator.role("region", { name: "Layout" }),
 			HtmlLocator.label("Width"),
 		)
 		await Effect.gen(function* () {
@@ -2214,7 +2264,7 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Min height"), "300")
 			yield* TestHost.settle
 			yield* page.change(
-				Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Height")),
+				Locator.inside(HtmlLocator.role("region", { name: "Layout" }), HtmlLocator.label("Height")),
 				"200",
 			)
 			yield* TestHost.settle
@@ -2280,7 +2330,7 @@ describe("a design file's page", () => {
 	it("draws a layer as someone else drags it, and as it is once they let go", async () => {
 		const { board, layer, here, points } = seeded()
 		const width = Locator.inside(
-			HtmlLocator.role("region", { name: "Size" }),
+			HtmlLocator.role("region", { name: "Layout" }),
 			HtmlLocator.label("Width"),
 		)
 		const at = (gesture: unknown) =>
@@ -2477,7 +2527,10 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Screen"), "Desktop")
 			yield* page
 				.expect(
-					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Layout" }),
+						HtmlLocator.label("Width"),
+					),
 				)
 				.toHaveValue("1440")
 			yield* page.expect(HtmlLocator.label("Min height")).toHaveValue("1024")
@@ -3902,7 +3955,7 @@ describe("a design file's page", () => {
 			// the text tool is taken in hand, then pressed again to add it at once
 			yield* page.press("t")
 			yield* page.press("t")
-			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Text")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const live = read(board).filter((each) => !each.deleted)
 		const made = live.find((each) => each.kind === "text" && each.content === "Text")
@@ -4270,7 +4323,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Hello there")
+			yield* page.expect(HtmlLocator.label("Words")).toHaveValue("Hello there")
 			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "Hello there")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -4346,7 +4399,10 @@ describe("a design file's page", () => {
 			assert.include(gesture(), "100px")
 			yield* page
 				.expect(
-					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Layout" }),
+						HtmlLocator.label("Width"),
+					),
 				)
 				.toHaveValue("100")
 			yield* page.mounted(Track, { _tag: "GaveUp" })
@@ -4356,7 +4412,10 @@ describe("a design file's page", () => {
 			// let go after that, the handle says nothing more: there is no resize left to end
 			yield* page
 				.expect(
-					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Layout" }),
+						HtmlLocator.label("Width"),
+					),
 				)
 				.toHaveValue("40")
 			// turned by its handle and given up: the same
