@@ -3,7 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -556,6 +556,31 @@ describe("the issue list's row under the pointer", () => {
 			const at = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(at._tag, "Issue")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+	// SEEN in review: with New issue focused and the mouse resting on a row, Enter opened the row
+	// and the button was never pressed
+	it("leaves Enter and its keys to a focused button outside the list", async () => {
+		const { layer } = filed()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First one")).toExist()
+			yield* page.focus(HtmlLocator.role("button", { name: "New issue" }))
+			// as the browser does: an element's focus passes the window first
+			yield* TestGlobalEvents.fire("window", "focus")
+			yield* page.fire(pointAt("First one"), "pointerenter", { pointerType: "mouse" })
+			yield* page.press("Enter", { code: "Enter" })
+			yield* page.expectIgnored()
+			yield* page.press("s", { code: "KeyS" })
+			yield* page.expectIgnored()
+			yield* TestHost.settle
+			const at = yield* Router.currentRoute(AppRoute)
+			assert.notStrictEqual(at._tag, "Issue")
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /Done/u })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, TestGlobalEvents.layer)),
+			Effect.runPromise,
+		)
 	})
 })
 

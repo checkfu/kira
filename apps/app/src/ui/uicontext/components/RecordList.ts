@@ -1,5 +1,5 @@
 import { Command, Component, UiSchema } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { Menu, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
@@ -118,6 +118,10 @@ export { RecordListColumn, RecordListEvents, RecordListProps } from "./RecordLis
 
 const Focus = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String })
 
+/** what holds the keyboard, for the row under the mouse: the page itself, the list, or something else */
+const FocusOn = /* @__PURE__ */ Schema.Literals(["nothing", "list", "elsewhere"])
+type FocusOn = typeof FocusOn.Type
+
 export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	/** request prefix reserved for this instance */
 	nonce: Schema.String,
@@ -146,6 +150,12 @@ export const RecordListModel = /* @__PURE__ */ Schema.Struct({
 	 * and the field keys act on it, until j or k moves focus
 	 */
 	pointed: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * what holds the keyboard: nothing (the page itself), the list, or something else, such as a
+	 * header button. The row under the mouse takes keys only when it isn't something else: Enter on
+	 * a focused New issue button presses the button, not the row
+	 */
+	focusOn: FocusOn.pipe(Schema.withDecodingDefaultKey(Effect.succeed("nothing" as const))),
 	/** the right-click menu: open, and on which row's area */
 	rowMenu: ContextMenuState,
 })
@@ -183,6 +193,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedPeek: { item: Schema.String },
 	/** the mouse came onto a row (or left the list: null); the peek card, open, shows that row */
 	HoveredRow: { item: Schema.NullOr(Schema.String) },
+	/** focus moved: onto an element (the window hears it first), into the list, or off everything */
+	MovedFocus: { to: FocusOn },
 	ClosedPeek: {},
 	SteppedPeek: { by: Schema.Literals([1, -1]) },
 	OpenedPeekRecord: {},
@@ -1130,6 +1142,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		dragging: null,
 		peek: null,
 		pointed: null,
+		focusOn: "nothing",
 		rowMenu: contextMenuClosed,
 	}),
 }).make({
@@ -1152,6 +1165,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		placed: [],
 		peek: null,
 		pointed: null,
+		focusOn: "nothing",
 		rowMenu: contextMenuClosed,
 	}),
 	// a row the app just added is gone to once it is on the list: it may land in a group far down,
@@ -1170,9 +1184,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				[
 					...PAGE_KEYS,
 					// with the mouse on a row: Enter and the field keys act on it, as on a row focused by keys
-					...($.model.pointed === null ? [] : ["Enter", ...usableShortcuts($.props.shortcuts, $.props.fields).map((sc) => sc.key)]),
+					...(pointedFree($.model) === null ? [] : ["Enter", ...usableShortcuts($.props.shortcuts, $.props.fields).map((sc) => sc.key)]),
 				].map((key) => ({ key, shift: false, message: RecordListMessage.PressedPageKey({ key }) })),
 			),
+		// where focus is, for the row under the mouse: every element's focus passes the window first
+		// (capture), losing it leaves the page itself, and a press starts over (a click on the page)
+		$.props.pageKeys === true && HtmlSubscription.onWindow("focus", () => RecordListMessage.MovedFocus({ to: "elsewhere" }), { capture: true }),
+		$.props.pageKeys === true && HtmlSubscription.onWindow("blur", () => RecordListMessage.MovedFocus({ to: "nothing" }), { capture: true }),
+		$.props.pageKeys === true && HtmlSubscription.onDocument("mousedown", () => RecordListMessage.MovedFocus({ to: "nothing" }), { capture: true }),
 		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
 			RecordListMessage.RefusedEdits({ requests }),
 		),
@@ -1434,7 +1453,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			ClickedCell: ({ item, key }) => (key === TITLE ? $.evolve({ focus: { item, key } }) : edit(item, key)),
 			PressedPageKey: ({ key }) => {
 				// the row under the mouse is what x, Enter and the field keys act on, until j or k moves focus
-				const pointed = model.pointed !== null && layout.byId.has(model.pointed) ? model.pointed : null
+				const free = pointedFree(model)
+				const pointed = free !== null && layout.byId.has(free) ? free : null
 				if (pointed !== null && key !== "j" && key !== "k" && key !== "ArrowDown" && key !== "ArrowUp") {
 					if (key === "x") return props.selectable === false ? $.model : flipped(pointed)
 					if (key === "Enter") return opened(pointed)
@@ -1641,6 +1661,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					: model.pointed === item
 						? $.model
 						: $.evolve({ pointed: item }),
+			MovedFocus: ({ to }) => (model.focusOn === to ? $.model : $.evolve({ focusOn: to })),
 			ClosedPeek: closePeek,
 			SteppedPeek: ({ by }) => {
 				if (model.peek === null) return $.model
@@ -2243,6 +2264,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									.viewport(h.div)
 									// the grid inside is the one Tab stop and scrolls by keys: the viewport needn't be another
 									.attrs({ tabindex: "-1", ...sx(styles.viewport) })
+									// after the window heard the element's focus: it is in the list
+									.on("focusin", () => RecordListMessage.MovedFocus({ to: "list" }))
 									.children(
 										virtualList
 											.table(h.div)
@@ -2319,6 +2342,14 @@ const MOD_LETTERS: ReadonlySet<string> = new Set(["a"])
 
 /** the list keys a page's main list hears from outside it: those that bring the reader in */
 const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "x"] as const
+
+/**
+ * The row under the mouse, when it may take the page's keys: none while focus is on something
+ * outside the list (a button, a link), whose own keys those are. The one rule for both the keys
+ * bound and the press handled.
+ */
+const pointedFree = (model: { readonly pointed: string | null; readonly focusOn: FocusOn }): string | null =>
+	model.focusOn === "elsewhere" ? null : model.pointed
 
 const HANDLED = new Set([
 	"ArrowDown",
