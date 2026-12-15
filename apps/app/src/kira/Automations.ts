@@ -287,6 +287,19 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 }
 
 /** Turns an automation off. */
+export class HandOverAutomation extends Command.Service<HandOverAutomation>()(
+	"kira/HandOverAutomation",
+	{ args: { id: Id, to: Schema.String }, success: Schema.Struct({}), error: Failure },
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, to }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationHandOver({ id, to, key }))),
+		),
+	)
+}
+
 export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
 	"kira/TurnOffAutomation",
 	{
@@ -626,6 +639,7 @@ export const AutomationsData = together(
 	held(SaveAutomationDraft),
 	held(TurnOnAutomation),
 	held(TurnOffAutomation),
+	held(HandOverAutomation),
 	held(MakeAutomationHook),
 	held(PauseAutomations),
 	refreshed(BuiltInRulesOf),

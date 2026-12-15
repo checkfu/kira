@@ -9,7 +9,7 @@ import { Html } from "effect/ui/html"
 import { AskedSaid, BUSY, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { causeWords, money, runRing, wouldWords } from "./AutomationPage.ts"
 import { stepCalled } from "./AutomationSteps.ts"
-import { ENDED, madeFrom, numberOf } from "./AutomationWords.ts"
+import { ENDED, goesOn, madeFrom, numberOf } from "./AutomationWords.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
@@ -42,7 +42,6 @@ import {
 } from "./routes.ts"
 import { capitalized } from "./ScheduleWords.ts"
 import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
-import { RunStepsUnread, unreadWords } from "./RunStepsUnread.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
@@ -286,7 +285,8 @@ export const AutomationRunPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
 		const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
-		const acts = mine && !detail.automation.archived
+		const onward = detail.automation.archived ? "none" : goesOn(run, me, mine)
+		const acts = onward !== "none"
 		const busy = isBusy(model.asked)
 		const version = detail.versions.find((each) => each.number === run.version)
 		const definition = version?.definition
@@ -312,7 +312,7 @@ export const AutomationRunPage = Html.component({
 				: []),
 		]
 		const small = { size: "sm", emphasis: "outline" } as const
-		const actions = !acts
+		const actions = detail.automation.archived
 			? []
 			: run.state !== "ended"
 				? [
@@ -321,20 +321,23 @@ export const AutomationRunPage = Html.component({
 							.on("click", AutomationRunPageMessage.ClickedStop())
 							.children("Stop"),
 					]
-				: [
-						run.endedHow === "failed" &&
-							Button(h, small)
-								.attrs({
-									disabled: busy ? "" : undefined,
-									title: "Continue from the step that failed",
-								})
-								.on("click", AutomationRunPageMessage.ClickedRetry())
-								.children("Retry"),
-						Button(h, { size: "sm" })
-							.attrs({ disabled: busy ? "" : undefined })
-							.on("click", AutomationRunPageMessage.ClickedAgain())
-							.children("Run again"),
-					]
+				: !acts
+					? []
+					: [
+							onward === "retry" &&
+								run.endedHow === "failed" &&
+								Button(h, small)
+									.attrs({
+										disabled: busy ? "" : undefined,
+										title: "Continue from the step that failed",
+									})
+									.on("click", AutomationRunPageMessage.ClickedRetry())
+									.children("Retry"),
+							Button(h, { size: "sm" })
+								.attrs({ disabled: busy ? "" : undefined })
+								.on("click", AutomationRunPageMessage.ClickedAgain())
+								.children("Run again"),
+						]
 		return Page(
 			h,
 			{ contained: true, trail, heading: false, actions },
@@ -402,7 +405,7 @@ export const AutomationRunPage = Html.component({
 									.children(
 										started.kind === "nothing"
 											? `${causeWords(run.cause)}, with nothing handed to it.`
-											: unreadWords(nameOf(actors, detail.runsAs ?? "")),
+											: "What it was started with can't be shown just now.",
 									),
 					),
 					run.result !== null &&
@@ -441,21 +444,15 @@ export const AutomationRunPage = Html.component({
 												: "It waits its turn. Its steps show here once it starts.",
 										)
 								: RunFailure(h, failed)
-							: mine
-								? RunSteps(h, {
-										key: `steps:${run.id}`,
-										props: {
-											run: run.id,
-											going: run.state !== "ended",
-											began: run.startedAt,
-											failed,
-										},
-									})
-								: [
-										failed !== null && RunFailure(h, failed),
-										definition !== undefined &&
-											RunStepsUnread(h, definition, nameOf(actors, detail.runsAs ?? "")),
-									],
+							: RunSteps(h, {
+									key: `steps:${run.id}`,
+									props: {
+										run: run.id,
+										going: run.state !== "ended",
+										began: run.startedAt,
+										failed,
+									},
+								}),
 					),
 					Dialog(h, {
 						key: "run-again-with-changes",

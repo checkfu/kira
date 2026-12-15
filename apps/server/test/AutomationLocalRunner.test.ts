@@ -101,7 +101,7 @@ describe("a flow Kira runs itself", () => {
 			assert.strictEqual(run(id)?.endedHow, "done")
 			assert.strictEqual(board.issues.byNumber(1)?.title, "Big: Card declined")
 			// its trace reads its own table: each step, what it gave back, and nothing of a model
-			const traced = board.automations.traced(id, person(ADA, 60))
+			const traced = board.automations.traced(id)
 			assert.isNull(traced.checkfuRun)
 			assert.deepStrictEqual(
 				traced.ran?.map((each) => [each.step, each.failed]),

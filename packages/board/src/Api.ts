@@ -1132,9 +1132,17 @@ export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
 	error: Refused,
 }) {}
 
-/** Removes a member: their bots are disconnected and their work is unassigned. Not the last member. */
+/**
+ * Removes a member: their bots are disconnected, their work is unassigned, and the automations that
+ * run as them turn off. Not the last member.
+ */
 export class PersonRemove extends Rpc.make("PersonRemove", {
-	payload: { email: Schema.String, key: Key },
+	payload: {
+		email: Schema.String,
+		key: Key,
+		/** the member asked to take those automations over; left out, whoever removes them */
+		automationsTo: Schema.optional(Schema.String),
+	},
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -1581,10 +1589,14 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		/** when its host was found not to know it, and Kira made it there again; null if never */
 		remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/**
-		 * the person it acts and spends as, by email: they alone turn it on or off, run it or change
-		 * it; null in an answer from before this was sent
+		 * the person it acts and spends as, by email: they alone make it run; null in an answer from
+		 * before this was sent
 		 */
 		runsAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the person its newest version would: they alone turn that one on or try it; null as above */
+		draftRunsAs: Schema.NullOr(Schema.String).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** cents its runs made since the first of this month, UTC, have spent */
 		spentMonth: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
@@ -1639,7 +1651,7 @@ export class AutomationRunRetry extends Rpc.make("AutomationRunRetry", {
 	error: Refused,
 }) {}
 
-/** One run, whatever its age, with what it started with for the person it runs as. */
+/** One run, whatever its age, with what it started with. */
 export class AutomationRunGet extends Rpc.make("AutomationRunGet", {
 	payload: { run: Schema.String },
 	success: RunRead,
@@ -1914,6 +1926,13 @@ export class SlaKeep extends Rpc.make("SlaKeep", {
 export class SlaDrop extends Rpc.make("SlaDrop", {
 	payload: { id: Id, key: Key },
 	success: Schema.Array(Sla),
+	error: Refused,
+}) {}
+
+/** Asks a member to take an automation over: they are told, and it is theirs once they turn it on. */
+export class AutomationHandOver extends Rpc.make("AutomationHandOver", {
+	payload: { id: Id, to: Schema.String, key: Key },
+	success: Schema.Struct({}),
 	error: Refused,
 }) {}
 
@@ -2417,6 +2436,7 @@ export const Api = RpcGroup.make(
 	AutomationSaveDraft,
 	AutomationTurnOn,
 	AutomationTurnOff,
+	AutomationHandOver,
 	AutomationRunNow,
 	AutomationsHere,
 	IssueRepeat,

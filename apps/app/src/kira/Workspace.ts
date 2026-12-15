@@ -208,9 +208,12 @@ export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira
 	invalidates: () => [People],
 }) {}
 
-/** Removes a member: their bots disconnect, their issues are unassigned, their projects left without a lead. */
+/**
+ * Removes a member: their bots disconnect, their issues are unassigned, their projects left without a
+ * lead, and the automations that run as them turn off, offered to `automationsTo`.
+ */
 export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePerson", {
-	args: { email: Schema.String },
+	args: { email: Schema.String, automationsTo: Schema.optional(Schema.String) },
 	success: Schema.Void,
 	error: Failure,
 	invalidates: () => [People, Bots, BotNames, Issues, IssueCounts, Projects, IssueGet, ProjectGet],
@@ -218,8 +221,16 @@ export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePe
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ email }) =>
-					UiRpc.wrap(keyed((key) => client.PersonRemove({ email, key }))),
+				({ email, automationsTo }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.PersonRemove({
+								email,
+								key,
+								...(automationsTo === undefined ? {} : { automationsTo }),
+							}),
+						),
+					),
 		),
 	)
 }

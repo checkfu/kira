@@ -378,6 +378,7 @@ const ROWS = {
 	AutomationRunsWaiting: { none: "a count of runs" },
 	AutomationRunsListed: { none: "runs" },
 	AutomationTurnOff: { none: "automations" },
+	AutomationHandOver: { none: "automations" },
 	AutomationRunNow: { none: "automations" },
 	ErrorEdit: { none: "errors" },
 	TableList: { none: "tables" },
@@ -703,6 +704,13 @@ describe("direct conversations", () => {
 		const { board } = world()
 		const at = 70
 		assert.strictEqual(board.readerOf({ by: MAX, kind: "agent", for: BOB, door: "mcp", at }), MAX)
+		// nor is an automation's run, whoever it runs as: its trace is every member's to read
+		for (const actor of [
+			{ by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at, run: "a1.1" },
+			{ by: CY, kind: "person", for: CY, door: "mcp", at, run: "a1.1" },
+		] as const) {
+			assert.strictEqual(board.readerOf(actor), "run:a1.1")
+		}
 		assert.strictEqual(
 			board.readerOf({ by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at }),
 			CY,

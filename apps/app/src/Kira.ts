@@ -316,6 +316,7 @@ export {
 	EditAutomation,
 	SaveAutomationDraft,
 	TurnOnAutomation,
+	HandOverAutomation,
 	TurnOffAutomation,
 	RunAutomationNow,
 	MakeAutomationHook,

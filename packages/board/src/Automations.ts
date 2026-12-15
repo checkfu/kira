@@ -1150,7 +1150,7 @@ export const automationRunType = (): RecordType => ({
 	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on", "stop_by"],
 })
 
-/** What a run started with, as its page shows it: theirs alone to read whose it runs as. */
+/** What a run started with, as its page shows it; `theirs`, from a server before every member read it. */
 export const StartedWith = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("input"), words: Schema.String }),
 	Schema.Struct({ kind: Schema.Literal("nothing") }),
@@ -1753,11 +1753,13 @@ const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval_waitin
 
 /** Why someone else is refused acting on an automation: it runs as the person named. */
 const runsAsWords = (name: string): string =>
-	`This automation runs as ${name}: only ${name} can turn it on, run it or change it. Duplicate it to make your own.`
-
-/** Why someone else is refused a run's trace. */
-const traceWords = (name: string): string =>
-	`Only ${name} can read what this run's steps took in and gave back.`
+	`This automation runs as ${name}: only ${name} can run it. To take it over, save a draft that runs as a bot of yours and turn it on.`
+/** Why someone else is refused a version's turning on, its try or a test of it. */
+const versionRunsAsWords = (name: string): string =>
+	`This version runs as ${name}: only ${name} can turn it on or try it. To do it yourself, save a draft that runs as a bot of yours.`
+/** Why one person's failed run is not gone on with by another. */
+const ranAsWords = (name: string): string =>
+	`That run was for ${name}, and a retry goes on from what it had. Run it again from the start instead.`
 
 /**
  * The chain a trigger of this automation comes at the end of: one that already holds it, which
@@ -1819,21 +1821,34 @@ export const makeAutomations = (
 			}),
 		),
 	})
-	const runsAsPerson = (automation: Automation): string => {
-		const newest = automation.latest === 0 ? undefined : version(automation.id, automation.latest)
-		const owner = newest === undefined ? undefined : whose.ownerOf(newest.definition.bot)
-		return owner === undefined ? personOf(newest?.by ?? automation.createdBy) : emailOf(owner)
+	/** The person a version acts and spends as: its bot's. */
+	const versionRunsAs = (each: AutomationVersion): string => {
+		const owner = whose.ownerOf(each.definition.bot)
+		return owner === undefined ? personOf(each.by) : emailOf(owner)
 	}
 	/**
-	 * The one rule for every command that makes an automation act or changes what it does: only
-	 * the person it runs as, or an agent acting for them. Everyone may read it, and duplicate it.
+	 * The person it acts and spends as: the one its live version runs as, whoever has saved a draft
+	 * since; before any version went live, the one its newest draft runs as.
 	 */
-	const mustRunAs = (automation: Automation, actor: Actor, words = runsAsWords): void => {
-		const person = runsAsPerson(automation)
+	const runsAsPerson = (automation: Automation): string => {
+		const acting = version(automation.id, automation.live ?? automation.latest)
+		return acting === undefined ? personOf(automation.createdBy) : versionRunsAs(acting)
+	}
+	const mustBe = (person: string, actor: Actor, words: (name: string) => string): void => {
 		if (emailOf(actor.for ?? actor.by) !== person) {
 			throw refusal("NotYours", words(whose.nameOf(person)))
 		}
 	}
+	/**
+	 * The one rule for every command that makes an automation act: only the person it runs as, or an
+	 * agent acting for them. Any member may read it and its runs, save a draft of it, rename it, put
+	 * it away and stop it, since none of these makes it act.
+	 */
+	const mustRunAs = (automation: Automation, actor: Actor): void =>
+		mustBe(runsAsPerson(automation), actor, runsAsWords)
+	/** The same rule for one version, live or not: a try and a turning on act as that version's person. */
+	const mustRunVersionAs = (each: AutomationVersion, actor: Actor): void =>
+		mustBe(versionRunsAs(each), actor, versionRunsAsWords)
 	/** The automations that are on with a schedule: each with its line read, and its last slot. */
 	const scheduled = () =>
 		rows(
@@ -2455,7 +2470,11 @@ export const makeAutomations = (
 		}
 		// it acts and spends as its bot's person: a bot of someone else's would act as them
 		const owner = whose.ownerOf(asked.bot)
-		if (owner !== undefined && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
+		// the one it runs as already may stay: only its person can turn the draft on
+		const standing = [automation.live, automation.latest].some(
+			(number) => number !== null && version(id, number)?.definition.bot === asked.bot,
+		)
+		if (owner !== undefined && !standing && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
 			throw refusal(
 				"NotYours",
 				`That bot is ${whose.nameOf(emailOf(owner))}'s: an automation runs as a bot of the person who saves it. Pick one of yours.`,
@@ -3067,6 +3086,29 @@ export const makeAutomations = (
 		endRun(run, "stopped", actor, { how: `stop:${run}:how`, state: `stop:${run}` })
 		sql.run("UPDATE automation_triggers SET why = ? WHERE automation = ? AND run = ?", why, id, run)
 	}
+	/** A run gone on with, or had again: as the version it tried, or as the automation runs now. */
+	const mustGoOn = (run: AutomationRun, actor: Actor): void => {
+		const tried = run.dry ? version(run.automation, run.version) : undefined
+		if (tried === undefined) {
+			mustRunAs(existing(run.automation), actor)
+		} else {
+			mustRunVersionAs(tried, actor)
+		}
+	}
+	const isMember = (person: string): boolean =>
+		any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", person)
+	/** Tells a member an automation is theirs to take over, and how; see `handOver`. */
+	const offered = (id: string, person: string, why: string, at: number, key: string): void =>
+		notices.fromAutomation(
+			{
+				person,
+				automation: id,
+				reason: "automation_offered",
+				why: `${why} Open it, pick a bot of yours under Runs as and turn it on: from then it acts and spends as you.`,
+				key: `offered:${key}`,
+			},
+			at,
+		)
 	/** Its queued runs end unstarted. */
 	const stopQueued = (id: string, why: string, at: number) => {
 		for (const { run } of rows(
@@ -3178,10 +3220,22 @@ export const makeAutomations = (
 				id,
 			).map((row) => ({ ...row, outside: row.outside === 1 })),
 
-		/** The person it acts and spends as: the one who alone makes it act or changes it. */
+		/** The person it acts and spends as: the one who alone makes it act. */
 		runsAs: runsAsPerson,
+		/** The person its newest version would act and spend as: who alone turns that one on. */
+		draftRunsAs: (automation: Automation): string => {
+			const newest = version(automation.id, automation.latest)
+			return newest === undefined ? runsAsPerson(automation) : versionRunsAs(newest)
+		},
 		/** Refuses anyone but that person, or an agent acting for them: the one rule, for an undo too. */
 		mustRunAs: (id: string, actor: Actor): void => mustRunAs(existing(id), actor),
+		/** The same for one version of it. */
+		mustRunVersion: (id: string, number: number, actor: Actor): void => {
+			const named = version(id, number)
+			if (named !== undefined) {
+				mustRunVersionAs(named, actor)
+			}
+		},
 
 		/** Makes an automation with no draft yet, off. Sent again with the same key, it answers the one made. */
 		create: (given: NewAutomation, actor: Actor, key: string): Automation =>
@@ -3238,7 +3292,6 @@ export const makeAutomations = (
 		): Automation =>
 			existing(
 				records.once(key, () => {
-					mustRunAs(existing(id), actor)
 					records.edit("automation", id, field, was, to, actor, key)
 					return id
 				}),
@@ -3255,13 +3308,9 @@ export const makeAutomations = (
 			actor: Actor,
 			key: string,
 		): DraftSaved => {
-			const run = (): DraftSaved => {
-				mustRunAs(existing(id), actor)
-				return saveVersion(id, was, asked, actor, key)
-			}
 			let saved: DraftSaved | undefined
 			records.once(key, () => {
-				saved = run()
+				saved = saveVersion(id, was, asked, actor, key)
 				return id
 			})
 			if (saved !== undefined) {
@@ -3281,7 +3330,9 @@ export const makeAutomations = (
 		/**
 		 * Turns the newest version on, as the person saw it: refused as Changed if a newer one was
 		 * saved since (`was` and `digest` are what they were shown), and while it has problems. A
-		 * person alone. Its runs are for them, and each outward step follows the policy they picked.
+		 * person alone, and the one this version runs as: turned on by someone else than before, it is
+		 * theirs from then on, and the one it ran as until then is told. Its runs are for them, and
+		 * each outward step follows the policy they picked.
 		 */
 		turnOn: (
 			id: string,
@@ -3296,7 +3347,6 @@ export const makeAutomations = (
 				records.once(key, () => {
 					personOnly("TurnOnAutomation", actor)
 					const automation = existing(id)
-					mustRunAs(automation, actor)
 					if (automation.archived) {
 						throw refusal("Archived")
 					}
@@ -3307,6 +3357,8 @@ export const makeAutomations = (
 					if (shown === undefined) {
 						throw refusal("NotFound")
 					}
+					mustRunVersionAs(shown, actor)
+					const before = runsAsPerson(automation)
 					if (shown.problems.length > 0) {
 						throw refusal("NotAllowedHere", "Fix its problems before turning it on.")
 					}
@@ -3358,6 +3410,18 @@ export const makeAutomations = (
 					records.set("automation", id, "live", shown.number, actor, key)
 					if (!automation.on) {
 						records.set("automation", id, "turned_on", true, actor, `${key}:on`)
+					}
+					if (automation.live !== null && before !== emailOf(actor.by)) {
+						notices.fromAutomation(
+							{
+								person: before,
+								automation: id,
+								reason: "automation_taken",
+								why: `${whose.nameOf(emailOf(actor.by))} turned it on with a bot of their own: it acts and spends as them now, not as you.`,
+								key: `taken:${key}`,
+							},
+							actor.at,
+						)
 					}
 					return id
 				}),
@@ -3874,7 +3938,12 @@ export const makeAutomations = (
 			if (dry || how.version !== undefined) {
 				personOnly("RunDry", actor)
 			}
-			mustRunAs(existing(id), actor)
+			const asked = dry ? version(id, how.version ?? existing(id).live ?? 0) : undefined
+			if (asked === undefined) {
+				mustRunAs(existing(id), actor)
+			} else {
+				mustRunVersionAs(asked, actor)
+			}
 			if (paused()) {
 				throw refusal("NotAllowedHere", PAUSED)
 			}
@@ -3891,7 +3960,7 @@ export const makeAutomations = (
 					throw refusal("NotAllowedHere", "Fix its problems to try it.")
 				}
 			}
-			const tried = dry ? version(id, how.version ?? existing(id).live ?? 0)?.definition : undefined
+			const tried = asked?.definition
 			if (how.step !== undefined) {
 				const at = tried?.steps[how.step]
 				if (how.version === undefined || at === undefined) {
@@ -4142,7 +4211,6 @@ export const makeAutomations = (
 					if (going === undefined || life === undefined) {
 						throw refusal("NotFound")
 					}
-					mustRunAs(existing(going.automation), actor)
 					if (life._tag === "Ended") {
 						throw refusal("NotAllowedHere", "It has ended already.")
 					}
@@ -4169,11 +4237,11 @@ export const makeAutomations = (
 		},
 
 		/**
-		 * The Checkfu run behind a run, to read what its steps took in and gave back: a step's output
-		 * can hold what the connections of the person it runs as gave back, so that person and their
-		 * agents read it, and nobody else. Everyone reads the run itself (`runs`).
+		 * The Checkfu run behind a run, to read what its steps took in and gave back: any member's to
+		 * read, as the run is. What is said in a direct conversation never comes into one: none starts
+		 * a run (`heard`, `givenTo`), and no bot reads one (Channels.ts, `readerOf`).
 		 */
-		traced: (run: string, actor: Actor): Traced => {
+		traced: (run: string): Traced => {
 			const ran = runOf(run)
 			const found = rows(
 				sql,
@@ -4192,7 +4260,6 @@ export const makeAutomations = (
 			if (found === undefined || ran === undefined) {
 				throw refusal("NotFound")
 			}
-			mustRunAs(existing(found.automation), actor, traceWords)
 			const here = makeStepOutputs(sql).list(run)
 			if (found.checkfuRun === null && here.length === 0) {
 				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
@@ -4207,17 +4274,13 @@ export const makeAutomations = (
 		},
 
 		/**
-		 * One run, whatever its age, and what it started with: everyone reads the run, and the
-		 * person it runs as, or an agent of theirs, what was delivered, with credentials hidden.
+		 * One run, whatever its age, and what it started with, with credentials hidden: any member's
+		 * to read.
 		 */
-		runRead: (run: string, actor: Actor): RunRead => {
+		runRead: (run: string): RunRead => {
 			const found = runOf(run)
 			if (found === undefined) {
 				throw refusal("NotFound")
-			}
-			const person = runsAsPerson(existing(found.automation))
-			if (emailOf(actor.for ?? actor.by) !== person) {
-				return { run: found, started: { kind: "theirs" } }
 			}
 			const words = inputWords(deliveredTo(run).input)
 			return {
@@ -4244,7 +4307,7 @@ export const makeAutomations = (
 				throw refusal("NotFound")
 			}
 			const automation = existing(before.automation)
-			mustRunAs(automation, actor)
+			mustGoOn(before, actor)
 			if (before.state !== "ended") {
 				throw refusal("NotAllowedHere", "Wait for it to end, then run it again.")
 			}
@@ -4289,7 +4352,8 @@ export const makeAutomations = (
 					if (failed === undefined) {
 						throw refusal("NotFound")
 					}
-					mustRunAs(existing(failed.automation), actor)
+					mustGoOn(failed, actor)
+					mustBe(emailOf(failed.forPerson), actor, ranAsWords)
 					const life = lifeOf(was)
 					if (life?._tag !== "Ended" || life.how !== "failed") {
 						throw refusal("NotAllowedHere", "Only a run that failed is retried.")
@@ -4380,7 +4444,7 @@ export const makeAutomations = (
 			)) {
 				const automation = existing(id)
 				const newest = version(id, automation.latest)
-				if (newest === undefined || runsAsPerson(automation) !== emailOf(person)) {
+				if (newest === undefined || versionRunsAs(newest) !== emailOf(person)) {
 					continue
 				}
 				const problems = checked(id, newest.definition, person)
@@ -4407,14 +4471,75 @@ export const makeAutomations = (
 		turnOff: (id: string, actor: Actor, key: string): Automation =>
 			existing(
 				records.once(key, () => {
-					const automation = existing(id)
-					mustRunAs(automation, actor)
-					if (automation.on) {
+					if (existing(id).on) {
 						records.set("automation", id, "turned_on", false, actor, key)
 					}
 					return id
 				}),
 			),
+
+		/**
+		 * Asks a member to take it over: they are told, and nothing else changes. It goes on as it was
+		 * until they turn it on with a bot of theirs, which is their yes; until then there is nothing
+		 * to call back.
+		 */
+		handOver: (id: string, to: string, actor: Actor, key: string): void => {
+			personOnly("TurnOnAutomation", actor)
+			const automation = existing(id)
+			const person = emailOf(to)
+			if (automation.archived) {
+				throw refusal("Archived")
+			}
+			if (!isMember(person)) {
+				throw refusal("NotFound", "There is no member with that address.")
+			}
+			if (automation.live !== null && person === runsAsPerson(automation)) {
+				throw refusal("NotAllowedHere", `It runs as ${whose.nameOf(person)} already.`)
+			}
+			offered(
+				id,
+				person,
+				`${whose.nameOf(emailOf(actor.by))} asks you to take it over.`,
+				actor.at,
+				key,
+			)
+		},
+
+		/**
+		 * A member is gone: each automation that is on and runs as them turns off, since its bot is
+		 * disconnected, and the member named, if one is, takes it over if they want it.
+		 */
+		personGone: (
+			gone: { readonly email: string; readonly name: string },
+			to: string | null,
+			actor: Actor,
+			key: string,
+		): void => {
+			if (to !== null && !isMember(emailOf(to))) {
+				throw refusal("NotFound", "There is no member with that address to hand automations to.")
+			}
+			for (const { id } of rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM automations WHERE turned_on = 1 ORDER BY created_at, id",
+			)) {
+				if (runsAsPerson(existing(id)) !== emailOf(gone.email)) {
+					continue
+				}
+				const { name } = gone
+				records.set("automation", id, "turned_on", false, actor, `${key}:automation:${id}`)
+				stopQueued(id, `${name}, whom it ran as, was removed.`, actor.at)
+				if (to !== null) {
+					offered(
+						id,
+						emailOf(to),
+						`${name}, whom it ran as, was removed, so it is off.`,
+						actor.at,
+						`${key}:${id}`,
+					)
+				}
+			}
+		},
 
 		/**
 		 * What the runner does next. Automations that are on whose live version Checkfu lacks are

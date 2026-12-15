@@ -1,9 +1,10 @@
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { refusal } from "@kira/board/Refused"
-import { describe, it } from "vitest"
+import { person as by } from "@kira/board/Values"
+import { assert, describe, it } from "vitest"
 import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import {
@@ -15,11 +16,13 @@ import {
 } from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import { BEA, world } from "./world.ts"
 
 // The Members section of Settings, driven as a person drives it.
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
+const CY = "cy@example.com"
 const person = (email: string, name: string) => ({
 	email,
 	name,
@@ -39,6 +42,7 @@ const loaded = (s: Effect.Success<ReturnType<typeof start>>) =>
 	s
 		.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
 		.loaded("directory", [person(ADA, "Ada"), person(BEN, "Ben")])
+		.loaded("automations", [])
 
 describe("settings: members", () => {
 	it("invites the address typed, and says why when the board refuses", () => {
@@ -110,7 +114,7 @@ describe("settings: members", () => {
 	it("offers Remove for everyone but the reader", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(HtmlLocator.role("button", { name: "Remove" }))
+				.expect(HtmlLocator.role("button", { name: "Remove Ben" }))
 				.toHaveCount(1)
 				.expect(Locator.text("ada@example.com · you"))
 				.toExist()
@@ -124,6 +128,7 @@ describe("settings: members", () => {
 					person(ADA, "Ada"),
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
+				.loaded("automations", [])
 				.expect(Locator.text("Invited by Ada"))
 				.toExist()
 				.click(HtmlLocator.role("button", { name: "Withdraw" }))
@@ -140,6 +145,7 @@ describe("settings: members", () => {
 					person(ADA, "Ada"),
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
+				.loaded("automations", [])
 				.expect(Locator.text(INVITE_NEXT))
 				.toHaveCount(1)
 				.click(HtmlLocator.role("button", { name: "Copy invite link" }))
@@ -164,5 +170,49 @@ describe("settings: members", () => {
 				.expect(HtmlLocator.role("button", { name: "Copy invite link" }))
 				.toHaveCount(0)
 		})
+	})
+})
+
+describe("settings: removing a member automations run as", () => {
+	const REX = `agent_${"f".repeat(32)}`
+	it("says which stop, and asks the one picked to take them over", async () => {
+		const { board, layer } = world((made) => {
+			for (const [email, name] of [
+				[BEN, "Ben"],
+				[CY, "Cy"],
+			] as const) {
+				made.people.invite(email, by(BEA, 1))
+				made.people.join(email, name, by(email, 2))
+			}
+			made.bots.connect(REX, "Rex", by(BEN, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, by(BEN, 3), "a1")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					trigger: { kind: "manual" },
+					start: "look",
+					steps: { look: { kind: "agent", prompt: "Look.", next: null } },
+					bot: REX,
+					budget: 100,
+				},
+				by(BEN, 4),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, by(BEN, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Members, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Remove Ben" }))
+			yield* page
+				.expect(Locator.text("Morning summary runs as them and turns off", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("Ask to take them over")).toHaveValue(BEA)
+			yield* page.change(HtmlLocator.label("Ask to take them over"), CY)
+			yield* page.click(HtmlLocator.role("button", { name: "Remove" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isFalse(board.automations.get("a1")?.on)
+		assert.strictEqual(board.notices.inbox(CY).entries[0]?.subject, "a1")
 	})
 })

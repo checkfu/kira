@@ -43,6 +43,9 @@ export const NoticeReason = Schema.Literals([
 	"regressed",
 	// an automation turned itself off, or let triggers go: it says why in words
 	"automation_off",
+	// a member asks this one to take an automation over, or took theirs over: it says which in words
+	"automation_offered",
+	"automation_taken",
 	// one of its runs waits on a yes for long, failed, went over its budget, or is done
 	"run_waiting_long",
 	"run_failed",
@@ -143,6 +146,8 @@ const SettingsRow = Schema.Struct({ browser: Schema.Int })
  */
 export const AutomationNoticeReason = Schema.Literals([
 	"automation_off",
+	"automation_offered",
+	"automation_taken",
 	"triggers_dropped",
 	"run_failed",
 	"run_over_budget",

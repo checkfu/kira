@@ -22,7 +22,6 @@ import {
 	Bots,
 	Channels,
 	failureText,
-	GetMe,
 	HostedBots,
 	LabelsOf,
 	nameOf,
@@ -203,7 +202,6 @@ export const AutomationVersionPage = Html.component({
 	message: AutomationVersionPageMessage,
 	queries: {
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
-		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
@@ -314,8 +312,6 @@ export const AutomationVersionPage = Html.component({
 		const startsWords = (trigger: typeof definition.trigger) =>
 			capitalized(triggerWords(trigger, nameIn(names), (table) => columnsFor(names, table)))
 		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
-		const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
 		const newest = version.number === automation.latest
 		const on = automation.on && automation.live === version.number
 		const other = props.other === props.number ? undefined : find(props.other)
@@ -343,8 +339,7 @@ export const AutomationVersionPage = Html.component({
 				trail,
 				heading: false,
 				// the newest is the draft already: there is nothing to bring back
-				actions: mine &&
-					!automation.archived &&
+				actions: !automation.archived &&
 					!newest && [
 						Button(h, { size: "sm", emphasis: "outline" })
 							.attrs({

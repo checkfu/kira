@@ -169,6 +169,9 @@ const delegationPrompt = (issueKey: string, bot: string, instructions: string): 
 		.join("\n\n")
 		.slice(0, 100_000)
 
+/** The fields of an automation that say whether it acts, and from which address. */
+const ACTS: ReadonlySet<string> = new Set(["turned_on", "live", "hook_made_at"])
+
 export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
@@ -510,9 +513,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			if (line !== undefined && !mayReadChange(sql, seq, readerOf(sql, actor))) {
 				throw refusal("NotFound")
 			}
-			// an automation's change is put back only by the person it runs as, as it is made
-			if (line?.type === "automation") {
+			// what makes an automation act is put back only by the person it runs as, as it is made; its
+			// words, its drafts and its being put away are any member's
+			if (line?.type === "automation" && ACTS.has(line.field)) {
 				automations.mustRunAs(line.record, actor)
+				// and never to a version that ran as someone else: that would act as them again
+				if (line.field === "live" && typeof line.was === "number") {
+					automations.mustRunVersion(line.record, line.was, actor)
+				}
 			}
 			if (
 				line?.type === "doc" &&
@@ -1230,14 +1238,26 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * are disconnected (and the questions those left open withdrawn), their
 		 * machines are revoked, the
 		 * issues assigned to them are unassigned and lose those bots as
-		 * delegates, and the projects they lead have no lead. Each is a change in
+		 * delegates, the projects they lead have no lead, and the automations
+		 * that run as them turn off and are offered to someone. Each is a change in
 		 * history by whoever removed them, and can be put back. Their direct
 		 * conversations keep them: what was said there is theirs too.
 		 */
-		removePerson: (email: string, actor: Actor, key: string): void =>
+		removePerson: (
+			email: string,
+			actor: Actor,
+			key: string,
+			/**
+			 * who is asked to take over the automations that ran as them; left out, whoever removes
+			 * them, or nobody when they leave by themself
+			 */
+			automationsTo: string | null = emailOf(actor.by) === emailOf(email) ? null : actor.by,
+		): void =>
 			sql.atomically(() => {
-				people.remove(email, actor)
 				const gone = emailOf(email)
+				const name = nameOfPerson(gone)
+				people.remove(email, actor)
+				automations.personGone({ email: gone, name }, automationsTo, actor, key)
 				const theirs = bots.of(gone)
 				sql.run(
 					"UPDATE bots SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",

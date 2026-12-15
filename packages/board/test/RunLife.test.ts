@@ -127,6 +127,10 @@ const MAKES_A_RUN = {
 } as const
 const NOT_MOVES = {
 	runsAs: "a read: the person it acts and spends as",
+	draftRunsAs: "a read: the person its newest version would act and spend as",
+	handOver: "a member is asked to take it over: nothing else changes",
+	personGone:
+		"its person was removed: it turns off, and its queued runs end as `turnOff` then `tidy` end them",
 	mustRunAs: "a guard: refuses anyone but that person, moves nothing",
 	get: "a read",
 	version: "a read",

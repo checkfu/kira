@@ -76,3 +76,17 @@ export const madeFrom = (
 	}
 	return null
 }
+
+/**
+ * What its reader may do with a run that is over, as the board has it: go on with it ("retry"),
+ * which is for the person it was for, or only have it again from the start. A try is its tester's,
+ * and any other run is had again by the person the automation runs as now.
+ */
+export const goesOn = (
+	run: { readonly dry: boolean; readonly forPerson: string },
+	me: string | undefined,
+	runsAsReader: boolean,
+): "retry" | "again" | "none" => {
+	const theirs = run.forPerson.toLowerCase() === me
+	return run.dry ? (theirs ? "retry" : "none") : !runsAsReader ? "none" : theirs ? "retry" : "again"
+}

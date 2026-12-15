@@ -288,6 +288,7 @@ export const REACH = {
 	AutomationEdit: { act: ["AutomationArchive"] },
 	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
 	AutomationTurnOn: { person: "TurnOnAutomation" },
+	AutomationHandOver: { person: "TurnOnAutomation" },
 	// it turns its automation on
 	IssueRepeat: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },
@@ -307,10 +308,8 @@ export const REACH = {
 	SlaDrop: { person: "SetBuiltInRule" },
 	AutomationRunRetry: { person: "RetryRun" },
 	AutomationRunAgain: { person: "RetryRun" },
-	// what it was given is the runs-as person's and their agents' alone, at the board (`runRead`)
 	AutomationRunGet: "read",
 	AutomationRunStop: { person: "StopRun" },
-	// the runs-as person's and their agents' alone, at the board (`traced`)
 	AutomationRunTrace: "read",
 	AutomationRunList: "read",
 	AutomationRunsWaiting: "read",

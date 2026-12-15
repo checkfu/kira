@@ -259,6 +259,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["AutomationRunRetry", "Retrying an automation's run"],
 	["AutomationRunStop", "Stopping an automation's run"],
 	["AutomationTurnOn", "Turning on an automation"],
+	["AutomationHandOver", "Handing over an automation"],
 	["AutomationHookMake", "Making an automation's webhook"],
 	["AutomationSecretRemove", "Removing a secret"],
 	["AutomationsPause", "Pausing all automations"],

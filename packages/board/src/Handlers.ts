@@ -263,8 +263,10 @@ export const handlers = (
 			change("PersonInvite", headers, (actor) => board.people.invite(email, actor)),
 		PersonWithdraw: ({ email }, { headers }) =>
 			change("PersonWithdraw", headers, (actor) => board.people.withdraw(email, actor)),
-		PersonRemove: ({ email, key }, { headers }) =>
-			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
+		PersonRemove: ({ email, key, automationsTo }, { headers }) =>
+			change("PersonRemove", headers, (actor) =>
+				board.removePerson(email, actor, key, automationsTo),
+			),
 		Bots: (_, { headers }) =>
 			read("Bots", headers, (actor) =>
 				board.bots
@@ -810,6 +812,7 @@ export const handlers = (
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
 					runsAs: board.automations.runsAs(automation),
+					draftRunsAs: board.automations.draftRunsAs(automation),
 					spentMonth: board.automations.spentMonth(id, actor.at),
 				}
 			}),
@@ -831,6 +834,11 @@ export const handlers = (
 			),
 		AutomationTurnOff: ({ id, key }, { headers }) =>
 			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
+		AutomationHandOver: ({ id, to, key }, { headers }) =>
+			change("AutomationHandOver", headers, (actor) => {
+				board.automations.handOver(id, to, actor, key)
+				return {}
+			}),
 		AutomationsPaused: (_, { headers }) =>
 			read("AutomationsPaused", headers, () => board.automations.pausing()),
 		AutomationsPause: ({ paused, key }, { headers }) =>
@@ -887,7 +895,7 @@ export const handlers = (
 				run: board.automations.retry(was, actor, key),
 			})),
 		AutomationRunGet: ({ run }, { headers }) =>
-			read("AutomationRunGet", headers, (actor) => board.automations.runRead(run, actor)),
+			read("AutomationRunGet", headers, () => board.automations.runRead(run)),
 		AutomationRunAgain: ({ was, input, key }, { headers }) =>
 			change("AutomationRunAgain", headers, (actor) =>
 				board.automations.runAgain(was, actor, key, input),
@@ -908,7 +916,7 @@ export const handlers = (
 			),
 		AutomationRunTrace: ({ run: id }, { headers }) =>
 			Effect.flatMap(
-				read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
+				read("AutomationRunTrace", headers, () => board.automations.traced(id)),
 				(traced) =>
 					Effect.map(
 						// a run Kira ran itself has its steps in its own table, none on the agent service
