@@ -13,6 +13,12 @@ export const DisplayKept = Schema.Struct({
 	hidden: Schema.Array(Schema.String),
 	grouping: Schema.NullOr(ViewGrouping),
 	ordering: Schema.NullOr(ViewOrdering),
+	/** kept since: a second grouping, whether sub-issues are listed, whether empty groups are drawn */
+	subGrouping: Schema.NullOr(ViewGrouping).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
+	subIssues: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+	emptyGroups: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type DisplayKept = typeof DisplayKept.Type
 

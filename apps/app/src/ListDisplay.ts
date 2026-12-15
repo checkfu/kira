@@ -1,6 +1,8 @@
 import { ISSUE_GROUP_KEYS, ISSUE_GROUP_LABELS } from "@kira/board/IssueGroups"
+import { ORDER_LABELS, VIEW_ORDER_KEYS } from "@kira/board/IssueOrders"
 import type { IssueGroup, IssueOrder } from "@kira/board/Issues"
-import type { ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import { PLAIN_DISPLAY } from "@kira/board/Views"
+import type { ViewDisplay, ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import type { Html } from "effect/ui/html"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Schema } from "effect"
@@ -17,13 +19,8 @@ export const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly l
 	// every grouping the board knows, by the one table of them
 	...ISSUE_GROUP_KEYS.map((value) => ({ value, label: ISSUE_GROUP_LABELS[value] })),
 ]
-export const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> = [
-	{ value: "priority", label: "Priority" },
-	{ value: "newest", label: "Newest" },
-	{ value: "oldest", label: "Oldest" },
-	{ value: "updated", label: "Last updated" },
-	{ value: "due", label: "Due date" },
-]
+export const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> =
+	VIEW_ORDER_KEYS.map((value) => ({ value, label: ORDER_LABELS[value] }))
 
 /** A list's two layouts: rows, or a column per status. */
 export type Layout = "list" | "board"
@@ -58,8 +55,20 @@ const groupField = (grouping: IssueGroup): string =>
 	grouping === "due" ? "dueDay" : grouping === "created" ? "createdMonth" : grouping
 
 /** How the list draws what it holds: the field its groups are by, and the sort within them. */
-export const shownOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | null) => ({
+export const shownOf = (
+	grouping: ViewGrouping | null,
+	ordering: ViewOrdering | null,
+	display: Pick<ViewDisplay, "subGrouping" | "emptyGroups"> = PLAIN_DISPLAY,
+) => ({
 	groupBy: grouping === "none" ? null : groupField(grouping ?? "status"),
+	// a second grouping inside each group, and the groups that have no rows drawn all the same
+	...(display.subGrouping === null ||
+	display.subGrouping === "none" ||
+	grouping === "none" ||
+	display.subGrouping === (grouping ?? "status")
+		? {}
+		: { subGroupBy: groupField(display.subGrouping) }),
+	...(display.emptyGroups ? { emptyGroups: true } : {}),
 	// newest, oldest, last updated and due are the board's order as it came; priority is sorted
 	// again as rows move
 	sort:
