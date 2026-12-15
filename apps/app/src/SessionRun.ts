@@ -129,7 +129,7 @@ const styles = stylex.create({
 		maxBlockSize: 240,
 		overflow: "auto",
 		borderRadius: corner.control,
-		backgroundColor: color.panel,
+		backgroundColor: color.raised,
 		color: color.fg,
 		fontFamily: family.mono,
 		fontSize: font.sm,
@@ -139,7 +139,6 @@ const styles = stylex.create({
 	},
 	command: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
 	code: {
-		flexGrow: 1,
 		minWidth: 0,
 		fontFamily: family.mono,
 		fontSize: font.sm,
