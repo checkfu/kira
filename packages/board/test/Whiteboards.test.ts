@@ -459,6 +459,46 @@ describe("a whiteboard", () => {
 		assert.deepStrictEqual(made.whiteboards.read("w"), before)
 	})
 
+	// KIR-244: two different people on one whiteboard. What one does shows to the other, and an
+	// undo takes back only the presser's own step, never the other person's
+	it("takes each person's steps as their own: an undo keeps the other person's changes", () => {
+		const made = board()
+		const BOB = "bob@example.com"
+		made.people.invite(BOB, ada(2))
+		made.people.join(BOB, "Bob", person(BOB, 3))
+		made.whiteboards.change("w", [create(shape("a", null, { x: 0 }))], ada(20), "ada-adds")
+		// Bob sees Ada's shape and adds his own, then moves hers
+		assert.deepStrictEqual(ids(made), ["a"])
+		made.whiteboards.change("w", [create(shape("b", null, { x: 0 }))], person(BOB, 21), "bob-adds")
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { x: 7 } }] }],
+			person(BOB, 22),
+			"bob-moves",
+		)
+		assert.deepStrictEqual(ids(made), ["a", "b"])
+		// Ada's undo takes back her last step: the add of "a" was changed since by Bob, so nothing of
+		// hers stands to put back, and Bob's add and move are left alone
+		assert.match(
+			refusedAs(() => made.undoLast(ada(30), 0, "ada-undo")),
+			/^CannotUndo: Can't undo your canvas/u,
+		)
+		assert.deepStrictEqual(ids(made), ["a", "b"])
+		assert.strictEqual(made.whiteboards.read("w").shapes[0]?.["x"], 7)
+		// Bob's undo takes back his own move: Ada's shape goes back to where she had it
+		made.undoLast(person(BOB, 31), 0, "bob-undo")
+		assert.strictEqual(made.whiteboards.read("w").shapes[0]?.["x"], 0)
+		assert.deepStrictEqual(ids(made), ["a", "b"])
+		// and a person with nothing of their own to undo is told so, not given another's step
+		made.people.invite("cy@example.com", ada(32))
+		made.people.join("cy@example.com", "Cy", person("cy@example.com", 33))
+		assert.match(
+			refusedAs(() => made.undoLast(person("cy@example.com", 34), 0, "cy-undo")),
+			/^NotFound: Nothing of yours to undo here/u,
+		)
+		assert.deepStrictEqual(ids(made), ["a", "b"])
+	})
+
 	it("is found by the words on its shapes, as they are now", () => {
 		const made = board()
 		const found = (text: string) => made.docs.found(text).map((doc) => doc.id)
