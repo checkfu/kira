@@ -531,6 +531,44 @@ const levels = (level: string) =>
 		),
 	)
 
+// The manual order: one order for everyone, a row moved to where it goes.
+describe("the issue list ordered by hand", () => {
+	const filedThree = () =>
+		world((board) => {
+			board.issues.file({ id: "a", title: "First filed" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Second filed" }, person(BEA, 3), "k2")
+			board.issues.file({ id: "c", title: "Third filed" }, person(BEA, 4), "k3")
+		})
+	const manual = (board: ReturnType<typeof filedThree>["board"]) =>
+		board.issues.list({}, { order: "manual", take: 10 }).entries.map((each) => each.id)
+
+	it("is offered by Display, and starts as the newest first", async () => {
+		const { board, layer } = filedThree()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First filed")).toExist()
+			yield* choseDisplay(page, "Ordering", "Manual")
+			yield* TestHost.settle
+			assert.deepStrictEqual(manual(board), ["c", "b", "a"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("moves a row with Alt and the arrow, and that is the order the board keeps for everyone", async () => {
+		const { board, layer } = filedThree()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("First filed")).toExist()
+			yield* choseDisplay(page, "Ordering", "Manual")
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* TestHost.settle
+			yield* page.press("j", { code: "KeyJ" })
+			yield* page.press("ArrowDown", { code: "ArrowDown", alt: true })
+			yield* TestHost.settle
+			assert.deepStrictEqual(manual(board), ["b", "c", "a"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("what Display shows beside grouping", () => {
 	it("groups within each group by a second field", async () => {
 		const { layer } = world((board) => {

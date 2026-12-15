@@ -87,6 +87,8 @@ export const REACH = {
 	IssueFile: { act: ["IssueFile"] },
 	// filing a copy is filing: whoever may file may copy
 	IssueCopy: { act: ["IssueFile"] },
+	// a place in the manual order: a screen's drag, an agent's IssueMove
+	IssueReorder: { act: ["IssueMove"] },
 	IssueEdit: {
 		act: [
 			"IssueRename",

@@ -404,6 +404,8 @@ export const handlers = (
 			}),
 		IssueFile: ({ issue, key }, { headers }) =>
 			change("IssueFile", headers, (actor) => board.issues.file(issue, actor, key)),
+		IssueReorder: ({ id, before }, { headers }) =>
+			change("IssueReorder", headers, () => board.issues.reorder(id, before)),
 		IssueCopy: ({ from, id, key }, { headers }) =>
 			change("IssueCopy", headers, (actor) => board.issues.copy(from, id, actor, key)),
 		IssueImport: ({ issue, key }, { headers }) =>

@@ -474,6 +474,13 @@ export class IssueCopy extends Rpc.make("IssueCopy", {
 	error: Refused,
 }) {}
 
+/** Puts an issue before another in the manual order everyone shares; null `before`: last. */
+export class IssueReorder extends Rpc.make("IssueReorder", {
+	payload: { id: Id, before: Schema.NullOr(Id), key: Key },
+	success: Issue,
+	error: Refused,
+}) {}
+
 export class IssueImport extends Rpc.make("IssueImport", {
 	payload: { issue: ImportedIssue, key: Key },
 	success: Schema.Struct({ issue: Issue, added: Schema.Boolean }),
@@ -2307,6 +2314,7 @@ export const Api = RpcGroup.make(
 	IssueGet,
 	IssueFile,
 	IssueCopy,
+	IssueReorder,
 	IssueImport,
 	IssueEdit,
 	ProjectList,
