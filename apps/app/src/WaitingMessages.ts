@@ -118,8 +118,14 @@ export const WaitingLayers = Layer.mergeAll(
 
 /** How what waits looks: the same above a group's box (bots/GroupWaiting.ts). */
 export const waitingLook = stylex.create({
-	list: { display: "flex", flexDirection: "column", gap: space.xs },
-	head: { margin: 0, color: color.muted, fontSize: font.sm },
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		marginBlockEnd: { default: space.sm, ":empty": 0 },
+	},
+	// over the words of those it heads
+	head: { margin: 0, paddingInline: space.sm, color: color.muted, fontSize: font.sm },
 	one: {
 		display: "flex",
 		alignItems: "center",

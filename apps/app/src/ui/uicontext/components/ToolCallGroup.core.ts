@@ -96,6 +96,16 @@ export const toolCallSummary = (
 	locale?: string,
 	from: object = {},
 ) => {
+	// one call that has words of its own says them: "Updated its plan", not "Called 1 tool"
+	const [first] = calls
+	if (
+		calls.length === 1 &&
+		first?.kind === "other" &&
+		first.label !== undefined &&
+		ran(first.status)
+	) {
+		return first.label
+	}
 	const did = order.flatMap((kind) => {
 		const n = calls.filter((c) => c.kind === kind && ran(c.status)).length
 		if (n === 0) {
