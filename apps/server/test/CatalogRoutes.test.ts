@@ -8,7 +8,6 @@ import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as UrlParams from "effect/http/UrlParams"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -18,6 +17,7 @@ import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import { CATALOG_KEPT_FOR, detailOf, makeCatalogRoutes } from "../src/CatalogRoutes.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 // The apps a bot can be connected to are the agent service's own list, read live and kept an hour.
 // Every name here is made up: none is in the code.
@@ -118,32 +118,26 @@ const setUp = (
 			),
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
-		const routes = makeCatalogRoutes(board, checkfu)
+		const routes = builtOf(makeCatalogRoutes(board, checkfu))
 		const call = (who: string | null, target: string) => {
-			// the route is given the path alone, as the workspace does; the request carries its query
-			const path = target.split("?")[0] ?? target
-			return Option.match(routes(path, "GET"), {
-				onNone: () => Effect.succeed({ status: 0, said: "" }),
-				onSome: (answer) =>
-					Effect.flatMap(
-						Effect.provideService(
-							answer,
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${target}`, {
-									headers: who === null ? {} : { [ACTOR_HEADER]: who },
-								}),
-							),
-						),
-						(response) =>
-							Effect.promise(async () => ({
-								status: response.status,
-								said: await HttpServerResponse.toWeb(response).text(),
-							})),
-					),
-			})
+			return Effect.flatMap(
+				answeredBy(
+					routes,
+					new Request(`http://kira${target}`, {
+						headers: who === null ? {} : { [ACTOR_HEADER]: who },
+					}),
+				),
+				Option.match({
+					onNone: () => Effect.succeed({ status: 0, said: "" }),
+					onSome: (response) =>
+						Effect.promise(async () => ({
+							status: response.status,
+							said: await HttpServerResponse.toWeb(response).text(),
+						})),
+				}),
+			)
 		}
-		return { board, sent, call, none: makeCatalogRoutes(board, undefined) }
+		return { board, sent, call, none: builtOf(makeCatalogRoutes(board, undefined)) }
 	})
 
 describe("the list of apps", () => {
@@ -192,11 +186,9 @@ describe("the list of apps", () => {
 				_tag: "Unavailable",
 			})
 			const bare = yield* setUp()
-			const answer = Option.getOrThrow(bare.none("/api/catalog", "GET"))
-			const response = yield* Effect.provideService(
-				answer,
-				HttpServerRequest.HttpServerRequest,
-				HttpServerRequest.fromWeb(
+			const response = Option.getOrThrow(
+				yield* answeredBy(
+					bare.none,
 					new Request("http://kira/api/catalog", { headers: { [ACTOR_HEADER]: ADA } }),
 				),
 			)
@@ -269,6 +261,10 @@ describe("one app", () => {
 			const { call } = yield* setUp()
 			assert.strictEqual((yield* call(ADA, "/api/catalog/apionly")).status, 404)
 			assert.strictEqual((yield* call(ADA, "/api/catalog/nothing")).status, 404)
+			// an id may hold slashes: it is asked of the service, and is none there
+			assert.strictEqual((yield* call(ADA, "/api/catalog/some/app:1")).status, 404)
+			// a path that is no id at all is not the catalogue's
+			assert.strictEqual((yield* call(ADA, "/api/catalog/a%zz")).status, 0)
 		}),
 	)
 })
