@@ -185,6 +185,19 @@ describe("signing in to an app with an account", () => {
 		}),
 	)
 
+	it.effect("is not used up by a HEAD, which is none of its own: a link checker's look", () =>
+		Effect.gen(function* () {
+			const { board, kept, call, begin } = yield* setUp()
+			const { state } = yield* begin()
+			const looked = yield* call(ADA, "HEAD", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+			assert.strictEqual(looked.status, 0)
+			assert.strictEqual(board.signIns.standing("c1", ADA, 0), "waiting")
+			assert.strictEqual(kept.length, 0)
+			const back = yield* call(ADA, "GET", `${CALLBACK_PATH}?code=${CODE}&state=${state}`)
+			assert.strictEqual(back.status, 302)
+		}),
+	)
+
 	it.effect(
 		"trades what comes back for tokens that go to the bot's own vault, and to no page, table or log",
 		() =>
