@@ -72,7 +72,7 @@ const paste = (locked: boolean): MenuItem => ({
 })
 
 /** The menu with nothing picked: what is done to the whole board. */
-const onBoard = ({ shapes, locked, choices: { grid } }: OnMenu): ReadonlyArray<Part> => {
+const onBoard = ({ shapes, locked, choices: { grid, objects } }: OnMenu): ReadonlyArray<Part> => {
 	const all = marqueeCandidates(indexScene(shapes), null).map((shape) => shape.id)
 	return [
 		paste(locked),
@@ -101,6 +101,13 @@ const onBoard = ({ shapes, locked, choices: { grid } }: OnMenu): ReadonlyArray<P
 			shortcut: "mod+'",
 			checked: grid,
 			sends: canvas({ _tag: "RequestedGrid", shown: !grid }),
+		},
+		{
+			label: "Snap to objects",
+			shortcut: "alt+s",
+			checked: objects,
+			off: locked,
+			sends: canvas({ _tag: "RequestedSnap", on: !objects }),
 		},
 	]
 }

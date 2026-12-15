@@ -1311,7 +1311,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const live: SceneIndex = preview.size === 0 ? index : indexScene(shapes.map((s) => preview.get(s.id) ?? s))
 		const top = index.children.get(null) ?? []
 		const view = visibleBounds(camera, model.size)
-		const spacing = gridSpacing(camera.zoom)
+		const spacing = gridSpacing(camera.zoom, props.snapGrid, props.snapGrid)
 		const dots = props.background !== "plain" && camera.zoom >= 0.05
 		const pixelGrid = camera.zoom >= 8
 		const bgImage = [

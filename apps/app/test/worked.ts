@@ -25,6 +25,7 @@ export const worked = (
 	tool: CanvasTool = "select",
 	selection: ReadonlyArray<string> = ["t"],
 	style: Partial<DrawStyle> = {},
+	more: Partial<CanvasViewportProps> = {},
 ) => {
 	let state: CanvasState = { ...canvasState(settle(shapes)), selection }
 	let model: CanvasViewportModel = {
@@ -63,6 +64,7 @@ export const worked = (
 			route: "straight",
 			...style,
 		},
+		...more,
 	})
 	const send = (message: CanvasViewportMessage) => {
 		const result = reduce(props(), model, message)
@@ -88,8 +90,8 @@ export const worked = (
 		/** The key pressed. */
 		press: (key: string) => send({ _tag: "PressedKey", key, repeat: false, ...keys }),
 		/** What a key asks the app for. */
-		events: (key: string) =>
-			reduce(props(), model, { _tag: "PressedKey", key, repeat: false, ...keys }).events,
+		events: (key: string, held: typeof keys = keys) =>
+			reduce(props(), model, { _tag: "PressedKey", key, repeat: false, ...held }).events,
 		/** A press and a release at each place in turn, on `target`. */
 		click: (
 			at: readonly [number, number],

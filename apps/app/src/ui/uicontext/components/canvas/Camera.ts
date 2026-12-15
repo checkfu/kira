@@ -115,11 +115,12 @@ export const zoomLabel = (zoom: number) => `${new Intl.NumberFormat("en-US").for
 
 /**
  * The dotted background's spacing on screen: the world grid doubles as you zoom out, so dots stay
- * between 12 and 48 screen pixels apart instead of turning into noise.
+ * between 12 and 48 screen pixels apart instead of turning into noise. `least` is the closest they
+ * come in world units: a grid that is snapped to shows no dot between its own lines.
  */
-export const gridSpacing = (zoom: number, base = 16) => {
+export const gridSpacing = (zoom: number, base = 16, least = 1) => {
 	let world = base
 	while (world * zoom < 12) world *= 2
-	while (world * zoom > 48 && world > 1) world /= 2
+	while (world * zoom > 48 && world > least) world /= 2
 	return world * zoom
 }

@@ -66,6 +66,16 @@ export const mainParts = (on: OnMainMenu): ReadonlyArray<Part> => [
 				checked: on.choices.grid,
 				sends: BoardMessage.Chose({ more: { grid: !on.choices.grid } }),
 			},
+			...(on.locked
+				? []
+				: [
+						{
+							label: "Snap to objects",
+							shortcut: "alt+s",
+							checked: on.choices.objects,
+							sends: BoardMessage.Chose({ more: { objects: !on.choices.objects } }),
+						},
+					]),
 			...(on.phone
 				? []
 				: [

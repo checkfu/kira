@@ -30,7 +30,7 @@ import { isSpacingHandle, snapSpacing, spacingChange, spacingDelta, spacingSides
 import { dropGuide, guideAt, overRuler, RULER, RulerGuide, rulerAt, worldAt } from "./Rulers.ts"
 import { FlowSlot, flowChanges, flowSlot, flowStep } from "./FlowDrop.ts"
 import { gridSnapLines } from "./LayoutGrid.ts"
-import { type Gap, type Guide, nearestGaps, type SnapLine, snapEdges, snapMove } from "./Snap.ts"
+import { type Gap, type Guide, nearestGaps, onGrid, type SnapLine, snapEdges, snapMove } from "./Snap.ts"
 
 // The canvas's rules, for every host: its props, what it remembers, the messages a pointer, a finger,
 // the keys and an agent send, and what each one does to the camera, the gesture and the scene. A host
@@ -165,6 +165,13 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	marquee: Schema.optional(MarqueeTakes),
 	/** snap to edges, centres and equal gaps while moving and resizing; on by default */
 	snap: Schema.optional(Schema.Boolean),
+	/**
+	 * a grid's cell, in world units: what is moved, drawn and sized lands on it, and an arrow key goes
+	 * one cell, with Mod held to go free. The dots are drawn on it, and it wins over `snap`
+	 */
+	snapGrid: Schema.optional(Schema.Number),
+	/** offer `snap` as a choice, by Alt+S: the app keeps what is chosen */
+	snapChoice: Schema.optional(Schema.Boolean),
 	/** rulers along the top and left; drag from one to add a guide */
 	rulers: Schema.optional(Schema.Boolean),
 	/** lines across the page that moving and resizing snap to; drag one to move it, back onto its ruler to delete it */
@@ -415,6 +422,8 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedRedo: {},
 	/** with `gridChoice`: the grid shown or taken away, from the zoom menu or Mod+' */
 	RequestedGrid: { shown: Schema.Boolean },
+	/** with `snapChoice`: snapping to other shapes turned on or off, by Alt+S */
+	RequestedSnap: { on: Schema.Boolean },
 	/** Mod+C: keep these shapes to paste; the app holds the clipboard (`copyShapes` in Editor.ts) */
 	RequestedCopy: { ids: Schema.Array(Schema.String) },
 	/** Mod+X: copy these shapes, then delete them */
@@ -896,6 +905,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		const on = found === null || found === other ? undefined : index.byId.get(found)
 		return on === undefined ? null : props.sketch === undefined ? { shape: on.id } : holdAt(on, p, { zoom: m.camera.zoom, inside: at.alt })
 	}
+	/** The grid's cell, where there is one and Mod isn't held to go free of it. */
+	const cellFor = (mod: boolean) => (mod || props.snapGrid === undefined ? null : props.snapGrid)
+	/** Where something drawn at `p` is put: on the grid, or on a whole pixel. */
+	const put = (p: Point, mod: boolean): Point => {
+		const cell = cellFor(mod)
+		return cell === null ? whole(p) : { x: onGrid(p.x, cell), y: onGrid(p.y, cell) }
+	}
 	/** The line whose points are open, or asked to be: there, with points to change, and not locked. */
 	const openLine = (id: string) => {
 		const s = index.byId.get(id)
@@ -1090,7 +1106,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { ...pressed, events: [...kept.events.filter((e) => e._tag !== "RequestedTool"), ...pressed.events] }
 				}
 				const last = g.points.at(-1)
-				const at = message.shift ? steppedAngle(last ?? g.start, p) : whole(p)
+				const at = message.shift ? steppedAngle(last ?? g.start, p) : put(p, message.mod)
 				const near = (q: Point) => Math.hypot(at.x - q.x, at.y - q.y) * m.camera.zoom <= PEN_CLOSE_PX
 				// a press on the last point ends it: a double press does, and a finger's second tap
 				if (last === undefined ? near(g.start) : near(last)) return last === undefined ? out(pre) : finishPoints(g, pre)
@@ -1131,7 +1147,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				return out({ ...pre, gesture: { _tag: "Erasing", ids: top === undefined ? [] : [top.id] } })
 			}
 			if (edit && editTools.has(tool)) {
-				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), centred: false, from: tool === "arrow" || tool === "line" ? landing(message, p, null) : null, to: null } })
+				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: put(p, message.mod), current: put(p, message.mod), centred: false, from: tool === "arrow" || tool === "line" ? landing(message, p, null) : null, to: null } })
 			}
 			// the select tool
 			if (message.handle !== null && message.handle !== "") {
@@ -1254,7 +1270,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					let dx = p.x - g.start.x, dy = p.y - g.start.y
 					const started = g.started || Math.hypot(dx, dy) * m.camera.zoom > DRAG_PX
 					if (!started) return { model: base, events: presence }
-					if (message.shift) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
+					const along = !message.shift ? null : Math.abs(dx) > Math.abs(dy) ? "x" : "y"
+					if (along !== null) { if (along === "x") dy = 0; else dx = 0 }
 					const ids = topmost(index, g.ids)
 					const bounds = selectionBounds(index, ids)
 					const moving = new Set(ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
@@ -1262,7 +1279,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const slot = message.alt ? null : flowSlot(index, ids, p)
 					const drop = slot === null ? boardAt(index, p, moving) : null
 					let guides: ReadonlyArray<Guide> = [], gaps: ReadonlyArray<Gap> = []
-					if (slot === null && bounds !== null && props.snap !== false && !message.mod) {
+					const cell = cellFor(message.mod)
+					if (slot === null && bounds !== null && cell !== null) {
+						// Shift keeps it on its line, whether the grid has that line or not
+						if (along !== "y") dx = onGrid(bounds.x + dx, cell) - bounds.x
+						if (along !== "x") dy = onGrid(bounds.y + dy, cell) - bounds.y
+					} else if (slot === null && bounds !== null && props.snap !== false && !message.mod) {
 						const lines = snapLines(index, props, [...ids.map((id) => index.byId.get(id)?.parent ?? null), drop])
 						const snapped = snapMove({ ...bounds, x: bounds.x + dx, y: bounds.y + dy }, snapTargets(index, ids, view), SNAP_PX / m.camera.zoom, lines)
 						dx += snapped.dx; dy += snapped.dy
@@ -1276,9 +1298,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { model: { ...base, hover: null, gesture: { ...g, current: p, started: true, dx, dy, guides, gaps, hints, drop, slot, duplicate: message.alt } }, events: presence }
 				}
 				case "Resizing": {
-					const dx = p.x - g.start.x, dy = p.y - g.start.y
 					const single = g.ids.length === 1 ? index.byId.get(g.ids[0]!) : undefined
 					const rotation = single?.rotation ?? 0
+					// on a grid, it is the edge dragged that lands there, wherever on it the pointer took hold; a turned shape has none along it
+					const cell = rotation === 0 ? cellFor(message.mod) : null
+					const pulledTo = (at: number, d: number) => (cell === null ? d : onGrid(at + d, cell) - at)
+					const dx = pulledTo(g.handle.includes("w") ? g.from.x : g.from.x + g.from.w, p.x - g.start.x)
+					const dy = pulledTo(g.handle.includes("n") ? g.from.y : g.from.y + g.from.h, p.y - g.start.y)
 					// words keep their shape: sized by a corner, whatever holds them does too
 					const texts = props.sketch === undefined ? [] : sizedTexts(index, g.ids)
 					const scaled = texts.length > 0 && scalesWords(g.handle)
@@ -1290,7 +1316,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					}
 					let to = resizeBox(g.from, g.handle, dx, dy, options)
 					let guides: ReadonlyArray<Guide> = [], gaps: ReadonlyArray<Gap> = []
-					if (props.snap !== false && !options.keepRatio && !options.fromCenter && !message.mod) {
+					if (cell === null && props.snap !== false && !options.keepRatio && !options.fromCenter && !message.mod) {
 						const flippedX = (g.handle.includes("e") && to.x < g.from.x) || (g.handle.includes("w") && to.x + to.w > g.from.x + g.from.w)
 						const flippedY = (g.handle.includes("s") && to.y < g.from.y) || (g.handle.includes("n") && to.y + to.h > g.from.y + g.from.h)
 						const sideX = g.handle.includes("e") ? (flippedX ? "start" : "end") : g.handle.includes("w") ? (flippedX ? "end" : "start") : null
@@ -1329,13 +1355,14 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "Marquee":
 					return { model: { ...base, gesture: { ...g, current: p } }, events: presence }
 				case "Creating": {
-					let current = whole(p)
+					let current = put(p, message.mod)
 					if (message.shift) {
 						const dx = p.x - g.start.x, dy = p.y - g.start.y
 						if (g.kind === "line" || g.kind === "arrow") {
 							current = steppedAngle(g.start, p)
 						} else {
-							const s = Math.max(Math.abs(dx), Math.abs(dy))
+							const cell = cellFor(message.mod), far = Math.max(Math.abs(dx), Math.abs(dy))
+							const s = cell === null ? far : onGrid(far, cell)
 							current = { x: g.start.x + Math.sign(dx || 1) * s, y: g.start.y + Math.sign(dy || 1) * s }
 						}
 					}
@@ -1344,7 +1371,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return { model: { ...base, gesture: { ...g, current, centred: message.alt && fromMiddle(g.kind), to } }, events: presence }
 				}
 				case "Pointing": {
-					const at = message.shift ? steppedAngle(g.points.at(-1) ?? g.start, p) : whole(p)
+					const at = message.shift ? steppedAngle(g.points.at(-1) ?? g.start, p) : put(p, message.mod)
 					const current = closesLoop(g, at, m.camera.zoom) ? g.start : at
 					return { model: { ...base, gesture: { ...g, current, to: current === g.start ? null : landing(message, at, g.from?.shape ?? null) } }, events: presence }
 				}
@@ -1373,7 +1400,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				}
 				case "Ending": {
 					const onto = landing(message, p, index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null)
-					return { model: { ...base, gesture: { ...g, current: whole(p), onto } }, events: presence }
+					return { model: { ...base, gesture: { ...g, current: put(p, message.mod), onto } }, events: presence }
 				}
 				case "LineEditing": {
 					const line = openLine(g.id)
@@ -1665,6 +1692,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "mod+=": case "mod++": case "mod+shift+=": case "mod+shift++": return moved(zoomCenter(stepZoom(m.camera.zoom, 1)))
 				case "mod+-": return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
 				case "mod+'": return props.gridChoice === true ? { model: m, events: [CanvasViewportEvents.RequestedGrid({ shown: props.background === "plain" })] } : none
+				case "alt+s": return props.snapChoice === true ? { model: m, events: [CanvasViewportEvents.RequestedSnap({ on: props.snap === false })] } : none
 				case "mod+z": return { model: m, events: edit ? [CanvasViewportEvents.RequestedUndo()] : [] }
 				case "mod+shift+z": case "mod+y": return { model: m, events: edit ? [CanvasViewportEvents.RequestedRedo()] : [] }
 				case "mod+c": return ids.length === 0 ? none : { model: m, events: [CanvasViewportEvents.RequestedCopy({ ids })] }
@@ -1718,7 +1746,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				return arranged.length === 0 ? none : { model: m, events: [change(arranged)] }
 			}
 			if (k.startsWith("Arrow") && ids.length > 0) {
-				const step = message.shift ? (props.sketch === undefined ? 10 : 5) : 1
+				const step = props.snapGrid ?? (message.shift ? (props.sketch === undefined ? 10 : 5) : 1)
 				// physical arrows: they nudge shapes in canvas coordinates, which run left to right in every direction
 				const dx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0
 				const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0
