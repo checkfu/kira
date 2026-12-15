@@ -75,9 +75,9 @@ const checkfuAnswering = (
 			start,
 			end: (run: string) => Effect.sync(() => void ended.push(run)),
 			...nothingChanged,
-			models: () => Effect.succeed(["first"]),
-			environments: () => Effect.succeed(has.environments.map((id) => ({ id, name: id }))),
-			vaults: () => Effect.succeed(has.vaults.map((id) => ({ id, name: id }))),
+			models: Effect.succeed(["first"]),
+			environments: Effect.succeed(has.environments.map((id) => ({ id, name: id }))),
+			vaults: Effect.succeed(has.vaults.map((id) => ({ id, name: id }))),
 		},
 	}
 }
@@ -252,9 +252,9 @@ describe("starting a run", () => {
 				const models: Array<string> = []
 				const host = (listed: ReadonlyArray<string>) => ({
 					...nothingChanged,
-					models: () => Effect.succeed([...listed]),
-					environments: () => Effect.succeed([]),
-					vaults: () => Effect.succeed([]),
+					models: Effect.succeed([...listed]),
+					environments: Effect.succeed([]),
+					vaults: Effect.succeed([]),
 					end: () => Effect.void,
 					start: (options: { readonly model: string }) => {
 						models.push(options.model)
@@ -284,9 +284,9 @@ describe("starting a run", () => {
 				const starts: Array<Told<"plan" | "text" | "about">> = []
 				const host = (fails: boolean) => ({
 					...nothingChanged,
-					models: () => Effect.succeed(["first"]),
-					environments: () => Effect.succeed([]),
-					vaults: () => Effect.succeed([]),
+					models: Effect.succeed(["first"]),
+					environments: Effect.succeed([]),
+					vaults: Effect.succeed([]),
 					end: () => Effect.void,
 					start: (options: Told<"plan" | "text" | "about">) => {
 						starts.push({ plan: options.plan, text: options.text, about: options.about })
@@ -333,9 +333,9 @@ describe("starting a run", () => {
 				const starts: Array<Told<"askOnly" | "text" | "about">> = []
 				const host = {
 					...nothingChanged,
-					models: () => Effect.succeed(["first"]),
-					environments: () => Effect.succeed([]),
-					vaults: () => Effect.succeed([]),
+					models: Effect.succeed(["first"]),
+					environments: Effect.succeed([]),
+					vaults: Effect.succeed([]),
 					end: () => Effect.void,
 					start: (options: Told<"askOnly" | "text" | "about">) => {
 						starts.push({ askOnly: options.askOnly, text: options.text, about: options.about })
@@ -367,9 +367,9 @@ describe("starting a run", () => {
 			const starts: Array<Told<"askOnly" | "plan">> = []
 			const host = (fails: boolean) => ({
 				...nothingChanged,
-				models: () => Effect.succeed(["first"]),
-				environments: () => Effect.succeed([]),
-				vaults: () => Effect.succeed([]),
+				models: Effect.succeed(["first"]),
+				environments: Effect.succeed([]),
+				vaults: Effect.succeed([]),
 				end: () => Effect.void,
 				start: (options: Told<"askOnly" | "plan">) => {
 					starts.push({ askOnly: options.askOnly, plan: options.plan })
@@ -428,9 +428,9 @@ describe("starting a run", () => {
 			const { board, session } = started()
 			const checkfu = {
 				...nothingChanged,
-				models: () => Effect.succeed(["m"]),
-				environments: () => Effect.succeed([]),
-				vaults: () => Effect.succeed([]),
+				models: Effect.succeed(["m"]),
+				environments: Effect.succeed([]),
+				vaults: Effect.succeed([]),
 				end: () => Effect.void,
 				start: () => Effect.fail(new CheckfuError({ status: 404, message: "" })),
 			}
@@ -450,9 +450,9 @@ describe("starting a run", () => {
 				const asked: Array<string | undefined> = []
 				const host = (fails: boolean) => ({
 					...nothingChanged,
-					models: () => Effect.succeed(["m"]),
-					environments: () => Effect.succeed([]),
-					vaults: () => Effect.succeed([]),
+					models: Effect.succeed(["m"]),
+					environments: Effect.succeed([]),
+					vaults: Effect.succeed([]),
 					end: () => Effect.void,
 					start: (options: { readonly asks?: string | undefined }) => {
 						asked.push(options.asks)

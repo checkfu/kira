@@ -216,7 +216,7 @@ export const makeHostHookScreen = (
 	checkfu: Pick<Checkfu, "addWebhook" | "dropWebhook" | "hasRoute" | "lacks"> | undefined,
 ) => {
 	const shown = Effect.map(
-		checkfu === undefined ? Effect.succeed<ReadonlyArray<string>>([]) : checkfu.lacks(),
+		checkfu === undefined ? Effect.succeed<ReadonlyArray<string>>([]) : checkfu.lacks,
 		(lacks) =>
 			HttpServerResponse.jsonUnsafe({ ...board.hostHook.shown(), lacks } satisfies HostHookShown, {
 				headers: { "cache-control": "no-store" },

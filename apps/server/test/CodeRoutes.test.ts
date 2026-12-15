@@ -156,8 +156,8 @@ const setUp = (
 	const made = makeCodeRoutes(
 		board,
 		{
-			models: () => Effect.succeed(["m"]),
-			forks: () => Effect.sync(() => host.forks),
+			models: Effect.succeed(["m"]),
+			forks: Effect.sync(() => host.forks),
 			restoreFiles: (run, save) =>
 				Effect.suspend(() =>
 					host.busy
@@ -170,8 +170,8 @@ const setUp = (
 						? Effect.fail(new CheckfuError({ status: 400, message: "full" }))
 						: Effect.sync(() => takenOnce(run, `told: ${text}`, once)),
 				),
-			environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
-			vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
+			environments: Effect.succeed([{ id: "env_1", name: "Node" }]),
+			vaults: Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 			follow,
 			liveView: (run) =>
 				Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),

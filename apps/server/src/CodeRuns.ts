@@ -505,9 +505,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			// still be on the host, never another in its place. Three lists, read beside each other
 			const [models, environments, kept] = yield* Effect.all(
 				[
-					session.model === null ? checkfu.models() : Effect.succeed([session.model]),
-					environment === null ? Effect.succeed([]) : checkfu.environments(),
-					vaults.length === 0 ? Effect.succeed([]) : checkfu.vaults(),
+					session.model === null ? checkfu.models : Effect.succeed([session.model]),
+					environment === null ? Effect.succeed([]) : checkfu.environments,
+					vaults.length === 0 ? Effect.succeed([]) : checkfu.vaults,
 				],
 				{ concurrency: 3 },
 			)

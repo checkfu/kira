@@ -57,9 +57,9 @@ const setUp = (
 		const held: Array<Effect.Effect<void>> = []
 		const checkfu = {
 			...nothingChanged,
-			models: () => Effect.succeed(["first"]),
-			environments: () => Effect.succeed([]),
-			vaults: () => Effect.succeed([]),
+			models: Effect.succeed(["first"]),
+			environments: Effect.succeed([]),
+			vaults: Effect.succeed([]),
 			message: (run: string, text: string, _pictures?: ReadonlyArray<unknown>, once?: string) => {
 				named.push(once)
 				const status = hears(run, text)
