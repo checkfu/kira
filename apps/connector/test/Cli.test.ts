@@ -19,6 +19,7 @@ const typed = (...words: ReadonlyArray<string>) =>
 				run: (going) => did("run", going),
 				folder: (project, folder) => did("folder", project, folder),
 				setup: did("setup"),
+				update: did("update"),
 			})(words),
 		)
 		return { asked, taken: Exit.isSuccess(exit) }
@@ -44,6 +45,7 @@ describe("what is typed after kira-connector", () => {
 				taken: true,
 			})
 			assert.deepStrictEqual(yield* typed("setup"), { asked: [["setup"]], taken: true })
+			assert.deepStrictEqual(yield* typed("update"), { asked: [["update"]], taken: true })
 		}),
 	)
 

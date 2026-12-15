@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun"
+import { CONNECTOR, INSTALL_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
@@ -10,6 +11,8 @@ import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
+import { ChildProcess } from "effect/process"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Terminal from "effect/Terminal"
@@ -39,6 +42,7 @@ import type { Kept } from "./SignIn.ts"
  *   kira-connector run [--dir <folder>] [models]
  *   kira-connector folder "<project name>" <folder>
  *   kira-connector setup
+ *   kira-connector update
  *
  * Each takes `--help`; what may be typed is declared in Cli.ts.
  *
@@ -195,6 +199,18 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 			say: (line) => Console.log(line),
 			ask: asking(yield* Terminal.Terminal),
 		})
+	}).pipe(saying),
+	update: Effect.gen(function* () {
+		const spawner = yield* ChildProcessSpawner
+		const code = yield* spawner.exitCode(
+			ChildProcess.make("sh", ["-c", INSTALL_CONNECTOR], { stdout: "inherit", stderr: "inherit" }),
+		)
+		if (code !== 0) {
+			return yield* notDone("It was not updated: the one that was here still is.")
+		}
+		return yield* Console.log(
+			`A connector that is running goes on as it was until you stop it and run: ${CONNECTOR} run`,
+		)
 	}).pipe(saying),
 })
 
