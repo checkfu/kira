@@ -110,7 +110,11 @@ describe("channels", () => {
 			made.messages.post({ id: "m3", homeType: "channel", home: "c1", body: "Late" }, ada(), "k4"),
 		)
 		refused("Archived", () => made.messages.edit("m1", "body", "Hello", "Changed", ada(), "k5"))
-		assert.deepStrictEqual(made.search("hello", 5, ADA).messages, [])
+		// an archived channel's messages stay findable, and say so
+		assert.deepStrictEqual(
+			made.search("hello", 5, ADA).messages.map((each) => [each.id, each.homeArchived]),
+			[["m1", true]],
+		)
 	})
 
 	it("a post is news to nobody but whom it mentions; a reply tells its thread", () => {
