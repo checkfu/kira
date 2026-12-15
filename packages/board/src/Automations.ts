@@ -5,6 +5,7 @@ import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import {
 	canHappen,
+	EVENT_FACTS,
 	EVENT_RECORDS,
 	EventOn,
 	Happening,
@@ -50,6 +51,7 @@ import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
+import { withMessageFacts } from "./ChatEvents.ts"
 import type { NewMessage } from "./Messages.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -535,7 +537,9 @@ const eventProblems = (
 		)
 	}
 	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
-		if (fieldOf(on, trigger.when.field) === "none") {
+		const changing = trigger.when.field
+		// what is worked out from a record is no field of it, so nothing says when it changes
+		if (fieldOf(on, changing) === "none" || EVENT_FACTS[on]?.[changing] !== undefined) {
 			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
 		}
 	}
@@ -545,7 +549,11 @@ const eventProblems = (
 		const words = OPERATOR_WORDS[operator]
 		// what it was before is a column of the same record; who made the change is words
 		const column = field.startsWith(WAS) ? field.slice(WAS.length) : field
-		const kept = BY_FIELDS.has(field) ? "value" : fieldOf(on, column)
+		const kept = BY_FIELDS.has(field)
+			? "value"
+			: column !== field && EVENT_FACTS[on]?.[column] !== undefined
+				? "none"
+				: fieldOf(on, column)
 		if (byDate && aboutChange(field)) {
 			never(
 				`Its trigger asks about ${field}, but a date is not a change: nothing says what it was or who made it, so it never starts.`,
@@ -1629,13 +1637,28 @@ export const makeAutomations = (
 					]
 				: [],
 		)
+	/** Records with what is worked out from each beside its own fields: a message's mentions. */
+	const withFacts = (on: EventOn, found: ReadonlyArray<EventRow>): ReadonlyArray<EventRow> => {
+		if (on !== "message" || found.length === 0) {
+			return found
+		}
+		const members = rows(
+			sql,
+			Schema.Struct({ email: Schema.String, name: Schema.String }),
+			"SELECT email, name FROM people WHERE state = 'active'",
+		)
+		return found.map((record) => withMessageFacts(record, members))
+	}
 	/** A record's whole row, as its conditions and its run's body read it. */
 	const rowOf = (on: EventOn, id: string): EventRow | undefined =>
-		rows(
-			sql,
-			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-			`SELECT * FROM ${EVENT_RECORDS[on].table} WHERE id = ?`,
-			id,
+		withFacts(
+			on,
+			rows(
+				sql,
+				Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+				`SELECT * FROM ${EVENT_RECORDS[on].table} WHERE id = ?`,
+				id,
+			),
 		)[0]
 	/** The project a record is part of: its own, its home's for a message, itself for a project. */
 	const projectOf = (type: string, id: string, depth = 0): string | null => {
@@ -2018,7 +2041,7 @@ export const makeAutomations = (
 				return column === undefined
 					? about
 						? "value"
-						: "none"
+						: ((Schema.is(EventOn)(type) ? EVENT_FACTS[type]?.[field] : undefined) ?? "none")
 					: column.dflt === "'[]'"
 						? "list"
 						: /^(INTEGER|REAL|NUMERIC)$/iu.test(column.type)
@@ -2228,12 +2251,14 @@ export const makeAutomations = (
 	/**
 	 * What is said of a record beside its own fields: how much a design or a whiteboard holds (its
 	 * pages, or its shapes), and the issue a coding session is for or a pull request says it fixes,
-	 * by key, as a later step names one.
+	 * by key, as a later step names one. Of a message: its channel by name, or the issue it is a
+	 * comment on, the thread it is in (its first message, itself when it begins one) and that
+	 * message's words, and whom it mentions.
 	 */
 	const besides = (
 		type: EventOn,
 		record: EventRow | undefined,
-	): Readonly<Record<string, number | string | null | ReadonlyArray<string>>> => {
+	): Readonly<Record<string, number | string | boolean | null | ReadonlyArray<string>>> => {
 		const id = String(record?.["id"] ?? "")
 		const counted = (query: string) =>
 			rows(sql, Schema.Struct({ count: Schema.Int }), query, id)[0]?.count ?? 0
@@ -2261,6 +2286,37 @@ export const makeAutomations = (
 					id,
 				)
 				return { issue_key: fixes[0] ?? null, fixes }
+			}
+			case "message": {
+				const home = String(record?.["home"] ?? "")
+				const place = record?.["home_type"]
+				const thread = String(record?.["parent"] ?? id)
+				const begins = rows(
+					sql,
+					Schema.Struct({ body: Schema.String }),
+					"SELECT body FROM messages WHERE id = ?",
+					thread,
+				)[0]?.body
+				return {
+					channel:
+						place === "channel"
+							? (rows(
+									sql,
+									Schema.Struct({ title: Schema.String }),
+									"SELECT title FROM channels WHERE id = ?",
+									home,
+								)[0]?.title ?? null)
+							: null,
+					issue_key:
+						place === "issue"
+							? (keysOf("SELECT number FROM issues WHERE id = ?", home)[0] ?? null)
+							: null,
+					thread,
+					thread_text: (begins ?? "").slice(0, EVENT_TEXT_MOST),
+					reply: record?.["reply"] === 1,
+					mentioned: record?.["mentioned"] === 1,
+					mentions: listOf(record?.["mentions"]).map(String),
+				}
 			}
 			default:
 				return {}
@@ -2404,11 +2460,12 @@ export const makeAutomations = (
 		)
 		// a date's try is given a record that has the date
 		const dateOf = trigger.kind === "date" ? trigger.field : null
-		const record = rows(
+		const found = rows(
 			sql,
 			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
 			`SELECT * FROM ${table} ORDER BY ${came ?? "created_at"} DESC, id LIMIT ${SAMPLES_READ}`,
-		).find(
+		)
+		const record = withFacts(trigger.on, found).find(
 			(each) =>
 				isOn(trigger.on, each) &&
 				(dateOf === null || (each[dateOf] ?? null) !== null) &&
