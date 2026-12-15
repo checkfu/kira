@@ -4,6 +4,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { AppCommand } from "../AppCommand.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { problemOf } from "../kira/Client.ts"
@@ -61,7 +62,7 @@ const isHttps = (address: string): boolean => {
 type Pressed = { readonly error: string | null }
 
 /** Begins a sign-in and goes to the app's own page; this page is where they come back to. */
-export class BeginSignIn extends Command.Service<BeginSignIn>()("kira/BeginSignIn", {
+export class BeginSignIn extends AppCommand.Service<BeginSignIn>()("kira/BeginSignIn", {
 	args: { id: Schema.String },
 	success: Settled,
 	invalidates: ({ id }) => [SignInOf.entry({ id })],
