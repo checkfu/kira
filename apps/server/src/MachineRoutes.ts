@@ -318,12 +318,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						}
 					}),
 				),
-			told: ({ payload: { session, state, why } }) =>
+			told: ({ payload: { session, state, why, detail } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
 					asked(() => {
 						own(session, machine)
 						return {
-							state: stateIn(board.code.told(session, state, person(owner, at), at, why).life),
+							state: stateIn(
+								board.code.told(session, state, person(owner, at), at, why, "host", detail).life,
+							),
 						}
 					}),
 				),

@@ -32,6 +32,16 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	working: ["running", "plain", "Working"],
 	needs_you: ["waiting", "needs", "Needs you"],
 	waits_on_them: ["idle", "plain", "Waiting on its person"],
+	asks_permission: ["waiting", "needs", "Asks for permission"],
+	has_question: ["waiting", "needs", "Has a question"],
+	asks_sign_in: ["waiting", "needs", "Needs you to sign in"],
+	awaits_permission: ["idle", "plain", "Waiting for a permission"],
+	awaits_answer: ["idle", "plain", "Waiting for an answer"],
+	awaits_sign_in: ["idle", "plain", "Waiting for a sign-in"],
+	turn_done: ["rested", "news", "Finished its turn"],
+	turn_over: ["idle", "plain", "Finished its turn"],
+	hit_error: ["failed", "bad", "Hit an error"],
+	runs: ["idle", "plain", "Running"],
 	ready_for_you: ["rested", "news", "Ready for you"],
 	at_rest: ["idle", "plain", "Idle"],
 	terminal_open: ["idle", "plain", "Terminal open"],
@@ -123,6 +133,7 @@ const endedRow: CodeSessionListed = {
 	issue: null,
 	endedWhy: "finished",
 	endAskedAt: null,
+	doing: null,
 	place: null,
 	asks: "never",
 	reviewed: true,
@@ -169,6 +180,65 @@ describe("how a session reads", () => {
 		assert.deepStrictEqual(
 			[terminal(null), terminal("working"), terminal("waiting"), terminal("idle")],
 			["terminal_open", "working", "needs_you", "ready_for_you"],
+		)
+	})
+
+	it("says what an agent on a machine waits for or how it came to rest, to its person and to others", () => {
+		const row = (
+			standing: "waiting" | "idle",
+			kind: NonNullable<CodeSessionListed["doing"]>["kind"],
+			message: string | null,
+			whose?: string,
+		) => {
+			const { status, activity } = rowOf(
+				{
+					...endedRow,
+					machine: `machine_${"a".repeat(32)}`,
+					life: { _tag: "Terminal", terminal: "t7", standing },
+					endedWhy: null,
+					doing: { kind, since: 5, message },
+				},
+				0,
+				whose,
+			)
+			return [status, activity]
+		}
+		assert.deepStrictEqual(
+			[
+				row("waiting", "permission", "npm test"),
+				row("waiting", "question", "Which one?"),
+				row("waiting", "sign_in", null),
+				row("waiting", "answer", "Go on?"),
+				row("idle", "done", null),
+				row("idle", "error", null),
+				row("idle", "unknown", null),
+			],
+			[
+				["waiting", "Asks for permission: npm test"],
+				["waiting", "Has a question: Which one?"],
+				["waiting", "Needs you to sign in"],
+				["waiting", "Needs you: Go on?"],
+				["rested", "Finished its turn"],
+				["failed", "Hit an error"],
+				["idle", "Running"],
+			],
+		)
+		// a teammate's: the board answers no message, and were there one it is not said
+		assert.deepStrictEqual(
+			[
+				row("waiting", "permission", "npm test", "Bob"),
+				row("waiting", "question", null, "Bob"),
+				row("waiting", "sign_in", null, "Bob"),
+				row("waiting", "answer", "Go on?", "Bob"),
+				row("idle", "done", null, "Bob"),
+			],
+			[
+				["idle", "Waiting for a permission"],
+				["idle", "Waiting for an answer"],
+				["idle", "Waiting for a sign-in"],
+				["idle", "Waiting on Bob"],
+				["idle", "Finished its turn"],
+			],
 		)
 	})
 
@@ -318,6 +388,7 @@ describe("how a session reads", () => {
 			issue: null,
 			endedWhy: null,
 			endAskedAt: null,
+			doing: null,
 			place: null,
 			asks: "never",
 			reviewed: false,
@@ -363,6 +434,7 @@ describe("how a session reads", () => {
 			issue: null,
 			endedWhy: null,
 			endAskedAt: null,
+			doing: null,
 			place: null,
 			asks: "never",
 			reviewed: false,
@@ -400,6 +472,7 @@ describe("a session to look over", () => {
 			issue: null,
 			endedWhy: "finished",
 			endAskedAt: null,
+			doing: null,
 			place: null,
 			asks: "never",
 			reviewed: false,

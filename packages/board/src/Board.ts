@@ -38,6 +38,7 @@ import type {
 	NewHostedSession,
 } from "./CodeSessions.ts"
 import { happensOf, SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import type { StandingDetail } from "./MachineWords.ts"
 import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
@@ -962,13 +963,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				why?: CodeStartFailed,
 				/** whose doing it was, where the server knows: one its owner stopped rests by their own hand */
 				by: Doer = "host",
+				detail?: StandingDetail,
 			): CodeSession =>
 				telling(
 					id,
 					at,
 					// and one its owner asked to end ended so
 					state === "ended" && (code.get(id)?.endAskedAt ?? null) !== null ? "owner" : by,
-					() => code.told(id, state, actor, at, why),
+					() => code.told(id, state, actor, at, why, detail),
 				),
 			/** Its run did not start (see CodeSessions.ts), and its person told. */
 			fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>

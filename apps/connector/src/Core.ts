@@ -37,6 +37,16 @@ export class CoreError extends Data.TaggedError("CoreError")<{
 
 const lost = (message: string) => new CoreError({ kind: "lost", message })
 
+/** What a program last reported of itself, or of one thing under it. */
+export const Status = Schema.Struct({
+	state: Schema.String,
+	app: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	/** what a blocked one waits for, when it says: `permission`, `question`, `auth` */
+	kind: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	msg: Schema.optionalKey(Schema.NullOr(Schema.String)),
+})
+export type Status = typeof Status.Type
+
 /** What the connector reads of a terminal. The core says more; the rest is not ours to interpret. */
 export const Terminal = Schema.Struct({
 	address: Schema.String,
@@ -48,18 +58,15 @@ export const Terminal = Schema.Struct({
 	reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	/**
 	 * What its program last reported of itself: `working`, `blocked` (on a
-	 * question, with what it asks in `msg`), `done`. Null when it reports nothing.
+	 * question, with what it asks in `msg`), `done`, `error`. Null when it reports nothing.
 	 */
-	status: Schema.optionalKey(
-		Schema.NullOr(
-			Schema.Struct({
-				state: Schema.String,
-				app: Schema.optionalKey(Schema.NullOr(Schema.String)),
-				kind: Schema.optionalKey(Schema.NullOr(Schema.String)),
-				msg: Schema.optionalKey(Schema.NullOr(Schema.String)),
-			}),
-		),
-	),
+	status: Schema.optionalKey(Schema.NullOr(Status)),
+	/** When that word last changed, in milliseconds since 1970. */
+	status_ms: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+	/** The same of the things under it it reports apart, by their ids: a dialog it opened, say. */
+	records: Schema.optionalKey(Schema.Record(Schema.String, Status)),
+	/** Whether the program ever reported at all. */
+	reported: Schema.optionalKey(Schema.Boolean),
 	title: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	turn: Schema.optionalKey(Schema.Finite),
 	/** What whoever started it wrote on it. Kira's sessions are marked this way. */
@@ -69,7 +76,10 @@ export const Terminal = Schema.Struct({
 })
 export type Terminal = typeof Terminal.Type
 
-/** A change to a terminal, as the core tells it: `created`, `status`, `title`, `finished`, `removed`. */
+/**
+ * A change to a terminal, as the core tells it: `created`, `status`, `title`, `finished`,
+ * `removed`; or `missed`, of no terminal, when this reader fell behind and changes were lost.
+ */
 export const CoreEvent = Schema.Struct({
 	seq: Schema.Finite,
 	type: Schema.String,
@@ -445,6 +455,9 @@ export const connectCore = (
 					Stream.splitLines,
 					Stream.map((line) => {
 						const message = Option.getOrUndefined(decodeMessage(line))
+						if (message?.method === "missed") {
+							return Option.some<CoreEvent>({ seq: 0, type: "missed" })
+						}
 						return message?.method === "event"
 							? Schema.decodeUnknownOption(CoreEvent)(message.params)
 							: Option.none()

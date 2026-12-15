@@ -547,18 +547,23 @@ export const handlers = (
 				run(() => board.restore(backup)),
 			),
 		CodeList: ({ filter, after, take }, { headers }) =>
-			read("CodeList", headers, (actor) =>
-				board.code.list(filter.everyone === true ? null : (actor.for ?? actor.by), filter, {
-					take,
-					...(after === undefined ? {} : { after }),
-				}),
-			),
+			read("CodeList", headers, (actor) => {
+				const page = board.code.list(
+					filter.everyone === true ? null : (actor.for ?? actor.by),
+					filter,
+					{ take, ...(after === undefined ? {} : { after }) },
+				)
+				return {
+					...page,
+					entries: page.entries.map((session) => board.code.asksTo(session, actor)),
+				}
+			}),
 		CodeGet: ({ id }, { headers }) =>
 			read("CodeGet", headers, (actor) => {
 				const session = found(board.code.get(id))
 				const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 				return {
-					session,
+					session: board.code.asksTo(session, actor),
 					history: board.history("code_session", id),
 					work: board.code.work(id),
 					shown: board.code.shown(id),

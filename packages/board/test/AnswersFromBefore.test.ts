@@ -91,6 +91,12 @@ describe("an answer from the version before", () => {
 	})
 
 	it("reads a session from before its machine said where it works", () => {
+		const { doing } = CodeGet.successSchema.fields.session.fields
+		const stands = Schema.decodeUnknownSync(Schema.Struct({ doing }))
+		assert.deepStrictEqual(stands({}), { doing: null })
+		// a kind this page does not know yet
+		const later = { kind: "a_kind_from_later", since: 1, message: null }
+		assert.deepStrictEqual(stands({ doing: later }), { doing: null })
 		const { place } = CodeGet.successSchema.fields.session.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ place }))
 		assert.deepStrictEqual(read({}), { place: null })

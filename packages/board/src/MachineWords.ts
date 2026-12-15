@@ -22,6 +22,51 @@ export type MachineTool = typeof MachineTool.Type
 export const SessionState = Schema.Literals(["working", "waiting", "idle", "ended"])
 export type SessionState = typeof SessionState.Type
 
+/** The most of what an agent asks that leaves its machine, in characters. */
+export const ASKED_MOST = 300
+
+/**
+ * What a standing alone does not say, where the program in the terminal says it:
+ *
+ * - beside `waiting`: what it waits for. `permission`, to do something it may not do unasked;
+ *   `question`, an answer; `sign_in`, its person signing in to it; `answer`, it did not say what.
+ * - beside `idle`: `done`, it finished its turn; `error`, it stopped on one; `unknown`, it runs
+ *   and says nothing of how it stands.
+ *
+ * `since` is when it came to stand so, as its machine's clock had it; null when not said.
+ * `message` is what it asks, in its own words, and may quote a command or a path from its
+ * person's computer: only that person is ever answered it (see CodeSessions.ts).
+ */
+export const StandingDetail = Schema.Struct({
+	kind: Schema.Literals([
+		"permission",
+		"question",
+		"sign_in",
+		"answer",
+		"done",
+		"error",
+		"unknown",
+	]),
+	since: Schema.NullOr(Schema.Int),
+	message: Schema.NullOr(Schema.String.check(Schema.isMaxLength(ASKED_MOST))),
+})
+export type StandingDetail = typeof StandingDetail.Type
+
+/** The standing each detail is said beside. */
+const BESIDE = {
+	permission: "waiting",
+	question: "waiting",
+	sign_in: "waiting",
+	answer: "waiting",
+	done: "idle",
+	error: "idle",
+	unknown: "idle",
+} as const satisfies Readonly<Record<StandingDetail["kind"], SessionState>>
+
+/** Whether a detail can be said beside a standing. */
+export const saidBeside = (state: SessionState, detail: StandingDetail): boolean =>
+	BESIDE[detail.kind] === state
+
 /**
  * Why a machine could not start a session: its coding tool is not there, the
  * folder it was to start in is not there, or something else. One word the
@@ -121,7 +166,12 @@ export const FILE_READ_MOST = 1_048_576
  * (a secret by its name, binary, past the size the host reads, or gone).
  */
 export const FileRead = Schema.Union([
-	Schema.Struct({ _tag: Schema.Literal("Text"), path: Schema.String, size: Schema.Int, text: Schema.String }),
+	Schema.Struct({
+		_tag: Schema.Literal("Text"),
+		path: Schema.String,
+		size: Schema.Int,
+		text: Schema.String,
+	}),
 	Schema.Struct({ _tag: Schema.Literal("Binary"), path: Schema.String, size: Schema.Int }),
 	Schema.Struct({ _tag: Schema.Literal("TooLarge"), path: Schema.String }),
 	Schema.Struct({ _tag: Schema.Literal("Hidden"), path: Schema.String }),

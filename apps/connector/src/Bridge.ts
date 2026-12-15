@@ -3,6 +3,7 @@ import type {
 	SessionPlace,
 	SessionState,
 	SessionWork,
+	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
@@ -18,6 +19,7 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import type { Places } from "./Places.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
+import { standingOf } from "./Standing.ts"
 
 /**
  * The bridge: what the connector does between Kira and herdr-core.
@@ -64,6 +66,8 @@ export interface Kira {
 		state: SessionState,
 		/** with "ended" for a session that never got its terminal: why it could not start */
 		why?: StartFailed,
+		/** what the standing alone does not say: what it waits on, or how it came to rest */
+		detail?: StandingDetail,
 	) => Effect.Effect<void, KiraError>
 	/** Where on this machine a session works. A Kira built before it could be said answers 404. */
 	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
@@ -82,27 +86,24 @@ export interface MachineProjects {
 
 export type { SessionState, StartFailed }
 
+/** A terminal's standing in the board's words (see Standing.ts). */
+export const stateOf = (terminal: Terminal | undefined): SessionState => standingOf(terminal).state
+
 /**
- * A terminal's standing in the board's words. The program says of itself
- * whether it works or is blocked on its person; a terminal that finished,
- * or is gone, has ended; anything else sits at its prompt.
+ * The changes after which the sessions are read again: the ones that say how a program stands,
+ * or that a terminal came or went. A title that turns while an agent works, a size, a label or a
+ * document says nothing of that.
  */
-export const stateOf = (terminal: Terminal | undefined): SessionState => {
-	if (terminal === undefined || (terminal.state !== undefined && terminal.state !== "live")) {
-		return "ended"
-	}
-	switch (terminal.status?.state) {
-		case "working": {
-			return "working"
-		}
-		case "blocked": {
-			return "waiting"
-		}
-		default: {
-			return "idle"
-		}
-	}
-}
+const TELLING: ReadonlySet<string> = new Set([
+	"created",
+	"lost",
+	"restarted",
+	"finished",
+	"removed",
+	"status",
+	"turn",
+	"missed",
+])
 
 /** How often the standing of the sessions is read when nothing prompts it. */
 const READ_EVERY = "20 seconds"
@@ -245,6 +246,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		const shownTaken = new Map<string, string>()
 		/** The finished terminals read as they were left and not removed: ones the core may bring back. */
 		const shownLeft = new Set<string>()
+		/** What each session was last told to stand like besides its state, as text: enough to tell a change. */
+		const detailTold = new Map<string, string>()
 		/** The size the last page that steered a terminal drew it at: a terminal started next is that large. */
 		let pageSize = FIRST_SIZE
 		/**
@@ -471,9 +474,17 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						) {
 							continue
 						}
-						const state = stateOf(terminal)
-						if (state !== session.state) {
-							yield* kira.told(session.id, state)
+						const { state, detail } = standingOf(terminal)
+						const said = JSON.stringify(detail)
+						// the board answers the state it has; what was said beside it is known here, so
+						// after a start of this program it is said once more
+						if (state !== session.state || (detailTold.get(session.id) ?? "null") !== said) {
+							yield* kira.told(session.id, state, undefined, detail ?? undefined)
+						}
+						if (state === "ended") {
+							detailTold.delete(session.id)
+						} else {
+							detailTold.set(session.id, said)
 						}
 					}
 					// what each one's terminal showed: read now and then while it goes, and once more
@@ -576,7 +587,11 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				yield* Effect.forkScoped(
 					Effect.gen(function* () {
 						const { changes } = yield* core.watch
-						yield* Stream.runForEach(Stream.debounce(changes, SETTLE), () => reconcile)
+						yield* changes.pipe(
+							Stream.filter((change) => TELLING.has(change.type)),
+							Stream.debounce(SETTLE),
+							Stream.runForEach(() => reconcile),
+						)
 					}).pipe(
 						Effect.catch((error: CoreError) => log(`Could not watch terminals: ${error.message}`)),
 					),

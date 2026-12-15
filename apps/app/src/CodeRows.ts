@@ -70,6 +70,12 @@ export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || 
  * - `starting`, `not_started`: before its run or terminal, and when it could not get one.
  * - `working`: its agent is at work, or has its run and nothing has said yet how it stands.
  * - `needs_you`: its agent waits on the reader. `waits_on_them`: on someone else, whose it is.
+ * - `asks_permission`, `has_question`, `asks_sign_in`: the same on the reader's own machine, where
+ *   its program says what it waits for; `awaits_permission`, `awaits_answer`, `awaits_sign_in`: on
+ *   someone else's.
+ * - `turn_done`, `turn_over`: on a machine, its agent finished its turn: the reader's own, and
+ *   someone else's. `hit_error`: it stopped on an error. `runs`: it runs, and its program says
+ *   nothing of how it stands.
  * - `ready_for_you`: its agent rests, and what it said or did is the reader's to read.
  *   `at_rest`: someone else's rests.
  * - `terminal_open`: its terminal on a machine is open; its machine has not said how it stands.
@@ -86,6 +92,16 @@ export const STANDINGS = [
 	"working",
 	"needs_you",
 	"waits_on_them",
+	"asks_permission",
+	"has_question",
+	"asks_sign_in",
+	"awaits_permission",
+	"awaits_answer",
+	"awaits_sign_in",
+	"turn_done",
+	"turn_over",
+	"hit_error",
+	"runs",
 	"ready_for_you",
 	"at_rest",
 	"terminal_open",
@@ -119,6 +135,16 @@ export const SHOWN: Shown = {
 	needs_you: { status: "waiting", word: "Needs you" },
 	// said with their name: see `shownAs`
 	waits_on_them: { status: "idle", word: "Waiting on its person" },
+	asks_permission: { status: "waiting", word: "Asks for permission" },
+	has_question: { status: "waiting", word: "Has a question" },
+	asks_sign_in: { status: "waiting", word: "Needs you to sign in" },
+	awaits_permission: { status: "idle", word: "Waiting for a permission" },
+	awaits_answer: { status: "idle", word: "Waiting for an answer" },
+	awaits_sign_in: { status: "idle", word: "Waiting for a sign-in" },
+	turn_done: { status: "rested", word: "Finished its turn" },
+	turn_over: { status: "idle", word: "Finished its turn" },
+	hit_error: { status: "failed", word: "Hit an error" },
+	runs: { status: "idle", word: "Running" },
 	ready_for_you: { status: "rested", word: "Ready for you" },
 	at_rest: { status: "idle", word: "Idle" },
 	terminal_open: { status: "idle", word: "Terminal open" },
@@ -139,6 +165,7 @@ export const SHOWN: Shown = {
 /** What a list needs of a session to say how it stands: why it ended, as `endedAs` says it. */
 export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 	readonly waitsForSlot?: boolean
+	readonly doing?: CodeSessionListed["doing"]
 }
 
 /** An open pull request from a session's branch, as far as a row says it: how its checks stand. */
@@ -176,6 +203,50 @@ const going = (standing: CodeStanding | null, theirs: boolean, unsaid: Standing)
 	}
 }
 
+/** How an agent on a machine stands by what its program says of it; null when that says no more. */
+const toldApart = (
+	standing: CodeStanding | null,
+	doing: CodeSessionListed["doing"] | undefined,
+	theirs: boolean,
+): Standing | null => {
+	if (doing === null || doing === undefined || standing === null || standing === "working") {
+		return null
+	}
+	switch (doing.kind) {
+		case "permission": {
+			return theirs ? "awaits_permission" : "asks_permission"
+		}
+		case "question": {
+			return theirs ? "awaits_answer" : "has_question"
+		}
+		case "sign_in": {
+			return theirs ? "awaits_sign_in" : "asks_sign_in"
+		}
+		case "answer": {
+			return null
+		}
+		case "done": {
+			return theirs ? "turn_over" : "turn_done"
+		}
+		case "error": {
+			return "hit_error"
+		}
+		case "unknown": {
+			return "runs"
+		}
+	}
+}
+
+/** The standings in which an agent on a machine rests, and nothing went wrong. */
+const RESTS: ReadonlySet<Standing> = new Set([
+	"ready_for_you",
+	"at_rest",
+	"terminal_open",
+	"turn_done",
+	"turn_over",
+	"runs",
+])
+
 /**
  * How a session stands, as a list says it. `theirs`: it is someone else's, so nothing in it
  * needs the reader. `pull`: the open pull request from its branch, if one is: a session that
@@ -212,10 +283,10 @@ export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): St
 		}
 		// on a machine: how its agent stands, as its machine last said
 		case "Terminal": {
-			const standing = going(life.standing, theirs, "terminal_open")
-			return standing === "ready_for_you" || standing === "at_rest" || standing === "terminal_open"
-				? quiet(standing)
-				: standing
+			const standing =
+				toldApart(life.standing, session.doing, theirs) ??
+				going(life.standing, theirs, "terminal_open")
+			return RESTS.has(standing) ? quiet(standing) : standing
 		}
 		// its terminal is over: a machine does not say why, but its owner asking for it is known
 		case "Closed": {
@@ -231,6 +302,11 @@ export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): St
  */
 export const waitsOnReader = (standing: Standing): boolean =>
 	standing === "needs_you" ||
+	standing === "asks_permission" ||
+	standing === "has_question" ||
+	standing === "asks_sign_in" ||
+	standing === "turn_done" ||
+	standing === "hit_error" ||
 	standing === "ready_for_you" ||
 	standing === "not_started" ||
 	standing === "checks_failed"
@@ -246,6 +322,26 @@ export const shownAs = (
 			? `Waiting on ${theirs}`
 			: SHOWN[standing].word,
 })
+
+/**
+ * What an agent asks, in its own words, after the words for how it stands: "Has a question: Which
+ * one?". Only the person whose machine it is has it from the board; everyone else reads the
+ * words alone, and so does its person once it no longer waits.
+ */
+export const asking = (
+	session: Pick<Stands, "doing">,
+	standing: Standing,
+	words: string = SHOWN[standing].word,
+): string => {
+	const asked = session.doing?.message ?? null
+	return asked !== null &&
+		(standing === "asks_permission" ||
+			standing === "has_question" ||
+			standing === "asks_sign_in" ||
+			standing === "needs_you")
+		? `${words}: ${asked}`
+		: words
+}
 
 /**
  * The open pull request from each session's branch, by session: the newest when a branch has
@@ -290,17 +386,22 @@ export const rowOf = (
 	machines: Named = [],
 	/** the open pull request from its branch, if one is */
 	pull?: OpenPull,
-): WorkspaceRow => ({
-	id: session.id,
-	title: session.title || "Session",
-	// on the host the model says what runs it; on a machine, its coding tool and the machine
-	branch: whose ?? runsOn(session, machines),
-	href: codeSessionHref(session.id),
-	...shownAs(standingOf(session, whose !== undefined, pull), whose),
-	// one of yours that ended and you haven't looked over yet: the list's own unread dot
-	...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
-	age: ageOf(session.updatedAt, now),
-})
+): WorkspaceRow => {
+	const standing = standingOf(session, whose !== undefined, pull)
+	const { status, activity } = shownAs(standing, whose)
+	return {
+		id: session.id,
+		title: session.title || "Session",
+		// on the host the model says what runs it; on a machine, its coding tool and the machine
+		branch: whose ?? runsOn(session, machines),
+		href: codeSessionHref(session.id),
+		status,
+		activity: asking(session, standing, activity),
+		// one of yours that ended and you haven't looked over yet: the list's own unread dot
+		...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
+		age: ageOf(session.updatedAt, now),
+	}
+}
 
 /**
  * How a session stands in a word or two, beside its name in a chip or a byline: the list's own

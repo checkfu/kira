@@ -176,6 +176,9 @@ describe("code sessions", () => {
 					shown: null,
 					asks: "never",
 					tokens: 0,
+					main: null,
+					end_asked_at: null,
+					standing_detail: null,
 				}),
 			),
 		)
@@ -669,6 +672,42 @@ describe("code sessions", () => {
 			// brought back, it says nothing was kept
 			code.edit("m1", "archived", true, false, ada(), "k3")
 			refused("NotFound", () => code.shownOf("m1", ada()))
+		})
+
+		it("answers what an agent on a machine asks to that person alone, and lets go of it at the end", () => {
+			const { code, backup } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			code.placed("m1", "t7", ada(), "k2")
+			const detail = { kind: "permission", since: 5, message: "cat /Users/ada/notes" } as const
+			const bare = { ...detail, message: null }
+			// read by anyone, it has what it waits for and since when, never what it asks
+			const waiting = code.told("m1", "waiting", ada(), 6, undefined, "host", detail)
+			assert.deepStrictEqual(waiting.doing, bare)
+			const listed = code.list(null, {}, { take: 10 }).entries
+			assert.deepStrictEqual(
+				[code.get("m1"), ...code.onMachine(MINI.id), ...listed].map((each) => each?.doing),
+				[bare, bare, bare],
+			)
+			assert.deepStrictEqual(code.asksTo(waiting, ada()).doing, detail)
+			assert.deepStrictEqual(code.asksTo(waiting, bob).doing, bare)
+			assert.deepStrictEqual(code.asksTo(waiting, claude).doing, bare)
+			// nor is it in anyone's backup
+			assert.notInclude(JSON.stringify(backup()), "/Users/ada/notes")
+			// said beside a standing it does not fit, or too long, it is refused
+			refused("BadInput", () => code.told("m1", "idle", ada(), 7, undefined, "host", detail))
+			const long = { ...detail, message: "a".repeat(301) }
+			refused("BadInput", () => code.told("m1", "waiting", ada(), 7, undefined, "host", long))
+			// asked anew, the latest stands; a machine that says none, as an older one does, leaves none
+			const next = { ...detail, message: "npm test" }
+			const again = code.told("m1", "waiting", ada(), 8, undefined, "host", next)
+			assert.deepStrictEqual(code.asksTo(again, ada()).doing, next)
+			assert.strictEqual(code.told("m1", "waiting", ada(), 9).doing, null)
+			code.told("m1", "idle", ada(), 10, undefined, "host", {
+				kind: "done",
+				since: 9,
+				message: null,
+			})
+			assert.strictEqual(code.told("m1", "ended", ada(), 11).doing, null)
 		})
 
 		it("keeps how a session stands as its machine says, and ended stays ended", () => {
