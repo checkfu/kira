@@ -5,6 +5,7 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import { makeLocalRunner } from "../src/AutomationLocalRunner.ts"
 
@@ -67,8 +68,7 @@ const setUp = (definition: Definition = big, manual = false) => {
 	)
 	assert.deepStrictEqual(saved.problems, [])
 	board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
-	let clock = 1000
-	const runner = makeLocalRunner(board, () => clock)
+	const runner = makeLocalRunner(board)
 	let sent = 0
 	const deliver = (body: Readonly<Record<string, string | number>>) => {
 		sent += 1
@@ -87,13 +87,14 @@ const setUp = (definition: Definition = big, manual = false) => {
 		run: (id: string) => board.automations.run(id),
 		steps: (id: string) =>
 			board.automations.outputs.list(id).map((each) => [each.step, each.failed] as const),
-		later: (ms: number) => void (clock += ms),
+		later: (ms: number) => TestClock.adjust(ms),
 	}
 }
 
 describe("a flow Kira runs itself", () => {
 	it.effect("says which filter stopped it, and not when the filter let it on", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const { runner, deliver, run } = setUp({
 				...big,
 				start: "only_big",
@@ -123,6 +124,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("takes the path its rule picks, acts through the door, and ends done", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const { board, runner, deliver, run, steps } = setUp()
 			const id = deliver({ title: "Card declined", amount: 150 })
 			yield* runner.pass
@@ -153,6 +155,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("takes the other path, and acts for nothing", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const { board, runner, deliver, run, steps } = setUp()
 			const id = deliver({ title: "Tiny", amount: 5 })
 			yield* runner.pass
@@ -167,6 +170,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("waits for its time, then goes on from the same place", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const waiting: Definition = {
 				...big,
 				start: "pause",
@@ -182,10 +186,10 @@ describe("a flow Kira runs itself", () => {
 			assert.strictEqual(board.issues.byNumber(1), undefined)
 			// due when the wait is up, and not before
 			assert.strictEqual(runner.nextDue(1000), 1000 + 60_000)
-			later(30_000)
+			yield* later(30_000)
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "waiting")
-			later(31_000)
+			yield* later(31_000)
 			yield* runner.pass
 			assert.strictEqual(run(id)?.endedHow, "done")
 			assert.strictEqual(board.issues.byNumber(1)?.title, "After")
@@ -194,6 +198,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("waits for a person's yes in their inbox, and goes the way they answer", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const asking: Definition = {
 				...big,
 				start: "ask",
@@ -209,7 +214,7 @@ describe("a flow Kira runs itself", () => {
 			const open = board.approvals.open(1000)
 			assert.strictEqual(open.length, 1)
 			// nobody answered yet: still waiting
-			later(10_000)
+			yield* later(10_000)
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "waiting")
 			makeDoor(board).answer(open[0]?.id ?? "", true, person(ADA, 41))
@@ -221,6 +226,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("goes the failure path when the door refuses, and the run fails without one", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			// a command the gate refuses: an input that fits no issue is caught at save, so ask for a
 			// project that isn't there
 			const refused: Definition = {
@@ -258,6 +264,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("says what a try would do, and does nothing", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const { board, runner, run, steps } = setUp({ ...big, start: "file" }, true)
 			const queued = board.automations.runNow("a1", person(ADA, 6), "k1", { dry: true })
 			const id = queued.outcome === "admitted" ? queued.run : ""
@@ -275,6 +282,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("is stopped when a person stops it, and never counted as an error", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const waiting: Definition = {
 				...big,
 				start: "pause",
@@ -293,6 +301,7 @@ describe("a flow Kira runs itself", () => {
 		"is held to the chain rule an action on the agent service is: it does not run itself",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(1000)
 				const again: Definition = {
 					...big,
 					start: "go",
@@ -312,6 +321,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("is due now to stop a run in a long wait, not when the wait ends", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const day = 24 * 60 * 60
 			const waiting: Definition = {
 				...big,
@@ -335,6 +345,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("is due now to end a waiting run of an automation turned off, or all paused", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const waiting: Definition = {
 				...big,
 				start: "pause",
@@ -351,6 +362,7 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("sleeps until an unanswered yes expires, and is due at once when it is answered", () =>
 		Effect.gen(function* () {
+			yield* TestClock.setTime(1000)
 			const asking: Definition = {
 				...big,
 				start: "ask",
@@ -364,7 +376,7 @@ describe("a flow Kira runs itself", () => {
 			const open = board.approvals.open(1000)
 			assert.strictEqual(open.length, 1)
 			// no look in between: asleep until the yes is told long, then expires
-			later(60_000)
+			yield* later(60_000)
 			assert.strictEqual(runner.nextDue(61_000), 1000 + 4 * 60 * 60 * 1000)
 			makeDoor(board).answer(open[0]?.id ?? "", true, person(ADA, 41))
 			assert.strictEqual(runner.nextDue(62_000), 62_000)
@@ -375,6 +387,7 @@ describe("a flow Kira runs itself", () => {
 		"after the long wait is told it sleeps until the yes expires, and the pass then ends it",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(1000)
 				const asking: Definition = {
 					...big,
 					start: "ask",
@@ -386,11 +399,11 @@ describe("a flow Kira runs itself", () => {
 				const told = 1000 + 4 * 60 * 60 * 1000
 				const expires = 1000 + 24 * 60 * 60 * 1000
 				// a minute past the time it is told long, with no answer: the expiry, not "now"
-				later(told + 60_000 - 1000)
+				yield* later(told + 60_000 - 1000)
 				yield* runner.pass
 				assert.strictEqual(runner.nextDue(told + 60_000), expires)
 				// after it expires one pass ends it, and nothing is due
-				later(expires + 1000 - (told + 60_000))
+				yield* later(expires + 1000 - (told + 60_000))
 				assert.strictEqual(runner.nextDue(expires + 1000), expires + 1000)
 				yield* runner.pass
 				assert.strictEqual(run(id)?.endedHow, "failed")
@@ -402,6 +415,7 @@ describe("a flow Kira runs itself", () => {
 		"starts nothing that needs an agent service there is none of, and ends what waited",
 		() =>
 			Effect.gen(function* () {
+				yield* TestClock.setTime(1000)
 				const looping: Definition = {
 					...big,
 					trigger: { kind: "manual" },
@@ -433,7 +447,7 @@ describe("a flow Kira runs itself", () => {
 				)
 
 				const board = makeBoard(sql, undefined, { agentService: false })
-				const runner = makeLocalRunner(board, () => 1000)
+				const runner = makeLocalRunner(board)
 				assert.strictEqual(runner.nextDue(1000), 1000)
 				yield* runner.pass
 				const ended = board.automations.run("a1.1")
