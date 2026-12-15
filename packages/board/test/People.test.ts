@@ -53,6 +53,33 @@ describe("people", () => {
 		refused("BadInput", () => people.join(BOB, " ", person(BOB, 2)))
 		assert.isFalse(people.has(BOB))
 	})
+
+	// SEEN in a bug bash: the welcome fills a name from the address, most press Join, and the
+	// name was theirs for good. A member renames themselves; the list shows the new name
+	it("a member renames themselves, and the members list shows the new name", () => {
+		const { people } = board()
+		const renamed = people.rename("Ada@Example.com", "Ada Lovelace", person(ADA, 3))
+		assert.strictEqual(renamed.name, "Ada Lovelace")
+		assert.deepStrictEqual(
+			people.list().map((each) => [each.email, each.name]),
+			[[ADA, "Ada Lovelace"]],
+		)
+	})
+
+	it("a rename is refused in words for anyone not a member, a bot, or a name that isn't one", () => {
+		const made = board()
+		const { people } = made
+		people.invite(BOB, person(ADA, 2))
+		refused("NotAMember", () => people.rename(BOB, "Bob", person(BOB, 3)))
+		people.join(BOB, "Bob", person(BOB, 4))
+		made.removePerson(BOB, person(ADA, 5), "r1")
+		refused("NotAMember", () => people.rename(BOB, "Bobby", person(BOB, 6)))
+		refused("PeopleOnly", () => people.rename(ADA, "Ada", actorOf(ADA, CLAUDE, "mcp", 7)))
+		refused("BadInput", () => people.rename(ADA, " ", person(ADA, 8)))
+		refused("BadInput", () => people.rename(ADA, "", person(ADA, 8)))
+		assert.strictEqual(people.get(ADA)?.name, "Ada")
+		assert.strictEqual(people.get(BOB)?.name, "Bob")
+	})
 })
 
 describe("bots", () => {

@@ -210,6 +210,7 @@ export const REACH = {
 	BackupRestore: { person: "TakeBackup" },
 	SessionUndoPlan: { person: "UndoSession" },
 	SessionReview: { person: "ReviewSession" },
+	PersonRename: { person: "Rename" },
 	PersonInvite: { person: "ManagePeople" },
 	PersonWithdraw: { person: "ManagePeople" },
 	PersonRemove: { person: "ManagePeople" },

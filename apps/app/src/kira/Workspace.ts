@@ -181,6 +181,17 @@ export class DisconnectBot extends UiRpc.CommandService<DisconnectBot>()("kira/D
 	invalidates: () => [Bots, BotNames],
 }) {}
 
+/**
+ * The signed-in person names themselves anew. Who they are is read again, and the people with
+ * them: the rail, Members and every author line show the new name at once.
+ */
+export class RenameMe extends UiRpc.CommandService<RenameMe>()("kira/RenameMe", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonRename",
+	invalidates: () => [GetMe, Whoami, People],
+}) {}
+
 /** Invites an address: it may join within 7 days. */
 export class InvitePerson extends UiRpc.CommandService<InvitePerson>()("kira/InvitePerson", {
 	group: Api,
@@ -236,6 +247,7 @@ export const WorkspaceData = pipe(
 	and(held(RestoreBackup)),
 	and(held(DownloadBackup)),
 	and(held(DisconnectBot)),
+	and(held(RenameMe)),
 	and(held(InvitePerson)),
 	and(held(WithdrawInvite)),
 	and(held(RemovePerson)),

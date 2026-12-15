@@ -47,6 +47,7 @@ export {
 	Contacts,
 	RefusalsOf,
 	DisconnectBot,
+	RenameMe,
 	InvitePerson,
 	WithdrawInvite,
 	RemovePerson,

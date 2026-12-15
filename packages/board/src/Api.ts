@@ -1008,6 +1008,13 @@ export class SessionReview extends Rpc.make("SessionReview", {
 	error: Refused,
 }) {}
 
+/** The signed-in person names themselves anew: a member only, by the rule a name keeps at Join. */
+export class PersonRename extends Rpc.make("PersonRename", {
+	payload: { name: Schema.String },
+	success: Person,
+	error: Refused,
+}) {}
+
 /** Invites an address: its person becomes a member when they first sign in, within 7 days. */
 export class PersonInvite extends Rpc.make("PersonInvite", {
 	payload: { email: Schema.String },
@@ -2071,6 +2078,7 @@ export const Api = RpcGroup.make(
 	Search,
 	LinkSet,
 	Unlink,
+	PersonRename,
 	PersonInvite,
 	PersonWithdraw,
 	PersonRemove,

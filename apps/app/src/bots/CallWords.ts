@@ -201,6 +201,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["BackupRestore", "Restoring a backup"],
 	["SessionUndo", "Undoing a bot's session"],
 	["SessionReview", "Marking a session reviewed"],
+	["PersonRename", "Changing their name"],
 	["PersonInvite", "Inviting someone"],
 	["PersonWithdraw", "Withdrawing an invitation"],
 	["PersonRemove", "Removing someone from the workspace"],
