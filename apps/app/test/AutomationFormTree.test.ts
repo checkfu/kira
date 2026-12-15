@@ -1,7 +1,14 @@
 import { Definition } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { definitionOf, edited, formOf, itemFields, STARTER, stepsBefore } from "../src/AutomationForm.ts"
+import {
+	definitionOf,
+	edited,
+	formOf,
+	itemFields,
+	STARTER,
+	stepsBefore,
+} from "../src/AutomationForm.ts"
 import type { Form, FormEdit, Within } from "../src/AutomationForm.ts"
 import { afterPath, endsAt } from "../src/AutomationFormPaths.ts"
 
@@ -596,7 +603,10 @@ describe("what a step in a loop is offered to fill in", () => {
 	const texts = (fields: ReadonlyArray<{ readonly text: string }>) => fields.map(({ text }) => text)
 
 	it("is the item and its place, and nothing of the loop, which is not over", () => {
-		assert.deepStrictEqual(texts(itemFields(form, inLoop)), ["{{trigger.item}}", "{{trigger.index}}"])
+		assert.deepStrictEqual(texts(itemFields(form, inLoop)), [
+			"{{trigger.item}}",
+			"{{trigger.index}}",
+		])
 		assert.deepStrictEqual(texts(stepsBefore(form, 0, inLoop)), ["{{nodes.read.output}}"])
 	})
 

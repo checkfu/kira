@@ -1834,8 +1834,7 @@ describe("running automations on Checkfu", () => {
 describe("a host run's steps as a trace gives them", () => {
 	it("retries a loop's bot from its loop, which gives it its item, and any other step from itself", () => {
 		const failed = { type: "x", message: "No." }
-		const from = (steps: CheckfuRun["steps"]) =>
-			failedStep({ id: "cr_1", status: "failed", steps })
+		const from = (steps: CheckfuRun["steps"]) => failedStep({ id: "cr_1", status: "failed", steps })
 		assert.strictEqual(from([{ node: "read" }, { node: "file", error: failed }]), "file")
 		assert.strictEqual(
 			from([{ node: "each__item" }, { node: "each__more" }, { node: "ask", error: failed }]),
