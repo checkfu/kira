@@ -556,13 +556,16 @@ describe("a new automation", () => {
 			// the plain schedule first, as its page says it
 			yield* page
 				.expect(
-					Locator.and(
-						HtmlLocator.role("option", { name: "Every day at 9:00" }),
-						Locator.attr("selected"),
-					),
+					Locator.and(HtmlLocator.role("option", { name: "Every day" }), Locator.attr("selected")),
 				)
 				.toExist()
+			yield* page.expect(HtmlLocator.label("At")).toHaveValue("09:00")
 			yield* page.expect(Locator.text("Runs every day at 9:00", { exact: false })).toExist()
+			// another time of day is picked, not written
+			yield* page.type(HtmlLocator.label("At"), "16:52")
+			yield* page.expect(Locator.text("Runs every day at 16:52", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.label("As a cron line")).toHaveValue("52 16 * * *")
+			yield* page.expect(opened).toBeAbsent()
 			yield* page
 				.expect(Locator.inside(Locator.tag("details"), HtmlLocator.label("As a cron line")))
 				.toExist()
@@ -570,6 +573,7 @@ describe("a new automation", () => {
 			yield* page.type(HtmlLocator.label("As a cron line"), "30 7 * * 2")
 			yield* page.expect(Locator.text("Runs every Tuesday at 7:30", { exact: false })).toExist()
 			yield* page.expect(opened).toExist()
+			yield* page.expect(HtmlLocator.label("At")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -729,7 +733,7 @@ describe("a new automation", () => {
 				.expect(HtmlLocator.role("option", { name: "When its address gets an email" }))
 				.toBeAbsent()
 			yield* page.change(HtmlLocator.label("What starts it"), "schedule")
-			yield* page.change(HtmlLocator.label("How often"), "0 9 * * 1")
+			yield* page.change(HtmlLocator.label("How often"), "monday")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
