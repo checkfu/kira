@@ -10,10 +10,18 @@ import type {
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
-import { CHECKS_PROGRAM, LANDS, packView, readToMachine, unpackView } from "@kira/wire/Machine"
+import {
+	CHECKS_PROGRAM,
+	LANDS,
+	LANDS_PULL,
+	packView,
+	readToMachine,
+	unpackView,
+} from "@kira/wire/Machine"
 import type {
 	FromMachine,
 	MergeOutcome,
+	PullPushOutcome,
 	PushOutcome,
 	SayOutcome,
 	StopOutcome,
@@ -749,7 +757,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				// first: Kira hands words only to a connector that says it checks what it types to (Delivering.ts)
 				yield* say({
 					_tag: "hello",
-					can: [CHECKS_PROGRAM, ...(options.landing === undefined ? [] : [LANDS])],
+					can: [CHECKS_PROGRAM, ...(options.landing === undefined ? [] : [LANDS, LANDS_PULL])],
 				})
 				const show = (
 					view: number,
@@ -873,6 +881,15 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 									options.landing?.push(words.session, words.fixes) ??
 										Effect.succeed<PushOutcome>(NO_WORKTREES),
 									(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
+								),
+							)
+						}
+						case "pushTo": {
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.landing?.pushTo(words.session, words.number, words.branch) ??
+										Effect.succeed<PullPushOutcome>(NO_WORKTREES),
+									(outcome) => say({ _tag: "pushedTo", ask: words.ask, outcome }),
 								),
 							)
 						}
