@@ -86,7 +86,8 @@ import {
 	standingWords,
 	ringOf,
 } from "./AutomationWords.ts"
-import { type RunFailed, RunFailure, runFailed } from "./RunSteps.ts"
+import type { RunFailed } from "./RunSteps.ts"
+import { RunFailure, runFailed } from "./RunSteps.ts"
 import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { waitWords } from "./AutomationWait.ts"
