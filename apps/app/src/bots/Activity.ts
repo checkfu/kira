@@ -96,6 +96,7 @@ const CAUSES = {
 	watch: "Watch",
 	mention: "Mention",
 	issue: "Issue given to it",
+	handoff: "Work another bot handed it",
 } satisfies Readonly<Record<Extract<BotDid, { _tag: "Ran" }>["cause"], string>>
 
 const RAN = {
@@ -104,7 +105,7 @@ const RAN = {
 	stopped: "stopped short: it needed a yes or reached a limit",
 	skipped: "skipped",
 	failed: "didn't work",
-	started: "started a coding session",
+	started: "started",
 } satisfies Readonly<Record<Extract<BotDid, { _tag: "Ran" }>["state"], string>>
 
 const ASKED = {

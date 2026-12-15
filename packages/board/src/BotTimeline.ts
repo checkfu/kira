@@ -22,8 +22,8 @@ import type { Actor } from "./Values.ts"
 export const DidKind = Schema.Literals(["runs", "changes", "refused", "asked"])
 export type DidKind = typeof DidKind.Type
 
-/** What started a run: a task's time, a watch's match, a message that named it, an issue given to it. */
-export const RunCause = Schema.Literals(["task", "watch", "mention", "issue"])
+/** What started a run: a task's time, a watch's match, a message that named it, an issue given to it, work another bot handed it. */
+export const RunCause = Schema.Literals(["task", "watch", "mention", "issue", "handoff"])
 export type RunCause = typeof RunCause.Type
 
 /** Where a run can be read: the bot's chat, or the coding session an issue started. */
@@ -40,7 +40,7 @@ export const BotDid = Schema.Union([
 		at: Schema.Int,
 		cause: RunCause,
 		title: Schema.String,
-		/** `started`: a coding session, which says on its own page how it goes */
+		/** `started`: a coding session or handed work, which says on its own page how it goes */
 		state: Schema.Literals([...TaskRunState.literals, "started"]),
 		/** why it did not run, when it did not: "still busy" */
 		why: Schema.NullOr(Schema.String),
@@ -202,6 +202,31 @@ export const makeBotTimeline = (
 			place: run.chat === null ? null : { _tag: "Chat", id: run.chat },
 		}))
 
+	/** The chats made for it when another of its person's bots handed it work (BotHandoffs.ts). */
+	const handed = ({ bot, owner, from, until, take }: Span) =>
+		rows(
+			sql,
+			Coding,
+			`SELECT s.id AS id, h.at AS at, s.title AS title, s.failure AS failure
+			FROM bot_handoffs AS h JOIN code_sessions AS s ON s.id = h.id
+			WHERE h.to_bot = ? AND h.person = ? AND h.at >= ? AND h.at < ?
+			ORDER BY h.at DESC, h.id DESC LIMIT ?`,
+			bot,
+			owner,
+			from,
+			until,
+			take,
+		).map((chat): BotDid => ({
+			_tag: "Ran",
+			id: chat.id,
+			at: chat.at,
+			cause: "handoff",
+			title: chat.title,
+			state: chat.failure === null ? "started" : "failed",
+			why: null,
+			place: { _tag: "Chat", id: chat.id },
+		}))
+
 	/**
 	 * The coding sessions a delegation to it started. Such a session names no bot: it was made in
 	 * the same write as the change of delegate, at the same moment, under an id that says so
@@ -232,7 +257,12 @@ export const makeBotTimeline = (
 			place: { _tag: "Session", id: session.id },
 		}))
 
-	const runs = (span: Span) => [...woken(span), ...inConversation(span), ...coding(span)]
+	const runs = (span: Span) => [
+		...woken(span),
+		...inConversation(span),
+		...handed(span),
+		...coding(span),
+	]
 
 	const changes = ({ bot, owner, from, until, take }: Span) => {
 		const lines = records.latestBy(bot, from, until, owner, take)

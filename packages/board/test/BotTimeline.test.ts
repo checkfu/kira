@@ -159,6 +159,16 @@ describe("everything a bot did", () => {
 		})
 	})
 
+	it("shows the work another bot handed it, as its own run and not the other's", () => {
+		const made = board()
+		const owl = `agent_${"b".repeat(32)}`
+		made.hosted.make({ id: owl, name: "Owl", emoji: "🦉", instructions: "" }, ada(2), null)
+		made.hosted.made(owl, { agent: "agent_host_2", vault: "vlt_2", keyDigest: "d2" }, 3)
+		made.handoffs.start("chat_h1", owl, ADA, "Max", "Draft the notes", EIGHT)
+		assert.deepStrictEqual(read(made, { kind: "runs" }).did.map(short), ["ran handoff started"])
+		assert.deepStrictEqual(read(made, { kind: "runs", bot: BotId.make(owl) }).did, [])
+	})
+
 	it("says a question nobody answered in time has run out, and leaves out what it asked a teammate", () => {
 		const made = board()
 		ask(made, "approval_1", EIGHT)
