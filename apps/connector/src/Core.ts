@@ -24,8 +24,9 @@ import type { Frame } from "./Frames.ts"
  *
  * The connector never runs an agent itself. It asks the core to start a
  * program in a terminal, and passes that terminal's bytes on. The core is
- * reached the way its own tools reach it: `hc connect` speaks its API over
- * stdin and stdout.
+ * reached the way its own tools reach it: `herdr-core connect` speaks its API over
+ * stdin and stdout. Its short name, `hc`, is not used: it is only there when nothing
+ * else on the machine is called that.
  */
 
 export class CoreError extends Data.TaggedError("CoreError")<{
@@ -43,6 +44,8 @@ export const Terminal = Schema.Struct({
 	cwd: Schema.optionalKey(Schema.String),
 	argv: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.optionalKey(Schema.String),
+	/** Why its program ended, once it has: `exited`, `killed`, or one of the ways it was lost. */
+	reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	/**
 	 * What its program last reported of itself: `working`, `blocked` (on a
 	 * question, with what it asks in `msg`), `done`. Null when it reports nothing.
@@ -100,8 +103,17 @@ const Interrupted = Schema.Struct({ outcome: Schema.String })
 const StopSeen = Schema.Literals(["stopped", "exited", "still_working", "unknown"])
 export type StopSeen = typeof StopSeen.Type
 const readStopSeen = Schema.decodeUnknownOption(StopSeen)
-/** A terminal's screen and history, as the core reads it out. */
-const Read = Schema.Struct({ text: Schema.String })
+/**
+ * A terminal's screen and history, as the core reads it out. `complete` is false when part of
+ * what was asked for may be missing, and `why` says when only the screen was read: a program
+ * that fills the screen is not scrolled while it is `working`, `blocked` or at an `error`.
+ */
+const Read = Schema.Struct({
+	text: Schema.String,
+	complete: Schema.optionalKey(Schema.Boolean),
+	why: Schema.optionalKey(Schema.NullOr(Schema.String)),
+})
+export type Read = typeof Read.Type
 const Attachment = Schema.Struct({ channel: Schema.Finite, terminal: Terminal })
 const Subscription = Schema.Struct({
 	channel: Schema.Finite,
@@ -140,7 +152,9 @@ export interface Attached {
 	readonly ended: Effect.Effect<string | null>
 }
 
-export const connectCore = (command: readonly [string, ...Array<string>] = ["hc", "connect"]) =>
+export const connectCore = (
+	command: readonly [string, ...Array<string>] = ["herdr-core", "connect"],
+) =>
 	Effect.gen(function* () {
 		const spawner = yield* ChildProcessSpawner
 		const [program, ...args] = command
@@ -340,6 +354,12 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 				({ terminals }) => terminals,
 			),
 
+			/** The terminals whose program has ended, each kept by the core until it is removed. */
+			finished: Effect.map(
+				Effect.flatMap(call("terminal.list", { all: true }), shaped(Listed, "terminal.list")),
+				({ terminals }) => terminals.filter((terminal) => terminal.state === "finished"),
+			),
+
 			/** Start a program in a new terminal: `["claude"]`, in the folder to work in. */
 			run: (input: {
 				readonly argv: ReadonlyArray<string>
@@ -348,17 +368,15 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 				readonly labels?: Record<string, string>
 				/** Bring it back in place if the machine restarts under it. */
 				readonly keep?: boolean
+				/** How large it is until someone looks at it. */
+				readonly size?: { readonly cols: number; readonly rows: number }
 			}) => Effect.flatMap(call("terminal.run", { ...input }), shaped(Terminal, "terminal.run")),
 
 			/**
-			 * A terminal's screen and the lines of history above it, as text: what `hc read`
-			 * prints. A terminal that has ended can be read until it is removed.
+			 * A terminal's screen and the lines of history above it, as text. A terminal that has ended can be read until it is removed.
 			 */
 			read: (terminal: string, lines: number) =>
-				Effect.map(
-					Effect.flatMap(call("terminal.read", { terminal, lines }), shaped(Read, "terminal.read")),
-					(read) => read.text,
-				),
+				Effect.flatMap(call("terminal.read", { terminal, lines }), shaped(Read, "terminal.read")),
 
 			/**
 			 * Press a program's stop key (esc, or ctrl+c for one that does not say how it stands) and
@@ -383,16 +401,22 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 			/**
 			 * Look at a terminal and type into it, until the scope closes. With
 			 * `observe` the core itself takes no keys and no resizing from this
-			 * viewer: it only watches.
+			 * viewer: it only watches. With `history`, that many of the lines above
+			 * the screen come first.
 			 */
 			attach: (
 				terminal: string,
 				size: { readonly cols: number; readonly rows: number },
-				options: { readonly observe?: boolean } = {},
+				options: { readonly observe?: boolean; readonly history?: number } = {},
 			) =>
 				Effect.gen(function* () {
 					const attached = yield* Effect.flatMap(
-						call("terminal.attach", { terminal, ...size, observe: options.observe === true }),
+						call("terminal.attach", {
+							terminal,
+							...size,
+							observe: options.observe === true,
+							history: options.history ?? 0,
+						}),
 						shaped(Attachment, "terminal.attach"),
 					)
 					const { channel } = attached

@@ -1,4 +1,4 @@
-import type { Core, StopSeen, Terminal } from "../src/Core.ts"
+import type { Core, Read, StopSeen, Terminal } from "../src/Core.ts"
 import { CoreError } from "../src/Core.ts"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
@@ -13,7 +13,11 @@ export const fakeCore = () => {
 	/** what each terminal shows, finished or not, until it is removed */
 	const shows = new Map<string, string>()
 	const asked: Array<string> = []
-	const state: { stops: StopSeen; killFails: string | null } = { stops: "stopped", killFails: null }
+	const state: { stops: StopSeen; killFails: string | null; reads: Omit<Read, "text"> } = {
+		stops: "stopped",
+		killFails: null,
+		reads: { complete: true, why: null },
+	}
 	const changes = Effect.runSync(Queue.unbounded<{ readonly seq: number; readonly type: string }>())
 	let made = 0
 	const found = (address: string) =>
@@ -27,7 +31,13 @@ export const fakeCore = () => {
 	const core: Core = {
 		call: () => Effect.die("The fake core answers no bare calls"),
 		list: Effect.sync(() => terminals.values().filter(isLive).toArray()),
-		run: ({ argv, cwd, labels }) =>
+		finished: Effect.sync(() =>
+			terminals
+				.values()
+				.filter((terminal) => !isLive(terminal))
+				.toArray(),
+		),
+		run: ({ argv, cwd, labels, size }) =>
 			Effect.sync(() => {
 				made += 1
 				const terminal: Terminal = {
@@ -35,6 +45,7 @@ export const fakeCore = () => {
 					argv: [...argv],
 					cwd,
 					state: "live",
+					...size,
 					...(labels === undefined ? {} : { labels }),
 				}
 				terminals.set(terminal.address, terminal)
@@ -45,7 +56,7 @@ export const fakeCore = () => {
 		read: (address) =>
 			Effect.map(found(address), () => {
 				asked.push(`read ${address}`)
-				return shows.get(address) ?? ""
+				return { text: shows.get(address) ?? "", ...state.reads }
 			}),
 		interrupt: (address) =>
 			Effect.map(found(address), () => {
@@ -58,7 +69,7 @@ export const fakeCore = () => {
 				if (state.killFails !== null) {
 					return Effect.fail(new CoreError({ kind: "unavailable", message: state.killFails }))
 				}
-				terminals.set(address, { ...terminal, state: "finished", status: null })
+				terminals.set(address, { ...terminal, state: "finished", reason: "killed", status: null })
 				return Effect.void
 			}),
 		remove: (address) =>
@@ -67,7 +78,19 @@ export const fakeCore = () => {
 				terminals.delete(address)
 				shows.delete(address)
 			}),
-		attach: () => Effect.die("The fake core shows no terminal"),
+		attach: (address, size, options) =>
+			Effect.map(found(address), (terminal) => {
+				asked.push(
+					`attach ${address} ${size.cols}x${size.rows} history ${options?.history ?? 0}${options?.observe === true ? " observe" : ""}`,
+				)
+				return {
+					terminal,
+					output: Stream.empty,
+					type: () => Effect.void,
+					resize: () => Effect.void,
+					ended: Effect.succeed(null),
+				}
+			}),
 		watch: Effect.succeed({ terminals: [], changes: Stream.fromQueue(changes) }),
 	}
 	return {
@@ -77,6 +100,13 @@ export const fakeCore = () => {
 		shows,
 		/** Every terminal held, finished ones too. */
 		held: () => [...terminals.values()],
+		/** A terminal's program ends, for the reason the core gives. */
+		ends: (address: string, reason: string) => {
+			const terminal = terminals.get(address)
+			if (terminal !== undefined) {
+				terminals.set(address, { ...terminal, state: "finished", reason, status: null })
+			}
+		},
 		/** The program in a terminal says how it stands. */
 		says: (address: string, status: Terminal["status"]) => {
 			const terminal = terminals.get(address)

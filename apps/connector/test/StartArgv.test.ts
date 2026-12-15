@@ -1,8 +1,17 @@
 import { describe, expect, it } from "@effect/vitest"
 
-import { startArgv } from "../src/Bridge.ts"
+import { COMMANDS, startArgv } from "../src/Bridge.ts"
 
 describe("what a coding tool is started with", () => {
+	it("runs codex without its shared server, so its commands run in its own terminal", () => {
+		expect(startArgv(new Map(COMMANDS).get("codex") ?? [], "fix the list")).toEqual([
+			"codex",
+			"--no-daemon",
+			"--",
+			"fix the list",
+		])
+	})
+
 	it("gives it the person's first words after its program", () => {
 		expect(startArgv(["claude"], "fix the list")).toEqual(["claude", "--", "fix the list"])
 	})
