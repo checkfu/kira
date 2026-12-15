@@ -552,7 +552,7 @@ export const frameStyles = stylex.create({
 
 export const placeStyles = stylex.create({
 	box: (height: string) => ({ blockSize: height }),
-	// eslint-disable-next-line no-restricted-syntax -- a point on the chart's x axis, which runs left to right
+	// a point on the chart's x axis, which runs left to right
 	at: (left: string, top: string) => ({ left, insetBlockStart: top }),
 })
 

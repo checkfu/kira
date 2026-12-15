@@ -798,7 +798,7 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 					node.addEventListener("pointermove", move)
 					node.addEventListener("pointerup", up)
 					node.addEventListener("pointercancel", up)
-					// eslint-disable-next-line no-restricted-syntax -- a held item decides mid-touch to stop the scroll, which touch-action can't
+					// a held item decides mid-touch to stop the scroll, which touch-action can't
 					node.addEventListener("touchmove", touchMove, { passive: false })
 					node.addEventListener("contextmenu", menu)
 					node.addEventListener("dragstart", nativeDrag)

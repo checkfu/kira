@@ -292,12 +292,12 @@ const styles = stylex.create({
 	},
 	thumb: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- a point on the color square, which doesn't mirror
+		// a point on the color square, which doesn't mirror
 		left: 0,
 		top: 0,
 		width: 14,
 		height: 14,
-		// eslint-disable-next-line no-restricted-syntax -- a point on the color square, which doesn't mirror
+		// a point on the color square, which doesn't mirror
 		marginLeft: -7,
 		marginTop: -7,
 		borderRadius: corner.pill,
@@ -470,7 +470,7 @@ const styles = stylex.create({
 
 const dyn = stylex.create({
 	hue: (backgroundColor: string) => ({ backgroundColor }),
-	// eslint-disable-next-line no-restricted-syntax -- a point on the color square, which doesn't mirror
+	// a point on the color square, which doesn't mirror
 	at: (left: string, top: string) => ({ left, top }),
 	fill: (backgroundColor: string) => ({ backgroundColor }),
 	alpha: (backgroundImage: string) => ({ backgroundImage }),

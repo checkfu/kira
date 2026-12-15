@@ -482,7 +482,7 @@ const styles = stylex.create({
 		color: color.panel,
 		fontSize: font.xs,
 		fontWeight: weight.semibold,
-		// eslint-disable-next-line no-restricted-syntax -- the line is the badge's height, so the text sits centered
+		// the line is the badge's height, so the text sits centered
 		lineHeight: "18px",
 		textAlign: "center",
 	},

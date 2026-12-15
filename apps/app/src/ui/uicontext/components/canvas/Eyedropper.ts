@@ -8,7 +8,7 @@ interface EyeDropperApi {
 }
 
 declare global {
-	// eslint-disable-next-line no-var -- how a global is declared
+	// how a global is declared
 	var EyeDropper: (new () => EyeDropperApi) | undefined
 }
 

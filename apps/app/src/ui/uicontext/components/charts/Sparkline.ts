@@ -63,7 +63,7 @@ const styles = stylex.create({
 		position: "absolute",
 		inlineSize: 6,
 		blockSize: 6,
-		// eslint-disable-next-line no-restricted-syntax -- a point on the chart's x axis, which runs left to right
+		// a point on the chart's x axis, which runs left to right
 		marginLeft: -3,
 		marginBlockStart: -3,
 		borderRadius: "50%",
@@ -71,7 +71,7 @@ const styles = stylex.create({
 		boxShadow: `0 0 0 1.5px ${color.panel}`,
 	},
 	// fixed shape: half the dot, so it centers on its point
-	// eslint-disable-next-line no-restricted-syntax -- a point on the chart's x axis, which runs left to right
+	// a point on the chart's x axis, which runs left to right
 	extreme: {
 		inlineSize: 4,
 		blockSize: 4,
@@ -79,7 +79,7 @@ const styles = stylex.create({
 		marginBlockStart: -2,
 		backgroundColor: color.muted,
 	},
-	// eslint-disable-next-line no-restricted-syntax -- a point on the chart's x axis, which runs left to right
+	// a point on the chart's x axis, which runs left to right
 	at: (left: string, top: string) => ({ left, insetBlockStart: top }),
 })
 

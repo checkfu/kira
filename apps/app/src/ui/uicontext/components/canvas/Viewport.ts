@@ -1011,7 +1011,7 @@ const styles = stylex.create({
 	cross: { cursor: "crosshair" },
 	text: { cursor: "text" },
 	comment: { cursor: "cell" },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	plane: { position: "absolute", left: 0, top: 0, width: 0, height: 0, transformOrigin: "0 0" },
 	// until the canvas knows its size the camera isn't fitted yet: show nothing rather than a jump
 	unmeasured: { visibility: "hidden" },
@@ -1033,7 +1033,7 @@ const styles = stylex.create({
 	svg: { position: "absolute", overflow: "visible", pointerEvents: "none" },
 	hit: { pointerEvents: "stroke" },
 	hitFill: { pointerEvents: "fill" },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	shapeSvg: {
 		position: "absolute",
 		left: 0,
@@ -1046,7 +1046,7 @@ const styles = stylex.create({
 	labelHit: { fill: "transparent", pointerEvents: "all" },
 	labelText: { pointerEvents: "all", userSelect: "none" },
 	// a followed view glides between the positions it's told, as the person's cursor does
-	// eslint-disable-next-line no-restricted-syntax -- a steady glide timed to how often positions arrive, not a UI duration
+	// a steady glide timed to how often positions arrive, not a UI duration
 	following: {
 		transitionProperty: { default: "transform", "@media (prefers-reduced-motion: reduce)": "none" },
 		transitionDuration: "420ms",
@@ -1101,7 +1101,7 @@ const styles = stylex.create({
 		userSelect: "none",
 		touchAction: "none",
 	},
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	rulerTop: {
 		top: 0,
 		left: 0,
@@ -1112,7 +1112,7 @@ const styles = stylex.create({
 		borderBottomColor: color.line,
 		cursor: "ns-resize",
 	},
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	rulerLeft: {
 		top: 0,
 		left: 0,
@@ -1123,7 +1123,7 @@ const styles = stylex.create({
 		borderRightColor: color.line,
 		cursor: "ew-resize",
 	},
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	rulerCorner: {
 		top: 0,
 		left: 0,
@@ -1146,7 +1146,7 @@ const styles = stylex.create({
 	},
 	label: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		maxWidth: 400,
@@ -1203,7 +1203,7 @@ const styles = stylex.create({
 	},
 	pill: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		translate: "-50% 0",
@@ -1221,7 +1221,7 @@ const styles = stylex.create({
 	pillMeasure: { backgroundColor: canvasColor.measure },
 	pillComponent: { backgroundColor: canvasColor.component },
 	pillCenter: { translate: "-50% -50%" },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	cursor: {
 		position: "absolute",
 		left: 0,
@@ -1234,7 +1234,7 @@ const styles = stylex.create({
 	laser: { transitionProperty: "opacity", transitionDuration: "600ms" },
 	cursorTag: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 14,
 		top: 16,
 		paddingInline: space.sm,
@@ -1249,7 +1249,7 @@ const styles = stylex.create({
 	pinInitials: { "::before": { content: "attr(data-initials)" } },
 	review: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		display: "flex",
@@ -1314,7 +1314,7 @@ const styles = stylex.create({
 	// a shape's link: a small round mark over its top right corner, in the page's own colors
 	linkMark: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		display: "grid",
@@ -1336,7 +1336,7 @@ const styles = stylex.create({
 	// fixed shape: a comment pin on the canvas keeps its teardrop in every theme
 	pin: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		display: "grid",
@@ -1372,7 +1372,7 @@ const styles = stylex.create({
 	pinResolved: { opacity: 0.55 },
 	editor: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		margin: 0,
@@ -1390,7 +1390,7 @@ const styles = stylex.create({
 	},
 	// a drawing board is a sheet of its own, white in the light and near black in the dark
 	sheet: { backgroundColor: canvasColor.sheet },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: {
 		maxWidth: 400,
@@ -1471,7 +1471,7 @@ const dyn = stylex.create({
 	transform: (transform: string) => ({ transform }),
 	// the plane carries its zoom too, for what keeps its size on screen (`perScreen`)
 	plane: (transform: string, zoom: string) => ({ transform, "--canvas-zoom": zoom }),
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates
+	// canvas coordinates
 	place: (left: string, top: string, width: string, height: string) => ({
 		left,
 		top,

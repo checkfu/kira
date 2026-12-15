@@ -79,7 +79,7 @@ const styles = stylex.create({
 	indicator: {
 		position: "absolute",
 		insetBlock: 0,
-		// eslint-disable-next-line no-restricted-syntax -- the kit measures from the left
+		// the kit measures from the left
 		left: "var(--slider-indicator-start)",
 		inlineSize: "var(--slider-indicator-size)",
 		borderRadius: "inherit",
@@ -88,12 +88,12 @@ const styles = stylex.create({
 	thumb: {
 		position: "absolute",
 		insetBlockStart: "50%",
-		// eslint-disable-next-line no-restricted-syntax -- the kit measures from the left
+		// the kit measures from the left
 		left: "var(--slider-thumb-position)",
 		boxSizing: "border-box",
 		inlineSize: 16,
 		blockSize: 16,
-		// eslint-disable-next-line no-restricted-syntax -- centers on a position measured from the left
+		// centers on a position measured from the left
 		marginLeft: -8,
 		marginBlockStart: `calc(-1 * ${space.md})`,
 		borderRadius: corner.pill,
@@ -129,7 +129,7 @@ const styles = stylex.create({
 	bubble: {
 		position: "absolute",
 		insetBlockEnd: "calc(100% + 8px)",
-		// eslint-disable-next-line no-restricted-syntax -- centered over the thumb, the same either way
+		// centered over the thumb, the same either way
 		left: "50%",
 		paddingBlock: space.xxs,
 		paddingInline: space.sm,

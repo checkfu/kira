@@ -88,7 +88,6 @@ export default defineConfig({
 				"no-self-compare": "off",
 				"no-sequences": "off",
 				"no-unused-vars": "off",
-				"no-warning-comments": "off",
 				"oxc/const-comparisons": "off",
 				"oxc/no-accumulating-spread": "off",
 				"quality/no-array-filter-map": "off",
