@@ -184,6 +184,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	own: Schema.NullOr(OwnEdit),
 	/** a selection to put back, once per nonce (after a menu or toolbar edit); `slash` opens the block menu at it */
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
+	/** opens the system's file picker for this line, once per nonce */
+	pickFiles: Schema.NullOr(Schema.Struct({ block: Schema.String, nonce: Schema.Number })),
 	/** a range kept highlighted while focus is elsewhere */
 	held: Schema.NullOr(Range),
 	/** the toolbar holds the link form: it opens under the words linked, hiding none of the lines above */
@@ -1294,6 +1296,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	let trigger: Trigger | null = null
 	let selection: Range | null = null
 	let lastNonce = first.select?.nonce ?? -1
+	let lastPick = first.pickFiles?.nonce ?? -1
 	/** the last mark the page put on a change that is the reader's own step (`placed`) */
 	let lastPlaced = first.placed ?? 0
 	/** the last edit of the component's taken as a step (`own`) */
@@ -2115,6 +2118,29 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			report({ _tag: "AddedFile", block, file: { name: file.name, size: file.size, type: file.type, preview } })
 		}
 		return true
+	}
+
+	/** Opens the system's picker; what is picked goes on the line `at`, or at the end if it went meanwhile. */
+	const pickFor = (at: string) => {
+		const input = el("input")
+		input.type = "file"
+		input.multiple = true
+		input.hidden = true
+		// in the page, not only in memory: some browsers open no picker, or say nothing of it, otherwise
+		document.body.append(input)
+		const done = () => input.remove()
+		input.addEventListener("cancel", done, { once: true })
+		input.addEventListener(
+			"change",
+			() => {
+				const line = byId.has(at) ? at : doc.at(-1)?.id
+				if (line !== undefined) addFiles(Array.from(input.files ?? []), line)
+				done()
+			},
+			{ once: true },
+		)
+		cleanup.push(done)
+		input.click()
 	}
 
 	const restore = (from: Array<Snapshot>, to: Array<Snapshot>) => {
@@ -4446,6 +4472,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				const at = next.select.range.focus
 				setTrigger({ kind: "slash", block: at.block, from: Math.max(0, at.offset - 1), query: "" })
 			}
+		}
+		if (next.pickFiles !== null && next.pickFiles.nonce !== lastPick) {
+			lastPick = next.pickFiles.nonce
+			pickFor(next.pickFiles.block)
 		}
 		paintUploads()
 		// chosen blocks that are gone are no longer chosen

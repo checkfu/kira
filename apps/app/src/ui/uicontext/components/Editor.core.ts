@@ -227,8 +227,9 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	/** files on their way in, by block: each file's card shows how far it got, or why it stopped */
 	uploads: Schema.optional(Schema.Array(EditorUpload)),
 	/**
-	 * Native: the `/` menu offers Image and File, which open the app's pickers (`PickFiles`); what's
-	 * picked comes in as `RequestedUpload`. (The browser takes files dropped and pasted always.)
+	 * The `/` menu offers File, whatever `blockTypes` says: it opens the system's picker, and what is
+	 * picked comes in as `RequestedUpload`. Native offers Image this way too, with the app's pickers
+	 * (`PickFiles`). (The browser takes files dropped and pasted always.)
 	 */
 	files: Schema.optional(Schema.Boolean),
 })
@@ -373,7 +374,7 @@ export const blockWords: Readonly<Record<string, readonly [LabelKey, LabelKey]>>
 	"t:embed": ["editor.block.file", "editor.block.fileDescription"],
 }
 
-/** A file from the phone, as a card the app uploads: offered on Native when the app takes files (`files`). */
+/** A file, as a card the app uploads: offered when the app takes files (`files`). */
 export const fileItem: BlockItem = { type: "embed", label: "File", description: "Upload a PDF or any other file.", glyph: "⎘", keywords: ["file", "pdf", "upload", "attach", "attachment", "documents"] }
 
 /** The block types with their names and descriptions in the reader's language. */
@@ -537,7 +538,7 @@ export const menuItems = (
 	const offeredItems = files ? [...localBlockItems(from), { ...fileItem, label: t(from, fileWords[0]), description: t(from, fileWords[1]) }] : localBlockItems(from)
 	const types = offeredItems.flatMap((item) => {
 		// columns are a layout, not a type: an app that takes only some types says whether it keeps them
-		const offered = allowed.has(item.type) && (item.columns === undefined || (props.columns ?? props.blockTypes === undefined))
+		const offered = (allowed.has(item.type) || itemKey(item) === itemKey(fileItem)) && (item.columns === undefined || (props.columns ?? props.blockTypes === undefined))
 		const score = offered ? fuzzyScore(trigger.query, item.label, [...item.keywords, item.type]) : 0
 		return score > 0 ? [{ item, score }] : []
 	})

@@ -1929,6 +1929,7 @@ export const DocBody = Html.component({
 					pageTitle: props.id,
 					commands: INSIDE_COMMANDS,
 					linkChoices: LINK_CHOICES,
+					files: true,
 					placed: model.placed,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
 					blockLink: `${props.site}${docHref(props.id)}`,
