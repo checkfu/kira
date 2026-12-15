@@ -1,3 +1,4 @@
+import { DEPTH } from "@kira/board/Docs"
 import type { DocListed } from "@kira/board/Docs"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
@@ -10,6 +11,7 @@ import {
 	CreateDoc,
 	CreateTable,
 	Docs,
+	EditDoc,
 	failureText,
 	liveProjectsOf,
 	MoveDoc,
@@ -26,17 +28,22 @@ import { docsAbove } from "./doc/Above.ts"
 import {
 	aimedAt,
 	Move,
+	archivedToast,
 	movedToast,
+	notDoneToast,
 	notMovedToast,
 	NOWHERE,
 	placeOf,
 	RowDrag,
 	samePlace,
 	STILL,
+	whereTo,
 } from "./doc/Moving.ts"
 import type { Aim, Place } from "./doc/Moving.ts"
 import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
-import { ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { DocRowActions } from "./doc/RowActions.ts"
+import { CopyText } from "./Clipboard.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
@@ -56,9 +63,10 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
-// start one. Docs on an issue are listed on their issue. A doc with docs inside folds them away
+// start one. Docs on an issue are listed on their issue. A doc folds the docs inside it away
 // from a chevron in its icon's place, there while the row is pointed at, or always on a touch
-// screen. Opening a doc inside a fold made from another page opens the fold, to show where it is.
+// screen; one with none inside starts folded, and opened says so. At a row's end are "+", a new
+// doc inside it, and "…" (doc/RowActions.ts), there while the row is pointed at or holds the focus. Opening a doc inside a fold made from another page opens the fold, to show where it is.
 //
 // With focus on a doc, Down and Up go to the doc drawn below and above it, through folds that are
 // open and on under each project's name, and Home and End to the first and the last. The first and
@@ -112,7 +120,53 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	// when it last changed, dim at the row's end: what tells one "Untitled" from the next
-	when: { marginInlineStart: "auto", flexShrink: 0, fontSize: font.meta, color: color.faint },
+	when: {
+		marginInlineStart: "auto",
+		flexShrink: 0,
+		// as wide as the actions that take its place
+		minWidth: 52,
+		textAlign: "end",
+		fontSize: font.meta,
+		color: color.faint,
+		opacity: {
+			default: 1,
+			[stylex.when.ancestor(":hover", docBranch)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 0,
+			},
+			[stylex.when.ancestor(":has(:focus-visible)", docBranch)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 0,
+			},
+		},
+	},
+	// what can be done to the doc, over the time at the row's end; with a finger beside it
+	actions: {
+		position: "absolute",
+		insetInlineEnd: 4,
+		insetBlockStart: 0,
+		height: density.navRow,
+		display: "flex",
+		alignItems: "center",
+		opacity: {
+			default: 0,
+			[stylex.when.ancestor(":hover", docBranch)]: 1,
+			[stylex.when.ancestor(":has(:focus-visible)", docBranch)]: 1,
+			// its menu is open, and the pointer is in it
+			[stylex.when.ancestor(":has([aria-haspopup][aria-expanded=true])", docBranch)]: 1,
+			"@media (hover: none)": 1,
+		},
+	},
+	// room for the actions a finger always has
+	acted: { paddingInlineEnd: { default: 8, "@media (hover: none)": 48 } },
+	// an opened doc with nothing inside it
+	none: {
+		display: "flex",
+		alignItems: "center",
+		height: density.navRow,
+		fontSize: text.base,
+		color: color.faint,
+	},
 	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
 	// a doc's row, with the chevron over its icon when it has docs inside. The space between two
 	// rows is inside the rows, so a drag between them is always over one
@@ -174,6 +228,16 @@ const styles = stylex.create({
 	folded: { transform: "rotate(-90deg)" },
 })
 
+/** "No docs inside" stands under the doc's title. */
+const noneAt = stylex.create({
+	l0: { paddingInlineStart: 45 },
+	l1: { paddingInlineStart: 59 },
+	l2: { paddingInlineStart: 73 },
+	l3: { paddingInlineStart: 87 },
+	l4: { paddingInlineStart: 101 },
+})
+const NONE_AT = [noneAt.l0, noneAt.l1, noneAt.l2, noneAt.l3, noneAt.l4]
+
 /** The chevron sits over the icon, which moves in with the doc's level. */
 const foldAt = stylex.create({
 	l0: { insetInlineStart: 5.5 },
@@ -210,6 +274,17 @@ export const DocsSidebarMessage = UiSchema.TaggedEnum({
 	MovedTo: { id: Schema.String },
 	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
 	ToggledArchived: {},
+	/** a doc with none inside was opened, which says so, or shut again */
+	ToggledNone: { id: Schema.String },
+	/** what a row's actions ask for */
+	AskedNewInside: { id: Schema.String },
+	AskedCopyLink: { id: Schema.String, title: Schema.String },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	AskedArchive: { id: Schema.String, title: Schema.String },
+	Archived: { id: Schema.String, title: Schema.String, reason: Schema.NullOr(Schema.String) },
+	Renamed: { id: Schema.String, was: Schema.String, to: Schema.String },
+	RenameSettled: { reason: Schema.NullOr(Schema.String) },
+	Placed: { id: Schema.String, home: Schema.NullOr(Schema.String) },
 	/** a doc's row was picked up, is over another row or over none, and was let go on one or put back */
 	PickedUp: { id: Schema.String },
 	DraggedOver: Over,
@@ -265,8 +340,9 @@ const MarkOpened = Command.make(
 		}),
 )
 
-/** A doc as the list draws it: `level` is how many docs it is inside. */
+/** A doc as the list draws it, or that it holds none: `level` is how many docs the doc is inside. */
 interface Shown {
+	readonly _tag: "Doc" | "NoneInside"
 	readonly doc: DocListed
 	readonly level: number
 }
@@ -289,7 +365,7 @@ const docsOf = (read: AsyncResult.AsyncResult<ReadonlyArray<DocListed>, unknown>
 const sameAim = (a: Aim, b: Aim): boolean =>
 	a._tag === "To" && b._tag === "To" ? samePlace(a.place, b.place) : a._tag === b._tag
 
-export const DocsSidebar = Html.component({
+const DocsSidebarShown = Html.component({
 	name: "DocsSidebar",
 	// its words in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
@@ -307,10 +383,14 @@ export const DocsSidebar = Html.component({
 		making: Making,
 		folded: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
 		archived: Shelf,
+		/** the docs with none inside that were opened; a page kept by an earlier build has none */
+		opened: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** a page kept by an earlier build has none */
 		drag: RowDrag.pipe(Schema.withDecodingDefaultKey(Effect.succeed<RowDrag>(STILL))),
 	}),
 	message: DocsSidebarMessage,
+	// a drag is not after Back, forward or a reload: nothing holds the row then
+	restore: (model) => ({ ...model, drag: STILL }),
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
 		// the archived ones too: the list at the foot keeps those archived themselves
@@ -321,29 +401,43 @@ export const DocsSidebar = Html.component({
 		allTables: { query: TablesOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	// a drag is not after Back, forward or a reload: nothing holds the row then
-	restore: (model) => ({ ...model, drag: STILL }),
 	init: () => ({
 		error: null,
 		making: "ready" as const,
 		folded: {},
 		archived: SHUT,
 		drag: STILL,
+		opened: [],
 	}),
-	update: ($, message) =>
-		DocsSidebarMessage.match(message, {
+	update: ($, message) => {
+		/** Makes a doc, which opens once the board has it. */
+		const creating = (doc: { title: string; kind?: typeof Listed.Type; home?: string }) =>
+			$.evolve({ error: null, making: "making" }).run(
+				CreateDoc.make({ doc }).pipe(
+					Command.match({
+						onSuccess: (made) => DocsSidebarMessage.Created({ id: made.id, reason: null }),
+						onFailure: (failure) =>
+							DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
+					}),
+				),
+			)
+		/** Moves `doc` to `place`, where the list shows it at once, and says where it went. */
+		const moving = (doc: DocListed, place: Place) => {
+			const move: Move = { id: doc.id, from: placeOf(doc), to: place }
+			const to = whereTo(place, docsOf($.queries.docs), liveProjectsOf($.queries.projects))
+			return $.evolve({
+				drag: STILL,
+				// a doc folded away opens, to show what went inside it
+				folded: ({ [place.home?.slice("doc:".length) ?? ""]: _, ...rest }) => rest,
+			}).run(
+				MoveDoc.make(move).pipe(
+					settledAs((reason) => DocsSidebarMessage.Moved({ move, title: doc.title, to, reason })),
+				),
+			)
+		}
+		return DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
-				$.model.making === "making"
-					? $.model
-					: $.evolve({ error: null, making: "making" }).run(
-							CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
-								Command.match({
-									onSuccess: (doc) => DocsSidebarMessage.Created({ id: doc.id, reason: null }),
-									onFailure: (failure) =>
-										DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
-								}),
-							),
-						),
+				$.model.making === "making" ? $.model : creating({ kind: $.props.kind, title: UNTITLED }),
 			EnteredDoc: ({ id }) => $.run(MarkOpened.make({ id })),
 			MarkedDoc: ({ id }) =>
 				$.run(
@@ -408,40 +502,59 @@ export const DocsSidebar = Html.component({
 				if (aim._tag === "Refused") {
 					return put.send(ToastProvider, notMovedToast(aim.why))
 				}
-				const parent = docs.find((each) => `doc:${each.id}` === aim.place.home)
-				const project = liveProjectsOf($.queries.projects).find(
-					(each) => each.id === aim.place.project,
-				)
-				const move: Move = { id: doc.id, from: placeOf(doc), to: aim.place }
-				return put
-					.evolve({
-						// a doc folded away opens, to show what went inside it
-						folded: ({ [parent?.id ?? ""]: _, ...rest }) => rest,
-					})
-					.run(
-						MoveDoc.make(move).pipe(
-							settledAs((reason) =>
-								DocsSidebarMessage.Moved({
-									move,
-									title: doc.title,
-									to:
-										parent !== undefined
-											? `into ${parent.title}`
-											: project !== undefined
-												? `to the top of ${project.title}`
-												: "to the top",
-									reason,
-								}),
-							),
-						),
-					)
+				return moving(doc, aim.place)
+			},
+			ToggledNone: ({ id }) =>
+				$.evolve({
+					opened: (opened) =>
+						opened.includes(id) ? opened.filter((each) => each !== id) : [...opened, id],
+				}),
+			// the doc opens on its own page, and the fold it is in opens to show it there
+			AskedNewInside: ({ id }) =>
+				$.model.making === "making" ? $.model : creating({ title: UNTITLED, home: `doc:${id}` }),
+			AskedCopyLink: ({ id, title }) =>
+				$.set($.model).run(
+					CopyText.make({ text: docHref(id), here: true, title: `Copied the link to ${title}` }),
+				),
+			CopySettled: ({ title, copied }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+				),
+			AskedArchive: ({ id, title }) =>
+				$.set($.model).run(
+					EditDoc.make({ id, field: "archived", was: false, to: true }).pipe(
+						settledAs((reason) => DocsSidebarMessage.Archived({ id, title, reason })),
+					),
+				),
+			Archived: ({ id, title, reason }) =>
+				$.set($.model).send(
+					ToastProvider,
+					reason === null
+						? archivedToast(id, title)
+						: notDoneToast("Couldn't archive the doc", reason),
+				),
+			Renamed: ({ id, was, to }) =>
+				$.set($.model).run(
+					EditDoc.make({ id, field: "title", was, to }).pipe(
+						settledAs((reason) => DocsSidebarMessage.RenameSettled({ reason })),
+					),
+				),
+			RenameSettled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.set($.model).send(ToastProvider, notDoneToast("Couldn't rename the doc", reason)),
+			Placed: ({ id, home }) => {
+				const doc = docsOf($.queries.docs).find((each) => each.id === id)
+				return doc === undefined ? $.model : moving(doc, { home, project: null })
 			},
 			Moved: ({ move, title, to, reason }) =>
 				$.set($.model).send(
 					ToastProvider,
 					reason === null ? movedToast(move, title, to) : notMovedToast(reason),
 				),
-		}),
+		})
+	},
 	view: (h, model) => {
 		const props = h.props
 		const kind = KINDS[props.kind]
@@ -453,15 +566,20 @@ export const DocsSidebar = Html.component({
 		const path = new Set(
 			props.current === null ? [] : docsAbove(docs, props.current).map((d) => d.id),
 		)
-		const shut = (doc: DocListed) =>
-			doc.id in model.folded && (!path.has(doc.id) || model.folded[doc.id] === props.current)
 		const inside = (doc: DocListed) => (under.get(`doc:${doc.id}`) ?? []).length > 0
+		// one with none inside starts shut: opened, it says it has none
+		const shut = (doc: DocListed) =>
+			inside(doc)
+				? doc.id in model.folded && (!path.has(doc.id) || model.folded[doc.id] === props.current)
+				: !model.opened.includes(doc.id)
 		// a doc and the docs shown inside it, each with how far in it sits
 		const tree = (doc: DocListed, level: number): ReadonlyArray<Shown> => [
-			{ doc, level },
-			...(shut(doc) ? [] : (under.get(`doc:${doc.id}`) ?? [])).flatMap((inner) =>
-				tree(inner, level + 1),
-			),
+			{ _tag: "Doc", doc, level },
+			...(shut(doc)
+				? []
+				: inside(doc)
+					? (under.get(`doc:${doc.id}`) ?? []).flatMap((inner) => tree(inner, level + 1))
+					: [{ _tag: "NoneInside" as const, doc, level }]),
 		]
 		// docs with no project first, then each project's; a doc on an issue shows on its issue
 		// designs and whiteboards are flat lists: the one changed last is first. Docs keep the
@@ -481,8 +599,8 @@ export const DocsSidebar = Html.component({
 			}))
 			.filter((section) => section.docs.length > 0)
 		// the docs as they are drawn, top to bottom: what the arrow keys move through
-		const order = [...loose, ...sections.flatMap((section) => section.docs)].map(
-			({ doc }) => doc.id,
+		const order = [...loose, ...sections.flatMap((section) => section.docs)].flatMap(
+			({ _tag, doc }) => (_tag === "Doc" ? [doc.id] : []),
 		)
 		// archived themselves; those put away with one above them come back with it
 		// each opens its page, which offers Restore; tables only beside docs, where they are listed
@@ -507,6 +625,8 @@ export const DocsSidebar = Html.component({
 					)
 				: []),
 		]
+		// only docs of words hold others: design files and whiteboards are flat lists
+		const nests = props.kind === "doc"
 		// where letting go now would put the dragged doc, and whether that is this place
 		const aim = model.drag._tag === "Dragging" ? model.drag.aim : NOWHERE
 		const goes = (place: Place) => aim._tag === "To" && samePlace(aim.place, place)
@@ -521,7 +641,7 @@ export const DocsSidebar = Html.component({
 				})
 				.children(rows.map(row))
 		}
-		const link = (doc: DocListed, level: number, branch: boolean) =>
+		const link = (doc: DocListed, level: number) =>
 			h.a
 				.attrs({
 					href: kind.href(doc.id),
@@ -529,6 +649,7 @@ export const DocsSidebar = Html.component({
 					...sx(
 						sidebar.link,
 						INDENT[level] ?? indent.l4,
+						nests && styles.acted,
 						props.current === doc.id && sidebar.current,
 						goes({ home: `doc:${doc.id}`, project: null }) && styles.into,
 					),
@@ -560,7 +681,7 @@ export const DocsSidebar = Html.component({
 					{ preventDefault: true },
 				)
 				.children(
-					branch
+					nests
 						? h.span.attrs(sx(styles.icon, sidebar.icon)).children(FrameIcon(h, kind.icon))
 						: sidebarIcon(h, kind.icon),
 					h.span.attrs(sx(styles.title)).children(doc.title),
@@ -569,42 +690,71 @@ export const DocsSidebar = Html.component({
 						.attrs({ "aria-hidden": "true", ...sx(styles.when) })
 						.children(ago(doc.updatedAt, now)),
 				)
-		const row = ({ doc, level }: Shown) => {
-			const branch = inside(doc)
-			return h.div
-				.key(doc.id)
-				.attrs({
-					...(props.kind === "doc"
-						? { ...dragSortAttrs.item(doc.id), ...dragSortAttrs.into(doc.id) }
-						: {}),
-					"data-drop": goes({ home: `doc:${doc.id}`, project: null }) ? "inside" : undefined,
-					...sx(styles.branch, branch && docBranch),
-				})
-				.children(
-					link(doc, level, branch),
-					branch &&
-						h.button
+		const row = ({ _tag, doc, level }: Shown) =>
+			_tag === "NoneInside"
+				? h.div
+						.key(`none:${doc.id}`)
+						.attrs(sx(styles.none, NONE_AT[level] ?? noneAt.l4))
+						.children("No docs inside")
+				: nests
+					? h.div
+							.key(doc.id)
 							.attrs({
-								type: "button",
-								"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
-								"aria-expanded": shut(doc) ? "false" : "true",
-								...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
+								...dragSortAttrs.item(doc.id),
+								...dragSortAttrs.into(doc.id),
+								"data-drop": goes({ home: `doc:${doc.id}`, project: null }) ? "inside" : undefined,
+								...sx(styles.branch, docBranch),
 							})
-							.on("click", DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) }))
 							.children(
-								h.span
-									.attrs(sx(styles.chevron, shut(doc) && styles.folded))
-									.children(FrameIcon(h, "chevronDown", 14)),
-							),
-				)
-		}
+								link(doc, level),
+								h.button
+									.attrs({
+										type: "button",
+										"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
+										"aria-expanded": shut(doc) ? "false" : "true",
+										...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
+									})
+									.on(
+										"click",
+										inside(doc)
+											? DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) })
+											: DocsSidebarMessage.ToggledNone({ id: doc.id }),
+									)
+									.children(
+										h.span
+											.attrs(sx(styles.chevron, shut(doc) && styles.folded))
+											.children(FrameIcon(h, "chevronDown", 14)),
+									),
+								h.div.attrs(sx(styles.actions)).children(
+									DocRowActions(h, {
+										key: `actions:${doc.id}`,
+										props: {
+											id: doc.id,
+											title: doc.title,
+											home: doc.home,
+											holds: level + 1 < DEPTH,
+										},
+										onEmit: {
+											AskedNewInside: () => DocsSidebarMessage.AskedNewInside({ id: doc.id }),
+											AskedCopyLink: () =>
+												DocsSidebarMessage.AskedCopyLink({ id: doc.id, title: doc.title }),
+											AskedArchive: () =>
+												DocsSidebarMessage.AskedArchive({ id: doc.id, title: doc.title }),
+											Renamed: ({ to }) =>
+												DocsSidebarMessage.Renamed({ id: doc.id, was: doc.title, to }),
+											Placed: ({ home }) => DocsSidebarMessage.Placed({ id: doc.id, home }),
+											LetGo: () => DocsSidebarMessage.MovedTo({ id: doc.id }),
+										},
+									}),
+								),
+							)
+					: link(doc, level).key(doc.id)
 		const nav = h.nav.attrs({
 			"aria-label": kind.heading,
 			...dragSortAttrs.outerScroll,
 			...sx(styles.root),
 		})
-		// only docs of words nest: design files and whiteboards are flat lists
-		return (props.kind === "doc" ? nav.onMount(DocRowDrag({})) : nav).children(
+		return (nests ? nav.onMount(DocRowDrag({})) : nav).children(
 			props.bare !== true && sidebarHeading(h, kind.heading),
 			h.button
 				.attrs({ type: "button", "data-opens-page": "", ...sx(sidebar.link, indent.l0) })
@@ -675,3 +825,6 @@ export const DocsSidebar = Html.component({
 		)
 	},
 })
+
+/** The list, with the clipboard Copy link uses. */
+export const DocsSidebar = DocsSidebarShown.pipe(Component.provide(CopyText.layer))

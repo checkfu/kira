@@ -4,8 +4,8 @@ import { Effect, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
-import { aimedAt, NOWHERE, UndoDocMove } from "../src/doc/Moving.ts"
+import { Locator } from "effect/ui/testing"
+import { aimedAt, NOWHERE, UndoDocToast } from "../src/doc/Moving.ts"
 import { DocRowDrag, DocsSidebar, DocsSidebarMessage } from "../src/DocsSidebar.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, world } from "./world.ts"
@@ -45,7 +45,7 @@ const App = Html.component({
 		Toaster(h, {
 			children: [
 				DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: null } }),
-				UndoDocMove(h, { key: "undo" }),
+				UndoDocToast(h, { key: "undo" }),
 			],
 		}),
 })
@@ -56,6 +56,12 @@ const TOP_EDGE = 2
 const BOTTOM_EDGE = 28
 const over = (item: string, into: string, y: number) => ({ item, into, y, height: ROW })
 const link = (name: string) => HtmlLocator.role("link", { name })
+/** Where a doc sits, and its project, as the board has them. */
+const at = (board: Board, id: string) => {
+	const doc = board.docs.get(id)
+	return [doc?.home, doc?.project]
+}
+
 /** What says where letting go would put the dragged doc: on a row, or on a level's rows. */
 const marked = (how: "inside" | "level") => Locator.attr("data-drop", how)
 
@@ -105,17 +111,13 @@ describe("dragging a doc in Docs' sidebar", () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(App, {})
-			const at = (id: string) => {
-				const doc = board.docs.get(id)
-				return [doc?.home, doc?.project]
-			}
 			yield* page.mounted(DocRowDrag, DocsSidebarMessage.DroppedOn(over("leaf", "plan", TOP_EDGE)))
 			yield* page.expect(Locator.text("Moved Time off to the top of Launch")).toExist()
-			assert.deepStrictEqual(at("leaf"), [null, "p1"])
+			assert.deepStrictEqual(at(board, "leaf"), [null, "p1"])
 			yield* page.mounted(DocRowDrag, DocsSidebarMessage.DroppedOn(over("plan", "flat", INSIDE)))
-			assert.deepStrictEqual(at("plan"), ["doc:flat", null])
+			assert.deepStrictEqual(at(board, "plan"), ["doc:flat", null])
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			assert.deepStrictEqual(at("plan"), [null, "p1"])
+			assert.deepStrictEqual(at(board, "plan"), [null, "p1"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -146,9 +148,10 @@ describe("dragging a doc in Docs' sidebar", () => {
 	})
 })
 
-describe("where a drop puts a doc", () => {
-	const listed = (board: Board) => board.docs.list({}, person(BEA, 9))
+/** The docs as the sidebar reads them. */
+const listed = (board: Board) => board.docs.list({})
 
+describe("where a drop puts a doc", () => {
 	it("is nowhere on its own row, or where it already is", () => {
 		const docs = listed(seeded().board)
 		assert.deepStrictEqual(aimedAt(docs, "flat", over("flat", "flat", INSIDE)), NOWHERE)

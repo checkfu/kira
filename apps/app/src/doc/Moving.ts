@@ -3,7 +3,7 @@ import type { DocListed } from "@kira/board/Docs"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { MoveDoc, settledAs } from "../Kira.ts"
+import { EditDoc, MoveDoc, settledAs } from "../Kira.ts"
 import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { docsAbove } from "./Above.ts"
 import { withinOf } from "./Within.ts"
@@ -88,6 +88,21 @@ export const aimedAt = (
 		: { _tag: "To", place }
 }
 
+/** Where a place is, in words that follow "Moved it": "into Handbook", "to the top". */
+export const whereTo = (
+	place: Place,
+	docs: ReadonlyArray<{ readonly id: string; readonly title: string }>,
+	projects: ReadonlyArray<{ readonly id: string; readonly title: string }>,
+): string => {
+	const parent = docs.find((each) => `doc:${each.id}` === place.home)
+	const project = projects.find((each) => each.id === place.project)
+	return parent !== undefined
+		? `into ${parent.title}`
+		: project !== undefined
+			? `to the top of ${project.title}`
+			: "to the top"
+}
+
 /** One move: a doc, where it was and where it went. Turned round, it is its own undo. */
 export const Move = Schema.Struct({ id: Schema.String, from: Place, to: Place })
 export type Move = typeof Move.Type
@@ -106,47 +121,69 @@ export const movedToast = (move: Move, title: string, to: string) =>
 		action: { label: "Undo", event: UNDO_MOVE, detail: [writeMove(move)] },
 	})
 
-/** The toast when a doc could not move, or could not be put back. */
-export const notMovedToast = (reason: string) =>
+/** What a press of Undo on an archived doc's toast sends. */
+const UNDO_ARCHIVE = "doc-archive-undo"
+
+/** The toast once a doc was archived from its row, where no page says so and offers Restore. */
+export const archivedToast = (id: string, title: string) =>
 	showToast({
-		id: "doc:moved",
-		title: "Couldn't move the doc",
-		description: reason,
-		variant: "danger",
+		id: "doc:archived",
+		title: `Archived ${title}`,
+		variant: "success",
+		action: { label: "Undo", event: UNDO_ARCHIVE, detail: [id] },
 	})
 
-const UndoDocMoveMessage = UiSchema.TaggedEnum({
-	Pressed: { move: Move },
+/** The toast when what was asked of a doc could not be done: what, and the reason. */
+export const notDoneToast = (title: string, reason: string) =>
+	showToast({ id: "doc:not-done", title, description: reason, variant: "danger" })
+
+/** The toast when a doc could not move. */
+export const notMovedToast = (reason: string) => notDoneToast("Couldn't move the doc", reason)
+
+const UndoDocToastMessage = UiSchema.TaggedEnum({
+	PressedMove: { move: Move },
+	PressedArchive: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
 /**
- * Hears Undo on a move's toast, wherever the person has gone since: the toast outlives the list
+ * Hears Undo on the toast of a doc moved or archived from its row, wherever the person has gone since: the toast outlives the list
  * the doc was dragged in, as a phone's drawer closes. It shows nothing.
  */
-export const UndoDocMove = Html.component({
-	name: "UndoDocMove",
+export const UndoDocToast = Html.component({
+	name: "UndoDocToast",
 	model: Schema.Struct({}),
-	message: UndoDocMoveMessage,
+	message: UndoDocToastMessage,
 }).make({
 	init: () => ({}),
 	subscriptions: () => [
 		onToastAction(UNDO_MOVE, ([written]) =>
 			Option.getOrUndefined(
-				Option.map(readMove(written), (move) => UndoDocMoveMessage.Pressed({ move })),
+				Option.map(readMove(written), (move) => UndoDocToastMessage.PressedMove({ move })),
 			),
+		),
+		onToastAction(UNDO_ARCHIVE, ([id]) =>
+			id === undefined ? undefined : UndoDocToastMessage.PressedArchive({ id }),
 		),
 	],
 	update: ($, message) =>
-		UndoDocMoveMessage.match(message, {
-			Pressed: ({ move }) =>
+		UndoDocToastMessage.match(message, {
+			PressedMove: ({ move }) =>
 				$.set($.model).run(
 					MoveDoc.make({ id: move.id, from: move.to, to: move.from }).pipe(
-						settledAs((reason) => UndoDocMoveMessage.Settled({ reason })),
+						settledAs((reason) => UndoDocToastMessage.Settled({ reason })),
+					),
+				),
+			PressedArchive: ({ id }) =>
+				$.set($.model).run(
+					EditDoc.make({ id, field: "archived", was: true, to: false }).pipe(
+						settledAs((reason) => UndoDocToastMessage.Settled({ reason })),
 					),
 				),
 			Settled: ({ reason }) =>
-				reason === null ? $.model : $.set($.model).send(ToastProvider, notMovedToast(reason)),
+				reason === null
+					? $.model
+					: $.set($.model).send(ToastProvider, notDoneToast("Couldn't put the doc back", reason)),
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),
 })
