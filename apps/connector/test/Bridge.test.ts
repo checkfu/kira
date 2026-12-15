@@ -7,7 +7,14 @@ import * as Queue from "effect/Queue"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	writeFileSync,
+} from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -261,6 +268,32 @@ const repository = () => {
 	git("add", ".")
 	git("commit", "-q", "-m", "first")
 	return { repo, places: makePlaces() }
+}
+
+/**
+ * A stand-in for a coding tool, as the bridge starts one: its first words after `--`, then a line
+ * at a time from its terminal. It writes each into a file in its folder and says it heard it, and
+ * ends when it is told `/exit`. No sign-in and no question first: it stands in for a tool once its
+ * person has answered those, which only they may.
+ */
+const standIn = () => {
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "kira-stand-in-")))
+	const script = join(folder, "tool.sh")
+	writeFileSync(
+		script,
+		[
+			'[ "$1" = "--" ] && shift',
+			'printf "%s\\n" "$*" > first.txt',
+			'echo "stand-in started on: $*"',
+			"while IFS= read -r line; do",
+			'  [ "$line" = "/exit" ] && { echo "stand-in done"; exit 0; }',
+			'  printf "%s\\n" "$line" >> said.txt',
+			'  echo "stand-in heard: $line"',
+			"done",
+			"",
+		].join("\n"),
+	)
+	return ["sh", script] as const
 }
 
 describe.skipIf(!installed)("the bridge", () => {
@@ -635,6 +668,63 @@ describe.skipIf(!installed)("the bridge", () => {
 				yield* bridge.reconcile
 				expect(asked.shown).toBe(refused)
 				expect(shown.size).toBe(0)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	// the whole loop of a session on a machine, with a stand-in for its tool: started on its first
+	// words, a file changed and said as Changes, words typed later reach it, it ends from its
+	// terminal, and what it showed last is sent as it was left
+	it.live(
+		"a stand-in tool takes its first words, changes a file, hears what is typed, ends, and leaves its screen",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const { core, bridge, sessions, say, keys, until, housed, worked, shown } = yield* setUp(
+					[id],
+					standIn(),
+					repo,
+					undefined,
+					places,
+					0,
+				)
+				const waiting = sessions[0]
+				if (waiting !== undefined) {
+					sessions[0] = { ...waiting, prompt: "-fix the login bug" }
+				}
+				yield* bridge.reconcile
+				const terminal = sessions[0]?.terminal ?? ""
+				expect(terminal).not.toBe("")
+				yield* Effect.addFinalizer(() => Effect.ignore(core.remove(terminal)))
+				const place = housed.get(id)
+				expect(place?._tag).toBe("Worktree")
+				const path = place?._tag === "Worktree" ? place.path : repo
+				yield* say({ _tag: "open", view: 1, terminal, steer: true, cols: 80, rows: 24 })
+				// its first words reach it as words, though they begin with "-"
+				yield* until(1, (state) => state.shown.includes("stand-in started on: -fix the login bug"))
+				expect(readFileSync(join(path, "first.txt"), "utf8")).toBe("-fix the login bug\n")
+				// what it changed is said as its Changes
+				yield* bridge.reconcile
+				expect(worked.get(id)?.files.map((file) => file.path)).toEqual(["first.txt"])
+				// words typed later reach it
+				yield* keys(1, "and the logout one\r")
+				yield* until(1, (state) => state.shown.includes("stand-in heard: and the logout one"))
+				expect(readFileSync(join(path, "said.txt"), "utf8")).toBe("and the logout one\n")
+				// it ends from its terminal: the board hears it ended
+				yield* keys(1, "/exit\r")
+				yield* bridge.reconcile.pipe(
+					Effect.repeat({
+						until: () => sessions.every((each) => each.state === "ended"),
+						schedule: Schedule.spaced("100 millis"),
+					}),
+					Effect.timeout("10 seconds"),
+				)
+				yield* bridge.reconcile
+				// as it was left: both files in its Changes, and what it showed last
+				expect(worked.get(id)?.files.map((file) => file.path)).toEqual(["first.txt", "said.txt"])
+				expect(shown.get(id)).toContain("stand-in heard: and the logout one")
+				expect(shown.get(id)).toContain("stand-in done")
+				expect(housed.get(id)).toEqual(place)
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
