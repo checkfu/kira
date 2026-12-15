@@ -70,9 +70,18 @@ describe("connecting an app a person allowed", () => {
 			const [bot] = board.bots.of(ADA)
 			assert.deepStrictEqual(
 				[bot?.id, bot?.client, bot?.connected, bot?.mayWrite, bot?.trusted],
-				[APP, "Claude", true, false, false],
+				// trusted unless they said otherwise: they allowed it themselves, on the consent page
+				[APP, "Claude", true, false, true],
 			)
 			assert.isTrue(board.bots.signedIn(ADA, APP))
+		}),
+	)
+
+	it.effect("connects it not trusted when they chose that on the consent page", () =>
+		Effect.gen(function* () {
+			const { board, ask } = setUp()
+			yield* ask({ bot: APP, client: "Claude", trusted: false }, ADA)
+			assert.isFalse(board.bots.of(ADA)[0]?.trusted)
 		}),
 	)
 
