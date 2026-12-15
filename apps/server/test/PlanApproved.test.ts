@@ -3,6 +3,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
+import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu, PLAN_APPROVED } from "../src/Checkfu.ts"
 import { makeCodeRoutes } from "../src/CodeRoutes.ts"
@@ -183,6 +184,23 @@ describe("a plan approved where a turn keeps the tools it began with", () => {
 			yield* rings
 			assert.deepStrictEqual(turns.slice(1), [{ tools: "all", heard: ["Go ahead with the plan."] }])
 			assert.deepStrictEqual(waits(), [])
+		}),
+	)
+
+	it.effect("the go-ahead goes before what its person had left waiting", () =>
+		Effect.gen(function* () {
+			const { board, decide, rests, rings, turns } = yield* setUp
+			board.codeWaiting.add({ id: "w1", session: SESSION, text: "And the footer" }, person(ADA, 5))
+			yield* TestClock.adjust("1 second")
+			yield* decide({ decision: "approve" })
+			rests()
+			yield* rings
+			rests()
+			yield* rings
+			assert.deepStrictEqual(
+				turns.slice(1).map(({ heard }) => heard),
+				[["Go ahead with the plan."], ["And the footer"]],
+			)
 		}),
 	)
 
