@@ -399,6 +399,13 @@ const ChannelConversations = Schema.Struct({
 		}),
 	),
 })
+/** A session as the service says who made it: its agent, and what Kira said of it when it made it. */
+const SessionOwner = Schema.Struct({
+	id: Schema.String,
+	agent: Schema.Struct({ id: Schema.String }),
+	title: Schema.optional(Schema.NullOr(Schema.String)),
+	metadata: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+})
 /** A bound incoming channel: its id, and the path (and address) its app calls. */
 const BoundChannel = Schema.Struct({
 	id: Schema.String,
@@ -2757,6 +2764,80 @@ export const makeCheckfu = (
 				).pipe(HttpClientRequest.setUrlParams({ limit: "20" })),
 			).pipe(Effect.map(({ data }) => data))
 
+		/**
+		 * Binds the project's code agent to one member's private conversation in a chat app: its
+		 * environment, its repository, and the vaults a session of the project is given (its own and the
+		 * repository's access), with the member's own vault (which holds the app's token) beside them.
+		 * Nobody else's vault. A channel takes no machine credential: the repository is cloned with
+		 * what those vaults give.
+		 */
+		const bindProjectChannel = (options: {
+			readonly type: string
+			readonly project: string
+			readonly repo: string | null
+			readonly environment: string | null
+			/** the project's own vaults, as its sessions get them */
+			readonly vaults: ReadonlyArray<string>
+			readonly model: string
+			/** the member's own vault, and the app's token in it */
+			readonly vault: string
+			readonly credential: string
+			readonly space: string
+			readonly application: string
+			readonly team: string
+			readonly signing: Redacted.Redacted
+		}) =>
+			Effect.gen(function* () {
+				const agent = yield* agentFor(options.model, "never")
+				const environment_id = options.environment ?? (yield* environmentId)
+				const access =
+					options.repo === null ? undefined : yield* accessTo(options.repo, options.project)
+				const vaultIds = [
+					...new Set([
+						options.vault,
+						...options.vaults,
+						...(access === undefined ? [] : [access.vault]),
+					]),
+				]
+				const bound = yield* json(
+					BoundChannel,
+					HttpClientRequest.post("/v1/inbound_channels").pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							type: options.type,
+							agent_id: agent,
+							environment_id,
+							application_id: options.application,
+							team_id: options.team,
+							space: options.space,
+							credential: { vault_id: options.vault, credential_id: options.credential },
+							vault_ids: vaultIds,
+							signing_secret: Redacted.value(options.signing),
+							...(options.repo === null
+								? {}
+								: { resources: [{ type: "github_repository", url: options.repo }] }),
+						}),
+					),
+				)
+				return { ...bound, agent }
+			})
+
+		/** A vault of a member's own for a project's chat app: the app's token goes here and nowhere else. */
+		const memberVault = (project: string, member: string) =>
+			json(
+				Created,
+				HttpClientRequest.post("/v1/vaults").pipe(
+					HttpClientRequest.setHeader("idempotency-key", `kira-chat-vault-${project}-${member}`),
+					HttpClientRequest.bodyJsonUnsafe({
+						display_name: `Kira chat app: ${project}`.slice(0, 200),
+						metadata: { kira: "chat_app_vault", kira_project: project },
+					}),
+				),
+			).pipe(Effect.map(({ id }) => id))
+
+		/** What the service says of a session: its agent, and whether Kira made it. */
+		const sessionOwner = (session: string) =>
+			json(SessionOwner, HttpClientRequest.get(`/v1/sessions/${encodeURIComponent(session)}`))
+
 		/** Ends a bound channel: no message in it starts the agent again. One already gone is done. */
 		const revokeChannel = (channel: string) =>
 			send(HttpClientRequest.delete(`/v1/inbound_channels/${encodeURIComponent(channel)}`)).pipe(
@@ -2774,12 +2855,19 @@ export const makeCheckfu = (
 		 */
 		const addCatalogCredential = (
 			vault: string,
-			app: { readonly service: string; readonly credential: string; readonly by: string },
+			app: {
+				readonly service: string
+				readonly credential: string
+				readonly by: string
+				/** one for each press: sent again after a lost answer, it is the same credential, never a second */
+				readonly attempt: string
+			},
 			token: Redacted.Redacted,
 		) =>
 			making(
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/catalog_credentials`).pipe(
+					HttpClientRequest.setHeader("idempotency-key", app.attempt),
 					HttpClientRequest.bodyJsonUnsafe({
 						service: app.service,
 						credential: app.credential,
@@ -3152,6 +3240,9 @@ export const makeCheckfu = (
 			addKey,
 			removeKey,
 			bindChannel,
+			bindProjectChannel,
+			memberVault,
+			sessionOwner,
 			addCatalogCredential,
 			revokeChannel,
 			channelConversations,

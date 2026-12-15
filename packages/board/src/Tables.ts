@@ -2590,4 +2590,30 @@ CREATE TABLE bot_chat_channels (
 ) STRICT;
 CREATE UNIQUE INDEX bot_chat_channels_live ON bot_chat_channels (bot, person) WHERE revoked_at IS NULL;
 `,
+	// a member's private conversation in a team chat app, linked to a project (ProjectChatApp.ts): the channel
+	// on the agent service bound to the project's code agent, whose it is, which conversation. Nothing secret:
+	// the app's token is in the member's own vault and its signing secret went to the service. And which of
+	// the sessions Kira took up a channel started (they say "From the chat app")
+	`
+CREATE TABLE project_chat_channels (
+	id TEXT PRIMARY KEY,
+	project TEXT NOT NULL,
+	person TEXT NOT NULL,
+	type TEXT NOT NULL,
+	space TEXT NOT NULL,
+	path TEXT NOT NULL,
+	agent TEXT NOT NULL,
+	application TEXT NOT NULL,
+	team TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	revoked_at INTEGER
+) STRICT;
+CREATE UNIQUE INDEX project_chat_channels_live ON project_chat_channels (project, person) WHERE revoked_at IS NULL;
+CREATE INDEX project_chat_channels_agent ON project_chat_channels (agent) WHERE revoked_at IS NULL;
+CREATE TABLE chat_app_sessions (
+	session TEXT PRIMARY KEY,
+	channel TEXT NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+`,
 ]

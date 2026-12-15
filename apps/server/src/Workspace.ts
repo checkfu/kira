@@ -66,6 +66,7 @@ import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
+import { makeProjectChatAppRoutes } from "./ProjectChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
@@ -74,6 +75,7 @@ import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
+import { makeChatAppAdoption } from "./ChatAppAdoption.ts"
 import { isHostCall, makeHostCall, makeHostHookScreen } from "./HostHook.ts"
 import { makeRunTending } from "./RunTending.ts"
 import * as Services from "./Services.ts"
@@ -280,11 +282,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const keyRoutes = yield* makeConnectionKeyRoutes(board, checkfu).calls
 				// where a member links their private conversation in the team's chat app to a bot
 				const chatAppRoutes = makeChatAppRoutes(board, checkfu)
+				const projectChatApp = makeProjectChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = makeHostHookScreen(board, checkfu)
-				const hostCall = makeHostCall(board, checkfu)
+				const hostCall = makeHostCall(board, checkfu, makeChatAppAdoption(board, checkfu))
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = makeCatalogRoutes(board, checkfu)
 				// a person's group conversations with several of their own bots
@@ -662,6 +665,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const chatApp = chatAppRoutes(path, request.method)
 						if (Option.isSome(chatApp)) {
 							return yield* chatApp.value
+						}
+						const projectApp = projectChatApp(path, request.method)
+						if (Option.isSome(projectApp)) {
+							return yield* projectApp.value
 						}
 						const grouped = yield* groupRoutes
 						if (Option.isSome(grouped)) {

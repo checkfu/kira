@@ -595,6 +595,8 @@ export const CodeSession = Schema.Struct({
 		Schema.catchDecoding(() => Effect.succeedSome(null)),
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** Whether a team chat app's channel started it, and Kira took it up (ProjectChatApp.ts). */
+	fromApp: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -707,6 +709,7 @@ const stored = ({ life: _, mode: __, forked: ___, ...fields }: typeof CodeSessio
 	archived: Flag,
 	reviewed: Flag,
 	pinned: Flag,
+	fromApp: Flag,
 	/** as JSON */
 	base: Schema.NullOr(Schema.String),
 	planning: Flag,
@@ -731,7 +734,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, EXISTS (SELECT 1 FROM chat_app_sessions WHERE session = code_sessions.id) AS fromApp, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -977,6 +980,7 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			...row,
 			life,
 			archived: row.archived === 1,
+			fromApp: row.fromApp === 1,
 			reviewed: row.reviewed === 1,
 			pinned: row.pinned === 1,
 			base: baseIn(row.base),
@@ -1419,6 +1423,64 @@ export const makeCodeSessions = (
 			),
 
 		/**
+		 * A session a chat app started on the host, taken up for the member whose channel it came by: with
+		 * its run already named (the host made it), no prompt of Kira's, and nothing for Kira to start.
+		 * Taken up again, it answers with the session it made. The server has checked whose channel it is.
+		 */
+		adopted: (
+			session: {
+				readonly id: string
+				readonly title: string
+				readonly project: string | null
+				readonly run: string
+				readonly model: string | null
+			},
+			actor: Actor,
+			key: string,
+		): CodeSession =>
+			existing(
+				records.once(key, () => {
+					const before = rows(
+						sql,
+						Schema.Struct({ id: Schema.String }),
+						"SELECT id FROM code_sessions WHERE checkfu = ?",
+						session.run,
+					)[0]
+					if (before !== undefined) {
+						return before.id
+					}
+					type.check?.("project", session.project)
+					sql.run(
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, checkfu, created_at, updated_at)
+						VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+						session.id,
+						personOf(actor),
+						session.title,
+						session.project,
+						HOSTED_HARNESS,
+						session.model,
+						session.run,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"code_session",
+						session.id,
+						{
+							title: session.title,
+							project: session.project,
+							harness: HOSTED_HARNESS,
+							model: session.model,
+							checkfu: session.run,
+						},
+						actor,
+						key,
+					)
+					return session.id
+				}),
+			),
+
+		/**
 		 * Keeps a file a person gave a session that has not begun: already on the host, to be placed in
 		 * its uploads when it starts. Only a person, only for an id that belongs to no session yet, a
 		 * file held once, and not too many.
@@ -1689,6 +1751,15 @@ export const makeCodeSessions = (
 				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE ${RUNS_ON_THE_HOST} AND checkfu = ?`,
 				run,
 			).flatMap(sessionOf)[0],
+
+		/** Whether Kira holds a session for this run on the host, live or over: a run it has no row for is not its own. */
+		heldRun: (run: string): boolean =>
+			rows(
+				sql,
+				Schema.Struct({ one: Schema.Int }),
+				"SELECT 1 AS one FROM code_sessions WHERE checkfu = ?",
+				run,
+			).length > 0,
 
 		/** Whether a session waits to start because its person already has all their runs going. */
 		waitsForSlot: (id: string, now?: number): boolean => allot(now).queued.has(id),

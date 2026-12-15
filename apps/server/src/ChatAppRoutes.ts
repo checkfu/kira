@@ -167,10 +167,16 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			}
 			const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
 			// the app's token goes into the member's own vault, the service binding it to that app's addresses
+			const pressedAt = yield* Clock.currentTimeMillis
 			const kept = yield* Effect.mapError(
 				service.addCatalogCredential(
 					found.vault,
-					{ service: body.app, credential: credential.id, by: name ?? "A member" },
+					{
+						service: body.app,
+						credential: credential.id,
+						by: name ?? "A member",
+						attempt: `kira-chat-app-token-${bot}-${pressedAt}`,
+					},
 					Redacted.make(body.token),
 				),
 				unkept,

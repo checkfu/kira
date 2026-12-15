@@ -377,6 +377,13 @@ describe("how a session reads", () => {
 		)
 	})
 
+	it("a row says when a team chat app started the session, beside what runs it or whose it is", () => {
+		const own = sessionRow({ fromApp: true })
+		assert.include(rowOf(own, 0).branch ?? "", " · From the chat app")
+		assert.include(rowOf(own, 0, "Ben").branch ?? "", "Ben · From the chat app")
+		assert.notInclude(rowOf(sessionRow(), 0).branch ?? "", "chat app")
+	})
+
 	it("a row says how far its agent's plan is after how it stands, while the session is not over", () => {
 		const running = Schema.decodeSync(CodeSessionListed)({
 			...Schema.encodeSync(CodeSessionListed)(endedRow),
