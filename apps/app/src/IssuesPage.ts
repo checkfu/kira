@@ -1,4 +1,5 @@
 import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
+import { issueSearch, mentionedIssues } from "./MentionIssues.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from "effect/ui"
@@ -378,6 +379,13 @@ const IssuesPageShown = Html.component({
 	restore: (model) => ({ ...model, draft: draftAtRest(model.draft), fresh: [] }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
+		// the issues an "@" typed at the end of a new issue's description matches, by key or words
+		mentioned: {
+			query: Issues,
+			args: ({ model }) =>
+				model.draft._tag === "Writing" ? issueSearch(model.draft.description, null) : undefined,
+			debounce: "150 millis",
+		},
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		issues: {
 			query: Issues,
@@ -821,6 +829,7 @@ const IssuesPageShown = Html.component({
 						},
 						(dialog) =>
 							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
+						mentionedIssues(prefixShown(h.queries.me), loadedIssues(h.queries.mentioned)),
 					),
 				],
 			},

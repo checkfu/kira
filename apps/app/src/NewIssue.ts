@@ -14,6 +14,8 @@ import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { peopleFor } from "./MentionPeople.ts"
 import { insertMention } from "./ui/uicontext/components/Mention.ts"
+import { insertIssue } from "./MentionIssues.ts"
+import type { MentionedIssue } from "./MentionIssues.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
@@ -435,11 +437,27 @@ export const NewIssueDialog = <M>(
 	messages: DraftMessages<M>,
 	/** the button that opens it; none where a key opens it (C, from anywhere) */
 	trigger?: DialogOptions<M, []>["trigger"],
+	/** the issues an "@" being typed at the end of the description matches, by key or words */
+	mentioned: ReadonlyArray<MentionedIssue> = [],
 ) => {
 	const form = draftShown(draft) ? draft : writing()
 	const saving = draft._tag === "Saving"
-	// the people an "@name" at the end of the description offers; Enter or Tab takes the first
-	const offered = saving ? [] : peopleFor(people, form.description, null)
+	// the people and issues an "@name" at the end of the description offers, each with the words
+	// the description becomes when it is taken; Enter or Tab takes the first
+	const offered = saving
+		? []
+		: [
+				...peopleFor(people, form.description, null).map((actor) => ({
+					id: actor.id,
+					label: actor.name,
+					text: insertMention(form.description, null, actor).text,
+				})),
+				...mentioned.map((issue) => ({
+					id: issue.key,
+					label: `${issue.key} ${issue.title}${issue.archived ? " (archived)" : ""}`,
+					text: insertIssue(form.description, null, issue).text,
+				})),
+			]
 	return Dialog(h, {
 		key: "new-issue",
 		open: draftShown(draft),
@@ -499,28 +517,24 @@ export const NewIssueDialog = <M>(
 						}
 						const first = offered[0]
 						return first !== undefined && (key === "Enter" || key === "Tab") && !composing
-							? messages.typedDescription(insertMention(form.description, null, first).text)
+							? messages.typedDescription(first.text)
 							: undefined
 					},
 					{ preventDefault: true },
 				),
 			offered.length > 0 &&
 				h.div.attrs({ role: "listbox", "aria-label": "People", ...sx(styles.people) }).children(
-					offered.map((actor, at) =>
+					offered.map((choice, at) =>
 						h.div
-							.key(actor.id)
+							.key(choice.id)
 							.attrs({
 								role: "option",
 								"aria-selected": at === 0 ? "true" : "false",
 								...sx(styles.person, at === 0 && styles.personFirst),
 							})
 							// the field keeps the caret: pressing a name does not take it away
-							.on(
-								"mousedown",
-								messages.typedDescription(insertMention(form.description, null, actor).text),
-								{ preventDefault: true },
-							)
-							.children(actor.name),
+							.on("mousedown", messages.typedDescription(choice.text), { preventDefault: true })
+							.children(choice.label),
 					),
 				),
 			h.div.attrs(sx(styles.footer)).children(

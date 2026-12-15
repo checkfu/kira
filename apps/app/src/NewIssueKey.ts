@@ -1,4 +1,5 @@
 import { Command, UiSchema } from "effect/ui"
+import { issueSearch, mentionedIssues } from "./MentionIssues.ts"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -8,6 +9,8 @@ import {
 	ALL_LABELS,
 	failureText,
 	FileIssue,
+	Issues,
+	loadedIssues,
 	GetMe,
 	LabelsOf,
 	liveProjectsOf,
@@ -113,6 +116,13 @@ export const NewIssueKey = Html.component({
 	message: NewIssueKeyMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
+		// the issues an "@" typed at the end of the description matches, by key or words
+		mentioned: {
+			query: Issues,
+			args: ({ model }) =>
+				model.draft._tag === "Writing" ? issueSearch(model.draft.description, null) : undefined,
+			debounce: "150 millis",
+		},
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		// read while the dialog is open: what it can be filed with
@@ -248,5 +258,7 @@ export const NewIssueKey = Html.component({
 						toggledMore: (on) => NewIssueKeyMessage.ToggledMore({ on }),
 						discarded: NewIssueKeyMessage.Discarded(),
 					},
+					undefined,
+					mentionedIssues(prefixShown(h.queries.me), loadedIssues(h.queries.mentioned)),
 				),
 })

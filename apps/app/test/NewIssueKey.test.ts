@@ -310,3 +310,52 @@ describe("an @ in the new issue dialog's description", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+// SEEN by the tester: @Merging or @KIR-17 in the new issue dialog closed the list and showed
+// nothing; an @ in a doc finds issues, by key and by words. The dialog offers the issues beside the
+// people, and what is taken is the link to the issue, as a doc keeps it.
+describe("an @ in the new issue dialog's description finds issues", () => {
+	/** Longer than the search waits after typing stops, on the clock the app runs on. */
+	const searched = Effect.andThen(
+		Effect.promise(
+			() =>
+				new Promise((done) => {
+					setTimeout(done, 400)
+				}),
+		),
+		TestHost.settle,
+	)
+
+	const withIssues = () =>
+		world((made) => {
+			made.issues.file({ id: "i1", title: "Merging two docs drops a line" }, person(BEA, 3), "k1")
+			made.issues.file({ id: "i2", title: "Search is slow" }, person(BEA, 4), "k2")
+		})
+
+	it("by words and by key, and takes one as its link", async () => {
+		const { layer, board } = withIssues()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			yield* page.type(HtmlLocator.label("Issue title"), "Follow up")
+			const description = HtmlLocator.label("Description")
+			// by words
+			yield* page.type(description, "See @merging")
+			yield* searched
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /KIR-1 Merging two docs drops a line/u }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: /Search is slow/u })).toBeAbsent()
+			// by key
+			yield* page.type(description, "See @KIR-2")
+			yield* searched
+			yield* page.expect(HtmlLocator.role("option", { name: /KIR-2 Search is slow/u })).toExist()
+			// a press takes it: its link is in the words the issue is filed with
+			yield* page.click(HtmlLocator.role("option", { name: /KIR-2 Search is slow/u }))
+			yield* page.expect(description).toHaveValue("See [KIR-2](/issue/KIR-2) ")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.byNumber(3)?.description, "See [KIR-2](/issue/KIR-2) ")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
