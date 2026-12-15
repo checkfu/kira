@@ -283,6 +283,7 @@ const styles = stylex.create({
 		fontSize: font.base,
 		lineHeight: 1.5,
 		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 		display: "-webkit-box",
 		WebkitLineClamp: 4,
 		WebkitBoxOrient: "vertical",
