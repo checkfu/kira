@@ -5,13 +5,14 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
+import type { Arranged } from "@kira/board/MachineArranging"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { CodeEffort } from "@kira/board/SpendLimits"
 import { EFFORT_NOTE, LIMIT_LABEL, LIMIT_NOTE, limitFrom, limitText } from "./SpendWords.ts"
 import { Effort } from "./ui/uicontext/components/domain/AgentDefault.ts"
-import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
+import { harnessLabel, modelLabel, StartCode } from "./Code.ts"
 import { startFromOf } from "./StartFromText.ts"
 import type { StartFromRead } from "./StartFromText.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
@@ -19,6 +20,7 @@ import { HoldForNewSession, NotGiven } from "./CodeStartFiles.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
+import { MachineSetupOf } from "./MachineSetup.ts"
 import { codeMachinesHref } from "./routes.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -81,6 +83,24 @@ const machineOf = (mine: ReadonlyArray<Mine>, where: Where) =>
 		? mine.find((machine) => machine.online && machine.id === where.id)
 		: undefined) ?? mine.find((machine) => machine.online)
 
+/**
+ * The coding tools to offer on a machine: those installed there. Every one while the machine has not
+ * answered, or when it has none of them.
+ */
+const toolsOn = (
+	setup: AsyncResult.AsyncResult<Arranged, unknown>,
+): ReadonlyArray<MachineHarness> => {
+	const arranged = Option.getOrUndefined(AsyncResult.value(setup))
+	const tools = arranged?._tag === "Stands" ? arranged.arrangement.tools : []
+	const missing = tools.filter((each) => !each.installed).map((each) => each.tool)
+	const installed = MachineHarness.literals.filter((id) => !missing.includes(id))
+	return installed.length === 0 ? MachineHarness.literals : installed
+}
+
+/** The tool a session starts on: the one picked where it is offered, or the first that is. */
+const toolOf = (picked: MachineHarness, offered: ReadonlyArray<MachineHarness>) =>
+	offered.includes(picked) ? picked : (offered[0] ?? picked)
+
 const styles = stylex.create({
 	// its pickers go to a second line where there is no room for them, as on a phone: never under Send
 	tools: {
@@ -131,6 +151,8 @@ const pickers = <M>(
 		}>
 		readonly project: string | null
 		readonly harness: MachineHarness
+		/** The tools its machine has. */
+		readonly harnesses: ReadonlyArray<MachineHarness>
 		readonly picked: (choice: {
 			readonly harness: string
 			readonly model: string
@@ -257,7 +279,7 @@ const pickers = <M>(
 				})
 			: AgentPicker(h, {
 					key: "agent",
-					agents: HARNESSES.map((x) => ({ id: x.id, name: x.label })),
+					agents: options.harnesses.map((id) => ({ id, name: harnessLabel(id) })),
 					// the tool picks its own model on the machine: the button names the tool
 					models: [{ id: options.harness, name: harnessLabel(options.harness) }],
 					value: {
@@ -517,6 +539,19 @@ export const StartSession = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		// the tools installed on the machine it starts on, asked of the machine itself
+		setup: {
+			query: MachineSetupOf,
+			args: ({ props, model, queries }) => {
+				const machine =
+					(props.after ?? null) !== null ||
+					!startDrawn(queries) ||
+					hosted(model.where, modelsOf(queries.models))
+						? undefined
+						: machineOf(mineOf(queries), model.where)
+				return machine === undefined ? undefined : { id: machine.id }
+			},
+		},
 	},
 })
 	.make({
@@ -658,7 +693,7 @@ export const StartSession = Html.component({
 							prompt: text,
 							project: $.props.project,
 							machine: machine.id,
-							harness: $.model.harness,
+							harness: toolOf($.model.harness, toolsOn($.queries.setup)),
 							askedIn: $.props.from?.id ?? null,
 							...(issue === null ? {} : { issue: issue.id }),
 							...startOf($.props.project, $.queries.projects, $.model.startFrom),
@@ -872,7 +907,8 @@ export const StartSession = Html.component({
 							tools: pickers(h, {
 								projects: liveProjectsOf(h.queries.projects),
 								project: h.props.project,
-								harness: model.harness,
+								harness: toolOf(model.harness, toolsOn(h.queries.setup)),
+								harnesses: toolsOn(h.queries.setup),
 								picked: (choice) => StartSessionMessage.PickedAgent(choice),
 								pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
 								machines: mine,
