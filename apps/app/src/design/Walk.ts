@@ -55,6 +55,27 @@ export const others = (
 ): ReadonlyArray<string> =>
 	allBeside(layers, selected, page).filter((each) => !picked.includes(each))
 
+/**
+ * What is picked once the box is let go: what it enclosed, or with shift that beside what was
+ * picked. A frame that holds one of them is let go of: it and a layer in it are not moved together.
+ */
+export const sweptWith = (
+	layers: ReadonlyArray<Layer>,
+	was: ReadonlyArray<string>,
+	swept: ReadonlyArray<string>,
+	adds: boolean,
+): ReadonlyArray<string> => {
+	if (!adds) {
+		return swept
+	}
+	const holders = new Set(
+		layers
+			.filter((each) => swept.includes(each.id))
+			.flatMap((each) => around(layers, each).flatMap((one) => (one === each ? [] : [one.id]))),
+	)
+	return [...new Set([...was.filter((each) => !holders.has(each)), ...swept])]
+}
+
 /** The frame on the page before or after the one picked, or the one that holds what is picked. */
 export const nextFrame = (
 	layers: ReadonlyArray<Layer>,
