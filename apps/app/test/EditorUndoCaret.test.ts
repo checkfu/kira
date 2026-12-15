@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
-import { caretAtChange, sameWords } from "../src/ui/uicontext/components/EditorMount.ts"
+import { sameWords } from "../src/ui/uicontext/components/Blocks.ts"
+import { caretAtChange } from "../src/ui/uicontext/components/EditorMount.ts"
 
 // After undo or redo, the caret is at the change. SEEN on live: Cmd+Z brought a deleted line back
 // and the caret went to the top of the doc. And one history runs across saves: a save's echo,
