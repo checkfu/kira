@@ -37,6 +37,7 @@ export type DesignAction =
 	| "previousFrame"
 	| "nextPage"
 	| "previousPage"
+	| "togglePins"
 	| "zoomIn"
 	| "zoomOut"
 	| "zoomReset"
@@ -672,6 +673,13 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit0",
 	},
 	{
+		keys: "shift+c",
+		label: "Show or hide the comments' pins",
+		action: "togglePins",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyC",
+	},
+	{ keys: "c", label: "Comment: click a layer, or any point of the page" },
+	{
 		keys: "h",
 		label: "Pan: drag the canvas, until another tool is picked; Space held does the same",
 	},
@@ -744,6 +752,7 @@ export const actionOf = (pressed: Pressed): DesignAction | undefined =>
  */
 const ADDING: ReadonlySet<string> = new Set(["f", "a", "t", "r", "o", "p", "v", "mod+shift+k"])
 const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
+	"togglePins",
 	"zoomIn",
 	"zoomOut",
 	"zoomReset",
@@ -754,7 +763,7 @@ const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | un
 ])
 
 /** Keys of the view that the canvas hears as they are held, or the page as a tool's. */
-const VIEWING_KEYS: ReadonlySet<string> = new Set(["h", "z"])
+const VIEWING_KEYS: ReadonlySet<string> = new Set(["c", "h", "z"])
 
 const isViewing = (binding: Binding) =>
 	VIEWING.has(binding.action) || VIEWING_KEYS.has(binding.keys)

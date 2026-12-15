@@ -203,6 +203,18 @@ export const ThreadMessage = Schema.Struct({
 			description: "In a doc: the words of the doc this comment is about",
 		}),
 	),
+	layer: Schema.optional(
+		Schema.String.annotate({
+			description:
+				"On a design or a whiteboard: the id of the layer (its data-layer id) or the shape this comment is about. Left out when it is about a point of the page",
+		}),
+	),
+	pin: Schema.optional(
+		Schema.Struct({ page: Schema.String, x: Schema.Finite, y: Schema.Finite }).annotate({
+			description:
+				"On a design or a whiteboard: the page and the point on it, in the page's pixels, where this comment was put",
+		}),
+	),
 	quoteOutside: Schema.optional(
 		Schema.Boolean.annotate({
 			description:

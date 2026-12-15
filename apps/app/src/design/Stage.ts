@@ -110,6 +110,8 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		zoom: Schema.Boolean,
 	},
+	/** clicked at (x, y) on the stage with the comment tool, over this layer or over none */
+	CommentedAt: { x: Schema.Finite, y: Schema.Finite, layer: Schema.NullOr(Schema.String) },
 	/** clicked at (x, y) on the stage with Z held: a step in, or out with alt */
 	ZoomedAt: { x: Schema.Finite, y: Schema.Finite, out: Schema.Boolean },
 	/**
@@ -746,8 +748,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			deepKey(event) || node.hasAttribute("data-deep")
 		// a pointer press carries no count of presses: the double click does
 		const onDouble = (event: MouseEvent) => {
-			// with the hand, two quick drags or clicks are two, and open nothing
-			if (node.hasAttribute("data-panning")) {
+			// with the hand or the comment tool, two quick clicks are two, and open nothing
+			if (node.hasAttribute("data-panning") || node.hasAttribute("data-commenting")) {
 				return
 			}
 			// what is drawn at that point, through the picked layer's resize handles: they cover a few
@@ -991,6 +993,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				}
 				// Held space, the hand or the middle button carries the view instead of a layer.
 				const held = heldKeys(node)
+				/** where the comment tool was pressed, until the press is over */
+				let commented: { x: number; y: number; layer: string | null } | null = null
 				let panning: { x: number; y: number } | null = null
 				// Two fingers on a touch screen pinch and move the canvas. Each finger's place is kept
 				// from its press; the second one down gives up whatever the first had begun.
@@ -1047,6 +1051,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const reached = layersUnder(under)
 					const id = pressed(reached, pickedOn(node), deeply(event))
 					const layer = reached.find((each) => each.layer === id)?.element ?? null
+					// with the comment tool a press says where, and what is deepest there; it picks nothing
+					if (node.hasAttribute("data-commenting")) {
+						commented = { ...placeOf(event), layer: reached.at(-1)?.layer ?? null }
+						return
+					}
 					// with a shape's tool in hand every press starts its box, on a layer or on nothing
 					if (node.hasAttribute("data-armed")) {
 						sweep = { x: event.clientX, y: event.clientY, far: false, home: { frame: null } }
@@ -1313,6 +1322,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					showMark(over)
 				}
 				const onUp = (event: PointerEvent) => {
+					// said once the press is over: the press itself takes the caret to the canvas, and the
+					// box that opens for the comment needs it
+					if (commented !== null) {
+						offer(StageMessage.CommentedAt(commented))
+						commented = null
+						return
+					}
 					if (panning !== null) {
 						panning = null
 						held.shown()
@@ -1413,6 +1429,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				// A carry given up: Escape, or the browser took the pointer. Nothing is dropped and
 				// nothing is said of where it was let go, so nothing is kept.
 				const onTaken = () => {
+					commented = null
 					if (panning !== null) {
 						panning = null
 						held.shown()
@@ -1678,7 +1695,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							node.hasAttribute("data-panning") ||
 							(under?.closest("[contenteditable]") ?? null) !== null
 							? null
-							: pressed(layersUnder(under), pickedOn(node), deeply(event)),
+							: pressed(
+									layersUnder(under),
+									pickedOn(node),
+									deeply(event) || node.hasAttribute("data-commenting"),
+								),
 					)
 				}
 				const onMove = (event: PointerEvent) => {
@@ -2025,6 +2046,7 @@ const styles = stylex.create({
 		cursor: "default",
 	},
 	hand: { cursor: "grab" },
+	commenting: { cursor: "crosshair" },
 	plane: {
 		position: "absolute",
 		insetBlockStart: 0,
@@ -2152,6 +2174,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly hovered?: string | null
 		/** a press picks the deepest layer, always */
 		readonly deep?: boolean
+		/** the comment tool is in hand: a press says where a comment goes */
+		readonly commenting?: boolean
 		/** the hand is the tool picked: a drag carries the view */
 		readonly panning?: boolean
 		/** the page's only frame while nothing is picked: measured where it is drawn */
@@ -2194,10 +2218,11 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			readonly count: number
 			readonly label: string
 		}>
-		/** comments whose layer is gone, each where it was pinned, in the stage's pixels */
+		/** comments pinned to a point of the page, or whose layer is gone (`gone`): the stage's pixels */
 		readonly strays?: ReadonlyArray<{
 			readonly comment: string
 			readonly label: string
+			readonly gone: boolean
 			readonly x: number
 			readonly y: number
 		}>
@@ -2315,6 +2340,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			.attrs({
 				"data-armed": options.armed ? "" : undefined,
 				"data-deep": options.deep === true ? "" : undefined,
+				"data-commenting": options.commenting === true ? "" : undefined,
 				"data-panning": options.panning === true ? "" : undefined,
 				role: "application",
 				"aria-label": "Canvas",
@@ -2325,7 +2351,11 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				"data-zoom": String(camera.zoom),
 				"data-html": options.html ?? undefined,
 				"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
-				...sx(styles.stage, options.panning === true && styles.hand),
+				...sx(
+					styles.stage,
+					options.panning === true && styles.hand,
+					options.commenting === true && styles.commenting,
+				),
 			})
 			.onMount(Track().pipe(Mount.map(options.to)))
 			// Enter and Tab are told of by Track, which knows whether a button over the canvas has them
@@ -2507,14 +2537,16 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.children(String(talk.count))
 					)
 				}),
-				// a pin left where a comment was put, its layer since deleted: it still opens what was said
+				// a pin at a point of the page, or left where a layer since deleted was: it opens what was said
 				(options.strays ?? []).map((stray) =>
 					h.button
 						.key(`stray:${stray.comment}`)
 						.attrs({
 							type: "button",
-							"aria-label": `Open comment on ${stray.label}, a layer since deleted`,
-							...sx(styles.pin, styles.strayPin),
+							"aria-label": stray.gone
+								? `Open comment on ${stray.label}, a layer since deleted`
+								: `Open comment at a point on ${stray.label}`,
+							...sx(styles.pin, stray.gone && styles.strayPin),
 						})
 						.style({ left: `${stray.x}px`, top: `${stray.y}px` })
 						.on("click", options.to(StageMessage.ClickedPin({ comment: stray.comment })))
