@@ -230,9 +230,9 @@ export const flowOf = (
 	 * way where one path goes on; where more do, each path keeps its own steps.
 	 */
 	const afterOf = (id: string, exits: ReadonlyArray<string | null>): string | null => {
-		const placeOf = (each: string) => places.get(each) ?? 0
+		const own = places.get(id) ?? 0
 		const later = [...new Set(exits.flatMap((exit) => [...reach(exit)]))].filter(
-			(each) => placeOf(each) > placeOf(id),
+			(each) => (places.get(each) ?? 0) > own,
 		)
 		return later.find((each) => later.every((other) => reach(each).has(other))) ?? null
 	}
