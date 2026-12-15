@@ -81,7 +81,9 @@ export const readWaitingWhen = async (
 		if (waiting !== null && ready(waiting)) {
 			break
 		}
-		await new Promise((resolve) => setTimeout(resolve, wait))
+		await new Promise<void>((resolve) => {
+			setTimeout(resolve, wait)
+		})
 		waiting = await readWaiting(kv, id)
 	}
 	return waiting

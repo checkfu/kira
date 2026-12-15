@@ -1,4 +1,5 @@
 import { AUTOMATION_HOOK_PATH, hookAtDoor } from "@kira/board/HookSecret"
+import * as Effect from "effect/Effect"
 
 /**
  * How often one address may ask for what costs something before anyone has signed in. Nothing
@@ -65,7 +66,7 @@ export const tooOften = async (request: Request, limiters: Limiters): Promise<bo
 			.success
 	} catch (error) {
 		// a count that can't be kept never closes the door
-		console.warn("door: a call could not be counted", error)
+		Effect.runSync(Effect.logWarning("door: a call could not be counted", error))
 		return false
 	}
 }
