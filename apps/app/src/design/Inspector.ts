@@ -35,6 +35,7 @@ import { Other } from "./InspectorOther.ts"
 import { FontsFrom } from "../kira/DesignFonts.ts"
 import { FontField } from "./FontField.ts"
 import { featuresOpen, FontSettings } from "./InspectorFont.ts"
+import { ShaderFields } from "./InspectorShader.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
@@ -306,6 +307,8 @@ export interface InspectorTo<M> {
 	readonly aligned: (how: Alignment | Spread) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
 	readonly stroked: (width: string) => M
+	/** a shader's settings, shown while something is dragged (live), or kept */
+	readonly shaded: (content: string, live: boolean) => M
 	/** a picture was picked to fill the selected layer */
 	readonly fillPicked: (file: {
 		readonly name: string
@@ -1283,21 +1286,23 @@ export const Inspector = <M, R>(
 				field("Opacity", ["opacity"], { wide: true }),
 				Blend(h, { layer, locked, to }),
 			),
-			Fills(h, {
-				layer,
-				locked,
-				picking: options.picking,
-				palette,
-				// a text is written in some color, whatever it keeps
-				hint: layer.kind === "text" ? drawnAs(["color"]) : "",
-				mixed: options.mixed.has("color"),
-				fields: [
-					layer.kind === "image" &&
-						choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
-					layer.kind === "image" && field("Position", ["object-position"]),
-				],
-				to,
-			}),
+			layer.kind === "shader"
+				? ShaderFields(h, { layer, locked, picking: options.picking, palette, to })
+				: Fills(h, {
+						layer,
+						locked,
+						picking: options.picking,
+						palette,
+						// a text is written in some color, whatever it keeps
+						hint: layer.kind === "text" ? drawnAs(["color"]) : "",
+						mixed: options.mixed.has("color"),
+						fields: [
+							layer.kind === "image" &&
+								choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
+							layer.kind === "image" && field("Position", ["object-position"]),
+						],
+						to,
+					}),
 			// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
 			layer.kind === "vector" &&
 				lookOf(layer.content) !== undefined &&

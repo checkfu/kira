@@ -4,6 +4,7 @@ import { Command } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { zipSync } from "fflate"
+import { shadersShot } from "../design/Shades.ts"
 import { heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
 import { picturesPdf } from "../design/ExportPdf.ts"
 import { Format, MIME, pixelsOf } from "../design/ExportSettings.ts"
@@ -133,7 +134,7 @@ const drawn = (
 ) =>
 	Effect.gen(function* () {
 		const carried = yield* carriedBy(http, page.html, fonts)
-		const picture = pictureOf(page.html, page, new Map(carried.files), carried.faces)
+		const picture = pictureOf(shadersShot(page.html), page, new Map(carried.files), carried.faces)
 		return yield* Effect.tryPromise({
 			try: () => asPicture(picture, page, scale, type),
 			catch: () => "undrawn" as const,
@@ -158,7 +159,15 @@ const written = (
 				const carried = yield* carriedBy(http, first.html, fonts)
 				const title = file.name.replace(/\.html$/u, "")
 				return new Blob(
-					[pageOf(first.html, title, heldWithin(carried.files), carried.faces, location.origin)],
+					[
+						pageOf(
+							shadersShot(first.html),
+							title,
+							heldWithin(carried.files),
+							carried.faces,
+							location.origin,
+						),
+					],
 					{ type: MIME.html },
 				)
 			}
@@ -269,7 +278,7 @@ export class CopyLayerPng extends Command.Service<CopyLayerPng>()("kira/CopyLaye
 				({ html, width, height, fonts }) =>
 					Effect.gen(function* () {
 						const { files, faces } = yield* carriedBy(http, html, fonts)
-						const svg = pictureOf(html, { width, height }, new Map(files), faces)
+						const svg = pictureOf(shadersShot(html), { width, height }, new Map(files), faces)
 						return yield* copyExport({ svg, w: width, h: height, scale: 2 }).pipe(
 							Effect.match({
 								onSuccess: () => "copied" as const,
