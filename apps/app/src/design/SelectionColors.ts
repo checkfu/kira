@@ -74,7 +74,15 @@ export const pickedWithin = (
 	layers: ReadonlyArray<Layer>,
 	picked: ReadonlyArray<string>,
 ): ReadonlyArray<Layer> => {
-	const inside = Map.groupBy(layers, (layer) => layer.parent)
+	const inside = new Map<string | null, Array<Layer>>()
+	for (const layer of layers) {
+		const beside = inside.get(layer.parent)
+		if (beside === undefined) {
+			inside.set(layer.parent, [layer])
+		} else {
+			beside.push(layer)
+		}
+	}
 	const byId = new Map(layers.map((layer) => [layer.id, layer]))
 	const found = new Map<string, Layer>()
 	const take = (layer: Layer | undefined): void => {

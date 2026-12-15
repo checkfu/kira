@@ -72,6 +72,7 @@ export const typing = (
 					...page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
 					...(typed.added ?? []),
 				]),
+				placed: 0,
 				mentionQuery: "",
 				leave: "alone" as const,
 				held: typed.unread === true ? null : held,

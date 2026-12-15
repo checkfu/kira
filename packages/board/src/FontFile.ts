@@ -64,7 +64,7 @@ const times = (count: number) => Array.from({ length: count }, (_, index) => ind
 
 /** A zlib stream's bytes, no more of them than it was said to hold. */
 const inflated = (packed: Uint8Array, size: number) =>
-	Effect.tryPromise(async () => {
+	Effect.tryPromise(async (): Promise<Uint8Array> => {
 		const bytes = new Uint8Array(size)
 		const reader = new Blob([new Uint8Array(packed)])
 			.stream()
