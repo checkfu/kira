@@ -95,13 +95,19 @@ describe("what Kira tells a bot beside a message", () => {
 describe("what was said in a group since a bot last spoke", () => {
 	it("begins after the last words it was sent and remembers, on the agent service's clock", () => {
 		const own = [said("person", "one", 100), said("bot", "yes", 110), said("person", "two", 200)]
-		assert.strictEqual(knownUntil(own, { text: "two", at: 999 }), 200)
-		assert.strictEqual(knownUntil(own, null), 0)
-		// it can't be found: when Kira sent it is the next best
-		assert.strictEqual(knownUntil([], { text: "two", at: 999 }), 999)
+		const sent = [
+			{ text: "one", at: 901 },
+			{ text: "two", at: 902 },
+		]
+		assert.strictEqual(knownUntil(own, sent), 200)
+		assert.strictEqual(knownUntil(own, []), 0)
+		// a send that failed is in the group and not in its session: it was told nothing then
+		assert.strictEqual(knownUntil(own, [...sent, { text: "three", at: 999 }]), 200)
+		// its session can't be read: when Kira sent the last is the next best
+		assert.strictEqual(knownUntil(null, sent), 902)
 		// the turn it was sent in was dropped, and what it was told with it
 		const lost = [said("person", "one", 100), said("person", "two", 200, true)]
-		assert.strictEqual(knownUntil(lost, { text: "two", at: 999 }), 0)
+		assert.strictEqual(knownUntil(lost, sent), 100)
 	})
 
 	it("is in the order it was said across the others, and holds nothing Kira wrote", () => {
@@ -149,7 +155,7 @@ describe("what was said in a group since a bot last spoke", () => {
 				const listener = {
 					bot: SAM,
 					run: null,
-					last: null,
+					sent: [],
 					others: [{ bot: MAX, name: "Max", run: "run_1" }],
 				}
 				const host = { words: () => Effect.succeed([said("bot", "hello", 10)]) }

@@ -191,8 +191,8 @@ export interface GroupListener {
 	readonly bot: string
 	/** its session on the agent service; null before its first message here */
 	readonly run: string | null
-	/** the last words it was sent in the group, and when */
-	readonly last: { readonly text: string; readonly at: number } | null
+	/** the words it was sent in the group, and when, oldest first */
+	readonly sent: ReadonlyArray<{ readonly text: string; readonly at: number }>
 	/** the others that have a session here */
 	readonly others: ReadonlyArray<{
 		readonly bot: string
@@ -595,16 +595,16 @@ export const makeBotGroups = (
 			}
 			const runOf = (chat: string | null) =>
 				chat === null ? null : (hosted.chat(chat)?.run ?? null)
-			const last = turnsOf(id).findLast((turn) =>
-				turn._tag === "Said" ? turn.bot === bot : turn._tag === "PassTaken" && turn.to === bot,
-			)
 			return {
 				bot,
 				run: runOf(group.members.find((member) => member.bot === bot)?.chat ?? null),
-				last:
-					last === undefined
-						? null
-						: { text: last._tag === "Said" ? last.text : last.note, at: last.at },
+				sent: turnsOf(id).flatMap((turn) =>
+					turn._tag === "Said" && turn.bot === bot
+						? [{ text: turn.text, at: turn.at }]
+						: turn._tag === "PassTaken" && turn.to === bot
+							? [{ text: turn.note, at: turn.at }]
+							: [],
+				),
 				others: group.members.flatMap((member) => {
 					const run = member.bot === bot ? null : runOf(member.chat)
 					return run === null ? [] : [{ bot: member.bot, name: hostedName(member.bot), run }]

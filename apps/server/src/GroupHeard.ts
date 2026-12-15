@@ -13,22 +13,22 @@ import type { GroupWords, Told } from "./ToldWith.ts"
 const READ_MOST = "4 seconds"
 
 /**
- * The last moment a bot already knows of the group, on the agent service's clock: when it was last
- * sent words of the group (`lastText`), in a turn it remembers. 0 when it never was.
+ * The last moment a bot already knows of the group, on the agent service's clock: when it last had
+ * words of the group in a turn it remembers. They are looked for in its own session, since a send
+ * that failed leaves a line in the group and reached nobody. 0 when it has had none.
  */
 export const knownUntil = (
-	own: ReadonlyArray<SessionWords>,
-	last: GroupListener["last"],
+	/** what was said in its own session; null when that could not be read */
+	own: ReadonlyArray<SessionWords> | null,
+	sent: GroupListener["sent"],
 ): number => {
-	if (last === null) {
-		return 0
+	if (own === null) {
+		return sent.at(-1)?.at ?? 0
 	}
-	const heard = own.findLast(
-		(each) => each.by !== "bot" && !each.lost && each.text.trim() === last.text.trim(),
+	const texts = new Set(sent.map((each) => each.text.trim()))
+	return (
+		own.findLast((each) => each.by !== "bot" && !each.lost && texts.has(each.text.trim()))?.at ?? 0
 	)
-	// one it was sent and lost: it knows what came before that, which is all there is to go by
-	const lost = own.some((each) => each.lost)
-	return heard?.at ?? (lost ? 0 : last.at)
 }
 
 /** What was said in the other chats after that moment, in the order it was said. */
@@ -67,7 +67,7 @@ export const saidSince = (
 export const groupHeard = (
 	board: Board,
 	checkfu: Pick<Checkfu, "words">,
-	{ bot, run, last, others }: GroupListener,
+	{ bot, run, sent, others }: GroupListener,
 	person: string,
 	at: number,
 ): Effect.Effect<ReadonlyArray<Told>> =>
@@ -104,7 +104,7 @@ export const groupHeard = (
 		const heard = theirs.flatMap(({ words, ...each }) =>
 			words === null ? [] : [{ ...each, words }],
 		)
-		const words = saidSince(heard, knownUntil(own ?? [], last))
+		const words = saidSince(heard, knownUntil(own, sent))
 		const unread = theirs.flatMap((each) => (each.words === null ? [each.name] : []))
 		const from = words.find((each) => each.outside)
 		if (from !== undefined) {
