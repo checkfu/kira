@@ -67,11 +67,12 @@ describe("the gate", () => {
 	it("every RPC passes it, but the three that come before membership", () => {
 		const source = readFileSync(new URL("../src/Handlers.ts", import.meta.url), "utf8")
 		const before = new Set(["Me", "Join", "BackupRestore"])
+		// however the call is wrapped: its name may be on the line below
+		const through = new Set(
+			[...source.matchAll(/\b(?:read|change)\(\s*"(\w+)"/gu)].map(([, name]) => name),
+		)
 		const missed = [...Api.requests.keys()].filter(
-			(name) =>
-				!before.has(name) &&
-				!source.includes(`read("${name}"`) &&
-				!source.includes(`change("${name}"`),
+			(name) => !before.has(name) && !through.has(name),
 		)
 		assert.deepStrictEqual(missed, [])
 	})
