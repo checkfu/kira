@@ -21,7 +21,6 @@ import {
 	HostedBotsShared,
 	People,
 	readFailed,
-	RemoveHostedBot,
 	RetryHostedBot,
 	settledAs,
 	StartBotChat,
@@ -48,7 +47,6 @@ import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
-import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
@@ -61,6 +59,7 @@ import { Look } from "./Look.ts"
 import { BotTabs } from "./Tabs.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
+import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { Tasks } from "./Tasks.ts"
 import { Memory } from "./Memory.ts"
 import { Watches } from "./Watches.ts"
@@ -68,7 +67,7 @@ import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
-// told, share it with teammates, or remove it. What it changed in Kira is under Sessions, like any
+// told, share it with teammates, or retire it. What it changed in Kira is under Sessions, like any
 // bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and not to change.
 
 /** What a bot's chats have used together, in tokens. */
@@ -133,10 +132,11 @@ const BotMessage = UiSchema.TaggedEnum({
 	TypedFind: { value: Schema.String },
 	ClickedOffer: { offered: Schema.Boolean },
 	ClickedShare: { shared: Schema.Boolean },
-	ClickedRemove: {},
-	CanceledRemove: {},
-	ConfirmedRemove: {},
-	Removed: { error: Schema.NullOr(Schema.String) },
+	ClickedRetire: {},
+	CanceledRetire: {},
+	ConfirmedRetire: {},
+	/** it is retired, with how many of its turns could not be stopped; or it is not, and why */
+	Retired: { unstopped: Schema.Int, error: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
 	/** a move away while its instructions are changed and not saved: asked about first */
@@ -199,14 +199,14 @@ const chatRow = stylex.create({
 
 /**
  * What the page is doing with its bot, one thing at a time: nothing, starting a chat, changing
- * what it was told, or asking whether to remove it. An unsaved change to its instructions stays
+ * what it was told, or asking whether to retire it. An unsaved change to its instructions stays
  * open under a chat being started and under the question, so those two carry it.
  */
 const Mode = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
 	Schema.TaggedStruct("Starting", { draft: Schema.NullOr(Schema.String) }),
 	Schema.TaggedStruct("Editing", { text: Schema.String }),
-	Schema.TaggedStruct("ConfirmingRemove", { draft: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("ConfirmingRetire", { draft: Schema.NullOr(Schema.String) }),
 ])
 type Mode = typeof Mode.Type
 
@@ -223,7 +223,7 @@ const draftOf = (mode: Mode): string | null => {
 		case "Editing":
 			return mode.text
 		case "Starting":
-		case "ConfirmingRemove":
+		case "ConfirmingRetire":
 			return mode.draft
 	}
 }
@@ -236,12 +236,12 @@ const withDraft = (mode: Mode, draft: string | null): Mode => {
 			return draft === null ? IDLE : { _tag: "Editing", text: draft }
 		case "Starting":
 			return { _tag: "Starting", draft }
-		case "ConfirmingRemove":
-			return { _tag: "ConfirmingRemove", draft }
+		case "ConfirmingRetire":
+			return { _tag: "ConfirmingRetire", draft }
 	}
 }
 
-/** Where a chat's start or the question about removing leaves the page: at rest, or at its draft. */
+/** Where a chat's start or the question about retiring leaves the page: at rest, or at its draft. */
 const settled = (mode: Mode): Mode => withDraft(IDLE, draftOf(mode))
 
 /** A first message whose chat did not start: the composer is told why, and keeps the message. */
@@ -252,10 +252,6 @@ const notStarted = (first: Send, error: string | null): Send =>
 
 /** What a new bot is offered to begin with: each fills the box, for its person to change and send. */
 const STARTERS = ["Watch my issues", "Summarise my day at 9", "Review pull requests"]
-
-/** What removing a bot does, asked before it is done. */
-const REMOVE_MEANS =
-	"It is disconnected and can't act in Kira again. Its chats go with it and can't be read again. What it changed stays, and can still be put back from history."
 
 /** A chat's start, as the page hears of it. */
 const started = Command.match({
@@ -317,6 +313,8 @@ const BotHomeShown = Html.component({
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 		/** the starter that filled the box, if one did: the box begins again from its words */
 		starter: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** how many of its turns could not be stopped when it was last retired here */
+		unstopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -343,6 +341,7 @@ const BotHomeShown = Html.component({
 		letGo: KEPT,
 		typed: "",
 		starter: null,
+		unstopped: 0,
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
@@ -376,7 +375,7 @@ const BotHomeShown = Html.component({
 				if (mode._tag === "Starting") {
 					return $.model
 				}
-				if (mode._tag === "ConfirmingRemove") {
+				if (mode._tag === "ConfirmingRetire") {
 					return $.evolve({ first: sendEnded(request, "Not sent. Try again.") })
 				}
 				const picked = files.flatMap(
@@ -501,27 +500,27 @@ const BotHomeShown = Html.component({
 					),
 				),
 			// while a chat is being started the question waits: it is asked of a page at rest
-			ClickedRemove: () =>
+			ClickedRetire: () =>
 				mode._tag === "Idle" || mode._tag === "Editing"
-					? $.evolve({ mode: { _tag: "ConfirmingRemove", draft: draftOf(mode) } })
+					? $.evolve({ mode: { _tag: "ConfirmingRetire", draft: draftOf(mode) } })
 					: $.model,
-			CanceledRemove: () =>
-				mode._tag === "ConfirmingRemove" ? $.evolve({ mode: settled(mode) }) : $.model,
-			ConfirmedRemove: () =>
-				mode._tag === "ConfirmingRemove"
+			CanceledRetire: () =>
+				mode._tag === "ConfirmingRetire" ? $.evolve({ mode: settled(mode) }) : $.model,
+			ConfirmedRetire: () =>
+				mode._tag === "ConfirmingRetire"
 					? asking(settled(mode)).run(
-							RemoveHostedBot.make({ id: $.props.id }).pipe(
-								settledAs((reason) => BotMessage.Removed({ error: reason })),
+							RetireBot.make({ id: $.props.id }).pipe(
+								Command.match({
+									onSuccess: ({ unstopped }: { readonly unstopped: number }) =>
+										BotMessage.Retired({ unstopped, error: null }),
+									onFailure: (error: string) => BotMessage.Retired({ unstopped: 0, error }),
+								}),
 							),
 						)
 					: $.model,
-			Removed: ({ error }) =>
-				error !== null
-					? $.evolve({ error })
-					: // gone, its unsaved instructions go with it: the move away is not held
-						$.evolve({ mode: IDLE }).run(
-							Router.push(AppRoute, AppRoute.BotsYours()).pipe(Command.as(BotMessage.Navigated())),
-						),
+			// retired, the page says so in this one's place, once its read has it (RetiredHome)
+			Retired: ({ unstopped, error }) =>
+				error !== null ? $.evolve({ error }) : $.evolve({ mode: IDLE, unstopped }),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
@@ -552,22 +551,18 @@ const BotHomeShown = Html.component({
 				? earlier
 				: earlier.filter((chat) => chat.title.toLowerCase().includes(finding))
 		if (bot === undefined) {
-			return Page(
-				h,
-				{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: "Bot" }] },
-				PageColumn(
-					h,
-					{ style: part.body },
-					(AsyncResult.isSuccess(h.queries.bots) && !AsyncResult.isInitial(h.queries.shared)) ||
-						readFailed(h.queries.bots)
-						? EmptyState(h, {
-								title: "There's no such bot",
-								hint: "It may have been removed, or it's someone else's.",
-								actions: ButtonLink(h, botsYoursHref(), { size: "sm" }).children("Your bots"),
-							})
-						: h.p.attrs(sx(part.hint)).children("Loading…"),
-				),
-			)
+			// no bot of theirs that is here: retired, deleted, or none they know of
+			return (AsyncResult.isSuccess(h.queries.bots) && !AsyncResult.isInitial(h.queries.shared)) ||
+				readFailed(h.queries.bots)
+				? RetiredHome(h, {
+						key: `retired:${h.props.id}`,
+						props: { id: h.props.id, unstopped: model.unstopped },
+					})
+				: Page(
+						h,
+						{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: "Bot" }] },
+						PageColumn(h, { style: part.body }, h.p.attrs(sx(part.hint)).children("Loading…")),
+					)
 		}
 		const ready = bot.state === "ready"
 		const teammate = own === undefined
@@ -611,8 +606,8 @@ const BotHomeShown = Html.component({
 					!teammate && Look(h, { key: `look:${bot.id}`, props: { bot } }),
 					!teammate &&
 						Button(h, { size: "sm", emphasis: "outline" })
-							.on("click", BotMessage.ClickedRemove())
-							.children("Remove"),
+							.on("click", BotMessage.ClickedRetire())
+							.children("Retire"),
 				),
 				// whose it is and what a teammate can do with it, before anything they might try
 				teammate &&
@@ -941,14 +936,13 @@ const BotHomeShown = Html.component({
 							Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
 				ConfirmDialog(h, {
-					key: "remove-bot",
-					open: model.mode._tag === "ConfirmingRemove",
-					title: `Remove ${bot.name}?`,
-					// its chats are not readable once it is gone: said, so nothing is lost by surprise
-					description: REMOVE_MEANS,
-					confirmLabel: "Remove",
-					onCancel: BotMessage.CanceledRemove(),
-					onConfirm: BotMessage.ConfirmedRemove(),
+					key: "retire-bot",
+					open: model.mode._tag === "ConfirmingRetire",
+					title: `Retire ${bot.name}?`,
+					description: RETIRE_MEANS,
+					confirmLabel: "Retire",
+					onCancel: BotMessage.CanceledRetire(),
+					onConfirm: BotMessage.ConfirmedRetire(),
 				}),
 			),
 		)

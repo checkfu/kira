@@ -148,14 +148,39 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	invalidates: () => [HostedBots, Bots, BotNames],
 }) {}
 
-/** Removes a bot: it is disconnected, and its chats stay to read. */
-export class RemoveHostedBot extends UiRpc.CommandService<RemoveHostedBot>()(
-	"kira/RemoveHostedBot",
+/**
+ * The bots no longer here, retired or deleted, whose conversations the caller can read, and the
+ * retired ones of their own they can bring back: the last to go first.
+ */
+export class HostedBotsRetired extends UiRpc.QueryService<HostedBotsRetired>()(
+	"kira/HostedBotsRetired",
 	{
 		group: Api,
 		client: KiraClient,
-		tag: "HostedBotRemove",
-		invalidates: () => [HostedBots, Bots, BotNames],
+		tag: "HostedBotsRetired",
+		staleTime: "10 seconds",
+	},
+) {}
+
+/** Brings a retired bot of the caller's back as it was. */
+export class RestoreHostedBot extends UiRpc.CommandService<RestoreHostedBot>()(
+	"kira/RestoreHostedBot",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "HostedBotRestore",
+		invalidates: () => [HostedBots, HostedBotsRetired, Bots, BotNames, BotChats, BotChatsMine],
+	},
+) {}
+
+/** Deletes a retired bot of the caller's for good: nothing undoes it. */
+export class DeleteHostedBot extends UiRpc.CommandService<DeleteHostedBot>()(
+	"kira/DeleteHostedBot",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "HostedBotDelete",
+		invalidates: () => [HostedBotsRetired, Bots, BotNames],
 	},
 ) {}
 
@@ -493,7 +518,9 @@ export const HostedBotsData = together(
 	refreshed(BotChatHandoffs),
 	held(MakeHostedBot),
 	held(EditHostedBot),
-	held(RemoveHostedBot),
+	refreshed(HostedBotsRetired),
+	held(RestoreHostedBot),
+	held(DeleteHostedBot),
 	held(RetryHostedBot),
 	held(StartBotChat),
 	held(RetryBotChat),
