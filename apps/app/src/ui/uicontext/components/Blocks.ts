@@ -1306,6 +1306,16 @@ export const blockShortcut = (
 	return { blocks: replaceAt(blocks, index, 1, next), caret: { block: block.id, offset: 0 } }
 }
 
+/**
+ * Whether the caret is on the empty line a typed rule opened under it. `---` is a rule at its third
+ * dash, so the Enter that ends the line in Markdown finds the caret already there, with nothing to do.
+ */
+export const opensRule = (blocks: ReadonlyArray<Block>, range: Range): boolean => {
+	const index = indexOf(blocks, range.focus.block)
+	const block = blocks[index]
+	return isCollapsed(range) && block?.type === "paragraph" && contentLength(block.content) === 0 && blocks[index - 1]?.type === "divider"
+}
+
 const inlineMarkers: ReadonlyArray<readonly [string, Mark]> = [
 	["`", "code"],
 	["**", "bold"],
