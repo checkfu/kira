@@ -608,6 +608,7 @@ export const Details = Html.component({
 							: DetailsMessage.PickedProject({ value }),
 				},
 				look: "rows",
+				access: props.archived ? "reads" : "changes",
 			})
 		const side = [
 			// at the top a doc names its own project, changed here as an issue's is; under an issue or

@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
-import type { PickerMessages as Messages, PickerRow } from "./PropertyPickers.ts"
+import type { PickerMessages as Messages, PickerRow, PickersAccess } from "./PropertyPickers.ts"
 import { Status } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
 import type { Day } from "@kira/board/Values"
@@ -216,6 +216,8 @@ export const IssuePickers = <M>(
 		readonly state: PickerState
 		readonly messages: PickerMessages<M>
 		readonly look: "chips" | "rows"
+		/** left out, they take a change; an archived issue's only read, until Restore */
+		readonly access?: PickersAccess
 	},
 ) => {
 	const related = options.related
@@ -313,6 +315,7 @@ export const IssuePickers = <M>(
 		state: options.state,
 		messages: options.messages,
 		look: options.look,
+		...(options.access === undefined ? {} : { access: options.access }),
 		add: "add",
 		after:
 			options.due === undefined
@@ -327,6 +330,7 @@ export const IssuePickers = <M>(
 							look: options.look,
 							picked: options.due.picked,
 							tone: options.due.standing === "overdue" ? "danger" : "plain",
+							...(options.access === undefined ? {} : { access: options.access }),
 						}),
 					],
 	})
