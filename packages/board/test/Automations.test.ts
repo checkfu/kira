@@ -4,7 +4,6 @@ import { Schema } from "effect"
 import {
 	AutomationGlance,
 	EVENT_TEXT_MOST,
-	NO_APPS,
 	standingOf,
 	TRIGGER_KEPT,
 	upTo,
@@ -216,7 +215,7 @@ describe("automations", () => {
 
 	// SEEN: a bot's plain-words draft posted with a tool step and waited for a label an issue
 	// doesn't keep as a field; both were offered to turn on, and neither could ever work
-	it("says a tool step can't run, and an event field a record doesn't have never starts it", () => {
+	it("says a tool step on a connection that isn't there can't run, and an event field a record doesn't have never starts it", () => {
 		const made = board()
 		const saved = made.automations.saveDraft(
 			"a1",
@@ -253,7 +252,7 @@ describe("automations", () => {
 					null,
 					"Its trigger asks for colour, which isn't a field an issue has, so it never starts.",
 				],
-				["post", `A tool step calls a connected app: ${NO_APPS}`],
+				["post", "There is no connection kira here."],
 			],
 		)
 	})
