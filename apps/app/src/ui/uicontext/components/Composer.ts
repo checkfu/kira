@@ -407,8 +407,6 @@ const styles = stylex.create({
 		// unavailable reads as the same button, faded: never a dead gray
 		opacity: { default: 1, ":disabled": 0.3 },
 	},
-	// while one message is on its way: the same button, faded as an unavailable one is, waiting
-	sendWaiting: { opacity: 0.3, cursor: "progress" },
 	stopIcon: { display: "block", width: 10, height: 10, borderRadius: 2, backgroundColor: "currentColor" },
 })
 
@@ -429,13 +427,35 @@ type ComposerProps = {
 }
 
 /**
+ * A message written and sent while another is on its way: its words as written (to put back) and
+ * files, and what its `Sent` will say, fixed as it was sent.
+ */
+const Queued = Schema.Struct({
+	words: Schema.String,
+	files: Schema.Array(ComposerFile),
+	mode: Schema.NullOr(Schema.String),
+	mentions: Schema.optional(Schema.Array(Actor)),
+	command: Schema.optional(Schema.String),
+	broadcast: Schema.optional(Schema.Boolean),
+})
+type Queued = typeof Queued.Type
+
+/**
  * A send the app answers (with `outcome`), one state at a time: none; one on its way, its words and
- * files out of the box at once (kept to put back); refused, its words put back in the box that was
- * still empty, with why; or refused once new words were written, its words offered, with why.
+ * files out of the box at once (kept to put back), with those sent after it `queued` in order, each
+ * to go once the one before is taken; refused, its words (and the queued ones') put back in the box
+ * that was still empty, with why; or refused once new words were written, offered, with why.
+ * The queue is part of Sending: there is nothing queued without one on its way.
  */
 const Send = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
-	Schema.TaggedStruct("Sending", { request: Schema.String, words: Schema.String, files: Schema.Array(ComposerFile) }),
+	Schema.TaggedStruct("Sending", {
+		request: Schema.String,
+		words: Schema.String,
+		files: Schema.Array(ComposerFile),
+		// a page kept by an earlier build has none queued
+		queued: Schema.Array(Queued).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	}),
 	Schema.TaggedStruct("PutBack", { why: Schema.String }),
 	Schema.TaggedStruct("Offered", { words: Schema.String, files: Schema.Array(ComposerFile), why: Schema.String }),
 ])
@@ -570,6 +590,56 @@ const modeOf = (model: ComposerModel, props: ComposerProps): string | null =>
 const sentShown = (send: { readonly words: string; readonly files: ReadonlyArray<ComposerFile> }) =>
 	send.words.trim() === "" ? send.files.map((f) => f.name).join(", ") : send.words.trim()
 const isSending = (model: ComposerModel) => model.submission?.send._tag === "Sending"
+
+/** The box's words and files as a message to send, its `Sent` fixed now. */
+const queuedOf = (model: ComposerModel, props: ComposerProps): Queued => {
+	const text = model.draft.trim()
+	const mentions = props.mentionables === undefined ? undefined : [...mentionsIn(text, props.mentionables)]
+	const command = commandIn(text, props.commands ?? [])
+	return {
+		words: model.draft,
+		files: model.files,
+		mode: modeOf(model, props),
+		...(mentions === undefined ? {} : { mentions }),
+		...(command === undefined ? {} : { command }),
+		...(props.broadcast === undefined ? {} : { broadcast: model.broadcast === true }),
+	}
+}
+
+/** What `Sent` says of a message, as it goes. */
+const sentOf = (message: Queued, busy: boolean) => ({
+	text: message.words.trim(),
+	mode: message.mode,
+	queued: busy,
+	...(message.mentions === undefined ? {} : { mentions: message.mentions }),
+	...(message.files.length === 0 ? {} : { files: message.files }),
+	...(message.command === undefined ? {} : { command: message.command }),
+	...(message.broadcast === undefined ? {} : { broadcast: message.broadcast }),
+})
+
+/** The submission with `message` on its way under the next request, `queued` behind it, and its `Sent`. */
+const dispatched = (
+	submission: NonNullable<ComposerModel["submission"]>,
+	message: Queued,
+	queued: ReadonlyArray<Queued>,
+	busy: boolean,
+) => {
+	const request = `${submission.nonce}.${submission.sequence}`
+	return {
+		submission: {
+			...submission,
+			sequence: submission.sequence + 1,
+			send: { _tag: "Sending" as const, request, words: message.words, files: message.files, queued },
+		},
+		sent: { ...sentOf(message, busy), request },
+	}
+}
+
+/** Messages put back together, in order: their words joined by blank lines, their files in turn. */
+const joined = (messages: ReadonlyArray<{ readonly words: string; readonly files: ReadonlyArray<ComposerFile> }>) => ({
+	words: messages.map((m) => m.words.trim()).filter((words) => words !== "").join("\n\n"),
+	files: messages.flatMap((m) => m.files),
+})
 /** Why the latest send was refused, while it says so. */
 const refusalIn = (model: ComposerModel): string | null => {
 	const send = model.submission?.send
@@ -578,7 +648,7 @@ const refusalIn = (model: ComposerModel): string | null => {
 /** Something to send: words, or files on their own. */
 const hasContent = (model: ComposerModel) => model.draft.trim() !== "" || model.files.length > 0
 const canSubmit = (model: ComposerModel, props: ComposerProps) =>
-	(props.disabledReason ?? null) === null && !isSending(model) && hasContent(model)
+	(props.disabledReason ?? null) === null && hasContent(model)
 /** Stop shows in the send button's place while the agent runs and there's nothing to send. */
 const showsStop = (model: ComposerModel, props: ComposerProps) =>
 	props.running === true && !hasContent(model) && !isSending(model)
@@ -817,15 +887,22 @@ const ComposerShown = Html.component({
 	events: ComposerEvents,
 	/** `tools`: controls beside the attach button, such as a model picker, a mic or a context meter */
 	slots: ["tools"],
-	restore: (model, props) => ({
-		...model,
-		// object URLs don't outlive the page
-		files: model.files.map((file) => ({ ...file, preview: null })),
-		dropping: false,
-		// the microphone doesn't outlive the page
-		hearing: undefined,
-		submission: props.outcome === undefined ? undefined : initializeSubmission(),
-	}),
+	restore: (model, props) => {
+		// messages still waiting behind one on its way were never sent: back in the box, before
+		// what was written since
+		const send = model.submission?.send
+		const waiting = joined(send?._tag === "Sending" ? send.queued : [])
+		return {
+			...model,
+			draft: [waiting.words, model.draft].filter((words) => words !== "").join("\n\n"),
+			// object URLs don't outlive the page
+			files: [...waiting.files, ...model.files].map((file) => ({ ...file, preview: null })),
+			dropping: false,
+			// the microphone doesn't outlive the page
+			hearing: undefined,
+			submission: props.outcome === undefined ? undefined : initializeSubmission(),
+		}
+	},
 }).make({
 	init: ($) => {
 		const model = {
@@ -973,38 +1050,25 @@ const ComposerShown = Html.component({
 		ClickedStop: ($) => $.props.running === true ? $.emit(ComposerEvents.RequestedStop()) : $.model,
 		SubmittedDraft: ($) => {
 			if (!canSubmit($.model, $.props)) return $.model
-			const { draft, submission, files } = $.model
-			const mode = modeOf($.model, $.props)
-			const text = draft.trim()
-			const mentions = $.props.mentionables === undefined ? undefined : [...mentionsIn(text, $.props.mentionables)]
-			const command = commandIn(text, $.props.commands ?? [])
-			const sent = {
-				text,
-				mode,
-				queued: $.props.busy === true,
-				...(mentions === undefined ? {} : { mentions }),
-				...(files.length === 0 ? {} : { files }),
-				...(command === undefined ? {} : { command }),
-				...($.props.broadcast === undefined ? {} : { broadcast: $.model.broadcast === true }),
-			}
+			const { submission } = $.model
+			const message = queuedOf($.model, $.props)
 			// sent by Send as by Enter, the box is empty at once and the caret is in it for what
 			// comes next: Send goes quiet (disabled) once nothing is left to send, and the focus on
 			// it would fall to the page, where letters run the page's keys. The microphone is let go
 			// of, and the kept draft with it. Where the app answers, the words are on their way
-			// until it does (an offer of refused words is let go of by sending anew)
+			// until it does (an offer of refused words is let go of by sending anew); while one is
+			// on its way, these wait behind it, in order
 			const cleared = { draft: "", caret: null, files: [], broadcast: false, hearing: undefined }
-			const request = submission === undefined ? undefined : `${submission.nonce}.${submission.sequence}`
+			const go = submission === undefined ? undefined : dispatched(submission, message, [], $.props.busy === true)
 			const next =
-				submission === undefined || request === undefined
-					? $.evolve(cleared).emit(ComposerEvents.Sent(sent))
-					: $.evolve({
-						...cleared,
-						submission: {
-							...submission,
-							sequence: submission.sequence + 1,
-							send: { _tag: "Sending", request, words: draft, files },
-						},
-					}).emit(ComposerEvents.Sent({ ...sent, request }))
+				submission === undefined || go === undefined
+					? $.evolve(cleared).emit(ComposerEvents.Sent(sentOf(message, $.props.busy === true)))
+					: submission.send._tag === "Sending"
+						? $.evolve({
+							...cleared,
+							submission: { ...submission, send: { ...submission.send, queued: [...submission.send.queued, message] } },
+						})
+						: $.evolve({ ...cleared, submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
 			return next
 				.emit(ComposerEvents.Drafted({ text: "" }))
 				.run(...kept($.props, ""))
@@ -1031,17 +1095,27 @@ const ComposerShown = Html.component({
 			}
 			const sent = submission.send
 			const why = refusalOf(outcome)
-			if (why === null) return $.evolve({ submission: { ...submission, send: IDLE } })
-			// refused: back in the box if nothing was written since; else offered beside what was
-			if (hasContent($.model)) {
-				return $.evolve({ submission: { ...submission, send: { _tag: "Offered", words: sent.words, files: sent.files, why } } })
+			// taken: the first queued goes next, the rest still behind it
+			if (why === null) {
+				const [first, ...rest] = sent.queued
+				if (first === undefined) {
+					return $.evolve({ submission: { ...submission, send: IDLE } })
+				}
+				const go = dispatched(submission, first, rest, $.props.busy === true)
+				return $.evolve({ submission: go.submission }).emit(ComposerEvents.Sent(go.sent))
 			}
-			const back = $.evolve({ draft: sent.words, caret: null, files: sent.files, submission: { ...submission, send: { _tag: "PutBack", why } } })
-				.emit(ComposerEvents.Drafted({ text: sent.words }))
-				.run(...kept($.props, sent.words))
-			return sent.files.length === 0
-				? back
-				: back.emit(ComposerEvents.Attached({ names: sent.files.map((f) => f.name), files: sent.files, added: [] }))
+			// refused: it and all queued behind it, in order; back in the box if nothing was written
+			// since, else offered beside what was
+			const back = joined([sent, ...sent.queued])
+			if (hasContent($.model)) {
+				return $.evolve({ submission: { ...submission, send: { _tag: "Offered", words: back.words, files: back.files, why } } })
+			}
+			const put = $.evolve({ draft: back.words, caret: null, files: back.files, submission: { ...submission, send: { _tag: "PutBack", why } } })
+				.emit(ComposerEvents.Drafted({ text: back.words }))
+				.run(...kept($.props, back.words))
+			return back.files.length === 0
+				? put
+				: put.emit(ComposerEvents.Attached({ names: back.files.map((f) => f.name), files: back.files, added: [] }))
 		},
 	},
 	view: (h, model) => {
@@ -1085,12 +1159,19 @@ const ComposerShown = Html.component({
 			: form
 		return receiving
 			.children(
-				// the words sent, on their way, while the box takes the next ones
+				// the words sent, on their way, while the box takes the next ones; those sent after
+				// them wait below in the same look, in the order they will go
 				send?._tag === "Sending" &&
 					h.div.key("on-its-way").attrs({ role: "status", ...sx(styles.onItsWay) }).children(
 						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
 						h.span.attrs(sx(styles.progress)).children(h.props.busy === true ? "Queuing…" : "Sending…"),
 					),
+				...(send?._tag === "Sending" ? send.queued : []).map((queued, index) =>
+					h.div.key(`queued:${index}`).attrs(sx(styles.onItsWay)).children(
+						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(queued)),
+						h.span.attrs(sx(styles.progress)).children("Waiting to send"),
+					),
+				),
 				// refused once new words were written: the refused ones, to put back before them
 				send?._tag === "Offered" &&
 					h.div.key("offer").attrs(sx(styles.onItsWay)).children(
@@ -1293,17 +1374,15 @@ const ComposerShown = Html.component({
 							.attrs({
 								type: "submit",
 								"aria-label": h.props.busy === true ? "Queue" : "Send",
-								// while one is on its way, Enter and Send wait for its answer, and the button says so
-								title: sending ? "Waiting for the last message to send" : h.props.busy === true ? "Queue" : "Send",
-								"aria-disabled": sending ? "true" : undefined,
-								"aria-busy": sending ? "true" : undefined,
+								// while one is on its way, Enter and Send put the next behind it, and the button says so
+								title: sending ? "Send after the one on its way" : h.props.busy === true ? "Queue" : "Send",
 								// the one filled thing in the composer only once there is something to send
-								"data-look": sending ? "waiting" : hasContent(model) ? "filled" : "quiet",
+								"data-look": hasContent(model) ? "filled" : "quiet",
 								...sx(
 									...buttonStyle(
 										hasContent(model)
-											? { tone: "primary", style: [styles.send, sending && styles.sendWaiting] }
-											: { emphasis: "ghost", style: [styles.send, sending && styles.sendWaiting] },
+											? { tone: "primary", style: styles.send }
+											: { emphasis: "ghost", style: styles.send },
 									),
 								),
 							})

@@ -281,32 +281,21 @@ describe("a message refused while the next is written", () => {
 	}
 })
 
-describe("one message on its way at a time", () => {
-	it("in a channel: Send and Enter wait for the answer, then send the next", async () => {
+describe("one message on its way at a time, the next waiting behind it", () => {
+	it("in a channel: Enter while the first is on its way queues the next, sent once the first is taken", async () => {
 		const box = "Message the channel"
 		const send = heldSend()
 		await run("/chat/c1", seeded(), send, [], (page) =>
 			Effect.gen(function* () {
 				yield* sendFirst(page, box)
 				yield* writeSecond(page, box)
-				yield* page
-					.expect(sendButton)
-					.toHaveAttributes({ "aria-busy": "true", "aria-disabled": "true" })
-				// Enter in the box, and Send pressed, while the first is on its way: nothing more is sent
-				yield* Effect.exit(page.keydown(boxNamed(box), "Enter"))
-				yield* Effect.exit(page.expectIgnored())
-				yield* Effect.exit(page.click(sendButton))
-				yield* Effect.exit(page.expectIgnored())
+				yield* page.keydown(boxNamed(box), "Enter")
 				yield* TestHost.settle
+				// queued: the box is empty, and nothing more is sent while the first is on its way
+				yield* page.expect(boxNamed(box)).toHaveValue("")
 				assert.strictEqual(send.asked.times, 1, "one send on its way")
-				yield* page.expect(boxNamed(box)).toHaveValue(SECOND)
-				// answered: Send is ready, and sends the next
+				// answered: the next goes by itself
 				yield* send.take
-				yield* answered
-				yield* page
-					.expect(sendButton)
-					.toHaveAttributes({ "aria-busy": false, "aria-disabled": false })
-				yield* page.click(sendButton)
 				yield* answered
 				assert.strictEqual(send.asked.times, 2, "the next is sent once the first is answered")
 				yield* page.expect(Locator.inside(main, Locator.text(SECOND, { exact: false }))).toExist()
