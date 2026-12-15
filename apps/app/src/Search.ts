@@ -1,7 +1,8 @@
-import { Command, Component, Mount, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Layer, Option, Schema, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
 import type { Found } from "@kira/board/Api"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
 import { BY_WORDS, inSearchOrder, searchRank } from "@kira/board/SearchOrder"
@@ -19,7 +20,9 @@ import type { DetailedIssue, Issue, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import {
 	Channels,
+	CreateDoc,
 	Everything,
+	failureText,
 	GetMe,
 	IssueGet,
 	liveProjectsOf,
@@ -29,6 +32,7 @@ import {
 	Projects,
 	readFailed,
 	TablesOf,
+	UNTITLED,
 	ALL_LABELS,
 	LabelsOf,
 } from "./Kira.ts"
@@ -46,7 +50,7 @@ import { CopyText } from "./Clipboard.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { channelName, directName } from "./Chat.ts"
+import { channelName, CreateChannel, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { saidIn } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
@@ -72,8 +76,25 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Ran: { id: Schema.String },
 	SteppedBack: {},
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** a doc or a channel a command started: made, to open, or why not */
+	Made: {
+		kind: Schema.Literals(["doc", "channel"]),
+		id: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
+
+/**
+ * Where the palette is: its commands and what the search finds; one of the open issue's steps,
+ * picking among its choices; or New channel's, the field taking the channel's name.
+ */
+const SearchStep = Schema.Union([PaletteStep, Schema.Literal("channel")])
+type SearchStep = typeof SearchStep.Type
+
+/** What the field asks for in a step. */
+const stepHint = (step: Exclude<SearchStep, "commands">) =>
+	step === "channel" ? "New channel's name" : paletteHint[step]
 
 /** what a command changed is named by, for its outcome */
 const ON_THE_MENU = "search:command"
@@ -556,15 +577,21 @@ const commandsOf = (
 		readonly projects: Parameters<typeof liveProjectsOf>[0]
 		readonly labels: Read<ReadonlyArray<Label>>
 	},
-	step: PaletteStep,
+	step: SearchStep,
 ): ReadonlyArray<PaletteEntry> =>
-	Option.match(openIssue(queries.issue), {
+	// New channel's step has no issue's commands: it takes a name
+	Option.match(step === "channel" ? Option.none() : openIssue(queries.issue), {
 		onNone: () => [],
 		onSome: (issue) => {
 			const people = peopleOf(queries.people)
 			const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email
 			return paletteEntries(
-				{ items: [issue.id], step, query: "", highlight: 0 },
+				{
+					items: [issue.id],
+					step: step === "channel" ? "commands" : step,
+					query: "",
+					highlight: 0,
+				},
 				[issue],
 				people,
 				people.find((person) => person.email === me),
@@ -598,7 +625,7 @@ const rowsOf = (
 ]
 
 /** The commands of every page shown: in a step, none, its choices alone are picked there. */
-const shellShown = (step: PaletteStep, query: string): ReadonlyArray<ShellCommand> =>
+const shellShown = (step: SearchStep, query: string): ReadonlyArray<ShellCommand> =>
 	step === "commands" ? commandsMatching(query) : []
 
 /** The active row's place among `count` rows: the last when the rows grew fewer. */
@@ -666,7 +693,7 @@ const SearchShown = Html.component({
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		query: Schema.String,
-		step: PaletteStep,
+		step: SearchStep,
 		active: Schema.Int,
 		/**
 		 * Where focus goes as it closes: back to the rail's button, or left on the page a hit opened,
@@ -752,14 +779,50 @@ const SearchShown = Html.component({
 		}
 		/** a command of every page: the palette closes and it is done */
 		const runShell = (command: ShellCommand) => {
+			// the page it opens keeps the focus
+			const away = $.evolve({
+				open: false,
+				query: "",
+				step: "commands",
+				active: 0,
+				leaving: "away",
+			})
 			switch (command.does._tag) {
 				case "Go":
-					return $.evolve({ open: false, query: "", active: 0, leaving: "away" }).run(
+					return away.run(
 						FollowLink.make({ href: command.does.href }).pipe(
 							Command.as(SearchMessage.Navigated()),
 						),
 					)
+				case "NewDoc":
+					return away.run(
+						CreateDoc.make({ doc: { kind: "doc", title: UNTITLED } }).pipe(
+							Command.match({
+								onSuccess: (doc) => SearchMessage.Made({ kind: "doc", id: doc.id, reason: null }),
+								onFailure: (failure) =>
+									SearchMessage.Made({ kind: "doc", id: null, reason: failureText(failure) }),
+							}),
+						),
+					)
+				case "NewChannel":
+					return $.evolve({ step: "channel", query: "", active: 0 })
 			}
+		}
+		/** the name typed in New channel's step: made, and opened once it is */
+		const makeChannel = () => {
+			const title = $.model.query.trim()
+			return title === ""
+				? $.model
+				: $.evolve({ open: false, query: "", step: "commands", active: 0, leaving: "away" }).run(
+						CreateChannel.make({ title }).pipe(
+							Command.match({
+								onSuccess: (channel) =>
+									SearchMessage.Made({ kind: "channel", id: channel.id, reason: null }),
+								onFailure: (failure) =>
+									SearchMessage.Made({ kind: "channel", id: null, reason: failureText(failure) }),
+							}),
+						),
+					)
 		}
 		return SearchMessage.match(message, {
 			ChangedOpen: ({ open }) => {
@@ -775,6 +838,25 @@ const SearchShown = Html.component({
 				const entry = commands().find((e) => e.id === id)
 				return entry === undefined ? $.model : choose(entry)
 			},
+			Made: ({ kind, id, reason }) =>
+				id === null
+					? $.send(
+							ToastProvider,
+							showToast({
+								id: `search:new-${kind}`,
+								title: `The new ${kind} was not made`,
+								description: reason ?? undefined,
+								variant: "danger",
+							}),
+						)
+					: $.run(
+							Router.push(
+								AppRoute,
+								kind === "doc"
+									? AppRoute.Doc({ params: { id } })
+									: AppRoute.Channel({ params: { id } }),
+							).pipe(Command.as(SearchMessage.Navigated())),
+						),
 			Ran: ({ id }) => {
 				const command = shellShown($.model.step, $.model.query).find((each) => each.id === id)
 				return command === undefined ? $.model : runShell(command)
@@ -792,6 +874,9 @@ const SearchShown = Html.component({
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
 			Submitted: () => {
+				if ($.model.step === "channel") {
+					return makeChannel()
+				}
 				const prefix = prefixShown($.queries.me)
 				const rows = rowsOf(
 					shownEntries(commands(), $.model.query),
@@ -849,6 +934,8 @@ const SearchShown = Html.component({
 		const shown = Option.getOrUndefined(openIssue(h.queries.issue))
 		const commands = shownEntries(commandsOf(h.queries, model.step), model.query)
 		const stepping = model.step !== "commands"
+		// in a step, what the field asks for
+		const asked = model.step === "commands" ? ASKS : stepHint(model.step)
 		const groups = stepping
 			? []
 			: groupsOf(
@@ -1062,11 +1149,11 @@ const SearchShown = Html.component({
 							type: "search",
 							name: "query",
 							placeholder: stepping
-								? paletteHint[model.step]
+								? asked
 								: shown === undefined
 									? ASKS
 									: "Type a command or search…",
-							"aria-label": stepping ? paletteHint[model.step] : "Search",
+							"aria-label": stepping ? asked : "Search",
 							autocomplete: "off",
 							autofocus: "",
 							"aria-controls": listId,
@@ -1077,17 +1164,26 @@ const SearchShown = Html.component({
 						.value(model.query)
 						.on("input", ({ value }) => SearchMessage.Typed({ query: value })),
 					stepping
-						? commands.length === 0
-							? h.p.attrs(sx(styles.note)).children("Nothing matches.")
-							: h.div
-									.attrs({
-										id: listId,
-										role: "listbox",
-										"aria-label": paletteHint[model.step],
-										...sx(styles.groups),
-									})
-									.onMount(ActiveInView({ active }))
-									.children(commandsPart)
+						? model.step === "channel"
+							? // what Enter makes, as the channels list will name it
+								h.p
+									.attrs({ role: "status", ...sx(styles.note) })
+									.children(
+										model.query.trim() === ""
+											? "Type the channel's name, then Enter."
+											: `Enter makes ${channelName(model.query.trim().replace(/^#\s*/u, ""))}.`,
+									)
+							: commands.length === 0
+								? h.p.attrs(sx(styles.note)).children("Nothing matches.")
+								: h.div
+										.attrs({
+											id: listId,
+											role: "listbox",
+											"aria-label": asked,
+											...sx(styles.groups),
+										})
+										.onMount(ActiveInView({ active }))
+										.children(commandsPart)
 						: groups.length === 0 && commandsPart === null && shellPart === null
 							? model.query.trim() === ""
 								? asks
@@ -1132,5 +1228,13 @@ const SearchShown = Html.component({
 	},
 })
 
-/** The palette, with the clipboard its copy commands use. */
-export const Search = SearchShown.pipe(Component.provide(CopyText.layer))
+/** The palette, with the clipboard its copy commands use, and what makes a channel. */
+export const Search = SearchShown.pipe(
+	Component.provide(
+		Layer.mergeAll(
+			CopyText.layer,
+			// New channel's, as Chat's sidebar makes one
+			CreateChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+		),
+	),
+)

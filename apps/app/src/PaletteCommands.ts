@@ -6,8 +6,15 @@ import { AppRoute } from "./routes.ts"
 // The commands Search offers on every page, as one table: the palette lists each row whose words
 // hold every word typed, above what the search found, and choosing one does what its row says.
 
-/** What a command does when it is chosen. */
-export type ShellDoes = { readonly _tag: "Go"; readonly href: string }
+/**
+ * What a command does when it is chosen: go to an address; make a doc and open it, as the Docs
+ * sidebar's New doc does; or ask a new channel's name in the field, then make it and open it, as
+ * Chat's New channel does.
+ */
+export type ShellDoes =
+	| { readonly _tag: "Go"; readonly href: string }
+	| { readonly _tag: "NewDoc" }
+	| { readonly _tag: "NewChannel" }
 
 export interface ShellCommand {
 	readonly id: string
@@ -35,6 +42,8 @@ const go = (id: string, label: string, icon: FrameIconName, href: string): Shell
 
 /** Every command Search offers anywhere, in the order it lists them. */
 export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
+	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
+	{ id: "new:channel", label: "New channel", icon: "chat", does: { _tag: "NewChannel" } },
 	go("issues", "Issues", "issues", AppRoute.print(AppRoute.Issues())),
 	go("my-issues", "My issues", "person", AppRoute.print(AppRoute.MyIssues())),
 	...GO_TO.flatMap(({ section, label }) => {
