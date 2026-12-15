@@ -11,6 +11,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
+import { peopleFor } from "./MentionPeople.ts"
+import { insertMention } from "./ui/uicontext/components/Mention.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
@@ -387,6 +389,26 @@ const styles = stylex.create({
 		fontWeight: 500,
 		padding: 0,
 	},
+	// the people an "@" offers, under the description
+	people: {
+		display: "flex",
+		flexDirection: "column",
+		padding: 4,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.overlay,
+		maxInlineSize: 320,
+	},
+	person: {
+		paddingInline: space.sm,
+		paddingBlock: space.xs,
+		borderRadius: 6,
+		color: color.fg,
+		cursor: "pointer",
+	},
+	personFirst: { backgroundColor: color.hover },
 	description: {
 		borderWidth: 0,
 		borderStyle: "none",
@@ -415,6 +437,8 @@ export const NewIssueDialog = <M>(
 ) => {
 	const form = draftShown(draft) ? draft : writing()
 	const saving = draft._tag === "Saving"
+	// the people an "@name" at the end of the description offers; Enter or Tab takes the first
+	const offered = saving ? [] : peopleFor(people, form.description, null)
 	return Dialog(h, {
 		key: "new-issue",
 		open: draftShown(draft),
@@ -461,7 +485,41 @@ export const NewIssueDialog = <M>(
 				})
 				.attrs({ readonly: saving ? "" : undefined })
 				.value(form.description)
-				.on("input", ({ value }) => messages.typedDescription(value)),
+				.on("input", ({ value }) => messages.typedDescription(value))
+				// a name is picked with Enter or Tab while people are offered; this field's handler is
+				// the one that hears its keys, so Cmd/Ctrl+Enter that files is answered here too
+				.on(
+					"keydown",
+					({ key, composing, meta, ctrl }) => {
+						if (key === "Enter" && (meta || ctrl)) {
+							return messages.submitted
+						}
+						const first = offered[0]
+						return first !== undefined && (key === "Enter" || key === "Tab") && !composing
+							? messages.typedDescription(insertMention(form.description, null, first).text)
+							: undefined
+					},
+					{ preventDefault: true },
+				),
+			offered.length > 0 &&
+				h.div.attrs({ role: "listbox", "aria-label": "People", ...sx(styles.people) }).children(
+					offered.map((actor, at) =>
+						h.div
+							.key(actor.id)
+							.attrs({
+								role: "option",
+								"aria-selected": at === 0 ? "true" : "false",
+								...sx(styles.person, at === 0 && styles.personFirst),
+							})
+							// the field keeps the caret: pressing a name does not take it away
+							.on(
+								"mousedown",
+								messages.typedDescription(insertMention(form.description, null, actor).text),
+								{ preventDefault: true },
+							)
+							.children(actor.name),
+					),
+				),
 			h.div.attrs(sx(styles.footer)).children(
 				h.div.attrs(sx(styles.pills)).children(
 					IssuePickers(h, {
