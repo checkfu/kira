@@ -12,6 +12,7 @@ import { AutomationRunsOf, NOT_LOADED, readFailed } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { automationHref } from "./routes.ts"
+import { runWhyWords } from "./RunSteps.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -97,7 +98,9 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	title: `#${run.number} · ${run.title}`,
 	// why a failed run failed, after its title, muted: the state stays a word and its mark
 	...(run.state === "ended" && run.endedHow === "failed" && run.why !== null
-		? { note: run.why }
+		? // SEEN: the engine's own lines here (raw JSON, "Recovery strike budget exhausted"); the
+			// run's page keeps them behind Details and says what this says
+			{ note: runWhyWords(run.why) }
 		: {}),
 	href: automationHref(run.automation),
 	values: {
