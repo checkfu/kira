@@ -46,6 +46,7 @@ import {
 	handoffOf,
 	planOf,
 	planProgress,
+	setupFailure,
 	PROPOSE_PLAN_TOOL,
 } from "@kira/board/CodeFeed"
 import { harnessLabel, modelLabel } from "./Code.ts"
@@ -1516,6 +1517,7 @@ export const CodeSessionPage = Html.component({
 		const shellOpen = model.panel === "shell" && card !== undefined && !onMachine
 		// what its agent set as its plan, read from the feed: shown for a session on the host
 		const agentPlan = onMachine ? null : planOf(events)
+		const setupFailed = onMachine ? null : setupFailure(events)
 		const progressOpen = model.panel === "progress" && agentPlan !== null
 		// its browser: used by the agent; its person's to watch and take over, and others see it is in use
 		const mineToAnswer = card !== undefined && card.owner === me?.email
@@ -1960,6 +1962,13 @@ export const CodeSessionPage = Html.component({
 												action: Button(h, { size: "sm" })
 													.on("click", CodeSessionMessage.ClickedRetry())
 													.children("Try again"),
+											}),
+										// the machine's setup (packages, script) failed: the agent works on, with some of what was asked for
+										!onMachine &&
+											setupFailed !== null &&
+											InlineNotice(h, {
+												tone: "danger",
+												text: `${setupFailed} Fix the project's cloud environment, then start a new session.`,
 											}),
 										turns.length === 0 &&
 											// a run that went away on the host is not being read: nothing is coming
