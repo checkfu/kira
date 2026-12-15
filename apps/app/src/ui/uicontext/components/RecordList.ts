@@ -98,7 +98,7 @@ export { RecordListColumn, RecordListEvents, RecordListProps } from "./RecordLis
 //   Space                        peek at the row in a card (a side sheet with peek: "sheet"); on a checkbox cell, toggle it
 //   Enter                        open the row; on a property chip, edit it (F2 too)
 //   s, p, a ... (`shortcuts`)    open that field's picker on the row; a pick applies to the selection
-//   Mod+A, Escape                select every row, clear the selection
+//   Mod+A, Escape                select every row, clear the selection (Escape from anywhere on the page, too)
 //   Alt+ArrowUp / ArrowDown      move the row, when the list is reorderable
 //
 // The page's main list (`pageKeys`) also hears j, k, ↓, ↑ and x pressed outside it, wherever the
@@ -1189,6 +1189,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			pageKeys(
 				[
 					...PAGE_KEYS,
+					// a selection is cleared from anywhere on the page, as the rule lets a key through: not
+					// while a field, menu or dialog has the key; no selection, no claim on Escape
+					...($.model.selected.length > 0 || $.model.peek !== null ? ["Escape"] : []),
 					// with the mouse on a row: Enter and the field keys act on it, as on a row focused by keys
 					...(pointedFree($.model) === null ? [] : ["Enter", ...usableShortcuts($.props.shortcuts, $.props.fields).map((sc) => sc.key)]),
 				].map((key) => ({ key, shift: false, message: RecordListMessage.PressedPageKey({ key }) })),
@@ -1459,6 +1462,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			},
 			ClickedCell: ({ item, key }) => (key === TITLE ? $.evolve({ focus: { item, key } }) : edit(item, key)),
 			PressedPageKey: ({ key }) => {
+				// the peek card goes first, then the selection, as inside the list
+				if (key === "Escape") {
+					if (card && model.peek !== null) return $.evolve({ peek: null })
+					return model.selected.length > 0 ? changeSelection([], null) : $.model
+				}
 				// the row under the mouse is what x, Enter and the field keys act on, until j or k moves focus
 				const free = pointedFree(model)
 				const pointed = free !== null && layout.byId.has(free) ? free : null
