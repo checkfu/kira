@@ -257,7 +257,11 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 		 * answers 404.
 		 */
 		HttpApiEndpoint.post("shown", "/shown", {
-			payload: Schema.Struct({ session: Schema.String, text: Schema.String }),
+			payload: Schema.Struct({
+				session: Schema.String,
+				// its bytes are counted again where it is kept
+				text: Schema.String.check(Schema.isMaxLength(SHOWN_MOST)),
+			}),
 			success: Schema.Struct({ size: Schema.Int }),
 			error: MachineRefused,
 		}),

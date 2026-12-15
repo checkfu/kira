@@ -7,6 +7,7 @@ import * as Base64Url from "effect/encoding/Base64Url"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
+import * as SchemaTransformation from "effect/SchemaTransformation"
 
 /**
  * What passes between Kira and a person's machine, and between Kira and a
@@ -69,16 +70,35 @@ const View = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff
 /** The number Kira gives one question to a machine, so its answer is known for it. */
 const Ask = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
 
+/** The most that is read of why a terminal's view is over, in characters. */
+export const REASON_MOST = 2000
+/**
+ * Why a terminal's view is over, in words from a machine that may be older than this limit. A longer
+ * one is cut as it is read and never refused: the page would not hear that its terminal ended.
+ */
+const Reason = Schema.String.pipe(
+	Schema.decodeTo(
+		Schema.String.check(Schema.isMaxLength(REASON_MOST)),
+		SchemaTransformation.transform({
+			decode: (said: string) => said.slice(0, REASON_MOST),
+			encode: (said) => said,
+		}),
+	),
+)
+
 /** The most one message to an agent may hold, in characters. */
 export const SAID_MOST = 100_000
 
 /** The most pictures one message to an agent may have. */
 export const SAID_PICTURES_MOST = 8
 
+/** The most a message's pictures may hold together, in base64: what an agent's host takes. */
+export const SAID_PICTURE_MOST = 1_400_000
+
 /** A picture sent to an agent: what kind of file it is, and its bytes in base64. */
 export const SaidPicture = Schema.Struct({
 	kind: Schema.Literals(["png", "jpg", "gif", "webp"]),
-	data: Schema.String,
+	data: Schema.String.check(Schema.isMaxLength(SAID_PICTURE_MOST)),
 })
 export type SaidPicture = typeof SaidPicture.Type
 
@@ -97,7 +117,7 @@ export const ToMachine = Schema.Union([
 	/** A page wants this terminal. Without `steer` the machine only shows it: no keys, no resizing. */
 	Schema.TaggedStruct("open", {
 		view: View,
-		terminal: Schema.String,
+		terminal: Schema.String.check(Schema.isMaxLength(200)),
 		steer: Schema.Boolean,
 		cols: Cells,
 		rows: Cells,
@@ -310,7 +330,7 @@ export const FromMachine = Schema.Union([
 	/** The terminal's own size, so a page that only watches can draw it as it is. */
 	Schema.TaggedStruct("sized", { view: View, cols: Cells, rows: Cells }),
 	/** The view is over: the terminal ended, or the machine would not show it. */
-	Schema.TaggedStruct("closed", { view: View, reason: Schema.String }),
+	Schema.TaggedStruct("closed", { view: View, reason: Reason }),
 	/** The file a `patch` asked for, as the machine read it just now. */
 	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
 	/** What a `stop` came to. */
@@ -339,7 +359,7 @@ export const ToPage = Schema.Union([
 	/** Whether the machine is reachable, and whether this page may type. */
 	Schema.TaggedStruct("state", { online: Schema.Boolean, steer: Schema.Boolean }),
 	Schema.TaggedStruct("sized", { cols: Cells, rows: Cells }),
-	Schema.TaggedStruct("ended", { reason: Schema.String }),
+	Schema.TaggedStruct("ended", { reason: Reason }),
 ])
 export type ToPage = typeof ToPage.Type
 

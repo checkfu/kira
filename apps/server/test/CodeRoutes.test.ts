@@ -24,7 +24,7 @@ import type { HostAsk, Picture } from "../src/Checkfu.ts"
 import { TURN_GOING } from "../src/HostWork.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import type { HostFile, HostFolder, HostRun, HostRunDiff, HostSearch } from "../src/HostWork.ts"
-import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
+import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
 import { keepingEnd, makeCodeRoutes, WAITED_ITS_TURN, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
 /** What waits on a session's owner, as its page reads it: the calls, and the messages. */
@@ -1280,11 +1280,11 @@ describe("Code's routes", () => {
 					[
 						yield* said({
 							text: "",
-							pictures: Array.from({ length: PICTURES_MOST + 1 }, () => picture),
+							pictures: Array.from({ length: SAID_PICTURES_MOST + 1 }, () => picture),
 						}),
 						yield* said({
 							text: "",
-							pictures: [{ mediaType: "image/png", data: "A".repeat(PICTURE_BYTES_MOST + 4) }],
+							pictures: [{ mediaType: "image/png", data: "A".repeat(SAID_PICTURE_MOST + 4) }],
 						}),
 						yield* said({ text: "", pictures: [{ mediaType: "application/pdf", data: DOT }] }),
 						yield* said({ text: "  " }),

@@ -1,7 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
-import { NewSecret, SecretValue } from "@kira/board/SecretRefs"
+import { NewSecret, SentSecret } from "@kira/board/SecretRefs"
 import type { Actor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -9,7 +9,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
-import * as Redacted from "effect/Redacted"
+import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
@@ -38,7 +38,7 @@ type Checkfu = Pick<
 export const KEY_PATH = "/api/connections"
 
 const Given = Schema.Struct({
-	value: SecretValue,
+	value: SentSecret,
 	/** how it is sent: Authorization as a bearer by default, or a header of its own, the value alone */
 	header: Schema.optional(NewSecret.fields.header),
 })
@@ -138,14 +138,13 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	 */
 	const keep = (
 		found: Effect.Success<ReturnType<typeof mineFor>>,
-		secret: string,
+		value: Redacted.Redacted,
 		header: string,
 		before: string,
 	) =>
 		Effect.gen(function* () {
 			const service = yield* host
 			const { held } = yield* state(found.vault, found.connection.server)
-			const value = Redacted.make(secret)
 			const [only] = held
 			if (held.length > 1 || (only !== undefined && only.auth.type !== "static_secret")) {
 				return yield* new Answered({
@@ -249,7 +248,12 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 		 * now, its bot's vault, its address; the header and its prefix are the ask's. The caller has
 		 * checked the ask is still good.
 		 */
-		keepFor: (actor: Actor, connection: string, value: string, header: string, before: string) =>
-			Effect.flatMap(mineFor(actor, connection), (found) => keep(found, value, header, before)),
+		keepFor: (
+			actor: Actor,
+			connection: string,
+			value: Redacted.Redacted,
+			header: string,
+			before: string,
+		) => Effect.flatMap(mineFor(actor, connection), (found) => keep(found, value, header, before)),
 	})
 }

@@ -1,14 +1,13 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { AskId } from "@kira/board/SecretAsks"
-import { NewSecret, SecretName, SecretValue } from "@kira/board/SecretRefs"
+import { NewSecret, SecretName, SentSecret } from "@kira/board/SecretRefs"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
-import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
@@ -35,8 +34,8 @@ type Checkfu = Pick<
 
 export const SECRETS_PATH = "/api/automations/secrets"
 
-const Added = Schema.Struct({ ...NewSecret.fields, value: SecretValue })
-const Replaced = Schema.Struct({ value: SecretValue })
+const Added = Schema.Struct({ ...NewSecret.fields, value: SentSecret })
+const Replaced = Schema.Struct({ value: SentSecret })
 
 const UNREAD =
 	"That can't be a secret. Its name is capital letters, digits and _, and its value is 8 characters or more with no spaces."
@@ -92,14 +91,14 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 		const { value, ...given } = yield* bodyOf(Added)
 		const service = yield* host
 		const secret = yield* askBoard(() => board.secrets.mayAdd(given, actor))
-		const held = yield* Effect.mapError(service.makeSecret(secret, Redacted.make(value)), unkept)
+		const held = yield* Effect.mapError(service.makeSecret(secret, value), unkept)
 		return shown(yield* askBoard(() => board.secrets.added(secret, held, actor)))
 	})
 
 	const replace = (name: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			const value = Redacted.make((yield* bodyOf(Replaced)).value)
+			const { value } = yield* bodyOf(Replaced)
 			const service = yield* host
 			const kept = yield* askBoard(() => board.secrets.mayReplace(name, actor))
 			const there = yield* Effect.mapError(service.replaceSecret(kept, value), unkept)
@@ -112,7 +111,7 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 	const give = (id: string): Answer =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
-			const value = Redacted.make((yield* bodyOf(Replaced)).value)
+			const { value } = yield* bodyOf(Replaced)
 			const service = yield* host
 			const { secret: asked, connection } = yield* askBoard(() =>
 				board.secretAsks.toSave(id, actor),
@@ -121,7 +120,7 @@ export const makeAutomationSecretRoutes = (board: Board, checkfu: Checkfu | unde
 			// the connection as it is now: nothing is sent if it is not the one the card showed
 			if (connection !== null) {
 				const keeper = makeConnectionKeyRoutes(board, checkfu)
-				yield* keeper.keepFor(actor, connection, Redacted.value(value), asked.header, asked.before)
+				yield* keeper.keepFor(actor, connection, value, asked.header, asked.before)
 				yield* askBoard(() => board.secretAsks.saved(id, actor))
 				return shown({ saved: true })
 			}
