@@ -226,7 +226,7 @@ describe("Code's sidebar", () => {
 			yield* page.click(ended)
 			yield* page.expect(Locator.text("My over one")).toExist()
 			yield* page.expect(Locator.text("Ada's over one")).toExist()
-			// the Display menu, at the end of the heading's line
+			// the Display menu, an item among the sidebar's rows
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
 			yield* page
 				.expect(HtmlLocator.role("menuitemradio", { name: "Everyone’s sessions" }))

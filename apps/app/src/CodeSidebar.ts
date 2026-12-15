@@ -249,21 +249,11 @@ export const CodeSidebar = Html.component({
 			})
 		}
 		return h.div.attrs(sx(styles.root)).children(
-			sidebarHeading(
-				h,
-				"Code",
-				WorkspaceDisplayMenu(h, {
-					key: "display",
-					display: model.display,
-					// what this list honors: grouping is by project here, and its rows have no change size or owner
-					sections: ["whose", "foldWorking"],
-					onChange: (display) => CodeSidebarMessage.ChangedDisplay({ display }),
-				}),
-			),
+			sidebarHeading(h, "Code"),
 			sidebarLink(h, {
 				href: codeHref(),
 				current: h.props.home,
-				icon: "pencil",
+				icon: "plus",
 				label: "New session",
 			}),
 			sidebarLink(h, {
@@ -277,6 +267,15 @@ export const CodeSidebar = Html.component({
 				current: h.props.machines,
 				icon: "terminal",
 				label: "Machines",
+			}),
+			// how the sessions below are shown: an item among the rows, as no sidebar's heading has a button
+			WorkspaceDisplayMenu(h, {
+				key: "display",
+				display: model.display,
+				// what this list honors: grouping is by project here, and its rows have no change size or owner
+				sections: ["whose", "foldWorking"],
+				look: "worded",
+				onChange: (display) => CodeSidebarMessage.ChangedDisplay({ display }),
 			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			WorkspaceList(h, {

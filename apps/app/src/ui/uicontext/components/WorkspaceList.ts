@@ -434,6 +434,8 @@ export interface WorkspaceDisplayMenuOptions<M> {
 	readonly onChange: (display: WorkspaceDisplay) => M
 	/** the parts the menu offers: every part by default; a list leaves out what it doesn't honor */
 	readonly sections?: ReadonlyArray<DisplaySection>
+	/** "worded": a quiet "Display" row, for a list whose menu stands among its rows rather than on a heading's line */
+	readonly look?: "icon" | "worded"
 }
 
 /** The Display menu for a Workspace List: grouping, order, folding working agents, archiving finished ones, the facts rows show. */
@@ -442,7 +444,8 @@ export const WorkspaceDisplayMenu = <M>(h: Html.H<M>, o: WorkspaceDisplayMenuOpt
 	return Menu(h, {
 		...(o.key === undefined ? {} : { key: o.key }),
 		props: {
-			label: t(h, "workspaceList.display"), iconOnly: true, icon: "sliders", emphasis: "ghost", size: "sm", align: "end",
+			label: t(h, "workspaceList.display"), emphasis: "ghost", size: "sm",
+			...(o.look === "worded" ? { quiet: true, align: "start" as const } : { iconOnly: true, icon: "sliders", align: "end" as const }),
 			entries: entriesOf(o.display, (key, vars) => t(h, key, vars), o.sections),
 		},
 		onEmit: only({
