@@ -4,6 +4,7 @@ import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as UrlParams from "effect/http/UrlParams"
@@ -213,7 +214,13 @@ describe("the list of apps", () => {
 		() =>
 			Effect.gen(function* () {
 				const { sent, call } = yield* setUp({ broken: ["signs"] })
-				const rows = listOf((yield* call(ADA, "/api/catalog")).said).rows
+				// the entry that fails is tried a few times before it is left unsaid
+				const listed = Effect.gen(function* () {
+					const listing = yield* Effect.forkChild(call(ADA, "/api/catalog"))
+					yield* TestClock.adjust("5 seconds")
+					return yield* Fiber.join(listing)
+				})
+				const rows = listOf((yield* listed).said).rows
 				assert.deepStrictEqual(
 					rows.map((row) => [row.id, row.how]),
 					[
@@ -223,7 +230,7 @@ describe("the list of apps", () => {
 					],
 				)
 				const before = sent.length
-				yield* call(ADA, "/api/catalog")
+				yield* listed
 				assert.isAbove(sent.length, before)
 			}),
 	)
