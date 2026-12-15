@@ -109,6 +109,44 @@ export class MuteChannel extends Command.Service<MuteChannel>()("kira/MuteChanne
 	)
 }
 
+/**
+ * One visit to a channel: where the reader had last looked when they opened it (`at`, which the line
+ * over what is new stays at), the furthest their mark has been in the visit (`peak`), and whether
+ * they moved it back themselves (`held`): then the page leaves it where they put it.
+ */
+export interface Visit {
+	readonly channel: string
+	readonly at: number | null
+	readonly peak: number | null
+	readonly held: boolean
+}
+
+/**
+ * What a look at a channel does while its page is open: whether to mark it seen now, and the visit
+ * after. Something new marks it, as it has; but a mark found moved back below where this visit had
+ * taken it was moved by the reader (mark unread from a message), and it is kept there until they
+ * leave: the page only standing open does not read what they asked to read again.
+ */
+export const watched = (
+	visit: Visit | null,
+	channel: { readonly id: string; readonly seenAt: number | null; readonly unread: number },
+): { readonly visit: Visit; readonly mark: boolean } => {
+	const base: Visit =
+		visit !== null && visit.channel === channel.id
+			? visit
+			: { channel: channel.id, at: channel.seenAt, peak: null, held: false }
+	const movedBack = base.peak !== null && channel.seenAt !== null && channel.seenAt < base.peak
+	const held = base.held || movedBack
+	const peak =
+		channel.seenAt === null
+			? base.peak
+			: Math.max(movedBack ? (base.peak ?? 0) : (base.peak ?? channel.seenAt), channel.seenAt)
+	return {
+		visit: { channel: base.channel, at: movedBack ? channel.seenAt : base.at, peak, held },
+		mark: !held && channel.unread > 0,
+	}
+}
+
 /** The reader has seen a channel or thread up to now: its unread count clears. */
 export class SeeThread extends Command.Service<SeeThread>()("kira/SeeThread", {
 	args: { type: SubjectType, id: Schema.String },
@@ -120,6 +158,21 @@ export class SeeThread extends Command.Service<SeeThread>()("kira/SeeThread", {
 			const client = yield* KiraClient
 			return ({ type, id }: { readonly type: SubjectType; readonly id: string }) =>
 				Effect.ignore(client.ThreadSeen({ type, id }))
+		}),
+	)
+}
+
+/** Moves the reader's place in a channel back to a message: it and what follows are new again. */
+export class MarkUnseen extends Command.Service<MarkUnseen>()("kira/MarkUnseen", {
+	args: { channel: Schema.String, message: Schema.String },
+	success: Schema.Void,
+	invalidates: () => [Channels, InboxOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			return ({ channel, message }: { readonly channel: string; readonly message: string }) =>
+				Effect.ignore(client.ChannelUnseen({ id: channel, message }))
 		}),
 	)
 }

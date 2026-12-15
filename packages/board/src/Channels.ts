@@ -671,6 +671,44 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		},
 
 		/**
+		 * Moves the person's read position in a channel back to just before one of its messages, so
+		 * that message and what came after read as new again. Personal state: no history. Answers how
+		 * many are new to them now.
+		 */
+		unseenFrom: (id: string, message: string, actor: Actor): number => {
+			personOnly("Follow", actor)
+			readableBy(id, actor.by)
+			const said = rows(
+				sql,
+				Schema.Struct({ at: Schema.Int }),
+				"SELECT created_at AS at FROM messages WHERE id = ? AND home_type = 'channel' AND home = ?",
+				message,
+				id,
+			)[0]
+			if (said === undefined) {
+				throw refusal("NotFound", "There's no such message in that channel.")
+			}
+			sql.run(
+				`INSERT INTO read_marks (person, subject_type, subject, at) VALUES (?, 'channel', ?, ?)
+				ON CONFLICT DO UPDATE SET at = excluded.at`,
+				actor.by,
+				id,
+				said.at - 1,
+			)
+			return (
+				rows(
+					sql,
+					Schema.Struct({ n: Schema.Int }),
+					`SELECT COUNT(*) AS n FROM messages WHERE home_type = 'channel' AND home = ?1
+						AND archived = 0 AND author != ?2 AND created_at > ?3`,
+					id,
+					actor.by,
+					said.at - 1,
+				)[0]?.n ?? 0
+			)
+		},
+
+		/**
 		 * Mutes a channel for the person, or stops: muted, it tells them only of a mention.
 		 * Personal state: no history.
 		 */

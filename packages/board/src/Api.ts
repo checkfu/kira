@@ -1013,6 +1013,16 @@ export class ChannelFiles extends Rpc.make("ChannelFiles", {
 	error: Refused,
 }) {}
 
+/**
+ * Moves the caller's read position in a channel back to just before a message, so it and what
+ * came after read as new again. Personal state: no history. Answers how many are new to them.
+ */
+export class ChannelUnseen extends Rpc.make("ChannelUnseen", {
+	payload: { id: Id, message: Id },
+	success: Schema.Struct({ unread: Schema.Int }),
+	error: Refused,
+}) {}
+
 /** The messages pinned in a channel or direct conversation, the newest pin first. Whoever may read it. */
 export class ChannelPins extends Rpc.make("ChannelPins", {
 	payload: { id: Id },
@@ -2346,6 +2356,7 @@ export const Api = RpcGroup.make(
 	ChannelFiles,
 	ChannelPins,
 	PinSet,
+	ChannelUnseen,
 	LinkSet,
 	Unlink,
 	PersonRename,
