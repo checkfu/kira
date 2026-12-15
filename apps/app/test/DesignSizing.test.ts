@@ -43,6 +43,7 @@ describe("a layer's sizing", () => {
 			["width", ""],
 			["flex-grow", "1"],
 			["flex-basis", "0"],
+			["min-width", "0"],
 		])
 		assert.deepStrictEqual(sizedAs(layer({ width: "120px" }), column, "width", "fill", 120), [
 			["width", ""],
@@ -52,6 +53,22 @@ describe("a layer's sizing", () => {
 		assert.deepStrictEqual(sizedAs(layer({}, null), undefined, "width", "fill", 80), [
 			["width", "100%"],
 		])
+	})
+
+	// SEEN building a page: three cards set to fill a row, each with a long line of words, were as
+	// wide as their words and ran off the page
+	it("takes its share of a row however long its words are, and keeps a least width of its own", () => {
+		const filled = layer({ "flex-grow": "1", "flex-basis": "0", "min-width": "0" })
+		for (const other of ["fit", "fixed", "relative"] as const) {
+			assert.deepInclude(sizedAs(filled, row, "width", other, 120, 400), ["min-width", ""], other)
+		}
+		const typed = layer({ "min-width": "80px" })
+		for (const sizing of SIZINGS) {
+			const set = sizedAs(typed, row, "width", sizing, 120, 400).map(([prop]) => prop)
+			assert.notInclude(set, "min-width", sizing)
+		}
+		// down a column that fits what it holds, a layer with no least height would have none at all
+		assert.notDeepInclude(sizedAs(layer({}), column, "height", "fill", 40), ["min-height", "0"])
 	})
 
 	it("is drawn at the size fixed on it however little room its frame has, and shrinks again after", () => {

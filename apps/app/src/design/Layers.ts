@@ -542,6 +542,13 @@ export const sizingOf = (
 	return /^\d+(?:\.\d+)?px$/u.test(value) || tokenIn(value) !== undefined ? "fixed" : null
 }
 
+/** The least width filling a row sets: as it writes it, so one typed, "0px", is told from it. */
+const NO_LEAST = "0"
+
+/** Whether a least width is the one filling a row set, and not one a person gave. */
+export const isFillsLeast = (layer: Layer): boolean =>
+	layer.styles["min-width"] === NO_LEAST && Number(layer.styles["flex-grow"] ?? "0") > 0
+
 /** What filling its frame along an axis set on a layer, each to take off: "" clears it. */
 export const unfilled = (
 	layer: Layer,
@@ -562,6 +569,7 @@ export const unfilled = (
 		? [
 				["flex-grow", ""],
 				["flex-basis", ""],
+				...(axis === "width" && isFillsLeast(layer) ? [["min-width", ""] as const] : []),
 			]
 		: [
 				[
@@ -595,6 +603,12 @@ export const sizedAs = (
 	const off = unfilled(layer, parent, axis)
 	const forgets = noEmptySize(layer, axis)
 	const loose = [...looseSize(layer, parent, axis), ...forgets]
+	// CSS keeps a layer as wide as its longest words unless told otherwise, so cards that fill a row
+	// ran out of it. Not down a column: one that fits what it holds would give such a layer no height
+	const shares =
+		axis === "width" && (layer.styles["min-width"] ?? "") === ""
+			? [["min-width", NO_LEAST] as const]
+			: []
 	switch (sizing) {
 		case "fixed": {
 			const now = layer.styles[axis] ?? ""
@@ -622,7 +636,7 @@ export const sizedAs = (
 			return !flex
 				? [[axis, "100%"], ...off, ...forgets]
 				: main
-					? [[axis, ""], ["flex-grow", "1"], ["flex-basis", "0"], ...loose]
+					? [[axis, ""], ["flex-grow", "1"], ["flex-basis", "0"], ...shares, ...loose]
 					: [[axis, ""], ["align-self", "stretch"], ...forgets]
 	}
 }
