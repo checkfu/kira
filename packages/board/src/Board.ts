@@ -26,6 +26,7 @@ import { makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
+import { budgetNotice, makeBotBudgets, monthOf } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
@@ -268,9 +269,9 @@ export const makeBoard = (
 		bots,
 		() => records.beat(),
 		taskHappened,
-		(id, was, to, actor, key) =>
-			records.edit("hosted_bot", id, "instructions", was, to, actor, key),
+		(id, field, was, to, actor, key) => records.edit("hosted_bot", id, field, was, to, actor, key),
 	)
+	const botBudgets = makeBotBudgets(sql, () => records.beat())
 	/**
 	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
 	 * change in history by its person. The same for a connected app and a bot that lives here.
@@ -329,6 +330,7 @@ export const makeBoard = (
 		conversationRuns,
 		() => records.beat(),
 		taskHappened,
+		botBudgets.stopped,
 	)
 	const watches = makeBotWatches(
 		sql,
@@ -337,6 +339,7 @@ export const makeBoard = (
 		// event watches match with the automations' own matching
 		() => hearing.automations,
 		() => records.beat(),
+		botBudgets.stopped,
 	)
 	// one bot hands work to another of its person's: the first is told in its chat when it stops
 	const handoffs = makeBotHandoffs(
@@ -383,6 +386,7 @@ export const makeBoard = (
 		hosted,
 		() => prefix(),
 		() => records.beat(),
+		botBudgets.stopped,
 	)
 	const botMentions = makeBotMentions(sql, (bot, message, actor) => {
 		const [posted] = rows(sql, BodyRow, "SELECT body FROM messages WHERE id = ?", message)
@@ -1327,6 +1331,34 @@ export const makeBoard = (
 						notices.codeLookedOver(owner, session)
 					}
 					return goesOn
+				}),
+		},
+		botBudgets: {
+			...botBudgets,
+			/**
+			 * The service said how a bot's budget stands. Its person is told once when four fifths of a
+			 * limit are spent, and once when it is reached: each month, and again for a limit changed since.
+			 */
+			kept: (
+				whose: Parameters<typeof botBudgets.kept>[0],
+				said: Parameters<typeof botBudgets.kept>[1],
+				at: number,
+			): void =>
+				sql.atomically(() => {
+					botBudgets.kept(whose, said, at)
+					const stands = botBudgets.standing(whose.bot, at)
+					const owner = botBudgets.ownerOf(whose.bot)
+					if ((stands._tag === "Near" || stands._tag === "Reached") && owner !== undefined) {
+						notices.fromBotLimit(
+							{
+								person: owner,
+								bot: whose.bot,
+								said: budgetNotice(stands),
+								key: `bot_budget:${whose.bot}:${monthOf(at).from}:${stands.limit}:${stands._tag}`,
+							},
+							at,
+						)
+					}
 				}),
 		},
 		codeTerminals,

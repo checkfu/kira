@@ -379,6 +379,8 @@ export {
 	BotChatsMine,
 	BotChatGet,
 	BotChatHandoffs,
+	BotChatCosts,
+	BotSpend,
 	MakeHostedBot,
 	EditHostedBot,
 	HostedBotsRetired,

@@ -324,6 +324,30 @@ describe("the clocks of bots that live in Kira", () => {
 	)
 
 	it.effect(
+		"counts what a run cost, and says one its spending limit stopped was stopped, not done",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, heard } = setUp(() =>
+					Effect.succeed({
+						turn: "ready",
+						said: "Half of it",
+						stopped: "budget_reached",
+						at: NINE + 2000,
+					}),
+				)
+				yield* tasks.tend(NINE)
+				const chat = board.tasks.of(MAX, ADA)[0]?.lastChat ?? ""
+				board.hosted.attach(chat, "sesn_1", NINE + 1000)
+				yield* heard.tend(NINE + ASK_EVERY)
+				assert.deepStrictEqual(board.costs.of(chat), { _tag: "Known", micros: 12_000 })
+				assert.deepStrictEqual(toldOf(board), [
+					"Stopped: it reached its spending limit. Raise the limit, then ask it to go on.",
+				])
+				assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "stopped")
+			}),
+	)
+
+	it.effect(
 		"waits while the bot works, and tells its person it said nothing once it waited too long",
 		() =>
 			Effect.gen(function* () {

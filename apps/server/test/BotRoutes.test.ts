@@ -13,6 +13,9 @@ import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "..
 import { answeredBy, builtOf } from "./Calls.ts"
 import { sendNext } from "../src/CodeWaitingSend.ts"
 import { SAID_PICTURE_MOST, SAID_PICTURES_MOST } from "@kira/wire/Machine"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import type { TurnCost } from "@kira/board/Costs"
+import { SETTLED_AFTER } from "../src/BotUse.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { Picture, SavedOutputs } from "../src/Checkfu.ts"
 
@@ -53,6 +56,9 @@ const setUp = () => {
 	const held: Array<{ id: string; tool: string }> = [
 		{ id: "evt_handoff", tool: "request_browser_handoff" },
 	]
+	/** what a chat's feed tells, and what the host says its turns cost */
+	const feed: Array<CodeFeedItem> = []
+	const costs: Array<TurnCost> = []
 	const confirmed: Array<{
 		readonly run: string
 		readonly ask: string
@@ -100,7 +106,7 @@ const setUp = () => {
 							})
 				}),
 			used: () => Effect.succeed(0),
-			turnCosts: () => Effect.succeed([]),
+			turnCosts: () => Effect.succeed(costs),
 			outputs: () => Effect.succeed(left),
 			outputHistory: (run, page) =>
 				Effect.suspend(() => {
@@ -120,7 +126,7 @@ const setUp = () => {
 						path: `/mnt/session/uploads/${folder}/${file.name}`,
 					}
 				}),
-			follow: () => Stream.empty,
+			follow: () => Stream.fromIterable(feed),
 			message: (run, text, pictures = [], once, mode) =>
 				Effect.sync(() => {
 					sent.push({
@@ -212,8 +218,53 @@ const setUp = () => {
 		history,
 		stopped,
 		cantStop,
+		feed,
+		costs,
 	}
 }
+
+describe("what a chat's turn cost", () => {
+	it.effect("is kept when its feed says the turn ended, and the bot's budget is to be read", () =>
+		Effect.gen(function* () {
+			const { board, routes, feed, costs } = setUp()
+			board.botBudgets.kept(
+				{ bot: MAX, agent: "agent_host_1" },
+				{ budget: "bdg_1", limit: 5_000_000, spent: 0 },
+				6,
+			)
+			const now = "1970-01-01T00:00:00.000Z"
+			const event = (seq: number, type: string, text: string) => ({
+				_tag: "Event" as const,
+				event: {
+					seq,
+					id: `evt_${seq}`,
+					type,
+					at: now,
+					text,
+					tool: null,
+					toolId: null,
+					kind: null,
+					isError: false,
+					tokens: 0,
+				},
+			})
+			feed.push(event(1, "session.status_running", ""), event(2, "session.status_idle", "end_turn"))
+			costs.push({ turn: 1, micros: 120_000, unpriced: 1, at: 7 })
+			const path = `/api/bots/chats/${CHAT}/feed`
+			const response = Option.getOrThrow(
+				yield* answeredBy(
+					routes,
+					new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: ADA } }),
+				),
+			)
+			// its body is read by the test's clock too
+			const context = yield* Effect.context<never>()
+			yield* Effect.promise(() => HttpServerResponse.toWeb(response, { context }).text())
+			assert.deepStrictEqual(board.costs.of(CHAT), { _tag: "AtLeast", micros: 120_000 })
+			assert.strictEqual(board.botBudgets.nextLook(), SETTLED_AFTER)
+		}),
+	)
+})
 
 describe("what a chat's computer saved", () => {
 	const saved = (chat: string) => `/api/bots/chats/${chat}/saved`

@@ -3,6 +3,7 @@ import { WINDOW } from "@kira/board/Errors"
 import { Clock, Effect } from "effect"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
 import type { AutomationRunner } from "./AutomationRunner.ts"
+import { makeBotBudgetClock } from "./BotBudgetClock.ts"
 import { makeBotClocks } from "./BotClocks.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
@@ -198,6 +199,7 @@ export const makeWorkspaceClocks = ({
 			...makeCodeStandings(board, checkfu, settle),
 			...makePullClock(board, checkfu, settle),
 			...makeLimitClock(board, checkfu, settle),
+			...makeBotBudgetClock(board, checkfu, settle),
 		],
 		other,
 	)

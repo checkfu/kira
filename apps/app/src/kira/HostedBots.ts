@@ -69,6 +69,22 @@ export class BotChatGet extends UiRpc.QueryService<BotChatGet>()("kira/BotChatGe
 	staleTime: "5 seconds",
 }) {}
 
+/** What each turn of a chat cost, as the agent service priced it. */
+export class BotChatCosts extends UiRpc.QueryService<BotChatCosts>()("kira/BotChatCosts", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatCosts",
+	staleTime: "5 seconds",
+}) {}
+
+/** What a bot cost this month, how it stands to its monthly limit, and what its tasks cost a run. */
+export class BotSpend extends UiRpc.QueryService<BotSpend>()("kira/BotSpend", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotSpend",
+	staleTime: "5 seconds",
+}) {}
+
 /** What a chat's bot handed to other bots of its person's, as cards. */
 export class BotChatHandoffs extends UiRpc.QueryService<BotChatHandoffs>()("kira/BotChatHandoffs", {
 	group: Api,
@@ -145,7 +161,7 @@ export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/E
 	group: Api,
 	client: KiraClient,
 	tag: "HostedBotEdit",
-	invalidates: () => [HostedBots, Bots, BotNames],
+	invalidates: () => [HostedBots, Bots, BotNames, BotSpend],
 }) {}
 
 /**
@@ -581,6 +597,8 @@ export const HostedBotsData = together(
 	refreshed(BotChats),
 	refreshed(BotChatGet),
 	refreshed(BotChatHandoffs),
+	refreshed(BotChatCosts),
+	refreshed(BotSpend),
 	held(MakeHostedBot),
 	held(EditHostedBot),
 	refreshed(HostedBotsRetired),

@@ -1,4 +1,5 @@
-import type { Cost } from "@kira/board/Costs"
+import { addCosts } from "@kira/board/Costs"
+import type { Cost, TurnSpent } from "@kira/board/Costs"
 import { formatCost } from "./ui/uicontext/components/TurnFooter.ts"
 
 // A cost in words, everywhere one is shown: a session's, a turn's, a bot's. One the agent service
@@ -17,6 +18,21 @@ export const costWords = (cost: Cost): string => {
 			return "not known"
 		}
 	}
+}
+
+/**
+ * What a turn of a conversation cost: the service's turns whose last request settled from when it was
+ * asked until the next was. Null where none was read: it runs still, or is from before costs were kept.
+ */
+export const costOfTurn = (
+	costs: ReadonlyArray<TurnSpent>,
+	turn: { readonly startedAt: string },
+	next: { readonly startedAt: string } | undefined,
+): Cost | null => {
+	const from = Date.parse(turn.startedAt)
+	const to = next === undefined ? Number.POSITIVE_INFINITY : Date.parse(next.startedAt)
+	const its = costs.filter(({ at }) => at >= from && at < to)
+	return its.length === 0 ? null : addCosts(its.map(({ cost }) => cost))
 }
 
 /** Why a cost is not a plain sum, for who looks closer; null when it is one. */

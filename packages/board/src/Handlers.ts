@@ -1,3 +1,4 @@
+import { monthOf } from "./BotBudgets.ts"
 import { MEMORY_NOTE } from "./BotNotes.ts"
 import type { Connection } from "./Connections.ts"
 import { cellsOf } from "./DataTables.ts"
@@ -25,7 +26,7 @@ import type { Board } from "./Board.ts"
 import { personsOwn } from "./Approvals.ts"
 import { makeDoor } from "./Door.ts"
 import { automationHookPath, newHookSecret, newMailSecret } from "./HookSecret.ts"
-import { personOnly } from "./People.ts"
+import { emailOf, personOnly } from "./People.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
@@ -332,6 +333,24 @@ export const handlers = (
 		BotChatsMine: (_) => acting((actor) => board.hosted.chatsOf(actor.for ?? actor.by)),
 		BotChats: ({ bot }) => acting((actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
 		BotChatGet: ({ id }) => acting((actor) => board.hosted.readChat(id, actor)),
+		BotChatCosts: ({ id }) =>
+			acting((actor) => {
+				board.hosted.readChat(id, actor)
+				return board.costs.turns(id)
+			}),
+		BotSpend: ({ bot }) =>
+			acting((actor) => {
+				const { owner, shared } = found(board.hosted.get(bot))
+				const own = owner === emailOf(actor.for ?? actor.by)
+				if (!own && !shared) {
+					throw refusal("NotFound")
+				}
+				return {
+					month: board.costs.ofBot(bot, monthOf(actor.at).from),
+					standing: board.botBudgets.standing(bot, actor.at),
+					tasks: own ? board.costs.ofTasks(bot) : [],
+				}
+			}),
 		BotChatMade: ({ id, asked }) => acting((actor) => board.chatMade(id, asked, actor)),
 		BotChatHandoffs: ({ id }) =>
 			acting((actor) => {

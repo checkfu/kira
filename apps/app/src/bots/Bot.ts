@@ -15,6 +15,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	BotChats,
+	BotSpend,
 	EditHostedBot,
 	GetMe,
 	HostedBots,
@@ -61,6 +62,7 @@ import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { RETIRE_MEANS, RetireBot, RetiredHome } from "./Retired.ts"
 import { CheckIn } from "./Suggestions.ts"
+import { Spend } from "./Spend.ts"
 import { Tasks } from "./Tasks.ts"
 import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
@@ -334,6 +336,17 @@ const BotHomeShown = Html.component({
 		// who is writing: a new chat's half-written first message is kept for them alone
 		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
+		// asked of a bot that is here, the reader's own or shared with them
+		spend: {
+			query: BotSpend,
+			args: ({ props, queries }) =>
+				[
+					...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
+					...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+				].some((each) => each.id === props.id)
+					? { bot: props.id }
+					: undefined,
+		},
 		// whether the agents' host answers: a page that says nothing looks ready when it is not
 		models: { query: CodeModels, args: () => ({}) },
 	},
@@ -586,6 +599,23 @@ const BotHomeShown = Html.component({
 			disabled: model.picking !== null,
 			onPick: (value) => BotMessage.PickedModel({ value }),
 		})
+		const spend = Option.getOrUndefined(AsyncResult.value(h.queries.spend))
+		const stopped = spend?.standing._tag === "Reached"
+		const spending =
+			spend !== undefined &&
+			h.section.attrs({ "aria-label": "What it costs", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.sectionTitle)).children("What it costs"),
+				Spend(h, {
+					key: `spend:${bot.id}`,
+					props: {
+						bot: bot.id,
+						month: spend.month,
+						standing: spend.standing,
+						mine: !teammate,
+						person,
+					},
+				}),
+			)
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
@@ -648,6 +678,8 @@ const BotHomeShown = Html.component({
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
+				// stopped at its monthly limit, that is first: nothing else here goes until it is raised
+				stopped && spending,
 				// the person's conversation with this bot goes on where it is; a first message makes it
 				conversation !== undefined
 					? h.div.attrs(sx(styles.opening)).children(
@@ -816,6 +848,7 @@ const BotHomeShown = Html.component({
 							picker,
 							model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
 						),
+				!stopped && spending,
 				!teammate &&
 					h.section
 						.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
@@ -890,7 +923,12 @@ const BotHomeShown = Html.component({
 						CheckIn(h, { key: `check-in:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						Tasks(h, {
 							key: `tasks:${bot.id}`,
-							props: { bot: bot.id, name: bot.name, botPaused: bot.paused },
+							props: {
+								bot: bot.id,
+								name: bot.name,
+								botPaused: bot.paused,
+								spends: spend?.tasks ?? [],
+							},
 						}),
 					),
 				!teammate &&

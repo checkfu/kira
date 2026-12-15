@@ -272,6 +272,8 @@ export const makeBotWatches = (
 		  }
 		| undefined = () => undefined,
 	beat: () => void = () => undefined,
+	/** Whether the agent service starts no turn of a bot's now, for its monthly limit. */
+	atLimit: (bot: string, now: number) => boolean = () => false,
 ) => {
 	/** The event watches that listen, each with its trigger: those of bots that are made and not paused. */
 	const listening = (bot?: string) =>
@@ -405,12 +407,12 @@ export const makeBotWatches = (
 
 	/**
 	 * The watches with something to start for, each with when it may: one whose bot is paused or
-	 * not made yet waits; one that started WATCH_AN_HOUR chats this hour waits out the hour.
+	 * not made yet, or is stopped at its monthly limit, waits; one that started WATCH_AN_HOUR chats this hour waits out the hour.
 	 */
 	const waiting = (now: number) =>
 		rows(sql, WatchRow, `${WATCH_SELECT} WHERE paused = 0`).flatMap((found) => {
 			const bot = hosted.get(found.bot)
-			if (bot === undefined || bot.state !== "ready" || bot.paused) {
+			if (bot === undefined || bot.state !== "ready" || bot.paused || atLimit(found.bot, now)) {
 				return []
 			}
 			const matched = matching(found)

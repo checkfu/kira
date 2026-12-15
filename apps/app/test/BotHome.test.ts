@@ -225,6 +225,9 @@ const hers = () => {
 	return board.hosted.of(BEA)
 }
 
+/** A bot nobody has spent anything with, and with no limit. */
+const NO_SPEND = { month: null, standing: { _tag: "None" }, tasks: [] } as const
+
 // SEEN: "No earlier conversations with Max." stood beside a bot that had chats, while they were being read
 it("says a bot has no chats only once its chats have been read", () => {
 	const bots = hers()
@@ -234,6 +237,7 @@ it("says a bot has no chats only once its chats have been read", () => {
 				s.loaded("bots", bots)
 					.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 					.loaded("shared", [])
+					.loaded("spend", NO_SPEND)
 					.loaded("people", [])
 					.loaded("models", ["anthropic/model-1"])
 					.expectMount(DialogFrame({}))
@@ -258,6 +262,7 @@ const home = () => {
 			.loaded("bots", bots)
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 			.loaded("shared", [])
+			.loaded("spend", NO_SPEND)
 			.loaded("people", [])
 			.loaded("chats", [])
 			.loaded("models", ["anthropic/model-1"])
@@ -304,6 +309,7 @@ describe("finding one of a bot's chats", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", [])
+						.loaded("spend", NO_SPEND)
 						.loaded("people", [])
 						.loaded("models", ["anthropic/model-1"])
 						// as few as the sidebar lists: nothing to find them with
@@ -547,6 +553,7 @@ describe("a bot shared with teammates", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", board.hosted.sharedWith(BEA))
+						.loaded("spend", NO_SPEND)
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
@@ -598,6 +605,7 @@ describe("a shared bot that failed", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", board.hosted.sharedWith(BEA))
+						.loaded("spend", NO_SPEND)
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
 						.loaded("models", ["anthropic/model-1"])
@@ -641,6 +649,7 @@ describe("a bot its host forgot", () => {
 							.loaded("bots", board.hosted.of(viewer))
 							.loaded("me", { email: viewer, name: "Viewer", prefix: "KIR" })
 							.loaded("shared", board.hosted.sharedWith(viewer))
+							.loaded("spend", NO_SPEND)
 							.loaded("people", board.people.list())
 							.loaded("chats", [])
 							.loaded("models", ["anthropic/model-1"])
@@ -992,6 +1001,139 @@ describe("arriving on a bot's page", () => {
 				HtmlLocator.role("textbox", { name: "Message Max" }),
 				FocusDraft({ focus: true, fine: true }),
 			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("what a bot costs", () => {
+	const NOW = Date.now()
+	const TASK = `task_${"1".repeat(32)}`
+	const section = HtmlLocator.role("region", { name: "What it costs" })
+	const field = HtmlLocator.role("textbox", { name: "Monthly limit, in dollars" })
+	/** Bea's bot, its limit, and what the agent service said was spent of it. */
+	const limited = (limit: number | null, spent: number) =>
+		world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "orange-blob", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			if (limit !== null) {
+				made.hosted.edit(MAX, { limit }, person(BEA, 5))
+				made.botBudgets.kept(
+					{ bot: MAX, agent: "host-agent" },
+					{ budget: "bdg_1", limit, spent },
+					NOW,
+				)
+			}
+		})
+
+	it("says this month's, what it can't price, and what a run of a task comes to", async () => {
+		const { board, layer } = limited(null, 0)
+		board.tasks.add(
+			{
+				id: TASK,
+				bot: MAX,
+				prompt: "What is due?",
+				cron: "0 9 * * *",
+				timezone: "UTC",
+				runsIn: "chat",
+			},
+			person(BEA, NOW - 2 * 86_400_000),
+		)
+		const [chat = ""] = board.tasks.due(board.tasks.get(TASK)?.nextAt ?? 0)
+		board.costs.keep(chat, [{ turn: 1, micros: 120_000, unpriced: 0, at: NOW }])
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(BEA, NOW))
+		board.costs.keep(CHAT, [{ turn: 1, micros: 300_000, unpriced: 1, at: NOW }])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						section,
+						Locator.text(
+							"This month: at least $0.42, in its conversations and tasks with everyone.",
+						),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("about $0.12 a run")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes a monthly limit from its person, and says what is not one", async () => {
+		const { board, layer } = limited(null, 0)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(Locator.inside(section, Locator.text("Nothing spent yet this month.")))
+				.toExist()
+			yield* page.type(field, "lots")
+			yield* page.click(
+				Locator.inside(section, HtmlLocator.role("button", { name: "Save the limit" })),
+			)
+			yield* page
+				.expect(Locator.inside(section, Locator.text("A spending limit is an amount in dollars")))
+				.toExist()
+			yield* page.type(field, "5")
+			yield* page.click(
+				Locator.inside(section, HtmlLocator.role("button", { name: "Save the limit" })),
+			)
+			yield* page
+				.expect(Locator.inside(section, Locator.text("The limit is now $5.00 a month.")))
+				.toExist()
+			assert.deepStrictEqual(board.botBudgets.standing(MAX, NOW), {
+				_tag: "Setting",
+				limit: 5_000_000,
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("at its limit says why it stopped, and is raised to more than it has spent", async () => {
+		const { board, layer } = limited(5_000_000, 5_100_000)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						section,
+						Locator.text(
+							"It stopped: it reached its monthly limit of $5.00. Nothing it did is lost.",
+						),
+					),
+				)
+				.toExist()
+			const raise = HtmlLocator.role("button", { name: "Raise the limit" })
+			yield* page.type(field, "5.05")
+			yield* page.click(raise)
+			yield* page
+				.expect(Locator.inside(section, Locator.text("the limit has to be more than that")))
+				.toExist()
+			yield* page.type(field, "10")
+			yield* page.click(raise)
+			yield* page
+				.expect(Locator.inside(section, Locator.text("The limit is now $10.00 a month.")))
+				.toExist()
+			assert.deepStrictEqual(
+				board.botBudgets.untold(9).map((each) => each.limit),
+				[10_000_000],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("near its limit says how much of it is spent, and it can be removed", async () => {
+		const { board, layer } = limited(5_000_000, 4_200_000)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(
+					Locator.inside(section, Locator.text("$4.20 of its monthly limit of $5.00 is spent.")),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the limit" }))
+			yield* page.expect(Locator.inside(section, Locator.text("The limit is removed."))).toExist()
+			assert.strictEqual(board.botBudgets.unwanted(9).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
