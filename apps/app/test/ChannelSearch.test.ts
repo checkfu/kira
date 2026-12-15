@@ -66,6 +66,20 @@ describe("search in a channel", () => {
 	})
 })
 
+describe("opening the search", () => {
+	it("puts the caret in its field as it opens, so what is typed next lands there", async () => {
+		const { layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Search this conversation" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Search general")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a found message's words", () => {
 	it("are one line, cut where they run long", () => {
 		assert.strictEqual(hitWords("  Two\n\nlines   here "), "Two lines here")
