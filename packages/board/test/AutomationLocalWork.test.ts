@@ -24,7 +24,11 @@ const flow: Definition = {
 
 const withAgent: Definition = {
 	...flow,
-	steps: { ...flow.steps, say: { kind: "agent", prompt: "Hi", next: null } },
+	steps: {
+		...flow.steps,
+		pause: { kind: "wait", seconds: 5, next: "say" },
+		say: { kind: "agent", prompt: "Hi", next: null },
+	},
 }
 
 /** Run by hand, and admitted: the run's id. */

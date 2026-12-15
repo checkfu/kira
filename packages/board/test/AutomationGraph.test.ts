@@ -16,6 +16,27 @@ const definition = (
 })
 const none = () => false
 
+/** A node a loop's bot goes round by, as far as the test follows it. */
+const readNode = Schema.decodeUnknownSync(
+	Schema.Union([
+		Schema.Struct({
+			type: Schema.Literal("code"),
+			script: Schema.String,
+			then: Schema.Struct({ out: Schema.String }),
+		}),
+		Schema.Struct({
+			type: Schema.Literal("agent"),
+			then: Schema.Struct({ done: Schema.String }),
+		}),
+		Schema.Struct({ type: Schema.Literal("if"), else: Schema.String }),
+	]),
+)
+const readHeld = Schema.decodeUnknownSync(
+	Schema.Struct({ item: Schema.Json, going: Schema.Boolean, more: Schema.Boolean }),
+)
+/** What a script answers, as the service keeps it. */
+const readJson = (value: unknown) => Schema.decodeUnknownSync(Schema.Json)(structuredClone(value))
+
 describe("an automation as Checkfu's workflow", () => {
 	it("makes one node per step under its own id, texts as they are", () => {
 		const made = graphOf(
@@ -35,7 +56,7 @@ describe("an automation as Checkfu's workflow", () => {
 				tell: { kind: "agent", prompt: "Say what is down: {{nodes.fetch.output}}", next: "pause" },
 				pause: { kind: "wait", seconds: 60, next: "ask" },
 				ask: { kind: "approve", message: "Page the on-call?", yes: "done", no: null },
-				done: { kind: "end", result: "{{nodes.tell.output}}" },
+				done: { kind: "end", result: "{{trigger.body.service}}" },
 			}),
 			none,
 		)
@@ -75,7 +96,7 @@ describe("an automation as Checkfu's workflow", () => {
 						message: "Page the on-call?",
 						then: { approved: "done", declined: null, timed_out: null },
 					},
-					done: { type: "end", result: "{{nodes.tell.output}}" },
+					done: { type: "end", result: "{{trigger.body.service}}" },
 				},
 			},
 		})
@@ -116,20 +137,30 @@ describe("an automation as Checkfu's workflow", () => {
 			},
 			then: { billing: "e", sign_in: null, other: null, unsure: null },
 		})
-		assert.deepStrictEqual(
-			graphOf(
-				definition({ d: { kind: "decide", question: "?", paths: { "Not sure": null, no: null } } }),
-				none,
-			),
-			{
-				problems: [
-					{
-						step: "d",
-						why: 'The answer "Not sure" must be lower-case letters, digits and _, starting with a letter.',
-					},
-				],
+	})
+
+	it("sends answers in a person's own words under names the service takes, each with its words", () => {
+		const decided = (paths: Readonly<Record<string, null>>) => {
+			const made = graphOf(definition({ d: { kind: "decide", question: "?", paths } }), none)
+			return "graph" in made ? made.graph.nodes["d"] : made.problems
+		}
+		// as the page writes a new one: SEEN, this was refused as it was turned on
+		assert.deepStrictEqual(decided({ Yes: null, No: null }), {
+			type: "decide",
+			input: "{{trigger.body}}",
+			question: { type: "yes_no", ask: "?" },
+			then: { yes: null, no: null, unsure: null },
+		})
+		assert.deepStrictEqual(decided({ "Not sure": null, unsure: null, "Ünter!": null, no: null }), {
+			type: "decide",
+			input: "{{trigger.body}}",
+			question: {
+				type: "choose",
+				ask: "?",
+				options: { not_sure: "Not sure", answer_2: "unsure", nter: "Ünter!", no: "no" },
 			},
-		)
+			then: { not_sure: null, answer_2: null, nter: null, no: null, unsure: null },
+		})
 	})
 
 	it("puts a loop's step inside it, and waits for another automation Kira runs as a step", () => {
@@ -248,6 +279,80 @@ describe("an automation as Checkfu's workflow", () => {
 			type: "end",
 			result: "post is turned off: nothing went out.",
 		})
+	})
+
+	const asking = (over: Definition["steps"] = {}) =>
+		definition({
+			each: { kind: "loop", items: "{{trigger.body.names}}", max: 10, each: "ask", next: "done" },
+			ask: {
+				kind: "agent",
+				prompt: "Greet {{trigger.item.name}}, {{ trigger.index }} of {{trigger.body.items}}",
+				next: null,
+			},
+			done: { kind: "end", result: "{{nodes.each.output}}" },
+			...over,
+		})
+
+	it("goes round a loop's bot once for each item, and answers with what each gave", () => {
+		const made = graphOf(asking(), none)
+		assert.ok("graph" in made, JSON.stringify(made))
+		const { start, nodes } = made.graph
+		assert.strictEqual(
+			nodes["ask"]?.["prompt"],
+			"Greet {{nodes.each__item.output.item.name}}, {{nodes.each__item.output.index }} of {{trigger.body.items}}",
+		)
+		/** The graph run as the service runs one: what it asked the bot of, and what the loop gave. */
+		const run = (names: Schema.Json) => {
+			const gave: Record<string, { readonly output: Schema.Json }> = {}
+			const asked: Array<Schema.Json> = []
+			let backs = 0
+			for (let at = start, steps = 0; at !== "done"; steps += 1) {
+				assert.isBelow(steps, 100)
+				const node = readNode(nodes[at])
+				if (node.type === "code") {
+					gave[at] = { output: readJson(ran(node, { body: { names } }, gave)) }
+					at = node.then.out
+					continue
+				}
+				const held = readHeld(gave["each__item"]?.output)
+				if (node.type === "agent") {
+					asked.push(held.item)
+					gave[at] = { output: { text: `Hi ${String(held.item)}` } }
+					at = node.then.done
+				} else if (at === "each__more") {
+					at = held.going ? "ask" : node.else
+				} else if (held.more) {
+					// the tenth time is refused by the service, and goes to the end instead
+					backs += 1
+					at = backs >= 10 ? "each" : "each__item"
+				} else {
+					at = node.else
+				}
+			}
+			return { asked, gave: gave["each"]?.output }
+		}
+		for (const count of [0, 1, 2, 10]) {
+			const names = Array.from({ length: count }, (_, at) => `p${at}`)
+			assert.deepStrictEqual(run(names), {
+				asked: names,
+				gave: names.map((name) => ({ text: `Hi ${name}` })),
+			})
+		}
+		assert.throws(() => run(Array.from({ length: 11 }, String)), /at most 10 items/u)
+		assert.throws(() => run("no list"), /has to be a list/u)
+	})
+
+	it("leads to a loop's bot by its next item, dry and not, and takes another bot for it", () => {
+		const first = {
+			first: { kind: "wait", seconds: 1, next: "each" },
+			ask: { kind: "agent", prompt: "Hi", bot: "bot_other", next: null },
+		} satisfies Definition["steps"]
+		for (const how of [{}, { dry: true }]) {
+			const made = graphOf({ ...asking(first), start: "first" }, none, {}, how)
+			assert.ok("graph" in made, JSON.stringify(made))
+			assert.deepStrictEqual(made.graph.nodes["first"]?.["then"], { out: "each__item" })
+			assert.deepStrictEqual(made.graph.nodes["ask"]?.["vault_ids"], ["kira-step-bot:bot_other"])
+		}
 	})
 
 	it("refuses a step named where Kira puts its yes", () => {

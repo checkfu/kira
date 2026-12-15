@@ -1,10 +1,11 @@
 import { actWords } from "./ActCatalog.ts"
+import { BACK, botLoopOf, ITEM, MORE } from "./AutomationBotLoop.ts"
 import { filledIn } from "./AutomationFill.ts"
 import { stepsInOrder } from "./AutomationOrder.ts"
 import { heldIn } from "./AutomationParallel.ts"
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
 import type { Definition, Step, TraceStep } from "./Automations.ts"
-import { isList } from "./JsonValues.ts"
+import { isList, isRecord } from "./JsonValues.ts"
 import { requestWords } from "./WebHeaders.ts"
 import { Option, Schema } from "effect"
 
@@ -103,8 +104,9 @@ const NONE_BEGAN: ReadonlySet<string> = new Set([
  * each item gave back, in their order, or with the first failure alone. So each answer is one time
  * the inner step ran; a loop that failed ran it, and which item failed is not said.
  */
-const eachTime = (step: TraceStep, wrote: Step | undefined): ReadonlyArray<TraceStep> => {
-	if (wrote?.kind !== "loop") {
+const eachTime = (step: TraceStep, definition: Definition): ReadonlyArray<TraceStep> => {
+	const wrote = definition.steps[step.step]
+	if (wrote?.kind !== "loop" || definition.steps[wrote.each]?.kind === "agent") {
 		return []
 	}
 	if (step.failed !== null) {
@@ -123,6 +125,54 @@ const eachTime = (step: TraceStep, wrote: Step | undefined): ReadonlyArray<Trace
 				}),
 			)
 		: [ranStep({ step: wrote.each, within: step.step })]
+}
+
+/**
+ * A run's steps with each loop of a bot's step as the one loop its version wrote: the steps that go
+ * round (AutomationBotLoop.ts) are put away, and each time the bot worked is for the item it had.
+ * The loop stands where it began, and is not done until its last step is.
+ */
+const loopsAsWritten = (
+	definition: Definition,
+	ran: ReadonlyArray<TraceStep>,
+): ReadonlyArray<TraceStep> => {
+	const loops = Object.entries(definition.steps).flatMap(([name]) => {
+		const each = botLoopOf(definition, name)?.loop.each
+		return each === undefined ? [] : [{ name, each }]
+	})
+	return loops.reduce<ReadonlyArray<TraceStep>>((steps, { name, each }) => {
+		const items = steps.filter(({ step }) => step === `${name}${ITEM}`)
+		const [first] = items
+		if (first === undefined) {
+			return steps
+		}
+		const told = items.map(({ output }) => (isRecord(output) ? output["of"] : undefined))
+		const of = told.find((count) => typeof count === "number")
+		const failed = steps.find(
+			({ step, failed: why }) => why !== null && [each, `${name}${ITEM}`, name].includes(step),
+		)
+		const over = steps.find(({ step }) => step === name)
+		const loop = ranStep({
+			step: name,
+			output: over?.output ?? null,
+			failed: failed?.failed ?? null,
+			failedAs: failed?.failedAs ?? null,
+			reached: over !== undefined || failed !== undefined,
+		})
+		let at = 0
+		return steps.flatMap((step) => {
+			if (step === first) {
+				return [loop]
+			}
+			if (step.step === each) {
+				at += 1
+				return [{ ...step, within: name, item: of === undefined ? null : { at, of } }]
+			}
+			return [name, `${name}${ITEM}`, `${name}${MORE}`, `${name}${BACK}`].includes(step.step)
+				? []
+				: [step]
+		})
+	}, ran)
 }
 
 /** A step with what it gave back as a trace shows it. */
@@ -145,7 +195,10 @@ export const withWritten = (
 		return ran.map(shown)
 	}
 	const holders = heldIn(definition)
-	const all = ran.flatMap((step) => [step, ...eachTime(step, definition.steps[step.step])])
+	const all = loopsAsWritten(definition, ran).flatMap((step) => [
+		step,
+		...eachTime(step, definition),
+	])
 	const filled = filledIn(definition, all, trigger, wordsOf)
 	const rows = all.map((step, index): TraceStep => {
 		const wrote = definition.steps[step.step]

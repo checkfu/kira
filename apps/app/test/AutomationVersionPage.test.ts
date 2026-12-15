@@ -23,7 +23,7 @@ const first: Definition = {
 			kind: "web",
 			method: "POST",
 			url: "https://example.com/in",
-			headers: { Authorization: "Bearer {{trigger.body.token}}", "X-Team": "red" },
+			headers: { "X-Api-Key": "Bearer {{trigger.body.token}}", "X-Team": "red" },
 			next: null,
 		},
 	},
@@ -83,7 +83,7 @@ describe("what is different between two versions", () => {
 				...first.steps,
 				post: {
 					...post,
-					headers: { Authorization: "Bearer {{trigger.body.key}}", "X-Team": "red" },
+					headers: { "X-Api-Key": "Bearer {{trigger.body.key}}", "X-Team": "red" },
 				},
 			},
 		}

@@ -33,7 +33,7 @@ const triage: Definition = {
 			kind: "web",
 			method: "POST",
 			url: "https://hooks.example.com/{{trigger.body.who.name}}",
-			headers: { Authorization: "Bearer {{trigger.body.token}}" },
+			headers: { "X-Api-Key": "Bearer {{trigger.body.token}}" },
 			body: "{{nodes.read.output.text}} {{nodes.read.output.tags}} {{nodes.read.output.gone}}",
 			next: null,
 		},
@@ -109,7 +109,7 @@ describe("a step filled in as Kira reads it", () => {
 			steps.map((step) => step.filled),
 			[
 				"Read Crash by Bea.",
-				`POST https://hooks.example.com/Bea\nAuthorization: ${SECRET_SHOWN}\n\nIt crashed. ["a","b"] `,
+				`POST https://hooks.example.com/Bea\nX-Api-Key: ${SECRET_SHOWN}\n\nIt crashed. ["a","b"] `,
 			],
 		)
 	})
@@ -130,7 +130,7 @@ describe("a step filled in as Kira reads it", () => {
 		)
 		assert.strictEqual(
 			filed?.filled,
-			`POST ${sent.url}\nAuthorization: ${SECRET_SHOWN}\n\n${sent.body}`,
+			`POST ${sent.url}\nX-Api-Key: ${SECRET_SHOWN}\n\n${sent.body}`,
 		)
 	})
 
