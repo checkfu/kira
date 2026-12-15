@@ -197,7 +197,7 @@ const styles = stylex.create({
 	/** the panel's own actions: kind, and where the step goes */
 	// on one line: the kind gives way, so at 390 its move and remove stay beside it
 	panelTools: { display: "flex", alignItems: "center", gap: space.sm },
-	panelKind: { inlineSize: "auto", minInlineSize: 0, flexShrink: 1 },
+	panelKind: { inlineSize: "auto", minInlineSize: 0, flexShrink: 1, textOverflow: "ellipsis" },
 })
 
 /** Said beside a request's retries, and where they would be for one that has none. */
