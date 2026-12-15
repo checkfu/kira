@@ -403,10 +403,21 @@ export const makeNotices = (sql: Sql) => {
 				// a direct conversation is one conversation: whatever is said there is news to each of
 				// its other members, a reply as much as a first message
 				follow(message.author, "message", message.parent ?? record, line.actor.at, true)
+				// one who muted the conversation hears of it no more
+				const mutedHere = new Set(
+					rows(
+						sql,
+						Schema.Struct({ person: Schema.String }),
+						"SELECT person FROM channel_mutes WHERE channel = ?",
+						message.home,
+					).map((row) => row.person),
+				)
 				return {
 					subject: ["channel", message.home],
 					source: ["message", record],
-					hear: directMembers.map((person) => ({ person, reason: "direct" as const })),
+					hear: directMembers
+						.filter((person) => !mutedHere.has(person))
+						.map((person) => ({ person, reason: "direct" as const })),
 				}
 			}
 			if (message.home_type === "channel") {

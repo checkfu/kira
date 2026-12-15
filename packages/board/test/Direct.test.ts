@@ -640,6 +640,32 @@ describe("direct conversations", () => {
 		)
 	})
 
+	it("tells nobody who muted it, whatever is said in it, and the others still", () => {
+		const { board } = world()
+		board.channels.mute("dm1", true, person(BOB, 20))
+		board.messages.post(
+			{ id: "said9", homeType: "channel", home: "dm1", body: "After the mute" },
+			person(ADA, 21),
+			"m9",
+		)
+		board.messages.post(
+			{ id: "said10", homeType: "channel", home: "dm1", body: "From Bob" },
+			person(BOB, 22),
+			"m10",
+		)
+		const counts = (email: string) =>
+			board.notices.inbox(email).entries.find((each) => each.subject === "dm1")?.count ?? 0
+		const before = counts(BOB)
+		board.messages.post(
+			{ id: "said11", homeType: "channel", home: "dm1", body: "Once more" },
+			person(ADA, 23),
+			"m11",
+		)
+		assert.strictEqual(counts(BOB), before)
+		// Ada did not mute it: Bob's words tell her
+		assert.isAbove(counts(ADA), 0)
+	})
+
 	it("one for each set of people, fixed, and one's own is one's notes", () => {
 		const { board } = world()
 		const again = board.channels.start({ id: "dm9", with: [ADA] }, person(BOB, 30), "again")
