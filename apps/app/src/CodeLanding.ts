@@ -117,7 +117,7 @@ export const landingWords = (landing: Landing): string | null => {
 		case "BranchOnly": {
 			return landing.at._tag === "Host"
 				? `Its work is on its branch ${landing.branch}. No pull request is open for it.`
-				: `Its work is on branch ${landing.branch} on its machine. Kira never pushes from a person's machine: to push it and open a pull request, run these there.`
+				: `Its work is on branch ${landing.branch} on its machine. Its owner can open a pull request from here, or run these there.`
 		}
 		case "Open": {
 			return `Pull request #${landing.pull.number} is ${pullStanding(landing.pull)}.`
@@ -170,16 +170,18 @@ export const askToFixChecks = (pull: PullRequest, branch: string): string =>
  * The one next step for a session's owner, on its way to merged:
  *
  * - `Pull`, `Checks`: ask its agent for the pull request, or to fix the checks failing on it.
+ * - `Push`: have its machine push its branch and open the pull request, once no agent there can.
  * - `Merge`: ask about merging it, which reads it from the code host first.
  * - `End`: it is merged, and the session is still there.
  * - `LookedOver`, `Archive`: it is merged and the session is over: its person says they looked it
  *   over, then puts it away.
- * - `None`: nothing to press now. Only its owner has a next step. What its agent does waits until
- *   that agent is on the host, there and at rest: one at work is not interrupted with it.
+ * - `None`: nothing to press now. Only its owner has a next step, and an agent at work is not
+ *   interrupted with one. An agent at rest is asked; once it is over, only a machine can still push.
  */
 export type NextStep =
 	| { readonly _tag: "None" }
 	| { readonly _tag: "Pull"; readonly text: string }
+	| { readonly _tag: "Push" }
 	| { readonly _tag: "Checks"; readonly text: string }
 	| { readonly _tag: "Merge"; readonly pull: PullRequest }
 	| { readonly _tag: "End" }
@@ -191,8 +193,10 @@ const NO_STEP: NextStep = { _tag: "None" }
 export interface StepFacts {
 	readonly id: string
 	readonly owner: boolean
-	/** its agent is on the host, there and at rest */
+	/** its agent is there and at rest: it takes what is asked of it */
 	readonly listening: boolean
+	/** it runs on a person's machine, whose own git and gh land its work once its agent is gone */
+	readonly onMachine: boolean
 	readonly over: boolean
 	readonly reviewed: boolean
 	readonly archived: boolean
@@ -210,16 +214,18 @@ export const nextStep = (landing: Landing, is: StepFacts, fixes: string | null):
 			return NO_STEP
 		}
 		case "BranchOnly": {
-			return is.listening && landing.at._tag === "Host"
+			return is.listening
 				? { _tag: "Pull", text: askForPull(landing.branch, fixes) }
-				: NO_STEP
+				: is.onMachine && is.over
+					? { _tag: "Push" }
+					: NO_STEP
 		}
 		case "Open": {
-			return !is.listening
-				? NO_STEP
-				: failingChecks(landing.pull).length > 0
-					? { _tag: "Checks", text: askToFixChecks(landing.pull, branchOf(is.id)) }
-					: { _tag: "Merge", pull: landing.pull }
+			return is.listening && failingChecks(landing.pull).length > 0
+				? { _tag: "Checks", text: askToFixChecks(landing.pull, branchOf(is.id)) }
+				: is.listening || (is.onMachine && is.over)
+					? { _tag: "Merge", pull: landing.pull }
+					: NO_STEP
 		}
 		case "Merged": {
 			return !is.over ? { _tag: "End" } : is.reviewed ? { _tag: "Archive" } : { _tag: "LookedOver" }
@@ -238,8 +244,8 @@ const METHOD_WORDS = {
 } as const satisfies Record<MergeMethod, string>
 
 /** What merging does, in words: at which commit, how its checks stand there, and how. */
-export const mergeWords = (now: PullNow, method: MergeMethod): string =>
-	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} Its agent merges it ${METHOD_WORDS[method]}, if GitHub's rules for the branch allow it. Kira can't undo a merge.`
+export const mergeWords = (now: PullNow, method: MergeMethod, by: "agent" | "machine"): string =>
+	`${now.repo} at commit ${now.head.slice(0, 10)}. ${checksSentence(now.checks)} Its ${by} merges it ${METHOD_WORDS[method]}${by === "machine" ? " with the gh signed in there" : ""}, if GitHub's rules for the branch allow it. Kira can't undo a merge.`
 
 const styles = stylex.create({
 	line: {

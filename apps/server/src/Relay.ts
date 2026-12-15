@@ -1,5 +1,6 @@
 import {
 	CHECKS_PROGRAM,
+	LANDS,
 	MAX_KEYS,
 	packView,
 	readFromMachine,
@@ -8,6 +9,9 @@ import {
 } from "@kira/wire/Machine"
 import type {
 	FromMachine,
+	MergeOutcome,
+	MergeWords,
+	PushOutcome,
 	SayOutcome,
 	Size,
 	StopOutcome,
@@ -50,6 +54,7 @@ export interface MachineLine {
 }
 
 const checksProgram = ({ can }: MachineLine) => can.includes(CHECKS_PROGRAM)
+const lands = ({ can }: MachineLine) => can.includes(LANDS)
 
 /** A page showing one terminal. */
 export interface PageLine {
@@ -104,6 +109,16 @@ export type SayAnswer =
 	| { readonly _tag: "Outdated" }
 	| { readonly _tag: "Unanswered" }
 
+/**
+ * How having a machine push or merge came out. `Offline`, and `Outdated`, whose connector can't: it
+ * was never asked. `Unanswered`: it was, and its line went before it answered, so it may be done.
+ */
+export type LandAnswer<Outcome> =
+	| { readonly _tag: "Answered"; readonly outcome: Outcome }
+	| { readonly _tag: "Offline" }
+	| { readonly _tag: "Outdated" }
+	| { readonly _tag: "Unanswered" }
+
 /** A machine's answer to something asked of it under a number. */
 type Reply = Extract<FromMachine, { readonly ask: number }>
 
@@ -144,6 +159,15 @@ export const makeRelay = (lines: Lines) => {
 		return () => {
 			asking.delete(ask)
 		}
+	}
+	/** Why a machine can't be asked to push or merge, or nothing. */
+	const cannotLand = () => {
+		const machine = lines.machine()
+		return machine === undefined
+			? ({ _tag: "Offline" } as const)
+			: lands(machine)
+				? undefined
+				: ({ _tag: "Outdated" } as const)
 	}
 	return {
 		/** The machine's line is up: every page hears so, and every open view is asked for again. */
@@ -188,7 +212,13 @@ export const makeRelay = (lines: Lines) => {
 				lines.machine()?.saidCan(words.can)
 				return
 			}
-			if (words._tag === "patched" || words._tag === "stopped" || words._tag === "said") {
+			if (
+				words._tag === "patched" ||
+				words._tag === "stopped" ||
+				words._tag === "said" ||
+				words._tag === "pushed" ||
+				words._tag === "merged"
+			) {
 				settle(words.ask, words)
 				return
 			}
@@ -300,6 +330,50 @@ export const makeRelay = (lines: Lines) => {
 					if (reply === null) {
 						answer({ _tag: "Unanswered" })
 					} else if (reply._tag === "said") {
+						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			)
+		},
+		/** Has the machine push a session's branch and open its pull request (see `put`). */
+		askPush: (
+			session: string,
+			fixes: string | null,
+			answer: (answer: LandAnswer<PushOutcome>) => void,
+		) => {
+			const not = cannotLand()
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "push", ask, session, fixes }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "pushed") {
+						answer({ _tag: "Answered", outcome: reply.outcome })
+					}
+				},
+			)
+		},
+		/** Has the machine merge a session's pull request (see `put`). */
+		askMerge: (
+			session: string,
+			pull: MergeWords,
+			answer: (answer: LandAnswer<MergeOutcome>) => void,
+		) => {
+			const not = cannotLand()
+			if (not !== undefined) {
+				answer(not)
+				return () => {}
+			}
+			return put(
+				(ask) => ({ _tag: "merge", ask, session, pull }),
+				(reply) => {
+					if (reply === null) {
+						answer({ _tag: "Unanswered" })
+					} else if (reply._tag === "merged") {
 						answer({ _tag: "Answered", outcome: reply.outcome })
 					}
 				},

@@ -1,8 +1,15 @@
-import { CHECKS_PROGRAM, packView, readToMachine, readToPage, unpackView } from "@kira/wire/Machine"
-import type { Size } from "@kira/wire/Machine"
+import {
+	CHECKS_PROGRAM,
+	LANDS,
+	packView,
+	readToMachine,
+	readToPage,
+	unpackView,
+} from "@kira/wire/Machine"
+import type { PushOutcome, Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
-import type { PageLine, PatchAnswer, SayAnswer, StopAnswer } from "../src/Relay.ts"
+import type { LandAnswer, PageLine, PatchAnswer, SayAnswer, StopAnswer } from "../src/Relay.ts"
 
 const KEYS = new TextEncoder().encode("ls\r")
 const SIZE = JSON.stringify({ _tag: "size", cols: 80, rows: 24 })
@@ -246,6 +253,28 @@ describe("a changed file asked of a machine", () => {
 		setOnline(false)
 		relay.askStop("s1", (answer) => void stops.push(answer))
 		assert.deepStrictEqual(stops.at(-1), { _tag: "Offline" })
+	})
+
+	it("has it push only when its connector can, and knows a push it never heard the end of", () => {
+		const heard: Array<LandAnswer<PushOutcome>> = []
+		const old = setUp()
+		old.relay.askPush("s1", null, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(old.words(), [])
+		const { relay, words, setOnline } = setUp({ online: true, can: [LANDS] })
+		relay.askPush("s1", "KIR-12", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(words(), [{ _tag: "push", ask: 1, session: "s1", fixes: "KIR-12" }])
+		const outcome = { _tag: "Opened", url: "https://github.com/acme/web/pull/7", left: 0 } as const
+		relay.machineSaid(JSON.stringify({ _tag: "pushed", ask: 1, outcome }))
+		relay.askPush("s1", null, (answer) => void heard.push(answer))
+		setOnline(false)
+		relay.machineLeft()
+		relay.askPush("s1", null, (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [
+			{ _tag: "Outdated" },
+			{ _tag: "Answered", outcome },
+			{ _tag: "Unanswered" },
+			{ _tag: "Offline" },
+		])
 	})
 
 	it("has it say something to an agent the same way", () => {

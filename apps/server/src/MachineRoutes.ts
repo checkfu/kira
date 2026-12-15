@@ -8,7 +8,9 @@ import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import type { SessionBase } from "@kira/board/SessionBase"
 import { SetupAnswer } from "@kira/board/SetupWords"
+import { onGitHub } from "@kira/board/PullRequests"
 import { person } from "@kira/board/Values"
+import type { MergeOutcome, MergeWords, NotLanded, PushOutcome } from "@kira/wire/Machine"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
 import {
 	Admitted,
@@ -39,7 +41,9 @@ import { sendComments } from "./CommentSending.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineWaiting } from "./MachineWaiting.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
-import type { Said } from "./Relay.ts"
+import type { pullFromHost } from "./PullFromHost.ts"
+import { makePullMerging, personsPress } from "./PullMerging.ts"
+import type { LandAnswer, Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 
 /**
@@ -89,6 +93,11 @@ import { answeringFault, recovering } from "./Recover.ts"
  *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
  *                                           the owner's shell (tool null), or another agent
  *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
+ *   POST /api/code/sessions/:id/push        its machine pushes its branch and opens its pull request →
+ *                                           { url, left }: where it is, and how many changed files
+ *                                           were not committed, so are only on that machine
+ *   GET /api/code/sessions/:id/merge?pull=…      that pull request as the code host says it stands now
+ *   POST /api/code/sessions/:id/merge       { pull, head, anyway? } its machine merges it at that commit
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
  *                                      both its owner's alone, and here only for a session on
  *                                      a machine: one on the host is CodeRoutes'
@@ -183,6 +192,18 @@ export interface MachineHand {
 	readonly online: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector is too old to be handed words. */
 	readonly outdated: (machine: string) => Effect.Effect<boolean>
+	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
+	readonly push: (
+		machine: string,
+		session: string,
+		fixes: string | null,
+	) => Effect.Effect<LandAnswer<PushOutcome>>
+	/** Merges a session's pull request, at that commit alone. */
+	readonly merge: (
+		machine: string,
+		session: string,
+		pull: MergeWords,
+	) => Effect.Effect<LandAnswer<MergeOutcome>>
 	/** The board has something new for the machine: it looks, if its line is up. */
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
@@ -194,6 +215,7 @@ const WAITING_ROUTE =
 const SETUP_UNREAD =
 	"Setup is allowed on the machine itself. Load this page again to see how, or to start without it."
 const SETUP_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/setup$/u
+const LAND_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(push|merge)$/u
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|comments|interrupt|end)$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
@@ -306,6 +328,74 @@ export const stopRefused = (asked: StopAsked): string | null => {
 	}
 }
 
+/** What git or gh said of it, after Kira's own words. */
+const andSaid = (words: string, said: string) => (said === "" ? words : `${words} It said: ${said}`)
+
+/** Why a session's work did not land from its machine, in words. */
+const notLanded = (why: NotLanded, said: string): string => {
+	switch (why) {
+		case "no_worktree": {
+			return "That machine keeps no branch for this session."
+		}
+		case "no_remote": {
+			return "Its repository has no remote named origin to push to."
+		}
+		case "default_unknown": {
+			return "Its repository doesn't say which branch is its default, so nothing was pushed."
+		}
+		case "default_branch": {
+			return "Its branch is the repository's default branch. Kira never pushes that one."
+		}
+		case "nothing_committed": {
+			return "Nothing is committed on its branch, so there is nothing to push. Commit its changes on that machine first."
+		}
+		case "no_gh": {
+			return "The gh command isn't on that machine, so nothing was done. Install it there, or use the commands under Changes."
+		}
+		case "signed_out": {
+			return "gh isn't signed in on that machine, so nothing was done. Run gh auth login there, then press again."
+		}
+		case "push_failed": {
+			return andSaid("git didn't push its branch.", said)
+		}
+		case "pull_failed": {
+			return andSaid("Its branch was pushed, but gh didn't open the pull request.", said)
+		}
+		case "not_its_pull": {
+			return "That machine doesn't find this pull request to be from the session's branch, so it was not merged."
+		}
+		case "merge_failed": {
+			return andSaid("gh didn't merge it.", said)
+		}
+	}
+}
+
+const not = (message: string) => Effect.fail(new Answered({ status: 409, message }))
+/** What a machine was asked to land came to, or why it did not, as an answer. */
+const landed = <Done extends { readonly _tag: string }>(
+	asked: LandAnswer<
+		Done | { readonly _tag: "Refused"; readonly why: NotLanded; readonly said: string }
+	>,
+): Effect.Effect<Done, Answered> => {
+	switch (asked._tag) {
+		case "Offline": {
+			return not("Its machine is not connected right now, so nothing was done.")
+		}
+		case "Outdated": {
+			return not("Update the connector on that machine to do this from here.")
+		}
+		case "Unanswered": {
+			return not(
+				"Its machine did not answer in time, and it may be done all the same. Look on GitHub before you press again.",
+			)
+		}
+		case "Answered": {
+			const { outcome } = asked
+			return "why" in outcome ? not(notLanded(outcome.why, outcome.said)) : Effect.succeed(outcome)
+		}
+	}
+}
+
 /** What a page is answered for a file: what the machine said, or why it said nothing. */
 export const patchAnswered = (asked: PatchAsked): FilePatch =>
 	asked._tag === "Answered"
@@ -339,11 +429,16 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		say: () => Effect.succeed({ _tag: "Offline" }),
 		online: () => Effect.succeed(false),
 		outdated: () => Effect.succeed(false),
+		push: () => Effect.succeed({ _tag: "Offline" }),
+		merge: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
 	},
 	/** runs work behind an answer: typing a message in may take a minute */
 	behind: (work: Effect.Effect<void>) => void = () => undefined,
+	/** a pull request as the code host says it stands now */
+	readPull?: typeof pullFromHost,
 ) => {
+	const merging = makePullMerging(board, readPull)
 	const waiting = makeMachineWaiting(board, hand, behind)
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
@@ -905,6 +1000,50 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			)
 		})
 
+	/** A session on the caller's own machine that has had a terminal, going or over. */
+	const landing = (id: string) =>
+		Effect.gen(function* () {
+			const { actor } = yield* asking
+			const { machine } = yield* askBoard(() => board.code.steered(id, actor()))
+			const session = yield* askBoard(() => board.code.get(id))
+			return session === undefined
+				? yield* new Answered({ status: 404, message: "No such session" })
+				: { id, machine, project: session.project, issue: session.issue }
+		})
+
+	/** Its owner has its machine push its branch and open its pull request: one press, one push. */
+	const push = (id: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person pushes from Kira.")
+			const { machine, issue } = yield* landing(id)
+			const number = yield* askBoard(() =>
+				issue === null ? undefined : board.issues.get(issue)?.number,
+			)
+			const { url, left } = yield* Effect.flatMap(
+				hand.push(
+					machine,
+					id,
+					number === undefined ? null : `${board.settings.prefix()}-${number}`,
+				),
+				landed,
+			)
+			return HttpServerResponse.jsonUnsafe({ url: onGitHub(url), left })
+		})
+
+	const mergeLook = (id: string) =>
+		Effect.map(merging.look(landing(id)), (now) =>
+			HttpServerResponse.jsonUnsafe(now, { headers: { "cache-control": "no-store" } }),
+		)
+
+	/** Its owner merges its pull request, at the commit they were shown: its machine runs it. */
+	const merge = (id: string) =>
+		Effect.gen(function* () {
+			const { session, now, method } = yield* merging.asked(landing(id))
+			const { repo, number, head } = now
+			yield* Effect.flatMap(hand.merge(session.machine, id, { repo, number, head, method }), landed)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
 
 	return {
@@ -944,6 +1083,23 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								? setup(setupOf)
 								: method === "POST"
 									? setupAnswered(setupOf)
+									: undefined,
+					),
+					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+				)
+			}
+			const [, landOf, land] = LAND_ROUTE.exec(path) ?? []
+			if (landOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(
+						!isOnMachine(landOf)
+							? undefined
+							: method === "POST"
+								? land === "push"
+									? push(landOf)
+									: merge(landOf)
+								: method === "GET" && land === "merge"
+									? mergeLook(landOf)
 									: undefined,
 					),
 					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),

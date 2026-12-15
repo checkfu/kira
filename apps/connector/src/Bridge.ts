@@ -9,8 +9,14 @@ import type {
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
-import { CHECKS_PROGRAM, packView, readToMachine, unpackView } from "@kira/wire/Machine"
-import type { FromMachine, SayOutcome, StopOutcome } from "@kira/wire/Machine"
+import { CHECKS_PROGRAM, LANDS, packView, readToMachine, unpackView } from "@kira/wire/Machine"
+import type {
+	FromMachine,
+	MergeOutcome,
+	PushOutcome,
+	SayOutcome,
+	StopOutcome,
+} from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
@@ -26,6 +32,7 @@ import { EXTRA_LABEL, makeExtras } from "./Extras.ts"
 import type { TellExtra } from "./Extras.ts"
 import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
+import type { Landing } from "./Landing.ts"
 import type { Places } from "./Places.ts"
 import { makeReadying } from "./Readying.ts"
 import type { Agreements } from "./Readying.ts"
@@ -193,6 +200,8 @@ export interface BridgeOptions {
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
 	readonly places?: Places
+	/** Pushes a session's branch, opens its pull request and merges it, at its owner's press. Left out, none is. */
+	readonly landing?: Landing
 	/** What this machine's owner agreed may make a worktree ready. Left out, nothing is agreed to. */
 	readonly agreed?: Agreements
 	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
@@ -203,6 +212,9 @@ export interface BridgeOptions {
 	readonly shownEvery?: number
 	readonly log?: (line: string) => Effect.Effect<void>
 }
+
+/** What is answered for a session when this machine keeps no worktrees at all. */
+const NO_WORKTREES = { _tag: "Refused", why: "no_worktree", said: "" } as const
 
 interface View {
 	readonly steer: boolean
@@ -636,7 +648,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				const views = new Map<number, View>()
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
 				// first: Kira hands words only to a connector that says it checks what it types to (Delivering.ts)
-				yield* say({ _tag: "hello", can: [CHECKS_PROGRAM] })
+				yield* say({
+					_tag: "hello",
+					can: [CHECKS_PROGRAM, ...(options.landing === undefined ? [] : [LANDS])],
+				})
 				const show = (
 					view: number,
 					terminal: string,
@@ -749,6 +764,25 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 									Effect.flatMap((outcome: SayOutcome) =>
 										say({ _tag: "said", ask: words.ask, outcome }),
 									),
+								),
+							)
+						}
+						// both apart from the line: a push may run the repository's hooks first
+						case "push": {
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.landing?.push(words.session, words.fixes) ??
+										Effect.succeed<PushOutcome>(NO_WORKTREES),
+									(outcome) => say({ _tag: "pushed", ask: words.ask, outcome }),
+								),
+							)
+						}
+						case "merge": {
+							return Effect.forkScoped(
+								Effect.flatMap(
+									options.landing?.merge(words.session, words.pull) ??
+										Effect.succeed<MergeOutcome>(NO_WORKTREES),
+									(outcome) => say({ _tag: "merged", ask: words.ask, outcome }),
 								),
 							)
 						}
