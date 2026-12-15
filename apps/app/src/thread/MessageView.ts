@@ -205,6 +205,11 @@ export interface Shown {
 	 * channel's people read: a session is the whole workspace's to read.
 	 */
 	readonly offersCode: "message" | "comment" | null
+	/**
+	 * The thread's home is archived: its messages are read, not changed. They offer no actions
+	 * and their reactions read only, as the board refuses every change there until it is restored.
+	 */
+	readonly homeArchived: boolean
 }
 
 /**
@@ -282,7 +287,7 @@ const FocusEdit = /* @__PURE__ */ Mount.make(
 export const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, people, me, editing, prefix, picking, now, offersCode }: Shown,
+	{ actors, people, me, editing, prefix, picking, now, offersCode, homeArchived }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
@@ -402,6 +407,7 @@ export const messageView = (
 							names: members.map((member) => nameOf(actors, member)),
 						})),
 						onToggle: (emoji, on) => ThreadMessage.PickedEmoji({ id: message.id, emoji, on }),
+						...(homeArchived ? { can: [] } : {}),
 						picker: {
 							id: `emoji-${message.id}`,
 							open: picking === message.id,
@@ -409,6 +415,7 @@ export const messageView = (
 						},
 					}),
 				editing?.id !== message.id &&
+					!homeArchived &&
 					h.div
 						.attrs({
 							role: "toolbar",
