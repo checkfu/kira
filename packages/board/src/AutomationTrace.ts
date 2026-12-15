@@ -24,6 +24,7 @@ export const ranStep = (
 	reached: true,
 	tookMs: null,
 	tokens: null,
+	micros: null,
 	went: null,
 	...ran,
 })

@@ -150,9 +150,7 @@ describe("a run's steps on its automation's page", () => {
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
 			// named as the page's step rows name them: "read" is "Read"
 			yield* page.expect(Locator.inside(steps, Locator.text("Read"))).toExist()
-			yield* page
-				.expect(Locator.inside(steps, Locator.text("Bot session · 320 tokens in")))
-				.toExist()
+			yield* page.expect(Locator.inside(steps, Locator.text("Bot session · 320 tokens"))).toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("Web request"))).toExist()
 			// what the step is, said to be as written and not filled in
 			yield* page.expect(Locator.inside(steps, Locator.text("As written"))).toHaveCount(3)
@@ -348,7 +346,16 @@ describe("a run's steps as rows", () => {
 			tokens: 40,
 			went: "done",
 		})
-		assert.strictEqual(stepRows([waited], null, false)[0]?.summary, "Bot session · 40 tokens in")
+		assert.strictEqual(stepRows([waited], null, false)[0]?.summary, "Bot session · 40 tokens")
+		// and what it cost, most steps under a cent
+		assert.strictEqual(
+			stepRows([{ ...waited, micros: 4200 }], null, false)[0]?.summary,
+			"Bot session · 40 tokens · under $0.01",
+		)
+		assert.strictEqual(
+			stepRows([{ ...waited, micros: 1_234_000 }], null, false)[0]?.summary,
+			"Bot session · 40 tokens · $1.23",
+		)
 		const handed = ranStep({ step: "work", kind: "agent", tookMs: 100 })
 		assert.strictEqual(stepRows([handed], null, false)[0]?.summary, "Bot session")
 		// any other kind of step is timed as it ran

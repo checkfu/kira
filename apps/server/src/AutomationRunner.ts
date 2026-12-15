@@ -8,6 +8,8 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
+import { centsOf, NOTHING, spendsOf } from "./AutomationSpend.ts"
+import type { Spend } from "./AutomationSpend.ts"
 import { forgets, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
@@ -22,19 +24,6 @@ import { isGone } from "./CodeRuns.ts"
 
 /** How often a run that is going is read again. */
 export const FOLLOW_EVERY = 15_000
-
-/**
- * What Kira counts a run as spending, in cents, until Checkfu reports cost: the input tokens of its
- * model calls at three dollars a million, rounded up.
- */
-export const CENTS_PER_MILLION_TOKENS = 300
-export const spentOf = (run: CheckfuRun): number => {
-	const tokens = run.steps.reduce(
-		(sum, step) => sum + (step.input_tokens ?? 0) + (step.guard?.input_tokens ?? 0),
-		0,
-	)
-	return Math.ceil((tokens * CENTS_PER_MILLION_TOKENS) / 1_000_000)
-}
 
 /** How a run Checkfu says is over ended; undefined while it goes. */
 export const endedHowOf = (status: string): EndedHow | undefined => {
@@ -78,7 +67,14 @@ const refused = (error: CheckfuError) =>
 
 type Calls = Pick<
 	Checkfu,
-	"twin" | "runAutomation" | "rerun" | "signal" | "automationRun" | "cancelRun" | "resolveApproval"
+	| "twin"
+	| "runAutomation"
+	| "rerun"
+	| "signal"
+	| "automationRun"
+	| "cancelRun"
+	| "resolveApproval"
+	| "sessionSpend"
 >
 
 /** What a dry run's stand-in for an outward step gives back. */
@@ -99,11 +95,12 @@ export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
 	)
 /**
  * A run's steps as the host ran them: what went wrong at each, what it gave back (whole but for
- * its credentials; it is cut as it is shown), how long it took and which way it went. The host keeps no step's filled-in input, so none is given.
+ * its credentials; it is cut as it is shown), how long it took, what it spent (`spends`, in the
+ * steps' order) and which way it went. The host keeps no step's filled-in input, so none is given.
  */
-export const traceOf = (run: CheckfuRun): ReadonlyArray<TraceStep> =>
-	run.steps.map((step) => {
-		const tokens = (step.input_tokens ?? 0) + (step.guard?.input_tokens ?? 0)
+export const traceOf = (run: CheckfuRun, spends: ReadonlyArray<Spend>): ReadonlyArray<TraceStep> =>
+	run.steps.map((step, at) => {
+		const { tokens, micros } = spends[at] ?? NOTHING
 		return ranStep({
 			step: step.node,
 			failed: step.error?.message ?? null,
@@ -113,6 +110,7 @@ export const traceOf = (run: CheckfuRun): ReadonlyArray<TraceStep> =>
 					? null
 					: Math.max(0, Math.round(step.finished_at - step.started_at)),
 			tokens: tokens > 0 ? Math.round(tokens) : null,
+			micros: micros > 0 ? Math.round(micros) : null,
 			went: step.exit ?? null,
 		})
 	})
@@ -358,7 +356,7 @@ export const makeAutomationRunner = (
 				}
 				continue
 			}
-			const spent = spentOf(read.success)
+			const spent = centsOf(yield* spendsOf(checkfu, read.success))
 			const how = endedHowOf(read.success.status)
 			if (how !== undefined) {
 				board.automations.ended(

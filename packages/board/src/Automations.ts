@@ -833,8 +833,10 @@ export const TraceStep = Schema.Struct({
 	reached: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	/** how long it took, where Checkfu timed it */
 	tookMs: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	/** the input tokens its model calls read, where it made any */
+	/** the tokens its model read and wrote, where it used one */
 	tokens: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** what that cost, in millionths of a dollar */
+	micros: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the way out it took, as Checkfu names it */
 	went: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
@@ -1353,6 +1355,8 @@ export const AutomationGlance = Schema.Struct({
 	nextRunAt: Schema.NullOr(Schema.Int),
 	/** cents its runs made since midnight UTC have spent */
 	spentToday: Schema.Int,
+	/** cents its runs made since the first of this month, UTC, have spent */
+	spentMonth: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	/**
 	 * the kind of trigger of the version `bot` is read from: the live version's, or the newest
 	 * version's before one was on; null before any version. Defaults to null when absent, so an app
@@ -1368,6 +1372,11 @@ export const AutomationGlance = Schema.Struct({
 export type AutomationGlance = typeof AutomationGlance.Type
 
 const DAY = 86_400_000
+/** When the month of a moment began, UTC. */
+const monthOf = (at: number): number => {
+	const day = new Date(at)
+	return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1)
+}
 
 const Row = Schema.Struct({
 	...Automation.fields,
@@ -2341,6 +2350,7 @@ export const makeAutomations = (
 					lastHow: Schema.NullOr(EndedHow),
 					lastAt: Schema.NullOr(Schema.Int),
 					spentToday: Schema.Int,
+					spentMonth: Schema.Int,
 					lastTestAt: Schema.NullOr(Schema.Int),
 				}),
 				`SELECT a.id, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
@@ -2348,6 +2358,8 @@ export const makeAutomations = (
 					last.number AS lastNumber, last.ended_how AS lastHow, last.ended_at AS lastAt,
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
 						WHERE automation = a.id AND created_at >= ?) AS spentToday,
+					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
+						WHERE automation = a.id AND created_at >= ?) AS spentMonth,
 					(SELECT MAX(ended_at) FROM automation_runs
 						WHERE automation = a.id AND state = 'ended' AND dry = 1) AS lastTestAt
 				FROM automations AS a
@@ -2357,6 +2369,7 @@ export const makeAutomations = (
 				WHERE a.archived = ?
 				ORDER BY a.created_at DESC, a.id LIMIT 500`,
 				today,
+				monthOf(at),
 				archived ? 1 : 0,
 			).map((row) => {
 				const trigger = row.definition?.trigger
@@ -2379,6 +2392,7 @@ export const makeAutomations = (
 							: { number: row.lastNumber, endedHow: row.lastHow, at: row.lastAt },
 					nextRunAt,
 					spentToday: row.spentToday,
+					spentMonth: row.spentMonth,
 					trigger: trigger?.kind ?? null,
 					lastTestAt: row.lastTestAt,
 				}
@@ -3399,6 +3413,16 @@ export const makeAutomations = (
 			)
 			return run
 		},
+
+		/** Cents its runs made since the first of this month, UTC, have spent. */
+		spentMonth: (id: string, at: number): number =>
+			rows(
+				sql,
+				Schema.Struct({ spent: Schema.Int }),
+				"SELECT COALESCE(SUM(spent), 0) AS spent FROM automation_runs WHERE automation = ? AND created_at >= ?",
+				id,
+				monthOf(at),
+			)[0]?.spent ?? 0,
 
 		/** The policies the live version was turned on with. */
 		policies: (id: string): Policies =>

@@ -1858,6 +1858,10 @@ describe("an automation at a glance", () => {
 		assert.strictEqual(glance?.bot, BOT)
 		assert.deepStrictEqual(glance?.lastRun, { number: 2, endedHow: "failed", at: today + 20 })
 		assert.strictEqual(glance?.spentToday, 7)
+		// both were in January; on the first of February, UTC, the month starts again
+		assert.strictEqual(glance?.spentMonth, 37)
+		assert.strictEqual(made.automations.spentMonth("a1", today), 37)
+		assert.strictEqual(made.automations.glances(31 * DAY)[0]?.spentMonth, 0)
 		// weekdays at nine in London: the slot after now
 		const next = glance?.nextRunAt ?? 0
 		assert.ok(next > today + 60_000 && next - today < 4 * DAY)
@@ -1887,6 +1891,7 @@ describe("an automation at a glance", () => {
 				lastRun: null,
 				nextRunAt: null,
 				spentToday: 0,
+				spentMonth: 0,
 				trigger: "schedule",
 				lastTestAt: null,
 			},
@@ -1920,6 +1925,7 @@ describe("an automation at a glance", () => {
 				lastRun: null,
 				nextRunAt: null,
 				spentToday: 0,
+				spentMonth: 0,
 				trigger: "schedule",
 			}).lastTestAt,
 			null,
@@ -1973,6 +1979,7 @@ describe("an automation at a glance", () => {
 				lastRun: null,
 				nextRunAt: null,
 				spentToday: 0,
+				spentMonth: 0,
 			}).trigger,
 			null,
 		)

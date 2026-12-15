@@ -391,6 +391,7 @@ describe("the automations page", () => {
 			lastRun: null,
 			nextRunAt: null,
 			spentToday: 0,
+			spentMonth: 0,
 		})
 		assert.strictEqual(lastWords(old, 100), "Not run yet")
 	})
