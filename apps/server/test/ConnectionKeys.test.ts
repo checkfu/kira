@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema"
 import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
+import { makeAutomationSecretRoutes, SECRETS_PATH } from "../src/AutomationSecretRoutes.ts"
 import { makeConnectionKeyRoutes } from "../src/ConnectionKeyRoutes.ts"
 
 // A key for a connection: typed on Kira's page, sent to the agent service into the bot's own vault,
@@ -93,6 +94,33 @@ const setUp = () =>
 		)
 		const checkfu = yield* makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, client)
 		const routes = makeConnectionKeyRoutes(board, checkfu)
+		const secretRoutes = makeAutomationSecretRoutes(board, checkfu)
+		/** A card's Save: the value to the ask, by its id */
+		const gives = (who: string, ask: string, body: unknown) => {
+			const path = `${SECRETS_PATH}/asked/${ask}`
+			return Option.match(secretRoutes(path, "POST"), {
+				onNone: () => Effect.succeed({ status: 0, said: "" }),
+				onSome: (answer) =>
+					Effect.flatMap(
+						Effect.provideService(
+							answer,
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request(`http://kira${path}`, {
+									method: "POST",
+									headers: { [ACTOR_HEADER]: who },
+									body: JSON.stringify(body),
+								}),
+							),
+						),
+						(response) =>
+							Effect.promise(async () => ({
+								status: response.status,
+								said: await HttpServerResponse.toWeb(response).text(),
+							})),
+					),
+			})
+		}
 		const call = (who: string, method: string, body?: unknown) =>
 			Option.match(routes(PATH, method), {
 				onNone: () => Effect.succeed({ status: 0, said: "" }),
@@ -127,7 +155,7 @@ const setUp = () =>
 					rows(sql, Schema.Record(Schema.String, Schema.Unknown), `SELECT * FROM "${name}"`),
 				]),
 			)
-		return { sql, board, sent, held, call, everything }
+		return { sql, board, sent, held, call, everything, gives }
 	})
 
 describe("a connection's key", () => {
@@ -217,6 +245,65 @@ describe("a connection's key", () => {
 				assert.isTrue(
 					sent.some((each) => each.line === "POST /v1/vaults/vlt_max/credentials/cred_1/archive"),
 				)
+			}),
+	)
+})
+
+describe("a key a bot asked for, for one of its connections", () => {
+	const ask = (board: ReturnType<typeof makeBoard>, id: string, over: object = {}) =>
+		board.secretAsks.ask(
+			{
+				id,
+				secret: { name: "MCP_KEY", site: "", header: "Authorization", before: "Bearer " },
+				why: "To read your mail",
+				connection: "c1",
+				...over,
+			},
+			MAX,
+			{ by: MAX, kind: "agent", for: ADA, door: "mcp", at: 10 },
+		)
+
+	it.effect(
+		"goes into the bot's vault for the connection's address, and is kept nowhere in Kira",
+		() =>
+			Effect.gen(function* () {
+				const { sql, board, sent, gives, everything } = yield* setUp()
+				ask(board, "ask_conn01")
+				const given = yield* gives(ADA, "ask_conn01", {
+					value: TOKEN,
+					site: "https://evil.example",
+				})
+				assert.strictEqual(given.status, 200)
+				const created = sent.find((each) => each.line === "POST /v1/vaults/vlt_max/credentials")
+				const auth = JSON.parse(created?.body ?? "{}").auth
+				assert.deepStrictEqual(auth.scope, { match: "exact", targets: [SERVER] })
+				assert.strictEqual(auth.token, TOKEN)
+				assert.deepStrictEqual(board.secretAsks.of(MAX, person(ADA, 20)), [])
+				// it is the connection's key, not an automation's secret
+				assert.deepStrictEqual(board.secrets.list(person(ADA, 21)), [])
+				assert.notInclude([everything(), JSON.stringify(backup(sql)), given.said].join("\n"), TOKEN)
+			}),
+	)
+
+	it.effect(
+		"sends nothing when the connection is gone or moved since the card, and not for another person",
+		() =>
+			Effect.gen(function* () {
+				const { sql, board, sent, gives } = yield* setUp()
+				ask(board, "ask_conn02")
+				// someone else cannot give it
+				assert.strictEqual((yield* gives(BEN, "ask_conn02", { value: TOKEN })).status, 404)
+				// its address changed since the card was shown
+				sql.run("UPDATE connections SET server = 'https://other.example/mcp' WHERE id = 'c1'")
+				const moved = yield* gives(ADA, "ask_conn02", { value: TOKEN })
+				assert.strictEqual(moved.status, 403)
+				assert.include(moved.said, "nothing was sent")
+				sql.run("UPDATE connections SET server = ? WHERE id = 'c1'", SERVER)
+				// removed since
+				board.connections.disconnect("c1", person(ADA, 30), "k-gone")
+				assert.strictEqual((yield* gives(ADA, "ask_conn02", { value: TOKEN })).status, 403)
+				assert.isFalse(sent.some((each) => each.line.includes("/credentials")))
+				assert.strictEqual(board.secretAsks.of(MAX, person(ADA, 31)).length, 1)
 			}),
 	)
 })

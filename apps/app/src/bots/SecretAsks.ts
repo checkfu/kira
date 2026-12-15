@@ -158,6 +158,13 @@ export const SecretAskCards = Html.component({
 						h.p.attrs(sx(styles.title)).children(`${h.props.name} asks for ${ask.name}`),
 						h.p.attrs(sx(styles.note)).children(`${h.props.name} says: ${ask.why}`),
 						h.p.attrs(sx(styles.note)).children(wherewords(ask)),
+						// Kira's own words, from the connection it holds: not the bot's
+						ask.connection !== null &&
+							h.p
+								.attrs(sx(styles.note))
+								.children(
+									`This is the key to your connection to ${URL.canParse(ask.site) ? new URL(ask.site).hostname : ask.site}: it goes into ${h.props.name}'s own vault for that address, and the address is the connection's, not ${h.props.name}'s to say.`,
+								),
 						ask.outside &&
 							InlineNotice(h, {
 								tone: "warning",

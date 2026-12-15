@@ -1,9 +1,10 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { checkedSecret, NewSecret } from "./SecretRefs.ts"
+import type { Connection } from "./Connections.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -31,6 +32,10 @@ export const SecretAskShown = Schema.Struct({
 	askedAt: Schema.Int,
 	/** the bot had read words from outside, or is one its person doesn't trust, when it asked */
 	outside: Schema.Boolean,
+	/** the connection of the bot's own the key is for, when it is for one: its address is that one's */
+	connection: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 })
 export type SecretAskShown = typeof SecretAskShown.Type
 
@@ -42,9 +47,10 @@ const Row = Schema.Struct({
 	why: Schema.String,
 	askedAt: Schema.Int,
 	outside: Flag,
+	connection: Schema.NullOr(Schema.String),
 })
 
-const SELECT = `SELECT id, bot, person, name, site, header, before, why, asked_at AS askedAt, outside
+const SELECT = `SELECT id, bot, person, name, site, header, before, why, asked_at AS askedAt, outside, connection
 	FROM secret_asks`
 
 /** What a bot asks for. */
@@ -52,6 +58,8 @@ export const NewSecretAsk = Schema.Struct({
 	id: AskId,
 	secret: NewSecret,
 	why: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(WHY_MOST)),
+	/** one of the bot's own connections: then the address is its, whatever address the bot gave */
+	connection: Schema.optional(Schema.String),
 })
 export type NewSecretAsk = typeof NewSecretAsk.Type
 
@@ -60,7 +68,12 @@ const shown = ({ person: _person, outside, ...ask }: typeof Row.Type): SecretAsk
 	outside: outside === 1,
 })
 
-export const makeSecretAsks = (sql: Sql, hosted: Pick<HostedBots, "get">) => {
+export const makeSecretAsks = (
+	sql: Sql,
+	hosted: Pick<HostedBots, "get">,
+	/** a connection as it is now, by id */
+	connectionOf: (id: string) => Pick<Connection, "id" | "owner" | "server" | "state"> | undefined,
+) => {
 	const open = (id: string) => rows(sql, Row, `${SELECT} WHERE id = ? AND ended_at IS NULL`, id)[0]
 
 	/** The person a bot of Kira's acts for in the ask: its own person, and only it. */
@@ -104,12 +117,24 @@ export const makeSecretAsks = (sql: Sql, hosted: Pick<HostedBots, "get">) => {
 					"A secret's name is capital letters, digits and _, and why is a sentence.",
 				)
 			}
-			const made = checkedSecret(given.secret)
+			// for one of the bot's own connections: where the key goes is that connection's address,
+			// whatever the bot says, and the connection must be the bot's and still there
+			const target = given.connection === undefined ? undefined : connectionOf(given.connection)
+			if (
+				given.connection !== undefined &&
+				(target === undefined || target.owner !== bot || target.state === "disconnected")
+			) {
+				throw refusal("NotFound", "That isn't one of your connections.")
+			}
+			const made = checkedSecret(
+				target === undefined ? given.secret : { ...given.secret, site: target.server },
+			)
 			if ("why" in made) {
 				throw refusal("BadInput", made.why)
 			}
 			return sql.atomically(() => {
 				if (
+					given.connection === undefined &&
 					any(
 						sql,
 						"SELECT 1 FROM automation_secrets WHERE owner = ? AND name = ?",
@@ -141,8 +166,8 @@ export const makeSecretAsks = (sql: Sql, hosted: Pick<HostedBots, "get">) => {
 				}
 				const outside = actor.outside === true || actor.untrusted === true
 				sql.run(
-					`INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at, outside)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO secret_asks (id, bot, person, name, site, header, before, why, asked_at, outside, connection)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					given.id,
 					bot,
 					person,
@@ -153,6 +178,7 @@ export const makeSecretAsks = (sql: Sql, hosted: Pick<HostedBots, "get">) => {
 					given.why,
 					actor.at,
 					outside ? 1 : 0,
+					given.connection ?? null,
 				)
 				return {
 					ask: {
@@ -162,6 +188,7 @@ export const makeSecretAsks = (sql: Sql, hosted: Pick<HostedBots, "get">) => {
 						why: given.why,
 						askedAt: actor.at,
 						outside,
+						connection: given.connection ?? null,
 					},
 				}
 			})
@@ -181,9 +208,38 @@ export const makeSecretAsks = (sql: Sql, hosted: Pick<HostedBots, "get">) => {
 		 * What a person's Save stores for an ask: the secret as the ask named it, never as the card
 		 * was sent back. People only.
 		 */
-		toSave: (id: string, actor: Actor): NewSecret => {
+		toSave: (
+			id: string,
+			actor: Actor,
+		): { readonly secret: NewSecret; readonly connection: string | null } => {
 			const found = ownOpen(id, actor)
-			return { name: found.name, site: found.site, header: found.header, before: found.before }
+			const secret = {
+				name: found.name,
+				site: found.site,
+				header: found.header,
+				before: found.before,
+			}
+			if (found.connection === null) {
+				return { secret, connection: null }
+			}
+			// for a connection: as it is now, not as it was when the bot asked. If it is gone, is
+			// another bot's, or is at another address than the card showed, nothing is sent
+			const now = connectionOf(found.connection)
+			const same = now === undefined ? undefined : checkedSecret({ ...secret, site: now.server })
+			if (
+				now === undefined ||
+				now.owner !== found.bot ||
+				now.state === "disconnected" ||
+				same === undefined ||
+				"why" in same ||
+				same.secret.site !== found.site
+			) {
+				throw refusal(
+					"NotAllowedHere",
+					"That connection has changed since the card was shown, so nothing was sent. Ask the bot again.",
+				)
+			}
+			return { secret, connection: found.connection }
 		},
 
 		/** The secret was kept: the ask is answered, and so is any other open one of that name. */

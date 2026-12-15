@@ -2,6 +2,7 @@ import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { emailOf } from "@kira/board/People"
 import { NewSecret, SecretValue } from "@kira/board/SecretRefs"
+import type { Actor } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -86,9 +87,8 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	 * The connection, its bot's vault on the host, and the person: only the person whose bot it is
 	 * (as for the bot's other settings), and only for a bot that lives on the agent service.
 	 */
-	const mine = (id: string) =>
+	const mineFor = (actor: Actor, id: string) =>
 		Effect.gen(function* () {
-			const actor = yield* actorOf
 			const connection = board.connections.get(id)
 			const bot = connection === undefined ? undefined : board.hosted.get(connection.owner)
 			if (connection === undefined || bot === undefined || bot.owner !== emailOf(actor.by)) {
@@ -108,6 +108,8 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			const name = board.people.list().find((each) => each.email === emailOf(actor.by))?.name
 			return { connection, vault: on.vault, by: name ?? "A teammate", bot: bot.id }
 		})
+
+	const mine = (id: string) => Effect.flatMap(actorOf, (actor) => mineFor(actor, id))
 
 	/** The keys the bot's vault holds for the connection's address, and what the page says of them. */
 	const state = (vault: string, server: string) =>
@@ -134,19 +136,20 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			return shown((yield* state(found.vault, found.connection.server)).shown)
 		})
 
-	const give = (id: string): Answer =>
+	/**
+	 * Sets a connection's key, or a new value for the one it has: in its bot's own vault, bound to
+	 * the connection's address (read here, never given). `found` is `mineFor`'s answer.
+	 */
+	const keep = (
+		found: Effect.Success<ReturnType<typeof mineFor>>,
+		secret: string,
+		header: string,
+		before: string,
+	) =>
 		Effect.gen(function* () {
-			const found = yield* mine(id)
-			const request = yield* HttpServerRequest
-			const body = yield* Effect.mapError(
-				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
-				() => new Answered({ status: 400, message: UNREAD }),
-			)
 			const service = yield* host
 			const { held } = yield* state(found.vault, found.connection.server)
-			const header = body.header ?? "Authorization"
-			const before = header === "Authorization" ? "Bearer " : ""
-			const value = Redacted.make(body.value)
+			const value = Redacted.make(secret)
 			const [only] = held
 			if (held.length > 1 || (only !== undefined && only.auth.type !== "static_secret")) {
 				return yield* Effect.fail(
@@ -185,7 +188,21 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			}
 			// the bot's agent is told at the next look: its connection may now be used, or no longer
 			board.hosted.nudge(found.bot, yield* Clock.currentTimeMillis)
-			return shown((yield* state(found.vault, found.connection.server)).shown)
+			return (yield* state(found.vault, found.connection.server)).shown
+		})
+
+	const give = (id: string): Answer =>
+		Effect.gen(function* () {
+			const found = yield* mine(id)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(Given)),
+				() => new Answered({ status: 400, message: UNREAD }),
+			)
+			const header = body.header ?? "Authorization"
+			return shown(
+				yield* keep(found, body.value, header, header === "Authorization" ? "Bearer " : ""),
+			)
 		})
 
 	const remove = (id: string): Answer =>
@@ -221,7 +238,7 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 	}
 
 	/** Answers a connection key's route, or None when the path is not one. */
-	return (path: string, method: string) =>
+	const routes = (path: string, method: string) =>
 		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
 			answer.pipe(
 				Effect.catchTag("Answered", (refused) =>
@@ -232,4 +249,13 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 				answeringFault("connections: keeping a key failed", "Kira couldn't keep that key."),
 			),
 		)
+	return Object.assign(routes, {
+		/**
+		 * Gives a connection the key a person gave a card for (a bot's ask): the connection as it is
+		 * now, its bot's vault, its address; the header and its prefix are the ask's. The caller has
+		 * checked the ask is still good.
+		 */
+		keepFor: (actor: Actor, connection: string, value: string, header: string, before: string) =>
+			Effect.flatMap(mineFor(actor, connection), (found) => keep(found, value, header, before)),
+	})
 }

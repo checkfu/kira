@@ -2168,4 +2168,9 @@ ALTER TABLE projects ADD COLUMN prompts TEXT;
 	`
 ALTER TABLE projects ADD COLUMN cloud TEXT;
 `,
+	// an ask for a key may be for one of the bot's own connections: its id. Saving then puts the key
+	// in the bot's vault as that connection's, if the connection is still the one the card showed
+	`
+ALTER TABLE secret_asks ADD COLUMN connection TEXT;
+`,
 ]
