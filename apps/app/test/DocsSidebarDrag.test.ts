@@ -5,7 +5,7 @@ import { assert, describe, it } from "vitest"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { aimedAt, NOWHERE, UndoDocMove } from "../src/doc/Moving.ts"
+import { aimedAt, NOWHERE, UndoDocToast } from "../src/doc/Moving.ts"
 import { DocRowDrag, DocsSidebar, DocsSidebarMessage } from "../src/DocsSidebar.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, world } from "./world.ts"
@@ -45,7 +45,7 @@ const App = Html.component({
 		Toaster(h, {
 			children: [
 				DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: null } }),
-				UndoDocMove(h, { key: "undo" }),
+				UndoDocToast(h, { key: "undo" }),
 			],
 		}),
 })

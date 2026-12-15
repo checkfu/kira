@@ -3,6 +3,7 @@ import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { AHEAD } from "./doc/TypedAhead.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -24,7 +25,10 @@ export const NameFirst = Mount.make(
 				active === null ||
 				active === node.ownerDocument.body ||
 				!active.isConnected ||
-				active.tagName === "BUTTON"
+				active.tagName === "BUTTON" ||
+				// what holds the caret while the record is on its way (doc/TypedAhead.ts), nothing typed in
+				// it yet; with words in it, the page takes them and the caret follows
+				(active instanceof HTMLTextAreaElement && active.matches(AHEAD) && active.value === "")
 			if (args.unnamed && idle) {
 				node.focus({ preventScroll: true })
 				node.select()
