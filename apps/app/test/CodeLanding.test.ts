@@ -55,7 +55,7 @@ const WORKTREE = {
 	branch: "kira/code_one",
 	base: "abc",
 } as const
-const withVault = { id: "p1", repo: REPO, vaults: "vault_1" }
+const withVault = { repo: REPO, vaults: "vault_1" }
 
 /** Each way of landing: the facts that make it, what the page says, its owner's next step with its agent at rest. */
 interface Row {
@@ -73,7 +73,7 @@ const ROWS = {
 		ask: "None",
 	},
 	"on the host, work and no repository": {
-		facts: { session: hosted, project: { id: "p1", repo: null }, changed: 2, pulls: [] },
+		facts: { session: hosted, project: { repo: null }, changed: 2, pulls: [] },
 		tag: "NoRepository",
 		words: /^Its project has no repository, so there is no branch for this work to land on\./u,
 		ask: "None",
@@ -86,15 +86,10 @@ const ROWS = {
 		ask: "None",
 	},
 	"on the host, work, a repository and no vault": {
-		facts: {
-			session: hosted,
-			project: { id: "p1", repo: REPO, vaults: null },
-			changed: 2,
-			pulls: [],
-		},
+		facts: { session: hosted, project: { repo: REPO, vaults: null }, changed: 2, pulls: [] },
 		tag: "CannotPush",
 		words:
-			/^Its work is on its branch kira\/code_one, and its agent cannot open a pull request: this project gives its sessions no access to its repository/u,
+			/^Its work is on its branch kira\/code_one, and its agent cannot open a pull request: this project gives its sessions no vault/u,
 		ask: "None",
 	},
 	"on the host, work, a repository and a vault": {
