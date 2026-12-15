@@ -10,10 +10,13 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Answered } from "./Answered.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import type { Seat } from "./Room.ts"
 
 /**
@@ -95,7 +98,28 @@ export const pngSizeOf = (
 export const lookOf = (here: string, look: string): string => JSON.stringify({ here, look })
 
 const readTold = Schema.decodeUnknownOption(Schema.fromJsonString(LookTold))
-const ROUTE = new RegExp(`^${LOOK_PATH}([0-9a-z]{1,64})$`, "u")
+/** What the part of a look's path must look like: a path that does not is not this file's. */
+const OfLook = Schema.Struct({ id: Schema.String.check(Schema.isPattern(/^[0-9a-z]{1,64}$/u)) })
+
+/** A look's call, answered: a refusal in its words, any other fault plainly. */
+const ofLook = (
+	method: string,
+	answer: (
+		id: string,
+	) => Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, HttpServerRequest>,
+) =>
+	partsOf(OfLook).pipe(
+		Effect.flatMap(({ id }) =>
+			answer(id).pipe(
+				Effect.catchTag("Answered", (refused) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+					),
+				),
+				answeringFault("looks: a request failed", "Kira couldn't take that answer.", { method }),
+			),
+		),
+	)
 const GONE = new Answered({ status: 404, message: "Nobody waits for that picture any more." })
 
 export const makeLooks = (
@@ -258,29 +282,16 @@ export const makeLooks = (
 		measure,
 		selections,
 		/** Answers a look's route, or None when the path is not one. */
-		route: (path: string, method: string) => {
-			const [, id] = ROUTE.exec(path) ?? []
-			const answer =
-				id === undefined
-					? undefined
-					: method === "GET"
-						? told(id)
-						: method === "PUT"
-							? answered(id)
-							: method === "DELETE"
-								? undrawn(id)
-								: undefined
-			return Option.map(Option.fromUndefinedOr(answer), (found) =>
-				found.pipe(
-					Effect.catchTag("Answered", (refused) =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-						),
-					),
-					answeringFault("looks: a request failed", "Kira couldn't take that answer.", { method }),
+		calls: Effect.map(
+			HttpRouter.toHttpEffect(
+				Layer.mergeAll(
+					HttpRouter.add("GET", `${LOOK_PATH}:id`, ofLook("GET", told)),
+					HttpRouter.add("PUT", `${LOOK_PATH}:id`, ofLook("PUT", answered)),
+					HttpRouter.add("DELETE", `${LOOK_PATH}:id`, ofLook("DELETE", undrawn)),
 				),
-			)
-		},
+			),
+			orNotOurs,
+		),
 	}
 }
 export type Looks = ReturnType<typeof makeLooks>

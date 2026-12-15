@@ -16,6 +16,7 @@ import { DatabaseSync } from "node:sqlite"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
 import { makeLooks, pngSizeOf } from "../src/Looks.ts"
 import type { Seat } from "../src/Room.ts"
+import { answeredBy, builtOf } from "./Calls.ts"
 
 const ADA = "ada@example.com"
 const EVE = "eve@example.com"
@@ -72,18 +73,18 @@ const setUp = (seats: ReadonlyArray<string>) => {
 		asked.push({ seat, look: JSON.parse(said).look })
 		return seat
 	})
+	const calls = builtOf(looks.calls)
 	const send = (method: string, path: string, as: string, body?: Uint8Array<ArrayBuffer>) =>
-		Option.getOrThrow(looks.route(new URL(path, "http://kira").pathname, method)).pipe(
-			Effect.provideService(
-				HttpServerRequest.HttpServerRequest,
-				HttpServerRequest.fromWeb(
-					new Request(`http://kira${path}`, {
-						method,
-						headers: { [ACTOR_HEADER]: as },
-						...(body === undefined ? {} : { body }),
-					}),
-				),
+		Effect.map(
+			answeredBy(
+				calls,
+				new Request(`http://kira${path}`, {
+					method,
+					headers: { [ACTOR_HEADER]: as },
+					...(body === undefined ? {} : { body }),
+				}),
 			),
+			Option.getOrThrow,
 		)
 	/** What the agent is answered for a `get` of the design. */
 	const get = (given: Readonly<Record<string, Schema.Json>>) =>

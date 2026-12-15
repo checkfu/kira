@@ -15,11 +15,13 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpRouter from "effect/http/HttpRouter"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import { bytesAt } from "./FromWeb.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs } from "./RouteCalls.ts"
 
 /** A page of no type said is one; anything else (a picture, a download) is not shown in a frame. */
 const PAGE_TYPE = /^(?:$|text\/html\b|application\/xhtml\+xml\b)/iu
@@ -79,23 +81,19 @@ export const makePageTitleRoutes = (board: Pick<Board, "bots">) => {
 		return HttpServerResponse.jsonUnsafe(yield* readPage(url))
 	})
 
-	return {
-		/** Answers the title's route, or None when the path is not it. */
-		route: (path: string, method: string) =>
-			Option.map(
-				Option.fromUndefinedOr(path === PAGE_TITLE_PATH && method === "POST" ? title : undefined),
-				(found) =>
-					found.pipe(
-						Effect.catchTag("Answered", (refused) =>
-							Effect.succeed(
-								HttpServerResponse.jsonUnsafe(
-									{ error: refused.message },
-									{ status: refused.status },
-								),
-							),
-						),
-						answeringFault("page title: a read failed", "Kira couldn't read that page."),
-					),
+	const routes = HttpRouter.add(
+		"POST",
+		PAGE_TITLE_PATH,
+		title.pipe(
+			Effect.catchTag("Answered", (refused) =>
+				Effect.succeed(
+					HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+				),
 			),
-	}
+			answeringFault("page title: a read failed", "Kira couldn't read that page."),
+		),
+	)
+
+	/** Answers the title's route, or None when the path is not it. */
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
