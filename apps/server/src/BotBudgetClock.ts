@@ -1,13 +1,15 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { monthOf } from "@kira/board/BotBudgets"
 import type { KeptBudget, UntoldBudget } from "@kira/board/BotBudgets"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { againAfter, TOLD_AFTER } from "./Backoff.ts"
 import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import type { Clock } from "./Scheduler.ts"
+import { Board, Host } from "./Services.ts"
 
 /** How many budgets one ring tells, drops and reads, of each. */
 export const BUDGETS_A_RING = 10
@@ -32,8 +34,13 @@ const isOver = (error: CheckfuError) => isGone(error) || error.status === 409
  *
  * When a limit was last told is kept in memory: after a restart each untold one is due at once.
  */
-export const makeBotBudgetClock = (
-	board: Board,
+export const makeBotBudgetClock = (told: Effect.Effect<void>) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		botBudgetClockOf(board, Option.getOrUndefined(host), told),
+	)
+
+const botBudgetClockOf = (
+	board: TheBoard,
 	checkfu:
 		| Pick<Checkfu, "setBudget" | "readBudget" | "dropBudget" | "latest" | "message">
 		| undefined,
