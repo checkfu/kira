@@ -352,6 +352,41 @@ describe("filling in the form", () => {
 		assert.deepStrictEqual(definition.steps["end"], { kind: "end" })
 	})
 
+	it("moves a step before another of its list, keeps an end last, and puts it back", () => {
+		const form = after(start, { _tag: "AddStep", kind: "wait" }, { _tag: "AddStep", kind: "end" })
+		const ids = (each: Form) => each.steps.map((step) => step.id)
+		assert.deepStrictEqual(ids(form), ["work", "wait", "end"])
+		const first = edited(form, {
+			_tag: "MoveStepBefore",
+			step: "wait",
+			before: "work",
+			zone: "path",
+		})
+		assert.deepStrictEqual(ids(first), ["wait", "work", "end"])
+		assert.deepStrictEqual(first.moved, { step: "wait", before: "end" })
+		// dropped last, an end still closes the path
+		const last = edited(first, { _tag: "MoveStepBefore", step: "wait", before: null, zone: "path" })
+		assert.deepStrictEqual(ids(last), ["work", "wait", "end"])
+		// an end is not moved, and a step dropped on another list stays where it was
+		assert.deepStrictEqual(
+			ids(edited(form, { _tag: "MoveStepBefore", step: "end", before: "work", zone: "path" })),
+			["work", "wait", "end"],
+		)
+		assert.deepStrictEqual(
+			ids(edited(form, { _tag: "MoveStepBefore", step: "wait", before: "work", zone: "x:0" })),
+			["work", "wait", "end"],
+		)
+		// one Undo puts it back, and any other edit lets the move go
+		const undone = edited(first, { _tag: "UndoMove" })
+		assert.deepStrictEqual(ids(undone), ["work", "wait", "end"])
+		assert.isUndefined(undone.moved)
+		assert.isUndefined(edited(first, { _tag: "Set", field: "budget", value: "5" }).moved)
+		assert.deepStrictEqual(edited(first, { _tag: "MovedCaret", field: "a:b", at: 1 }).moved, {
+			step: "wait",
+			before: "end",
+		})
+	})
+
 	it("says a label condition by id, and a condition's value keeps its type", () => {
 		const form = after(
 			start,
