@@ -1,5 +1,6 @@
+import { Schema } from "effect"
 import { type Camera, toScreen, toWorld } from "./Camera.ts"
-import { type Box, center, containsPoint, elbowPoints, intersects, nearSegment, type Point, rotatePoint } from "./Geometry.ts"
+import { type Box, center, containsBox, containsPoint, elbowPoints, intersects, nearSegment, type Point, rotatePoint } from "./Geometry.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
 import { ancestorsOf, connectorEnds, connectorVia, type HandleName, isConnector, isHidden, isLocked, type SceneIndex, type Shape, boundsOf } from "./Scene.ts"
 
@@ -75,6 +76,33 @@ export const hitsShape = (index: SceneIndex, shape: Shape, point: Point, reach: 
 	return containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, p)
 }
 
+/** A box, an ellipse or a diamond with no color and no words in it: there is nothing to it but its line. */
+const isBare = (index: SceneIndex, shape: Shape) =>
+	(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") &&
+	!(shape.fills ?? []).some((f) => f.visible !== false) &&
+	!(index.children.get(shape.id) ?? []).some((c) => c.kind === "text")
+
+/** Whether a world point is on a box's, an ellipse's or a diamond's line, or within `reach` of it on either side. */
+export const onOutline = (index: SceneIndex, shape: Shape, point: Point, reach: number): boolean => {
+	const p = local(index, shape, point)
+	// the line is drawn inside the shape's box: its middle is half its width in
+	const half = (shape.strokeWidth ?? 2) / 2
+	const rx = Math.max(1, shape.w / 2 - half), ry = Math.max(1, shape.h / 2 - half)
+	const c = center(shape), near = reach + half
+	if (shape.kind === "ellipse") {
+		const around = Array.from({ length: 65 }, (_, i) => ({ x: c.x + rx * Math.cos((i / 32) * Math.PI), y: c.y + ry * Math.sin((i / 32) * Math.PI) }))
+		return nearPolyline(p, around, near)
+	}
+	if (shape.kind === "diamond") {
+		const top = { x: c.x, y: c.y - ry }
+		return nearPolyline(p, [top, { x: c.x + rx, y: c.y }, { x: c.x, y: c.y + ry }, { x: c.x - rx, y: c.y }, top], near)
+	}
+	// how far from a rounded box's edge, less than nothing inside it
+	const r = Math.min(shape.radius ?? 0, Math.min(shape.w, shape.h) / 4)
+	const qx = Math.abs(p.x - c.x) - rx + r, qy = Math.abs(p.y - c.y) - ry + r
+	return Math.abs(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r) <= near
+}
+
 /** Whether a clipping frame around the shape cuts the point off. */
 const clippedAt = (index: SceneIndex, shape: Shape, point: Point) =>
 	ancestorsOf(index, shape.id).some((a) => a.clip === true && !containsPoint({ x: a.x, y: a.y, w: a.w, h: a.h }, local(index, a, point)))
@@ -84,6 +112,8 @@ export interface HitOptions {
 	readonly zoom: number
 	/** how far from a thin line still hits it, in screen pixels: 4 for a mouse, 12 for a finger */
 	readonly slop?: number
+	/** a shape with no color and no words is found on its line only, so what it goes round can be reached */
+	readonly outline?: boolean
 }
 
 /**
@@ -100,11 +130,25 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
 			if (shape.hidden === true) continue
 			const inner = visit(shape.id)
 			if (inner !== null) return inner
-			if (hitsShape(index, shape, point, reach) && !clippedAt(index, shape, point)) return shape.id
+			const hit = options.outline === true && isBare(index, shape) ? onOutline(index, shape, point, reach) : hitsShape(index, shape, point, reach)
+			if (hit && !clippedAt(index, shape, point)) return shape.id
 		}
 		return null
 	}
 	return visit(null)
+}
+
+/**
+ * What a pointer is on, given the shape the browser found under it: the inside of a shape with no
+ * color and no words is looked through, to what it goes round; its line is found from just beside
+ * it. With nothing under it a shape already picked still counts, so it can be dragged by its middle.
+ */
+export const aimedAt = (index: SceneIndex, seen: string | null, point: Point, options: HitOptions & { readonly picked: ReadonlyArray<string> }): string | null => {
+	const shape = seen === null ? undefined : index.byId.get(seen)
+	if (shape !== undefined && (!isBare(index, shape) || onOutline(index, shape, point, (options.slop ?? 4) / options.zoom))) return seen
+	const under = shapeAt(index, point, { ...options, outline: true })
+	if (shape !== undefined) return under ?? (options.picked.includes(shape.id) ? shape.id : null)
+	return under !== null && isBare(index, index.byId.get(under)!) ? under : seen
 }
 
 /** How near a shape an arrow's end attaches to it, in screen pixels: it need not land inside. */
@@ -162,9 +206,13 @@ export const pickAt = (index: SceneIndex, point: Point, options: HitOptions & { 
 export const marqueeCandidates = (index: SceneIndex, scope: string | null): ReadonlyArray<Shape> =>
 	(index.children.get(scope) ?? []).filter((s) => !isHidden(index, s) && !isLocked(index, s))
 
-/** What a marquee over `area` (world units) selects in `scope`: every candidate it touches. */
-export const shapesIn = (index: SceneIndex, area: Box, scope: string | null = null): ReadonlyArray<string> =>
-	marqueeCandidates(index, scope).filter((s) => intersects(boundsOf(index, s), area)).map((s) => s.id)
+/** What a marquee takes: what it touches, or only what is wholly inside it. */
+export const MarqueeTakes = /* @__PURE__ */ Schema.Literals(["touched", "enclosed"])
+export type MarqueeTakes = typeof MarqueeTakes.Type
+
+/** What a marquee over `area` (world units) selects in `scope`. */
+export const shapesIn = (index: SceneIndex, area: Box, scope: string | null = null, takes: MarqueeTakes = "touched"): ReadonlyArray<Shape> =>
+	marqueeCandidates(index, scope).filter((s) => (takes === "enclosed" ? containsBox(area, boundsOf(index, s)) : intersects(boundsOf(index, s), area)))
 
 /** A selection box's corners on screen, clockwise from the top left, turned with it. */
 export const cornersOnScreen = (camera: Camera, b: Box, rotation: number): readonly [Point, Point, Point, Point] => {

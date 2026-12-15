@@ -63,6 +63,7 @@ import { LEFT_OUT, offered } from "./Offered.ts"
 import { fontsArrive, inBoardFonts } from "./BoardFonts.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
+import { Choices, FIRST, KeepChoices, ReadChoices } from "./Choices.ts"
 import {
 	BoardEvents,
 	BoardMessage,
@@ -121,39 +122,6 @@ const NARROW = "@media (max-width: 639px)"
 const PHONE_WIDTH = 640
 
 /** Says whether the board is as narrow as a phone, as it resizes. */
-// A board is a plain sheet unless its person asked for the grid: the choice is theirs, kept by this
-// browser for every board, and a browser that refuses storage just shows the plain sheet
-const GRID_KEY = "whiteboard-grid"
-
-/** Reads whether this person keeps the grid on. */
-export const ReadGrid = Mount.make("Board.ReadGrid", {}, () =>
-	Effect.sync(() => {
-		try {
-			return localStorage.getItem(GRID_KEY) === "shown"
-		} catch {
-			return false
-		}
-	}),
-)
-
-/** Keeps the grid choice for this person's next boards. */
-export const KeepGrid = Command.make(
-	"whiteboard/KeepGrid",
-	{ args: { shown: Schema.Boolean } },
-	({ shown }) =>
-		Effect.sync(() => {
-			try {
-				if (shown) {
-					localStorage.setItem(GRID_KEY, "shown")
-				} else {
-					localStorage.removeItem(GRID_KEY)
-				}
-			} catch {
-				// private browsing: the choice holds on this page
-			}
-		}),
-)
-
 export const MeasureWidth = Mount.makeStream("Board.MeasureWidth", {}, (node: HTMLElement) =>
 	Stream.callback<boolean>((queue) =>
 		Effect.acquireRelease(
@@ -327,8 +295,8 @@ export const Board = Html.component({
 		toolLocked: Schema.Boolean,
 		/** a phone's or a wide one: a phone's bar keeps the everyday tools, and its look is a sheet */
 		screen: Screen,
-		/** the grid is drawn under the board: this person chose it */
-		grid: Schema.optional(Schema.Boolean),
+		/** what this person chose for every board: the grid, and what a drag selects */
+		choices: Choices,
 		clipboard: CanvasClipboard,
 		/** the board's count this scene was last taken from */
 		mark: Schema.Finite,
@@ -359,6 +327,7 @@ export const Board = Html.component({
 		picture: Picture.None(),
 		menu: contextMenuClosed,
 		asked: { stroke: 0, background: 0 },
+		choices: FIRST,
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
 	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
@@ -413,6 +382,11 @@ export const Board = Html.component({
 			const copy = forClipboard(m.canvas.shapes, ids)
 			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
 		}
+		// what this person likes, for this board and their next ones
+		const chose = (more: Partial<Choices>) => {
+			const choices = { ...m.choices, ...more }
+			return $.evolve({ choices }).run(KeepChoices.make({ choices }).pipe(Command.asNoop))
+		}
 		// the board's scene replaces the one here
 		const takeBoard = () => {
 			// settled as every step here is: the words in a shape are measured on this machine, and a
@@ -466,9 +440,7 @@ export const Board = Html.component({
 			RequestedCanvas: ({ event }) => {
 				switch (event._tag) {
 					case "RequestedGrid":
-						return $.evolve({ grid: event.shown }).run(
-							KeepGrid.make({ shown: event.shown }).pipe(Command.asNoop),
-						)
+						return chose({ grid: event.shown })
 					case "RequestedSelect":
 						return $.evolve({ canvas: { ...m.canvas, selection: [...event.ids] } }).emit(
 							BoardEvents.Selected({ ids: [...event.ids] }),
@@ -605,7 +577,8 @@ export const Board = Html.component({
 				m.screen._tag === "Phone" && m.screen.look === "open"
 					? $.evolve({ screen: Screen.Phone({ look: "away" }) })
 					: m,
-			ReadGrid: ({ shown }) => $.evolve({ grid: shown }),
+			ReadChoices: ({ choices }) => $.evolve({ choices }),
+			PickedMarquee: ({ takes }) => chose({ marquee: takes }),
 			PressedPaletteKey: ({ opens }) =>
 				$.evolve({ asked: { ...m.asked, [opens]: m.asked[opens] + 1 } }),
 			// not a step: the same words in the same shapes, in the font they were always in
@@ -708,7 +681,8 @@ export const Board = Html.component({
 			selection: locked ? [] : m.canvas.selection,
 			locked,
 			look: m.look !== undefined,
-			grid: m.grid === true,
+			grid: m.choices.grid,
+			marquee: m.choices.marquee,
 		}
 		const step = (
 			label: string,
@@ -738,7 +712,9 @@ export const Board = Html.component({
 					view: (area) =>
 						area(h.div.attrs({ "data-board-canvas": "", tabindex: "-1" }), undefined, styles.canvas)
 							.on("pointerdown", BoardMessage.TouchedBoard())
-							.onMount(ReadGrid().pipe(Mount.map((shown) => BoardMessage.ReadGrid({ shown }))))
+							.onMount(
+								ReadChoices().pipe(Mount.map((choices) => BoardMessage.ReadChoices({ choices }))),
+							)
 							.children(
 								CanvasViewport(h, {
 									key: "canvas",
@@ -760,8 +736,9 @@ export const Board = Html.component({
 										reportPointer: true,
 										drawStyle: m.style,
 										sketch: true,
-										background: m.grid === true ? "dots" : "plain",
+										background: m.choices.grid ? "dots" : "plain",
 										gridChoice: true,
+										marquee: m.choices.marquee,
 										...(m.paste !== undefined && { paste: m.paste }),
 										// on a phone the zoom sits in the row the undo pair is in, just above the tools
 										narrowZoom: { above: 80 },
