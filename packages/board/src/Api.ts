@@ -125,7 +125,11 @@ import {
 	ImportedMessage,
 	Message,
 	MessageField,
+	Edge,
 	MessageFound,
+	PageFrom,
+	PageWay,
+	Replies,
 	NewMessage,
 	ProjectThread,
 } from "./Messages.ts"
@@ -2508,26 +2512,58 @@ export class Unlink extends Rpc.make("Unlink", {
 	error: Refused,
 }) {}
 
+/** A message as a thread shows it: with everything it carries. */
+const MessageShown = Schema.Struct({
+	...Message.fields,
+	/** Its words were written by a bot its person doesn't trust. */
+	outside: Schema.Boolean,
+	/** The files it carries; their bytes are at /api/files/:id. */
+	files: Schema.Array(File),
+	/** The emoji on it, each with the members who put it there. */
+	emoji: Schema.Array(Schema.Struct({ emoji: EmojiMark, members: Schema.Array(Schema.String) })),
+	/** The Code sessions asked for in it, oldest first: what came of the asking. */
+	sessions: Schema.Array(Id),
+	/** It is pinned to its channel now. */
+	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
+
 /** An issue's or project's thread, oldest first. */
 export class Thread extends Rpc.make("Thread", {
 	payload: { homeType: HomeType, home: Id },
-	success: Schema.Array(
-		Schema.Struct({
-			...Message.fields,
-			/** Its words were written by a bot its person doesn't trust. */
-			outside: Schema.Boolean,
-			/** The files it carries; their bytes are at /api/files/:id. */
-			files: Schema.Array(File),
-			/** The emoji on it, each with the members who put it there. */
-			emoji: Schema.Array(
-				Schema.Struct({ emoji: EmojiMark, members: Schema.Array(Schema.String) }),
-			),
-			/** The Code sessions asked for in it, oldest first: what came of the asking. */
-			sessions: Schema.Array(Id),
-			/** It is pinned to its channel now. */
-			pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		}),
-	),
+	success: Schema.Array(MessageShown),
+	error: Refused,
+}) {}
+
+/**
+ * One page of a channel's messages, going out from where reading starts: older ones newest first,
+ * newer ones oldest first. Replies are left out, and each message says what its thread holds. A
+ * start at a message that is not in the channel reads from the newest. Whoever may read it.
+ */
+export class ChannelPage extends Rpc.make("ChannelPage", {
+	payload: {
+		id: Id,
+		from: PageFrom,
+		way: PageWay,
+		/** where the page before this one ended; left out for the first */
+		after: Schema.optional(Edge),
+	},
+	success: Schema.Struct({
+		messages: Schema.Array(
+			Schema.Struct({ ...MessageShown.fields, replies: Schema.NullOr(Replies) }),
+		),
+		/** where the next page this way begins, or null when there is none */
+		next: Schema.NullOr(Edge),
+	}),
+	error: Refused,
+}) {}
+
+/**
+ * The thread a message of a channel is in: its first message, then every reply, oldest first. Empty
+ * when the channel has no such message. Whoever may read the channel.
+ */
+export class ChannelThread extends Rpc.make("ChannelThread", {
+	payload: { id: Id, message: Id },
+	success: Schema.Array(MessageShown),
 	error: Refused,
 }) {}
 
@@ -2880,6 +2916,8 @@ export const TalkCalls = RpcGroup.make(
 	FollowSet,
 	ThreadSeen,
 	Thread,
+	ChannelPage,
+	ChannelThread,
 	MessageImport,
 	EmojiSet,
 	MessageGet,

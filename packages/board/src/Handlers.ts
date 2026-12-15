@@ -30,6 +30,7 @@ import { emailOf, personOnly } from "./People.ts"
 import { RUNS_AT_ONCE } from "./RunList.ts"
 import { asking, isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
+import type { Message } from "./Messages.ts"
 import type { Actor } from "./Values.ts"
 import { NO_HOST } from "./CodeSessions.ts"
 
@@ -197,6 +198,26 @@ export const handlers = (
 			throw refusal("NotFound", "That message is gone.")
 		}
 		return message
+	}
+	/** Messages with what each carries: files, emoji, sessions, its pin, and whether its words are outside's. */
+	const carried = (messages: ReadonlyArray<Message>) => {
+		const ids = messages.map((message) => message.id)
+		const outside = board.outsideAmong("message", ids)
+		const files = Map.groupBy(board.files.onMessages(ids), (file) => file.home)
+		const emoji = Map.groupBy(board.emoji.on(ids), (each) => each.message)
+		const asked = Map.groupBy(board.code.askedIn(ids), (each) => each.message)
+		const pinned = board.pins.pinnedAmong(ids)
+		return messages.map((message) => ({
+			...message,
+			pinned: pinned.has(message.id),
+			sessions: (asked.get(message.id) ?? []).map((each) => each.session),
+			outside: outside.has(message.id),
+			files: files.get(message.id) ?? [],
+			emoji: (emoji.get(message.id) ?? []).map(({ emoji: mark, members }) => ({
+				emoji: mark,
+				members,
+			})),
+		}))
 	}
 	/**
 	 * A home the caller may read, or NotFound: a direct conversation is nothing to anyone but its
@@ -1115,29 +1136,28 @@ export const handlers = (
 		Thread: ({ homeType, home }) =>
 			acting((actor) => {
 				inReach(homeType, home, actor)
-				const thread = board.messages.thread(homeType, home)
-				const outside = board.outsideAmong(
-					"message",
-					thread.map((message) => message.id),
-				)
-				const files = board.files.inThread(homeType, home)
-				const emoji = board.emoji.inThread(homeType, home)
-				const asked = board.code.askedInThread(homeType, home)
-				const pinned = new Set(
-					homeType === "channel"
-						? board.pins.list(home, board.readerOf(actor)).map((pin) => pin.message)
-						: [],
-				)
-				return thread.map((message) => ({
-					...message,
-					pinned: pinned.has(message.id),
-					sessions: asked.flatMap((each) => (each.message === message.id ? [each.session] : [])),
-					outside: outside.has(message.id),
-					files: files.filter((file) => file.home === message.id),
-					emoji: emoji.flatMap((each) =>
-						each.message === message.id ? [{ emoji: each.emoji, members: each.members }] : [],
-					),
-				}))
+				return carried(board.messages.thread(homeType, home))
+			}),
+		ChannelPage: ({ id, from, way, after }) =>
+			acting((actor) => {
+				inReach("channel", id, actor)
+				const page = board.messages.page(id, from, way, after ?? null)
+				const replies = board.messages.repliesTo(page.messages.map((message) => message.id))
+				return {
+					messages: carried(page.messages).map((message) => ({
+						...message,
+						replies: replies.get(message.id) ?? null,
+					})),
+					next: page.next,
+				}
+			}),
+		ChannelThread: ({ id, message }) =>
+			acting((actor) => {
+				inReach("channel", id, actor)
+				const named = board.messages.get(message)
+				return named === undefined || named.homeType !== "channel" || named.home !== id
+					? []
+					: carried(board.messages.withReplies(named.parent ?? named.id))
 			}),
 		MessageGet: ({ id }) =>
 			acting((actor) => ({

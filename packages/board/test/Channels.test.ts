@@ -321,7 +321,7 @@ describe("channels", () => {
 		made.channels.purge("c1", ada(), "k5")
 		assert.strictEqual(made.channels.get("c1"), undefined)
 		assert.strictEqual(made.messages.get("m1"), undefined)
-		assert.deepStrictEqual(made.emoji.inThread("channel", "c1"), [])
+		assert.deepStrictEqual(made.emoji.on(["m1"]), [])
 		assert.isFalse(JSON.stringify(made.backup()).includes("Hello"))
 	})
 

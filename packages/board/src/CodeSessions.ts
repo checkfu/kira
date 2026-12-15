@@ -16,7 +16,6 @@ import type { WorkFile } from "./MachineWords.ts"
 import { Effect, Option, Schema, SchemaTransformation } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
-import type { HomeType } from "./Messages.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -2277,23 +2276,21 @@ export const makeCodeSessions = (
 			).map(({ id }) => id),
 
 		/**
-		 * The sessions asked for in a thread's messages, oldest first, each with
+		 * The sessions asked for in these messages, oldest first, each with
 		 * the message it was asked in: what a thread shows under that message.
 		 * Archived sessions are left out, as they are from every list.
 		 */
-		askedInThread: (
-			homeType: HomeType,
-			home: string,
+		askedIn: (
+			messages: ReadonlyArray<string>,
 		): ReadonlyArray<{ readonly message: string; readonly session: string }> =>
 			rows(
 				sql,
 				Schema.Struct({ message: Schema.String, session: Schema.String }),
 				`SELECT asked_in AS message, id AS session FROM code_sessions
 				WHERE archived = 0 AND bot IS NULL
-					AND asked_in IN (SELECT id FROM messages WHERE home_type = ? AND home = ?)
+					AND asked_in IN (SELECT value FROM json_each(?))
 				ORDER BY created_at, id`,
-				homeType,
-				home,
+				JSON.stringify(messages),
 			),
 
 		/**
