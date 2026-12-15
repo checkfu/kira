@@ -11,7 +11,7 @@ import { touchArea } from "../touch.stylex.ts"
 import { boxToScreen, type Camera, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
 import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
-import { defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
+import { boardCss, defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, inkPath, intersects, type Point, round, union } from "./Geometry.ts"
 import { cornersOnScreen, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
@@ -551,11 +551,13 @@ const styles = stylex.create({
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	shapeSvg: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" },
 	labelHalo: { fill: canvasColor.stage, pointerEvents: "all" },
+	labelSheet: { fill: canvasColor.sheet, pointerEvents: "all" },
 	labelHit: { pointerEvents: "all" },
 	labelText: { pointerEvents: "all", userSelect: "none" },
 	// a followed view glides between the positions it's told, as the person's cursor does
 	// eslint-disable-next-line no-restricted-syntax -- a steady glide timed to how often positions arrive, not a UI duration
 	following: { transitionProperty: { default: "transform", "@media (prefers-reduced-motion: reduce)": "none" }, transitionDuration: "420ms", transitionTimingFunction: "linear" },
+	editorLabelSheet: { backgroundColor: canvasColor.sheet },
 	editorLabel: { textAlign: "center", backgroundColor: canvasColor.stage, borderRadius: `calc(${corner.tag} - 2px)` },
 	componentSet: { outlineWidth: 1, outlineStyle: "dashed", outlineColor: canvasColor.component, outlineOffset: 0, borderRadius: `calc(${corner.tag} - 2px)` },
 	image: { backgroundSize: "cover", backgroundPosition: "center" },
@@ -730,8 +732,8 @@ const styles = stylex.create({
 		pointerEvents: "auto",
 		caretColor: canvasColor.selection,
 	},
-	// a drawing board is a sheet: the panel's own color, so it follows the theme, light or dark
-	sheet: { backgroundColor: color.panel },
+	// a drawing board is a sheet of its own, white in the light and near black in the dark
+	sheet: { backgroundColor: canvasColor.sheet },
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: { maxWidth: 400, whiteSpace: "nowrap", fontFamily: "inherit", fontSize: font.xs, lineHeight: leading.body, color: color.fg, pointerEvents: "auto" },
@@ -798,19 +800,6 @@ const dyn = stylex.create({
 })
 
 /** A shape's top fill as CSS: what a label sitting on it knocks out its line with. */
-/**
- * A whiteboard's neutral paints follow the scheme: its paper (white) turns to the panel and its ink
- * (near-black) to the foreground in dark mode, so frames and plain text don't glare or vanish. Every
- * other color is the person's choice and stays as picked.
- */
-const boardCss = (hex: string, opacity = 1) => {
-	const c = parseHex(hex)
-	if (c === null) return toCss(hex, opacity)
-	const gray = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 12
-	if (gray && Math.min(c.r, c.g, c.b) > 245 && opacity === 1) return `light-dark(${toCss(hex)}, ${color.panel})`
-	if (gray && Math.max(c.r, c.g, c.b) < 48) return `light-dark(${toCss(hex, opacity)}, ${color.fg})`
-	return toCss(hex, opacity)
-}
 type Css = (hex: string, opacity?: number) => string
 
 /** A length on the plane that stays this many pixels on screen at any zoom. */
@@ -917,7 +906,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
 			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
 			label !== null && h.g.key("label").children(
-				h.rect.attrs({ x: String(round(path.mid.x - label.w / 2)), y: String(round(path.mid.y - label.h / 2)), width: String(round(label.w)), height: String(round(label.h)), rx: "4", ...(ground === null ? sx(styles.labelHalo) : { fill: ground, ...sx(styles.labelHit) }) }),
+				h.rect.attrs({ x: String(round(path.mid.x - label.w / 2)), y: String(round(path.mid.y - label.h / 2)), width: String(round(label.w)), height: String(round(label.h)), rx: "4", ...(ground === null ? sx(board ? styles.labelSheet : styles.labelHalo) : { fill: ground, ...sx(styles.labelHit) }) }),
 				h.svgText.attrs({ x: String(round(path.mid.x)), y: String(round(path.mid.y - ((label.lines.length - 1) * size * 1.25) / 2)), "text-anchor": "middle", "dominant-baseline": "central", fill: ink, "font-size": String(size), "font-family": s.font?.family ?? "inherit", ...sx(styles.labelText) })
 					.children(label.lines.map((line, i) => h.tspan.key(`l${i}`).attrs({ x: String(round(path.mid.x)), dy: i === 0 ? "0" : `${size * 1.25}` }).children(line))),
 			),
@@ -983,7 +972,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		radiusValue, String(s.opacity ?? 1), fx.filter,
 	)
 	const font = s.font ?? defaultFont
-	const textColor = s.kind === "sticky" ? inkOn(s.fills?.[0]?.color ?? defaultSticky) : css(visiblePaints(s.fills)[0]?.color ?? defaultInk, visiblePaints(s.fills)[0]?.opacity ?? 1)
+	const textColor = s.kind === "sticky" ? css(inkOn(s.fills?.[0]?.color ?? defaultSticky)) : css(visiblePaints(s.fills)[0]?.color ?? defaultInk, visiblePaints(s.fills)[0]?.opacity ?? 1)
 	const type = s.kind === "text" || s.kind === "sticky"
 		? dyn.type(`${font.family}, ${"Inter, ui-sans-serif, system-ui, sans-serif"}`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" ? "center" : font.align, textColor)
 		: null
@@ -1371,10 +1360,10 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				// a new stroke draws as the pointer moves
 				gesture._tag === "Drawing" && h.svg.key("ink").attrs({ ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(props.drawStyle?.opacity !== undefined && { opacity: String(props.drawStyle.opacity) }) }).children(
 					props.sketch !== undefined && props.tool === "pen"
-						? h.path.attrs({ d: inkOutline(gesture.points, inkSize(props.drawStyle?.strokeWidth ?? 2)), fill: props.drawStyle?.stroke ?? defaultInk, stroke: "none" })
+						? h.path.attrs({ d: inkOutline(gesture.points, inkSize(props.drawStyle?.strokeWidth ?? 2)), fill: boardCss(props.drawStyle?.stroke ?? defaultInk), stroke: "none" })
 						: h.path.attrs({
 							d: inkPath(gesture.points), fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
-							stroke: props.tool === "highlighter" ? "rgb(255 212 59 / 0.5)" : props.drawStyle?.stroke ?? defaultInk,
+							stroke: (props.sketch === undefined ? toCss : boardCss)(...(props.tool === "highlighter" ? ["#FFD43B", 0.5] as const : [props.drawStyle?.stroke ?? defaultInk] as const)),
 							"stroke-width": String((props.drawStyle?.strokeWidth ?? 2) * (props.tool === "highlighter" ? 6 : 1)),
 						}),
 				),
@@ -1632,7 +1621,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					// dark sheet, and turned readable only once the caret left. A board's ink follows the
 					// theme while typed as it does once drawn
 					const css: Css = props.sketch !== undefined ? boardCss : toCss
-					const textColor = s.kind === "sticky" ? inkOn(s.fills?.[0]?.color ?? defaultSticky)
+					const textColor = s.kind === "sticky" ? css(inkOn(s.fills?.[0]?.color ?? defaultSticky))
 						: conn ? css(s.strokes?.[0]?.color ?? defaultInk) : css(s.fills?.[0]?.color ?? defaultInk)
 					return h.textarea.key(`editor-${s.id}`).ref(DraftRef).attrs({
 						"data-canvas-ui": "",
@@ -1640,7 +1629,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						spellcheck: "false",
 						rows: "1",
 						...sx(
-							styles.editor, s.kind === "sticky" && styles.editorSticky, fitted && s.textBox === "hug" && styles.editorHug, conn && styles.editorLabel,
+							styles.editor, s.kind === "sticky" && styles.editorSticky, fitted && s.textBox === "hug" && styles.editorHug, conn && styles.editorLabel, conn && props.sketch !== undefined && styles.editorLabelSheet,
 							dyn.place("0px", "0px", px(box0.w), px(box0.h)),
 							dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px) scale(${camera.zoom})`),
 							dyn.type(`${font.family}, Inter, ui-sans-serif, system-ui, sans-serif`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" || conn ? "center" : font.align, textColor),

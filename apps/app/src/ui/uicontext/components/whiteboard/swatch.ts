@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { boardCss } from "../canvas/Color.ts"
 import { color, corner, stroke } from "../tokens.stylex.ts"
 
 // A color to pick: a chip of it inside a button, ringed when it is the one picked. The Style panel's
@@ -37,5 +38,5 @@ export const swatchStyles = stylex.create({
 
 const dyn = stylex.create({ fill: (backgroundColor: string) => ({ backgroundColor }) })
 
-/** A chip's color; the slash for none. */
-export const swatchFill = (value: string | null) => (value === null ? swatchStyles.clear : dyn.fill(value))
+/** A chip's color, as the board shows it in this theme; the slash for none. */
+export const swatchFill = (value: string | null) => (value === null ? swatchStyles.clear : dyn.fill(boardCss(value)))
