@@ -1,0 +1,108 @@
+import { assert, describe, it } from "vitest"
+import { actionOf, pressOf } from "../src/design/Keys.ts"
+import { layerEntries, layerPicked } from "../src/design/LayerMenu.ts"
+import type { OnLayers } from "../src/design/LayerMenu.ts"
+import { pastedHtml } from "../src/design/Pictures.ts"
+import type { Layer } from "../src/design/Stage.ts"
+
+// The design's right-click menu: what each item sends, and which apply.
+
+const card: Layer = {
+	id: "card",
+	kind: "frame",
+	page: "p",
+	parent: null,
+	place: "i",
+	name: "Card",
+	content: "",
+	deleted: false,
+	hidden: false,
+	locked: false,
+	component: false,
+	master: null,
+	textStyle: null,
+	link: null,
+	styles: {},
+}
+
+const on = (selected: Layer | undefined, more: Partial<OnLayers> = {}): OnLayers => ({
+	selected,
+	count: 1,
+	look: false,
+	drawn: true,
+	...more,
+})
+
+const items = (menu: OnLayers) =>
+	layerEntries(menu).flatMap((entry) =>
+		entry._tag === "Submenu" ? entry.entries : entry._tag === "Item" ? [entry] : [],
+	)
+const labels = (menu: OnLayers) =>
+	items(menu).flatMap((entry) => (entry._tag === "Item" ? [entry.label] : []))
+const picked = (value: string, menu: OnLayers) =>
+	layerPicked({ _tag: "RequestedPick", value }, menu)
+
+describe("the design's right-click menu", () => {
+	it("sends the key an item shows, and that key does what the item says", () => {
+		for (const menu of [on(undefined), on(card, { look: true })]) {
+			for (const label of labels(menu)) {
+				const sent = picked(label, menu)
+				if (sent?._tag === "PressedStageKey") {
+					assert.isDefined(actionOf(sent), label)
+				}
+			}
+		}
+		for (const action of [
+			"copyStyles",
+			"pasteStyles",
+			"group",
+			"ungroup",
+			"toggleHidden",
+			"toggleLocked",
+			"forward",
+			"back",
+			"delete",
+			"selectAll",
+			"zoomIn",
+			"zoomOut",
+			"zoomReset",
+			"fitAll",
+		] as const) {
+			assert.strictEqual(actionOf(pressOf(action)), action)
+		}
+	})
+
+	it("names no two items the same, whatever is picked", () => {
+		for (const layer of [
+			card,
+			{ ...card, component: true },
+			{ ...card, master: "other" },
+			{ ...card, kind: "image" as const, content: "/api/files/abc" },
+		]) {
+			const all = labels(on(layer))
+			assert.strictEqual(new Set(all).size, all.length)
+		}
+	})
+
+	it("offers what fits the layer, and dims what does nothing to it", () => {
+		const instance = labels(on({ ...card, master: "other" }))
+		assert.includeMembers(instance, ["Create instance", "Detach", "Go to component"])
+		assert.notInclude(instance, "Make component")
+		assert.include(labels(on({ ...card, hidden: true, locked: true })), "Show")
+		// its picture is kept here; one at another address is not opened from the menu
+		const image = { ...card, kind: "image" as const }
+		assert.include(labels(on({ ...image, content: "/api/files/abc" })), "Open image in new tab")
+		assert.notInclude(labels(on({ ...image, content: "" })), "Open image in new tab")
+		assert.isUndefined(picked("SVG", on(card)))
+		assert.strictEqual(picked("SVG", on({ ...card, kind: "vector" }))?._tag, "ClickedCopyCode")
+		assert.isUndefined(picked("PNG", on(card, { drawn: false })))
+		assert.isUndefined(picked("Delete", on({ ...card, locked: true })))
+	})
+
+	it("reads a paste as the paste key does", () => {
+		assert.strictEqual(pastedHtml({ plain: " <div></div>", rich: "<b>x</b>" }), " <div></div>")
+		assert.strictEqual(pastedHtml({ plain: "x", rich: "<b>x</b>" }), "<b>x</b>")
+		assert.strictEqual(pastedHtml({ plain: "a < b", rich: "" }), "<p>a &lt; b</p>")
+		assert.strictEqual(pastedHtml({ plain: " ", rich: "" }), "")
+	})
+})

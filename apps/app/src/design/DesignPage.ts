@@ -138,6 +138,9 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
+import { layerEntries, layerPicked } from "./LayerMenu.ts"
+import { Clipped, ReadClipboard } from "./ReadClipboard.ts"
+import { OpenTab } from "../OpenTab.ts"
 import { after, copiedTo, copiesOf, heldIn } from "./Copies.ts"
 import {
 	Began,
@@ -167,7 +170,7 @@ import {
 import { BringPictures } from "../kira/DesignPictures.ts"
 import type { HeldFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
-import { SidePanel } from "./SidePanel.ts"
+import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
@@ -1140,7 +1143,13 @@ const DesignPageMade = Html.component({
 						selected: ownerOf(layer),
 					})
 		const showPage = (page: string) => $.evolve({ page, selected: null, camera: FIRST_VIEW })
-		const order = (direction: 1 | -1) => {
+		/** The layer a menu opens for is picked, unless it is among those picked: it is then for them all. */
+		const menuFor = (layer: string | null) =>
+			(layer !== null && [$.model.selected, ...alsoOf($.model)].includes(layer)
+				? $.evolve({})
+				: pick(layer, false)
+			).evolve({ choice: { menu: $.model.choice?.menu ?? contextMenuClosed, under: [] } })
+		const order = (direction: 1 | -1, end = false) => {
 			if (selected === undefined) {
 				return $.model
 			}
@@ -1151,10 +1160,12 @@ const DesignPageMade = Html.component({
 			if (at === -1 || over === undefined) {
 				return $.model
 			}
+			const past = end ? (direction === 1 ? beside.length - 1 : 0) : at + direction
+			const there = beside[past]?.place ?? over.place
 			const place =
 				direction === 1
-					? placeBetween(over.place, beside[at + 2]?.place ?? null)
-					: placeBetween(beside[at - 2]?.place ?? "", over.place)
+					? placeBetween(there, beside[past + 1]?.place ?? null)
+					: placeBetween(beside[past - 1]?.place ?? "", there)
 			const home =
 				selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent }
 			return edit([{ _tag: "MoveLayer", layer: selected.id, home, place }])
@@ -1200,6 +1211,39 @@ const DesignPageMade = Html.component({
 						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
 				}),
 			)
+		/** HTML put where it is asked for: in what is picked, else in the frame there, else on the page. */
+		const pasted = (html: string, near: string | null) => {
+			// into what is selected, else into the frame in view: a page itself takes only frames
+			const inView = layers.find(
+				(each) => each.id === near && each.kind === "frame" && !each.deleted && !each.locked,
+			)
+			const frame = frameOf() ?? inView?.id
+			const page = shownPage()
+			if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
+				return $.model
+			}
+			// no frame to take it: the page takes frames, and for anything else its person is
+			// told what to do, here, in their words
+			if (frame === undefined && !pageTakes(html)) {
+				return $.evolve({ error: NO_FRAME })
+			}
+			const home = frame === undefined ? { page: page?.id ?? "" } : { parent: frame }
+			// its pictures on other sites are kept with the design first: a canvas shows only its own
+			const elsewhere = picturesElsewhere(html)
+			return elsewhere.length === 0
+				? paste(home, html)
+				: $.evolve({ error: null }).run(
+						BringPictures.make({
+							id: $.props.id,
+							pictures: elsewhere.map((uri) => ({ name: nameElsewhere(uri), type: "", uri })),
+						}).pipe(
+							Command.map((brought) => DesignPageMessage.BroughtForPaste({ html, home, brought })),
+						),
+					)
+		}
+		/** Something that could not be done, in a toast. */
+		const said = (title: string) =>
+			$.send(ToastProvider, showToast({ id: "design:said", title, variant: "danger" }))
 		// the path drawn, as a drawing in the frame its first point was put in, or in a frame of
 		// its own when that was put where no frame was; the pen is put away
 		const endPen = (closed: boolean) => {
@@ -1509,37 +1553,7 @@ const DesignPageMade = Html.component({
 			return text === undefined ? $.model : $.run(CopyText.make({ text, title: CODE_COPIED[as] }))
 		}
 		return DesignPageMessage.match(message, {
-			Pasted: ({ html, near }) => {
-				// into what is selected, else into the frame in view: a page itself takes only frames
-				const inView = layers.find(
-					(each) => each.id === near && each.kind === "frame" && !each.deleted && !each.locked,
-				)
-				const frame = frameOf() ?? inView?.id
-				const page = shownPage()
-				if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
-					return $.model
-				}
-				// no frame to take it: the page takes frames, and for anything else its person is
-				// told what to do, here, in their words
-				if (frame === undefined && !pageTakes(html)) {
-					return $.evolve({ error: NO_FRAME })
-				}
-				const home = frame === undefined ? { page: page?.id ?? "" } : { parent: frame }
-				// its pictures on other sites are kept with the design first: a canvas shows only its own
-				const elsewhere = picturesElsewhere(html)
-				return elsewhere.length === 0
-					? paste(home, html)
-					: $.evolve({ error: null }).run(
-							BringPictures.make({
-								id: $.props.id,
-								pictures: elsewhere.map((uri) => ({ name: nameElsewhere(uri), type: "", uri })),
-							}).pipe(
-								Command.map((brought) =>
-									DesignPageMessage.BroughtForPaste({ html, home, brought }),
-								),
-							),
-						)
-			},
+			Pasted: ({ html, near }) => pasted(html, near),
 			BroughtForPaste: ({ html, home, brought }) => {
 				const pasted = paste(home, withKept(html, brought))
 				const left = leftBehind(brought)
@@ -1572,6 +1586,38 @@ const DesignPageMade = Html.component({
 					? $.model
 					: $.run(CopyHtml.make({ html: layerHtml(engineCanvas(canvas), selected.id, true) })),
 			ClickedCopyCode: ({ as }) => copyCode(as),
+			// what the copy key puts on the clipboard: every layer picked
+			ClickedCopy: () =>
+				selected === undefined
+					? $.model
+					: $.run(
+							CopyText.make({
+								text: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...alsoOf($.model)]),
+								title: "Copied",
+							}),
+						),
+			ClickedPaste: () => {
+				const near = $.model.over ?? null
+				return $.run(
+					ReadClipboard.make().pipe(
+						Command.map((held) => DesignPageMessage.ReadClipboard({ held, near })),
+					),
+				)
+			},
+			ReadClipboard: ({ held, near }) =>
+				Clipped.match(held, {
+					Html: ({ html }) => pasted(html, near),
+					Pictures: ({ pictures }) => bring(pictures, pictureSpot()),
+					Nothing: () => said("The clipboard holds nothing a design takes."),
+					Refused: () =>
+						said(
+							"Couldn't paste: the browser didn't allow the clipboard. The paste key still works.",
+						),
+				}),
+			ClickedOpenImage: () =>
+				selected === undefined || selected.kind !== "image"
+					? $.model
+					: $.run(OpenTab.make({ href: selected.content }).pipe(Command.asNoop)),
 			CopySettled: ({ title, copied }) =>
 				$.send(
 					ToastProvider,
@@ -1765,9 +1811,14 @@ const DesignPageMade = Html.component({
 			Hovered: ({ layer }) => $.evolve({ hovered: layer }),
 			Listed: ({ layers: under }) =>
 				$.evolve({ choice: { menu: $.model.choice?.menu ?? contextMenuClosed, under } }),
-			// closed, it forgets what was under the pointer: the keyboard opens it with no pointer
-			ChangedChoice: ({ menu }) =>
-				$.evolve({ choice: { menu, under: menu.open ? ($.model.choice?.under ?? []) : [] } }),
+			AskedMenu: ({ layer }) => menuFor(layer === null ? null : ownerOf(layer)),
+			ChangedChoice: ({ menu }) => {
+				const row = menu.open ? layerOfMenuRow(menu.target) : null
+				const opened = row === null ? $.evolve({}) : menuFor(row)
+				// closed, it forgets what was under the pointer: it is the layer menu again
+				const under = menu.open && row === null ? ($.model.choice?.under ?? []) : []
+				return opened.evolve({ choice: { menu, under } })
+			},
 			ReadDeepPick: ({ on }) => $.evolve({ deep: on }),
 			ToggledDeepPick: () => {
 				const on = $.model.deep !== true
@@ -2428,7 +2479,7 @@ const DesignPageMade = Html.component({
 							})),
 						)
 			},
-			ClickedOrder: ({ direction }) => order(direction),
+			ClickedOrder: ({ direction, end }) => order(direction, end === true),
 			MovedInto: ({ frame }) => {
 				if (selected === undefined || frame === selected.parent) {
 					return $.model
@@ -3166,6 +3217,14 @@ const DesignPageMade = Html.component({
 						model.box,
 						...model.alsoBoxes.flatMap((each) => (also.has(each.layer) ? [each.box] : [])),
 					]
+		// what a right click is about: every layer under the pointer, or what is picked
+		const under = model.choice?.under ?? []
+		const menuOn = {
+			selected,
+			count: 1 + also.size,
+			look: model.copiedStyles !== null,
+			drawn: model.box !== null,
+		}
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
@@ -3520,223 +3579,233 @@ const DesignPageMade = Html.component({
 									followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
 								},
 							}),
-						SidePanel(h, {
-							locked,
-							pages,
-							page: page?.id,
-							tops,
-							inside,
-							selected: pickedId,
-							also,
-							hovered: model.hovered ?? null,
-							renaming: model.renaming,
-							versionsOpen: model.versionsOpen === true,
-							stepped: model.stepped ?? null,
-							versions,
-							byOf,
-							linkedTo,
-							talkedOf,
-							after: AgentEdits(h, {
-								key: `agent-edits:${h.props.id}`,
-								props: { id: h.props.id, locked },
-							}),
-							to: {
-								pageAdded: () => DesignPageMessage.ClickedAddPage(),
-								pagePicked: (id) => DesignPageMessage.PickedPage({ page: id }),
-								picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
-								hovered: (layer) => DesignPageMessage.Hovered({ layer }),
-								renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
-								renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
-								flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
-								dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
-								versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
-								versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
-								stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
-								idle: () => DesignPageMessage.Pointed(),
-								// ⌘D as the canvas hears it; any other key the canvas answers, as there
-								pressed: (pressed) =>
-									pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
-										? DesignPageMessage.PressedDuplicate()
-										: heardOnRow(pressed)
-											? DesignPageMessage.PressedStageKey(pressed)
-											: undefined,
-							},
-						}),
 						ContextMenu(h, {
 							key: "layers-here",
 							state: model.choice?.menu ?? contextMenuClosed,
 							onStateChange: (menu) => DesignPageMessage.ChangedChoice({ menu }),
-							entries: choices(layers, model.choice?.under ?? [], selected?.id),
+							entries: under.length > 0 ? choices(layers, under) : layerEntries(menuOn),
 							onSelect: (event) => {
+								if (under.length === 0) {
+									return layerPicked(event, menuOn)
+								}
 								const layer = chosen(event)
 								return layer === undefined
 									? undefined
 									: DesignPageMessage.PickedLayer({ layer, shift: false })
 							},
-							disabled: locked,
+							// a field typed in keeps the browser's own menu, for its spelling and its paste
+							disabled: locked || typing !== null || model.renaming !== null,
 							view: (area) =>
-								area(h.div.attrs({ tabindex: "-1" }), undefined, styles.around).children(
-									Stage(
-										h,
-										{
-											camera: model.camera,
-											tops: stage.tops,
-											inside: stage.inside,
-											selected: pickedId,
-											hovered: locked ? null : (model.hovered ?? null),
-											deep: model.deep === true,
-											typing,
-											held: model.held,
-											shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
-											ended: model.mode._tag === "Ending",
-											caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
-											drop: model.drop,
-											// what a copy or a cut puts on the clipboard: every layer picked
-											html:
-												selected === undefined
-													? null
-													: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
-											pointers: model.points.flatMap((point) =>
-												point.page === page?.id && point.x !== null && point.y !== null
-													? [
-															{
-																key: `${point.from}:${point.tab}`,
-																name: nameOf(point.from),
-																color: personColor(point.from),
-																x: (point.x - model.camera.x) * model.camera.zoom,
-																y: (point.y - model.camera.y) * model.camera.zoom,
-															},
-														]
-													: [],
-											),
-											atWork: inFrames(working, layers),
-											calm: model.calm === true,
-											also,
-											lone:
-												selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
-											theirs: new Map([
-												...ringed(working, model.calm === true),
-												...model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
-													point.layer === null ? [] : [[point.layer, personColor(point.from)]],
-												),
-											]),
-											handles:
-												handled !== null && pickedBoxes.length > 1
-													? { ...boxAround(pickedBoxes), turn: 0 }
-													: handled,
-											turns: pickedBoxes.length < 2,
-											size:
-												selected === undefined || locked || typing !== null || model.box === null
-													? null
-													: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
-											talked,
-											strays,
-											pins: model.pins,
-											tokens: tokensOf(canvas),
-											fonts: fontsOf(canvas),
-											pen: pen === null ? null : penShown(pen, model.camera),
-											marquee: model.marquee,
-											armed: armedOf(model.mode) !== null,
-											guides: model.guides,
-											measures: model.measures,
-											points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
-											to: (message) => message,
-										},
-										// an open gradient's handles, over the layer's own
-										GradientHandles(h, {
-											layer: drawnAll.find((each) => each.id === selected?.id),
-											picking: model.side._tag === "Inspector" ? model.picking : null,
-											frame: handled,
-											tokens: tokensOf(canvas),
-											tinted: (props, value, live) =>
-												DesignPageMessage.Tinted({ props: [...props], value, live }),
+								h.div.attrs(sx(styles.both)).children(
+									SidePanel(h, {
+										locked,
+										menuArea: area,
+										pages,
+										page: page?.id,
+										tops,
+										inside,
+										selected: pickedId,
+										also,
+										hovered: model.hovered ?? null,
+										renaming: model.renaming,
+										versionsOpen: model.versionsOpen === true,
+										stepped: model.stepped ?? null,
+										versions,
+										byOf,
+										linkedTo,
+										talkedOf,
+										after: AgentEdits(h, {
+											key: `agent-edits:${h.props.id}`,
+											props: { id: h.props.id, locked },
 										}),
-										// the pen's keys are not on the screen anywhere else
-										pen !== null &&
-											h.p
-												.attrs({ role: "status", ...sx(styles.hint) })
-												.children(
-													pen.points.length === 0
-														? "Click to start a path."
-														: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
+										to: {
+											pageAdded: () => DesignPageMessage.ClickedAddPage(),
+											pagePicked: (id) => DesignPageMessage.PickedPage({ page: id }),
+											picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
+											hovered: (layer) => DesignPageMessage.Hovered({ layer }),
+											renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
+											renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
+											flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
+											dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
+											versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
+											versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
+											stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
+											idle: () => DesignPageMessage.Pointed(),
+											// ⌘D as the canvas hears it; any other key the canvas answers, as there
+											pressed: (pressed) =>
+												pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
+													? DesignPageMessage.PressedDuplicate()
+													: heardOnRow(pressed)
+														? DesignPageMessage.PressedStageKey(pressed)
+														: undefined,
+										},
+									}),
+									area(h.div.attrs({ tabindex: "-1" }), "layer-canvas", styles.around).children(
+										Stage(
+											h,
+											{
+												camera: model.camera,
+												tops: stage.tops,
+												inside: stage.inside,
+												selected: pickedId,
+												hovered: locked ? null : (model.hovered ?? null),
+												deep: model.deep === true,
+												typing,
+												held: model.held,
+												shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
+												ended: model.mode._tag === "Ending",
+												caretAt: model.mode._tag === "Typing" ? (model.mode.at ?? null) : null,
+												drop: model.drop,
+												// what a copy or a cut puts on the clipboard: every layer picked
+												html:
+													selected === undefined
+														? null
+														: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
+												pointers: model.points.flatMap((point) =>
+													point.page === page?.id && point.x !== null && point.y !== null
+														? [
+																{
+																	key: `${point.from}:${point.tab}`,
+																	name: nameOf(point.from),
+																	color: personColor(point.from),
+																	x: (point.x - model.camera.x) * model.camera.zoom,
+																	y: (point.y - model.camera.y) * model.camera.zoom,
+																},
+															]
+														: [],
 												),
-										armedOf(model.mode) !== null &&
-											h.p
-												.attrs({ role: "status", ...sx(styles.hint) })
-												.children(
-													armedOf(model.mode) === "text"
-														? "Click where the text goes, or drag to set how wide it is."
-														: "Drag on the canvas to draw it, or click to add it at its starting size.",
-												),
-										pen === null &&
-											armedOf(model.mode) === null &&
-											model.stacking === "saying" &&
-											h.p
-												.attrs({ role: "status", ...sx(styles.hint) })
-												.children(
-													"This frame stacks its layers. To place one freely, set its Position to absolute.",
-												),
-										// someone brought an earlier version back: said to everyone on the design, since
-										// what they made after it has left the canvas without a word otherwise
-										pen === null &&
-											model.stacking !== "saying" &&
-											earlierShown(versions) &&
-											h.p
-												.attrs({ role: "status", ...sx(styles.hint) })
-												.children(
-													"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
-												),
-										// a phone looks, presents and comments. Said while there is something to look at, or
-										// a person would press on a layer and take the page for broken
-										pen === null &&
-											model.stacking !== "saying" &&
-											!earlierShown(versions) &&
-											!locked &&
-											tops.length > 0 &&
-											h.p
-												.key("look-only")
-												.attrs(sx(styles.hint, styles.phoneOnly))
-												.children(PHONE_LOOKS),
-										model.error !== null &&
-											h.div
-												.attrs(sx(styles.notice))
-												.children(InlineNotice(h, { tone: "danger", text: model.error })),
-										h.div
-											.key("said")
-											.attrs({ role: "status", ...sx(visuallyHidden) })
-											.children(
-												model.said.words !== "" &&
-													h.span.key(`said-${model.said.count}`).children(model.said.words),
-											),
-										// while the pen is up its hint says what to do, and the canvas takes its clicks
-										pen === null &&
-											canvas !== undefined &&
-											tops.length === 0 &&
-											h.div.attrs(sx(styles.empty)).children(
-												h.p.children("Nothing on this page yet."),
-												// a phone looks, presents and comments: what it would add has nowhere to be styled
-												!locked &&
-													h.p.attrs(sx(styles.phoneOnly)).children("Add to it on a wider screen."),
-												!locked &&
-													h.span
-														.attrs(sx(styles.wideOnly, styles.emptyAction))
-														.children(
-															Button(h, { size: "sm" })
-																.on("click", DesignPageMessage.ClickedAddFirst())
-																.children("Add a frame"),
-														),
-											),
-										tools,
-										// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
-										h.div.attrs(sx(styles.zoom)).children(
-											ZoomControl(h, {
-												zoom: model.camera.zoom,
-												selection: selected !== undefined,
-												actualSizeKey: keysOf("zoomReset"),
-												onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
-												onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
-												onPick: (value) => DesignPageMessage.PickedZoom({ value }),
+												atWork: inFrames(working, layers),
+												calm: model.calm === true,
+												also,
+												lone:
+													selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
+												theirs: new Map([
+													...ringed(working, model.calm === true),
+													...model.points.flatMap(
+														(point): ReadonlyArray<readonly [string, string]> =>
+															point.layer === null ? [] : [[point.layer, personColor(point.from)]],
+													),
+												]),
+												handles:
+													handled !== null && pickedBoxes.length > 1
+														? { ...boxAround(pickedBoxes), turn: 0 }
+														: handled,
+												turns: pickedBoxes.length < 2,
+												size:
+													selected === undefined || locked || typing !== null || model.box === null
+														? null
+														: sizeSaid(pickedBoxes, model.lie, model.camera.zoom),
+												talked,
+												strays,
+												pins: model.pins,
+												tokens: tokensOf(canvas),
+												fonts: fontsOf(canvas),
+												pen: pen === null ? null : penShown(pen, model.camera),
+												marquee: model.marquee,
+												armed: armedOf(model.mode) !== null,
+												guides: model.guides,
+												measures: model.measures,
+												points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
+												to: (message) => message,
+											},
+											// an open gradient's handles, over the layer's own
+											GradientHandles(h, {
+												layer: drawnAll.find((each) => each.id === selected?.id),
+												picking: model.side._tag === "Inspector" ? model.picking : null,
+												frame: handled,
+												tokens: tokensOf(canvas),
+												tinted: (props, value, live) =>
+													DesignPageMessage.Tinted({ props: [...props], value, live }),
 											}),
+											// the pen's keys are not on the screen anywhere else
+											pen !== null &&
+												h.p
+													.attrs({ role: "status", ...sx(styles.hint) })
+													.children(
+														pen.points.length === 0
+															? "Click to start a path."
+															: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
+													),
+											armedOf(model.mode) !== null &&
+												h.p
+													.attrs({ role: "status", ...sx(styles.hint) })
+													.children(
+														armedOf(model.mode) === "text"
+															? "Click where the text goes, or drag to set how wide it is."
+															: "Drag on the canvas to draw it, or click to add it at its starting size.",
+													),
+											pen === null &&
+												armedOf(model.mode) === null &&
+												model.stacking === "saying" &&
+												h.p
+													.attrs({ role: "status", ...sx(styles.hint) })
+													.children(
+														"This frame stacks its layers. To place one freely, set its Position to absolute.",
+													),
+											// someone brought an earlier version back: said to everyone on the design, since
+											// what they made after it has left the canvas without a word otherwise
+											pen === null &&
+												model.stacking !== "saying" &&
+												earlierShown(versions) &&
+												h.p
+													.attrs({ role: "status", ...sx(styles.hint) })
+													.children(
+														"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
+													),
+											// a phone looks, presents and comments. Said while there is something to look at, or
+											// a person would press on a layer and take the page for broken
+											pen === null &&
+												model.stacking !== "saying" &&
+												!earlierShown(versions) &&
+												!locked &&
+												tops.length > 0 &&
+												h.p
+													.key("look-only")
+													.attrs(sx(styles.hint, styles.phoneOnly))
+													.children(PHONE_LOOKS),
+											model.error !== null &&
+												h.div
+													.attrs(sx(styles.notice))
+													.children(InlineNotice(h, { tone: "danger", text: model.error })),
+											h.div
+												.key("said")
+												.attrs({ role: "status", ...sx(visuallyHidden) })
+												.children(
+													model.said.words !== "" &&
+														h.span.key(`said-${model.said.count}`).children(model.said.words),
+												),
+											// while the pen is up its hint says what to do, and the canvas takes its clicks
+											pen === null &&
+												canvas !== undefined &&
+												tops.length === 0 &&
+												h.div.attrs(sx(styles.empty)).children(
+													h.p.children("Nothing on this page yet."),
+													// a phone looks, presents and comments: what it would add has nowhere to be styled
+													!locked &&
+														h.p
+															.attrs(sx(styles.phoneOnly))
+															.children("Add to it on a wider screen."),
+													!locked &&
+														h.span
+															.attrs(sx(styles.wideOnly, styles.emptyAction))
+															.children(
+																Button(h, { size: "sm" })
+																	.on("click", DesignPageMessage.ClickedAddFirst())
+																	.children("Add a frame"),
+															),
+												),
+											tools,
+											// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
+											h.div.attrs(sx(styles.zoom)).children(
+												ZoomControl(h, {
+													zoom: model.camera.zoom,
+													selection: selected !== undefined,
+													actualSizeKey: keysOf("zoomReset"),
+													onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
+													onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
+													onPick: (value) => DesignPageMessage.PickedZoom({ value }),
+												}),
+											),
 										),
 									),
 								),
@@ -3868,6 +3937,7 @@ const DesignPageMade = Html.component({
 /** The design page, with the clipboard its copies go to. */
 export const DesignPage = DesignPageMade.pipe(
 	Component.provide(CopyText.layer),
+	Component.provide(OpenTab.layer),
 	Component.provide(CopyHtml.layer),
 	Component.provide(PickScreenColor.layer),
 )

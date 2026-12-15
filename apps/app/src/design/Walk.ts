@@ -9,7 +9,7 @@ import type { Layer } from "./Stage.ts"
 
 const standing = (layers: ReadonlyArray<Layer>) => layers.filter((each) => !each.deleted)
 const open = (layers: ReadonlyArray<Layer>) =>
-	layers.filter((each) => !each.hidden && !each.locked).map((each) => each.id)
+	layers.flatMap((each) => (each.hidden || each.locked ? [] : [each.id]))
 
 /** A layer and those that hold it, from it out to the one on the page. */
 export const around = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
@@ -70,6 +70,14 @@ export const nextFrame = (
 /** The space kept between a layer brought into view and the stage's edge. */
 const EDGE = 48
 
+/** How far to go along one way for all of it to show. */
+const shift = (start: number, size: number, room: number) =>
+	start >= 0 && start + size <= room
+		? 0
+		: size + EDGE * 2 > room
+			? start - EDGE
+			: start + size / 2 - room / 2
+
 /**
  * Where to look for a layer to be seen, at the same zoom: where it already is when all of it shows,
  * else with its middle in the middle, or its start at the edge when it is larger than the stage.
@@ -80,12 +88,6 @@ export const inView = (
 	view: { readonly width: number; readonly height: number },
 	box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
 ): Camera => {
-	const shift = (start: number, size: number, room: number) =>
-		start >= 0 && start + size <= room
-			? 0
-			: size + EDGE * 2 > room
-				? start - EDGE
-				: start + size / 2 - room / 2
 	const dx = shift(box.x, box.width, view.width)
 	const dy = shift(box.y, box.height, view.height)
 	return { ...camera, x: camera.x + dx / camera.zoom, y: camera.y + dy / camera.zoom }

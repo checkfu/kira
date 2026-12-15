@@ -1,3 +1,4 @@
+import { Clipped } from "./ReadClipboard.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
 import { UiSchema } from "effect/ui"
@@ -105,6 +106,13 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Exported: { saved: Schema.Boolean },
 	/** copy the selected layer as HTML that stands alone where it is pasted */
 	ClickedCopyHtml: {},
+	/** the right-click menu's Copy and Paste: what their keys do */
+	ClickedCopy: {},
+	ClickedPaste: {},
+	/** what the clipboard held, for that Paste; `near` is the frame it was asked over */
+	ReadClipboard: { held: Clipped, near: Schema.NullOr(Schema.String) },
+	/** the picked picture, by itself */
+	ClickedOpenImage: {},
 	/** put the selected layer's picture on the clipboard as a PNG */
 	ClickedCopyPng: {},
 	/** copy the selected layer as code: a component in styles or in classes, or a drawing's SVG */
@@ -149,7 +157,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedVersion: { mark: Schema.Int },
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** move the selected layer among the layers beside it: -1 back, 1 forward */
-	ClickedOrder: { direction: Schema.Literals([1, -1]) },
+	/** one step, or with `end` all the way */
+	ClickedOrder: { direction: Schema.Literals([1, -1]), end: Schema.optional(Schema.Boolean) },
 	Named: { name: Schema.String },
 	Wrote: { content: Schema.String },
 	/** the inspector's words for a text, as they are typed */

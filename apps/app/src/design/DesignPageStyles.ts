@@ -45,7 +45,10 @@ export const styles = stylex.create({
 	},
 	// what the tool in hand does, at the foot of the canvas, clear of the zoom: beside it while
 	// there is room, and on a phone above it, as wide as the canvas
-	// the area the list of layers opens over: the stage fills it
+	// the list of layers and the canvas share one right-click menu: they stand in the page's row as if
+	// nothing held them
+	both: { display: "contents" },
+	// the area that menu opens over on the canvas: the stage fills it
 	around: { display: "flex", flex: 1, minWidth: 0, minHeight: 0 },
 	hint: {
 		position: "absolute",
