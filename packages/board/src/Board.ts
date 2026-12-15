@@ -1,3 +1,4 @@
+import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
 import { actProblem } from "./AutomationActs.ts"
 import { makeStanding, standingType } from "./Standing.ts"
@@ -275,8 +276,17 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const docs = makeDocs(sql, records, notices)
 	const files = makeFiles(sql, records)
 	// a design draws only the files attached to it
-	const designs = makeDesigns(sql, records, docs, (design, file) =>
-		files.attachedTo("doc", design, file),
+	// what bots do to designs, for the pages that have them open: memory only, as `nudged` is
+	const atWork = makeAtWork((bot) => ({
+		name: hosted.get(bot)?.name ?? bots.get(bot)?.client ?? "A bot",
+		mark: hosted.get(bot)?.emoji ?? "",
+	}))
+	const designs = makeDesigns(
+		sql,
+		records,
+		docs,
+		(design, file) => files.attachedTo("doc", design, file),
+		(design, bot, layers) => atWork.did(design, bot, layers, false),
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const suggestions = makeSuggestions(sql, docs, records)
@@ -1222,6 +1232,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			nudged.clear()
 			return changed
 		},
+		/** A bot said it is done with a design: the pages that have it open show it at work no longer. */
+		designDone: (design: string, bot: string): void => atWork.did(design, bot, [], true),
+		/** What bots did to designs since this was last asked, for the pages on them; asking empties it. */
+		toShow: atWork.take,
 		/** The last change's number. A screen holding an older one reads again. */
 		pulse: records.pulse,
 		/** Moves the pulse for a reading only (see `Records.beat`). */

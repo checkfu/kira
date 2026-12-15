@@ -24,7 +24,7 @@ type Address =
 	| { readonly _tag: "Known"; readonly mcp: string }
 	| { readonly _tag: "Unknown" }
 
-const addressOf = (
+export const addressOf = (
 	door: AsyncResult.AsyncResult<{ readonly url: string | null }, unknown>,
 ): Address =>
 	AsyncResult.isFailure(door)
@@ -34,6 +34,9 @@ const addressOf = (
 				onSome: ({ url }) =>
 					url === null ? { _tag: "Unknown" } : { _tag: "Known", mcp: `${url}/mcp` },
 			})
+
+/** The command that adds the door to Claude Code. */
+export const connectCommand = (mcp: string): string => `claude mcp add --transport http kira ${mcp}`
 
 const McpMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
@@ -84,7 +87,7 @@ export const Mcp = Html.component({
 						return said(DOOR_UNKNOWN)
 					}
 					case "Known": {
-						const command = `claude mcp add --transport http kira ${at.mcp}`
+						const command = connectCommand(at.mcp)
 						return [
 							row(
 								h,

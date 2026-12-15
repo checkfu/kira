@@ -685,7 +685,7 @@ describe("the door", () => {
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
-		assert.strictEqual(describe().commands.length, 78)
+		assert.strictEqual(describe().commands.length, 79)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1901,6 +1901,31 @@ describe("the door", () => {
 		assert.deepStrictEqual(pages(), ["C"])
 		assert.strictEqual(why(() => run("DesignRemovePage", { page: "C" }, "p7"))?.tag, "BadInput")
 		assert.strictEqual(why(() => run("DesignRemovePage", { page: "B" }, "p8"))?.tag, "NotFound")
+	})
+
+	it("designs: what a bot does is told to the pages on the design once, and that it is done", () => {
+		const { act, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act({ command: "DesignCreate", input: { title: "Mock" }, key: "c" }, call).doc?.id ?? ""
+		const draw = (html: string, key: string) =>
+			act({ command: "DesignDraw", input: { design: id, html }, key }, call)
+		draw(`<div style="width: 90px"><p>Hi</p></div>`, "d")
+		const [said, ...more] = board.toShow()
+		assert.strictEqual(more.length, 0)
+		assert.deepStrictEqual(
+			[said?.here, said?.bot, said?.name, said?.layers.length, said?.done],
+			[id, CLAUDE, "Claude", 2, false],
+		)
+		// asked again there is nothing, and a refused change or a person's edit says nothing
+		refusedBy(() => draw("<p>Loose</p>", "x"))
+		board.designs.addPage(id, "Two", person(ADA, 9), "p")
+		assert.deepStrictEqual(board.toShow(), [])
+		act({ command: "DesignDone", input: { design: id } }, call)
+		assert.deepStrictEqual(
+			board.toShow().map((each) => each.done),
+			[true],
+		)
 	})
 
 	it("designs: what an untrusted agent drew is marked as from outside", () => {
