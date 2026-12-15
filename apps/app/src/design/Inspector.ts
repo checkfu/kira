@@ -27,6 +27,8 @@ import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
 import { Other } from "./InspectorOther.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
+import { SelectionColors } from "./InspectorSelectionColors.ts"
+import type { Recolor, UsedColor } from "./SelectionColors.ts"
 import { styles } from "./InspectorStyles.ts"
 import {
 	isFlex,
@@ -235,6 +237,8 @@ export interface InspectorTo<M> {
 	readonly absoluted: () => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
 	readonly restyled: (styles: ReadonlyArray<readonly [string, string]>) => M
+	/** one color changed to another wherever what is picked uses it: shown (live), or kept */
+	readonly recolored: (from: string, to: string, live: boolean) => M
 	/** every picked layer takes each property's value, in one edit; "" clears one */
 	readonly dressed: (styles: ReadonlyArray<readonly [string, string]>) => M
 	/** every picked layer turns a quarter, or flips, from how it lies */
@@ -324,6 +328,9 @@ export const Inspector = <M, R>(
 		readonly typing: { readonly layer: string; readonly words: string } | null
 		/** the color property whose picker is open */
 		readonly picking: string | null
+		/** the colors used in what is picked, and the one being changed */
+		readonly used: ReadonlyArray<UsedColor>
+		readonly recolor: Recolor | null
 		/** the page shown: its name is changed here while no layer is selected */
 		readonly page: { readonly name: string } | undefined
 		/** whether the page shown may be deleted: not the only one */
@@ -1395,6 +1402,15 @@ export const Inspector = <M, R>(
 						shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
 					]),
 			Filters(h, { layer, locked, to }),
+			SelectionColors(h, {
+				layer: layer.id,
+				used: options.used,
+				recolor: options.recolor,
+				picking: options.picking,
+				palette,
+				locked,
+				to,
+			}),
 			Other(h, {
 				layer,
 				parent: options.parent,

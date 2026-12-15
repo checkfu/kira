@@ -1337,6 +1337,33 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(title(), { color: "red", "font-size": "20px" })
 	})
 
+	it("changes a color of the selection everywhere it is used, as one edit", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o9", _tag: "SetStyle", layer: "card", prop: "outline-color", value: "#ff0000" }],
+			person(BEA, 9),
+		)
+		const colors = () =>
+			["card", "title"].map((id) => {
+				const styles = read(board).find((each) => each.id === id)?.styles
+				return styles?.["outline-color"] ?? styles?.["color"]
+			})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Selection color 1", { exact: true }), "#0000ff")
+			yield* TestHost.settle
+			assert.deepStrictEqual(colors(), ["#0000ff", "#0000ff"])
+			yield* page.change(HtmlLocator.label("Selection color 1", { exact: true }), "banana")
+			yield* page.expect(Locator.text("That value can't be used there.")).toExist()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(colors(), ["#ff0000", "red"])
+	})
+
 	it("shows the styles a bot drew that no field is for, changes one, adds one and refuses one", async () => {
 		const { board, layer } = seeded()
 		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
