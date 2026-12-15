@@ -865,3 +865,93 @@ describe("a whiteboard's canvas, typed into at once", () => {
 		assert.strictEqual(made.model().draft, "")
 	})
 })
+
+// KIR-364: the keys another drawing tool has, beside Kira's own: nothing is taken away. Kept as they
+// were because they mean other things here: Alt+H and Alt+V (align centres here, spread there), and
+// Tab (siblings here, a shape's type there).
+describe("a whiteboard's canvas, with the other tool's keys beside its own", () => {
+	const wide: Shape = { ...box, id: "b", name: "Wide", x: 300, y: 260, w: 60, h: 40 }
+	const press = (made: ReturnType<typeof board>, key: string, held: Partial<typeof keys> = {}) =>
+		made.send({ _tag: "PressedKey", key, repeat: false, ...keys, ...held })
+	const left = (made: ReturnType<typeof board>, id: string) =>
+		made.shapes().find((each) => each.id === id)
+
+	it("picks the pen with X", () => {
+		const made = board()
+		press(made, "x")
+		assert.strictEqual(made.state().tool, "pen")
+	})
+
+	it("goes back to 100% with Mod+0, as Shift+0 does", () => {
+		const made = board([box])
+		press(made, "=", { mod: true })
+		assert.notStrictEqual(made.model().camera.zoom, 1)
+		press(made, "0", { mod: true })
+		assert.strictEqual(made.model().camera.zoom, 1)
+	})
+
+	it("zooms to the picked shapes with Shift+3, as Shift+2 does", () => {
+		const made = board([box])
+		made.drag([150, 130], [150, 130], "a")
+		press(made, "3", { shift: true })
+		const alone = made.model().camera
+		const again = board([box])
+		again.drag([150, 130], [150, 130], "a")
+		press(again, "2", { shift: true })
+		assert.deepStrictEqual(alone, again.model().camera)
+		assert.isAbove(alone.zoom, 1)
+	})
+
+	it("aligns the picked shapes by Mod+Shift+an arrow, and the arrows alone still nudge", () => {
+		const made = board([box, wide])
+		press(made, "a", { mod: true })
+		press(made, "ArrowLeft", { mod: true, shift: true })
+		assert.deepStrictEqual([left(made, "a")?.x, left(made, "b")?.x], [100, 100])
+		press(made, "ArrowDown", { mod: true, shift: true })
+		const bottoms = made.shapes().map((each) => each.y + each.h)
+		assert.strictEqual(new Set(bottoms).size, 1)
+		const nudged = board([box])
+		nudged.drag([150, 130], [150, 130], "a")
+		press(nudged, "ArrowRight")
+		assert.strictEqual(left(nudged, "a")?.x, 101)
+	})
+
+	it("brings a shape to the front and sends it to the back with Mod+Shift+] and [", () => {
+		const made = board([box, wide])
+		made.drag([150, 130], [150, 130], "a")
+		press(made, "]", { mod: true, shift: true })
+		assert.deepStrictEqual(
+			made.shapes().map((each) => each.id),
+			["b", "a"],
+		)
+		press(made, "[", { mod: true, shift: true })
+		assert.deepStrictEqual(
+			made.shapes().map((each) => each.id),
+			["a", "b"],
+		)
+	})
+
+	it("makes picked words a step larger or smaller with Mod+Shift+> and <", () => {
+		const words: Shape = {
+			id: "w",
+			kind: "text",
+			name: "Words",
+			parent: null,
+			x: 10,
+			y: 10,
+			w: 80,
+			h: 24,
+			text: "Hi",
+		}
+		const grown = board([words])
+		press(grown, "a", { mod: true })
+		press(grown, ">", { mod: true, shift: true })
+		const shrunk = board([words])
+		press(shrunk, "a", { mod: true })
+		press(shrunk, "<", { mod: true, shift: true })
+		const [big, small] = [left(grown, "w")?.font?.size, left(shrunk, "w")?.font?.size]
+		assert.isDefined(big)
+		assert.isDefined(small)
+		assert.isAbove(big ?? 0, small ?? 0)
+	})
+})

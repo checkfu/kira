@@ -89,6 +89,7 @@ import {
 	storePicture,
 } from "./BoardPictures.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
+import { isPictureKey } from "./PictureKey.ts"
 import { AskKeys } from "../KeysAsked.ts"
 import { lineToEdit, menuEntries, menuMessage } from "./BoardMenu.ts"
 import { ExportDialog } from "./ExportDialog.ts"
@@ -377,6 +378,9 @@ export const Board = Html.component({
 			(payload) => {
 				if ($.props.locked) {
 					return ARCHIVED_KEYS(payload)
+				}
+				if (isPictureKey(payload)) {
+					return BoardMessage.ClickedPicture({ way: "png" })
 				}
 				const look = lookKeyOf(payload)
 				return look === undefined
