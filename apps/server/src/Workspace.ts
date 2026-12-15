@@ -176,7 +176,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const gate = makeMachineRoutes(
 					board,
 					{
-						put: (key, text) => bucket.put(key, text),
+						put: (key, kept) => bucket.put(key, kept),
 						get: (key) => bucket.get(key),
 						delete: (keys) => bucket.delete(keys),
 					},
@@ -244,6 +244,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							machines
 								.getByName(machine)
 								.carries()
+								.pipe(Effect.orElseSucceed(() => false)),
+						takesFiles: (machine) =>
+							machines
+								.getByName(machine)
+								.takesFiles()
 								.pipe(Effect.orElseSucceed(() => false)),
 						// one that could not be told looks by itself, or when it is back
 						poke: (machine) =>
@@ -438,6 +443,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					storage,
 					checkfu,
 					runner,
+					erase: (key) =>
+						bucket.delete(key).pipe(
+							Effect.provideContext(runtime),
+							Effect.as(true),
+							Effect.orElseSucceed(() => false),
+						),
 					tell,
 					settle,
 					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as

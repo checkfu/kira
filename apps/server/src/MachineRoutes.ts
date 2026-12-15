@@ -23,6 +23,7 @@ import type {
 	PushOutcome,
 } from "@kira/wire/Machine"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
+import { CONNECTOR } from "@kira/wire/ConnectorInstall"
 import {
 	Admitted,
 	CallingMachine,
@@ -46,7 +47,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import type * as Stream from "effect/Stream"
+import * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
 import { sendComments } from "./CommentSending.ts"
@@ -58,6 +59,7 @@ import { makePullMerging, personsPress } from "./PullMerging.ts"
 import type { ArrangeAnswer, Arranging, LandAnswer, Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 import { makeSessionTurns } from "./SessionTurnRoutes.ts"
+import { givenFile } from "./UploadedFiles.ts"
 
 /**
  * What a person's machine, and the gates in front of it, ask of the board.
@@ -74,6 +76,7 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *
  *   GET  /machine/sessions   the live sessions on this machine → { sessions }
  *   GET  /machine/projects?name=…  the live projects with that name → { projects: [{ id, title }] }
+ *   GET  /machine/file?session=…&file=…  the bytes of a file its person gave a session before it began
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
  *   POST /machine/told       { session, state, why? }: how the session's coding agent stands,
  *                            and with "ended" before a terminal, why it could not start
@@ -94,6 +97,8 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *   GET /api/code/machines/:id/setup    how a machine is set up (the folder kept for each project, the
  *                                      model of each tool), read from it now, for its owner alone → Arranged
  *   POST /api/code/machines/:id/setup   { change } changes one thing of it, its owner's alone → Arranged
+ *   POST /api/code/machines/:id/uploads/:session   a file (name in x-file-name) for a session that is
+ *                                      to begin on that machine, its owner's alone → { name }
  *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
  *                                      machine now, for the person whose session and machine
  *                                      it is, and nobody else
@@ -131,7 +136,8 @@ import { makeSessionTurns } from "./SessionTurnRoutes.ts"
  *                                      a machine: one on the host is CodeRoutes'
  *
  * A machine acts as nobody but its owner, and only to say where a session's
- * terminal is and how it stands. It reads no issue, message or file. A changed file its
+ * terminal is and how it stands. It reads no issue or message, and no file but the ones
+ * its person gave a session of its own before it began. A changed file its
  * person asks to read is answered on its line and passed to that person's page: no byte of
  * it is kept or logged, but the lines they put a comment on: those stay with it, theirs to read. Of a terminal, only the
  * end of what it showed passes through here, into the workspace's bucket: the board keeps how
@@ -189,9 +195,9 @@ const asked = <A>(work: () => A) =>
 		}
 	})
 
-/** What the routes need of the bucket: to keep a text under a key, read it back, and delete it. */
+/** What the routes need of the bucket: to keep a text or a file under a key, read it back, and delete it. */
 export interface ShownBucket<E, R, BodyE> {
-	readonly put: (key: string, text: string) => Effect.Effect<unknown, E, R>
+	readonly put: (key: string, kept: string | Uint8Array) => Effect.Effect<unknown, E, R>
 	readonly get: (
 		key: string,
 	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E, R>
@@ -224,6 +230,8 @@ export interface MachineHand {
 	readonly runs: (machine: string) => Effect.Effect<boolean>
 	/** Whether its line is up and its connector can carry on a session where its agent left it. */
 	readonly carries: (machine: string) => Effect.Effect<boolean>
+	/** Whether its line is up and its connector fetches the files given to a session before it began. */
+	readonly takesFiles: (machine: string) => Effect.Effect<boolean>
 	/** Pushes a session's branch and opens its pull request, whose description says it fixes that issue. */
 	readonly push: (
 		machine: string,
@@ -255,6 +263,11 @@ export interface MachineHand {
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
 const ARRANGE_ROUTE = /^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/setup$/u
+const GIVE_ROUTE =
+	/^\/api\/code\/machines\/(machine_[0-9a-f]{32})\/uploads\/(code_[0-9a-z]{8,64})$/u
+/** Said of a machine whose connector would start a session without its files. */
+export const FILES_OUTDATED = `The Kira connector on that machine is too old to take files. Run ${CONNECTOR} update there, then start the session again.`
+export const FILES_OFFLINE = "That machine is not connected right now, so it can't take files."
 const ArrangeRequest = Schema.Struct({ change: ArrangeChange })
 const TERMINALS_ROUTE =
 	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
@@ -513,6 +526,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		outdated: () => Effect.succeed(false),
 		runs: () => Effect.succeed(false),
 		carries: () => Effect.succeed(false),
+		takesFiles: () => Effect.succeed(false),
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
@@ -599,6 +613,11 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			? {}
 			: { start: { base: session.base, baseBranch } }
 	}
+	/** The files its person gave a session that is about to start; nothing to say of one given none. */
+	const filesOf = (session: { readonly id: string; readonly owner: string }) => {
+		const given = board.code.heldFiles(session.id, session.owner, "kira")
+		return given.length === 0 ? {} : { files: given.map(({ file, name }) => ({ id: file, name })) }
+	}
 	/** That a session is to be carried on; nothing to say of one that is not. */
 	const carryOf = (session: string) => {
 		const carry = board.codeCarry.wanted(session)
@@ -639,6 +658,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
 										...(terminalIn(session.life) === null ? startOf(session) : {}),
+										...(terminalIn(session.life) === null ? filesOf(session) : {}),
 									},
 								],
 					),
@@ -734,6 +754,31 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						own(session, machine)
 						board.codeScriptRuns.told(session, id, state)
 						return {}
+					}),
+				),
+			file: ({ query: { session, file } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner }) =>
+					Effect.gen(function* () {
+						yield* asked(() => {
+							own(session, machine)
+							if (
+								!board.code.heldFiles(session, owner, "kira").some((held) => held.file === file)
+							) {
+								throw refusal("NotFound")
+							}
+						})
+						// a bucket that cannot be reached is a fault, and the machine asks again
+						const object = yield* bucket
+							.get(file)
+							.pipe(Effect.catch(() => Effect.die("A session's file could not be read")))
+						if (object === null) {
+							return yield* asked(() => {
+								throw refusal("NotFound")
+							})
+						}
+						return yield* Stream.mkUint8Array(object.body).pipe(
+							Effect.catch(() => Effect.die("A session's file could not be read")),
+						)
 					}),
 				),
 			housed: ({ payload: { session, place } }) =>
@@ -870,6 +915,38 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				yield* arrangedOf(yield* hand.arrange(id, { change, title })),
 				{ headers: { "cache-control": "private, no-store" } },
 			)
+		})
+
+	/**
+	 * A file for a session that is to begin on a person's own machine, for the id the page chose: kept
+	 * in Kira's bucket until the machine has it. Only where the machine's connector says it fetches
+	 * them: an older one would start the session without a word of its files.
+	 */
+	const give = (machine: string, session: string) =>
+		Effect.gen(function* () {
+			yield* personsPress("Only a person gives a session files.")
+			const { request, actor } = yield* asking
+			yield* askBoard(() => board.machines.arranged(machine, actor()))
+			if (!(yield* hand.takesFiles(machine))) {
+				return yield* new Answered({
+					status: 409,
+					message: (yield* hand.online(machine)) ? FILES_OUTDATED : FILES_OFFLINE,
+				})
+			}
+			const { name, bytes } = yield* givenFile(request)
+			const random = yield* SecureRandom.SecureRandom
+			const key = `start/${session}/${yield* random.uuidV4()}`
+			// held first: one the board refuses is never kept, and one that was not kept is forgotten
+			yield* askBoard(() =>
+				board.code.holdFile({ session, file: key, path: name, name, kept: "kira" }, actor()),
+			)
+			yield* bucket.put(key, bytes).pipe(
+				Effect.mapError(() => {
+					board.code.forgetHeld(key)
+					return new Answered({ status: 502, message: `${name} couldn't be kept. Try again.` })
+				}),
+			)
+			return HttpServerResponse.jsonUnsafe({ name })
 		})
 
 	/** Its owner stops or ends a session on their machine. */
@@ -1362,6 +1439,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					method === "GET" ? ("GET" as const) : method === "POST" ? ("POST" as const) : undefined
 				return Option.map(Option.fromUndefinedOr(asked), (found) =>
 					answering({ method, path }, arrange(arrangeOf, found), "Kira couldn't do that."),
+				)
+			}
+			const [, giveTo, giveOf] = GIVE_ROUTE.exec(path) ?? []
+			if (giveTo !== undefined && giveOf !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(method === "POST" ? give(giveTo, giveOf) : undefined),
+					(found) => answering({ method, path }, found, "Kira couldn't take that file."),
 				)
 			}
 			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []

@@ -1,14 +1,15 @@
 import type { SaidPicture } from "@kira/wire/Machine"
+import type { MachineFile } from "@kira/wire/MachineApi"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Schema from "effect/Schema"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { isNameable } from "./Places.ts"
 import { keptPath } from "./SignIn.ts"
 
-// The pictures a session's owner sends its agent from Kira: files on this machine, whose paths are
-// typed in with the words. Each session has a folder of its own for them beside the sign-in, never
+// The files and pictures a session's owner gives its agent from Kira: files on this machine, whose
+// paths go with the words. Each session has a folder of its own for them beside the sign-in, never
 // in its worktree, so none can end up in a commit. They stay while the session is in Kira's list,
 // ended or not, and go once it is archived.
 
@@ -22,13 +23,41 @@ const bytesOf = Schema.decodeEffect(Schema.Uint8ArrayFromBase64)
 export const picturesPath = (door: string) =>
 	join(dirname(keptPath()), "pictures", door.replaceAll(/[^A-Za-z0-9]+/gu, "_"))
 
+/** Whether a name is one file's, and never a way to another folder or a hidden file. */
+const isFileName = (name: string) =>
+	name !== "" && !name.startsWith(".") && basename(name) === name && !/[\\\p{Cc}]/u.test(name)
+
+/** A session's first words, with where each file given with them is, and any that is not here. */
+export const withFiles = (
+	prompt: string | null,
+	given: ReadonlyArray<{ readonly file: MachineFile; readonly path: string | null }>,
+): string | null =>
+	given.length === 0
+		? prompt
+		: `${prompt ?? ""}${(prompt ?? "").trim() === "" ? "" : "\n\n"}Attached:\n${given
+				.map(({ file, path }) =>
+					path === null ? `- ${file.name} (it could not be brought to this machine)` : `- ${path}`,
+				)
+				.join("\n")}`
+
 export interface Pictures {
 	/** Writes the pictures of one message, and answers where each is, in order. */
 	readonly keep: (
 		session: string,
 		pictures: ReadonlyArray<SaidPicture>,
 	) => Effect.Effect<ReadonlyArray<string>, PicturesError>
-	/** Removes the pictures of every session but these. One that cannot be removed is tried again next time. */
+	/**
+	 * Writes a file its person gave a session before it began, and answers where it is. `at` is its
+	 * place among them: each has a folder of its own, so two of one name both fit, and one written again
+	 * takes its own place.
+	 */
+	readonly give: (
+		session: string,
+		at: number,
+		name: string,
+		bytes: Uint8Array,
+	) => Effect.Effect<string, PicturesError>
+	/** Removes the files and pictures of every session but these. One that cannot be removed is tried again next time. */
 	readonly clearBut: (sessions: ReadonlySet<string>) => Effect.Effect<void>
 }
 
@@ -60,6 +89,24 @@ export const makePictures = (root: string) =>
 							new PicturesError({ message: "A picture could not be written on this machine" }),
 						SchemaError: () => new PicturesError({ message: "A picture could not be read" }),
 					}),
+				),
+			give: (session, at, name, bytes) =>
+				Effect.gen(function* () {
+					if (!isNameable(session)) {
+						return yield* new PicturesError({ message: "That session has no folder for files" })
+					}
+					const folder = join(root, session, `given-${at + 1}`)
+					yield* files.makeDirectory(folder, { recursive: true, mode: 0o700 })
+					// Kira cleaned the name already: it is a name here too, or it is not used
+					const path = join(folder, isFileName(name) ? name : `file-${at + 1}`)
+					yield* files.writeFile(path, bytes, { mode: 0o600 })
+					return path
+				}).pipe(
+					Effect.catchTag("PlatformError", () =>
+						Effect.fail(
+							new PicturesError({ message: "A file could not be written on this machine" }),
+						),
+					),
 				),
 			clearBut: (sessions) =>
 				files.readDirectory(root).pipe(

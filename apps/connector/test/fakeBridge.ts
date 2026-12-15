@@ -33,6 +33,12 @@ export const fakePictures = () => {
 					sent.map(({ kind }, at) => `/pictures/${session}/${before + at + 1}.${kind}`),
 				)
 			}),
+		give: (session, at, name) =>
+			Effect.suspend(() =>
+				full.now
+					? new PicturesError({ message: "The disk is full" })
+					: Effect.succeed(`/pictures/${session}/given-${at + 1}/${name}`),
+			),
 		clearBut: (sessions) =>
 			Effect.sync(() => {
 				for (const session of of.keys()) {
@@ -48,6 +54,10 @@ export const fakePictures = () => {
 /** How Kira answers what a terminal showed: the status it refuses it with, if it does. */
 interface FakeKira {
 	refuses: number | null
+	/** the files it keeps for sessions, by id */
+	files: Map<string, string>
+	/** whether it answers when asked for one */
+	answers: boolean
 }
 
 /** A bridge over the fake core and a board that keeps what it was told, with one session running. */
@@ -79,7 +89,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		/** What was said came of carrying sessions on. */
 		const carried: Array<CarryOutcome> = []
 		/** The status Kira refuses what a terminal showed with, if it does. */
-		const kira: FakeKira = { refuses: null }
+		const kira: FakeKira = { refuses: null, files: new Map(), answers: true }
 		const change = (id: string, to: Partial<MachineSession>) => {
 			const at = sessions.findIndex((each) => each.id === id)
 			const session = sessions[at]
@@ -93,6 +103,18 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 				sessions: Effect.sync(() => [...sessions]),
 				archived: Effect.sync(() => [...archived]),
 				archiving: Effect.sync(() => [...archiving]),
+				file: (_, file) =>
+					Effect.suspend(() => {
+						const text = kira.files.get(file)
+						const not: KiraError = {
+							_tag: "KiraError",
+							message: "Kira did not give it",
+							...(kira.answers ? { status: 404 } : {}),
+						}
+						return kira.answers && text !== undefined
+							? Effect.succeed(new TextEncoder().encode(text))
+							: Effect.fail(not)
+					}),
 				placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
 				told: (id, state, _, detail, restarted) =>
 					Effect.sync(() => {

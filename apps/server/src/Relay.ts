@@ -2,6 +2,7 @@ import {
 	ARRANGES,
 	CHECKS_PROGRAM,
 	CARRIES,
+	TAKES_FILES,
 	KEEPS_TURNS,
 	LANDS,
 	LANDS_PULL,
@@ -328,6 +329,8 @@ export const makeRelay = (lines: Lines, first: number) => {
 		runs: (): boolean => lines.machine()?.can.includes(RUNS) === true,
 		/** Whether its line is up and its connector can carry a session on. */
 		carries: (): boolean => lines.machine()?.can.includes(CARRIES) === true,
+		/** Whether its line is up and its connector fetches the files given to a session. */
+		takesFiles: (): boolean => lines.machine()?.can.includes(TAKES_FILES) === true,
 		/** The board has something new for the machine. */
 		poke: () => {
 			const machine = lines.machine()

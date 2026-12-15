@@ -55,6 +55,7 @@ const NOT_CONNECTED: MachineHand = {
 	poke: () => Effect.void,
 	runs: () => Effect.succeed(false),
 	carries: () => Effect.succeed(false),
+	takesFiles: () => Effect.succeed(false),
 }
 
 const memory = (): Sql => {
@@ -88,7 +89,7 @@ const failingMemory = () => {
 
 /** A bucket held in memory: what is kept under each key, and whether it answers at all. */
 const bucketOf = () => {
-	const kept = new Map<string, string>()
+	const kept = new Map<string, string | Uint8Array>()
 	const state = { down: false }
 	const reached = <A>(work: () => A): Effect.Effect<A, string> =>
 		Effect.suspend(() => (state.down ? Effect.fail("the bucket is down") : Effect.sync(work)))
@@ -96,11 +97,17 @@ const bucketOf = () => {
 		kept,
 		state,
 		bucket: {
-			put: (key: string, text: string) => reached(() => void kept.set(key, text)),
+			put: (key: string, value: string | Uint8Array) => reached(() => void kept.set(key, value)),
 			get: (key: string) =>
 				reached(() => {
-					const text = kept.get(key)
-					return text === undefined ? null : { body: Stream.make(new TextEncoder().encode(text)) }
+					const value = kept.get(key)
+					return value === undefined
+						? null
+						: {
+								body: Stream.make(
+									typeof value === "string" ? new TextEncoder().encode(value) : value,
+								),
+							}
 				}),
 			delete: (keys: Array<string>) =>
 				reached(() => {
@@ -1103,6 +1110,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				outdated: () => Effect.sync(() => line.outdated),
 				runs: () => Effect.sync(() => line.up && !line.outdated),
 				carries: () => Effect.sync(() => line.up && !line.outdated),
+				takesFiles: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
 			(work) => Effect.sync(() => void behind.push(work)),

@@ -39,6 +39,7 @@ export const makeWorkspaceClocks = ({
 	storage,
 	checkfu,
 	runner,
+	erase,
 	tell,
 	settle,
 	other,
@@ -49,6 +50,8 @@ export const makeWorkspaceClocks = ({
 	readonly checkfu: Checkfu | undefined
 	/** automations' runs on the agent service: sent, started and followed while any is going */
 	readonly runner: AutomationRunner
+	/** deletes what is kept in Kira's bucket under a key: whether it is gone */
+	readonly erase: (key: string) => Effect.Effect<boolean>
 	/** tells every open page the pulse, if it moved */
 	readonly tell: Effect.Effect<void>
 	/** tells the pages, and tends what a change may have left to do */
@@ -140,25 +143,27 @@ export const makeWorkspaceClocks = ({
 			),
 	}
 	/**
-	 * Files given to a session that never began: removed a day later, from the host's storage too. A
-	 * host that does not answer leaves them, and the clock is tried again; with no host set up they
-	 * were never on one.
+	 * Files given to a session that will not take them any more: removed a day later, from where they
+	 * are kept too. A host or a bucket that does not answer leaves them, and the clock is tried again;
+	 * with no host set up none was ever on one.
 	 */
 	const startFilesClock: Timed = {
-		name: "files given to sessions that never began",
+		name: "files given to sessions before they began",
 		nextDue: () => Effect.sync(() => board.code.nextHeldDue()),
 		tend: (now) =>
 			Effect.gen(function* () {
-				for (const file of board.code.staleHeldFiles(now)) {
-					// one the host did not drop stays, to be tried again with the next ring
+				for (const { file, kept } of board.code.staleHeldFiles(now)) {
+					// one that could not be dropped stays, to be tried again with the next ring
 					const dropped =
-						checkfu === undefined
-							? true
-							: yield* checkfu.dropFile(file).pipe(
-									Effect.as(true),
-									Effect.orElseSucceed(() => false),
-								)
-					if (dropped) {
+						kept === "kira"
+							? erase(file)
+							: checkfu === undefined
+								? Effect.succeed(true)
+								: checkfu.dropFile(file).pipe(
+										Effect.as(true),
+										Effect.orElseSucceed(() => false),
+									)
+					if (yield* dropped) {
 						board.code.forgetHeld(file)
 					}
 				}

@@ -38,6 +38,8 @@ export const titleOf = (prompt: string) => {
 /** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
 export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode", {
 	args: {
+		/** its id, where files went ahead of it; made here when left out */
+		id: Schema.optionalKey(Schema.String),
 		prompt: Schema.String,
 		project: Schema.NullOr(Schema.String),
 		machine: MachineId,
@@ -58,9 +60,9 @@ export class StartCode extends AppCommand.Service<StartCode>()("kira/StartCode",
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, machine, harness, askedIn, issue, base }) =>
+			return ({ id: chosen, prompt, project, machine, harness, askedIn, issue, base }) =>
 				Effect.gen(function* () {
-					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
 					yield* client.CodeStart({
