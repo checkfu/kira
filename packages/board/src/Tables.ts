@@ -2292,4 +2292,35 @@ ALTER TABLE projects ADD COLUMN base_branch TEXT;
 ALTER TABLE code_changes ADD COLUMN head_branch TEXT;
 ALTER TABLE code_changes ADD COLUMN fork INTEGER;
 `,
+	// where a task or a watch runs (ConversationRuns.ts): a chat of its own, as every one did until now,
+	// or its person's conversation with the bot. New ones are made 'conversation'. Each run in the
+	// conversation is a row, made once under a name of its task and its minute, which says where it
+	// stands: due (waits for the conversation to rest), sent, answered, stopped, skipped (waited
+	// longer than its interval: `why` says so), failed; with when it was due, sent and ended. Ended
+	// runs are removed 30 days after they ended (ConversationRuns.prune). A run keeps the message it
+	// sends, which is the task's words, or a watch's with the channel words that set it off.
+	`
+ALTER TABLE bot_tasks ADD COLUMN runs_in TEXT NOT NULL DEFAULT 'chat';
+ALTER TABLE bot_watches ADD COLUMN runs_in TEXT NOT NULL DEFAULT 'chat';
+CREATE TABLE bot_conversation_runs (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	source_id TEXT NOT NULL,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	slot INTEGER NOT NULL,
+	patience INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	text TEXT NOT NULL,
+	state TEXT NOT NULL,
+	why TEXT,
+	chat TEXT,
+	created_at INTEGER NOT NULL,
+	sent_at INTEGER,
+	ended_at INTEGER
+) STRICT;
+CREATE INDEX bot_conversation_runs_state ON bot_conversation_runs (state, slot);
+CREATE INDEX bot_conversation_runs_of ON bot_conversation_runs (source, source_id, slot);
+CREATE INDEX bot_conversation_runs_chat ON bot_conversation_runs (chat, state);
+`,
 ]

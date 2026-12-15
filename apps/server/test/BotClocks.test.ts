@@ -82,7 +82,7 @@ const setUp = (
 		readonly why: string | null
 	}> = []
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
-	const [tasks, heard, code, named, said, rest, delegated, checks] = makeBotClocks(
+	const [tasks, heard, code, named, said, rest, delegated, checks, delivering] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
@@ -120,7 +120,8 @@ const setUp = (
 		said === undefined ||
 		rest === undefined ||
 		delegated === undefined ||
-		checks === undefined
+		checks === undefined ||
+		delivering === undefined
 	) {
 		throw new Error("no clocks")
 	}
@@ -134,6 +135,7 @@ const setUp = (
 		rest,
 		delegated,
 		checks,
+		delivering,
 		asked,
 		told,
 		stopped,
@@ -802,6 +804,166 @@ describe("a connection being checked", () => {
 				yield* checks.tend(due ?? 0)
 				assert.strictEqual(board.connections.get("c1")?.state, "broken")
 				assert.isNull(yield* checks.nextDue(due ?? 0))
+			}),
+	)
+})
+
+describe("a task or a watch that runs in its person's conversation", () => {
+	const MAIN = "chat_000000c1"
+	/** Ada's one conversation with Max, with its run on the host. */
+	const conversation = (
+		answer?: (run: string) => Effect.Effect<Turn, CheckfuError>,
+		telling?: (run: string) => Effect.Effect<void, CheckfuError>,
+	) => {
+		const made = setUp(answer, telling)
+		made.board.hosted.startChat({ id: MAIN, bot: MAX, text: "Hello", main: true }, person(ADA, 4))
+		made.board.hosted.attach(MAIN, "sesn_main", 5)
+		return made
+	}
+
+	it.effect(
+		"sends the run to the conversation under its own name, once, and the answer comes to the inbox",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, delivering, heard, told, starts } = conversation()
+				yield* tasks.tend(NINE)
+				// no chat of its own: the conversation is the task's last chat, and was told
+				assert.strictEqual(board.hosted.unstarted(5).length, 0)
+				assert.strictEqual(board.tasks.of(MAX, ADA)[0]?.lastChat, MAIN)
+				assert.strictEqual(starts(), 0)
+				assert.deepStrictEqual(
+					told.map((each) => each.run),
+					["sesn_main"],
+				)
+				assert.match(
+					told[0]?.text ?? "",
+					/^Kira run: Task: What's due today\?, 9:00\n\nWhat's due today\?$/u,
+				)
+				const [run] = board.conversationRuns.of("task", TASK, 5)
+				assert.strictEqual(run?.state, "sent")
+				// ringing again sends nothing more
+				yield* delivering.tend(NINE + ASK_EVERY)
+				assert.strictEqual(told.length, 1)
+				// the turn that follows answers it, and its person hears the answer
+				yield* heard.tend(NINE + 2 * ASK_EVERY)
+				assert.deepStrictEqual(toldOf(board), ["Nothing is due today."])
+				assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "answered")
+				assert.strictEqual(board.tasks.history(TASK, person(ADA, NINE))[0]?.state, "answered")
+			}),
+	)
+
+	it.effect(
+		"waits its turn while the conversation works, and is skipped as still busy once its interval has passed",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, delivering, told } = conversation()
+				board.hosted.stood(MAIN, "working", NINE - 1000)
+				yield* tasks.tend(NINE)
+				assert.strictEqual(told.length, 0)
+				yield* delivering.tend(NINE + ASK_EVERY)
+				assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "due")
+				// the conversation rests: the run goes
+				board.hosted.stood(MAIN, "idle", NINE + 2 * ASK_EVERY)
+				yield* delivering.tend(NINE + 3 * ASK_EVERY)
+				assert.strictEqual(told.length, 1)
+				assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "sent")
+			}),
+	)
+
+	it.effect(
+		"is skipped, saying it was still busy, when it waited longer than the task's interval",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, delivering, told } = conversation()
+				board.hosted.stood(MAIN, "working", NINE - 1000)
+				yield* tasks.tend(NINE)
+				// the next time of "0 9 * * 1-5" is tomorrow's: a day is its interval
+				yield* delivering.tend(NINE + 24 * 3_600_000 + 1)
+				assert.strictEqual(told.length, 0)
+				const [run] = board.conversationRuns.of("task", TASK, 5)
+				assert.deepStrictEqual([run?.state, run?.why], ["skipped", "still busy"])
+				assert.deepStrictEqual(
+					board.tasks.history(TASK, person(ADA, NINE)).map((each) => [each.state, each.why]),
+					[["skipped", "still busy"]],
+				)
+			}),
+	)
+
+	it.effect(
+		"fails when the host will not take it, and is told so rather than waiting for ever",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, delivering, told } = conversation(undefined, () =>
+					Effect.fail(new CheckfuError({ status: 500, message: "down" })),
+				)
+				yield* tasks.tend(NINE)
+				assert.strictEqual(board.conversationRuns.of("task", TASK, 5)[0]?.state, "due")
+				yield* delivering.tend(NINE + 11 * 60_000)
+				const [run] = board.conversationRuns.of("task", TASK, 5)
+				assert.deepStrictEqual(
+					[run?.state, run?.why],
+					["failed", "the agent service did not take it"],
+				)
+				assert.strictEqual(told.length, 0)
+			}),
+	)
+
+	it.effect(
+		"keeps a task whose person has no conversation yet, or that was set to a chat of its own, in a chat",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks } = setUp()
+				yield* tasks.tend(NINE)
+				assert.strictEqual(board.hosted.unstarted(5).length, 1)
+				assert.deepStrictEqual(board.conversationRuns.of("task", TASK, 5), [])
+				const other = conversation()
+				other.board.tasks.edit(TASK, { runsIn: "chat" }, person(ADA, NINE - 1))
+				yield* other.tasks.tend(NINE)
+				assert.strictEqual(other.board.hosted.unstarted(5).length, 1)
+				assert.deepStrictEqual(other.board.conversationRuns.of("task", TASK, 5), [])
+			}),
+	)
+
+	it.effect("takes away finished runs thirty days after they ended", () =>
+		Effect.gen(function* () {
+			const { board, tasks, delivering } = conversation()
+			board.hosted.stood(MAIN, "working", NINE - 1000)
+			yield* tasks.tend(NINE)
+			yield* delivering.tend(NINE + 24 * 3_600_000 + 1)
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 5).length, 1)
+			yield* delivering.tend(NINE + 24 * 3_600_000 + 1 + 29 * 86_400_000)
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 5).length, 1)
+			yield* delivering.tend(NINE + 24 * 3_600_000 + 1 + 31 * 86_400_000)
+			assert.strictEqual(board.conversationRuns.of("task", TASK, 5).length, 0)
+		}),
+	)
+
+	it.effect(
+		"starts a watch there, with what others wrote as theirs, and marks the bot's day as having read outside words",
+		() =>
+			Effect.gen(function* () {
+				const { board, said, told } = conversation()
+				board.people.invite("bob@example.com", person(ADA, 1))
+				board.people.join("bob@example.com", "Bob", person("bob@example.com", 1))
+				board.channels.create({ id: "c1", title: "ops" }, person(ADA, 3), "c1")
+				board.watches.add(
+					{ id: `watch_${"1".repeat(32)}`, bot: MAX, prompt: "Look into it.", phrase: "outage" },
+					person(ADA, NINE),
+				)
+				board.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: "An outage in billing" },
+					person("bob@example.com", NINE + 1000),
+					"m1",
+				)
+				yield* said.tend(NINE + 2 * ASK_EVERY)
+				assert.strictEqual(told.length, 1)
+				assert.match(told[0]?.text ?? "", /^Kira run: Watch: Look into it\./u)
+				assert.include(told[0]?.text ?? "", "Kira here, not your person")
+				assert.include(told[0]?.text ?? "", "An outage in billing")
+				// the bot's day is marked: what it writes today is marked as from outside
+				assert.isDefined(board.bots.marked(MAX, NINE + 2 * ASK_EVERY))
+				// the conversation is the watch's last chat, and no chat of its own started
+				assert.strictEqual(board.hosted.unstarted(5).length, 0)
 			}),
 	)
 })

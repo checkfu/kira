@@ -20,6 +20,7 @@ import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { makeBotTasks } from "./BotTasks.ts"
+import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField } from "./HostedBots.ts"
@@ -226,8 +227,16 @@ export const makeBoard = (
 		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
 	const hosted = makeHostedBots(sql, people, bots, () => records.beat(), taskHappened)
 	const notices = makeNotices(sql)
-	const tasks = makeBotTasks(sql, hosted, notices, () => records.beat(), taskHappened)
-	const watches = makeBotWatches(sql, hosted, () => records.beat())
+	const conversationRuns = makeConversationRuns(sql, () => records.beat())
+	const tasks = makeBotTasks(
+		sql,
+		hosted,
+		notices,
+		conversationRuns,
+		() => records.beat(),
+		taskHappened,
+	)
+	const watches = makeBotWatches(sql, hosted, conversationRuns, () => records.beat())
 	// what a bot keeps between conversations: its person's alone
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
 	const delegations = makeBotDelegations(
@@ -1141,6 +1150,7 @@ export const makeBoard = (
 		delegations,
 		watches,
 		botNotes,
+		conversationRuns,
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one

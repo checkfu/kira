@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage, WATCH_PATIENCE } from "./ConversationRuns.ts"
+import type { ConversationRuns } from "./ConversationRuns.ts"
 import { readable } from "./Channels.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
@@ -46,6 +48,8 @@ export const NewBotWatch = Schema.Struct({
 	prompt: Prompt,
 	/** What a message must say to start it, in any case. */
 	phrase: Phrase,
+	/** Where it runs: left out, in its person's conversation with the bot. */
+	runsIn: Schema.optional(RunsIn),
 })
 export type NewBotWatch = typeof NewBotWatch.Type
 
@@ -56,6 +60,8 @@ export const BotWatch = Schema.Struct({
 	prompt: Prompt,
 	phrase: Phrase,
 	paused: Schema.Boolean,
+	/** Where it runs: a chat of its own, or its person's conversation with the bot. */
+	runsIn: RunsIn,
 	/** The chat it last started, to read what the bot said. */
 	lastChat: Schema.NullOr(Schema.String),
 	runs: Schema.Int,
@@ -69,7 +75,7 @@ const WatchRow = Schema.Struct({
 	/** the time of the newest message it has taken in: only later ones start it */
 	seenAt: Schema.Int,
 })
-const WATCH_SELECT = `SELECT id, bot, person, prompt, phrase, paused, last_chat AS lastChat, runs,
+const WATCH_SELECT = `SELECT id, bot, person, prompt, phrase, paused, runs_in AS runsIn, last_chat AS lastChat, runs,
 	created_at AS createdAt, seen_at AS seenAt FROM bot_watches`
 
 const shown = ({ seenAt: _seenAt, ...row }: typeof WatchRow.Type): BotWatch => ({
@@ -112,8 +118,19 @@ const wordsOf = (
 export const makeBotWatches = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get">,
+	conversationRuns: ConversationRuns,
 	beat: () => void = () => undefined,
 ) => {
+	/** A person's conversation with a bot, if it has begun and has its run on the host. */
+	const conversationOf = (bot: string, person: string): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1 AND archived = 0
+			AND checkfu IS NOT NULL AND failure IS NULL`,
+			bot,
+			person,
+		)[0]?.id
 	const watch = (id: string) => rows(sql, WatchRow, `${WATCH_SELECT} WHERE id = ?`, id)[0]
 
 	/** The watch's bot's person, if the caller is that person, or the bot itself acting for them. */
@@ -237,13 +254,14 @@ export const makeBotWatches = (
 					throw refusal("BadInput", `A bot keeps at most ${WATCHES_MOST} watches.`)
 				}
 				sql.run(
-					`INSERT INTO bot_watches (id, bot, person, prompt, phrase, seen_at, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO bot_watches (id, bot, person, prompt, phrase, runs_in, seen_at, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					input.id,
 					input.bot,
 					person,
 					input.prompt,
 					input.phrase.trim(),
+					input.runsIn ?? RUNS_IN_NEW,
 					actor.at,
 					actor.at,
 					actor.at,
@@ -263,6 +281,19 @@ export const makeBotWatches = (
 					"UPDATE bot_watches SET paused = ?, seen_at = MAX(seen_at, ?), updated_at = ? WHERE id = ?",
 					paused ? 1 : 0,
 					actor.at,
+					actor.at,
+					id,
+				)
+				return shown(watch(id) ?? found)
+			}),
+
+		/** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
+		runsIn: (id: string, runsIn: RunsIn, actor: Actor): BotWatch =>
+			sql.atomically(() => {
+				const found = ownWatch(id, actor)
+				sql.run(
+					"UPDATE bot_watches SET runs_in = ?, updated_at = ? WHERE id = ?",
+					runsIn,
 					actor.at,
 					id,
 				)
@@ -294,6 +325,38 @@ export const makeBotWatches = (
 						const latest = matched.at(-1)?.at ?? now
 						const chat = watchChatId(found.id, latest)
 						const words = wordsOf(found, matched.slice(-WATCH_QUOTED))
+						// in its person's conversation, when they have one: a message under a name of the
+						// watch and the newest message it took in; what others wrote there is theirs
+						const conversation =
+							found.runsIn === "conversation" ? conversationOf(found.bot, found.person) : undefined
+						if (conversation !== undefined) {
+							conversationRuns.queue(
+								{
+									id: runIdOf("watch", found.id, latest),
+									source: "watch",
+									sourceId: found.id,
+									bot: found.bot,
+									person: found.person,
+									slot: latest,
+									patience: WATCH_PATIENCE,
+									title: titleOf(found.prompt),
+									text: runMessage(
+										"watch",
+										titleOf(found.prompt),
+										`when a message said "${found.phrase}"`,
+										words.slice(0, BOT_MESSAGE_MOST),
+									),
+								},
+								now,
+							)
+							sql.run(
+								"UPDATE bot_watches SET seen_at = ?, runs = runs + 1, last_chat = ? WHERE id = ?",
+								latest,
+								conversation,
+								found.id,
+							)
+							return conversation
+						}
 						sql.run(
 							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
 							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,

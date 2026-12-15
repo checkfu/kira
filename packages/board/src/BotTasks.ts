@@ -1,6 +1,8 @@
 import { Schema } from "effect"
 import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
+import { RUNS_IN_NEW, RunsIn, runIdOf, runMessage } from "./ConversationRuns.ts"
+import type { ConversationRuns } from "./ConversationRuns.ts"
 import { nextSlot, parseCron } from "./Cron.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
@@ -21,6 +23,20 @@ import type { Actor } from "./Values.ts"
  * Its person makes one on a screen, or asks the bot to, which makes it at the door: only the bot
  * the task is for, and only for its own person.
  */
+
+/** A time in a zone as a person reads it on a card: "9:00". */
+const timeOf = (at: number, timezone: string): string => {
+	try {
+		return new Intl.DateTimeFormat("en-US", {
+			hour: "numeric",
+			minute: "2-digit",
+			hourCycle: "h23",
+			timeZone: timezone,
+		}).format(at)
+	} catch {
+		return new Date(at).toISOString().slice(11, 16)
+	}
+}
 
 /** The shortest a task waits between two times: anything sooner is refused. */
 export const TASK_EVERY_LEAST = 15 * 60_000
@@ -43,6 +59,8 @@ export const NewBotTask = Schema.Struct({
 	/** When, as a cron line ("0 9 * * 1-5"), in `timezone`. */
 	cron: CronLine,
 	timezone: Zone,
+	/** Where each run happens: left out, in its person's conversation with the bot. */
+	runsIn: Schema.optional(RunsIn),
 })
 export type NewBotTask = typeof NewBotTask.Type
 
@@ -51,6 +69,7 @@ export const BotTaskChanges = Schema.Struct({
 	cron: Schema.optional(CronLine),
 	timezone: Schema.optional(Zone),
 	paused: Schema.optional(Schema.Boolean),
+	runsIn: Schema.optional(RunsIn),
 })
 export type BotTaskChanges = typeof BotTaskChanges.Type
 
@@ -62,6 +81,8 @@ export const BotTask = Schema.Struct({
 	cron: CronLine,
 	timezone: Zone,
 	paused: Schema.Boolean,
+	/** Where each run happens: a chat of its own, or its person's conversation with the bot. */
+	runsIn: RunsIn,
 	/** When it next runs; null while paused. */
 	nextAt: Schema.NullOr(Schema.Int),
 	/** The chat its last time started, to read what the bot said. */
@@ -76,7 +97,7 @@ export type BotTask = typeof BotTask.Type
  * How a time a task ran went: its bot is yet to answer, answered, never started, or was stopped
  * by Kira because it stopped to ask for a yes nobody there could give.
  */
-export const TaskRunState = Schema.Literals(["waiting", "answered", "failed", "stopped"])
+export const TaskRunState = Schema.Literals(["waiting", "answered", "failed", "stopped", "skipped"])
 export type TaskRunState = typeof TaskRunState.Type
 
 /**
@@ -122,9 +143,12 @@ const TOLD_STOPPED = 2
 
 /** One time a task ran: the chat it started, and how that went. */
 export const TaskRun = Schema.Struct({
+	/** the chat to read it in: its own, or the conversation it ran in; empty when there is none */
 	chat: Schema.String,
 	at: Schema.Int,
 	state: TaskRunState,
+	/** why it did not run, when it did not: "still busy" */
+	why: Schema.optional(Schema.String),
 })
 export type TaskRun = typeof TaskRun.Type
 
@@ -189,12 +213,13 @@ const TaskRow = Schema.Struct({
 	cron: CronLine,
 	timezone: Zone,
 	paused: Flag,
+	runsIn: RunsIn,
 	nextAt: Schema.NullOr(Schema.Int),
 	lastChat: Schema.NullOr(Schema.String),
 	runs: Schema.Int,
 	createdAt: Schema.Int,
 })
-const TASK_SELECT = `SELECT id, bot, person, prompt, cron, timezone, paused, next_at AS nextAt,
+const TASK_SELECT = `SELECT id, bot, person, prompt, cron, timezone, paused, runs_in AS runsIn, next_at AS nextAt,
 	last_chat AS lastChat, runs, created_at AS createdAt FROM bot_tasks`
 
 /**
@@ -299,11 +324,22 @@ export const makeBotTasks = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get">,
 	notices: Pick<Notices, "fromBot" | "fromBotTask">,
+	conversationRuns: ConversationRuns,
 	beat: () => void = () => undefined,
 	/** Tells automations how a time one of its tasks ran went. */
 	happened: TaskHappened = () => undefined,
 ) => {
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
+	/** A person's conversation with a bot, if it has begun and has its run on the host. */
+	const conversationOf = (bot: string, person: string): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1 AND archived = 0
+			AND checkfu IS NOT NULL AND failure IS NULL`,
+			bot,
+			person,
+		)[0]?.id
 
 	/**
 	 * Bots that live in Kira, named in messages they haven't read since they were last woken for
@@ -409,8 +445,8 @@ export const makeBotTasks = (
 					at: nextOf(input.cron, input.timezone, actor.at),
 				})
 				sql.run(
-					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, next_at, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, runs_in, next_at, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					input.id,
 					input.bot,
 					person,
@@ -418,6 +454,7 @@ export const makeBotTasks = (
 					input.cron.trim(),
 					input.timezone,
 					life.paused,
+					input.runsIn ?? RUNS_IN_NEW,
 					life.nextAt,
 					actor.at,
 					actor.at,
@@ -445,12 +482,13 @@ export const makeBotTasks = (
 						: { _tag: "Scheduled", at: nextOf(cron, timezone, actor.at) },
 				)
 				sql.run(
-					`UPDATE bot_tasks SET prompt = ?, cron = ?, timezone = ?, paused = ?, next_at = ?, updated_at = ?
+					`UPDATE bot_tasks SET prompt = ?, cron = ?, timezone = ?, paused = ?, runs_in = ?, next_at = ?, updated_at = ?
 					WHERE id = ?`,
 					edit.prompt ?? before.prompt,
 					cron,
 					timezone,
 					life.paused,
+					edit.runsIn ?? before.runsIn,
 					life.nextAt,
 					actor.at,
 					id,
@@ -509,8 +547,16 @@ export const makeBotTasks = (
 
 		/** The latest times a task ran, newest first: each with its chat, to read what the bot said. */
 		history: (id: string, actor: Actor): ReadonlyArray<TaskRun> => {
-			ownTask(id, actor)
-			return rows(
+			const found = ownTask(id, actor)
+			const inConversation = conversationRuns
+				.of("task", id, TASK_RUNS_SHOWN)
+				.map((run): TaskRun => ({
+					chat: run.chat ?? conversationOf(found.bot, found.person) ?? "",
+					at: run.slot,
+					state: run.state === "due" || run.state === "sent" ? "waiting" : run.state,
+					...(run.why === null ? {} : { why: run.why }),
+				}))
+			const inChats = rows(
 				sql,
 				Schema.Struct({
 					chat: Schema.String,
@@ -535,6 +581,9 @@ export const makeBotTasks = (
 								? "stopped"
 								: "answered",
 			}))
+			return [...inConversation, ...inChats]
+				.toSorted((a, b) => b.at - a.at)
+				.slice(0, TASK_RUNS_SHOWN)
 		},
 
 		/** Takes a task away. The chats it started stay. */
@@ -599,8 +648,44 @@ export const makeBotTasks = (
 					}
 					const life = kept(next)
 					const bot = hosted.get(each.bot)
-					const chat = taskChatId(each.id, slot)
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
+					// in its person's conversation, when they have one with a run on the host: a message
+					// queued under a name of the task and its minute; otherwise in a chat of its own
+					const conversation =
+						runs && each.runsIn === "conversation"
+							? conversationOf(each.bot, each.person)
+							: undefined
+					if (conversation !== undefined) {
+						conversationRuns.queue(
+							{
+								id: runIdOf("task", each.id, slot),
+								source: "task",
+								sourceId: each.id,
+								bot: each.bot,
+								person: each.person,
+								slot,
+								// as long as it is to the next time, which it would otherwise run over
+								patience: life.nextAt === null ? 3_600_000 : Math.max(60_000, life.nextAt - slot),
+								title: titleOf(each.prompt),
+								text: runMessage(
+									"task",
+									titleOf(each.prompt),
+									timeOf(slot, each.timezone),
+									each.prompt,
+								),
+							},
+							now,
+						)
+						sql.run(
+							"UPDATE bot_tasks SET next_at = ?, paused = ?, runs = runs + 1, last_chat = ? WHERE id = ?",
+							life.nextAt,
+							life.paused,
+							conversation,
+							each.id,
+						)
+						continue
+					}
+					const chat = taskChatId(each.id, slot)
 					if (runs) {
 						sql.run(
 							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
@@ -760,6 +845,20 @@ export const makeBotTasks = (
 					stopped(heard) ? TOLD_STOPPED : TOLD_ANSWERED,
 					chat,
 				)
+				// a run in the conversation ends with the answer that follows it: it did, or it did not
+				const ran = conversationRuns.answered(
+					chat,
+					stopped(heard) ? "stopped" : "answered",
+					null,
+					at,
+				)
+				if (ran?.source === "task") {
+					happened(
+						{ bot: found.bot, person: found.person, task: ran.sourceId, chat },
+						stopped(heard) ? "task_failed" : "task_finished",
+						at,
+					)
+				}
 				if (found.task !== null) {
 					happened(
 						{ bot: found.bot, person: found.person, task: found.task, chat },
