@@ -759,7 +759,8 @@ const styles = stylex.create({
 	cellGlyph: { flexShrink: 0, width: 13, height: 13 },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
 	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
-	// focused, and stays once anything is selected
+	// reached by the keyboard, and stays once anything is selected. A click leaves the focus on the
+	// checkbox, so focus alone would keep one in sight after its record is let go
 	gutterHit: {
 		position: "absolute",
 		zIndex: 2,
@@ -772,9 +773,9 @@ const styles = stylex.create({
 		cursor: "pointer",
 		opacity: {
 			default: 0,
-			":focus-within": 1,
+			":has(:focus-visible)": 1,
 			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
-			[stylex.when.ancestor(":focus-within")]: 1,
+			[stylex.when.ancestor(":has(:focus-visible)")]: 1,
 		},
 		// a finger has no hover to bring it out, and it would sit over the row's marks: on a touch
 		// screen it shows only once something is selected
