@@ -557,14 +557,15 @@ describe("the clocks of bots that live in Kira", () => {
 	)
 })
 
+const atWork = (board: ReturnType<typeof makeBoard>) => {
+	board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+	board.hosted.attach("chat_00000009", "sess_9", NINE)
+}
+
+const standing = (board: ReturnType<typeof makeBoard>) => board.hosted.chats(MAX, ADA)[0]?.standing
+
 describe("a bot's turn that ended at the service's cap", () => {
 	const CAPPED: Turn = { turn: "ready", said: null, stopped: "retries_exhausted", endedAt: 7 }
-	const atWork = (board: ReturnType<typeof makeBoard>) => {
-		board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
-		board.hosted.attach("chat_00000009", "sess_9", NINE)
-	}
-	const standing = (board: ReturnType<typeof makeBoard>) =>
-		board.hosted.chats(MAX, ADA)[0]?.standing
 
 	it.effect("is carried on once, however often it is seen, and the chat stays at work", () =>
 		Effect.gen(function* () {

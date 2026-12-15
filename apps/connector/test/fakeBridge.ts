@@ -8,6 +8,11 @@ import { makeBridge } from "../src/Bridge.ts"
 import type { KiraError, MachineSession } from "../src/Bridge.ts"
 import { fakeCore } from "./fakeCore.ts"
 
+interface FakeKira {
+	/** The status Kira refuses what a terminal showed with, if it does. */
+	refuses: number | null
+}
+
 /** A bridge over the fake core and a board that keeps what it was told, with one session running. */
 export const setUp = Effect.gen(function* () {
 	const fake = fakeCore()
@@ -18,8 +23,7 @@ export const setUp = Effect.gen(function* () {
 	/** What was said beside each of them. */
 	const details: Array<StandingDetail | undefined> = []
 	const shown: Array<string> = []
-	/** The status Kira refuses what a terminal showed with, if it does. */
-	const kira: { refuses: number | null } = { refuses: null }
+	const kira: FakeKira = { refuses: null }
 	const change = (id: string, to: Partial<MachineSession>) => {
 		const at = sessions.findIndex((each) => each.id === id)
 		const session = sessions[at]

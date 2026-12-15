@@ -423,13 +423,14 @@ describe("a chat's life", () => {
 	})
 })
 
+const started = () => {
+	const b = board()
+	b.hosted.make(NEW, person(ADA, 2), DOOR)
+	b.hosted.edit(MAX, { shared: true }, person(ADA, 2))
+	return b
+}
+
 describe("a bot's one conversation with a person", () => {
-	const started = () => {
-		const b = board()
-		b.hosted.make(NEW, person(ADA, 2), DOOR)
-		b.hosted.edit(MAX, { shared: true }, person(ADA, 2))
-		return b
-	}
 	const OLD = "chat_00000001"
 	const MAIN = "chat_00000002"
 	const NEWER = "chat_00000003"

@@ -101,6 +101,7 @@ const NOT_MOVES = {
 	vaultDropped: "a chore done on the host",
 	teammate: "a read: whether a person is a teammate of a bot",
 	doorOf: "a read: the bot's own door, for a step Kira sends as it",
+	conversation: "a read: a person's one conversation with a bot",
 	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>

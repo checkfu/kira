@@ -759,18 +759,19 @@ describe("what a session on the host changed in its workspace", () => {
 	)
 })
 
+const entry = (
+	name: string,
+	type: "file" | "directory" | "symlink" = "file",
+	size: number | null = 10,
+) => ({
+	type,
+	name,
+	path: `/${name}`,
+	size: type === "directory" ? null : size,
+})
+
 describe("browsing a hosted session's saved files", () => {
 	const files = `/api/code/sessions/${SESSION}/files`
-	const entry = (
-		name: string,
-		type: "file" | "directory" | "symlink" = "file",
-		size: number | null = 10,
-	) => ({
-		type,
-		name,
-		path: `/${name}`,
-		size: type === "directory" ? null : size,
-	})
 
 	it.effect(
 		"lists a folder a page at a time, any member reading it, and leaves out a secret by its name",

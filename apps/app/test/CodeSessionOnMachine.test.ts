@@ -147,6 +147,11 @@ const standing = (state: "working" | "waiting" | "idle") => (board: Board) => {
 /** Session code_one running, waiting for its person. */
 const running = standing("waiting")
 
+const asked = (board: Board) => {
+	standing("working")(board)
+	board.code.askEnd("code_one", 5)
+}
+
 describe("A session on a machine, on the session page", () => {
 	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
 		const { layer } = onStudio(BEA)
@@ -211,10 +216,6 @@ describe("A session on a machine, on the session page", () => {
 	})
 
 	it("asked to end, says it ends when its machine is back, and is not asked twice", async () => {
-		const asked = (board: Board) => {
-			standing("working")(board)
-			board.code.askEnd("code_one", 5)
-		}
 		const away = onStudio(BEA, asked)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})

@@ -81,6 +81,8 @@ describe("a route's last resort", () => {
 				runDiff: () =>
 					Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
 				workspaceFile: () => Effect.succeedNone,
+				workspaceFolder: () => Effect.succeedNone,
+				workspaceSearch: () => Effect.succeed({ matches: [], truncated: false }),
 			})
 			const answer = Option.getOrThrow(routes("/api/code/models", "GET"))
 			const { status, body, logged } = yield* sentAndLogged(

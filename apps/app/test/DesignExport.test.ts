@@ -100,16 +100,17 @@ describe("a layer as a picture", () => {
 	})
 })
 
+const face = (family: string, range: string) => ({
+	family,
+	style: "normal",
+	weight: "100 900",
+	range,
+	url: `/${family}.woff2`,
+})
+
 // SEEN: a saved picture wrote words that name no font in the browser's serif, and the presentation
 // drew a frame with padding wider than the canvas did.
 describe("a layer drawn away from the canvas", () => {
-	const face = (family: string, range: string) => ({
-		family,
-		style: "normal",
-		weight: "100 900",
-		range,
-		url: `/${family}.woff2`,
-	})
 	const latin = face("Inter Variable", "U+0000-00FF")
 	const greek = face("Inter Variable", "U+0370-03FF")
 	const other = face("Comic Mono", "")

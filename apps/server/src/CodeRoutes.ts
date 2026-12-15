@@ -166,6 +166,13 @@ export const keepingEnd =
 const isGone = (error: { readonly _tag: string }) =>
 	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
 
+const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
+	const asked = new URL(request.url, "http://kira").searchParams.get("path") ?? fallback
+	return asked !== null && asked.startsWith("/") && asked.length <= 2000 && !asked.includes("\0")
+		? Effect.succeed(asked)
+		: Effect.fail(new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }))
+}
+
 export const makeCodeRoutes = (
 	board: Board,
 	checkfu: Checkfu,
@@ -345,14 +352,6 @@ export const makeCodeRoutes = (
 	 * once, over the whole session, read from the host now and kept nowhere.
 	 */
 	/** A path in a session's workspace, as the host takes it: absolute, in a sensible length. */
-	const pathAsked = (request: HttpServerRequest, fallback: string | null) => {
-		const asked = new URL(request.url, "http://kira").searchParams.get("path") ?? fallback
-		return asked !== null && asked.startsWith("/") && asked.length <= 2000 && !asked.includes("\0")
-			? Effect.succeed(asked)
-			: Effect.fail(
-					new Answered({ status: 400, message: "Give the path from the top: /src/app.ts" }),
-				)
-	}
 	/**
 	 * One folder of a hosted session's workspace as last saved, a page at a time. Any member may read
 	 * it, as they read its feed; what is saved follows each command, so a sleeping session is read

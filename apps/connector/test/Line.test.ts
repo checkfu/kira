@@ -106,6 +106,7 @@ describe("the machine's client for Kira", () => {
 					state: null,
 					prompt: "Fix it",
 					project: { id: "p1", title: "Billing" },
+					ending: false,
 				},
 			])
 			yield* kira.placed("s1", "t7")

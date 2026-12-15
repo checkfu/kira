@@ -239,6 +239,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		 * 404, and is not asked again while this program runs.
 		 */
 		let takesShown: "yes" | "no" = "yes"
+		/** Asked anew each time: telling one can be what says no. */
+		const stillTakes = () => takesShown === "yes"
 		const shownEvery = options.shownEvery ?? SHOWN_EVERY
 		/** When each going session's terminal was last read and what it showed was taken, or was nothing new. */
 		const shownReadAt = new Map<string, number>()
@@ -490,12 +492,12 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					// what each one's terminal showed: read now and then while it goes, and once more
 					// as it was left when it ended. Then a terminal that is over is removed, so they do
 					// not pile up here; one that ended while this program was not running is too
-					if (takesShown === "yes") {
+					if (stillTakes()) {
 						const now = yield* Clock.currentTimeMillis
 						for (const terminal of terminals) {
 							const id = terminal.labels?.[SESSION_LABEL]
 							if (
-								takesShown === "yes" &&
+								stillTakes() &&
 								id !== undefined &&
 								stateOf(terminal) !== "ended" &&
 								sessions.some((each) => each.id === id) &&
@@ -508,7 +510,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						for (const terminal of yield* core.finished) {
 							const id = terminal.labels?.[SESSION_LABEL]
 							if (
-								takesShown === "no" ||
+								!stillTakes() ||
 								id === undefined ||
 								shownLeft.has(terminal.address) ||
 								// one of another Kira this machine is signed in to is not this one's to remove

@@ -34,6 +34,13 @@ const on = (length: number, text: string, more: Partial<Shape> = {}) =>
 		text,
 	)
 
+const written = (shape: Shape) => {
+	const made = worked([shape], "select", ["a"], { font: "Hand, cursive", fontSize: 28 })
+	made.doubled([100, 0], "a")
+	made.type("yes")
+	return made.first()
+}
+
 describe("the words on an arrow", () => {
 	it("go on to another line at 70% of its length", () => {
 		const long = on(400, words)
@@ -75,12 +82,6 @@ describe("the words on an arrow", () => {
 
 	it("are in the board's font and size, as other words on it, unless the arrow has its own", () => {
 		// SEEN in a browser: they were in the app's plain font, while the panel showed the hand's
-		const written = (shape: Shape) => {
-			const made = worked([shape], "select", ["a"], { font: "Hand, cursive", fontSize: 28 })
-			made.doubled([100, 0], "a")
-			made.type("yes")
-			return made.first()
-		}
 		const first = written(arrow(""))
 		assert.strictEqual(first.text, "yes")
 		assert.strictEqual(first.font?.family, "Hand, cursive")

@@ -556,6 +556,12 @@ export const NewHostedSession = Schema.Struct({
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
+/** The machine a session is stopped or ended on, and whether it is over there already. */
+interface Steered {
+	readonly machine: string
+	readonly over: boolean
+}
+
 /** A changed file its person may read, and the machine to ask for it. */
 export interface PatchOf {
 	readonly machine: string
@@ -1625,7 +1631,7 @@ export const makeCodeSessions = (
 		 * A session on the caller's own machine, to stop or end: only the person who owns both. Its
 		 * terminal is running, or over; one still waiting for it has nothing to stop.
 		 */
-		steered: (id: string, actor: Actor): { readonly machine: string; readonly over: boolean } => {
+		steered: (id: string, actor: Actor): Steered => {
 			personOnly("Machine", actor)
 			const session = read(id)
 			if (session === undefined || session.machine === null || session.archived) {

@@ -4,6 +4,15 @@ import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
 
+const isLive = (terminal: Terminal) => terminal.state === "live"
+
+/** How the fake answers, for a test to change. */
+interface FakeState {
+	stops: StopSeen
+	killFails: string | null
+	reads: Omit<Read, "text">
+}
+
 /**
  * herdr-core held in memory: its terminals, and what was asked of it in order. A test that uses
  * it starts nothing on the machine it runs on, and runs where herdr-core is not installed.
@@ -13,7 +22,7 @@ export const fakeCore = () => {
 	/** what each terminal shows, finished or not, until it is removed */
 	const shows = new Map<string, string>()
 	const asked: Array<string> = []
-	const state: { stops: StopSeen; killFails: string | null; reads: Omit<Read, "text"> } = {
+	const state: FakeState = {
 		stops: "stopped",
 		killFails: null,
 		reads: { complete: true, why: null },
@@ -27,16 +36,10 @@ export const fakeCore = () => {
 				? Effect.fail(new CoreError({ kind: "not_found", message: `No terminal ${address}` }))
 				: Effect.succeed(terminal)
 		})
-	const isLive = (terminal: Terminal) => terminal.state === "live"
 	const core: Core = {
 		call: () => Effect.die("The fake core answers no bare calls"),
-		list: Effect.sync(() => terminals.values().filter(isLive).toArray()),
-		finished: Effect.sync(() =>
-			terminals
-				.values()
-				.filter((terminal) => !isLive(terminal))
-				.toArray(),
-		),
+		list: Effect.sync(() => [...terminals.values()].filter(isLive)),
+		finished: Effect.sync(() => [...terminals.values()].filter((terminal) => !isLive(terminal))),
 		run: ({ argv, cwd, labels, size }) =>
 			Effect.sync(() => {
 				made += 1

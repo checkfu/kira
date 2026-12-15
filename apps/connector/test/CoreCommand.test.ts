@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node"
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe, it, vi } from "@effect/vitest"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -14,11 +15,11 @@ describe("how herdr-core is reached", () => {
 			const program = join(folder, "herdr-core")
 			writeFileSync(program, `#!/bin/sh\nprintf '%s' "$*" > "${folder}/called"\n`)
 			chmodSync(program, 0o755)
-			const path = process.env["PATH"] ?? ""
-			process.env["PATH"] = `${folder}${delimiter}${path}`
+			const path = yield* Config.String("PATH")
+			vi.stubEnv("PATH", `${folder}${delimiter}${path}`)
 			yield* Effect.addFinalizer(() =>
 				Effect.sync(() => {
-					process.env["PATH"] = path
+					vi.unstubAllEnvs()
 					rmSync(folder, { recursive: true, force: true })
 				}),
 			)

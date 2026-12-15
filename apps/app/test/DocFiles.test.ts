@@ -28,10 +28,17 @@ const card: Block = {
 }
 
 /** The doc's text after the card of a file on its way up is put in it, and what the page says. */
-const dropped = (answer: ReturnType<typeof AttachFiles.toLayer>) => {
+const dropped = (stores: "stored" | "refused") => {
 	const { board, layer } = world((made) => {
 		made.docs.create({ id: "d", title: "Plan", text: "Before.\n" }, person(BEA, 2), "k")
 	})
+	const answer = AttachFiles.toLayer(
+		Effect.succeed(({ files }) =>
+			Effect.succeed(
+				stores === "stored" ? files.map(({ name, type }) => ({ id: MINE, name, type })) : [],
+			),
+		),
+	)
 	return Effect.gen(function* () {
 		const page = yield* HtmlPlay.fromCase(typing(board, heldOf(board), -1, ""))
 		page.root.send(
@@ -58,19 +65,13 @@ const dropped = (answer: ReturnType<typeof AttachFiles.toLayer>) => {
 
 describe("a file in a doc", () => {
 	it("is a line of the text that links to it, once stored", async () => {
-		const done = await dropped(
-			AttachFiles.toLayer(
-				Effect.succeed(({ files }) =>
-					Effect.succeed(files.map(({ name, type }) => ({ id: MINE, name, type }))),
-				),
-			),
-		)
+		const done = await dropped("stored")
 		assert.strictEqual(done.text, `Before.\n\n${LINE}\n`)
 		assert.isNull(done.error)
 	})
 
 	it("that could not be stored leaves the text as it was, and says so", async () => {
-		const done = await dropped(AttachFiles.toLayer(Effect.succeed(() => Effect.succeed([]))))
+		const done = await dropped("refused")
 		assert.strictEqual(done.text, "Before.\n")
 		assert.strictEqual(done.error, "report.pdf couldn't be stored.")
 	})
