@@ -908,6 +908,43 @@ describe("a bot on the host", () => {
 	})
 })
 
+describe("what a bot is told of the apps it is connected to", () => {
+	const bot = {
+		kiraId: MAX,
+		name: "Max",
+		instructions: "",
+		model: null,
+		person: "Ada",
+		again: null,
+	}
+	const app = {
+		name: "app_48c3b68c10f8",
+		url: "https://mcp.example.com/v1",
+		tools: [
+			{ name: "search_docs", ask: false },
+			{ name: "send", ask: true },
+		],
+	}
+
+	it("says its connected apps' tools are loaded by tool search, naming each by its full name", () => {
+		const system = botSystem(bot, false, [app])
+		assert.include(system, "tool search")
+		assert.include(system, "mcp__app_48c3b68c10f8__search_docs")
+		assert.include(system, "mcp__app_48c3b68c10f8__send")
+		// an empty listing of an app's tools is not a missing tool
+		assert.include(system, "empty")
+		// the person's instructions still come last
+		assert.isTrue(
+			botSystem({ ...bot, instructions: "Be kind." }, false, [app]).endsWith("Be kind."),
+		)
+	})
+
+	it("says nothing of apps for a bot with none", () => {
+		assert.notInclude(botSystem(bot), "tool search")
+		assert.strictEqual(botSystem(bot, false, []), botSystem(bot))
+	})
+})
+
 describe("a bot's agent and its connections", () => {
 	const SERVER = "https://mcp.example.com/v1"
 	const SEARCH = { name: "search", description: "Looks things up", readOnly: true }
