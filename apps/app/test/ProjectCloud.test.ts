@@ -98,6 +98,21 @@ describe("a project's cloud environment, in its page", () => {
 		])
 	})
 
+	it("shows no browser switch, which would do nothing yet, and keeps what is stored when it saves", async () => {
+		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
+		const withBrowser = JSON.stringify({ cloud: { ...NO_CLOUD, browser: true }, env: "env_1" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(withBrowser), {})
+			yield* TestHost.settle
+			yield* page.click(open)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("A browser on the machine", { exact: false })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(saving(sent)), Effect.runPromise)
+		assert.deepStrictEqual(sent, [{ cloud: { ...NO_CLOUD, browser: true }, was: withBrowser }])
+	})
+
 	it("says what is wrong with the form and sends nothing", async () => {
 		const sent: Array<{ cloud: CloudEnvironment | null; was: string | null }> = []
 		await Effect.gen(function* () {
