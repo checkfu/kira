@@ -2,12 +2,13 @@ import { startFailedWords } from "@kira/board/CodeSessions"
 import { factLook } from "./HeaderFacts.ts"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
-import { CodeGet, Machines } from "./Kira.ts"
+import { CodeGet, GetMe, Machines } from "./Kira.ts"
+import { MachineTerminals } from "./MachineTerminals.ts"
 import { machineHref } from "./routes.ts"
 import { KeptState, LineState, TerminalView } from "./Terminal.ts"
 import { terminal } from "./terminal.stylex.ts"
@@ -155,6 +156,8 @@ export const RunsOnMachine = Html.component({
 const SessionTerminalMessage = UiSchema.TaggedEnum({
 	LineChanged: { line: LineState },
 	KeptRead: { kept: KeptState },
+	/** which terminal to show: one besides its agent's, by its id, or null for its agent's */
+	PickedTerminal: { terminal: Schema.NullOr(Schema.String) },
 })
 
 type Shown = (typeof CodeGet.success.Type)["shown"]
@@ -285,19 +288,26 @@ export const SessionTerminal = Html.component({
 		live: Schema.Boolean,
 		/** whether what was kept of its terminal could be read, once the page asked */
 		kept: Schema.NullOr(KeptState),
+		/** the terminal shown, where it is not its agent's */
+		picked: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: SessionTerminalMessage,
 	queries: {
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
 		machines: { query: Machines, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ line: null, live: false, kept: null }),
+	init: () => ({ line: null, live: false, kept: null, picked: null }),
 	update: ($, message) =>
 		SessionTerminalMessage.match(message, {
 			LineChanged: ({ line }) =>
 				$.evolve({ line, live: $.model.live || (line.online && line.ended === null) }),
 			KeptRead: ({ kept }) => $.evolve({ kept }),
+			// its agent's is not drawn meanwhile: its line starts over when it is shown again, and if it
+			// ended by then the page has what was kept of it
+			PickedTerminal: ({ terminal: picked }) =>
+				picked === $.model.picked ? $.model : $.evolve({ picked, line: null, live: false }),
 		}),
 	view: (h, model) => {
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
@@ -383,6 +393,11 @@ export const SessionTerminal = Html.component({
 				),
 			)
 		}
+		const others = detail.terminals ?? []
+		const other = others.find((each) => each.id === model.picked)
+		const mine = card.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		// more may be opened while it goes on and its machine is there to open them
+		const opens = mine && up && life._tag === "Terminal"
 		return h.div.attrs(sx(styles.body)).children(
 			// its machine gone: said over the terminal, which stays, and takes the line again when it is back
 			!up &&
@@ -392,13 +407,52 @@ export const SessionTerminal = Html.component({
 						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
 					),
 			where !== null && PlaceLine(h, where, true),
-			h.div.attrs(sx(styles.surface)).children(
-				TerminalView(h)
-					.key(card.id)
-					.attrs({ "aria-label": `Terminal of ${card.title}`, ...sx(styles.terminal) })
-					.session(card.id)
-					.on("line", (line) => SessionTerminalMessage.LineChanged({ line })),
-			),
+			(others.length > 0 || opens) &&
+				MachineTerminals(h, {
+					key: "terminals",
+					props: {
+						session: card.id,
+						agent: tool,
+						terminals: others,
+						picked: other?.id ?? null,
+						opens,
+						closes: mine,
+					},
+					onEmit: ({ terminal }) => SessionTerminalMessage.PickedTerminal({ terminal }),
+				}),
+			other !== undefined && other.terminal === null
+				? h.div.attrs(sx(styles.words)).children(
+						other.state === "failed"
+							? InlineNotice(h, {
+									tone: "danger",
+									text: `${other.title} could not be started on ${machineName}. The connector there says why.`,
+								})
+							: h.p
+									.attrs({ role: "status", ...sx(styles.note) })
+									.children(
+										up
+											? `Starting ${other.title} on ${machineName}. If it doesn't open in a minute, update the Kira connector there.`
+											: `${machineName} is offline. ${other.title} opens when it is back.`,
+									),
+					)
+				: other !== undefined
+					? h.div.attrs(sx(styles.surface)).children(
+							TerminalView(h)
+								.key(other.id)
+								.attrs({
+									"aria-label": `${other.title}, in ${card.title}`,
+									...sx(styles.terminal),
+								})
+								.session(card.id)
+								.terminal(other.id),
+						)
+					: h.div.attrs(sx(styles.surface)).children(
+							TerminalView(h)
+								.key(card.id)
+								.attrs({ "aria-label": `Terminal of ${card.title}`, ...sx(styles.terminal) })
+								.session(card.id)
+								.on("line", (line) => SessionTerminalMessage.LineChanged({ line })),
+						),
 		)
 	},
 })

@@ -435,10 +435,15 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						// asked before a byte is kept: its own machine's session, still there, and no more than is kept of one
 						yield* asked(() => {
 							own(session, machine)
-							if (size < 1 || size > SHOWN_MOST || board.code.get(session)?.archived === true) {
-								throw refusal(size < 1 || size > SHOWN_MOST ? "BadInput" : "NotFound")
+							if (size < 1 || size > SHOWN_MOST) {
+								throw refusal("BadInput")
 							}
 						})
+						// nothing is kept of one put away. Taken all the same: its machine is closing its
+						// terminal, and removes it once what it showed was taken
+						if (board.code.get(session)?.archived === true) {
+							return { size: 0 }
+						}
 						// the bytes first: the board says something is kept only once it is. A bucket
 						// that cannot be reached is a fault, and the machine sends again
 						yield* bucket

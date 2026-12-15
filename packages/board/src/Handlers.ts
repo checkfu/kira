@@ -557,9 +557,16 @@ export const handlers = (
 					{ take, ...(after === undefined ? {} : { after }) },
 					actor.at,
 				)
+				const others = board.codeTerminals.counts(page.entries.map(({ id }) => id))
 				return {
 					...page,
-					entries: page.entries.map((session) => board.code.asksTo(session, actor)),
+					entries: page.entries.map((session) => {
+						const otherTerminals = others.get(session.id)
+						return {
+							...board.code.asksTo(session, actor),
+							...(otherTerminals === undefined ? {} : { otherTerminals }),
+						}
+					}),
 				}
 			}),
 		CodeGet: ({ id }, { headers }) =>

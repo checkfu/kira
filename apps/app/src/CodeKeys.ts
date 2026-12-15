@@ -1,5 +1,6 @@
 import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
@@ -13,17 +14,20 @@ import {
 	failureText,
 	GetMe,
 	liveProjectsOf,
+	Machines,
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
+import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
 import { OpenTab } from "./OpenTab.ts"
 import { CODE_ACTS, CodeAct, onPageActAsked } from "./PageActs.ts"
 import { AppRoute } from "./routes.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // Code's keys, on every page of Code: the next session, the one that needs you, and what to do with
-// the one that is open. The rows are PageActs.ts's. It draws nothing.
+// the one that is open. The rows are PageActs.ts's. It draws nothing but what it has to ask first.
 
 /**
  * The reader's own sessions in the order the sidebar lists them: the live ones in no project, then
@@ -63,18 +67,24 @@ export const nextWanted = <A extends { readonly id: string }>(
 	return [...list.slice(at + 1), ...list.slice(0, at + 1)].find(wanted)
 }
 
+// its dialog draws over the page, and it takes no place of its own in it
+const styles = stylex.create({ root: { display: "contents" } })
+
 const CodeKeysMessage = UiSchema.TaggedEnum({
 	Pressed: { act: CodeAct },
 	/** chosen in Search, where an act that comes to nothing says so */
 	Asked: { act: CodeAct },
 	Navigated: {},
+	ConfirmedArchive: {},
+	CanceledArchive: {},
 	/** what an act came to: nothing to say, its words once done, or why it was not */
 	Settled: { done: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 })
 
 const CodeKeysShown = Html.component({
 	name: "CodeKeys",
-	model: Schema.Struct({}),
+	/** `archiving`: the session whose archiving would close terminals, while its person is asked */
+	model: Schema.Struct({ archiving: Schema.NullOr(Schema.String) }),
 	/** the session whose page, or whose changes, is open */
 	props: Schema.Struct({ session: Schema.NullOr(Schema.String) }),
 	message: CodeKeysMessage,
@@ -82,13 +92,14 @@ const CodeKeysShown = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		machines: { query: Machines, args: () => ({}) },
 		open: {
 			query: CodeGet,
 			args: ({ props }) => (props.session === null ? undefined : { id: props.session }),
 		},
 	},
 }).make({
-	init: () => ({}),
+	init: () => ({ archiving: null }),
 	subscriptions: () => [
 		pageKeys(
 			CODE_ACTS.map(({ id, press }) => ({
@@ -114,16 +125,15 @@ const CodeKeysShown = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
 		const listed = () =>
 			inSidebarOrder(codeSessionsOf($.queries.sessions), liveProjectsOf($.queries.projects), me)
-		const edit = (id: string, field: "reviewed" | "archived", to: boolean, done: string) =>
-			$.run(
-				EditCode.make({ id, field, was: !to, to }).pipe(
-					Command.match({
-						onSuccess: () => CodeKeysMessage.Settled({ done, reason: null }),
-						onFailure: (failure) =>
-							CodeKeysMessage.Settled({ done: null, reason: failureText(failure) }),
-					}),
-				),
+		const editing = (id: string, field: "reviewed" | "archived", to: boolean, done: string) =>
+			EditCode.make({ id, field, was: !to, to }).pipe(
+				Command.match({
+					onSuccess: () => CodeKeysMessage.Settled({ done, reason: null }),
+					onFailure: (failure) =>
+						CodeKeysMessage.Settled({ done: null, reason: failureText(failure) }),
+				}),
 			)
+		const edit = (...asked: Parameters<typeof editing>) => $.run(editing(...asked))
 		/** one of the acts on the open session, which is there; its owner alone changes it */
 		const onOpen = (act: "stop" | "reviewed" | "changes" | "pull" | "archive", asked: boolean) => {
 			const detail = Option.getOrUndefined(AsyncResult.value($.queries.open))
@@ -162,7 +172,9 @@ const CodeKeysShown = Html.component({
 			if (act === "archive") {
 				return session.archived
 					? says("This session is archived.")
-					: edit(session.id, "archived", true, "Session archived")
+					: closesWhenArchived(session)
+						? $.evolve({ archiving: session.id })
+						: edit(session.id, "archived", true, "Session archived")
 			}
 			return isOver(session.life)
 				? edit(
@@ -198,11 +210,31 @@ const CodeKeysShown = Html.component({
 			Pressed: ({ act }) => does(act, false),
 			Asked: ({ act }) => does(act, true),
 			Navigated: () => $.model,
+			CanceledArchive: () => $.evolve({ archiving: null }),
+			ConfirmedArchive: () =>
+				$.model.archiving === null
+					? $.model
+					: $.evolve({ archiving: null }).run(
+							editing($.model.archiving, "archived", true, "Session archived"),
+						),
 			Settled: ({ done, reason }) =>
 				reason !== null ? says(reason, "danger") : done !== null ? says(done) : $.model,
 		})
 	},
-	view: (h) => h.span.attrs({ hidden: "" }),
+	view: (h, { archiving }) => {
+		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.open))
+		return h.div.attrs(sx(styles.root)).children(
+			ArchiveConfirm(h, {
+				session:
+					detail?.session.id === archiving && detail !== undefined
+						? { ...detail.session, otherTerminals: detail.terminals?.length ?? 0 }
+						: undefined,
+				machines: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []),
+				onCancel: CodeKeysMessage.CanceledArchive(),
+				onConfirm: CodeKeysMessage.ConfirmedArchive(),
+			}),
+		)
+	},
 })
 
 /** Code's keys, with what opens a pull request beside the page. */

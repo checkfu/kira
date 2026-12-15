@@ -6,9 +6,11 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { FilePatch } from "@kira/board/MachineWords"
 import {
+	CloseTerminal,
 	CodeAsks,
 	EndCode,
 	endingWords,
+	OpenTerminal,
 	ReadPatch,
 	SayOnMachine,
 	SendCode,
@@ -997,6 +999,107 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(Locator.text("What it said and changed stays here")).toBeAbsent()
 			yield* page.expect(Locator.text("What it changed is in its folder on its machine.")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("A session's other terminals, on the session page", () => {
+	const tabs = HtmlLocator.role("radiogroup", { name: "Terminals" })
+	const tab = (name: string) => HtmlLocator.role("radio", { name })
+	const add = HtmlLocator.role("button", { name: "New terminal" })
+	/** The terminal on the page: the session's agent's, or the one of this id. */
+	const showing = (terminal: string | undefined) =>
+		Locator.make(`the terminal ${terminal ?? "of its agent"}`, (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.tag === "kira-terminal" &&
+					node.props?.["session"] === "code_one" &&
+					node.props["terminal"] === terminal,
+			),
+		)
+	/** Bea's session at work with a shell open in t2 and another agent still starting. */
+	const withOthers = (board: Board) => {
+		standing("working")(board)
+		board.codeTerminals.add({ id: "x1", tool: null }, "code_one", person(BEA, 5), 5)
+		board.codeTerminals.told("x1", "code_one", "t2", "idle", 6)
+		board.codeTerminals.add({ id: "x2", tool: "codex" }, "code_one", person(BEA, 7), 7)
+	}
+
+	it("has a tab each, shows the one picked, and closes one once its owner says so", async () => {
+		const { layer } = onStudio(BEA, withOthers, true)
+		const closed: Array<string> = []
+		const closing = CloseTerminal.toLayer(
+			Effect.succeed(({ terminal }: { readonly terminal: string }) =>
+				Effect.sync(() => void closed.push(terminal)),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(showing(undefined)).toExist()
+			yield* page.expect(tab("Codex 2, starting")).toExist()
+			yield* page.click(tab("Terminal"))
+			yield* page.expect(showing("x1")).toExist()
+			yield* page.expect(showing(undefined)).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Close Terminal" }))
+			yield* page.expect(Locator.text("What runs in it stops")).toExist()
+			assert.deepStrictEqual(closed, [])
+			yield* page.click(HtmlLocator.role("button", { name: "Close terminal" }))
+			yield* page.click(tab("Codex 2, starting"))
+			yield* page.expect(Locator.text("Starting Codex 2 on Studio")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, closing]), Effect.runPromise)
+		assert.deepStrictEqual(closed, ["x1"])
+	})
+
+	it("opens another from its menu, for its owner while the machine is connected", async () => {
+		const { layer } = onStudio(BEA, standing("working"), true)
+		const opened: Array<string | null> = []
+		const opening = OpenTerminal.toLayer(
+			Effect.succeed(({ tool }: { readonly tool: string | null }) =>
+				Effect.sync(() => {
+					opened.push(tool)
+					return "x9"
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			for (const name of ["Terminal", "Claude Code"]) {
+				yield* page.click(add)
+				yield* page.click(HtmlLocator.role("menuitem", { name }))
+			}
+		}).pipe(Effect.scoped, Effect.provide([layer, opening]), Effect.runPromise)
+		assert.deepStrictEqual(opened, [null, "claude-code"])
+		const away = onStudio(BEA, standing("working"))
+		const theirs = onStudio(
+			ADA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(ADA, 3), "p1")
+				board.codeTerminals.add({ id: "x1", tool: null }, "code_one", person(ADA, 5), 5)
+				board.codeTerminals.told("x1", "code_one", "t2", "idle", 6)
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(showing(undefined)).toExist()
+			yield* page.expect(tabs).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
+		// a teammate picks which to watch, and neither opens nor closes one
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(tab("Terminal"))
+			yield* page.expect(showing("x1")).toExist()
+			yield* page.expect(add).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Close Terminal" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(theirs.layer), Effect.runPromise)
+	})
+
+	it("says how many close before it ends", async () => {
+		const { layer } = onStudio(BEA, withOthers, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "End session" }))
+			yield* page.expect(Locator.text("all 3 of its terminals close on Studio.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
