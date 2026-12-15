@@ -1305,13 +1305,14 @@ describe("running on Checkfu", () => {
 		assert.deepStrictEqual(saved.problems, [
 			{ step: "x", why: "It runs a2, which has not been turned on yet." },
 		])
-		assert.throws(() => made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"), {
-			message: "Refused: Fix its problems before turning it on.",
-		})
+		assert.throws(
+			() => made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"),
+			/Fix its problems/u,
+		)
 		// the one it runs is turned on once: the draft that waited for it has nothing wrong any more
 		const other = made.automations.saveDraft("a2", 0, morning, ada(13), "d2")
 		made.automations.turnOn("a2", 1, other.digest, {}, ada(14), "on-a2")
-		assert.strictEqual(made.automations.get("a1")?.problems, 0)
+		assert.strictEqual(made.automations.get("a1")?.latestProblems, 0)
 		made.automations.turnOn("a1", 1, saved.digest, {}, ada(15), "on")
 		assert.isTrue(made.automations.work().send.every(({ translated }) => "graph" in translated))
 	})

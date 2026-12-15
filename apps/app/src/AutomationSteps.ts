@@ -156,6 +156,12 @@ export const pathWords = (
 			? FILLED_WHEN_IT_RUNS
 			: `what ${step.called}, ${step.writes ? "wrote" : "gave"}`
 	}
+	if (root === "trigger" && id === "index") {
+		return "the item's place in the list"
+	}
+	if (root === "trigger" && id === "item") {
+		return rest.length === 0 ? "the item" : `the ${rest.join(" ")} of the item`
+	}
 	if (root === "trigger" && id === "body") {
 		const [field] = rest
 		return field === undefined

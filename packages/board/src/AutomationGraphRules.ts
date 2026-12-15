@@ -134,7 +134,7 @@ const ownProblems = (node: Node): ReadonlyArray<string> => {
 		...(own === undefined
 			? []
 			: [
-					`It sets the header ${own}. Sign in with a secret: write {{secrets.NAME}} in the header.`,
+					`It sets the header ${own}, which the agent service writes itself. ${/authorization|cookie/u.test(own) ? "Sign in with a secret: write {{secrets.NAME}} in the header." : "Take it out."}`,
 				]),
 		...(new Set(headers).size === headers.length ? [] : ["It sets one header twice."]),
 		...(action["type"] === "http" && action["method"] === "GET" && action["body"] !== undefined

@@ -995,6 +995,35 @@ export const freshId = (steps: ReadonlyArray<FormStep>, kind: FormKind): string 
 	return `${named}_${n}`
 }
 
+/** The loops and at-once steps a step stands in: what they give is there only once they are over. */
+const stillGoing = (form: Form, within: Within | undefined): ReadonlySet<string> => {
+	const around = within === undefined ? undefined : locate(form, within.owner)
+	const owner = around === undefined ? undefined : stepsIn(form, around.within)[around.index]
+	return owner === undefined
+		? new Set()
+		: new Set([
+				...stillGoing(form, around?.within),
+				...(owner.kind === "loop" || owner.kind === "parallel" ? [owner.id] : []),
+			])
+}
+
+/** What a step in a loop can take of the item it is at; nothing outside one. */
+export const itemFields = (
+	form: Form,
+	within?: Within,
+): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
+	const around = within === undefined ? undefined : locate(form, within.owner)
+	const owner = around === undefined ? undefined : stepsIn(form, around.within)[around.index]
+	return owner === undefined
+		? []
+		: owner.kind === "loop"
+			? [
+					{ text: "{{trigger.item}}", words: "The item" },
+					{ text: "{{trigger.index}}", words: "Its place in the list, from 0" },
+				]
+			: itemFields(form, around?.within)
+}
+
 /**
  * What a step can take from the steps before it on its path, by number and name: what each gave.
  * Every one before has run by then, so any of them, not only the one just before.
@@ -1004,11 +1033,17 @@ export const stepsBefore = (
 	at: number,
 	within?: Within,
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
-	const path = stepsRunBefore(form, within, at)
-	return path.map((step, index) => ({
-		text: `{{nodes.${step.id}.output}}`,
-		words: `Step ${index + 1}, ${nameWords(step.id)}`,
-	}))
+	const going = stillGoing(form, within)
+	return stepsRunBefore(form, within, at).flatMap((step, index) =>
+		going.has(step.id)
+			? []
+			: [
+					{
+						text: `{{nodes.${step.id}.output}}`,
+						words: `Step ${index + 1}, ${nameWords(step.id)}`,
+					},
+				],
+	)
 }
 
 /** The fields of what the steps before gave back in the last test, as each is filled in from. */
@@ -1016,10 +1051,14 @@ export const stepFieldsBefore = (
 	form: Form,
 	at: number,
 	within?: Within,
-): ReadonlyArray<{ readonly text: string; readonly words: string }> =>
-	stepsRunBefore(form, within, at).flatMap((step, index) =>
-		outputFields(step.id, `Step ${index + 1}, ${nameWords(step.id)}`, form.outputs?.[step.id]),
+): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
+	const going = stillGoing(form, within)
+	return stepsRunBefore(form, within, at).flatMap((step, index) =>
+		going.has(step.id)
+			? []
+			: outputFields(step.id, `Step ${index + 1}, ${nameWords(step.id)}`, form.outputs?.[step.id]),
 	)
+}
 export const WHAT_STARTED_IT = "{{trigger.body}}"
 
 const STEP_FIELDS = [

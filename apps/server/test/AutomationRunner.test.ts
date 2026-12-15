@@ -12,6 +12,7 @@ import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import {
 	dryResult,
+	failedStep,
 	filteredWhy,
 	FOLLOW_EVERY,
 	FULL,
@@ -1831,6 +1832,18 @@ describe("running automations on Checkfu", () => {
 })
 
 describe("a host run's steps as a trace gives them", () => {
+	it("retries a loop's bot from its loop, which gives it its item, and any other step from itself", () => {
+		const failed = { type: "x", message: "No." }
+		const from = (steps: CheckfuRun["steps"]) =>
+			failedStep({ id: "cr_1", status: "failed", steps })
+		assert.strictEqual(from([{ node: "read" }, { node: "file", error: failed }]), "file")
+		assert.strictEqual(
+			from([{ node: "each__item" }, { node: "each__more" }, { node: "ask", error: failed }]),
+			"each__item",
+		)
+		assert.strictEqual(from([{ node: "read" }]), undefined)
+	})
+
 	it("carries what the host says of each step, and no input, which the host does not keep", () => {
 		// as the host answers a run: each step with its way out and its times, in milliseconds
 		const run = Schema.decodeUnknownSync(CheckfuRunSchema)({

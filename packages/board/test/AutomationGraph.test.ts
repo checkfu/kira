@@ -260,6 +260,82 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
+	const asking = (over: Partial<Record<string, Definition["steps"][string]>> = {}) =>
+		definition({
+			each: { kind: "loop", items: "{{trigger.body.names}}", max: 10, each: "ask", next: "done" },
+			ask: {
+				kind: "agent",
+				prompt: "Greet {{trigger.item.name}}, {{ trigger.index }} of {{trigger.body.items}}",
+				next: null,
+			},
+			done: { kind: "end", result: "{{nodes.each.output}}" },
+			...over,
+		} as Definition["steps"])
+
+	it("goes round a loop's bot once for each item, and answers with what each gave", () => {
+		const made = graphOf(asking(), none)
+		assert.ok("graph" in made, JSON.stringify(made))
+		const { start, nodes } = made.graph
+		assert.strictEqual(
+			nodes["ask"]?.["prompt"],
+			"Greet {{nodes.each__item.output.item.name}}, {{nodes.each__item.output.index }} of {{trigger.body.items}}",
+		)
+		/** The graph run as the service runs one: what it asked the bot of, and what the loop gave. */
+		const run = (names: unknown) => {
+			const gave: Record<string, { output: Schema.Json }> = {}
+			const asked: Array<unknown> = []
+			let backs = 0
+			for (let at = start, steps = 0; at !== "done"; steps += 1) {
+				assert.isBelow(steps, 100)
+				const node = nodes[at]!
+				const held = gave["each__item"]?.output as Readonly<Record<string, Schema.Json>>
+				const then = node["then"] as Readonly<Record<string, string>>
+				if (node["type"] === "code") {
+					gave[at] = {
+						output: JSON.parse(
+							JSON.stringify(ran(node, { body: { names } as never }, gave as never)),
+						) as Schema.Json,
+					}
+					at = then["out"]!
+				} else if (node["type"] === "agent") {
+					asked.push(held["item"])
+					gave[at] = { output: { text: `Hi ${String(held["item"])}` } }
+					at = then["done"]!
+				} else if (held[at === "each__more" ? "going" : "more"] === true) {
+					const back = at === "each__back"
+					backs += back ? 1 : 0
+					// the tenth time is refused by the service, and goes to the end instead
+					at = back ? (backs >= 10 ? "each" : "each__item") : "ask"
+				} else {
+					at = node["else"] as string
+				}
+			}
+			return { asked, gave: gave["each"]?.output }
+		}
+		for (const count of [0, 1, 2, 10]) {
+			const names = Array.from({ length: count }, (_, at) => `p${at}`)
+			assert.deepStrictEqual(run(names), {
+				asked: names,
+				gave: names.map((name) => ({ text: `Hi ${name}` })),
+			})
+		}
+		assert.throws(() => run(Array.from({ length: 11 }, String)), /at most 10 items/u)
+		assert.throws(() => run("no list"), /has to be a list/u)
+	})
+
+	it("leads to a loop's bot by its next item, dry and not, and takes another bot for it", () => {
+		const first = {
+			first: { kind: "wait", seconds: 1, next: "each" },
+			ask: { kind: "agent", prompt: "Hi", bot: "bot_other", next: null },
+		} as const
+		for (const how of [{}, { dry: true }]) {
+			const made = graphOf({ ...asking(first), start: "first" }, none, {}, how)
+			assert.ok("graph" in made, JSON.stringify(made))
+			assert.deepStrictEqual(made.graph.nodes["first"]?.["then"], { out: "each__item" })
+			assert.deepStrictEqual(made.graph.nodes["ask"]?.["vault_ids"], ["kira-step-bot:bot_other"])
+		}
+	})
+
 	it("refuses a step named where Kira puts its yes", () => {
 		const made = graphOf(
 			definition({
