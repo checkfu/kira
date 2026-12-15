@@ -256,9 +256,12 @@ import {
 } from "./FramePresets.ts"
 import type { FrameSize } from "./FramePresets.ts"
 import { covering, cropChanges, cropOf, cutShown, recropped, scaledWith } from "./Crop.ts"
+import { copiedHere, instead, onTop } from "./PasteOn.ts"
+import type { PasteWay } from "./PasteOn.ts"
+import { FAR_NUDGE, KeepFarNudge, NudgeSettings, readFarNudge } from "./Nudge.ts"
 import { halved, kept, KeepPixels, PixelChoice, PixelGrid, readPixelsOff } from "./Pixels.ts"
 import { askedBy, KeepNumberZoom, lookedOn, readNumberZoom } from "./NumberZoom.ts"
-import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
+import { lookSwapped, refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pulled, reachOf, squared, turnedPoint } from "./PathHandles.ts"
 import { drawnPoints, endUnder } from "./PenOn.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
@@ -369,6 +372,10 @@ const ReadPixels = Command.make("DesignPage.ReadPixels", {}, () =>
 	Effect.map(readPixelsOff, (off) => DesignPageMessage.ReadPixels({ off })),
 )
 
+const ReadNudge = Command.make("DesignPage.ReadFarNudge", {}, () =>
+	Effect.map(readFarNudge, (px) => DesignPageMessage.ReadFarNudge({ px })),
+)
+
 const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
 	Effect.map(formatsMade, (made) => DesignPageMessage.ReadFormats({ made })),
 )
@@ -379,6 +386,10 @@ const CALM_BOTS = "calm-bots"
 const NUMBER_ZOOM = "number-zoom"
 const PIXEL_GRID = "pixel-grid"
 const PIXEL_SNAP = "pixel-snap"
+const NUDGE = "nudge-settings"
+
+/** Why something on the clipboard takes no layer's place. */
+const ONLY_COPIED_HERE = "Only layers copied in this design can replace the ones you picked."
 
 /** The save a menu's pick asks for, if it names one. */
 const exportOf = (value: string) => {
@@ -393,6 +404,9 @@ const exportOf = (value: string) => {
 	}
 	if (value === "hidden" || value === "minimal") {
 		return DesignPageMessage.AskedPanels({ panels: value })
+	}
+	if (value === NUDGE) {
+		return DesignPageMessage.ShownNudge({ open: true })
 	}
 	if (value === CALM_BOTS) {
 		return DesignPageMessage.ToggledCalmBots()
@@ -667,6 +681,9 @@ const DesignPageMade = Html.component({
 		following: Schema.optional(Schema.NullOr(Following)),
 		/** a digit alone zooms and does not set opacity, as this person chose */
 		digits: Schema.optional(Schema.Boolean),
+		/** how far an arrow with shift goes, once read, and whether that is being set */
+		farNudge: Schema.optional(Schema.Finite),
+		nudging: Schema.optional(Schema.Boolean),
 		/** of the pixel grid and snapping to pixels, those this person turned off */
 		pixelsOff: Schema.optional(Schema.Array(PixelChoice)),
 		/** the size a click with the frame tool makes: the one last picked in this browser */
@@ -941,6 +958,7 @@ const DesignPageMade = Html.component({
 			ReadCalm.make(),
 			ReadPreset.make(),
 			ReadPixels.make(),
+			ReadNudge.make(),
 			ReadDigits.make(),
 			ReadFolded.make({ design: $.props.id }),
 			ReadFormats.make(),
@@ -1070,6 +1088,7 @@ const DesignPageMade = Html.component({
 		}
 		// what is carried, sized or drawn lands on whole pixels, unless this person would rather not
 		const whole = $.model.pixelsOff?.includes("snap") !== true
+		const farNudge = $.model.farNudge ?? FAR_NUDGE
 		const togglePixels = (choice: PixelChoice) => {
 			const off = $.model.pixelsOff ?? []
 			const on = off.includes(choice)
@@ -1582,6 +1601,41 @@ const DesignPageMade = Html.component({
 						),
 					)
 		}
+		/** Asks the browser for the clipboard, to paste it plainly or in one of the other ways. */
+		const askClipboard = (way: PasteWay | undefined) => {
+			const near = $.model.over ?? null
+			return $.run(
+				ReadClipboard.make().pipe(
+					Command.map((held) =>
+						DesignPageMessage.ReadClipboard({ held, near, ...(way !== undefined && { way }) }),
+					),
+				),
+			)
+		}
+		/** Layers copied here, over themselves or in place of those picked. From elsewhere: as any paste. */
+		const pastedOn = (html: string, near: string | null, way: PasteWay) => {
+			if (readFile($.queries)?.archived === true) {
+				return $.model
+			}
+			const copied = copiedHere(html, $.props.id, layers)
+			const stem = `pasted-${minted}`
+			if (way === "onTop") {
+				const over = copied.length === 0 ? undefined : onTop(layers, copied, shownPage()?.id, stem)
+				return over === undefined ? pasted(html, near) : addCopies(over.changes, over.made)
+			}
+			const picked = [selected?.id, ...alsoOf($.model)]
+			const put = instead(
+				layers,
+				copied,
+				layers.filter((each) => picked.includes(each.id)),
+				stem,
+			)
+			return copied.length === 0
+				? said(ONLY_COPIED_HERE)
+				: put.made.length === 0
+					? $.model
+					: addCopies(put.changes, put.made)
+		}
 		/** Something that could not be done, in a toast. */
 		const said = (title: string) =>
 			$.send(ToastProvider, showToast({ id: "design:said", title, variant: "danger" }))
@@ -2062,18 +2116,12 @@ const DesignPageMade = Html.component({
 								title: "Copied",
 							}),
 						),
-			ClickedPaste: () => {
-				const near = $.model.over ?? null
-				return $.run(
-					ReadClipboard.make().pipe(
-						Command.map((held) => DesignPageMessage.ReadClipboard({ held, near })),
-					),
-				)
-			},
-			ReadClipboard: ({ held, near }) =>
+			ClickedPaste: () => askClipboard(undefined),
+			ReadClipboard: ({ held, near, way }) =>
 				Clipped.match(held, {
-					Html: ({ html }) => pasted(html, near),
-					Pictures: ({ pictures }) => bring(pictures, pictureSpot()),
+					Html: ({ html }) => (way === undefined ? pasted(html, near) : pastedOn(html, near, way)),
+					Pictures: ({ pictures }) =>
+						way === "instead" ? said(ONLY_COPIED_HERE) : bring(pictures, pictureSpot()),
 					Nothing: () => said("The clipboard holds nothing a design takes."),
 					Refused: () =>
 						said(
@@ -2302,6 +2350,10 @@ const DesignPageMade = Html.component({
 			},
 			BotWorked: (said) => $.evolve({ atWork: heard($.model.atWork ?? [], said) }),
 			BotWaited: (over) => $.evolve({ atWork: waited($.model.atWork ?? [], over) }),
+			ReadFarNudge: ({ px }) => $.evolve({ farNudge: px }),
+			SetFarNudge: ({ px }) =>
+				$.evolve({ farNudge: px }).run(KeepFarNudge.make({ px }).pipe(Command.asNoop)),
+			ShownNudge: ({ open }) => $.evolve({ nudging: open }),
 			ReadPixels: ({ off }) => $.evolve({ pixelsOff: off }),
 			ToggledPixels: ({ choice }) => togglePixels(choice),
 			ReadNumberZoom: ({ on }) => $.evolve({ digits: on }),
@@ -3043,6 +3095,34 @@ const DesignPageMade = Html.component({
 					}
 					case "forward":
 						return order(1)
+					case "toFront":
+						return order(1, true)
+					case "toBack":
+						return order(-1, true)
+					case "pasteOnTop":
+						return askClipboard("onTop")
+					case "pasteInstead":
+						return selected === undefined ? $.model : askClipboard("instead")
+					case "swapLook": {
+						const changes = [...new Set([selected?.id, ...alsoOf($.model)])].flatMap((id) => {
+							const layer = layers.find((each) => each.id === id)
+							return layer === undefined || layer.kind !== "vector" || layer.locked
+								? []
+								: [
+										{
+											_tag: "SetLayer" as const,
+											layer: layer.id,
+											slot: "content" as const,
+											value: lookSwapped(layer.content),
+										},
+									]
+						})
+						return selected === undefined ||
+							changes.length === 0 ||
+							readFile($.queries)?.archived === true
+							? $.model
+							: edit(changes)
+					}
 					case "back":
 						return order(-1)
 					case "delete":
@@ -3054,12 +3134,12 @@ const DesignPageMade = Html.component({
 						const all = allBeside(layers, selected, shownPage()?.id)
 						return pickAll(selected === undefined ? all : [selected.id, ...all])
 					}
-					// what is placed by offsets is moved a pixel, or ten with shift
+					// what is placed by offsets is moved a pixel, or further with shift
 					case "nudgeLeft":
 					case "nudgeRight":
 					case "nudgeUp":
 					case "nudgeDown": {
-						const step = pressed.shift ? 10 : 1
+						const step = pressed.shift ? farNudge : 1
 						const by =
 							action === "nudgeLeft"
 								? { x: -step, y: 0 }
@@ -3087,7 +3167,7 @@ const DesignPageMade = Html.component({
 					case "shorter":
 					case "taller": {
 						const by =
-							(action === "wider" || action === "taller" ? 1 : -1) * (pressed.shift ? 10 : 1)
+							(action === "wider" || action === "taller" ? 1 : -1) * (pressed.shift ? farNudge : 1)
 						const axis = action === "wider" || action === "narrower" ? "width" : "height"
 						const changes =
 							readFile($.queries)?.archived === true
@@ -3203,7 +3283,6 @@ const DesignPageMade = Html.component({
 							})),
 						)
 			},
-			ClickedOrder: ({ direction, end }) => order(direction, end === true),
 			MovedInto: ({ frame }) => {
 				if (selected === undefined || frame === selected.parent) {
 					return $.model
@@ -4508,6 +4587,7 @@ const DesignPageMade = Html.component({
 										disabled: false,
 										checked: model.pixelsOff?.includes("snap") !== true,
 									},
+									{ value: NUDGE, label: "Nudge settings", disabled: false },
 									{
 										value: CALM_BOTS,
 										label: "Show bots at work without motion",
@@ -4576,6 +4656,12 @@ const DesignPageMade = Html.component({
 							: NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }),
 					)
 				: h.div.attrs(sx(styles.root)).children(
+						model.nudging === true &&
+							NudgeSettings(h, {
+								far: model.farNudge ?? FAR_NUDGE,
+								set: (px) => DesignPageMessage.SetFarNudge({ px }),
+								closed: DesignPageMessage.ShownNudge({ open: false }),
+							}),
 						presentingFrame !== undefined &&
 							Present(h, {
 								title: file?.title ?? "the design",

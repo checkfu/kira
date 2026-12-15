@@ -16,6 +16,7 @@ import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { PictureSpot } from "./Pictures.ts"
+import { PasteWay } from "./PasteOn.ts"
 import { PixelChoice } from "./Pixels.ts"
 import { ScreenColorPicked } from "./ScreenColor.ts"
 import { NameStep } from "./FileTitle.ts"
@@ -58,6 +59,10 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** whether this person's digits zoom, as this browser keeps it */
 	ReadNumberZoom: { on: Schema.Boolean },
 	ToggledNumberZoom: {},
+	/** how far an arrow with shift goes: read, set in its settings, and those opened or closed */
+	ReadFarNudge: { px: Schema.Finite },
+	SetFarNudge: { px: Schema.Finite },
+	ShownNudge: { open: Schema.Boolean },
 	/** what this person turned off of the pixel grid and snapping to pixels, and one of them turned */
 	ReadPixels: { off: Schema.Array(PixelChoice) },
 	ToggledPixels: { choice: PixelChoice },
@@ -172,7 +177,12 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedCopy: {},
 	ClickedPaste: {},
 	/** what the clipboard held, for that Paste; `near` is the frame it was asked over */
-	ReadClipboard: { held: Clipped, near: Schema.NullOr(Schema.String) },
+	ReadClipboard: {
+		held: Clipped,
+		near: Schema.NullOr(Schema.String),
+		/** over the layers copied, or in place of those picked; absent for a plain paste */
+		way: Schema.optional(PasteWay),
+	},
 	/** the picked picture, by itself */
 	ClickedOpenImage: {},
 	/** put the selected layer's picture on the clipboard as a PNG */
@@ -238,7 +248,6 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** move the selected layer among the layers beside it: -1 back, 1 forward */
 	/** one step, or with `end` all the way */
-	ClickedOrder: { direction: Schema.Literals([1, -1]), end: Schema.optional(Schema.Boolean) },
 	Named: { name: Schema.String },
 	Wrote: { content: Schema.String },
 	/** the inspector's words for a text, as they are typed */

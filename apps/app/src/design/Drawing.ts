@@ -193,3 +193,18 @@ export const refitted = (
 		? []
 		: [{ _tag: "SetLayer", layer: layer.id, slot: "content", value: content }, ...styled]
 }
+
+/**
+ * The drawing with its fill and stroke changed for each other. svg fills with black when no fill
+ * is set, and draws no stroke when none is: that is what each becomes when the other had none.
+ */
+export const lookSwapped = (content: string): string => {
+	const look = lookOf(content)
+	return look === undefined
+		? content
+		: withLook(
+				withLook(content, "stroke", look.fill === "" ? "#000000" : look.fill),
+				"fill",
+				look.stroke === "" ? "none" : look.stroke,
+			)
+}

@@ -936,7 +936,7 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(read(board).find((each) => each.id === "title")?.styles ?? {}, {
 			left: "21px",
-			top: "30px",
+			top: "28px",
 		})
 	})
 
@@ -2771,7 +2771,7 @@ describe("a design file's page", () => {
 			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.keydown(canvas, "ArrowRight", { code: "ArrowRight", meta: true, shift: true })
 			yield* TestHost.settle
-			assert.strictEqual(held("width"), "210px")
+			assert.strictEqual(held("width"), "208px")
 			yield* page.mounted(Track, { _tag: "FittedHandle", edge: "bottom-right", fill: false })
 			yield* TestHost.settle
 			assert.deepStrictEqual([held("width"), held("height")], ["fit-content", "fit-content"])
