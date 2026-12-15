@@ -110,7 +110,15 @@ describe("the line under the tools", () => {
 	})
 
 	it("is turned off and on in the board's menu", () => {
-		const on = { toolLocked: false, locked: false, empty: false, picked: false, phone: false }
+		const on = {
+			toolLocked: false,
+			locked: false,
+			viewing: false,
+			zen: false,
+			empty: false,
+			picked: false,
+			phone: false,
+		}
 		const picked = { _tag: "RequestedToggle", value: "Show hints", checked: true } as const
 		const sent = (hints: boolean) =>
 			messageOf(mainParts({ ...on, choices: { ...FIRST, hints } }), picked)

@@ -35,6 +35,8 @@ const labels = (more: Partial<Parameters<typeof mainParts>[0]>) =>
 		choices: FIRST,
 		toolLocked: false,
 		locked: false,
+		viewing: false,
+		zen: false,
 		empty: false,
 		picked: false,
 		phone: false,
