@@ -100,17 +100,19 @@ const textIn = (name: string, block: string): ThemedText | undefined => {
 		: undefined
 }
 
+/** What a style sheet says of a theme. */
+interface ThemeRead {
+	readonly tokens: ReadonlyArray<Themed>
+	readonly styles: ReadonlyArray<ThemedText>
+	/** how many names no token can be */
+	readonly skipped: number
+}
+
 /**
  * The text styles a style sheet's `type-` classes are, and the tokens its `@theme` and `:root` blocks define, or, with neither, those it is a
  * bare list of; the last said of a name wins. What no token can be is counted, not taken.
  */
-export const readTheme = (
-	css: string,
-): {
-	readonly tokens: ReadonlyArray<Themed>
-	readonly styles: ReadonlyArray<ThemedText>
-	readonly skipped: number
-} => {
+export const readTheme = (css: string): ThemeRead => {
 	const said = css.replaceAll("\r\n", "\n").replaceAll(LOOSE, "")
 	const blocks = [...said.matchAll(BLOCK)].map((block) =>
 		directly(said, block.index + block[0].length),

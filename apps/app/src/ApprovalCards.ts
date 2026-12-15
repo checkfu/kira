@@ -24,13 +24,13 @@ import {
 	BotNames,
 	AnswerApproval,
 	AnswerApprovals,
-	ApprovalAnswered,
 	ApprovalsOf,
 	failureText,
 	GetMe,
 	People,
 	RefreshAll,
 } from "./Kira.ts"
+import type { ApprovalAnswered } from "./Kira.ts"
 import type { Actor } from "./Issue.ts"
 import { priorityLabel } from "./Issue.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
