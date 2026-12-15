@@ -42,6 +42,7 @@ import { heldKeys } from "./HeldKeys.ts"
 import { distances } from "./Measure.ts"
 import { Edge, Found, pullsOf } from "./Resize.ts"
 import { turnOf } from "./Turn.ts"
+import { isHtml, lieOf } from "./LieOf.ts"
 import { isMac } from "../ui/uicontext/components/Kbd.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
@@ -575,28 +576,6 @@ const DragHandle = Mount.makeStream(
 		),
 )
 
-/** How a layer lies on the stage: its size before any turn, and its turn with its frames'. */
-const lieOf = (stage: Element, element: Element) => {
-	const zoom = Number(stage.getAttribute("data-zoom") ?? "1") || 1
-	let turn = 0
-	for (
-		let each: Element | null = element;
-		each !== null && each !== stage;
-		each = each.parentElement
-	) {
-		turn += turnOf(getComputedStyle(each).rotate)
-	}
-	const rect = element.getBoundingClientRect()
-	const own = isHtml(element)
-		? { width: element.offsetWidth * zoom, height: element.offsetHeight * zoom }
-		: { width: rect.width, height: rect.height }
-	return {
-		width: Math.round(own.width * 100) / 100,
-		height: Math.round(own.height * 100) / 100,
-		turn,
-	}
-}
-
 const DragTurn = dragMount(
 	"DesignStage.DragTurn",
 	(point: DragPoint): StageMessage =>
@@ -639,8 +618,6 @@ const DRAG_START = 6
 
 /** The least time between two reports of where the pointer is: under what the workspace passes on. */
 const POINT_GAP = 60
-
-const isHtml = (element: Element): element is HTMLElement => "offsetWidth" in element
 
 /** A long press, which the browser says as a right click with no right button. */
 const touched = (event: MouseEvent) =>
@@ -2706,6 +2683,31 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	)
 }
 
+/** The lines and the dots of the handles shown, over the path and under its points. */
+const handleLines = <M>(h: Html.H<M>, { handles, points, current }: PointsShown) => {
+	const from = current === null ? undefined : points[current]
+	const accent = String(color.accent)
+	return from === undefined
+		? []
+		: handles.flatMap(({ side, x, y }) => [
+				h.path.key(`${side}:line`).attrs({
+					d: `M${from.x} ${from.y}L${x} ${y}`,
+					stroke: accent,
+					"stroke-width": "1",
+				}),
+				h.circle.key(side).attrs({
+					"data-side": side,
+					cx: String(x),
+					cy: String(y),
+					r: "4",
+					fill: "#ffffff",
+					stroke: accent,
+					"stroke-width": "1.5",
+					"pointer-events": "all",
+				}),
+			])
+}
+
 /** A drawing's path being reshaped, and its points, each a handle to carry. */
 const pointLines = <M>(h: Html.H<M>, shown: PointsShown) => {
 	const accent = String(color.accent)
@@ -2720,6 +2722,8 @@ const pointLines = <M>(h: Html.H<M>, shown: PointsShown) => {
 			"stroke-width": "10",
 			"pointer-events": "stroke",
 		}),
+		// the handles of the point last pressed: each a line from it, and a dot to pull
+		...handleLines(h, shown),
 		...shown.points.map((point, index) =>
 			h.rect.key(String(index)).attrs({
 				"data-point": String(index),

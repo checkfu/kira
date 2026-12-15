@@ -5,15 +5,55 @@
 // placed by offsets where it was drawn.
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
+import { lieOf } from "./LieOf.ts"
 
-/** A point of a path, and how far its outgoing handle reaches; the incoming one mirrors it. */
+/**
+ * A point of a path, and how far its outgoing handle reaches. The incoming one mirrors it, unless
+ * the two were parted: then `ix` and `iy` are how far that one reaches.
+ */
 export const PenPoint = Schema.Struct({
 	x: Schema.Finite,
 	y: Schema.Finite,
 	hx: Schema.Finite,
 	hy: Schema.Finite,
+	ix: Schema.optional(Schema.Finite),
+	iy: Schema.optional(Schema.Finite),
 })
 export type PenPoint = typeof PenPoint.Type
+
+/** A point's incoming handle, from the point. */
+export const incoming = (point: PenPoint) => ({
+	x: point.ix ?? -point.hx,
+	y: point.iy ?? -point.hy,
+})
+
+/** Whether either of a point's handles reaches anywhere. */
+export const smooth = (point: PenPoint) =>
+	point.hx !== 0 || point.hy !== 0 || incoming(point).x !== 0 || incoming(point).y !== 0
+
+/** Every place a path's points and their handles reach: its curves stay inside them. */
+export const reaches = (points: ReadonlyArray<PenPoint>) =>
+	points.flatMap((point) => {
+		const into = incoming(point)
+		return [
+			{ x: point.x, y: point.y },
+			{ x: point.x + point.hx, y: point.y + point.hy },
+			{ x: point.x + into.x, y: point.y + into.y },
+		]
+	})
+
+/** A drawing near a press, in the stage's pixels: where it lies, for the pen to find its ends. */
+const PenDrawing = Schema.Struct({
+	layer: Schema.String,
+	box: Schema.Struct({
+		x: Schema.Finite,
+		y: Schema.Finite,
+		width: Schema.Finite,
+		height: Schema.Finite,
+	}),
+	lie: Schema.Struct({ width: Schema.Finite, height: Schema.Finite, turn: Schema.Finite }),
+})
+export type PenDrawing = typeof PenDrawing.Type
 
 /** Where a frame's inside starts on the stage, as the pen reads it from under the first point. */
 const PenFrame = Schema.Struct({
@@ -28,12 +68,31 @@ const PenFrame = Schema.Struct({
 /** What the pen tells the page, in the stage's own pixels. */
 export const penMessages = {
 	/** a press; with the frame under it, unlocked, for the path's first point */
-	PenPressed: { x: Schema.Finite, y: Schema.Finite, frame: Schema.NullOr(PenFrame) },
-	/** the pointer moved with the button held: the last point's handle reaches here */
-	PenDragged: { x: Schema.Finite, y: Schema.Finite },
+	PenPressed: {
+		x: Schema.Finite,
+		y: Schema.Finite,
+		frame: Schema.NullOr(PenFrame),
+		/** shift: the line to it keeps to an eighth of a turn */
+		shift: Schema.optional(Schema.Boolean),
+		/** the drawings there, for the path's first point: an end of one is gone on from */
+		drawings: Schema.optional(Schema.Array(PenDrawing)),
+	},
+	/**
+	 * the pointer moved with the button held: the last point's handle reaches here, with shift at
+	 * an eighth of a turn, and with alt parted from the one coming in
+	 */
+	PenDragged: {
+		x: Schema.Finite,
+		y: Schema.Finite,
+		shift: Schema.optional(Schema.Boolean),
+		alt: Schema.optional(Schema.Boolean),
+	},
 	PenReleased: {},
 	/** the pointer moved with the button up; null when it left the stage */
-	PenHovered: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	PenHovered: {
+		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+		shift: Schema.optional(Schema.Boolean),
+	},
 	/** Enter, Escape or Backspace, pressed while drawing */
 	PenKey: { key: Schema.String },
 } as const
@@ -52,12 +111,12 @@ const n = (value: number) => {
 	return String(rounded === 0 ? 0 : rounded)
 }
 
-const flat = (point: PenPoint) => point.hx === 0 && point.hy === 0
-
-const segment = (from: PenPoint, to: PenPoint) =>
-	flat(from) && flat(to)
+const segment = (from: PenPoint, to: PenPoint) => {
+	const into = incoming(to)
+	return from.hx === 0 && from.hy === 0 && into.x === 0 && into.y === 0
 		? `L${n(to.x)} ${n(to.y)}`
-		: `C${n(from.x + from.hx)} ${n(from.y + from.hy)} ${n(to.x - to.hx)} ${n(to.y - to.hy)} ${n(to.x)} ${n(to.y)}`
+		: `C${n(from.x + from.hx)} ${n(from.y + from.hy)} ${n(to.x + into.x)} ${n(to.y + into.y)} ${n(to.x)} ${n(to.y)}`
+}
 
 /** A path's d attribute: straight between points without handles, curved through those with. */
 export const pathOf = (points: ReadonlyArray<PenPoint>, closed: boolean): string => {
@@ -83,12 +142,7 @@ export const drawingOf = (
 	closed: boolean,
 	origin: { readonly x: number; readonly y: number },
 ): string => {
-	// a curve stays inside its points and their handles
-	const reach = points.flatMap((point) => [
-		{ x: point.x, y: point.y },
-		{ x: point.x + point.hx, y: point.y + point.hy },
-		{ x: point.x - point.hx, y: point.y - point.hy },
-	])
+	const reach = reaches(points)
 	const pad = STROKE_WIDTH
 	const minX = Math.min(...reach.map((each) => each.x)) - pad
 	const minY = Math.min(...reach.map((each) => each.y)) - pad
@@ -119,10 +173,7 @@ export const framedDrawingOf = (
 	closed: boolean,
 	name: string,
 ): string => {
-	const reach = points.flatMap((point) => [
-		{ x: point.x + point.hx, y: point.y + point.hy },
-		{ x: point.x - point.hx, y: point.y - point.hy },
-	])
+	const reach = reaches(points)
 	const pad = STROKE_WIDTH + AROUND_PATH
 	const minX = Math.min(...reach.map((each) => each.x)) - pad
 	const minY = Math.min(...reach.map((each) => each.y)) - pad
@@ -140,6 +191,7 @@ export interface PenShown {
 	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
 	/** the handles of the point being pulled out, end to end */
 	readonly handle: {
+		/** the end of the one coming in, then of the one going out */
 		readonly x1: number
 		readonly y1: number
 		readonly x2: number
@@ -163,10 +215,14 @@ export const penShown = (
 		y: (point.y - camera.y) * camera.zoom,
 		hx: point.hx * camera.zoom,
 		hy: point.hy * camera.zoom,
+		...(point.ix === undefined || point.iy === undefined
+			? {}
+			: { ix: point.ix * camera.zoom, iy: point.iy * camera.zoom }),
 	})
 	const points = pen.points.map(onStage)
 	const [first] = points
 	const last = points.at(-1)
+	const into = last === undefined ? { x: 0, y: 0 } : incoming(last)
 	const at = pen.held ? null : pen.at
 	const closing =
 		first !== undefined &&
@@ -177,11 +233,11 @@ export const penShown = (
 		path: pathOf(at === null ? points : [...points, { ...at, hx: 0, hy: 0 }], false),
 		points,
 		handle:
-			last === undefined || (last.hx === 0 && last.hy === 0)
+			last === undefined || !smooth(last)
 				? null
 				: {
-						x1: last.x - last.hx,
-						y1: last.y - last.hy,
+						x1: last.x + into.x,
+						y1: last.y + into.y,
 						x2: last.x + last.hx,
 						y2: last.y + last.hy,
 					},
@@ -195,10 +251,22 @@ type PenMessage =
 			readonly x: number
 			readonly y: number
 			readonly frame: typeof PenFrame.Type | null
+			readonly shift: boolean
+			readonly drawings: ReadonlyArray<PenDrawing>
 	  }
-	| { readonly _tag: "PenDragged"; readonly x: number; readonly y: number }
+	| {
+			readonly _tag: "PenDragged"
+			readonly x: number
+			readonly y: number
+			readonly shift: boolean
+			readonly alt: boolean
+	  }
 	| { readonly _tag: "PenReleased" }
-	| { readonly _tag: "PenHovered"; readonly at: { readonly x: number; readonly y: number } | null }
+	| {
+			readonly _tag: "PenHovered"
+			readonly at: { readonly x: number; readonly y: number } | null
+			readonly shift: boolean
+	  }
 	| { readonly _tag: "PenKey"; readonly key: string }
 
 const frameUnder = (x: number, y: number, stage: DOMRect) => {
@@ -221,6 +289,33 @@ const frameUnder = (x: number, y: number, stage: DOMRect) => {
 		borderLeft: Number.parseFloat(style.borderLeftWidth) || 0,
 		borderTop: Number.parseFloat(style.borderTopWidth) || 0,
 	}
+}
+
+/** The drawings whose box a press is in, or so near that an end at its edge is within reach. */
+const drawingsNear = (stage: Element, event: PointerEvent): ReadonlyArray<PenDrawing> => {
+	const origin = stage.getBoundingClientRect()
+	return [
+		...stage.querySelectorAll('[data-plane] [data-kind="vector"][data-layer]:not([data-locked])'),
+	].flatMap((each) => {
+		const rect = each.getBoundingClientRect()
+		return event.clientX < rect.left - CLOSE_REACH ||
+			event.clientX > rect.right + CLOSE_REACH ||
+			event.clientY < rect.top - CLOSE_REACH ||
+			event.clientY > rect.bottom + CLOSE_REACH
+			? []
+			: [
+					{
+						layer: each.getAttribute("data-layer") ?? "",
+						box: {
+							x: rect.left - origin.left,
+							y: rect.top - origin.top,
+							width: rect.width,
+							height: rect.height,
+						},
+						lie: lieOf(stage, each),
+					},
+				]
+	})
 }
 
 /** Where a pointer is on the stage the sheet lies on, in the stage's pixels. */
@@ -246,11 +341,22 @@ export const PenTrack = Mount.makeStream("DesignPen.Track", {}, (node: HTMLEleme
 			node.setPointerCapture(event.pointerId)
 			held = true
 			const { x, y, stage } = onStage(node, event)
-			offer({ _tag: "PenPressed", x, y, frame: frameUnder(event.clientX, event.clientY, stage) })
+			offer({
+				_tag: "PenPressed",
+				x,
+				y,
+				frame: frameUnder(event.clientX, event.clientY, stage),
+				shift: event.shiftKey,
+				drawings: drawingsNear(node.parentElement ?? node, event),
+			})
 		}
 		const onMove = (event: PointerEvent) => {
 			const { x, y } = onStage(node, event)
-			offer(held ? { _tag: "PenDragged", x, y } : { _tag: "PenHovered", at: { x, y } })
+			offer(
+				held
+					? { _tag: "PenDragged", x, y, shift: event.shiftKey, alt: event.altKey }
+					: { _tag: "PenHovered", at: { x, y }, shift: event.shiftKey },
+			)
 		}
 		const onUp = () => {
 			if (held) {
@@ -260,7 +366,7 @@ export const PenTrack = Mount.makeStream("DesignPen.Track", {}, (node: HTMLEleme
 		}
 		const onLeave = () => {
 			if (!held) {
-				offer({ _tag: "PenHovered", at: null })
+				offer({ _tag: "PenHovered", at: null, shift: false })
 			}
 		}
 		const onKey = (event: KeyboardEvent) => {
