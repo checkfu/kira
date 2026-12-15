@@ -244,7 +244,7 @@ const sameRun = (last: ActivityLine, line: ActivityLine) =>
  * A record's history, oldest first, with each run of description changes one person made
  * (each within ten minutes of the one before) read as one line. A description saves as it is
  * typed, at each pause, and the board keeps each save as a line of its own. The run's line is its
- * newest, from what the description was before the run began: Undo and Restore act from there.
+ * newest, from what the description was before the run began: Undo and Go back act from there.
  */
 export const foldedDescriptions = (
 	activity: ReadonlyArray<ActivityLine>,
@@ -292,10 +292,12 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 				...(options.goBack && undoable && index < activity.length - 1
 					? [
 							{
+								// not "Restore", which beside Undo read as its synonym: this sets every field back
+								// to how it stood just after this line, undoing all that came later
 								key: "go-back",
-								label: "Restore",
-								name: `Restore it as it was after this change: ${said}`,
-								title: "Restore it as it was after this change",
+								label: "Go back to this",
+								name: `Go back to how it stood after this change: ${said}`,
+								title: "Set it back to how it stood just after this change",
 							},
 						]
 					: []),
