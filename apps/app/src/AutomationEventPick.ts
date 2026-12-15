@@ -8,6 +8,7 @@ import {
 } from "@kira/board/AutomationEvents"
 import type { EventWhen } from "@kira/board/Automations"
 import { EVENT_FIELDS } from "@kira/board/Automations"
+import { subjectWords } from "@kira/board/FieldWords"
 import { Schema } from "effect"
 import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 
@@ -128,7 +129,10 @@ export const fieldChoices = (
 	const fields = [...(EVENT_FIELDS.get(trigger.on) ?? [])].filter(
 		(field) =>
 			field === trigger.whenField ||
-			!(named.has(field) || ["id", "number", "created_at", "updated_at"].includes(field)),
+			!(
+				named.has(field) ||
+				["id", "number", "created_at", "updated_at", "home_type"].includes(field)
+			),
 	)
 	return [
 		["", "in any field"],
@@ -137,6 +141,6 @@ export const fieldChoices = (
 			...(trigger.whenField === "" || fields.includes(trigger.whenField)
 				? []
 				: [trigger.whenField]),
-		].map((field) => [field, `its ${field}`] as const),
+		].map((field) => [field, subjectWords(trigger.on, field)] as const),
 	]
 }

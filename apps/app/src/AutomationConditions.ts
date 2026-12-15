@@ -1,0 +1,256 @@
+import * as stylex from "@stylexjs/stylex"
+import { takesValue } from "@kira/board/Conditions"
+import {
+	fieldAsked,
+	FIELDS,
+	namedWords,
+	operatorsFor,
+	operatorWords,
+	subjectWords,
+} from "@kira/board/FieldWords"
+import type { Holds } from "@kira/board/FieldWords"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { pickedIn } from "./AutomationConditionForm.ts"
+import type { FormCondition, FormEdit, FormTrigger } from "./AutomationForm.ts"
+import { nameIn } from "./AutomationNames.ts"
+import type { Names } from "./AutomationNames.ts"
+import { dayFromIso, dayToIso } from "./Project.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// What a start asks of its record, a line for each: the field by its name, how it compares, and its
+// value picked the way that field is picked everywhere. The form keeps the column and the id.
+
+const styles = stylex.create({
+	conditions: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.xs },
+	condition: { listStyle: "none", display: "flex", flexWrap: "wrap", gap: space.sm },
+	grow: { flexGrow: 1, flexBasis: "10rem", inlineSize: "auto", minInlineSize: "8rem" },
+	fit: { inlineSize: "auto", maxInlineSize: "100%" },
+})
+
+type Choice = readonly [value: string, words: string]
+
+const picker = <M>(
+	h: Html.H<M>,
+	label: string,
+	choices: ReadonlyArray<Choice>,
+	picked: string,
+	change: (value: string) => M,
+): View.Content<M> =>
+	Select(h, { style: styles.fit })
+		.attrs({ "aria-label": label })
+		.on("change", ({ value }) => change(value))
+		.children(
+			choices.map(([value, words]) =>
+				h.option
+					.key(value)
+					.attrs({ value, selected: value === picked ? "" : undefined })
+					.children(words),
+			),
+		)
+
+const KIND_OF = {
+	person: "a person",
+	bot: "a bot",
+	actor: "who",
+	project: "a project",
+	label: "a label",
+	channel: "a channel",
+	table: "a table",
+	issue: "an issue",
+	doc: "a doc",
+} as const
+
+/** What a value is picked from by name, and how none picked reads; undefined for one that is typed. */
+const choicesOf = (
+	holds: Holds,
+	names: Names,
+	picked: ReadonlyArray<string>,
+): { readonly empty: string; readonly choices: ReadonlyArray<Choice> } | undefined => {
+	switch (holds._tag) {
+		case "Choice":
+			return {
+				empty: "Pick one",
+				choices: [
+					...Object.entries(holds.words),
+					// one saved that no word names: kept, and said as it is written, until another is picked
+					...picked.flatMap((each): ReadonlyArray<Choice> =>
+						each === "" || each in holds.words ? [] : [[each, each]],
+					),
+				],
+			}
+		case "Labels":
+		case "Named": {
+			const of = holds._tag === "Labels" ? "label" : holds.of
+			const known = names[of] ?? []
+			return {
+				empty: (holds._tag === "Named" ? holds.none : null) ?? `Pick ${KIND_OF[of]}`,
+				choices: [
+					...known.flatMap((each): ReadonlyArray<Choice> =>
+						each.stands || picked.includes(each.id) ? [[each.id, each.name]] : [],
+					),
+					// one not read yet, or gone: the draft keeps it until another is picked
+					...picked.flatMap((id): ReadonlyArray<Choice> =>
+						id === "" || known.some((each) => each.id === id)
+							? []
+							: [[id, namedWords(of, id, nameIn(names))]],
+					),
+				],
+			}
+		}
+		default:
+			return undefined
+	}
+}
+
+const valuePart = <M>(
+	h: Html.H<M>,
+	holds: Holds,
+	condition: FormCondition,
+	called: string,
+	names: Names,
+	set: (value: string) => M,
+): View.Content<M> => {
+	if (!takesValue(condition.op)) {
+		// "is empty" compares with nothing: no value to pick
+		return false
+	}
+	const label = `${holds._tag === "Labels" ? "Label" : "Value"} for ${called}`
+	const text = condition.value === null ? "" : String(condition.value)
+	if (condition.op === "in") {
+		const picked = pickedIn(condition.value)
+		const from = choicesOf(holds, names, picked)
+		if (from === undefined) {
+			return Input(h, { style: styles.grow })
+				.attrs({ "aria-label": label, placeholder: "one, two, three" })
+				.value(text)
+				.on("input", ({ value }) => set(value))
+		}
+		// each one picked, then a place for one more; one put back to nothing is taken out
+		return [...picked, ""].map((value, each) =>
+			picker(
+				h,
+				each === 0 ? label : `${label}, choice ${each + 1}`,
+				[
+					["", each === 0 ? "Pick one" : value === "" ? "or…" : "Take out"],
+					...from.choices.filter(([one]) => one === value || !picked.includes(one)),
+				],
+				value,
+				(next) => set([...picked.slice(0, each), next, ...picked.slice(each + 1)].join(", ")),
+			),
+		)
+	}
+	const from = choicesOf(holds, names, [text])
+	if (from !== undefined) {
+		return picker(h, label, [["", from.empty], ...from.choices], text, set)
+	}
+	if (holds._tag === "Flag") {
+		const flags: ReadonlyArray<Choice> = [
+			["yes", "yes"],
+			["no", "no"],
+		]
+		return picker(
+			h,
+			label,
+			flags,
+			condition.value === false || condition.value === 0 ? "no" : "yes",
+			set,
+		)
+	}
+	if (holds._tag === "Day" || holds._tag === "Moment") {
+		const { value } = condition
+		const iso =
+			typeof value !== "number"
+				? ""
+				: holds._tag === "Day"
+					? (dayToIso(value) ?? "")
+					: new Date(value).toISOString().slice(0, 10)
+		return Input(h, { style: styles.fit })
+			.attrs({ type: "date", "aria-label": label })
+			.value(iso)
+			.on("input", ({ value: typed }) => set(typed))
+	}
+	return Input(h, { style: styles.grow })
+		.attrs({
+			...(holds._tag === "Number" ? { type: "number" } : {}),
+			"aria-label": label,
+			placeholder: "empty",
+		})
+		.value(text)
+		.on("input", ({ value }) => set(value))
+}
+
+/** Which list an edit is of: the conditions that all hold, or the "Any of these" group. */
+export interface ConditionGroup {
+	readonly group?: "any"
+}
+
+/** A list of what a start asks, each line taken out by its own button. */
+export const ConditionsPart = <M>(
+	h: Html.H<M>,
+	trigger: FormTrigger,
+	conditions: ReadonlyArray<FormCondition>,
+	group: ConditionGroup,
+	names: Names,
+	edit: (edit: FormEdit) => M,
+): View.Content<M> => {
+	const offered = FIELDS[trigger.on].flatMap((each) => (each.offered ? [each.field] : []))
+	const any = group.group === "any"
+	const called = any ? "any-of condition" : "condition"
+	return h.ul
+		.attrs({ "aria-label": any ? "Any of these" : "Only if", ...sx(styles.conditions) })
+		.children(
+			conditions.map((condition, at) => {
+				const { holds } = fieldAsked(trigger.on, condition.field).words
+				const operators = operatorsFor(holds)
+				const set = (field: "field" | "op" | "value") => (value: string) =>
+					edit({ _tag: "SetCondition", ...group, index: at, field, value })
+				return h.li
+					.key(String(at))
+					.attrs(sx(styles.condition))
+					.children(
+						picker(
+							h,
+							`Field for ${called} ${at + 1}`,
+							[
+								...(offered.includes(condition.field)
+									? []
+									: [
+											[
+												condition.field,
+												condition.field === ""
+													? "Pick a field"
+													: subjectWords(trigger.on, condition.field),
+											] as const,
+										]),
+								...offered.map((field) => [field, subjectWords(trigger.on, field)] as const),
+							],
+							condition.field,
+							set("field"),
+						),
+						// one already saved that the field wouldn't be offered stays, so the line says what it is
+						picker(
+							h,
+							`How ${called} ${at + 1} compares`,
+							(operators.includes(condition.op) ? operators : [...operators, condition.op]).map(
+								(op) => [op, operatorWords(holds, op)] as const,
+							),
+							condition.op,
+							set("op"),
+						),
+						valuePart(h, holds, condition, `${called} ${at + 1}`, names, set("value")),
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.attrs({
+								"aria-label": `Remove ${called} ${at + 1}`,
+								title: `Remove ${called} ${at + 1}`,
+							})
+							.on("click", edit({ _tag: "RemoveCondition", ...group, index: at }))
+							.children(FrameIcon(h, "trash")),
+					)
+			}),
+		)
+}

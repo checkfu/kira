@@ -140,7 +140,6 @@ describe("what starts an automation, picked by name", () => {
 						{ field: "kind", is: "doc" },
 					],
 				},
-				undefined,
 				() => "Billing",
 			),
 			"When a doc is archived in Billing",

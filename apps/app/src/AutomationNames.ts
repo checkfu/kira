@@ -1,0 +1,64 @@
+import type { NamedKind, NameOf } from "@kira/board/FieldWords"
+import type { Actor, Person } from "./Issue.ts"
+
+// What an automation's conditions name, by kind: each thing's id and what people call it. A picker
+// offers those that stand; a page reads every one, archived or gone from the team, by its name.
+
+export interface NamedThing {
+	readonly id: string
+	readonly name: string
+	/** it can be picked: not archived, nor someone who left */
+	readonly stands: boolean
+}
+export type Names = { readonly [Of in NamedKind]?: ReadonlyArray<NamedThing> }
+
+interface Titled {
+	readonly id: string
+	readonly title: string
+	readonly archived: boolean
+}
+
+/** Every thing a condition can name, from what a page has read. */
+export const namesFrom = (read: {
+	readonly people: ReadonlyArray<Person>
+	/** people and bots, as history names them */
+	readonly actors: ReadonlyArray<Actor>
+	readonly projects: ReadonlyArray<Titled>
+	readonly labels: ReadonlyArray<{
+		readonly id: string
+		readonly name: string
+		readonly archived: boolean
+	}>
+	readonly channels: ReadonlyArray<Titled & { readonly direct: boolean }>
+	readonly tables: ReadonlyArray<Titled>
+}): Names => {
+	const titled = ({ id, title, archived }: Titled): NamedThing => ({
+		id,
+		name: title,
+		stands: !archived,
+	})
+	const people = read.people.map(({ email, name, state }) => ({
+		id: email,
+		name,
+		stands: state !== "removed",
+	}))
+	const bots = read.actors.flatMap(({ email, name, via }) =>
+		via === undefined ? [] : [{ id: email, name: `${name} via ${via}`, stands: true }],
+	)
+	return {
+		person: people,
+		bot: bots,
+		actor: [...people, ...bots],
+		project: read.projects.map(titled),
+		label: read.labels.map(({ id, name, archived }) => ({ id, name, stands: !archived })),
+		// what is said to one person is heard by no automation
+		channel: read.channels.filter((channel) => !channel.direct).map(titled),
+		table: read.tables.map(titled),
+	}
+}
+
+/** A name by its kind and id; undefined for one not read yet, or gone. */
+export const nameIn =
+	(names: Names): NameOf =>
+	(of, id) =>
+		names[of]?.find((each) => each.id === id)?.name

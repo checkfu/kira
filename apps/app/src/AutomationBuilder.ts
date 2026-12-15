@@ -1,9 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { OPERATOR_WORDS, OPERATORS, OPERATORS_FOR, takesValue } from "@kira/board/Conditions"
-import type { Operator } from "@kira/board/Conditions"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import type { EventOn } from "@kira/board/AutomationEvents"
-import { EVENT_FIELDS } from "@kira/board/Automations"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
@@ -13,15 +9,7 @@ import {
 	eventPicked,
 	fieldChoices,
 } from "./AutomationEventPick.ts"
-import type {
-	Form,
-	FormCondition,
-	FormEdit,
-	FormKind,
-	FormStep,
-	FormTrigger,
-	Within,
-} from "./AutomationForm.ts"
+import type { Form, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
 import {
 	ADDABLE,
 	cronAt,
@@ -37,6 +25,8 @@ import {
 import type { NamedStep } from "./AutomationSteps.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
+import { ConditionsPart } from "./AutomationConditions.ts"
+import type { Names } from "./AutomationNames.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
@@ -93,7 +83,6 @@ const styles = stylex.create({
 		fontFamily: "ui-monospace, monospace",
 		fontSize: font.sm,
 	},
-	conditions: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.xs },
 	/**
 	 * Each run's fields: as many to a line as fit the column at 12rem each, sharing it, one under
 	 * another on a phone. SEEN: in a wrapping row the third pushed past the card's edge at desktop
@@ -115,7 +104,6 @@ const styles = stylex.create({
 		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",
 	},
-	condition: { listStyle: "none", display: "flex", flexWrap: "wrap", gap: space.sm },
 	/** a card's title, which opens the step's settings */
 	openStep: {
 		appearance: "none",
@@ -145,12 +133,8 @@ const styles = stylex.create({
 
 export interface BuilderOptions<M> {
 	readonly form: Form
-	/** the workspace's labels: a label condition is picked by name and kept as its id */
-	readonly labels: ReadonlyArray<{
-		readonly id: string
-		readonly name: string
-		readonly archived: boolean
-	}>
+	/** what a condition picks by name and keeps as its id */
+	readonly names: Names
 	/** the workspace's projects: an event may be one in a project, kept as its id */
 	readonly projects: ReadonlyArray<{
 		readonly id: string
@@ -186,27 +170,6 @@ const TRIGGER_WORDS = [
 	["email", "When its address gets an email"],
 ] as const
 
-/**
- * The operators offered for a field, in words: a list (an issue's labels) has or hasn't a value or is
- * empty; any other field is a value, or words, or a number to compare.
- */
-const opsFor = (field: string, picked: Operator): ReadonlyArray<readonly [string, string]> => {
-	const fits: ReadonlyArray<Operator> =
-		field === "labels"
-			? OPERATORS_FOR.list
-			: OPERATORS.filter((op) => op !== "has" && op !== "hasNot")
-	// one already written that the field's kind would not offer stays shown, so the page says what it is
-	return (fits.includes(picked) ? fits : [...fits, picked]).map(
-		(op) => [op, OPERATOR_WORDS[op]] as const,
-	)
-}
-
-/** The fields of a type of record a condition may name: an issue's labels too. */
-const fieldsOf = (on: EventOn): ReadonlyArray<string> => [
-	...(on === "issue" ? ["labels"] : []),
-	...[...(EVENT_FIELDS.get(on) ?? [])].filter((field) => field !== "id"),
-]
-
 const options = <M>(
 	h: Html.H<M>,
 	all: ReadonlyArray<readonly [string, string]>,
@@ -218,124 +181,6 @@ const options = <M>(
 			.attrs({ value, selected: value === picked ? "" : undefined })
 			.children(words),
 	)
-
-/** Which list of conditions an edit is of: the ones that all hold, or the "Any of these" group. */
-type Group = { readonly group?: "any" }
-
-const conditionValue = <M>(
-	h: Html.H<M>,
-	options_: BuilderOptions<M>,
-	condition: FormCondition,
-	at: number,
-	group: Group,
-	name: string,
-): View.Content<M> => {
-	const set = (value: string) =>
-		options_.edit({ _tag: "SetCondition", ...group, index: at, field: "value", value })
-	if (!takesValue(condition.op)) {
-		// "is empty" compares with nothing: no value to type
-		return h.span.attrs({ hidden: "" })
-	}
-	if (condition.field === "labels" && (condition.op === "has" || condition.op === "hasNot")) {
-		const picked = String(condition.value ?? "")
-		const known = options_.labels.filter((label) => !label.archived || label.id === picked)
-		return Select(h, { style: styles.fit })
-			.attrs({ "aria-label": `Label for ${name} ${at + 1}` })
-			.on("change", ({ value }) => set(value))
-			.children(
-				h.option
-					.key("")
-					.attrs({ value: "", selected: picked === "" ? "" : undefined })
-					.children("Pick a label"),
-				options(
-					h,
-					known.map((label) => [label.id, label.name] as const),
-					picked,
-				),
-			)
-	}
-	if (typeof condition.value === "boolean") {
-		return Select(h, { style: styles.fit })
-			.attrs({ "aria-label": `Value for ${name} ${at + 1}` })
-			.on("change", ({ value }) => set(value))
-			.children(
-				options(
-					h,
-					[
-						["yes", "yes"],
-						["no", "no"],
-					],
-					condition.value ? "yes" : "no",
-				),
-			)
-	}
-	return Input(h, { style: styles.grow })
-		.attrs({
-			"aria-label": `Value for ${name} ${at + 1}`,
-			placeholder: condition.op === "in" ? "one, two, three" : "empty",
-		})
-		.value(condition.value === null ? "" : String(condition.value))
-		.on("input", ({ value }) => set(value))
-}
-
-/** A list of conditions, each its field, how it compares and what with: the ones that all hold, or the "Any of these" group. */
-const conditionList = <M>(
-	h: Html.H<M>,
-	options_: BuilderOptions<M>,
-	trigger: FormTrigger,
-	conditions: ReadonlyArray<FormCondition>,
-	group: Group,
-): View.Content<M> => {
-	const name = group.group === "any" ? "any-of condition" : "condition"
-	return h.ul
-		.attrs({
-			"aria-label": group.group === "any" ? "Any of these" : "Only if",
-			...sx(styles.conditions),
-		})
-		.children(
-			conditions.map((condition, at) =>
-				h.li
-					.key(String(at))
-					.attrs(sx(styles.condition))
-					.children(
-						Select(h, { style: styles.fit })
-							.attrs({ "aria-label": `Field for ${name} ${at + 1}` })
-							.on("change", ({ value }) =>
-								options_.edit({ _tag: "SetCondition", ...group, index: at, field: "field", value }),
-							)
-							.children(
-								options(
-									h,
-									[
-										...(fieldsOf(trigger.on).includes(condition.field)
-											? []
-											: [
-													[
-														condition.field,
-														condition.field === "" ? "Pick a field" : condition.field,
-													] as const,
-												]),
-										...fieldsOf(trigger.on).map((field) => [field, `its ${field}`] as const),
-									],
-									condition.field,
-								),
-							),
-						Select(h, { style: styles.fit })
-							.attrs({ "aria-label": `How ${name} ${at + 1} compares` })
-							.on("change", ({ value }) =>
-								options_.edit({ _tag: "SetCondition", ...group, index: at, field: "op", value }),
-							)
-							.children(options(h, opsFor(condition.field, condition.op), condition.op)),
-						conditionValue(h, options_, condition, at, group, name),
-						iconButton(h, {
-							label: `Remove ${name} ${at + 1}`,
-							icon: "trash",
-							press: options_.edit({ _tag: "RemoveCondition", ...group, index: at }),
-						}),
-					),
-			),
-		)
-}
 
 /** The time zone of the person at the screen. */
 const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -491,7 +336,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				.children(trigger.kind === "date" ? "Only if, by then:" : "Only if, after the change:"),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
-			conditionList(h, options_, trigger, trigger.conditions, {}),
+			ConditionsPart(h, trigger, trigger.conditions, {}, options_.names, options_.edit),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			h.div.attrs(sx(styles.row)).children(
 				Button(h, { size: "sm", emphasis: "ghost" })
@@ -503,7 +348,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 			h.p.attrs(sx(styles.note)).children("And one of these:"),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.any.length > 0 &&
-			conditionList(h, options_, trigger, trigger.any, { group: "any" }),
+			ConditionsPart(h, trigger, trigger.any, { group: "any" }, options_.names, options_.edit),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			h.div.attrs(sx(styles.row)).children(
 				Button(h, { size: "sm", emphasis: "ghost" })
