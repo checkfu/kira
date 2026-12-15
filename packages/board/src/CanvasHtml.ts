@@ -19,6 +19,7 @@ import {
 import { fontRule, fontSources } from "./FontFile.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { collapsed, cutTo, piecesOf, richOf, RUN_PROPS } from "./Runs.ts"
+import { shaderIn, withStill } from "./Shader.ts"
 import type { Piece, Rich, Run } from "./Runs.ts"
 import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
 
@@ -120,7 +121,7 @@ const write = (
 	defined: ReadonlyMap<string, string> = new Map(),
 ): void => {
 	const indent = "  ".repeat(depth)
-	const style = styleText(new Map([...defined, ...layer.styles]))
+	const style = styleText(new Map([...defined, ...withStill(layer)]))
 	const open =
 		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
@@ -136,6 +137,8 @@ const write = (
 			: ` data-link="${escapeAttr(layer.link ?? "")}"`) +
 		// a hidden layer is written, and a page drawing it does not show it
 		(layer.hidden ? ' hidden=""' : "") +
+		// a shader's settings; its style shows it still, for a page that cannot draw it
+		(layer.kind === "shader" ? ` data-shader="${escapeAttr(layer.content)}"` : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
 		">"
 	if (layer.kind === "image" || (writing.pictures === true && layer.kind === "vector")) {
@@ -144,6 +147,10 @@ const write = (
 		const shown = layer.kind === "vector" ? drawingSrc(layer.content) : layer.content
 		const src = shown === "" ? "" : ` src="${escapeAttr(shown)}"`
 		lines.push(`${indent}<img${attrs}${src}>`)
+		return
+	}
+	if (layer.kind === "shader") {
+		lines.push(`${indent}${open}</div>`)
 		return
 	}
 	if (layer.kind !== "frame") {
@@ -988,6 +995,15 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 			]
 		}
 		const kind = element.attrs.get("data-kind")
+		if (kind === "shader") {
+			const content = element.attrs.get("data-shader") ?? ""
+			if (shaderIn(content) !== undefined) {
+				// its still look is written from its settings each time, and is no style of its own
+				styles.delete("background-image")
+				return [{ kind: "shader", name, content, styles, inside: [] }]
+			}
+			left.push("a shader whose data-shader is not settings it takes")
+		}
 		const text =
 			kind === "frame" || !(kind === "text" || isText(element, styles))
 				? undefined

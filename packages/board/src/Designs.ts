@@ -7,6 +7,7 @@ import {
 	TEXT_STYLE_PARTS,
 	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
+import { KINDS } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { DESCRIPTION_LIMIT } from "./ThemeCss.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
@@ -215,7 +216,7 @@ export const PageTold = Schema.Struct({
 
 export const LayerTold = Schema.Struct({
 	id: Schema.String,
-	kind: Schema.Literals(["frame", "text", "image", "vector"]),
+	kind: Schema.Literals(KINDS),
 	page: Schema.NullOr(Schema.String),
 	parent: Schema.NullOr(Schema.String),
 	place: Schema.String,
@@ -504,7 +505,7 @@ const WHY: ReadonlyMap<string, string> = new Map([
 	["TopNotAFrame", "Only a frame sits straight on a page: wrap it in a div, or draw into a frame."],
 	["BadStyle", "A style is not allowed there."],
 	["NotAColour", NOT_A_COLOUR],
-	["BadValue", "A name or a text is too long."],
+	["BadValue", "A name or a text is too long, or a shader's settings are not ones it takes."],
 	[
 		"BadImage",
 		"An image or a font shows a file attached to this design: /api/files/ and the file's id.",

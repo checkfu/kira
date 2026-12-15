@@ -14,7 +14,9 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { fontSources } from "@kira/board/FontFile"
 import { guidesIn } from "@kira/board/LayerGuides"
+import { stillOf } from "@kira/board/Shader"
 import { CarryFonts } from "./Fonts.ts"
+import { Shade } from "./Shades.ts"
 import { unclamped } from "./Clamp.ts"
 import { textKeyOf } from "./Keys.ts"
 import { penMessages, PenTrack } from "./Pen.ts"
@@ -2554,6 +2556,20 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							})
 							.style(styled(layer))
 					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
+			case "shader":
+				// its own canvas, painted by Shade; until it is, and where it can't be, its colors
+				return h.canvas
+					.key(layer.id)
+					.attrs({
+						"data-layer": layer.id,
+						"data-kind": layer.kind,
+						"data-locked": layer.locked ? "" : undefined,
+						role: "img",
+						"aria-label": layer.name,
+						...sx(styles.picture, layer.id === selected && styles.picked),
+					})
+					.onMount(Shade({ content: layer.content }))
+					.style({ "background-image": stillOf(layer.content) ?? "", ...styled(layer) })
 			case "vector":
 				// A drawing is shown as a picture of its markup, never as markup in the page: a
 				// picture runs no script and fetches nothing, whatever the drawing holds.
