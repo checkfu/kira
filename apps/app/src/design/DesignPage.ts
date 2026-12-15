@@ -42,6 +42,7 @@ import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.t
 import type { Kind } from "./DesignPageMessages.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
+import { copiedHtml } from "@kira/board/CopiedWords"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
@@ -1857,7 +1858,10 @@ const DesignPageMade = Html.component({
 					? $.model
 					: $.run(
 							CopyText.make({
-								text: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...alsoOf($.model)]),
+								text: copiedHtml(
+									pickedHtml(engineCanvas(canvas), layers, [selected.id, ...alsoOf($.model)]),
+									$.props.id,
+								),
 								title: "Copied",
 							}),
 						),
@@ -4198,7 +4202,10 @@ const DesignPageMade = Html.component({
 												html:
 													selected === undefined
 														? null
-														: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
+														: copiedHtml(
+																pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
+																h.props.id,
+															),
 												pointers: model.points.flatMap((point) =>
 													point.page === page?.id && point.x !== null && point.y !== null
 														? [

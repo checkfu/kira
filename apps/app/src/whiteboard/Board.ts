@@ -448,7 +448,7 @@ export const Board = Html.component({
 		}
 		// what was just copied, on the system clipboard as well
 		const out = (next: ReturnType<typeof stepped>, ids: ReadonlyArray<string>) => {
-			const copy = forClipboard(m.canvas.shapes, ids)
+			const copy = forClipboard(m.canvas.shapes, ids, $.props.id)
 			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
 		}
 		// what this person likes, for this board and their next ones

@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { pasting } from "./CopiedWords.ts"
 import type { Docs } from "./Docs.ts"
 import { docType } from "./Docs.ts"
 import type { Records } from "./Records.ts"
@@ -378,8 +379,17 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 				if (records.ran(key) !== undefined || changes.length === 0) {
 					return { mark: file(id).canvas }
 				}
-				const mark = step(id, found, changes, actor)
-				records.edit("doc", id, "canvas", found.canvas, mark, actor, key)
+				// a shape pasted from another whiteboard says which: words from outside there are here too
+				const from = changes.flatMap((change) =>
+					change._tag === "Create"
+						? change.shapes.flatMap(({ copiedFrom }) =>
+								typeof copiedFrom === "string" ? [copiedFrom] : [],
+							)
+						: [],
+				)
+				const by = pasting(sql, from, actor)
+				const mark = step(id, found, changes, by)
+				records.edit("doc", id, "canvas", found.canvas, mark, by, key)
 				return { mark }
 			}),
 

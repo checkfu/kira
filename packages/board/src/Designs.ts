@@ -28,6 +28,7 @@ import {
 	tokensOf,
 	versionOf,
 } from "./CanvasStore.ts"
+import { copiedFromIn, pasting } from "./CopiedWords.ts"
 import { copyOps, placeAfter } from "./DesignWrites.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
@@ -905,7 +906,8 @@ export const makeDesigns = (
 			if (read.layers.length === 0) {
 				throw refusal("BadInput", "There is nothing to draw in that HTML.")
 			}
-			return { layers: designs.draw(id, home, read.layers, actor, key, replace), left: read.left }
+			const by = pasting(sql, copiedFromIn(html), actor)
+			return { layers: designs.draw(id, home, read.layers, by, key, replace), left: read.left }
 		},
 
 		/**
