@@ -236,6 +236,11 @@ const readsOf = (
 			(issue) => `issues ${issue.id} (number ${issue.number})`,
 			(issue) => api.IssueGet({ number: issue.number }, who),
 		),
+		IssueDelegation: each(
+			held.issues,
+			(issue) => `issues ${issue.id} (delegation)`,
+			(issue) => api.IssueDelegation({ id: issue.id }, who),
+		),
 		ProjectList: [
 			{
 				of: "every project, archived too",
