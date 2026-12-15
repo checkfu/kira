@@ -57,25 +57,20 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
             --jq '.files[] | select(.status != "removed") | .filename' | grep -E '\.tsx?$' > changed || true
           if [ -s changed ]; then
-            GOMEMLIMIT=11GiB GOGC=40 xargs bun run lint --threads=2 < changed
+            GOMEMLIMIT=6GiB GOGC=40 GOMAXPROCS=1 xargs bun x effect-tsgo oxlint --type-aware --deny-warnings --threads=1 < changed
           fi
-      # fewer files at once, and its type checker gives memory back before the machine is full
+      # A part at a time, each within 8 GB and three minutes (tools/parts.ts): the check that an
+      # agent's machine can still run it
       - if: matrix.part == 'lint' && !startsWith(github.ref, 'refs/heads/try/')
-        run: GOMEMLIMIT=11GiB GOGC=40 bun run lint --threads=2
+        run: bun run lint --budget
       - if: matrix.part == 'typecheck'
         run: |
           set -o pipefail
-          failed=0
-          bun x effect-tsgo tsc --noEmit | tee -a types || failed=1
-          for part in packages/board packages/wire apps/server apps/door apps/connector; do
-            bun x effect-tsgo tsc --noEmit -p "$part" | tee -a types || failed=1
-          done
-          exit "$failed"
-      # on its own machine: after the others, the runner was stopped before it said anything
+          bun run typecheck root board wire server door connector --budget | tee types
       - if: matrix.part == 'typecheck app'
         run: |
           set -o pipefail
-          GOMEMLIMIT=12GiB GOGC=40 bun x effect-tsgo tsc --noEmit -p apps/app | tee types
+          bun run typecheck app --budget | tee types
       # GitHub shows a step's first ten errors, which may all be in files the branch never touched:
       # one more note says which are in its own
       - if: failure() && startsWith(matrix.part, 'typecheck') && startsWith(github.ref, 'refs/heads/try/')
