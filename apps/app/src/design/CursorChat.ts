@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { Html } from "effect/ui/html"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { text } from "../text.stylex.ts"
+import { font } from "../ui/uicontext/components/tokens.stylex.ts"
 import type { Mode as ModeType } from "./Mode.ts"
 import { Mode } from "./Mode.ts"
 
@@ -38,7 +38,7 @@ const styles = stylex.create({
 		borderWidth: 0,
 		borderRadius: 10,
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		lineHeight: 1.4,
 		color: "#fff",
 		overflowWrap: "anywhere",

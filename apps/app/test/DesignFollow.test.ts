@@ -212,7 +212,7 @@ describe("a few words at the pointer", () => {
 					x: FIRST_VIEW.x + 500,
 					y: FIRST_VIEW.y + 300,
 				})
-				yield* page.press(field, "Escape")
+				yield* page.keydown(field, "Escape")
 				yield* page.expect(field).toBeAbsent()
 				yield* TestHost.settle
 				assert.notProperty(told(seed), "words")
