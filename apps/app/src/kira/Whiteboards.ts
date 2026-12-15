@@ -1,9 +1,9 @@
 import { Api } from "@kira/board/Api"
 import { Id } from "@kira/board/Values"
 import { Shape, WhiteboardChange } from "@kira/board/Whiteboards"
-import { pipe, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
-import { withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { withClient, Failure, together, held, refreshed } from "./Client.ts"
 
 // A whiteboard's shapes. The whiteboard itself is a doc of kind "whiteboard": it is listed,
 // made, renamed and put away with the doc services (Docs.ts).
@@ -89,10 +89,10 @@ export class RereadWhiteboard extends Command.Service<RereadWhiteboard>()("kira/
 }
 
 /** This file's services, whiteboards. */
-export const WhiteboardsData = pipe(
+export const WhiteboardsData = together(
 	// read again by a refresh
 	refreshed(Whiteboard),
 	// the rest: commands
-	and(held(ChangeWhiteboard)),
-	and(held(RereadWhiteboard)),
+	held(ChangeWhiteboard),
+	held(RereadWhiteboard),
 )

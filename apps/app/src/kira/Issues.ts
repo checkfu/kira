@@ -16,7 +16,7 @@ import {
 	IssueOrder,
 } from "@kira/board/Issues"
 import { Id } from "@kira/board/Values"
-import { Effect, pipe, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
@@ -26,7 +26,7 @@ import {
 	Failure,
 	allPages,
 	changeOf,
-	and,
+	together,
 	held,
 	refreshed,
 } from "./Client.ts"
@@ -330,26 +330,26 @@ export class EditProject extends Command.Service<EditProject>()("kira/EditProjec
 }
 
 /** This file's services, issues and projects, and what hangs on them: updates, stars, follows, links. */
-export const IssuesData = pipe(
+export const IssuesData = together(
 	// read again by a refresh
 	refreshed(IssueCounts),
-	and(refreshed(IssueGet)),
-	and(refreshed(ProjectGet)),
-	and(refreshed(Issues)),
-	and(refreshed(Projects)),
-	and(refreshed(Everything)),
-	and(refreshed(UpdatesOf)),
-	and(refreshed(StarsOf)),
-	and(refreshed(FollowingOf)),
+	refreshed(IssueGet),
+	refreshed(ProjectGet),
+	refreshed(Issues),
+	refreshed(Projects),
+	refreshed(Everything),
+	refreshed(UpdatesOf),
+	refreshed(StarsOf),
+	refreshed(FollowingOf),
 	// the rest: commands
-	and(held(FileIssue)),
-	and(held(PostUpdate)),
-	and(held(ArchiveUpdate)),
-	and(held(EditIssue)),
-	and(held(PurgeIssue)),
-	and(held(SetStar)),
-	and(held(SetFollow)),
-	and(held(SetLink)),
-	and(held(CreateProject)),
-	and(held(EditProject)),
+	held(FileIssue),
+	held(PostUpdate),
+	held(ArchiveUpdate),
+	held(EditIssue),
+	held(PurgeIssue),
+	held(SetStar),
+	held(SetFollow),
+	held(SetLink),
+	held(CreateProject),
+	held(EditProject),
 )

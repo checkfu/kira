@@ -239,15 +239,33 @@ export const held = <Provides, Fails, Needs>(service: {
 	readonly layer: Layer.Layer<Provides, Fails, Needs>
 }): Domain<Provides, Fails, Needs> => ({ layer: service.layer, refresh: Effect.void })
 
-/** Adds services to the ones before them: a domain's file pipes its own through this, and Kira.ts every domain. */
-export const and =
-	<Provides, Fails, Needs>(next: Domain<Provides, Fails, Needs>) =>
-	<Provided, Failed, Needed>(
-		before: Domain<Provided, Failed, Needed>,
-	): Domain<Provides | Provided, Fails | Failed, Needs | Needed> => ({
-		layer: Layer.merge(before.layer, next.layer),
-		refresh: Effect.all([before.refresh, next.refresh], { discard: true }),
-	})
+/** A domain of any services: what `together` takes a list of. */
+interface AnyDomain {
+	readonly layer: Layer.Any & Layer.Layer<never, any, any>
+	readonly refresh: Effect.Effect<void, never, Query.Cache>
+}
+
+/**
+ * Puts domains in one: a domain's file lists its own services through this, and Kira.ts every
+ * domain. One list, as long as it needs to be: a pipe takes twenty steps and then loses every
+ * type in it, and near twenty its types take minutes to check.
+ */
+export function together<const Each extends readonly [AnyDomain, ...ReadonlyArray<AnyDomain>]>(
+	...each: Each
+): Domain<
+	Layer.Success<Each[number]["layer"]>,
+	Layer.Error<Each[number]["layer"]>,
+	Layer.Services<Each[number]["layer"]>
+>
+export function together(
+	first: AnyDomain,
+	...rest: ReadonlyArray<AnyDomain>
+): Domain<never, any, any> {
+	return {
+		layer: Layer.mergeAll(first.layer, ...rest.map((each) => each.layer)),
+		refresh: Effect.forEach([first, ...rest], (each) => each.refresh, { discard: true }),
+	}
+}
 
 const Problem = Schema.Struct({ error: Schema.String })
 

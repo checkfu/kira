@@ -1,7 +1,7 @@
 import { Backup } from "@kira/board/Backup"
 import { Api } from "@kira/board/Api"
 import { saveFile } from "../Download.ts"
-import { pipe, DateTime, Effect, Schema } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
@@ -11,7 +11,7 @@ import {
 	reload,
 	settledBy,
 	refusalWords,
-	and,
+	together,
 	held,
 	refreshed,
 } from "./Client.ts"
@@ -233,23 +233,23 @@ export class SetBot extends UiRpc.CommandService<SetBot>()("kira/SetBot", {
 }) {}
 
 /** This file's services, who is here: the person signed in, people, bots, backups. */
-export const WorkspaceData = pipe(
+export const WorkspaceData = together(
 	// read again by a refresh
 	refreshed(People),
-	and(refreshed(Bots)),
-	and(refreshed(BotNames)),
-	and(refreshed(Contacts)),
-	and(refreshed(RefusalsOf)),
+	refreshed(Bots),
+	refreshed(BotNames),
+	refreshed(Contacts),
+	refreshed(RefusalsOf),
 	// the rest: commands, and GetMe and Whoami, read once a page: who is signed in doesn't change with the board
-	and(held(GetMe)),
-	and(held(Whoami)),
-	and(held(JoinWorkspace)),
-	and(held(RestoreBackup)),
-	and(held(DownloadBackup)),
-	and(held(DisconnectBot)),
-	and(held(RenameMe)),
-	and(held(InvitePerson)),
-	and(held(WithdrawInvite)),
-	and(held(RemovePerson)),
-	and(held(SetBot)),
+	held(GetMe),
+	held(Whoami),
+	held(JoinWorkspace),
+	held(RestoreBackup),
+	held(DownloadBackup),
+	held(DisconnectBot),
+	held(RenameMe),
+	held(InvitePerson),
+	held(WithdrawInvite),
+	held(RemovePerson),
+	held(SetBot),
 )

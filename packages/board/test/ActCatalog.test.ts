@@ -1,5 +1,12 @@
 import { assert, describe, it } from "vitest"
-import { actionsOf, actWords, appOf, CATALOG, CATALOG_APPS, catalogAction } from "../src/ActCatalog.ts"
+import {
+	actionsOf,
+	actWords,
+	appOf,
+	CATALOG,
+	CATALOG_APPS,
+	catalogAction,
+} from "../src/ActCatalog.ts"
 import { Acts } from "../src/DoorSchemas.ts"
 
 // The catalog is how a step that does something in Kira reads: every action is a command the door
