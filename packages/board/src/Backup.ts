@@ -128,6 +128,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		table: "host_runs_to_stop",
 		why: "runs the server has still to stop on the host: a chore, not content",
 	},
+	{
+		table: "code_terminals",
+		why: "the terminals open now on people's machines: not history",
+	},
 	{ table: "code_says", why: "words waiting to be sent to a host: gone once sent" },
 	{
 		table: "bot_chat_files",

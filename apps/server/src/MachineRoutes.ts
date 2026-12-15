@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { NewSessionTerminal } from "@kira/board/CodeTerminals"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
@@ -56,6 +57,7 @@ import { answeringFault, recovering } from "./Recover.ts"
  *                            and with "ended" before a terminal, why it could not start
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
+ *   POST /machine/extra      { session, id, terminal, state }: a terminal of it besides its agent's
  *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
  * A machine is connected in Kira the first time its sign-in is used: the
@@ -72,6 +74,9 @@ import { answeringFault, recovering } from "./Recover.ts"
  *                                           { outcome }: "sent", or "queued" until it rests;
  *                                           with mode "steer", "steered" when it went into its work
  *   POST /api/code/sessions/:id/interrupt   stops its agent's turn, as its stop key does
+ *   POST /api/code/sessions/:id/terminals       { id, tool } opens another terminal where it works:
+ *                                           the owner's shell (tool null), or another agent
+ *   DELETE /api/code/sessions/:id/terminals/:terminal   closes that one
  *   POST /api/code/sessions/:id/end         ends its terminal, now or when its machine is back;
  *                                      both its owner's alone, and here only for a session on
  *                                      a machine: one on the host is CodeRoutes'
@@ -166,6 +171,8 @@ export interface MachineHand {
 	readonly poke: (machine: string) => Effect.Effect<void>
 }
 const ACT_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/(messages|interrupt|end)$/u
+const TERMINALS_ROUTE =
+	/^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminals(?:\/([0-9a-z_]{1,64}))?$/u
 const SayRequest = Schema.Struct({
 	text: Schema.String,
 	pictures: Schema.optional(MessagePictures),
@@ -348,6 +355,9 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										prompt: terminalIn(session.life) === null ? session.prompt : null,
 										project: projectOf(session.project),
 										ending: session.endAskedAt !== null,
+										terminals: board.codeTerminals
+											.of(session.id)
+											.map(({ title: _, ...terminal }) => terminal),
 									},
 								],
 					),
@@ -384,6 +394,14 @@ export const makeMachineRoutes = <E, R, BodyE>(
 								board.code.told(session, state, person(owner, at), at, why, "host", detail).life,
 							),
 						}
+					}),
+				),
+			extra: ({ payload: { session, id, terminal, state } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, at }) =>
+					asked(() => {
+						own(session, machine)
+						board.codeTerminals.told(id, session, terminal, state, at)
+						return {}
 					}),
 				),
 			housed: ({ payload: { session, place } }) =>
@@ -515,6 +533,41 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/**
+	 * Its owner opens another terminal in a session on their machine, or closes one. The machine is
+	 * told to look: it starts and closes what the board says, at once or when it is back.
+	 */
+	const terminals = (
+		id: string,
+		change: { readonly _tag: "Open" } | { readonly _tag: "Close"; readonly terminal: string },
+	) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const at = yield* Clock.currentTimeMillis
+			const actor = () => board.bots.admit(email, null, "screen", at)
+			const wanted =
+				change._tag === "Close"
+					? change
+					: {
+							_tag: "Open" as const,
+							terminal: yield* Effect.mapError(
+								Effect.flatMap(request.json, Schema.decodeUnknownEffect(NewSessionTerminal)),
+								() => new Answered({ status: 400, message: "Say which terminal to open" }),
+							),
+						}
+			const machine = yield* askBoard(() =>
+				wanted._tag === "Open"
+					? board.codeTerminals.add(wanted.terminal, id, actor(), at)
+					: board.codeTerminals.close(wanted.terminal, id, actor(), at),
+			)
+			yield* hand.poke(machine)
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	/** Its owner says something to the agent of a session on their machine. Nothing of it is kept. */
 	const message = (id: string) =>
 		Effect.gen(function* () {
@@ -576,6 +629,18 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		 * neither or the session is not on one.
 		 */
 		act: (path: string, method: string) => {
+			const [, of, terminal] = TERMINALS_ROUTE.exec(path) ?? []
+			if (of !== undefined) {
+				const change =
+					method === "POST" && terminal === undefined
+						? ({ _tag: "Open" } as const)
+						: method === "DELETE" && terminal !== undefined
+							? ({ _tag: "Close", terminal } as const)
+							: undefined
+				return Option.map(Option.fromUndefinedOr(change), (found) =>
+					answering(`${method} ${path}`, terminals(of, found), "Kira couldn't do that."),
+				)
+			}
 			const [, id = "", action] = ACT_ROUTE.exec(path) ?? []
 			const onMachine = method === "POST" && (board.code.get(id)?.machine ?? null) !== null
 			return Option.map(
@@ -635,9 +700,17 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				"Warn",
 			),
 		),
-		/** Where a session's terminal is, for a member, and whether they may type there. */
-		reach: (session: string, email: string, at: number) =>
-			gated(() => board.code.terminalOf(session, board.bots.admit(email, null, "screen", at))),
+		/**
+		 * Where a session's terminal is, for a member, and whether they may type there: its agent's,
+		 * or the one named.
+		 */
+		reach: (session: string, email: string, at: number, terminal: string | null = null) =>
+			gated(() => {
+				const actor = board.bots.admit(email, null, "screen", at)
+				return terminal === null
+					? board.code.terminalOf(session, actor)
+					: board.codeTerminals.reach(terminal, session, actor)
+			}),
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {

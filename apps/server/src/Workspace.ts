@@ -622,8 +622,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					/** The one alarm rang: each clock that is due runs. */
 					alarm: () => scheduler.ring,
 					/** The server's gates, asked before it hands a line to a machine's object. */
-					reach: (session: string, email: string) =>
-						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),
+					reach: (session: string, email: string, terminal: string | null) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at, terminal)),
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */

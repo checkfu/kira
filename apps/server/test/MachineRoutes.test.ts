@@ -376,7 +376,7 @@ describe("a connector built before the calls were declared", () => {
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-				["id", "title", "harness", "terminal", "state", "prompt", "project", "ending"],
+				["id", "title", "harness", "terminal", "state", "prompt", "project", "ending", "terminals"],
 			)
 			// what is no place is not taken
 			assert.strictEqual(
@@ -411,7 +411,17 @@ describe("a connector built before the calls were declared", () => {
 				assert.deepStrictEqual(board.code.work("s1"), work)
 				assert.deepStrictEqual(
 					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-					["id", "title", "harness", "terminal", "state", "prompt", "project", "ending"],
+					[
+						"id",
+						"title",
+						"harness",
+						"terminal",
+						"state",
+						"prompt",
+						"project",
+						"ending",
+						"terminals",
+					],
 				)
 				// what a file holds is no part of it, and is not taken
 				assert.strictEqual(
@@ -462,7 +472,17 @@ describe("a connector built before the calls were declared", () => {
 				// what a machine reads of its sessions is as it was
 				assert.deepStrictEqual(
 					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
-					["id", "title", "harness", "terminal", "state", "prompt", "project", "ending"],
+					[
+						"id",
+						"title",
+						"harness",
+						"terminal",
+						"state",
+						"prompt",
+						"project",
+						"ending",
+						"terminals",
+					],
 				)
 				// more than is kept of one is not taken, nor nothing, and what was kept stays
 				assert.strictEqual(
@@ -981,6 +1001,70 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			assert.notInclude(JSON.stringify(board.backup()), "fix it")
 			board.code.told("s1", "ended", person(ADA, 9), 9)
 			assert.strictEqual((yield* say(ADA, { text: "more" })).status, 409)
+		}),
+	)
+
+	it.effect("opens and closes its other terminals for its owner alone, and tells the machine", () =>
+		Effect.gen(function* () {
+			const { board, gate, heard, placed, route } = working()
+			const open = (as: string, body?: object) => route("terminals", as, "s1", body)
+			const close = (as: string, method = "DELETE") =>
+				Option.getOrThrow(gate.act("/api/code/sessions/s1/terminals/x1", method)).pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/", { headers: { [ACTOR_HEADER]: as } }),
+						),
+					),
+					Effect.map(({ status }) => status),
+				)
+			placed()
+			assert.strictEqual((yield* open(BEN, { id: "x1", tool: null })).status, 403)
+			assert.strictEqual((yield* open(ADA, { id: "x1", tool: "rm" })).status, 400)
+			assert.deepStrictEqual(heard, [])
+			assert.strictEqual((yield* open(ADA, { id: "x1", tool: null })).status, 204)
+			assert.deepStrictEqual(heard, [`poke ${MINI}`])
+			// the machine reads what is wanted, and says where it is
+			const told = (body: object) =>
+				gate.calls.pipe(
+					Effect.flatMap((calls) =>
+						calls.pipe(
+							Effect.provideService(
+								HttpServerRequest.HttpServerRequest,
+								HttpServerRequest.fromWeb(
+									new Request("http://kira/machine/extra", {
+										method: "POST",
+										headers: {
+											[ACTOR_HEADER]: ADA,
+											[MACHINE_HEADER]: MINI,
+											"content-type": "application/json",
+										},
+										body: JSON.stringify(body),
+									}),
+								),
+							),
+						),
+					),
+					Effect.map(({ status }) => status),
+					Effect.scoped,
+				)
+			const said = { session: "s1", id: "x1", terminal: "t2", state: "idle" }
+			assert.strictEqual(yield* told(said), 200)
+			assert.strictEqual(yield* told({ ...said, terminal: "../x" }), 400)
+			assert.strictEqual(yield* told({ ...said, session: "none" }), 403)
+			assert.deepStrictEqual(gate.reach("s1", ADA, 9, "x1"), {
+				ok: true,
+				machine: MINI,
+				terminal: "t2",
+				steer: true,
+			})
+			assert.strictEqual(gate.reach("s1", ADA, 9, "x9").ok, false)
+			assert.strictEqual(yield* close(BEN), 403)
+			assert.strictEqual(yield* close(ADA), 204)
+			assert.isTrue(Option.isNone(gate.act("/api/code/sessions/s1/terminals/x1", "POST")))
+			assert.strictEqual(board.codeTerminals.of("s1")[0]?.closing, true)
+			yield* told({ ...said, state: "ended" })
+			assert.deepStrictEqual(board.codeTerminals.of("s1"), [])
 		}),
 	)
 

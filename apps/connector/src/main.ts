@@ -89,6 +89,8 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
 				commands,
+				// as a new window of their own terminal starts it: with their profile read
+				shell: [process.env["SHELL"] ?? "/bin/sh", "-l"],
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				places: makePlaces(),
 				typed,

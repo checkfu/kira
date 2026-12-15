@@ -2131,4 +2131,22 @@ CREATE TABLE code_waiting (
 ) STRICT;
 CREATE INDEX code_waiting_session ON code_waiting (session, at);
 `,
+	// the terminals a session on a machine has besides its agent's (CodeTerminals.ts): what its owner
+	// wants and what the machine last said. `role` is shell or agent, `tool` the agent's. A row goes when
+	// its terminal is over
+	`
+CREATE TABLE code_terminals (
+	id TEXT PRIMARY KEY,
+	session TEXT NOT NULL,
+	role TEXT NOT NULL,
+	tool TEXT,
+	title TEXT NOT NULL,
+	terminal TEXT,
+	state TEXT,
+	close_asked_at INTEGER,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX code_terminals_of_session ON code_terminals (session, created_at);
+`,
 ]
