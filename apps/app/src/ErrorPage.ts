@@ -20,6 +20,8 @@ import {
 	settledAs,
 	SetErrorState,
 } from "./Kira.ts"
+import { isClosed } from "./Issue.ts"
+import { LinkErrorIssue } from "./LinkErrorIssue.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { OutsideMark } from "./Outside.ts"
@@ -216,6 +218,12 @@ export const ErrorPage = Html.component({
 							.key("let-go")
 							.on("click", ErrorPageMessage.ChoseAssignee({ to: null }))
 							.children("Let it go"),
+					// a group keeps one open issue: another is offered only once that one is closed
+					(issue === null || isClosed(issue.status)) &&
+						LinkErrorIssue(h, {
+							key: "link-issue",
+							props: { id: group.id, prefix: prefixShown(h.queries.me) },
+						}),
 				),
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),

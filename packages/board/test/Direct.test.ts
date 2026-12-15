@@ -438,6 +438,7 @@ const ROWS = {
 	AutomationHandOver: { none: "automations" },
 	AutomationRunNow: { none: "automations" },
 	ErrorEdit: { none: "errors" },
+	ErrorLink: { none: "errors" },
 	TableList: { none: "tables" },
 	RowsOpen: { none: "tables" },
 	TableGet: { none: "tables" },

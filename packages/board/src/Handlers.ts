@@ -981,6 +981,7 @@ export const handlers = (
 		DeployList: ({ worker }) => acting(() => board.deploys.list(worker)),
 		ErrorEdit: ({ id, field, was, to, key }) =>
 			acting((actor) => board.errors.edit(id, field, was, to, actor, key)),
+		ErrorLink: ({ id, issue }) => acting((actor) => board.errors.link(id, issue, actor)),
 		RowsOpen: (_) => acting((actor) => board.tables.openFor(actor.for ?? actor.by)),
 		TableList: ({ project, archived, inDocs }) =>
 			acting(() => board.tables.list(project, archived === true, inDocs === true)),

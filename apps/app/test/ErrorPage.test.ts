@@ -1,3 +1,4 @@
+import { person } from "@kira/board/Values"
 import { groupIdOf, WINDOW } from "@kira/board/Errors"
 import type { Seen } from "@kira/board/Errors"
 import { fingerprintOf } from "@kira/board/ErrorPrints"
@@ -115,6 +116,41 @@ describe("the errors screens", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Take it" }))
 			assert.strictEqual(board.errors.get(ID)?.assignee, BEA)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("link the issue filed for an error, found by its words, and offer another once it is closed", async () => {
+		const { board, layer } = launch()
+		board.issues.file({ id: "i1", title: "Guard the user's id" }, person(BEA, 30), "i1")
+		board.issues.file({ id: "i2", title: "Water the plants" }, person(BEA, 31), "i2")
+		const press = HtmlLocator.role("button", { name: "Link an issue…" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheError, {})
+			yield* page.click(press)
+			yield* page.type(HtmlLocator.label("Find an issue…"), "guard")
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /Water the plants/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Guard the user's id/u }))
+			assert.strictEqual(board.errors.get(ID)?.issue, "i1")
+			yield* page.expect(HtmlLocator.role("link", { name: /Guard the user's id/u })).toExist()
+			// it keeps one open issue
+			yield* page.expect(press).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const again = world((made) => {
+			made.errors.seen([seen(WINDOW, "v2")])
+			made.issues.file({ id: "i1", title: "Guard the user's id" }, person(BEA, 30), "i1")
+			made.errors.link(ID, "i1", person(BEA, 31))
+			made.issues.edit(
+				"i1",
+				"status",
+				made.issues.get("i1")?.status ?? "",
+				"done",
+				person(BEA, 32),
+				"d",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheError, {})
+			yield* page.expect(press).toExist()
+		}).pipe(Effect.scoped, Effect.provide(again.layer), Effect.runPromise)
 	})
 
 	it("says so when there's no such error", async () => {
