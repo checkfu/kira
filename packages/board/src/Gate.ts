@@ -197,6 +197,7 @@ export const REACH = {
 	BotChats: "read",
 	BotChatsMine: "read",
 	BotChatGet: "read",
+	BotChatMade: "read",
 	BotChatStart: { person: "ChatWithBot" },
 	BotChatEdit: { person: "ChatWithBot" },
 	BotChatRetry: { person: "ChatWithBot" },
