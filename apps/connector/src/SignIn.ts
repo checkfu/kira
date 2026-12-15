@@ -1,11 +1,11 @@
+import { Digest, SecureRandom } from "effect/crypto"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { createHash, randomBytes } from "node:crypto"
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { homedir, hostname } from "node:os"
 import { dirname, join } from "node:path"
@@ -54,25 +54,20 @@ export const keptPath = () =>
 	join(process.env["KIRA_CONFIG_DIR"] ?? join(homedir(), ".config", "kira"), "machine.json")
 
 export const readKept = Effect.gen(function* () {
-	const stored = yield* Effect.option(
-		Effect.tryPromise({
-			try: () => readFile(keptPath(), "utf8"),
-			catch: () => failed("No sign-in is kept"),
-		}),
-	)
+	const files = yield* FileSystem.FileSystem
+	const stored = yield* Effect.option(files.readFileString(keptPath()))
 	return Option.flatMap(stored, Schema.decodeOption(KeptFile))
 })
 
 export const writeKept = (kept: Kept) =>
-	Effect.tryPromise({
-		try: async () => {
-			const path = keptPath()
-			await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-			await writeFile(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
-			await chmod(path, 0o600)
-		},
-		catch: () => failed(`Could not write ${keptPath()}`),
-	})
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const path = keptPath()
+		yield* files.makeDirectory(dirname(path), { recursive: true, mode: 0o700 })
+		yield* files.writeFileString(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
+		// one that was there already keeps the mode it had
+		yield* files.chmod(path, 0o600)
+	}).pipe(Effect.mapError(() => failed(`Could not write ${keptPath()}`)))
 
 const Metadata = Schema.Struct({
 	authorization_endpoint: Schema.String,
@@ -247,8 +242,11 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 			}),
 		),
 	)
-	const verifier = base64url(randomBytes(32))
-	const state = base64url(randomBytes(16))
+	const random = yield* SecureRandom.SecureRandom
+	const verifier = base64url(yield* random.randomBytes(32))
+	const state = base64url(yield* random.randomBytes(16))
+	const digest = yield* Digest.Digest
+	const challenge = yield* digest.digest(Digest.sha256, new TextEncoder().encode(verifier))
 	const resource = `${door}/machine`
 	const to = new URL(metadata.authorization_endpoint)
 	to.search = new URLSearchParams({
@@ -257,7 +255,7 @@ export const signIn = Effect.fn("SignIn.signIn")(function* (
 		redirect_uri: redirect,
 		scope: "machine offline_access",
 		state,
-		code_challenge: base64url(createHash("sha256").update(verifier).digest()),
+		code_challenge: base64url(challenge),
 		code_challenge_method: "S256",
 		resource,
 	}).toString()

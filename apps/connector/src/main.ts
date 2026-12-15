@@ -4,6 +4,7 @@ import { CONNECTOR, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
+import { Digest, SecureRandom } from "effect/crypto"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -144,7 +145,10 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		yield* Effect.repeat(once, { while: (again) => again, schedule: Schedule.spaced("5 seconds") })
 	}).pipe(Effect.scoped)
 
-const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
+const cli = runCli<
+	CliError.UserError,
+	BunServices.BunServices | HttpClient | SecureRandom.SecureRandom | Digest.Digest
+>({
 	connect: (address, name, going) =>
 		Effect.gen(function* () {
 			const kept = yield* signIn(address, {
@@ -215,5 +219,12 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 })
 
 BunRuntime.runMain(
-	cli(process.argv.slice(2)).pipe(Effect.provide([BunServices.layer, FetchHttpClient.layer])),
+	cli(process.argv.slice(2)).pipe(
+		Effect.provide([
+			BunServices.layer,
+			FetchHttpClient.layer,
+			SecureRandom.layerWebCrypto,
+			Digest.layerWebCrypto,
+		]),
+	),
 )
