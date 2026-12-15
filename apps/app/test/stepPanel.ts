@@ -30,3 +30,19 @@ export const inStep = <Model, Msg, Events, Props, A, E, R>(
 		yield* page.click(Locator.inside(anyStepSettings, closeStep))
 		return done
 	})
+
+/**
+ * Picks a step from the picker that is open: its app or group opened by the key that opens a
+ * submenu, then the action or kind named.
+ */
+export const pickStep = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	group: string,
+	name: string,
+) =>
+	Effect.gen(function* () {
+		yield* page.fire(HtmlLocator.role("menuitem", { name: group }), "keydown", {
+			key: "ArrowRight",
+		})
+		yield* page.click(HtmlLocator.role("menuitem", { name }))
+	})

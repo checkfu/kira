@@ -1,0 +1,86 @@
+import { assert, describe, it } from "vitest"
+import { actFieldsOf, fieldText, inputForCommand, withFieldText } from "../src/AutomationActForm.ts"
+import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
+import type { FormEdit } from "../src/AutomationForm.ts"
+import { stepEntries, stepPicked } from "../src/AutomationStepPick.ts"
+
+// A step that does something in Kira, as a form: each field typed by its command's schema, its
+// value kept in the step's input, and what is typed the same as what is written as text.
+
+const field = (command: string, name: string) => {
+	const found = actFieldsOf(command).find((each) => each.name === name)
+	assert.isDefined(found, `${command} has no ${name}`)
+	return found ?? { name, optional: true, kind: { _tag: "Text" } as const }
+}
+
+describe("a step that does something in Kira, as a form", () => {
+	it("types each field by its command's schema", () => {
+		assert.deepStrictEqual(field("IssueFile", "title").kind, { _tag: "Text" })
+		assert.deepStrictEqual(field("IssueFile", "description").kind, { _tag: "Long" })
+		assert.deepStrictEqual(field("IssueFile", "labels").kind, { _tag: "List" })
+		assert.strictEqual(field("IssueFile", "priority").kind._tag, "Choice")
+		assert.isFalse(field("IssueFile", "title").optional)
+		assert.isTrue(field("IssueFile", "priority").optional)
+		assert.deepStrictEqual(actFieldsOf("Undo"), [])
+	})
+
+	it("sets a field as the type it has, and takes it out when nothing is typed", () => {
+		const labels = field("IssueFile", "labels")
+		const title = field("IssueFile", "title")
+		const typed = withFieldText("{}", title, "Fix {{trigger.body.title}}") ?? ""
+		const both = withFieldText(typed, labels, "bug, urgent") ?? ""
+		assert.deepStrictEqual(JSON.parse(both), {
+			title: "Fix {{trigger.body.title}}",
+			labels: ["bug", "urgent"],
+		})
+		assert.strictEqual(fieldText(both, labels), "bug, urgent")
+		assert.deepStrictEqual(JSON.parse(withFieldText(both, labels, "") ?? ""), {
+			title: "Fix {{trigger.body.title}}",
+		})
+		assert.isUndefined(withFieldText("not json", title, "x"))
+	})
+
+	it("keeps only the fields the next command shares", () => {
+		const kept = inputForCommand('{"issue":"KIR-1","title":"x","body":"y"}', "IssueRename")
+		assert.deepStrictEqual(JSON.parse(kept), { issue: "KIR-1", title: "x" })
+	})
+
+	it("lists every app, then flow and outside, and reads what a pick stands for", () => {
+		const names = stepEntries(true).flatMap((entry) =>
+			entry._tag === "Submenu" ? [entry.label] : [],
+		)
+		assert.deepStrictEqual(names.slice(0, 2), ["Issues", "Projects"])
+		assert.deepStrictEqual(names.slice(-2), ["Flow", "Outside Kira"])
+		assert.deepStrictEqual(stepPicked("act:IssueFile"), { kind: "act", command: "IssueFile" })
+		assert.deepStrictEqual(stepPicked("wait"), { kind: "wait" })
+		assert.isUndefined(stepPicked("act:Undo"))
+	})
+
+	it("builds by picking and filling, and what it writes reads back as the same form", () => {
+		const start = formOf(STARTER("bot_1"))
+		assert.isTrue("form" in start)
+		if (!("form" in start)) {
+			return
+		}
+		const edits: ReadonlyArray<FormEdit> = [
+			{ _tag: "AddStep", kind: "act", command: "IssueFile" },
+			{ _tag: "SetActField", index: 1, name: "title", value: "{{trigger.body.title}}" },
+			{ _tag: "SetActField", index: 1, name: "priority", value: "high" },
+		]
+		const form = edits.reduce(edited, start.form)
+		const written = definitionOf(form)
+		assert.isTrue("definition" in written, "why" in written ? written.why : "")
+		if (!("definition" in written)) {
+			return
+		}
+		assert.deepStrictEqual(written.definition.steps["create_issue"], {
+			kind: "act",
+			command: "IssueFile",
+			input: { title: "{{trigger.body.title}}", priority: "high" },
+			next: null,
+		})
+		const back = formOf(written.definition)
+		assert.isTrue("form" in back)
+		assert.deepStrictEqual("form" in back ? definitionOf(back.form) : null, written)
+	})
+})

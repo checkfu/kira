@@ -387,7 +387,8 @@ export const stepsOf = (
 					break
 				case "tool":
 				case "web":
-				case "code": {
+				case "code":
+				case "act": {
 					const failed = each.branches.length === 0 ? {} : { failed: entryOf(one, cont) }
 					out[each.id] = { ...payload, next: cont, ...failed }
 					break

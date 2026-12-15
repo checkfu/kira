@@ -1,0 +1,155 @@
+import { actOf } from "@kira/board/AutomationActs"
+import { Acts } from "@kira/board/DoorSchemas"
+import { Option, Schema, SchemaAST } from "effect"
+
+// A step that does something in Kira, as a form: each field of the command's input, typed by what
+// the command's schema says it is, with its value in the step's input as JSON text. The form keeps
+// the text, so whatever a person fills in and whatever they write as text are one thing.
+
+/** What a field is, so a person fills it in with the right control. */
+export type ActFieldKind =
+	| { readonly _tag: "Text" }
+	| { readonly _tag: "Long" }
+	| { readonly _tag: "Number" }
+	| { readonly _tag: "Yes" }
+	| { readonly _tag: "Choice"; readonly options: ReadonlyArray<string> }
+	| { readonly _tag: "List" }
+
+/** One field of a command's input. */
+export interface ActField {
+	readonly name: string
+	/** the field may be left out */
+	readonly optional: boolean
+	readonly kind: ActFieldKind
+}
+
+/** The fields said at length: a description, a message, a prompt. */
+const LONG = new Set(["description", "body", "markdown", "text", "prompt"])
+
+const TEXT: ActFieldKind = { _tag: "Text" }
+
+/** What a field's type is, once the parts that only say "may be left out" or "may be none" are set aside. */
+const kindOf = (name: string, ast: SchemaAST.AST): ActFieldKind => {
+	switch (ast._tag) {
+		case "Union": {
+			const kept = ast.types.filter((part) => part._tag !== "Undefined" && part._tag !== "Null")
+			const first = kept.at(0)
+			const words = kept.flatMap((part) =>
+				part._tag === "Literal" && typeof part.literal === "string" ? [part.literal] : [],
+			)
+			if (kept.length > 0 && words.length === kept.length) {
+				return { _tag: "Choice", options: words }
+			}
+			return kept.length === 1 && first !== undefined ? kindOf(name, first) : TEXT
+		}
+		case "Literal":
+			return typeof ast.literal === "string" ? { _tag: "Choice", options: [ast.literal] } : TEXT
+		case "Number":
+			return { _tag: "Number" }
+		case "Boolean":
+			return { _tag: "Yes" }
+		case "Arrays":
+			return { _tag: "List" }
+		default:
+			return LONG.has(name) ? { _tag: "Long" } : TEXT
+	}
+}
+
+/** The fields of a command's input, in the order its schema lists them; none for a command that isn't one. */
+export const actFieldsOf = (command: string): ReadonlyArray<ActField> => {
+	const named = actOf(command)
+	const ast = named === undefined ? undefined : Acts[named].input.ast
+	return ast !== undefined && SchemaAST.isObjects(ast)
+		? ast.propertySignatures.map((field) => ({
+				name: String(field.name),
+				optional: SchemaAST.isOptional(field.type),
+				kind: kindOf(String(field.name), field.type),
+			}))
+		: []
+}
+
+const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+/** A step's input as the object it is, when it is one. */
+const objectOf = (text: string): Readonly<Record<string, typeof Schema.Json.Type>> | undefined =>
+	Option.match(readInput(text === "" ? "{}" : text), {
+		onNone: () => undefined,
+		onSome: (value) =>
+			typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined,
+	})
+
+/** What a field holds, as its control shows it: a list as words with commas between. */
+export const fieldText = (input: string, field: ActField): string | undefined => {
+	const value = objectOf(input)?.[field.name]
+	if (value === undefined) {
+		return objectOf(input) === undefined ? undefined : ""
+	}
+	if (value === null) {
+		return ""
+	}
+	if (typeof value === "boolean") {
+		return value ? "yes" : "no"
+	}
+	if (Array.isArray(value)) {
+		return value.map(String).join(", ")
+	}
+	return typeof value === "object" ? JSON.stringify(value) : String(value)
+}
+
+/** What a person typed for a field, as the type the field has while it reads as one; none for nothing typed. */
+const valueOf = (kind: ActFieldKind, text: string): typeof Schema.Json.Type | undefined => {
+	const typed = text.trim()
+	if (typed === "") {
+		return undefined
+	}
+	// what fills in at run time stays as written
+	const templated = typed.includes("{{")
+	switch (kind._tag) {
+		case "Number":
+			return !templated && Number.isFinite(Number(typed)) ? Number(typed) : text
+		case "Yes":
+			return typed === "yes" ? true : typed === "no" ? false : text
+		case "List":
+			return templated
+				? [text]
+				: typed
+						.split(",")
+						.map((item) => item.trim())
+						.filter((item) => item !== "")
+		case "Choice":
+		case "Text":
+		case "Long":
+			return text
+	}
+}
+
+/**
+ * The input with one field set to what a person typed. Nothing typed takes the field out. Undefined
+ * when the input isn't an object of fields, which is then written as text.
+ */
+export const withFieldText = (input: string, field: ActField, text: string): string | undefined => {
+	const held = objectOf(input)
+	if (held === undefined) {
+		return undefined
+	}
+	const rest = Object.fromEntries(Object.entries(held).filter(([name]) => name !== field.name))
+	const value = valueOf(field.kind, text)
+	return JSON.stringify(value === undefined ? rest : { ...rest, [field.name]: value }, null, 2)
+}
+
+/** The input kept for another command: what its fields share stays, the rest goes. */
+export const inputForCommand = (input: string, command: string): string => {
+	const held = objectOf(input)
+	const names = new Set(actFieldsOf(command).map((field) => field.name))
+	return held === undefined
+		? "{}"
+		: JSON.stringify(
+				Object.fromEntries(Object.entries(held).filter(([name]) => names.has(name))),
+				null,
+				2,
+			)
+}
+
+/** A step's input as the object it is: nothing for text that isn't one. */
+export const inputOf = (text: string): Readonly<Record<string, typeof Schema.Json.Type>> =>
+	objectOf(text) ?? {}

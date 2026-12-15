@@ -1,6 +1,6 @@
-import { Acts } from "@kira/board/DoorSchemas"
 import { assert, describe, it } from "vitest"
-import { CATALOG, CATALOG_APPS, actionsOf, appOf, catalogAction } from "../src/AutomationCatalog.ts"
+import { actionsOf, actWords, appOf, CATALOG, CATALOG_APPS, catalogAction } from "../src/ActCatalog.ts"
+import { Acts } from "../src/DoorSchemas.ts"
 
 // The catalog is how a step that does something in Kira reads: every action is a command the door
 // has, named once, under an app the picker lists.
@@ -35,5 +35,19 @@ describe("the automation catalog", () => {
 	it("finds an action by its command", () => {
 		assert.strictEqual(catalogAction("IssueFile")?.name, "Create issue")
 		assert.isUndefined(catalogAction("Undo"))
+	})
+
+	it("says what an action does in one line, its project and what it is about as written", () => {
+		assert.strictEqual(
+			actWords("IssueFile", { title: "{{trigger.body.title}}", project: "Website" }),
+			"Create an issue in Website: {{trigger.body.title}}",
+		)
+		assert.strictEqual(
+			actWords("MessagePost", { channel: "bugs", body: "A new bug: {{trigger.body.title}}\nmore" }),
+			"Post a message: A new bug: {{trigger.body.title}}",
+		)
+		assert.strictEqual(actWords("IssueArchive", { issue: "KIR-1" }), "Archive an issue")
+		assert.strictEqual(actWords("SomethingNew", {}), "SomethingNew")
+		assert.strictEqual(actWords("IssueFile", "not an object"), "Create an issue")
 	})
 })

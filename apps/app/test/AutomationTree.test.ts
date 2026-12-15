@@ -28,7 +28,13 @@ const roundTrip = (input: Definition) => {
 }
 
 const linear = definition("ask", {
-	ask: { kind: "agent", prompt: "Summarise", next: "post" },
+	ask: { kind: "agent", prompt: "Summarise", next: "file" },
+	file: {
+		kind: "act",
+		command: "IssueFile",
+		input: { title: "{{nodes.ask.output}}" },
+		next: "post",
+	},
 	post: { kind: "web", method: "POST", url: "https://hooks.example.com/x", next: "done" },
 	done: { kind: "end", result: "{{post}}" },
 })
@@ -63,6 +69,7 @@ describe("an automation's steps as a tree", () => {
 			trip?.flow.map((step) => [step.id, step.branches.length]),
 			[
 				["ask", 0],
+				["file", 0],
 				["post", 0],
 				["done", 0],
 			],
