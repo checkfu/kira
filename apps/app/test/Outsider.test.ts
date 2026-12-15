@@ -25,7 +25,7 @@ const welcome = Locator.text("You haven't been invited to this workspace", { exa
 // the rail's and the phone's bottom bar's links and buttons: the same ones, drawn at every width
 const home = HtmlLocator.role("link", { name: "Home" })
 const inbox = HtmlLocator.role("link", { name: "Inbox" })
-const more = HtmlLocator.role("button", { name: "More" })
+const more = HtmlLocator.role("button", { name: "More places" })
 const settings = HtmlLocator.role("dialog", { name: "Settings" })
 const search = HtmlLocator.role("dialog")
 
