@@ -60,6 +60,7 @@ import {
 	toMarkdown,
 	updateBlock,
 	withChildren,
+	blockElementId,
 } from "./Blocks.ts"
 import { blockStyles, BlocksView } from "./EditorBlocks.ts"
 import { AttachEditor, type EditorReport, ImageFile } from "./EditorMount.ts"
@@ -740,6 +741,10 @@ const CopyBlockLink = /* @__PURE__ */ Command.make("Editor.CopyBlockLink", { arg
 	writeClipboard(text).pipe(Effect.ignore, Effect.as(Component.noop)),
 )
 
+/** The id a link to a block names it by, when it has one that will still find it. */
+const anchorOf = (props: Pick<EditorProps, "blockAnchors">, id: string | undefined): string | undefined =>
+	id === undefined || props.blockAnchors === undefined ? id : props.blockAnchors[id]
+
 const colorLabels = blockColorLabels
 
 /** A table cell's menu: a row or column beside it, its row or column taken out, the header row. */
@@ -828,7 +833,7 @@ export const blockMenuEntries = (
 			: blocks.some((b) => b.synced !== undefined)
 				? [{ _tag: "Item" as const, value: "unsync", label: t(from, "editor.unsync") }]
 				: [{ _tag: "Item" as const, value: "sync", label: t(from, "editor.sync") }]),
-		...(props.blockLink === undefined || many
+		...(props.blockLink === undefined || many || anchorOf(props, blocks[0]?.id) === undefined
 			? []
 			: [{ _tag: "Item" as const, value: "copy-link", label: t(from, "editor.copyLinkToBlock") }]),
 		...((props.moveTargets ?? []).length === 0
@@ -1234,7 +1239,10 @@ export const Editor = /* @__PURE__ */ Html.component({
 				const first = targets[0]
 				if (first === undefined) return $.model
 				if (message.value === "copy-link") {
-					return p.blockLink === undefined ? $.model : $.run(CopyBlockLink.make({ text: `${p.blockLink}#${first}` }))
+					const anchor = anchorOf(p, first)
+					return p.blockLink === undefined || anchor === undefined
+						? $.model
+						: $.run(CopyBlockLink.make({ text: `${p.blockLink}#${blockElementId(anchor)}` }))
 				}
 				if (message.value.startsWith("action:")) return blocksAction(targets, message.value.slice("action:".length))
 				if (!editable(p)) return $.model

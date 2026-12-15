@@ -1,20 +1,24 @@
+import type { DataTable } from "@kira/board/DataTables"
 import type { DocListed } from "@kira/board/Docs"
+import { entriesOf, factsOf } from "./doc/Entries.ts"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Making } from "./Making.ts"
 import { AsyncResult } from "effect/reactivity"
-import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
+import { CreateDoc, Docs, failureText, TablesOf, UNTITLED } from "./Kira.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
-import { AppRoute, docHref } from "./routes.ts"
+import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The docs on an issue, the docs inside a doc, or a project's docs at the top: each a link to its
-// page, and a way to start one there.
+// page, and a way to start one there. Inside a doc they are part of its body, under its text, with
+// the tables in it among them, and nothing is drawn while there are none: the doc's own menu and
+// its row in the sidebar start the first.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2 },
@@ -43,6 +47,8 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
+	// in a doc's body, a link is as large as the text above it
+	inBody: { minHeight: 32, height: "auto", fontSize: text.body },
 	add: { color: color.muted },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	error: { margin: 0, fontSize: text.base, color: color.danger },
@@ -75,11 +81,20 @@ export const DocsOn = Html.component({
 		readOnly: Schema.Boolean,
 		/** in a row of small controls until it holds a doc */
 		quiet: Schema.optional(Schema.Boolean),
+		/** the docs its text already shows as a link on a line of their own: not listed again */
+		shown: Schema.optional(Schema.Array(Schema.String)),
 	}),
 	// a doc on its way: a second press makes nothing
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
 	message: DocsOnMessage,
-	queries: { docs: { query: Docs, args: () => ({ filter: {} }) } },
+	queries: {
+		docs: { query: Docs, args: () => ({ filter: {} }) },
+		// only a doc holds tables
+		tables: {
+			query: TablesOf,
+			args: ({ props }) => (props.homeType === "doc" ? { inDocs: true } : undefined),
+		},
+	},
 }).make({
 	init: () => ({ error: null, making: "ready" as const }),
 	update: ($, message) =>
@@ -118,7 +133,18 @@ export const DocsOn = Html.component({
 			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
 			h.props.homeType,
 			h.props.home,
+		).filter((doc) => h.props.shown?.includes(doc.id) !== true)
+		const inBody = h.props.homeType === "doc"
+		const entries = entriesOf(
+			docs,
+			Option.getOrElse(
+				AsyncResult.value(h.queries.tables),
+				(): ReadonlyArray<DataTable> => [],
+			).filter((table) => inBody && table.home === `doc:${h.props.home}`),
 		)
+		if (inBody && entries.length === 0) {
+			return h.span.attrs({ hidden: "" })
+		}
 		if (h.props.quiet === true && docs.length === 0) {
 			// nothing here yet: the one control that starts a doc
 			return h.section
@@ -136,13 +162,20 @@ export const DocsOn = Html.component({
 		return h.section
 			.attrs({ "aria-label": "Docs", ...sx(styles.root, h.props.quiet === true && quiet.full) })
 			.children(
-				h.h3.attrs(sx(styles.heading)).children("Docs"),
-				docs.map((doc) =>
-					h.a
-						.key(doc.id)
-						.attrs({ href: docHref(doc.id), ...sx(styles.row) })
-						.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title)),
-				),
+				!inBody && h.h3.attrs(sx(styles.heading)).children("Docs"),
+				entries.map((entry) => {
+					const { id, title } = factsOf(entry)
+					return h.a
+						.key(id)
+						.attrs({
+							href: entry._tag === "Doc" ? docHref(id) : tableHref(id),
+							...sx(styles.row, inBody && styles.inBody),
+						})
+						.children(
+							FrameIcon(h, entry._tag === "Doc" ? "doc" : "grid"),
+							h.span.attrs(sx(styles.title)).children(title),
+						)
+				}),
 				!h.props.readOnly &&
 					h.button
 						.attrs({ type: "button", ...sx(styles.row, styles.add) })

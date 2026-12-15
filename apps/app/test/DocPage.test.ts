@@ -871,7 +871,7 @@ describe("a doc's page", () => {
 
 	// SEEN: a doc's own page did not say what was inside it: only the sidebar's tree did, and a
 	// phone has no sidebar beside the page
-	it("lists the docs inside it, each a link, and starts another there", async () => {
+	it("shows the docs and tables inside it in its body, each a link, and starts another there", async () => {
 		const { board, layer } = world((made) => {
 			made.docs.create({ id: "doc_a", title: "Handbook", text: "Words.\n" }, person(BEA, 1), "k0")
 			made.docs.create(
@@ -880,6 +880,7 @@ describe("a doc's page", () => {
 				"k1",
 			)
 			made.docs.create({ id: "doc_far", title: "Elsewhere", text: "" }, person(BEA, 3), "k2")
+			made.tables.create({ id: "t_in", title: "Budget", doc: "doc_a" }, person(BEA, 4), "k3")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
@@ -887,6 +888,9 @@ describe("a doc's page", () => {
 			yield* page
 				.expect(Locator.inside(inside, HtmlLocator.role("link", { name: "Time off" })))
 				.toExist()
+			yield* page
+				.expect(Locator.inside(inside, HtmlLocator.role("link", { name: "Budget" })))
+				.toHaveAttribute("href", "/table/t_in")
 			yield* page
 				.expect(Locator.inside(inside, HtmlLocator.role("link", { name: "Elsewhere" })))
 				.toBeAbsent()
@@ -897,6 +901,27 @@ describe("a doc's page", () => {
 			board.docs.list({ kind: "doc" }).filter((doc) => doc.home === "doc:doc_a").length,
 			2,
 		)
+	})
+
+	it("does not list again a doc its text already links on a line of its own", async () => {
+		const linked = `doc_${"a".repeat(32)}`
+		const { layer } = world((made) => {
+			made.docs.create(
+				{ id: "doc_a", title: "Handbook", text: `[Time off](/doc/${linked})\n` },
+				person(BEA, 1),
+				"k0",
+			)
+			made.docs.create(
+				{ id: linked, title: "Time off", text: "", home: "doc:doc_a" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("region", { name: "Docs" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("copies the doc's whole address from its bar", async () => {
