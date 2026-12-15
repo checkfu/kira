@@ -9,6 +9,7 @@ import {
 	stepsInOrder,
 	wayWords,
 } from "../src/AutomationSteps.ts"
+import { triggerWords } from "../src/AutomationPage.ts"
 
 // An automation's steps as a person reads them: in run order from the start, each way out set in.
 
@@ -133,6 +134,33 @@ describe("an automation's steps in order", () => {
 		assert.deepStrictEqual(lines("notify"), ["If it fails, goes to step 6, Done"])
 		assert.deepStrictEqual(lines("ok"), ["No, ends the run"])
 		assert.deepStrictEqual(lines("pause"), [])
+	})
+
+	// KIR-325: a trigger's "any of these" group reads after the conditions that all hold
+	it("says a trigger's conditions and its any-of group in words", () => {
+		const when = { kind: "changed", field: "priority" } as const
+		assert.strictEqual(
+			triggerWords({
+				kind: "event",
+				on: "issue",
+				when,
+				conditions: [{ field: "status", is: "todo" }],
+				any: [
+					{ field: "title", contains: "login" },
+					{ field: "title", contains: "payment" },
+				],
+			}),
+			'When an issue\'s priority changes, if its status is "todo", and one of: its title contains "login" or its title contains "payment"',
+		)
+		assert.strictEqual(
+			triggerWords({
+				kind: "event",
+				on: "issue",
+				when,
+				any: [{ field: "title", contains: "login" }],
+			}),
+			'When an issue\'s priority changes, if its title contains "login"',
+		)
 	})
 
 	it("says what a step fills in at run time, each once", () => {
