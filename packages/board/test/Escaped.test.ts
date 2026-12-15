@@ -84,8 +84,8 @@ describe("the weeks", () => {
 
 	it("are read from the log as git prints it", () => {
 		const log = [
-			`aaa\x1f${MONDAY}\x1fFix main's types\x1fbody one\x1e`,
-			`\nbbb\x1f${MONDAY + 1}\x1fA change\x1fNot seen in a browser\x1e`,
+			`aaa\u001F${MONDAY}\u001FFix main's types\u001Fbody one\u001E`,
+			`\nbbb\u001F${MONDAY + 1}\u001FA change\u001FNot seen in a browser\u001E`,
 		].join("")
 		assert.deepStrictEqual(
 			parseLog(log).map((each) => [each.sha, each.subject]),

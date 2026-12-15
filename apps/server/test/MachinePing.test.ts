@@ -1,6 +1,10 @@
 import { MACHINE_PING, MACHINE_PONG } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
@@ -73,9 +77,10 @@ describe("a ping, in the Workers runtime", () => {
 			Effect.gen(function* () {
 				const { at } = yield* running
 				const told = (path = "/") =>
-					Effect.tryPromise(() =>
-						fetch(`http://${at}${path}`).then((answer) => answer.json()),
-					).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Told)))
+					Effect.flatMap(
+						HttpClient.get(`http://${at}${path}`),
+						HttpClientResponse.schemaBodyJson(Told),
+					)
 				yield* Effect.retry(Effect.delay(told(), "100 millis"), { times: 100 })
 				const socket = new WebSocket(`ws://${at}/`)
 				yield* Effect.promise(() => once(socket, "open"))
@@ -84,13 +89,13 @@ describe("a ping, in the Workers runtime", () => {
 				const before = yield* told()
 				// longer than the runtime keeps an object that has nothing to do
 				yield* Effect.sleep("12 seconds")
-				const answer = Effect.promise(async () => {
-					const heard = once(socket, "message")
+				const answer = Effect.callback<string>((resume) => {
+					socket.addEventListener("message", ({ data }) => resume(Effect.succeed(String(data))), {
+						once: true,
+					})
 					socket.send(MACHINE_PING)
-					const [event] = await heard
-					return event instanceof MessageEvent ? event.data : undefined
 				})
-				const from = Date.now()
+				const from = yield* Clock.currentTimeMillis
 				assert.strictEqual(yield* answer, MACHINE_PONG)
 				assert.strictEqual(yield* answer, MACHINE_PONG)
 				const after = yield* told()
@@ -100,7 +105,7 @@ describe("a ping, in the Workers runtime", () => {
 				assert.isAtLeast(after.pinged[0] ?? 0, from - 1000)
 				// a line that is let go of is not up from that moment
 				assert.strictEqual((yield* told("/drop")).open, 0)
-			}).pipe(Effect.scoped),
+			}).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
 		60_000,
 	)
 })
