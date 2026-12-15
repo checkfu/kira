@@ -845,11 +845,11 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 		spend_limit: Schema.NullOr(SpendLimit),
 	},
 	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
-	check: (field, value) => {
+	check: (field, value, back = false) => {
 		if (
 			field === "project" &&
 			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
+			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND (archived = 0 OR ?)", value, back ? 1 : 0)
 		) {
 			throw refusal("NotFound", "There is no project like that to put this in.")
 		}
