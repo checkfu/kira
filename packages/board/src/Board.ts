@@ -5,7 +5,10 @@ import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
-import { cannotRun, makeBots } from "./Bots.ts"
+import { actorOf, cannotRun, makeBots } from "./Bots.ts"
+import type { Happening } from "./AutomationEvents.ts"
+import type { Happened } from "./Automations.ts"
+import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
@@ -46,7 +49,12 @@ import { makeStars } from "./Stars.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
-import { automationRunType, automationType, makeAutomations } from "./Automations.ts"
+import {
+	automationRunType,
+	automationType,
+	EVENT_TEXT_MOST,
+	makeAutomations,
+} from "./Automations.ts"
 import { makeDeliveries } from "./Deliveries.ts"
 import type { Automations } from "./Automations.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
@@ -148,14 +156,57 @@ const delegationPrompt = (issueKey: string, bot: string, instructions: string): 
 export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
-	const bots = makeBots(sql, people)
-	const hosted = makeHostedBots(sql, people, bots, () => records.beat())
-	const notices = makeNotices(sql)
-	const tasks = makeBotTasks(sql, hosted, notices, () => records.beat())
-	const watches = makeBotWatches(sql, hosted, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
-	const botMentions = makeBotMentions(sql)
+	/** What an automation makes of something that happened never stops the thing itself. */
+	const hear = (work: () => unknown): void => {
+		try {
+			work()
+		} catch (error) {
+			said(`automations: a change could not be heard: ${String(error)}`)
+		}
+	}
+	/** Tells automations of something that happened to a bot, which is said by its name. */
+	const toBot = (
+		bot: string,
+		event: Happening,
+		key: string,
+		actor: Actor,
+		more: Pick<Happened, "about" | "within"> = {},
+	): void =>
+		hear(() =>
+			hearing.automations?.happened({
+				on: "bot",
+				record: bot,
+				event,
+				key,
+				...more,
+				about: { name: hosted.get(bot)?.name ?? bots.get(bot)?.client ?? bot, ...more.about },
+				actor,
+			}),
+		)
+	const bots = makeBots(sql, people, (bot, event, actor) =>
+		toBot(bot, event, String(actor.at), actor),
+	)
+	// what a chat said stays between its person and the bot: only which task it was is told
+	const taskHappened: TaskHappened = ({ bot, person: whose, task, chat }, event, at) =>
+		toBot(bot, event, `${chat}:${at}`, actorOf(whose, bot, "system", at), { about: { task } })
+	const hosted = makeHostedBots(sql, people, bots, () => records.beat(), taskHappened)
+	const notices = makeNotices(sql)
+	const tasks = makeBotTasks(sql, hosted, notices, () => records.beat(), taskHappened)
+	const watches = makeBotWatches(sql, hosted, () => records.beat())
+	const botMentions = makeBotMentions(sql, (bot, message, actor) => {
+		const [posted] = rows(
+			sql,
+			Schema.Struct({ body: Schema.String }),
+			"SELECT body FROM messages WHERE id = ?",
+			message,
+		)
+		toBot(bot, "mentioned", `${message}:${actor.at}`, actor, {
+			about: { message, body: (posted?.body ?? "").slice(0, EVENT_TEXT_MOST) },
+			within: { type: "message", record: message },
+		})
+	})
 	/**
 	 * What the pages seated on it should read again at once, since the server last asked: a home
 	 * whose thread changed (a message posted, edited, retracted or restored), and a doc, design or
@@ -165,14 +216,6 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	 * change a moment later.
 	 */
 	const nudged = new Set<string>()
-	/** What an automation makes of something that happened never stops the thing itself. */
-	const hear = (work: () => unknown): void => {
-		try {
-			work()
-		} catch (error) {
-			said(`automations: a change could not be heard: ${String(error)}`)
-		}
-	}
 	const records = makeRecords(
 		sql,
 		[
@@ -252,7 +295,28 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const dashboards = makeDashboards(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
-	const approvals = makeApprovals(sql, () => records.beat())
+	const approvals = makeApprovals(
+		sql,
+		() => records.beat(),
+		(approval, event, at) =>
+			toBot(
+				approval.bot,
+				event,
+				approval.id,
+				approval.answeredBy === null
+					? actorOf(approval.for, approval.bot, "mcp", at)
+					: person(approval.answeredBy, at),
+				{
+					// what it would run is for the person asked: only the command's name is told
+					about: {
+						approval: approval.id,
+						command: approval.command,
+						why: approval.why,
+						...(event === "approval_answered" ? { answer: approval.state } : {}),
+					},
+				},
+			),
+	)
 	const automations = makeAutomations(
 		sql,
 		records,

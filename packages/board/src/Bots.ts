@@ -161,7 +161,12 @@ export const MAY_ACT_NOW = (of?: string): string => {
 /** The UTC day a moment falls on: a bot's session is one such day. */
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
-export const makeBots = (sql: Sql, people: People) => {
+export const makeBots = (
+	sql: Sql,
+	people: People,
+	/** Tells automations what its person did with a bot. */
+	happened: (bot: string, event: "paused" | "disconnected", actor: Actor) => void = () => undefined,
+) => {
 	const get = (id: string): Bot | undefined => {
 		const [row] = rows(sql, Row, `${SELECT} WHERE id = ?`, id)
 		return row === undefined ? undefined : shown(row)
@@ -259,6 +264,7 @@ export const makeBots = (sql: Sql, people: People) => {
 					actor.at,
 					id,
 				)
+				happened(id, "disconnected", actor)
 			}
 			return get(id) ?? bot
 		},
@@ -275,6 +281,9 @@ export const makeBots = (sql: Sql, people: People) => {
 			// trusted must not undo
 			const stored = choice === "trusted" ? (to ? TRUST.trusted : TRUST.withheld) : to ? 1 : 0
 			sql.run(`UPDATE bots SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, stored, id)
+			if (choice === "paused" && to && !bot.paused) {
+				happened(id, "paused", actor)
+			}
 			return get(id) ?? bot
 		},
 
