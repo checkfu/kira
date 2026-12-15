@@ -883,7 +883,12 @@ const ThreadPanelShown = Html.component({
 			},
 			NearedEnd: ({ way }) => (asksFor(read[way]) ? $.set($.model).loadMore(way) : $.model),
 			AskedLatest: () => $.evolve({ from: { _tag: "Newest" } }),
-			Followed: ({ following }) => $.evolve({ following }),
+			// back at the newest, the older pages read in above are let go: every nudge and every pulse
+			// reads each page held again, one after another. Scrolling up reads them in again
+			Followed: ({ following }) =>
+				following && $.model.from._tag === "Newest" && read.pages > 1
+					? $.evolve({ following }).reset("older")
+					: $.evolve({ following }),
 			SawNewest: () => $.emit(ThreadEvents.SawNewest()),
 			// the emoji picker, a light popup, shuts on this same Escape: the thread stays
 			PressedLeaveThread: () =>

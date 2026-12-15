@@ -253,6 +253,7 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		readonly offset: number
 		readonly scrolled: number
 	} | null = null
+	let lastHeight = 0
 	let lastStartHeight = -1
 	let lastEndHeight = -1
 	let unread = options.unread
@@ -347,6 +348,12 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		}
 		remember()
 		measureUnread()
+		// rows were let go: an end come to again is told again, though the list was this tall before
+		if (viewport.scrollHeight < lastHeight) {
+			lastStartHeight = -1
+			lastEndHeight = -1
+		}
+		lastHeight = viewport.scrollHeight
 		if (viewport.scrollTop < endDistance && viewport.scrollHeight !== lastStartHeight) {
 			lastStartHeight = viewport.scrollHeight
 			options.report(Message.ReachedTop())
