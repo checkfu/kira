@@ -1999,13 +1999,13 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 						throw refusal(
 							"Changed",
 							ran.left === 0
-								? "Those rows have been put back already."
+								? "That has been undone already."
 								: "Every one of those rows has changed since, so they stay.",
 						)
 					}
 					const row = board.tables.row(together.standing[0]?.record ?? "")
 					return {
-						done: `Undid change ${given.change}: ${ran.undone} ${ran.undone === 1 ? "row" : "rows"} put back${ran.left === 0 ? "" : `; ${ran.left} changed since ${ran.left === 1 ? "was" : "were"} left`}`,
+						done: `Undid change ${given.change} on ${ran.undone} ${ran.undone === 1 ? "row" : "rows"}${ran.left === 0 ? "" : `; ${ran.left} changed since ${ran.left === 1 ? "was" : "were"} left`}`,
 						...(row === undefined ? {} : { table: row.table }),
 					}
 				}

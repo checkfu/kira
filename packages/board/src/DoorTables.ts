@@ -337,7 +337,6 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			...(field.choices.length === 0
 				? {}
 				: { choices: field.choices.map((choice) => choice.name) }),
-			filters: FILTER_OPS[field.kind],
 		})),
 		...outsideOf(table),
 	})
@@ -453,8 +452,10 @@ export const makeDoorTables = (board: Board, finders: DoorFinders) => {
 			"row",
 			shown.map((row) => row.id),
 		)
+		const summary = summaryOf(table, call)
 		return {
-			...summaryOf(table, call),
+			...summary,
+			columns: summary.columns.map((column) => ({ ...column, filters: FILTER_OPS[column.kind] })),
 			rows: shown.map((row) => shownRow(columns, row, outside, call)),
 			total: matching.length,
 			cursor:
