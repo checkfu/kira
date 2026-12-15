@@ -1,7 +1,9 @@
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { runIn } from "@kira/board/CodeSessions"
+import type { NewHostedSession } from "@kira/board/CodeSessions"
 import { CloudText, NO_CLOUD } from "@kira/board/CloudEnvironment"
+import { trustOf } from "@kira/board/SessionBase"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -106,6 +108,136 @@ type Told<Key extends keyof Parameters<Checkfu["start"]>[0]> = Pick<
 	Parameters<Checkfu["start"]>[0],
 	Key
 >
+
+describe("starting a fork's run (CODE-26)", () => {
+	type Forked = Parameters<Checkfu["fork"]>[0]
+	/** Ada's first session with a run, a fork of it, and a host that keeps what it is asked. */
+	const forked = (
+		first: Pick<NewHostedSession, "planFirst" | "askOnly" | "base"> = {},
+		status?: number,
+	) => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", ada)
+		board.projects.create({ id: "p", title: "Launch" }, ada, "k1")
+		board.projects.edit("p", "repo", null, "https://github.com/acme/web", ada, "k2")
+		board.projects.edit("p", "vaults", null, "vlt_1", ada, "k3")
+		board.pullRequests.seen(
+			{
+				repo: "acme/web",
+				number: 7,
+				title: "Fix it",
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+				body: "",
+				branch: "patch-1",
+				fork: true,
+			},
+			1,
+		)
+		board.code.host(
+			{ id: "s1", title: "Go", prompt: "Build it", project: "p", model: "m", ...first },
+			ada,
+			"k4",
+		)
+		board.code.attach("s1", "cf_1", ada, "k5")
+		const fork = board.code.fork(
+			{ id: "f1", title: "Tabs", prompt: "Try tabs instead", from: { session: "s1", at: 7 } },
+			ada,
+			"k6",
+		)
+		const { asked, checkfu } = checkfuAnswering([], { environments: [], vaults: ["vlt_1"] })
+		const forks: Array<Forked> = []
+		const host = {
+			...checkfu,
+			fork: (options: Forked) => {
+				forks.push(options)
+				return status === undefined
+					? Effect.succeed("cf_2")
+					: Effect.fail(new CheckfuError({ status, message: "no" }))
+			},
+		}
+		return { board, fork, asked, forks, host }
+	}
+
+	it.effect(
+		"makes it from the first one's run at that turn, and sends it to a branch of its own",
+		() =>
+			Effect.gen(function* () {
+				const { board, fork, asked, forks, host } = forked()
+				yield* startRun(board, host, fork, ada)
+				assert.deepStrictEqual(asked, [])
+				assert.strictEqual(forks.length, 1)
+				const [sent] = forks
+				assert.deepStrictEqual(
+					[sent?.kiraId, sent?.attempt, sent?.from, sent?.at, sent?.mode, sent?.text],
+					["f1", "f1", "cf_1", 7, "works", "Try tabs instead"],
+				)
+				assert.include(sent?.context, "git switch -c kira/f1")
+				assert.include(sent?.context, "not kira/s1")
+				assert.deepStrictEqual(board.code.get("f1")?.life, { _tag: "Working", run: "cf_2" })
+				assert.strictEqual(runIn(board.code.get("s1")?.life ?? fork.life), "cf_1")
+			}),
+	)
+
+	it.effect("of an Ask session is an Ask session, and is told of no branch", () =>
+		Effect.gen(function* () {
+			const { board, fork, forks, host } = forked({ askOnly: true })
+			yield* startRun(board, host, fork, ada)
+			assert.strictEqual(forks[0]?.mode, "only_asks")
+			assert.notInclude(forks[0]?.context, "git switch")
+		}),
+	)
+
+	it.effect("of one that plans first moves to its branch only once its plan is approved", () =>
+		Effect.gen(function* () {
+			const { board, fork, forks, host } = forked({ planFirst: true })
+			yield* startRun(board, host, fork, ada)
+			assert.strictEqual(forks[0]?.mode, "plans_first")
+			assert.include(forks[0]?.context, "Once your plan is approved")
+		}),
+	)
+
+	it.effect("of someone else's code stays foreign: the project gives it nothing", () =>
+		Effect.gen(function* () {
+			const { board, fork, asked, forks, host } = forked({ base: { kind: "pull", number: 7 } })
+			assert.strictEqual(trustOf(fork.base), "foreign")
+			yield* startRun(board, host, fork, ada)
+			assert.deepStrictEqual(asked, [])
+			// all it is sent: no vault, no access, no project, and no branch to push
+			assert.deepStrictEqual(Object.keys(forks[0] ?? {}).sort(), [
+				"at",
+				"attempt",
+				"context",
+				"from",
+				"kiraId",
+				"mode",
+				"text",
+				"title",
+			])
+			assert.notInclude(forks[0]?.context, "kira/f1")
+		}),
+	)
+
+	it.effect(
+		"that the host would not make is not started, and is never started afresh instead",
+		() =>
+			Effect.gen(function* () {
+				const { board, fork, asked, forks, host } = forked({}, 503)
+				yield* startRun(board, host, fork, ada)
+				assert.deepStrictEqual(board.code.get("f1")?.life, {
+					_tag: "NotStarted",
+					why: "unreachable",
+				})
+				// tried again, it is the same attempt: the host goes on with the one it may have made
+				yield* startRun(board, host, board.code.retry("f1", ada, "r1"), ada)
+				assert.deepStrictEqual(
+					forks.map(({ attempt }) => attempt),
+					["f1", "f1"],
+				)
+				assert.deepStrictEqual(asked, [])
+			}),
+	)
+})
 
 describe("starting a run", () => {
 	it.effect(

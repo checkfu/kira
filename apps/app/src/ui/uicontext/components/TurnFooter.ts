@@ -74,6 +74,8 @@ export interface TurnFooterOptions<M> {
 	readonly quoted?: M
 	/** pressing Branch: the app starts a new chat from this turn. No Branch when left out */
 	readonly branched?: M
+	/** what Branch is called, where the app has its own word for it; "Branch from here" when left out */
+	readonly branchLabel?: string
 }
 
 const styles = stylex.create({
@@ -340,7 +342,7 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 			action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
 		o.branched !== undefined &&
 			state !== "running" &&
-			action(h, "branch", t(h, "turnFooter.branch"), o.branched),
+			action(h, "branch", o.branchLabel ?? t(h, "turnFooter.branch"), o.branched),
 		o.rated !== undefined &&
 			state !== "running" &&
 			h.span

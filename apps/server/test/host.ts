@@ -5,8 +5,9 @@ import type { TurnCost } from "@kira/board/Costs"
 import type { HostTurn, StoredEvent } from "../src/Checkfu.ts"
 import type { HostRunDiff } from "../src/HostWork.ts"
 
-/** For a host in a test that reads no changes: a session of it changed nothing. */
+/** For a host in a test that reads no changes and forks nothing: a session of it changed nothing. */
 export const nothingChanged = {
+	fork: () => Effect.die("no session is forked here"),
 	hasRoute: () => Effect.succeed(true),
 	runs: () => Effect.succeed([]),
 	runDiff: () => Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
@@ -53,6 +54,7 @@ export const scriptedHost = () => {
 		models: () => Effect.succeed(["first"]),
 		environments: () => Effect.succeed([]),
 		vaults: () => Effect.succeed([]),
+		fork: () => Effect.die("no session is forked here"),
 		start: (options: StartAsked) =>
 			Effect.sync(() => {
 				// one run per attempt, however often it is asked

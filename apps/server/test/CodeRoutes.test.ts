@@ -70,6 +70,8 @@ const FIRST_TURN = { turn: 1, micros: 30_000, unpriced: 1, at: 5 }
 interface CodeHost {
 	now: PullNow
 	fails: boolean
+	/** whether the agent service's forks remember their turns */
+	forks: boolean
 }
 
 const setUp = (
@@ -138,11 +140,13 @@ const setUp = (
 			checks: "passing",
 		},
 		fails: false,
+		forks: true,
 	}
 	const routes = makeCodeRoutes(
 		board,
 		{
 			models: () => Effect.succeed(["m"]),
+			forks: () => Effect.sync(() => host.forks),
 			environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
 			vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 			follow,
@@ -1957,6 +1961,41 @@ describe("a project's cloud environment", () => {
 			assert.strictEqual(refused.status, 502)
 			assert.include(refused.body, "keeps the one it had")
 			assert.isNull(made.board.projects.get("p1")?.cloud ?? null)
+		}),
+	)
+})
+
+describe("forking a session from a turn (CODE-26)", () => {
+	const FORK = `code_${"f".repeat(32)}`
+	const path = `/api/code/sessions/${SESSION}/fork`
+	const body = { id: FORK, title: "Try tabs", prompt: "Try tabs instead", at: 7, key: "fork1" }
+
+	it.effect("records the owner's fork, once, and offers it to nobody else", () =>
+		Effect.gen(function* () {
+			const { ask, board, read } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			assert.deepStrictEqual(yield* read(ADA, path), { offered: true })
+			assert.strictEqual(yield* ask(BEN, "GET", path), 404)
+			assert.strictEqual(yield* ask(BEN, "POST", path, body), 404)
+			assert.strictEqual(yield* ask(null, "POST", path, body), 401)
+			assert.isUndefined(board.code.get(FORK))
+			assert.strictEqual(yield* ask(ADA, "POST", path, body), 200)
+			assert.strictEqual(yield* ask(ADA, "POST", path, body), 200)
+			assert.deepStrictEqual(board.code.get(FORK)?.forked, { session: SESSION, at: 7 })
+			// nothing to do, or no turn named
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ...body, prompt: "" }), 400)
+			assert.strictEqual(yield* ask(ADA, "POST", path, { ...body, at: 0 }), 400)
+		}),
+	)
+
+	it.effect("is neither offered nor taken where a fork would remember none of its turns", () =>
+		Effect.gen(function* () {
+			const { ask, board, host, read } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			host.forks = false
+			assert.deepStrictEqual(yield* read(ADA, path), { offered: false })
+			assert.strictEqual(yield* ask(ADA, "POST", path, body), 409)
+			assert.isUndefined(board.code.get(FORK))
 		}),
 	)
 })

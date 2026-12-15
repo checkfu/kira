@@ -14,6 +14,7 @@ import { TestClock } from "effect/testing"
 import { configOf, NO_CLOUD } from "@kira/board/CloudEnvironment"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
 import {
+	askOnlyTools,
 	changeOf,
 	CheckfuError,
 	covers,
@@ -23,6 +24,7 @@ import {
 	makeCheckfu,
 	PAGES_MOST,
 	PLAN_APPROVED,
+	readOnlyTools,
 } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 
@@ -491,6 +493,127 @@ describe("a coding session started to plan first", () => {
 			yield* start(undefined, layer)
 			assert.notInclude(asked(made), '"tools"')
 			assert.include(asked(made), '"overrides":{"model":')
+		}),
+	)
+})
+
+describe("a session forked from a turn of another (CODE-26)", () => {
+	/** A host that makes the fork and takes what follows, keeping each request. */
+	const forking = (refuses: (path: string) => boolean = () => false) => {
+		const sent: Array<{
+			readonly path: string
+			readonly key: string | undefined
+			readonly body: unknown
+		}> = []
+		const layer = slow((path, request) =>
+			Effect.sync(() => {
+				sent.push({
+					path,
+					key: request.headers["idempotency-key"],
+					body:
+						request.body._tag === "Uint8Array"
+							? JSON.parse(new TextDecoder().decode(request.body.body))
+							: null,
+				})
+				return refuses(path)
+					? new Response("no", { status: 500 })
+					: Response.json({ id: "sesn_fork" })
+			}),
+		)
+		return { sent, layer }
+	}
+	const options = {
+		kiraId: "code_fork",
+		attempt: "code_fork",
+		from: "sesn_1",
+		at: 7,
+		title: "Try tabs",
+		context: "You are on a new branch.",
+		text: "Try tabs instead",
+	} as const
+
+	it.effect(
+		"is made at that turn, given its own tools and name, and only then told what to do",
+		() =>
+			Effect.gen(function* () {
+				const { sent, layer } = forking()
+				const checkfu = yield* client(layer)
+				assert.strictEqual(yield* checkfu.fork({ ...options, mode: "works" }), "sesn_fork")
+				assert.deepStrictEqual(sent, [
+					{
+						path: "/v1/sessions/sesn_1/fork",
+						key: "code_fork",
+						body: { at_seq: 7, title: "Try tabs" },
+					},
+					{
+						path: "/v1/sessions/sesn_fork",
+						key: undefined,
+						body: { tools: null, metadata: { kira_session: "code_fork" } },
+					},
+					{
+						path: "/v1/sessions/sesn_fork/events",
+						key: "kira-fork-code_fork",
+						body: {
+							events: [
+								{
+									type: "system.message",
+									content: [{ type: "text", text: "You are on a new branch." }],
+								},
+								{ type: "user.message", content: [{ type: "text", text: "Try tabs instead" }] },
+							],
+						},
+					},
+				])
+			}),
+	)
+
+	it.effect("has the reading tools alone where the first one plans first, or only asks", () =>
+		Effect.gen(function* () {
+			for (const [mode, tools] of [
+				["plans_first", readOnlyTools],
+				["only_asks", askOnlyTools],
+			] as const) {
+				const { sent, layer } = forking()
+				yield* (yield* client(layer)).fork({ ...options, mode })
+				assert.deepStrictEqual(sent[1]?.body, {
+					tools: [...tools],
+					metadata: { kira_session: "code_fork" },
+				})
+			}
+		}),
+	)
+
+	it.effect("is told nothing when its tools could not be set: it never works past its limits", () =>
+		Effect.gen(function* () {
+			const { sent, layer } = forking((path) => path === "/v1/sessions/sesn_fork")
+			const checkfu = yield* client(layer)
+			const made = yield* Effect.result(checkfu.fork({ ...options, mode: "plans_first" }))
+			assert.strictEqual(made._tag, "Failure")
+			assert.deepStrictEqual(
+				sent.map(({ path }) => path),
+				["/v1/sessions/sesn_1/fork", "/v1/sessions/sesn_fork"],
+			)
+		}),
+	)
+
+	it.effect("is offered only by a release whose forks remember their turns", () =>
+		Effect.gen(function* () {
+			const having = (...paths: ReadonlyArray<string>) =>
+				client(
+					slow(() =>
+						Effect.succeed(
+							Response.json({
+								paths: Object.fromEntries(paths.map((path) => [path, { post: {} }])),
+							}),
+						),
+					),
+				)
+			const FORK = "/v1/sessions/{session_id}/fork"
+			// 0.0.5 and before: the route is there, and its forks begin with none of their turns
+			assert.isFalse(yield* (yield* having(FORK)).forks())
+			assert.isTrue(
+				yield* (yield* having(FORK, "/v1/sessions/{session_id}/workspace/restore")).forks(),
+			)
 		}),
 	)
 })
