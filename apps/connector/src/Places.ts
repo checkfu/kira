@@ -1,5 +1,5 @@
-import { holdsSecret, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
-import type { FilePatch, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import { holdsSecret, isRefName, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
+import type { FilePatch, MachineStart, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -114,6 +114,17 @@ export const WORK_FILES_MOST = 200
 const COUNTED_MOST = 1024 * 1024
 
 export { holdsSecret }
+
+/** The most a pull request's number can be: the board's own limit. */
+const PULL_MOST = 10_000_000
+
+/**
+ * Where a new session begins, as git is told: a commit, and what to say if it is not where the
+ * person asked. A name is checked here again, whatever the board checked, and goes to git as an
+ * argument of `execFile`, never as part of a shell command; `refs/...` in front keeps one from
+ * being read as an option.
+ */
+type Beginning = { readonly from: string; readonly note?: string }
 
 type WorkFile = SessionWork["files"][number]
 
@@ -379,6 +390,58 @@ export const makePlaces = (run: Git = git) => {
 			return { _tag: "Shown", before: before.text, after: after.text }
 		})
 
+	/** Where a new session in the repository at `top` begins: `head` unless it was asked to begin elsewhere. */
+	const beginAt = (
+		top: string,
+		head: string,
+		start: MachineStart | undefined,
+	): Effect.Effect<Beginning> =>
+		Effect.gen(function* () {
+			const at = (ref: string) =>
+				Effect.map(run(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]), (found) =>
+					found.code === 0 && line(found) !== "" ? line(found) : undefined,
+				)
+			const fallback = (why: string): Beginning => ({ from: head, note: why })
+			const base = start?.base ?? null
+			if (base !== null && base.kind === "pull") {
+				if (!Number.isSafeInteger(base.number) || base.number < 1 || base.number > PULL_MOST) {
+					return fallback("Not started from the pull request: its number is not a pull request's.")
+				}
+				// the host keeps every pull request's head here, a fork's too; a name of the fork's is never used
+				const fetched = yield* run(top, [
+					"fetch",
+					"--no-tags",
+					"origin",
+					`refs/pull/${base.number}/head`,
+				])
+				const found = fetched.code === 0 ? yield* at("FETCH_HEAD") : undefined
+				return found === undefined
+					? fallback(
+							`Not started from pull request #${base.number}: it could not be fetched from origin.`,
+						)
+					: { from: found }
+			}
+			const name = base !== null ? base.name : (start?.baseBranch ?? null)
+			if (name === null) {
+				return { from: head }
+			}
+			if (!isRefName(name)) {
+				return fallback("Not started from the branch asked for: it is not a branch name.")
+			}
+			const fetched = yield* run(top, ["fetch", "--no-tags", "origin", `refs/heads/${name}`])
+			const remote = fetched.code === 0 ? yield* at("FETCH_HEAD") : undefined
+			if (remote !== undefined) {
+				return { from: remote }
+			}
+			const local = yield* at(`refs/heads/${name}`)
+			return local === undefined
+				? fallback(`Not started from ${name}: it is nowhere on origin or here.`)
+				: {
+						from: local,
+						note: `Started from ${name} as it is here: origin could not be reached for it.`,
+					}
+		})
+
 	return {
 		/**
 		 * The place for a session about to start in `folder`, and the folder its terminal
@@ -388,7 +451,13 @@ export const makePlaces = (run: Git = git) => {
 		house: (
 			session: string,
 			folder: string,
-		): Effect.Effect<{ readonly place: SessionPlace; readonly cwd: string }> =>
+			start?: MachineStart,
+		): Effect.Effect<{
+			readonly place: SessionPlace
+			readonly cwd: string
+			/** said when it did not begin where it was asked to */
+			readonly note?: string
+		}> =>
 			Effect.gen(function* () {
 				const inFolder = { place: { _tag: "Folder", path: folder } as const, cwd: folder }
 				if (!isNameable(session)) {
@@ -405,10 +474,11 @@ export const makePlaces = (run: Git = git) => {
 				if (top.code !== 0 || base.code !== 0 || prefix.code !== 0 || line(top) === "") {
 					return inFolder
 				}
+				const beginning = yield* beginAt(line(top), line(base), start)
 				const path = join(worktreesPath(), `${basename(line(top))}-${session}`)
 				const branch = branchOf(session)
 				yield* attempt(() => mkdir(worktreesPath(), { recursive: true, mode: 0o700 }))
-				const added = yield* run(line(top), ["worktree", "add", "-b", branch, path, line(base)])
+				const added = yield* run(line(top), ["worktree", "add", "-b", branch, path, beginning.from])
 				if (added.code !== 0) {
 					return inFolder
 				}
@@ -418,11 +488,15 @@ export const makePlaces = (run: Git = git) => {
 					path,
 					cwd: resolve(path, line(prefix)),
 					branch,
-					base: line(base),
+					base: beginning.from,
 					said: null,
 				}
 				yield* write(session, record)
-				return { place: placeOf(record), cwd: record.cwd }
+				return {
+					place: placeOf(record),
+					cwd: record.cwd,
+					...(beginning.note === undefined ? {} : { note: beginning.note }),
+				}
 			}),
 
 		/**
