@@ -1,5 +1,6 @@
 import type { Board as TheBoard } from "@kira/board/Board"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
+import { appliedOf } from "@kira/board/HostedBots"
 import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/HostedBots"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
@@ -163,9 +164,24 @@ const tending = (
 					return
 				}
 				yield* Effect.forEach(has, keepSkill).pipe(
-					Effect.flatMap((skills) => checkfu.updateBot(agent, { ...onHost(work), skills })),
-					Effect.timeout(ASK_FOR),
-					Effect.andThen(Effect.sync(() => board.hosted.heard(id, work.asOf))),
+					Effect.flatMap((skills) =>
+						checkfu.updateBot(agent, { ...onHost(work), skills }).pipe(
+							Effect.timeout(ASK_FOR),
+							Effect.andThen(
+								Effect.sync(() =>
+									board.hosted.heard(
+										id,
+										work.asOf,
+										// what a conversation already begun cannot be given: its skills, as the host keeps them, and its model
+										appliedOf(
+											skills.map(({ artifact, version }) => `${artifact}@${version}`),
+											work.bot.model,
+										),
+									),
+								),
+							),
+						),
+					),
 					// the host no longer knows its agent: it lets go of what it held there, and the
 					// next look makes it again, as new
 					Effect.catchIf(

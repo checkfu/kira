@@ -302,6 +302,10 @@ export const RESET_MEANS =
 	"The next message you send starts a new conversation. It keeps its memory, its tasks and watches, and the files it saved as outputs. This conversation's working files stay readable under Earlier conversations."
 
 /** What the agent service does with a conversation's computer, said on its page. */
+/** What is said of a bot changed since a conversation began: it reaches only a conversation begun after. */
+export const changedWords = (changed: ReadonlyArray<"skills" | "model">): string =>
+	`Changed since this conversation began: ${changed.join(" and ")}. Start afresh to use it.`
+
 export const CONVERSATION_NOTE =
 	"This is your conversation with it. It goes on from message to message, and the files it saves are kept."
 
@@ -776,6 +780,19 @@ export const BotChatPage = Html.component({
 				h.div
 					.attrs(sx(styles.beside))
 					.children(h.p.attrs(sx(styles.note)).children(notes.join(" "))),
+			// what its bot changed since it began, that only a conversation begun after it has: said once, with the way
+			ended === undefined &&
+				chat.main === true &&
+				chat.archived !== true &&
+				(chat.changed?.length ?? 0) > 0 &&
+				h.div
+					.attrs({ role: "status", ...sx(styles.beside) })
+					.children(
+						h.p.attrs(sx(styles.note)).children(changedWords(chat.changed ?? [])),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", ChatMessage.ClickedArchive())
+							.children("Start afresh"),
+					),
 			ended === undefined &&
 				(model.watching || hand._tag !== "Agent") &&
 				h.div.attrs(sx(styles.browser)).children(
