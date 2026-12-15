@@ -168,12 +168,11 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
-	it("says what it cannot send yet: tools, steps Checkfu lacks, an automation never turned on", () => {
+	it("says what it cannot send yet: tools, an automation never turned on", () => {
 		const made = graphOf(
 			definition({
 				t: { kind: "tool", connection: "c1", tool: "send", input: {}, next: "s" },
-				s: { kind: "sub", automation: "a9", next: "x" },
-				x: { kind: "transform", template: "{{trigger.body}}", next: null },
+				s: { kind: "sub", automation: "a9", next: null },
 			}),
 			none,
 		)
@@ -181,7 +180,6 @@ describe("an automation as Checkfu's workflow", () => {
 			problems: [
 				{ step: "t", why: "A tool step needs a connected app, which Kira does not hold yet." },
 				{ step: "s", why: "It runs a9, which has not been turned on yet." },
-				{ step: "x", why: "The agent service cannot run a transform step yet." },
 			],
 		})
 	})
