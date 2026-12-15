@@ -142,7 +142,7 @@ describe("the session sound", () => {
 			made.code.stood("h2", "waiting", 3)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, {})
+			yield* HtmlPlay.make(Frame, {})
 			yield* TestHost.settle
 			expect(plays.count).toBe(0)
 			board.code.stood("h1", "waiting", 4)
@@ -164,7 +164,7 @@ describe("the session sound", () => {
 			made.code.stood("h1", "working", 3)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Frame, {})
+			yield* HtmlPlay.make(Frame, {})
 			yield* TestHost.settle
 			board.code.stood("h1", "waiting", 4)
 			yield* rereadBy(pulse)

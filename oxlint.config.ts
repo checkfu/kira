@@ -56,6 +56,11 @@ export default defineConfig({
 	overrides: [
 		...(cloudflare.overrides ?? []),
 		{
+			// a test's small helper stays beside the checks that use it, where it is read
+			files: ["**/test/**"],
+			rules: { "unicorn/consistent-function-scoping": "off" },
+		},
+		{
 			// the test that draws the whole app, and the one scene helper: a page's needs are open in
 			// its type, and they say the world meets them through the kit's `closed` (components/app/closed.ts)
 			files: ["apps/app/test/Outsider.test.ts", "apps/app/test/scene.ts"],
