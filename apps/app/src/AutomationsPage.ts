@@ -65,6 +65,10 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: space.lg,
+		// in the list's column an item with auto margins is as wide as its words, so it is given the
+		// width outright: 640 at most, the screen's on a phone (it ran 640 wide off a 390 one)
+		inlineSize: "100%",
+		boxSizing: "border-box",
 		maxInlineSize: 640,
 		marginInline: "auto",
 		padding: space.md,
