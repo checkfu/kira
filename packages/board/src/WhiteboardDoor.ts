@@ -1,14 +1,7 @@
 import { Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
-import {
-	handAt,
-	type Hand,
-	handOf,
-	look,
-	lookFromDoor,
-	ROUND,
-	sizeOf,
-} from "./WhiteboardDoorStyle.ts"
+import { handAt, handOf, look, lookFromDoor, ROUND, sizeOf } from "./WhiteboardDoorStyle.ts"
+import type { Hand } from "./WhiteboardDoorStyle.ts"
 import type { Shape } from "./Whiteboards.ts"
 
 /**

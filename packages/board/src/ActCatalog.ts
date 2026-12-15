@@ -2,7 +2,7 @@ import { Predicate } from "effect"
 import type { Schema } from "effect"
 import type { Command } from "./DoorSchemas.ts"
 
-type JsonValue = typeof Schema.Json.Type
+type JsonValue = Schema.Json
 
 // What a person picks to add a step that does something in Kira: an app, then one of its actions.
 // Each action is one of the door's commands, named the way a person says it. The builder's picker,

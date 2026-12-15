@@ -5,11 +5,8 @@ import { Menu } from "effect/ui/kit"
 import { roundButton } from "./ListToolbar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import {
-	ChoicePicker,
-	type ChoicePickerItem,
-	choicePickerStyle,
-} from "./ui/uicontext/components/ChoicePicker.ts"
+import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
+import type { ChoicePickerItem } from "./ui/uicontext/components/ChoicePicker.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"

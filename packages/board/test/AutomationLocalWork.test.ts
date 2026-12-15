@@ -73,12 +73,12 @@ describe("a flow Kira runs itself", () => {
 	it("is said to be local in its glance, and one with an agent step is not", () => {
 		assert.isTrue(
 			setUp(flow)
-				.board.automations.glances(1_000)
+				.board.automations.glances(1000)
 				.find((each) => each.id === "a1")?.local,
 		)
 		assert.isFalse(
 			setUp(withAgent)
-				.board.automations.glances(1_000)
+				.board.automations.glances(1000)
 				.find((each) => each.id === "a1")?.local,
 		)
 	})

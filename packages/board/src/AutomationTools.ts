@@ -6,7 +6,7 @@ import type { Connection } from "./Connections.ts"
 // the runner replaces as it sends, by asking the host which credential in the bot's vault is for
 // the connection's server.
 
-type Json = typeof Schema.Json.Type
+type Json = Schema.Json
 
 /** What stands for a connection's server in a tool node's target: this and the connection's id. */
 export const TOOL_SERVER_AT = "kira-tool-server:"
