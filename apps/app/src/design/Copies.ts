@@ -52,6 +52,7 @@ export const copiesOf = (
 			place: spot.place,
 			name: layer.name,
 			content: layer.content,
+			...(layer.runs !== undefined && { runs: layer.runs }),
 			styles: { ...layer.styles, ...spot.styles },
 		})
 		for (const [slot, value] of [
