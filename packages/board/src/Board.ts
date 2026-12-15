@@ -23,11 +23,12 @@ import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { Schema } from "effect"
-import { makeBotMentions } from "./BotMentions.ts"
+import { botsIn, makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { TaskHappened } from "./BotTasks.ts"
-import { budgetNotice, makeBotBudgets, monthOf } from "./BotBudgets.ts"
+import { budgetNotice, heldReply, leftWords, makeBotBudgets, monthOf } from "./BotBudgets.ts"
+import type { AtLimit } from "./BotBudgets.ts"
 import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
@@ -395,13 +396,17 @@ export const makeBoard = (
 		() => records.beat(),
 		botBudgets.stopped,
 	)
-	const botMentions = makeBotMentions(sql, (bot, message, actor) => {
-		const [posted] = rows(sql, BodyRow, "SELECT body FROM messages WHERE id = ?", message)
-		toBot(bot, "mentioned", `${message}:${actor.at}`, actor, {
-			about: { message, body: (posted?.body ?? "").slice(0, EVENT_TEXT_MOST) },
-			within: { type: "message", record: message },
-		})
-	})
+	const botMentions = makeBotMentions(
+		sql,
+		(bot, message, actor) => {
+			const [posted] = rows(sql, BodyRow, "SELECT body FROM messages WHERE id = ?", message)
+			toBot(bot, "mentioned", `${message}:${actor.at}`, actor, {
+				about: { message, body: (posted?.body ?? "").slice(0, EVENT_TEXT_MOST) },
+				within: { type: "message", record: message },
+			})
+		},
+		botBudgets.stopped,
+	)
 	/**
 	 * What the pages seated on it should read again at once, since the server last asked: a home
 	 * whose thread changed (a message posted, edited, retracted or restored), and a doc, design or
@@ -1357,6 +1362,11 @@ export const makeBoard = (
 			): void =>
 				sql.atomically(() => {
 					botBudgets.kept(whose, said, at)
+					if (botBudgets.stopped(whose.bot, at)) {
+						codeWaiting.holdAtLimit(whose.bot)
+					} else {
+						codeWaiting.letGo(whose.bot, monthOf(at).from)
+					}
 					const stands = botBudgets.standing(whose.bot, at)
 					const owner = botBudgets.ownerOf(whose.bot)
 					if ((stands._tag === "Near" || stands._tag === "Reached") && owner !== undefined) {
@@ -1369,6 +1379,88 @@ export const makeBoard = (
 							},
 							at,
 						)
+					}
+				}),
+			/** The service has a bot's budget no more: nothing holds the bot, so what waited goes. */
+			dropped: (whose: { readonly bot: string; readonly agent: string }, at: number): void =>
+				sql.atomically(() => {
+					botBudgets.dropped(whose.agent)
+					codeWaiting.letGo(whose.bot, monthOf(at).from)
+				}),
+			/** The bot at its limit, for the words someone who writes to it reads; null when it is not. */
+			atLimit: (bot: string, reader: string, now: number): AtLimit | null => {
+				const at = botBudgets.stoppedAt(bot, now)
+				return at === null
+					? null
+					: {
+							name: hosted.get(bot)?.name ?? "The bot",
+							limit: at.limit,
+							raiser: at.owner === emailOf(reader) ? null : nameOf(at.owner),
+						}
+			},
+			/**
+			 * Each thread that named a bot at its limit is answered once, in the bot's name: that it
+			 * waits, why, and who raises the limit. Again only for another month, or another limit.
+			 */
+			answerHeld: (now: number, take: number): void => {
+				for (const held of botMentions.heldUntold(take)) {
+					// told or not, it is looked at once: a thread that is gone since is told nothing
+					botMentions.heldTold(held.bot, held.message, now)
+					const at = botBudgets.stoppedAt(held.bot, now)
+					if (at === null) {
+						continue
+					}
+					const first = held.parent ?? held.message
+					// heard as its channel's listener, the channel is told once, not every thread in it
+					const told = botsIn(held.body).includes(held.bot) ? first : held.home
+					const key = `bot_limit:${held.bot}:${told}:${monthOf(now).from}:${at.limit}`
+					try {
+						messages.post(
+							{
+								id: `msg_${shortOf(held.bot)}${held.message.slice(-24)}`,
+								homeType: held.homeType,
+								home: held.home,
+								parent: first,
+								body: heldReply(at.limit, nameOf(at.owner)),
+							},
+							actorOf(at.owner, held.bot, "system", now),
+							key,
+						)
+					} catch (error) {
+						if (!isRefused(error)) {
+							throw error
+						}
+						said(`bots: a thread could not be told of a limit: ${error.message}`)
+					}
+				}
+			},
+			/** Whether a month that is over left anything held. */
+			leftOver: (now: number): boolean => {
+				const month = monthOf(now).from
+				return botMentions.heldBefore(month).length > 0 || codeWaiting.heldBefore(month).length > 0
+			},
+			/** As a month begins, who wrote to a bot at its limit, and its person, are told what still waits. */
+			tellLeftOver: (now: number): void =>
+				sql.atomically(() => {
+					const month = monthOf(now).from
+					const named = new Map(
+						botMentions.heldBefore(month).map(({ bot, count }) => [bot, count] as const),
+					)
+					for (const { chat, bot, person, count } of codeWaiting.heldBefore(month)) {
+						// its person hears of both at once: the inbox shows one line a bot
+						const own = botBudgets.ownerOf(bot) === person
+						const said = leftWords({ written: count, named: own ? (named.get(bot) ?? 0) : 0 })
+						if (own) {
+							named.delete(bot)
+						}
+						notices.fromBot({ person, bot, chat, said, key: `bot_left:${chat}:${month}` }, now)
+					}
+					for (const [bot, count] of named) {
+						const person = botBudgets.ownerOf(bot)
+						if (person !== undefined) {
+							const said = leftWords({ written: 0, named: count })
+							notices.fromBotLimit({ person, bot, said, key: `bot_left:${bot}:${month}` }, now)
+						}
 					}
 				}),
 		},

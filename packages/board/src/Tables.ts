@@ -2689,4 +2689,10 @@ CREATE TABLE connection_signins (
 ) STRICT;
 CREATE INDEX connection_signins_by_connection ON connection_signins (connection, person, started_at);
 `,
+	// a message that named a bot at its monthly limit (BotMentions.ts): when, and when its thread was
+	// told so. What was held in a month that is over starts nothing by itself
+	`
+ALTER TABLE bot_mentions ADD COLUMN held_at INTEGER;
+ALTER TABLE bot_mentions ADD COLUMN held_told INTEGER;
+`,
 ]

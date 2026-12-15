@@ -170,6 +170,118 @@ describe("a bot's monthly limit", () => {
 	})
 })
 
+describe("who writes to a bot at its monthly limit", () => {
+	const CHANNEL = "channel_1"
+	const NEXT_MONTH = monthOf(NINE).to + 60_000
+	const withChannel = () => {
+		const made = setUp()
+		made.b.channels.create({ id: CHANNEL, title: "general" }, ada(5), "c1")
+		const say = (id: string, body: string, at: number, parent?: string) =>
+			made.b.messages.post(
+				{
+					id,
+					homeType: "channel",
+					home: CHANNEL,
+					body,
+					...(parent === undefined ? {} : { parent }),
+				},
+				person(BOB, at),
+				id,
+			)
+		const bodies = () =>
+			made.b.messages
+				.thread("channel", CHANNEL)
+				.filter((each) => each.by === MAX)
+				.map((each) => [each.parent, each.body])
+		return { ...made, say, bodies }
+	}
+	const REPLY =
+		"I reached my monthly limit of $5.00, so I can't answer yet. I'll read this once Ada raises the limit on my page. If a new month begins first, name me again."
+
+	it("is answered once in each thread, and the bot reads it all in one go when the limit is raised", () => {
+		const { b, limited, say, bodies } = withChannel()
+		limited(FIVE, FIVE, NINE)
+		say("m1", `@${MAX} what's due?`, NINE + 1)
+		say("m2", `@${MAX} please`, NINE + 2, "m1")
+		say("m3", `@${MAX} and this?`, NINE + 3)
+		b.botBudgets.answerHeld(NINE + 4, 9)
+
+		b.botBudgets.answerHeld(NINE + 5, 9)
+		assert.deepStrictEqual(bodies(), [
+			["m1", REPLY],
+			["m3", REPLY],
+		])
+		assert.deepStrictEqual(b.tasks.wakeNamed(NINE + DAY), [])
+		limited(2 * FIVE, FIVE, NINE + DAY)
+		assert.strictEqual(b.tasks.wakeNamed(NINE + DAY).length, 1)
+		assert.deepStrictEqual(b.tasks.wakeNamed(NINE + 2 * DAY), [])
+		assert.deepStrictEqual(
+			b.botMentions.read(actorOf(ADA, MAX, "mcp", NINE + DAY)).mentions.map((each) => each.message),
+			["m1", "m2", "m3"],
+		)
+	})
+
+	it("is told once in a channel it listens to, not in every thread there", () => {
+		const { b, limited, say, bodies } = withChannel()
+		b.channels.edit(CHANNEL, "listener", null, MAX, ada(6), "listen")
+		limited(FIVE, FIVE, NINE)
+		say("m1", "The build is red", NINE + 1)
+		say("m2", "And the docs are down", NINE + 2)
+		b.botBudgets.answerHeld(NINE + 3, 9)
+		assert.deepStrictEqual(bodies(), [["m1", REPLY]])
+	})
+
+	it("starts nothing as the month turns: what still waits is said, once", () => {
+		const { b, limited, say, told } = withChannel()
+		limited(FIVE, FIVE, NINE)
+		say("m1", `@${MAX} what's due?`, NINE + 1)
+		b.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, ada(4))
+		b.codeWaiting.add({ id: "w1", session: "chat_00000001", text: "Go", held: "limit" }, ada(NINE))
+		assert.isFalse(b.botBudgets.leftOver(NINE + 2))
+		assert.isTrue(b.botBudgets.leftOver(NEXT_MONTH))
+		b.botBudgets.tellLeftOver(NEXT_MONTH)
+		b.botBudgets.tellLeftOver(NEXT_MONTH + 1)
+		assert.deepStrictEqual(
+			told().map((each) => [each.count, each.excerpt, each.path]),
+			[
+				[
+					2,
+					"A new month began. 1 message you wrote at its limit still waits: send what matters. 1 message that named it got no answer: name it again.",
+					"/bots/chats/chat_00000001",
+				],
+			],
+		)
+		assert.deepStrictEqual(b.tasks.wakeNamed(NEXT_MONTH), [])
+		// a reading in the new month lets nothing of the old one go
+		limited(FIVE, 0, NEXT_MONTH)
+		assert.isUndefined(b.codeWaiting.next("chat_00000001"))
+		// named now, it wakes
+		say("m2", `@${MAX} again`, NEXT_MONTH + 2)
+		assert.strictEqual(b.tasks.wakeNamed(NEXT_MONTH + 3).length, 1)
+	})
+
+	it("what waited for its turn is held when the limit is reached, and goes when it is raised", () => {
+		const { b, limited } = setUp()
+		const chat = "chat_00000001"
+		b.hosted.startChat({ id: chat, bot: MAX, text: "Hi" }, ada(4))
+		b.hosted.attach(chat, "sesn_1", 5)
+		b.hosted.stood(chat, "idle", 6)
+		b.codeWaiting.add({ id: "w1", session: chat, text: "Then this" }, ada(NINE))
+		limited(FIVE, FIVE, NINE + 1)
+		assert.deepStrictEqual(
+			[b.codeWaiting.next(chat), b.codeWaiting.chatsToSend(9)],
+			[undefined, []],
+		)
+		limited(2 * FIVE, FIVE, NINE + 2)
+		assert.strictEqual(b.codeWaiting.next(chat)?.id, "w1")
+		assert.deepStrictEqual(b.codeWaiting.chatsToSend(9), [{ chat, run: "sesn_1" }])
+		// taken away counts too
+		b.codeWaiting.holdAtLimit(MAX)
+		b.botBudgets.dropped({ bot: MAX, agent: AGENT }, NINE + 3)
+		assert.strictEqual(b.codeWaiting.next(chat)?.id, "w1")
+	})
+})
+
 describe("what a bot cost", () => {
 	it("is its conversations' with everyone this month, and a run of each task's on average", () => {
 		const { b } = setUp()
