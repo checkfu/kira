@@ -22,6 +22,14 @@ export const SubjectType = Schema.Literals([
 ])
 export type SubjectType = typeof SubjectType.Type
 
+/** Where each kind a person can follow by hand is kept: what they wrote in or on follows it too. */
+const FOLLOWED_IN = new Map<SubjectType, string>([
+	["issue", "issues"],
+	["project", "projects"],
+	["doc", "docs"],
+	["row", "data_rows"],
+])
+
 /**
  * Why a person got a notice, strongest first: a notice shows the strongest
  * reason among the causes it still has.
@@ -1205,8 +1213,8 @@ export const makeNotices = (sql: Sql) => {
 					"An automation tells the person who turned it on; it isn't followed.",
 				)
 			}
-			const table = type === "issue" ? "issues" : type === "doc" ? "docs" : "projects"
-			if (!any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {
+			const table = FOLLOWED_IN.get(type)
+			if (table === undefined || !any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {
 				throw refusal("NotFound")
 			}
 			if (on) {

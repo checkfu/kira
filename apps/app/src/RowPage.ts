@@ -290,7 +290,8 @@ export const RowPage = Html.component({
 					// archived or not, as every record's bar: Archive, or Restore, is in More
 					recordMore(h, {
 						key: `more:${row.id}`,
-						follow: null,
+						// a comment written on it follows it, so More is where to stop
+						follow: { type: "row", id: row.id },
 						groups: [
 							[
 								row.archived

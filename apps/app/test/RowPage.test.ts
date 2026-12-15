@@ -172,6 +172,22 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// what one wrote on a row follows it; More holds Follow, as an issue's does, to stop
+	it("follows the row from More, and stops", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
+			yield* TestHost.settle
+			assert.isTrue(board.notices.following(BEA, "row", "r1"))
+			// a checkbox keeps the menu open: pressed again, it stops
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
+			yield* TestHost.settle
+			assert.isFalse(board.notices.following(BEA, "row", "r1"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// one rule for a record's header: More, archived or not, holds Archive or Restore
 	it("keeps More in its header when archived, and Restore row there restores it", async () => {
 		const { board, layer } = launch()

@@ -208,6 +208,18 @@ describe("notices", () => {
 		assert.isTrue(made.notices.following(BEN, "issue", "t"))
 	})
 
+	it("a table's row is unfollowed as an issue is: its comments stop telling", () => {
+		const made = board()
+		made.tables.create({ id: "tb", title: "Crew" }, ada(), key())
+		made.tables.addRow({ id: "r", table: "tb", cells: {} }, ada(), key())
+		made.messages.post({ id: "m1", homeType: "row", home: "r", body: "First" }, ben(), key())
+		assert.isTrue(made.notices.following(BEN, "row", "r"))
+		made.notices.follow("row", "r", false, ben())
+		assert.isFalse(made.notices.following(BEN, "row", "r"))
+		made.messages.post({ id: "m2", homeType: "row", home: "r", body: "Hello" }, ada(), key())
+		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
+	})
+
 	it("read, unread and done: a new cause brings a done notice back unread", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
