@@ -278,28 +278,28 @@ const PAGES: ReadonlyArray<
 	[
 		"an issue's thread",
 		"/issue/KIR-1",
-		"Write in the thread",
+		"Leave a comment",
 		{ _tag: "Board", homeType: "issue", home: "issue_a" },
 		() => undefined,
 	],
 	[
 		"a project's thread",
 		"/project/p1",
-		"Write in the thread",
+		"Leave a comment",
 		{ _tag: "Board", homeType: "project", home: "p1" },
 		() => undefined,
 	],
 	[
 		"a row's thread",
 		"/row/r1",
-		"Write in the thread",
+		"Leave a comment",
 		{ _tag: "Board", homeType: "row", home: "r1" },
 		() => undefined,
 	],
 	[
 		"a doc's comments",
 		"/doc/d1",
-		"Write in the thread",
+		"Leave a comment",
 		{ _tag: "Board", homeType: "doc", home: "d1" },
 		// a doc shows its comments once it has one
 		(board) =>
