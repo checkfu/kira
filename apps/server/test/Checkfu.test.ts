@@ -2482,10 +2482,13 @@ describe("the environment made for a project's cloud settings", () => {
 				)
 				yield* unread.cloudEnvironment("p1", usual)
 				const config = { type: "cloud", packages: { apt: ["jq"] } }
-				assert.deepStrictEqual(sent.map(jsonOf), [
-					{ name: "kira-code-p1", config },
-					{ name: "kira-code-p1", config },
-				])
+				assert.deepStrictEqual(
+					sent.map((each) => jsonOf(each)),
+					[
+						{ name: "kira-code-p1", config },
+						{ name: "kira-code-p1", config },
+					],
+				)
 			}),
 	)
 })

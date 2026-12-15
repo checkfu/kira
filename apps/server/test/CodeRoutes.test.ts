@@ -3,6 +3,7 @@ import { filesBackIn } from "@kira/board/FilesBack"
 import { NO_SUCH_TURN, NOTHING_BEFORE, STOP_IT_FIRST } from "../src/FilesBack.ts"
 import { makeBoard } from "@kira/board/Board"
 import { cloudOf, configOf, NO_CLOUD, withUsualMachine } from "@kira/board/CloudEnvironment"
+import type { CloudEnvironment } from "@kira/board/CloudEnvironment"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { runIn, standingIn } from "@kira/board/CodeSessions"
@@ -2059,7 +2060,7 @@ describe("a project's cloud environment", () => {
 	it.effect("never keeps a machine's size the host did not set, and says when it can't tell", () =>
 		Effect.gen(function* () {
 			const made = withProject()
-			const big = { ...CLOUD, size: "standard-4", idleMinutes: 30 }
+			const big: CloudEnvironment = { ...CLOUD, size: "standard-4", idleMinutes: 30 }
 			made.setMachines(null)
 			const unread = yield* put(ADA, { cloud: big, was: null, key: "m1" }, made)
 			assert.strictEqual(unread.status, 502)
