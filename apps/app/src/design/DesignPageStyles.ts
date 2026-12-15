@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
-import { color, state } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // How a design's page is laid out: its bars, its sides and the foot of its canvas.
 
@@ -11,7 +11,6 @@ export const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%", position: "relative" },
 	picker: { cursor: "pointer" },
 	// the picture tool with no layer to put one in: in its place, and plainly off
-	pickerOff: { cursor: "not-allowed", opacity: state.disabled },
 	// what only a phone says, and what only a wider screen offers
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
