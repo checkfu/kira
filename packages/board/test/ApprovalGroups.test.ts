@@ -93,10 +93,10 @@ describe("requests read as one", () => {
 
 const used = (count: number, result: string) => ({ count, state: "used" as const, result })
 
-describe("why they wait", () => {
-	const why = (more: number) =>
-		`Claude has made or archived 18 issues and projects today, and this would make or archive ${more} more. More than 20 in a day waits for a yes.`
+const why = (more: number) =>
+	`Claude has made or archived 18 issues and projects today, and this would make or archive ${more} more. More than 20 in a day waits for a yes.`
 
+describe("why they wait", () => {
 	it("is said once, with the count of them all", () => {
 		assert.deepStrictEqual(
 			whyTogether([

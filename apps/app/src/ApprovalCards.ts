@@ -546,9 +546,9 @@ export const ApprovalCards = Html.component({
 		}
 		// those an answer is on its way for are said in a line, however the list is read meanwhile;
 		// those it settled are gone, though the list was last read before that
-		const sent = [...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])]
+		const sent = new Set([...model.settled, ...(forAll._tag === "Sent" ? forAll.ids : [])])
 		const cards = inChat
-			? waitingIn(shown.filter((approval) => !sent.includes(approval.id))).map((waiting) =>
+			? waitingIn(shown.filter((approval) => !sent.has(approval.id))).map((waiting) =>
 					isGroup(waiting.id)
 						? groupCard(waiting.id, waiting.approvals)
 						: cardOf(waiting.approvals[0], "card", false),
