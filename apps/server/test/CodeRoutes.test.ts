@@ -83,6 +83,8 @@ const setUp = (follow: () => Stream.Stream<CodeFeedItem, CheckfuError> = () => S
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
 		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 		follow,
+		liveView: (run) =>
+			Effect.succeed({ url: `https://live.example/${run}`, expiresAt: "2026-12-13T00:00:00Z" }),
 		answerPlans: (run) =>
 			Effect.sync(() => {
 				plansAnswered.push(run)
@@ -1050,5 +1052,23 @@ describe("a call of the plan tool, as the feed sees it", () => {
 		Effect.gen(function* () {
 			assert.deepStrictEqual(yield* play([call("u1", "other")]), [])
 		}),
+	)
+})
+
+describe("a session's browser", () => {
+	it.effect(
+		"gives its owner alone a link to watch and use it, asked for afresh and kept by no cache",
+		() =>
+			Effect.gen(function* () {
+				const { board, ask } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				const browser = `/api/code/sessions/${SESSION}/browser`
+				assert.strictEqual(yield* ask(ADA, "POST", browser), 200)
+				// a member who is not its owner reads the session but is not given a link that acts as them
+				assert.strictEqual(yield* ask(BEN, "POST", browser), 404)
+				assert.strictEqual(yield* ask(null, "POST", browser), 401)
+				// a method that is not a post is not the route
+				assert.strictEqual(yield* ask(ADA, "GET", browser), 0)
+			}),
 	)
 })

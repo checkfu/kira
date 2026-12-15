@@ -641,7 +641,7 @@ describe("a bot on the host", () => {
 						},
 						{
 							type: "browser_toolset",
-							configs: [{ name: "request_browser_handoff", enabled: false }],
+							configs: [{ name: "request_browser_handoff", enabled: true }],
 						},
 						{
 							type: "agent_toolset",
