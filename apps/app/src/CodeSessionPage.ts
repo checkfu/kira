@@ -11,6 +11,7 @@ import { costWhy, costWords } from "./CostWords.ts"
 import { SessionLimit } from "./SessionLimit.ts"
 import { limitWords } from "./SpendWords.ts"
 import { factLook } from "./HeaderFacts.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import {
 	HOSTED_SLOTS,
 	isAsleep,
@@ -558,7 +559,20 @@ const styles = stylex.create({
 	// at the left edge
 	push: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	// the cost, where pressing it sets a limit: the same chip, as a button
-	spend: { fontFamily: "inherit", backgroundColor: "transparent", cursor: "pointer" },
+	spend: {
+		fontFamily: "inherit",
+		backgroundColor: "transparent",
+		cursor: "pointer",
+		// a finger gets 44px around it. The chip clips its own words, so the reach is let out
+		overflow: "visible",
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
+	},
 	// End session: last on a wide screen, as ever; on a phone, at the end of the title's line
 	end: { flexShrink: 0, order: { default: 1, [NARROW_SHELL]: 0 } },
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
