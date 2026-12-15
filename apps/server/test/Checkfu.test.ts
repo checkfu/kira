@@ -29,6 +29,8 @@ import {
 } from "../src/Checkfu.ts"
 import { faultOf } from "../src/HostWhy.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
+import live from "./fixtures/openapi-fc9c5a06.json" with { type: "json" }
+import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
 
@@ -40,8 +42,8 @@ const page = (data: ReadonlyArray<unknown>) => ({ data, next_page: null })
 /** A host that lists what it is given and keeps the session it is asked to make. */
 const host = (
 	credentials: ReadonlyArray<{ readonly id: string; readonly auth: unknown }>,
-	/** an older host: it cannot read an agent made with tools named, and says so */
-	refusesTools = false,
+	/** an older host: its document has no tools, and it refuses an agent made with any */
+	older = false,
 ) => {
 	const made: Array<string> = []
 	/** each agent the host made, as it was asked for */
@@ -64,10 +66,16 @@ const host = (
 				if (request.method === "POST" && path === "/v1/agents") {
 					const body =
 						request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
-					if (refusesTools && body.includes('"tools"')) {
+					if (older && body.includes('"tools"')) {
 						return HttpClientResponse.fromWeb(
 							request,
-							Response.json({ error: { message: "unknown tool" } }, { status: 400 }),
+							Response.json(
+								{
+									type: "error",
+									error: { type: "invalid_request_error", message: "unknown tool" },
+								},
+								{ status: 400 },
+							),
 						)
 					}
 					agents.push(body)
@@ -75,6 +83,9 @@ const host = (
 				}
 				if (request.method === "POST") {
 					return answer({ id: "made_1" })
+				}
+				if (older && path === "/openapi.json") {
+					return answer({ paths: { "/v1/agents": { post: {} } } })
 				}
 				if (path === "/v1/vaults") {
 					return answer(page([{ id: "vault_old", archived_at: "2026-01-01" }, { id: "vault_1" }]))
@@ -444,7 +455,8 @@ describe("what a host's release can do", () => {
 				assert.isFalse(yield* checkfu.hasRoute("GET", RESTORE))
 				assert.isFalse(yield* checkfu.hasRoute("POST", "/v1/nothing"))
 				assert.isTrue(yield* checkfu.hasRoute("get", "/v1/sessions/{session_id}"))
-				assert.deepStrictEqual(asked, ["/openapi.json"])
+				// the second names the release, for the log
+				assert.deepStrictEqual(asked, ["/openapi.json", "/v1/auth/verify"])
 			}),
 	)
 
@@ -472,7 +484,7 @@ describe("what a host's release can do", () => {
 				yield* TestClock.adjust("31 seconds")
 				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
 				assert.isTrue(yield* checkfu.hasRoute("POST", "/v1/sessions/{session_id}"))
-				assert.strictEqual(asked.length, 5)
+				assert.deepStrictEqual(asked.slice(4), ["/openapi.json", "/v1/auth/verify"])
 			}),
 	)
 })
@@ -827,11 +839,45 @@ describe("the agent a coding session runs as", () => {
 		}),
 	)
 
+	it.effect("is not made another way when a current host refuses it: its own words are said", () =>
+		Effect.gen(function* () {
+			const words = "model: anthropic/m is not a model this provider has"
+			const posted: Array<string> = []
+			const checkfu = yield* client(
+				slow((path, request) => {
+					if (request.method === "POST") {
+						posted.push(path)
+						if (path === "/v1/environments") {
+							return Effect.succeed(Response.json({ id: "env_1" }))
+						}
+						return Effect.succeed(
+							Response.json(
+								{ type: "error", error: { type: "invalid_request_error", message: words } },
+								{ status: 400 },
+							),
+						)
+					}
+					return Effect.succeed(Response.json(path === "/openapi.json" ? newest : page([])))
+				}),
+			)
+			const options = { kiraId: "s1", attempt: "s1", model: "anthropic/m", title: "Go", text: "Go" }
+			// the one that asks too: a refusal is not taken for a host that can't ask
+			for (const asks of ["never", "commands_and_files"] as const) {
+				const failed = yield* Effect.flip(checkfu.start({ ...options, asks }))
+				assert.deepStrictEqual([failed._tag, failed.message], ["CheckfuError", words])
+			}
+			// one agent asked for each time, and no session made
+			assert.deepStrictEqual(posted.toSorted(), ["/v1/agents", "/v1/agents", "/v1/environments"])
+		}),
+	)
+
 	it.effect("is made as before on a host that cannot read tools named so", () =>
 		Effect.gen(function* () {
-			const { agents, made, layer } = host([], true)
+			const { agents, made, paths, layer } = host([], true)
 			assert.strictEqual(yield* start(undefined, layer), "cf_1")
 			assert.strictEqual(agents.length, 1)
+			// known before it was asked: no refusal was provoked
+			assert.strictEqual(paths.filter((path) => path === "POST /v1/agents").length, 1)
 			assert.notInclude(agents[0] ?? "", '"tools"')
 			assert.strictEqual(made.length, 1)
 		}),
@@ -1273,7 +1319,10 @@ describe("a host that does not answer", () => {
 			Effect.gen(function* () {
 				const bodies: Array<string> = []
 				const checkfu = yield* client(
-					slow((_path, request) => {
+					slow((path, request) => {
+						if (request.method === "GET") {
+							return Effect.succeed(Response.json(path === "/openapi.json" ? newest : {}))
+						}
 						bodies.push(
 							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
 						)
@@ -1294,13 +1343,16 @@ describe("a host that does not answer", () => {
 	)
 
 	it.effect(
-		"sends a message again without the field when the host's release does not know it",
+		"sends a message again without the field when the host says it does not know it, its document unread",
 		() =>
 			Effect.gen(function* () {
 				const bodies: Array<string> = []
 				const keys: Array<string | undefined> = []
 				const checkfu = yield* client(
 					slow((_path, request) => {
+						if (request.method === "GET") {
+							return Effect.succeed(Response.json({}))
+						}
 						const body =
 							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
 						bodies.push(body)
@@ -1337,18 +1389,15 @@ describe("a host that does not answer", () => {
 			for (const knows of [true, false]) {
 				const bodies: Array<string> = []
 				const checkfu = yield* client(
-					slow((_path, request) => {
-						const body =
-							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
-						bodies.push(body)
-						return Effect.succeed(
-							!knows && body.includes("while_running")
-								? Response.json(
-										{ type: "error", error: { message: "Unrecognized key: while_running" } },
-										{ status: 400 },
-									)
-								: Response.json({}),
+					slow((path, request) => {
+						if (request.method === "GET") {
+							const document = knows ? newest : live
+							return Effect.succeed(Response.json(path === "/openapi.json" ? document : {}))
+						}
+						bodies.push(
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
 						)
+						return Effect.succeed(Response.json({}))
 					}),
 				)
 				const kind = yield* checkfu.message("sesn_1", "Word ".repeat(8000))
@@ -1356,6 +1405,8 @@ describe("a host that does not answer", () => {
 				assert.strictEqual(kind, knows ? "asked" : "without")
 				const mode = knows ? "steer" : null
 				assert.deepStrictEqual(modes, [mode, mode, mode])
+				// known from the document, so it is sent once
+				assert.strictEqual(bodies.length, 1)
 			}
 		}),
 	)
@@ -1364,7 +1415,10 @@ describe("a host that does not answer", () => {
 		Effect.gen(function* () {
 			let sent = 0
 			const checkfu = yield* client(
-				slow(() => {
+				slow((_path, request) => {
+					if (request.method === "GET") {
+						return Effect.succeed(Response.json({}))
+					}
 					sent += 1
 					return Effect.succeed(
 						Response.json({ error: { message: "The queue is full" } }, { status: 400 }),

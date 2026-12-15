@@ -8,6 +8,7 @@ import {
 	HearFromHost,
 	HOOK_LOCAL,
 	HOOK_WORDS,
+	LACKS_UNTIL,
 	RegisterHostHook,
 } from "../src/settings/HostHook.ts"
 
@@ -21,6 +22,7 @@ const scene = (
 		state: "off" | "waiting" | "hearing" | "missed"
 		registeredAt: number | null
 		heardAt: number | null
+		lacks?: ReadonlyArray<string>
 	},
 	door: string | null,
 	work: (s: Effect.Success<ReturnType<typeof start>>) => void,
@@ -31,11 +33,12 @@ const start = (
 		state: "off" | "waiting" | "hearing" | "missed"
 		registeredAt: number | null
 		heardAt: number | null
+		lacks?: ReadonlyArray<string>
 	},
 	door: string | null,
 ) =>
 	Effect.map(HtmlScene.make(HearFromHost, {}), (s) =>
-		s.loaded("hook", hook).loaded("door", { url: door }),
+		s.loaded("hook", { lacks: [], ...hook }).loaded("door", { url: door }),
 	)
 
 describe("hearing from the agent service at once", () => {
@@ -67,6 +70,17 @@ describe("hearing from the agent service at once", () => {
 				.click(HtmlLocator.role("button", { name: "Stop" }))
 				.expectExact(ForgetHostHook.make({}).pipe(asked))
 				.resolve(ForgetHostHook, undefined)
+		})
+	})
+
+	it("says what the agent service's release can't do, and nothing when it can do it all", () => {
+		const without = "A hosted session's files can't be opened."
+		const hook = { state: "off", registeredAt: null, heardAt: null } as const
+		scene({ ...hook, lacks: [without] }, DOOR, (s) => {
+			s.expect(Locator.text(`${without} ${LACKS_UNTIL}`)).toExist()
+		})
+		scene(hook, DOOR, (s) => {
+			s.expect(Locator.text(LACKS_UNTIL, { exact: false })).toBeAbsent()
 		})
 	})
 })

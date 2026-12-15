@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { HOST_HOOK_EVENTS } from "@kira/board/HostHook"
+import type { HostHookShown } from "@kira/board/HostHook"
 import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -198,12 +199,15 @@ const decodePressed = Schema.decodeUnknownOption(Schema.fromJsonString(Pressed))
  */
 export const makeHostHookScreen = (
 	board: Board,
-	checkfu: Pick<Checkfu, "addWebhook" | "dropWebhook" | "hasRoute"> | undefined,
+	checkfu: Pick<Checkfu, "addWebhook" | "dropWebhook" | "hasRoute" | "lacks"> | undefined,
 ) => {
-	const shown = () =>
-		HttpServerResponse.jsonUnsafe(board.hostHook.shown(), {
-			headers: { "cache-control": "no-store" },
-		})
+	const shown = Effect.map(
+		checkfu === undefined ? Effect.succeed<ReadonlyArray<string>>([]) : checkfu.lacks(),
+		(lacks) =>
+			HttpServerResponse.jsonUnsafe({ ...board.hostHook.shown(), lacks } satisfies HostHookShown, {
+				headers: { "cache-control": "no-store" },
+			}),
+	)
 	/** The member calling, on a screen: no bot comes this way. */
 	const member = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -234,7 +238,7 @@ export const makeHostHookScreen = (
 					Effect.gen(function* () {
 						yield* member
 						if (method === "GET") {
-							return shown()
+							return yield* shown
 						}
 						const service = yield* host
 						if (method === "DELETE") {
@@ -243,7 +247,7 @@ export const makeHostHookScreen = (
 								yield* Effect.mapError(service.dropWebhook(held.webhook), () => unreached)
 								board.hostHook.forget()
 							}
-							return shown()
+							return yield* shown
 						}
 						if (method !== "POST") {
 							return answer(405, "Only GET, POST or DELETE")
@@ -283,7 +287,7 @@ export const makeHostHookScreen = (
 							url,
 							yield* Clock.currentTimeMillis,
 						)
-						return shown()
+						return yield* shown
 					}).pipe(
 						Effect.catchTag("Answered", (failed) =>
 							Effect.succeed(answer(failed.status, failed.message)),
