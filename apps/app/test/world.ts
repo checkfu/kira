@@ -257,7 +257,9 @@ export const world = (
 		AnswerSetup.toLayer(Effect.succeed(() => Effect.void)),
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 		// as where no host is set up
-		ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
+		ConnectionKeyOf.toLayer(
+			Effect.succeed(() => Effect.fail(new CodeHostFailed({ error: "No host is set up." }))),
+		),
 		CodeRunOf.toLayer(
 			Effect.succeed(() =>
 				Effect.succeed({ script: null, run: null, instead: null, yours: false }),

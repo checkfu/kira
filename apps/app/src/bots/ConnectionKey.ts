@@ -3,9 +3,12 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { ConnectionApi } from "@kira/wire/ConnectionApi"
+import type { KeyState } from "@kira/wire/ConnectionApi"
 import { AppCommand } from "../AppCommand.ts"
+import { ConnectionClient } from "../ConnectionClient.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { problemOf } from "../kira/Client.ts"
@@ -20,32 +23,23 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 // which address, by whom and when. This component keeps the value in no state, and nothing of it
 // is saved for Back or a reload.
 
-const KeyState = Schema.Struct({
-	address: Schema.String,
-	set: Schema.Boolean,
-	by: Schema.NullOr(Schema.String),
-	at: Schema.NullOr(Schema.String),
-})
-export type KeyState = typeof KeyState.Type
+export type { KeyState } from "@kira/wire/ConnectionApi"
 
 const PATH = (id: string) => `/api/connections/${encodeURIComponent(id)}/key`
 
 /** Whether a connection has a key on the host, as its server says. */
-export class ConnectionKeyOf extends Query.Service<ConnectionKeyOf>()("kira/ConnectionKey", {
-	args: { id: Schema.String },
-	success: KeyState,
-	error: Schema.String,
-	staleTime: "1 minute",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get(PATH(id)), KeyState),
-		),
-	)
-}
+export class ConnectionKeyOf extends UiHttpApi.QueryService<ConnectionKeyOf>()(
+	"kira/ConnectionKey",
+	{
+		api: ConnectionApi,
+		client: ConnectionClient,
+		group: "key",
+		endpoint: "state",
+		args: { id: Schema.String },
+		request: ({ id }) => ({ params: { id } }),
+		staleTime: "1 minute",
+	},
+) {}
 
 /** Sends a request that changes the key; answers why it did not go, in the server's words, or null. */
 const sending = (http: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest) =>
