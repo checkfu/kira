@@ -137,6 +137,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 		why: "vaults the server has still to drop on the host: a chore, not content",
 	},
 	{
+		table: "hosted_agents_gone",
+		why: "agents of deleted bots the server has still to archive on the host: a chore, not content",
+	},
+	{
 		table: "host_runs_to_stop",
 		why: "runs the server has still to stop on the host: a chore, not content",
 	},

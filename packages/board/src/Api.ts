@@ -33,6 +33,7 @@ import {
 	HostedBotChanges,
 	NewBotChat,
 	NewHostedBot,
+	RetiredBot,
 } from "./HostedBots.ts"
 import {
 	CodeSession,
@@ -323,7 +324,29 @@ export class HostedBotEdit extends Rpc.make("HostedBotEdit", {
 	error: Refused,
 }) {}
 
-/** Removes a bot that lives in Kira: it is disconnected, as any bot is. Only its person. */
+/** The bots no longer here whose conversations the caller can read, and their own to bring back. */
+export class HostedBotsRetired extends Rpc.make("HostedBotsRetired", {
+	success: Schema.Array(RetiredBot),
+	error: Refused,
+}) {}
+
+/** Brings a retired bot back as it was. Only its person. */
+export class HostedBotRestore extends Rpc.make("HostedBotRestore", {
+	payload: { id: BotId },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** Deletes a retired bot for good: nothing undoes it. Only its person. */
+export class HostedBotDelete extends Rpc.make("HostedBotDelete", {
+	payload: { id: BotId },
+	error: Refused,
+}) {}
+
+/**
+ * Retires a bot that lives in Kira: its access ends, and its person can give it back. Only its
+ * person. A page retires one through the server's own route, which stops its turns first.
+ */
 export class HostedBotRemove extends Rpc.make("HostedBotRemove", {
 	payload: { id: BotId },
 	success: Bot,
@@ -2538,6 +2561,9 @@ export const PeopleCalls = RpcGroup.make(
 	HostedBotCopy,
 	HostedBotEdit,
 	HostedBotRemove,
+	HostedBotsRetired,
+	HostedBotRestore,
+	HostedBotDelete,
 	HostedBotRetry,
 	BotChats,
 	BotChatsMine,

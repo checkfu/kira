@@ -1189,6 +1189,8 @@ export const makeBotTasks = (
 				JOIN code_sessions AS ch ON ch.id = f.chat
 				LEFT JOIN people AS p ON p.email = ch.owner
 				WHERE f.told = 0 AND ch.checkfu IS NOT NULL
+					-- one that is retired is told once it is back
+					AND EXISTS (SELECT 1 FROM bots b WHERE b.id = ch.bot AND b.connected = 1)
 				ORDER BY f.created_at LIMIT ?`,
 				take,
 			).map((row) => ({ ...row, archived: row.archived === 1 })),

@@ -29,7 +29,7 @@ import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
 import { hostedBotType, makeHostedBots } from "./HostedBots.ts"
-import type { BotChat, BotChatField } from "./HostedBots.ts"
+import type { BotChat, BotChatField, HostedBot } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makeHookEvents } from "./HookEvents.ts"
@@ -245,6 +245,57 @@ export const makeBoard = (
 		(id, was, to, actor, key) =>
 			records.edit("hosted_bot", id, "instructions", was, to, actor, key),
 	)
+	/** The issues and channels a bot had when its access ended, each a line of history named for that end. */
+	const endedKey = (id: string, at: number): string => `${id}:disconnect:${at}:`
+	/**
+	 * Ends a bot's access, and leaves it no work: the open issues it was delegated lose it, each a
+	 * change in history by its person. The same for a connected app and a bot that lives here.
+	 */
+	const endAccess = (id: string, actor: Actor): void => {
+		bots.disconnect(id, actor)
+		const key = endedKey(id, actor.at)
+		for (const row of rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
+			id,
+		)) {
+			records.edit("issue", row.id, "delegate", id, null, actor, `${key}${row.id}`)
+		}
+		// nor does it listen anywhere
+		for (const row of rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM channels WHERE listener = ? AND archived = 0",
+			id,
+		)) {
+			records.edit("channel", row.id, "listener", id, null, actor, `${key}unlisten:${row.id}`)
+		}
+		// nor uses a tool without asking
+		standing.revokeFor({ bot: id }, actor.at)
+	}
+	/**
+	 * Gives a retired bot its access back, with the issues and channels it had, where nobody took
+	 * them since. What it may use without asking is not given back: it asks again. What was said
+	 * while it was away starts none of its watches.
+	 */
+	const giveAccessBack = (id: string, actor: Actor): void => {
+		const key = endedKey(id, bots.get(id)?.disconnectedAt ?? 0)
+		bots.reconnect(id, actor)
+		for (const line of rows(
+			sql,
+			Schema.Struct({ seq: Schema.Int }),
+			`SELECT c.seq FROM changes c WHERE c.key >= ?1 AND c.key < ?1 || char(1114111)
+				AND NOT EXISTS (SELECT 1 FROM changes u WHERE u.undoes = c.seq)
+				AND ((c.type = 'issue' AND EXISTS (SELECT 1 FROM issues i WHERE i.id = c.record AND i.delegate IS NULL AND i.archived = 0))
+					OR (c.type = 'channel' AND EXISTS (SELECT 1 FROM channels h WHERE h.id = c.record AND h.listener IS NULL AND h.archived = 0)))
+			ORDER BY c.seq`,
+			key,
+		)) {
+			records.undo(line.seq, actor, `${id}:restore:${actor.at}:${line.seq}`)
+		}
+		sql.run("UPDATE bot_watches SET seen_at = MAX(seen_at, ?) WHERE bot = ?", actor.at, id)
+	}
 	const notices = makeNotices(sql)
 	const conversationRuns = makeConversationRuns(sql, () => records.beat())
 	const tasks = makeBotTasks(
@@ -341,7 +392,7 @@ export const makeBoard = (
 			channelType(sql),
 			labelType(sql),
 			milestoneType(sql),
-			hostedBotType(sql),
+			hostedBotType(sql, { end: endAccess, giveBack: giveAccessBack }),
 			botGroupType(sql),
 			pinType(sql),
 			connectionType(sql),
@@ -1007,13 +1058,17 @@ export const makeBoard = (
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
 	const yourChange = (line: Change) => {
 		const what =
-			line.field === "created"
-				? "new"
-				: line.field === "archived"
-					? line.now === true
-						? "archive of"
-						: "restore of"
-					: `${line.field} change on`
+			line.type === "hosted_bot" && line.field === "retired_at"
+				? line.now === null
+					? "restoring of"
+					: "retiring of"
+				: line.field === "created"
+					? "new"
+					: line.field === "archived"
+						? line.now === true
+							? "archive of"
+							: "restore of"
+						: `${line.field} change on`
 		const issue = line.type === "issue" ? issues.get(line.record) : undefined
 		const project = line.type === "project" ? projects.get(line.record) : undefined
 		const record =
@@ -1021,7 +1076,9 @@ export const makeBoard = (
 				? `${prefix()}-${issue.number}`
 				: project !== undefined
 					? project.title
-					: line.type.replace("_", " ")
+					: line.type === "hosted_bot"
+						? (hosted.nameOf(line.record) ?? "bot")
+						: line.type.replace("_", " ")
 		return line.field === "created" ? `your new ${record}` : `your ${what} ${record}`
 	}
 	const why: Partial<Record<RefusalTag, string>> = {
@@ -1414,10 +1471,6 @@ export const makeBoard = (
 				return hosted.ownChat(id, actor)
 			}),
 
-		/**
-		 * Ends a bot's access, and leaves it no work: the open issues it was
-		 * delegated lose it, each a change in history by its person.
-		 */
 		templateParts,
 
 		/**
@@ -1473,31 +1526,82 @@ export const makeBoard = (
 				return { bot, left: copied.left }
 			}),
 
+		/**
+		 * Ends a bot's access (see `endAccess`). One that lives in Kira is retired, which its person
+		 * can undo; a connected app is gone, and signs in anew.
+		 */
 		disconnectBot: (id: string, actor: Actor) =>
 			sql.atomically(() => {
-				const bot = bots.disconnect(id, actor)
-				for (const row of rows(
-					sql,
-					Schema.Struct({ id: Schema.String }),
-					"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
-					id,
-				)) {
-					records.edit("issue", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
+				if (hosted.life(id) === undefined) {
+					endAccess(id, actor)
+					// nor is it muted by anyone: it is gone
+					hosted.unmuteAllOf({ bot: id })
+				} else if (bots.get(id)?.connected === true) {
+					personOnly("DisconnectBot", actor)
+					records.edit(
+						"hosted_bot",
+						id,
+						"retired_at",
+						null,
+						actor.at,
+						actor,
+						`${id}:retire:${actor.at}`,
+					)
 				}
-				// nor does it listen anywhere
-				for (const row of rows(
-					sql,
-					Schema.Struct({ id: Schema.String }),
-					"SELECT id FROM channels WHERE listener = ? AND archived = 0",
-					id,
-				)) {
-					records.edit("channel", row.id, "listener", id, null, actor, `${id}:unlisten:${row.id}`)
+				const ended = bots.get(id)
+				if (ended === undefined) {
+					throw refusal("NotFound")
 				}
-				// nor uses a tool without asking
-				standing.revokeFor({ bot: id }, actor.at)
-				// nor is it muted by anyone: it is gone
+				return ended
+			}),
+
+		/** Brings a retired bot back as it was. Only its person; one that is here is left as it is. */
+		restoreBot: (id: string, actor: Actor): HostedBot =>
+			sql.atomically(() => {
+				const here = hosted.get(id)
+				if (here !== undefined) {
+					hosted.own(id, actor)
+					return here
+				}
+				hosted.own(id, actor, "retired")
+				records.edit(
+					"hosted_bot",
+					id,
+					"retired_at",
+					hosted.retiredAt(id),
+					null,
+					actor,
+					`${id}:restore:${actor.at}`,
+				)
+				const back = hosted.get(id)
+				if (back === undefined) {
+					throw refusal("NotFound")
+				}
+				return back
+			}),
+
+		/**
+		 * Deletes a retired bot for good, which nothing undoes: its tasks, its watches, what it
+		 * remembers and its connections go, and the host lets go of its agent and its keys. Its name
+		 * stays on what it did, and each person's conversations with it stay readable.
+		 */
+		deleteBot: (id: string, actor: Actor): void =>
+			sql.atomically(() => {
+				hosted.letGo(id, actor)
+				for (const connection of connections.list(id)) {
+					if (connection.state !== "disconnected") {
+						connections.disconnect(connection.id, actor, `${id}:deleted:${connection.id}`)
+					}
+				}
+				sql.run(
+					"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE bot = ?)",
+					id,
+				)
+				for (const table of ["bot_tasks", "bot_watches", "bot_notes", "bot_note_history"]) {
+					sql.run(`DELETE FROM ${table} WHERE bot = ?`, id)
+				}
 				hosted.unmuteAllOf({ bot: id })
-				return bot
+				records.noted("hosted_bot", id, "deleted", false, true, actor, `${id}:deleted`)
 			}),
 
 		/**
