@@ -20,6 +20,7 @@ export type DesignAction =
 	| "copyReact"
 	| "copyTailwind"
 	| "copyPng"
+	| "toExport"
 	| "toggleHidden"
 	| "toggleLocked"
 	| "forward"
@@ -259,6 +260,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Copy the selected layer as a PNG",
 		action: "copyPng",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyC",
+	},
+	{
+		keys: "mod+shift+e",
+		label: "Go to Export for the selected layers",
+		action: "toExport",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyE",
 	},
 	{
 		keys: "mod+alt+g",

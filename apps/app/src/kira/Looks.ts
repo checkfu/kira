@@ -7,7 +7,7 @@ import { fontsIn } from "../design/Fonts.ts"
 import { cutOf, groundOf, layoutOf, lookPicture, measured, scaleOf } from "../design/Look.ts"
 import { rasterize } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { held } from "./Client.ts"
-import { carriedBy } from "./Designs.ts"
+import { carriedBy } from "./DesignExport.ts"
 
 /** How many times a picture too large to send is drawn again at half its scale. */
 const SMALLER = 3

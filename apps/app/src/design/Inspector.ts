@@ -340,6 +340,8 @@ export const Inspector = <M, R>(
 		readonly texts: ReadonlyArray<Layer>
 		/** how to connect an agent, shown while nothing is picked */
 		readonly connect: View.Content<M, R>
+		/** how the selected layer is saved and copied: the last section */
+		readonly saves: View.Content<M, R>
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
@@ -1405,5 +1407,6 @@ export const Inspector = <M, R>(
 						field("Backdrop", ["backdrop-filter"], { wide: true }),
 					),
 			tokens,
+			options.saves,
 		)
 }

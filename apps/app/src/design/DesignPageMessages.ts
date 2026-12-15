@@ -1,4 +1,5 @@
 import { Clipped } from "./ReadClipboard.ts"
+import { ExportSetting, Format } from "./ExportSettings.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
 import { UiSchema } from "effect/ui"
@@ -102,7 +103,15 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	PressedBold: {},
 	ClickedAddPage: {},
 	/** save the selected layer as a picture file */
-	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]), scale: Schema.Literals([1, 2]) },
+	ClickedExport: { as: Schema.Literals(["png", "html"]), scale: Schema.Literals([1, 2]) },
+	/** how a layer is saved changed, in the Export section */
+	ChangedExports: { layer: Schema.String, settings: Schema.Array(ExportSetting) },
+	/** save every layer picked, each way the Export section lists */
+	ClickedExportAll: {},
+	/** the frames picked as the pages of one PDF */
+	ClickedCombinedPdf: {},
+	/** which formats this browser writes beside those all do */
+	ReadFormats: { made: Schema.Array(Format) },
 	Exported: { saved: Schema.Boolean },
 	/** copy the selected layer as HTML that stands alone where it is pasted */
 	ClickedCopyHtml: {},
