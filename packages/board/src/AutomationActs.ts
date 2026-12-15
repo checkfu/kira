@@ -60,6 +60,10 @@ const hasTemplate = (value: unknown): boolean =>
 				? Object.values(value).some(hasTemplate)
 				: false
 
+/** A field's name inside a sentence: "replyTo" is "reply to". */
+const inWords = (name: string): string =>
+	name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
+
 /**
  * Why a step's input does not fit its command, in words; null when it does, or when all that is
  * unknown is what a template will say. A field given a template is left to the run; every other
@@ -86,7 +90,9 @@ export const actProblem = (command: string, input: unknown): string | null => {
 	}
 	const missing = fields.filter((field) => !field.optional && !given.includes(field.name))
 	if (missing.length > 0) {
-		return `${command} needs ${missing.map((field) => field.name).join(", ")}.`
+		// read on the step's own card, beside the field it names. SEEN: "MessagePost needs body."
+		const fields_ = missing.map((field) => inWords(field.name))
+		return `Fill in its ${fields_.slice(0, -1).join(", ")}${fields_.length > 1 ? " and " : ""}${fields_.at(-1) ?? ""}.`
 	}
 	if (named === "MessagePost" && !MESSAGE_HOMES.some((home) => given.includes(home))) {
 		return "Say where it is posted: a channel, an issue, a project or a doc."

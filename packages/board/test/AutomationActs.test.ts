@@ -97,7 +97,7 @@ describe("an act step's input, checked at save", () => {
 
 	it("is refused for a field the command does not take, a missing one, and a value that does not read", () => {
 		assert.match(actProblem("IssueFile", { title: "x", colour: "red" }) ?? "", /takes no "colour"/u)
-		assert.match(actProblem("IssueFile", {}) ?? "", /needs title/u)
+		assert.match(actProblem("IssueFile", {}) ?? "", /^Fill in its title\.$/u)
 		assert.match(actProblem("IssueFile", { title: 3 }) ?? "", /^IssueFile: title /u)
 	})
 
