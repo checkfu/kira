@@ -13,6 +13,36 @@ export const storedIn = (html: string): ReadonlyArray<string> => [
 	),
 ]
 
+/** A shader in a layer's HTML, as the board writes one: its settings, then its style, its still look first. */
+const SHADER = / data-shader="([^"]*)" style="background-image: linear-gradient\([^)]*\)([^"]*)"/gu
+const PX = (prop: string) => new RegExp(`(?:^|[; ])${prop}: (\\d+(?:\\.\\d+)?)px`, "u")
+
+/** How large a shader is painted that is not a set size in pixels: it is stretched to fit. */
+const SHADER_SIDE = 512
+
+/**
+ * A layer's HTML with each shader in it as a picture of it, for where none can be painted: a
+ * saved file, or a picture. `paint` answers a picture's address; a shader it can't paint stays
+ * the gradient of its colors.
+ */
+export const withShots = (
+	html: string,
+	paint: (
+		content: string,
+		size: { readonly width: number; readonly height: number },
+	) => string | undefined,
+): string =>
+	html.replaceAll(SHADER, (whole: string, settings: string, style: string) => {
+		const side = (prop: string) => Number(PX(prop).exec(style)?.[1] ?? SHADER_SIDE)
+		const shot = paint(settings.replaceAll("&quot;", '"').replaceAll("&amp;", "&"), {
+			width: side("width"),
+			height: side("height"),
+		})
+		return shot === undefined
+			? whole
+			: ` data-shader="${settings}" style="background-image: url(&quot;${shot}&quot;); background-size: 100% 100%${style}"`
+	})
+
 /** A font the design carries, as the picture is given it: its family, and its bytes as data. */
 export interface HeldFont extends Omit<FontSource, "file"> {
 	readonly data: string
