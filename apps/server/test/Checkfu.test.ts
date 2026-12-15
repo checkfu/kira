@@ -88,6 +88,7 @@ const start = (
 		readonly environment?: string
 		readonly vaults?: ReadonlyArray<string>
 		readonly asks?: "never" | "commands_and_files"
+		readonly project?: string
 	} = {},
 ) =>
 	Effect.flatMap(
@@ -190,6 +191,44 @@ describe("starting a run with a repository", () => {
 				assert.include(body, '"environment_id":"env_node"')
 				assert.include(body, '"vault_ids":["vault_npm","vault_1"]')
 				assert.include(body, '"machine_credentials":[{"credential_id":"cred_api"}]')
+			}),
+	)
+})
+
+describe("a repository's access a project's form made", () => {
+	const kept = (project: string) => ({
+		...prefix(`cred_${project}`, REPO),
+		metadata: { kira_key: "repository", kira_project: project, kira_set_by: "Ada" },
+	})
+
+	it.effect("is used by a session of that project, and by no session of another", () =>
+		Effect.gen(function* () {
+			const mine = host([kept("pa")])
+			yield* start(REPO, mine.layer, { project: "pa" })
+			assert.include(asked(mine.made), '"machine_credentials":[{"credential_id":"cred_pa"}]')
+			// a session of project B is started without project A's access: mounted bare
+			const other = host([kept("pa")])
+			yield* start(REPO, other.layer, { project: "pb" })
+			assert.notInclude(asked(other.made), "machine_credentials")
+			assert.include(asked(other.made), '"resources"')
+			// and one that names no project does not get it either
+			const none = host([kept("pa")])
+			yield* start(REPO, none.layer)
+			assert.notInclude(asked(none.made), "machine_credentials")
+		}),
+	)
+
+	it.effect(
+		"leaves what was set up before the form working: found for any project, as it was",
+		() =>
+			Effect.gen(function* () {
+				const old = host([prefix("cred_old", REPO)])
+				yield* start(REPO, old.layer, { project: "pb" })
+				assert.include(asked(old.made), '"machine_credentials":[{"credential_id":"cred_old"}]')
+				// the project's own wins over a wider one found earlier in the list
+				const both = host([prefix("cred_wide", "https://github.com/acme"), kept("pb")])
+				yield* start(REPO, both.layer, { project: "pb" })
+				assert.include(asked(both.made), '"credential_id":"cred_pb"')
 			}),
 	)
 })

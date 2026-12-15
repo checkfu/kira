@@ -39,6 +39,7 @@ const checkfuAnswering = (
 		readonly text: string
 		readonly repo?: string | undefined
 		readonly environment?: string | undefined
+		readonly project?: string | undefined
 		readonly vaults?: ReadonlyArray<string> | undefined
 	}
 	const asked: Array<Asked> = []
@@ -340,6 +341,8 @@ describe("starting a run", () => {
 			const made = checkfuAnswering(["cf_0"], { environments: ["env_cloud"], vaults: [] })
 			yield* startRun(board, made.checkfu, session, ada)
 			assert.strictEqual(made.asked[0]?.environment, "env_cloud")
+			// told which project it is, so access another project's form made is not given to it
+			assert.strictEqual(made.asked[0]?.project, "p")
 		}),
 	)
 
