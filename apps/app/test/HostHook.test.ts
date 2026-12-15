@@ -38,7 +38,7 @@ const start = (
 	door: string | null,
 ) =>
 	Effect.map(HtmlScene.make(HearFromHost, {}), (s) =>
-		s.loaded("hook", { lacks: [], ...hook }).loaded("door", { url: door }),
+		s.loaded("hook", { lacks: [], machines: null, ...hook }).loaded("door", { url: door }),
 	)
 
 describe("hearing from the agent service at once", () => {
