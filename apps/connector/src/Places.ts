@@ -339,6 +339,20 @@ const sizeOf = (path: string): Effect.Effect<number | null> =>
 		return Effect.sync(() => void reading.kill())
 	})
 
+/** What came of it, with why it stays written down, so its place says so in Kira. */
+const noting = <A extends { readonly _tag: string }>(
+	session: string,
+	work: Effect.Effect<A | Stays | undefined>,
+) =>
+	Effect.tap(work, (came) =>
+		Effect.gen(function* () {
+			const record = yield* read(session)
+			if (came !== undefined && "why" in came && record !== undefined) {
+				yield* write(session, { ...record, stays: came.why })
+			}
+		}),
+	)
+
 /** The sessions whose records say so. */
 const having = (is: (record: Kept) => boolean) =>
 	Effect.gen(function* () {
@@ -725,20 +739,6 @@ export const makePlaces = (run: Git = git) => {
 			yield* write(session, open)
 			return { _tag: "Back", place: placeOf(open), whole: back.whole } as const
 		})
-
-	/** What came of it, with why it stays written down, so its place says so in Kira. */
-	const noting = <A extends { readonly _tag: string }>(
-		session: string,
-		work: Effect.Effect<A | Stays | undefined>,
-	) =>
-		Effect.tap(work, (came) =>
-			Effect.gen(function* () {
-				const record = yield* read(session)
-				if (came !== undefined && "why" in came && record !== undefined) {
-					yield* write(session, { ...record, stays: came.why })
-				}
-			}),
-		)
 
 	return {
 		putAway: (session: string, deleteBranch = false) =>
