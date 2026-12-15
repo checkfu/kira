@@ -164,6 +164,12 @@ describe("a channel with more messages than a page", () => {
 			yield* page.expect(said(101)).toExist()
 			yield* page.expect(said(100)).toBeAbsent()
 			yield* page.expect(said(200)).toExist()
+			// back at the newest, only its page is held, and the older ones are there to read in again
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: true })
+			yield* page.expect(said(150)).toBeAbsent()
+			yield* page.expect(said(200)).toExist()
+			yield* page.mounted(ObserveViewport, { _tag: "ReachedTop" })
+			yield* page.expect(said(150)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
