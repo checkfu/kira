@@ -2653,11 +2653,7 @@ export const makeCheckfu = (
 
 		/** Takes a key away: archived on the host, which then holds nothing of it. One already gone is done. */
 		const removeKey = (vault: string, credential: string) =>
-			send(
-				HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`).pipe(
-					HttpClientRequest.bodyJsonUnsafe({}),
-				),
-			).pipe(
+			send(HttpClientRequest.post(`/v1/vaults/${vault}/credentials/${credential}/archive`)).pipe(
 				Effect.asVoid,
 				Effect.catchIf(
 					(error) => error.status === 404,
