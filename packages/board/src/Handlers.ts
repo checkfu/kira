@@ -733,6 +733,8 @@ export const handlers = (
 		Sessions: ({ take }, { headers }) => read("Sessions", headers, () => board.sessions.list(take)),
 		SessionChanges: ({ bot, day }, { headers }) =>
 			read("SessionChanges", headers, () => board.sessions.changes(bot, day)),
+		BotTimeline: ({ asked }, { headers }) =>
+			read("BotTimeline", headers, (actor) => board.timeline.of(asked, actor)),
 		SessionUndo: ({ bot, day, key }, { headers }) =>
 			change("SessionUndo", headers, (actor) => board.sessions.undo(bot, day, actor, key)),
 		SessionUndoPlan: ({ bot, day }, { headers }) =>

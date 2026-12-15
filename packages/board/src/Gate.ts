@@ -72,6 +72,7 @@ export const REACH = {
 	Refusals: "read",
 	Sessions: "read",
 	SessionChanges: "read",
+	BotTimeline: "read",
 	Approvals: "read",
 	ApprovalsPast: "read",
 	Machines: "read",
