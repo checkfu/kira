@@ -29,7 +29,14 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { browserUsed, CodeEvent, handoffOf, planOf, planProgress } from "@kira/board/CodeFeed"
+import {
+	ASK_TOOL,
+	browserUsed,
+	CodeEvent,
+	handoffOf,
+	planOf,
+	planProgress,
+} from "@kira/board/CodeFeed"
 import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
@@ -122,7 +129,6 @@ import { PullComments } from "./PullComments.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { MachineComposer } from "./MachineComposer.ts"
-import { ASK_TOOL } from "@kira/board/CodeFeed"
 import { asking, endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"

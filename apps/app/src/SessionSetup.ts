@@ -83,7 +83,7 @@ const styles = stylex.create({
 		padding: space.md,
 		maxBlockSize: 360,
 		overflow: "auto",
-		borderRadius: corner.md,
+		borderRadius: corner.control,
 		backgroundColor: color.panel,
 		color: color.fg,
 		fontFamily: family.mono,
