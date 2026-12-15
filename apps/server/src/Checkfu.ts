@@ -43,7 +43,7 @@ import { FINDINGS_SCHEMA, REVIEW_TOOL } from "@kira/board/CodeReviews"
 import { serversOf, toolsetsOf } from "./AgentConnections.ts"
 import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
-import type { Spend } from "./AutomationSpend.ts"
+import type { SessionSpend } from "./AutomationSpend.ts"
 import type { TurnCost } from "@kira/board/Costs"
 import { CURRENT_HOST, lacksOf, OpenApi, releaseOf } from "./HostCan.ts"
 import type { HostRelease } from "./HostCan.ts"
@@ -401,7 +401,13 @@ const RunStep = Schema.Struct({
 	/** the session an agent step worked in: what it spent is kept there */
 	session_id: Schema.optional(Schema.String),
 	/** what went wrong at this step, if it failed */
-	error: Schema.optional(Schema.Struct({ message: Schema.String })),
+	error: Schema.optional(
+		Schema.Struct({
+			message: Schema.String,
+			/** what kind, in the host's word: "budget_reached", when a spending limit stopped it */
+			type: Schema.optional(Schema.String),
+		}),
+	),
 	/** what it gave back: in a dry run, what an outward step would have sent */
 	output: Schema.optional(Schema.Json),
 	/** an at-once step's branches, over: the host's id of each, by the step it starts at */
@@ -445,12 +451,23 @@ export interface WaitAt {
 	readonly branch?: string
 }
 
+/** A session a run's agent step opened. */
+export interface OfRun {
+	readonly id: string
+	/** the at-once branch its step is in; null for the run's own */
+	readonly branch: string | null
+	/** the most it may spend, in millionths of a dollar; null: no limit */
+	readonly limit: number | null
+}
+
 /** A session as the host lists it: the run, and the branch of it, that made it. */
 const RunSession = Schema.Struct({
 	id: Schema.String,
 	automation_run: Schema.optional(
 		Schema.Struct({ run_id: Schema.String, branch_id: Schema.optional(Schema.String) }),
 	),
+	/** the most it may spend, in millionths of a dollar, as the host was last told */
+	model_spend_limit_micro_usd: Schema.optional(Schema.Finite),
 })
 
 const Block = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })
@@ -2073,7 +2090,7 @@ export const makeCheckfu = (
 		 * for some, its requests are read one by one and those counted at the stated rate. A session
 		 * it no longer has says nothing.
 		 */
-		const sessionSpend = (session: string): Effect.Effect<Spend, CheckfuError> =>
+		const sessionSpend = (session: string): Effect.Effect<SessionSpend, CheckfuError> =>
 			Effect.gen(function* () {
 				const usage = yield* json(
 					SessionSpent,
@@ -2081,11 +2098,13 @@ export const makeCheckfu = (
 				)
 				const tokens = usage.recorded_usage.input_tokens + usage.recorded_usage.output_tokens
 				if (usage.unpriced_requests === 0) {
-					return { tokens, micros: usage.known_cost_micro_usd ?? 0 }
+					const micros = usage.known_cost_micro_usd ?? 0
+					return { tokens, micros, priced: micros > 0 }
 				}
 				const requests = yield* all(`/v1/sessions/${session}/usage/requests`, RequestSpent)
 				return {
 					tokens,
+					priced: false,
 					micros: requests.reduce(
 						(micros, { cost, usage: used }) =>
 							micros +
@@ -2097,7 +2116,7 @@ export const makeCheckfu = (
 			}).pipe(
 				Effect.catchIf(
 					(error) => error.status === 404,
-					() => Effect.succeed(NOTHING),
+					() => Effect.succeed({ ...NOTHING, priced: false }),
 				),
 			)
 
@@ -2957,9 +2976,11 @@ export const makeCheckfu = (
 							automation_id: run.automation_id,
 							...(run.created_at === undefined ? {} : { "created_at[gte]": run.created_at }),
 						}),
-						(sessions): ReadonlyArray<{ readonly id: string; readonly branch: string | null }> =>
-							sessions.flatMap(({ id, automation_run: made }) =>
-								made?.run_id === run.id ? [{ id, branch: made.branch_id ?? null }] : [],
+						(sessions): ReadonlyArray<OfRun> =>
+							sessions.flatMap(({ id, automation_run: made, model_spend_limit_micro_usd: limit }) =>
+								made?.run_id === run.id
+									? [{ id, branch: made.branch_id ?? null, limit: limit ?? null }]
+									: [],
 							),
 					)
 

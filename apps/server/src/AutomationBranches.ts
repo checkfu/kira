@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect"
-import type { Checkfu, CheckfuError, CheckfuRun, WaitAt } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError, CheckfuRun, OfRun, WaitAt } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 
 // A run's at-once branches. The agent service runs each branch as a run of its own inside the run:
@@ -9,7 +9,7 @@ import { faultOf } from "./HostWhy.ts"
 /** A run with its branches' steps in their place, and the sessions still at work. */
 export interface WholeRun extends CheckfuRun {
 	/** sessions of steps the host doesn't list yet: an agent step is listed once it is over */
-	readonly working: ReadonlyArray<string>
+	readonly working: ReadonlyArray<OfRun>
 }
 
 /** The most branches of one run that are read: the host reads no more of a run either. */
@@ -90,7 +90,7 @@ export const wholeRun = (
 		return {
 			...run,
 			steps,
-			working: sessions.flatMap(({ id }) => (listed.has(id) ? [] : [id])),
+			working: sessions.filter(({ id }) => !listed.has(id)),
 		}
 	})
 
