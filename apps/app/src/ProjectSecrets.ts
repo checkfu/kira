@@ -1,5 +1,5 @@
 import { REPO_ACCESS_HELP } from "@kira/board/ProjectSecrets"
-import { ProjectApi, SecretsListed } from "@kira/wire/ProjectApi"
+import { ProjectApi } from "@kira/wire/ProjectApi"
 import { Effect, Option, Redacted, Schema } from "effect"
 import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -32,8 +32,6 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 // and when. Who may change them is the project's lead's (or, with none, its maker's), asked of the
 // server before anything is sent on. The typed value is held only while the sheet is open and is let
 // go of the moment it is sent.
-
-const Secrets = SecretsListed
 
 /** Whether a project's repository has access, for which address, by whom. */
 export class RepoAccessOf extends UiHttpApi.QueryService<RepoAccessOf>()("kira/RepoAccessOf", {
