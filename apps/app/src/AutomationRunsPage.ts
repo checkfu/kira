@@ -11,7 +11,7 @@ import { LIST_ROW } from "./Density.ts"
 import { AutomationRunsOf, NOT_LOADED, readFailed } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { automationHref } from "./routes.ts"
+import { automationRunHref } from "./routes.ts"
 import { runWhyWords } from "./RunSteps.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
@@ -22,7 +22,7 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
 // Every automation's runs: those going first, the oldest first, then the newest ended. Each opens
-// its automation, where it is stopped or retried and its steps are read.
+// its own page, where its steps are read, and it is stopped, retried or run again.
 
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -102,7 +102,7 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 			// run's page keeps them behind Details and says what this says
 			{ note: runWhyWords(run.why) }
 		: {}),
-	href: automationHref(run.automation),
+	href: automationRunHref(run.automation, run.number),
 	values: {
 		// a test or a try says so first; which step and why are on its own page
 		state: stateWords(run),

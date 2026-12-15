@@ -62,8 +62,10 @@ if (typeof document !== "undefined" && !(key in document)) {
 }
 
 const cell = stylex.create({
-	// the label gives way, down to nothing; icons and keys beside it keep their size
-	text: { minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// the label gives way, down to nothing; icons and keys beside it keep their size. Its line is as
+	// tall as its letters, and cutting it short cut the tails off "g" and "y" too: the padding is
+	// room for them, and the margin takes it back, so the control is no taller
+	text: { minInlineSize: 0, paddingBlock: 4, marginBlock: -4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 })
 
 // A builder of this class puts each text child in a cell that can shrink. Effect UI copies a builder

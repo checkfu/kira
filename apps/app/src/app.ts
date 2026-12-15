@@ -20,6 +20,7 @@ import { CodeAfter, CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomeP
 import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
 import { AutomationPage } from "./AutomationPage.ts"
+import { AutomationRunPage } from "./AutomationRunPage.ts"
 import { AutomationsPage } from "./AutomationsPage.ts"
 import { BuiltInRulesPage } from "./BuiltInRulesPage.ts"
 import { ChatPage } from "./ChatPage.ts"
@@ -238,6 +239,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	AutomationNew: "automations",
 	AutomationCopy: "automations",
 	Automation: "automations",
+	AutomationRun: "automations",
 	Dashboard: "home",
 	Error: "code",
 	Bots: "bots",
@@ -443,6 +445,11 @@ export const app = createApp({
 				return AutomationPage(h, {
 					key: `automation:${route.params.id}`,
 					props: { id: route.params.id, drafting: route.search.drafting ?? null },
+				})
+			case "AutomationRun":
+				return AutomationRunPage(h, {
+					key: `automation-run:${route.params.id}:${route.params.number}`,
+					props: { id: route.params.id, number: route.params.number },
 				})
 			case "Dashboards":
 				return DashboardsPage(h, { key: "dashboards", props: {} })

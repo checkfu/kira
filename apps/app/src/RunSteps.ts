@@ -14,10 +14,10 @@ import { ToolCallRow } from "./ui/uicontext/components/ToolCall.ts"
 import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A run's steps, read through Kira: what started it, then each step with what it is, what went
-// wrong there and what it gave back, with credentials hidden and long values cut. Each opens to
-// read. What a step is shows as its version wrote it: Checkfu keeps no step's filled-in input, so
-// the page says "as written" and never a value it would have to guess. Steps the run never came
+// A run's steps, read through Kira: each with what it is, what it was given, what went wrong there
+// and what it gave back, with credentials hidden and long values cut. Each opens to read. Checkfu
+// keeps no step's filled-in input: what a step was given is its text as Kira fills it in, and says
+// so; where nothing was filled, it is the text as its version wrote it. Steps the run never came
 // to are listed too, saying so.
 
 const styles = stylex.create({
@@ -60,7 +60,7 @@ const styles = stylex.create({
 /** How often open steps of a run going read the host again. */
 const FOLLOW_EVERY = "4 seconds"
 
-/** A value a step gave back or a run started with, as text: a cut one is already text. */
+/** A value a step gave back, as text: a cut one is already text. */
 const shownText = (value: TraceStep["output"]) =>
 	typeof value === "string" ? value : JSON.stringify(value, null, 2)
 
@@ -263,27 +263,14 @@ export const stepCost = (micros: number): string =>
 	micros < 10_000 ? "under $0.01" : `$${(micros / 1_000_000).toFixed(2)}`
 
 /**
- * A run's steps as rows that open: what started it first, then each step it came to, then the
+ * A run's steps as rows that open: each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
  * still be.
  */
 export const stepRows = (
 	steps: ReadonlyArray<TraceStep>,
-	started: TraceStep["output"],
 	going: boolean,
 ): ReadonlyArray<ToolCall> => [
-	...(started === null
-		? []
-		: [
-				{
-					id: "started",
-					title: "What started it",
-					status: "succeeded" as const,
-					tool: "data",
-					result: shownText(started),
-					resultLabel: "It started with",
-				},
-			]),
 	...steps.map((step, at): ToolCall => {
 		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
 		const notes = [
@@ -300,7 +287,12 @@ export const stepRows = (
 			status: !step.reached ? "skipped" : step.failed !== null ? "failed" : "succeeded",
 			...(mark === undefined ? {} : { tool: mark }),
 			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
-			...(step.written === null ? {} : { input: step.written, inputLabel: "As written" }),
+			// what it was given, filled in from what Kira holds; else its words as the version wrote them
+			...(step.filled !== null
+				? { input: step.filled, inputLabel: "As Kira reads it" }
+				: step.written === null
+					? {}
+					: { input: step.written, inputLabel: "As written" }),
 			// what it gave back, or else the raw line it failed with: plain words say why, below
 			...(step.output !== null
 				? { result: saidBy(step) ?? shownText(step.output), resultLabel: "It gave back" }
@@ -405,7 +397,7 @@ export const RunSteps = Html.component({
 							h.ol
 								.attrs({ "aria-label": "Steps run", ...sx(styles.steps) })
 								.children(
-									stepRows(steps, read?.started ?? null, h.props.going).map((row) =>
+									stepRows(steps, h.props.going).map((row) =>
 										h.li.key(row.id).children(ToolCallRow(h, row, { key: `run:${h.props.run}` })),
 									),
 								),

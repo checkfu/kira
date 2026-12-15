@@ -283,6 +283,34 @@ export class RetryAutomationRun extends Command.Service<RetryAutomationRun>()(
 	)
 }
 
+/** Runs an ended run's delivery again from the start, as it was or with `input` in its place. */
+export class RunAutomationAgain extends Command.Service<RunAutomationAgain>()(
+	"kira/RunAutomationAgain",
+	{
+		args: { id: Id, was: Schema.String, input: Schema.optional(Schema.String) },
+		success: Admitted,
+		error: Failure,
+		invalidates: ({ id }) => [
+			AutomationsOf,
+			AutomationGlancesOf,
+			AutomationRunsOf,
+			AutomationOf.entry({ id }),
+		],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ was, input }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.AutomationRunAgain({ was, key, ...(input === undefined ? {} : { input }) }),
+						),
+					),
+		),
+	)
+}
+
 /** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
 export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
 	"kira/StopAutomationRun",
@@ -290,7 +318,8 @@ export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
 		args: { id: Id, run: Schema.String },
 		success: Schema.Struct({}),
 		error: Failure,
-		invalidates: ({ id }) => [
+		invalidates: ({ id, run }) => [
+			AutomationRunOf.entry({ run }),
 			AutomationsOf,
 			AutomationGlancesOf,
 			AutomationRunsOf,
@@ -317,6 +346,14 @@ export class AutomationRunsOf extends UiRpc.QueryService<AutomationRunsOf>()(
 		staleTime: "15 seconds",
 	},
 ) {}
+
+/** One run, whatever its age, with what it started with for the person it runs as. */
+export class AutomationRunOf extends UiRpc.QueryService<AutomationRunOf>()("kira/AutomationRun", {
+	group: Api,
+	client: KiraClient,
+	tag: "AutomationRunGet",
+	staleTime: "15 seconds",
+}) {}
 
 /** A run's steps as Checkfu ran them, read through Kira: a person's read alone. */
 export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsOf>()(
@@ -393,6 +430,8 @@ export const AutomationsData = pipe(
 	and(held(SetBuiltInRule)),
 	and(held(RetryAutomationRun)),
 	and(held(StopAutomationRun)),
+	and(held(RunAutomationAgain)),
+	and(refreshed(AutomationRunOf)),
 	and(refreshed(AutomationRunStepsOf)),
 	and(held(RefreshRunSteps)),
 	and(refreshed(AutomationRunsOf)),

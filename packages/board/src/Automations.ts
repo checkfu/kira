@@ -1928,7 +1928,7 @@ export const makeAutomations = (
 					id: `msg_end_${digestOf(run.id)}`,
 					homeType: "channel",
 					home: notify.to.channel,
-					body: endMessage(existing(run.automation), said),
+					body: endMessage(existing(run.automation), run.number, said),
 				},
 				automationsActor(at),
 				`end:${run.id}:told`,

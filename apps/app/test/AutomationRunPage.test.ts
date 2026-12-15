@@ -1,0 +1,173 @@
+import type { Definition } from "@kira/board/Automations"
+import { SECRET_SHOWN } from "@kira/board/WebHeaders"
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { AutomationRunPage } from "../src/AutomationRunPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { beganAt } from "../src/RunSteps.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// One run on its own page, on a real board in memory: what started it, its steps, and the same
+// delivery run again. Each step's words are covered in RunSteps.test.ts.
+
+const BEN = "ben@example.com"
+const BOT = `agent_${"c".repeat(32)}`
+const REX = `agent_${"f".repeat(32)}`
+
+const hooked: Definition = {
+	trigger: { kind: "webhook" },
+	start: "summarize",
+	steps: {
+		summarize: { kind: "agent", prompt: "Summarize {{trigger.body.title}}.", next: "post" },
+		post: { kind: "web", method: "POST", url: "https://hooks.example.com/x", next: null },
+	},
+	bot: BOT,
+	budget: 200,
+}
+const delivered = { title: "Crash on save", token: "whsec_123" }
+
+const TheRun = Html.component({
+	name: "TheRun",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationRunPage(h, { key: "page", props: { id: "a1", number: "1" } }),
+				}),
+		}),
+})
+
+type Made = Parameters<NonNullable<Parameters<typeof world>[0]>>[0]
+
+/** a1 on, as its person's, with one webhook run started. */
+const started =
+	(who = BEA, bot = BOT) =>
+	(made: Made) => {
+		if (who !== BEA) {
+			made.people.invite(who, person(BEA, 1))
+			made.people.join(who, "Ben", person(who, 2))
+		}
+		made.bots.connect(bot, "Claude", person(who, 2))
+		made.automations.create({ id: "a1", title: "Morning summary" }, person(who, 3), "a1")
+		const saved = made.automations.saveDraft("a1", 0, { ...hooked, bot }, person(who, 4), "d1")
+		made.automations.turnOn("a1", 1, saved.digest, {}, person(who, 5), "on")
+		made.automations.admit(
+			"a1",
+			{
+				key: "hook:1",
+				cause: { kind: "webhook" },
+				outside: true,
+				input: JSON.stringify(delivered),
+			},
+			6,
+		)
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		made.automations.started("a1.1", "run_1", 7)
+	}
+const button = (name: string) => HtmlLocator.role("button", { name, exact: true })
+
+describe("a run's own page", () => {
+	it("says what started it with credentials hidden, and stops it while it goes", async () => {
+		const { board, layer } = world(started())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "What it was started with" }))
+				.toHaveText(`{ "title": "Crash on save", "token": "${SECRET_SHOWN}" }`)
+			yield* page.expect(Locator.text("whsec_123", { exact: false })).toBeAbsent()
+			// here nothing holds Checkfu to read: it says so, in words
+			yield* page.expect(Locator.text("Runs' steps can't be read here.")).toExist()
+			yield* page.expect(button("Run again")).toBeAbsent()
+			yield* page.click(button("Stop"))
+			yield* page.expect(Locator.text("Stopping it.")).toExist()
+			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("runs the same delivery again", async () => {
+		const { board, layer } = world((made) => {
+			started()(made)
+			made.automations.ended("a1.1", "done", 0, 9)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.click(button("Run again"))
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.run("a1.2")?.cause.kind, "webhook")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("runs it again with changes, saying in the dialog what is wrong with them", async () => {
+		const { board, layer } = world((made) => {
+			started()(made)
+			made.automations.ended("a1.1", "failed", 0, 9, undefined, undefined, "post: no")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page.expect(button("Retry")).toExist()
+			yield* page.click(button("Run again with changes"))
+			const field = HtmlLocator.label("What to start it with")
+			yield* page.type(field, "{title:")
+			yield* page.click(button("Run it"))
+			yield* page.expect(Locator.text("That isn't JSON", { exact: false })).toExist()
+			assert.isUndefined(board.automations.run("a1.2"))
+			yield* page.type(field, JSON.stringify({ title: "Crash on open", token: SECRET_SHOWN }))
+			yield* page.click(button("Run it"))
+			yield* TestHost.settle
+			const read = board.automations.runRead("a1.2", person(BEA, 20)).started
+			assert.deepStrictEqual(read.kind === "input" && JSON.parse(read.words), {
+				title: "Crash on open",
+				token: SECRET_SHOWN,
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// The reference's run history shows a running run as it goes: the steps of a run going are read
+	// from the host again while it goes, so a step the host finishes shows by itself
+	it("reads a going run's steps again, so a finished step shows", async () => {
+		const held: Array<{ step: string; failed: string | null; output: string | null }> = []
+		const { layer } = world(started(), [], undefined, null, [], () => held)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			// SEEN: for about 30 seconds a new run said only "No step has run yet."
+			yield* page.expect(Locator.text(`Starting… It began at ${beganAt(7)}.`)).toExist()
+			held.push({ step: "list_issues", failed: null, output: "KIR-2 is the only issue." })
+			yield* TestClock.adjust("5 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("KIR-2 is the only issue.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("is the run and its steps' titles alone for anyone else, with whose they are", async () => {
+		const held = [{ step: "summarize", failed: null, output: "Ben's private notes." }]
+		const { layer } = world(started(BEN, REX), [], undefined, null, [], () => held)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRun, {})
+			yield* page
+				.expect(Locator.text("Only Ben can read what this run's steps took in and gave back."))
+				.toHaveCount(2)
+			const ran = HtmlLocator.role("list", { name: "Steps run" })
+			for (const title of ["Step 1, Summarize", "Step 2, Post"]) {
+				yield* page.expect(Locator.inside(ran, Locator.text(title))).toExist()
+			}
+			for (const hidden of ["Ben's private notes.", "Crash on save"]) {
+				yield* page.expect(Locator.text(hidden, { exact: false })).toBeAbsent()
+			}
+			yield* page.expect(button("Stop")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
