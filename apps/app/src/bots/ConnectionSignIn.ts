@@ -18,7 +18,10 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 // bot's own vault.
 
 export const SignInStand = Schema.Struct({
-	standing: Schema.Literals(["none", "waiting", "connected", "refused", "abandoned"]),
+	// a standing an older page does not know is read as not finished, never as an error
+	standing: Schema.Literals(["none", "waiting", "connected", "refused", "abandoned"]).pipe(
+		Schema.catchDecoding(() => Effect.succeedSome("abandoned" as const)),
+	),
 	words: Schema.String,
 })
 export type SignInStand = typeof SignInStand.Type

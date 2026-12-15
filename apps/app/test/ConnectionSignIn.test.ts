@@ -9,7 +9,7 @@ import {
 	SIGN_IN_ABOUT,
 	SignInOf,
 } from "../src/bots/ConnectionSignIn.ts"
-import type { SignInStand } from "../src/bots/ConnectionSignIn.ts"
+import { SignInStand } from "../src/bots/ConnectionSignIn.ts"
 import { StageMessage, world } from "./world.ts"
 
 // Signing in to an app with an account, on a connection's card: what it says of how the last try went, in
@@ -112,5 +112,15 @@ describe("a connection's account sign-in", () => {
 			Effect.provide(Layer.provideMerge(layer, world().layer)),
 			Effect.runPromise,
 		)
+	})
+})
+
+describe("what an older page reads", () => {
+	it("takes a standing it does not know as not finished, never an error", () => {
+		const read = Schema.decodeUnknownSync(SignInStand)({
+			standing: "paused-by-the-future",
+			words: "x",
+		})
+		assert.strictEqual(read.standing, "abandoned")
 	})
 })
