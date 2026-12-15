@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema"
+import { KiraNote } from "./SentWith.ts"
 
 /**
  * What a Code session's live feed carries, from Kira's server to the screen: each thing that happened
@@ -58,29 +59,50 @@ export const CodeEvent = Schema.Struct({
 	change: Schema.optional(Schema.NullOr(CodeChange)),
 	/** for a call that asked, the answer it got, and a denied call's result: where the yes stands */
 	gate: Schema.optional(Schema.NullOr(CodeGate)),
+	/** for a message Kira wrote by itself: what it is, read from what was sent with it and never from its words */
+	kira: Schema.optional(Schema.NullOr(KiraNote)),
 })
 export type CodeEvent = typeof CodeEvent.Type
 
 /**
- * How each message begins that tells an agent of its session (its project, its issue, the changes
- * to review) and is Kira's, not its person's. The host reads all the first messages as one turn.
+ * How each message began that told an agent of its session (its project, its issue, the changes to
+ * review), before such a message carried a note of its own (SentWith.ts): sessions from then are
+ * still read. The host reads all the first messages as one turn.
  */
 export const ABOUT_SESSION = "[From Kira, about this session]\n\n"
 
-/**
- * The events with a session's first messages as the one its person sent: what Kira told the agent
- * is left out, and a prompt that went in several is put together, under the first one's id. A
- * session from before ABOUT_SESSION has one first message, left as it is.
- */
-export const withOneOpening = (events: ReadonlyArray<CodeEvent>): ReadonlyArray<CodeEvent> => {
+/** Whether a message tells an agent of its session, and is not its person's. */
+export const isAbout = (event: {
+	readonly text: string
+	readonly kira?: KiraNote | null | undefined
+}): boolean => event.kira?.kind === "about" || event.text.startsWith(ABOUT_SESSION)
+
+/** What such a message says. */
+export const aboutWords = (text: string): string =>
+	text.startsWith(ABOUT_SESSION) ? text.slice(ABOUT_SESSION.length) : text
+
+/** A session's first messages, which are one turn: from the first said to the agent's first act. */
+const openingOf = (events: ReadonlyArray<CodeEvent>) => {
 	const from = events.findIndex((event) => event.type === "user.message")
-	if (from === -1) {
-		return events
-	}
 	const after = events.findIndex((event, at) => at > from && event.type !== "user.message")
 	const until = after === -1 ? events.length : after
-	const opening = events.slice(from, until)
-	const asked = opening.filter((event) => !event.text.startsWith(ABOUT_SESSION))
+	return { from, until, opening: from === -1 ? [] : events.slice(from, until) }
+}
+
+/** What Kira told a session's agent as it began, or null when it told it nothing. */
+export const aboutSession = (events: ReadonlyArray<CodeEvent>): string | null => {
+	const about = openingOf(events).opening.filter(isAbout)
+	return about.length === 0 ? null : about.map((event) => aboutWords(event.text)).join("\n\n")
+}
+
+/**
+ * The events with a session's first messages as the one its person sent: what Kira told the agent
+ * is left out (`aboutSession` has it), and a prompt that went in several is put together, under the
+ * first one's id. A session from before ABOUT_SESSION has one first message, left as it is.
+ */
+export const withOneOpening = (events: ReadonlyArray<CodeEvent>): ReadonlyArray<CodeEvent> => {
+	const { from, until, opening } = openingOf(events)
+	const asked = opening.filter((event) => !isAbout(event))
 	const first = asked[0]
 	// nothing of Kira's among them: each is a message of its own, as its person sent it
 	if (first === undefined || asked.length === opening.length) {

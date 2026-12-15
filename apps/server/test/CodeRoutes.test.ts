@@ -1,3 +1,4 @@
+import type { SentWith } from "@kira/board/SentWith"
 import { OLDER_HOST } from "@kira/board/MachineWords"
 import { filesBackIn } from "@kira/board/FilesBack"
 import { NO_SUCH_TURN, NOTHING_BEFORE, STOP_IT_FIRST } from "../src/FilesBack.ts"
@@ -119,6 +120,8 @@ const setUp = (
 	const pictured: Array<ReadonlyArray<Picture>> = []
 	/** what each message asked the host to do with it while the agent works, in the order sent */
 	const modes: Array<"steer" | "queue" | null> = []
+	/** what went with each message: who wrote it, when Kira did */
+	const notes: Array<SentWith["kira"] | null> = []
 	/** how the next messages fail, and whether the host took them all the same, as a test sets it */
 	const messageFails: Array<{ readonly landed: boolean; readonly status: number }> = []
 	const names = new Set<string>()
@@ -212,7 +215,7 @@ const setUp = (
 					return { answered: 1, plan: null }
 				}),
 			// as the host does: no message while the turn waits on a yes
-			message: (run, text, pictures = [], once, whileRunning) =>
+			message: (run, text, pictures = [], once, whileRunning, sentWith) =>
 				run === "cf_gone"
 					? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
 					: messageFails.length > 0
@@ -242,6 +245,7 @@ const setUp = (
 									takenOnce(run, text, once)
 									pictured.push(pictures)
 									modes.push(whileRunning ?? null)
+									notes.push(sentWith?.kira ?? null)
 									// a host of an older release, which does not know the field
 									return text === "old release" ? ("without" as const) : ("asked" as const)
 								}),
@@ -388,6 +392,7 @@ const setUp = (
 		messageFails,
 		pictured,
 		modes,
+		notes,
 		ask,
 		read,
 		call,
@@ -604,7 +609,7 @@ describe("Code's routes", () => {
 
 	it.effect("tell its agent to merge at its owner's press, at the commit they were shown", () =>
 		Effect.gen(function* () {
-			const { ask, board, host, modes, path, sent } = toMerge()
+			const { ask, board, host, modes, notes, path, sent } = toMerge()
 			assert.strictEqual(yield* ask(ADA, "GET", `${path}?pull=acme%2Fweb%237`), 200)
 			// only its owner, and only a pull request of this session
 			assert.strictEqual(yield* ask(BEN, "GET", `${path}?pull=acme%2Fweb%237`), 404)
@@ -618,6 +623,7 @@ describe("Code's routes", () => {
 				`\`gh pr merge 7 --repo acme/web --squash --match-head-commit ${HEAD}\``,
 			)
 			assert.strictEqual(modes.at(-1), "queue")
+			assert.deepStrictEqual(notes, [{ kind: "merge", line: "Asked to merge pull request #7" }])
 			board.projects.edit("p1", "merge_method", null, "rebase", person(ADA, 8), "p1m")
 			assert.strictEqual(yield* ask(ADA, "POST", path, { pull: PULL, head: HEAD }), 204)
 			assert.include(sent[1] ?? "", "--rebase")

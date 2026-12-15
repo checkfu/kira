@@ -7,6 +7,8 @@ import type { Project } from "./Projects.ts"
 import { onGitHub } from "./PullRequests.ts"
 import type { Checks } from "./PullRequests.ts"
 import { refusal } from "./Refused.ts"
+import { noteOf } from "./SentWith.ts"
+import type { KiraNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -110,7 +112,12 @@ export interface PullCommentSeen {
 export interface PullBatch {
 	readonly batch: string
 	readonly text: string
+	/** what goes with it: the message is Kira's, and a conversation shows this line for it */
+	readonly note: KiraNote
 }
+
+const pullNote = (number: number, failed: boolean): KiraNote =>
+	noteOf("pull", `${failed ? "Failed checks" : "Comments"} on pull request #${number}`)
 
 /** A message Kira sends by itself, and the run it goes to. */
 export interface PullTell extends PullBatch {
@@ -481,6 +488,7 @@ export const makePullComments = (
 							waiting.filter((row) => row.batch === first.batch),
 							null,
 						),
+						note: pullNote(first.number, false),
 					}
 				}
 				const picked = waiting.filter((row) => asked.has(row.id))
@@ -497,7 +505,11 @@ export const makePullComments = (
 				)
 				const batch = nameFor(lead.id)
 				claimed(batch, taken)
-				return { batch, text: pullMessage(about, taken, null) }
+				return {
+					batch,
+					text: pullMessage(about, taken, null),
+					note: pullNote(about.number, false),
+				}
 			}),
 
 		/** When Kira next has something to send by itself; null with nothing. */
@@ -553,6 +565,7 @@ export const makePullComments = (
 				if (unsure !== undefined) {
 					setTell(id, now + APART)
 					return {
+						note: pullNote(change.number, unsure.sha !== null),
 						batch: unsure.batch,
 						text: pullMessage(
 							about,
@@ -586,7 +599,14 @@ export const makePullComments = (
 					now,
 				)
 				setTell(id, now + APART)
-				return { batch, text: pullMessage(about, taken, failed), change: id, session, run: to.run }
+				return {
+					batch,
+					text: pullMessage(about, taken, failed),
+					note: pullNote(change.number, failed !== null),
+					change: id,
+					session,
+					run: to.run,
+				}
 			}),
 
 		/** The host has a message: its comments are sent. What is left of Kira's own goes APART later. */

@@ -1,4 +1,5 @@
-import { ABOUT_SESSION } from "@kira/board/CodeFeed"
+import { noteOf, sentWithBlock } from "@kira/board/SentWith"
+import type { SentWith } from "@kira/board/SentWith"
 
 // The host takes messages of a length, and refuses one that is longer, the same way each time it is
 // sent. So a long one goes as several, here and nowhere else.
@@ -36,11 +37,27 @@ export const piecesOf = (text: string, most = MESSAGE_MOST): ReadonlyArray<strin
 	return [...pieces, rest]
 }
 
-/** What Kira tells an agent of its session: each message says so first, so a feed can leave it out. */
-export const aboutPieces = (text: string): ReadonlyArray<string> =>
-	text === ""
-		? []
-		: piecesOf(text, MESSAGE_MOST - ABOUT_SESSION.length).map((piece) => `${ABOUT_SESSION}${piece}`)
+/** One message to a session: its words, and what goes with them when it is not only a person's. */
+export interface HostMessage {
+	readonly text: string
+	readonly sent: SentWith | null
+}
+
+/** A text as the messages it goes in, each carrying what is sent with it and no longer than the host takes. */
+export const messagesOf = (
+	text: string,
+	sent: SentWith | null = null,
+): ReadonlyArray<HostMessage> =>
+	piecesOf(text, MESSAGE_MOST - (sent === null ? 0 : sentWithBlock(sent).length)).map((piece) => ({
+		text: piece,
+		sent,
+	}))
+
+const ABOUT: SentWith = { kira: noteOf("about", "What Kira told it about this session") }
+
+/** What Kira tells an agent of its session: each message carries a note that says so. */
+export const aboutPieces = (text: string): ReadonlyArray<HostMessage> =>
+	text === "" ? [] : messagesOf(text, ABOUT)
 
 /**
  * A session's first messages, which the host reads as one turn: what Kira tells its agent, what its
@@ -50,8 +67,8 @@ export const openingOf = (opening: {
 	readonly about?: string | undefined
 	readonly text: string
 	readonly given?: string | undefined
-}): ReadonlyArray<string> => {
-	const asked = piecesOf(opening.text)
+}): ReadonlyArray<HostMessage> => {
+	const asked = messagesOf(opening.text)
 	// said to the agent, and by it a feed knows the pieces for one prompt: see withOneOpening
 	const long =
 		asked.length === 1

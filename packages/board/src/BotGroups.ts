@@ -6,6 +6,8 @@ import { botsIn } from "./BotMentions.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { noteOf } from "./SentWith.ts"
+import type { KiraNote } from "./SentWith.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
@@ -144,7 +146,14 @@ export type GroupView = typeof GroupView.Type
 /** What the server is to do after a message was kept: start the bot's chat, or send to the one it has. */
 export type GroupSend =
 	| { readonly _tag: "Start"; readonly chat: string; readonly bot: string; readonly text: string }
-	| { readonly _tag: "Send"; readonly chat: string; readonly bot: string; readonly text: string }
+	| {
+			readonly _tag: "Send"
+			readonly chat: string
+			readonly bot: string
+			readonly text: string
+			/** set when the words are Kira's, for a suggestion its person took */
+			readonly note: KiraNote | null
+	  }
 
 /** The bot a message goes to: the first one it names that is in the group, else the lead. */
 export const targetOf = (
@@ -405,7 +414,16 @@ export const makeBotGroups = (sql: Sql, records: Records, hosted: HostedBots) =>
 			)
 			return { _tag: "Start", chat, bot, text }
 		}
-		return { _tag: "Send", chat: existing.id, bot, text }
+		return {
+			_tag: "Send",
+			chat: existing.id,
+			bot,
+			text,
+			note:
+				turn.fromBot === null
+					? null
+					: noteOf("group-turn", `Asked to answer next, as ${hostedName(turn.fromBot)} suggested`),
+		}
 	}
 
 	const listed = (group: BotGroup): GroupListed => ({

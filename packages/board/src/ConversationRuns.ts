@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 import { dayOf } from "./Sessions.ts"
+import { noteOf } from "./SentWith.ts"
+import type { KiraNote } from "./SentWith.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -59,6 +61,15 @@ export const RUN_MARK = "Kira run: "
  */
 export const runMessage = (what: "task" | "watch", title: string, at: string, words: string) =>
 	`${RUN_MARK}${what === "task" ? "Task" : "Watch"}: ${title.replaceAll(/\s+/gu, " ").slice(0, 80)}, ${at}\n\n${words}`
+
+/** What goes with a run's message: the line its card shows, which is how it is known for Kira's. */
+export const runNote = (run: Pick<ConversationRun, "source" | "title" | "text">): KiraNote => {
+	const card = runCardOf(run.text)
+	return noteOf(
+		run.source,
+		card === undefined ? run.title : `${card.what}: ${card.title}, ${card.at}`,
+	)
+}
 
 /** The title and time a run's message names, or none when it is not one. */
 export const runCardOf = (

@@ -24,7 +24,7 @@ export const makePullClock = (
 		return []
 	}
 	const send = (tell: PullTell, now: number) =>
-		checkfu.message(tell.run, tell.text, [], tell.batch, "queue").pipe(
+		checkfu.message(tell.run, tell.text, [], tell.batch, "queue", { kira: tell.note }).pipe(
 			Effect.matchEffect({
 				onSuccess: () => Effect.sync(() => board.pullComments.sent(tell.batch, now)),
 				onFailure: (failed) =>

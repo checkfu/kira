@@ -3,6 +3,7 @@ import { APART, SETTLE } from "@kira/board/PullComments"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import type { SentWith } from "@kira/board/SentWith"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
 import { CheckfuError } from "../src/Checkfu.ts"
@@ -72,14 +73,15 @@ const setUp = () => {
 		text: string
 		name: string | undefined
 		mode: string | undefined
+		note: SentWith["kira"] | undefined
 	}> = []
 	const fails: Array<CheckfuError> = []
 	const [clock] = makePullClock(
 		board,
 		{
-			message: (run, text, _pictures, name, mode) =>
+			message: (run, text, _pictures, name, mode, sent) =>
 				Effect.suspend(() => {
-					asked.push({ run, text, name, mode })
+					asked.push({ run, text, name, mode, note: sent?.kira })
 					const failed = fails.shift()
 					return failed === undefined ? Effect.succeed("asked" as const) : Effect.fail(failed)
 				}),
@@ -104,6 +106,8 @@ describe("the clock that sends a session what was written on its pull request", 
 			assert.strictEqual(asked.length, 1)
 			assert.deepStrictEqual([asked[0]?.run, asked[0]?.mode], ["run_1", "queue"])
 			assert.include(asked[0]?.text ?? "", "> Please rename this.")
+			assert.strictEqual(asked[0]?.note?.kind, "pull")
+			assert.match(asked[0]?.note?.line ?? "", /^Comments on pull request #\d+$/u)
 			assert.strictEqual(state(), "Sent")
 			assert.isNull(yield* clock.nextDue(NOON + SETTLE))
 		}),

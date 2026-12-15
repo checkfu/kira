@@ -1,9 +1,11 @@
 import type { Board } from "@kira/board/Board"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
 import { ASK_WAIT, cappedWords } from "@kira/board/BotTasks"
-import { SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
+import { runNote, SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
 import { limitStopOf } from "@kira/board/SpendLimits"
+import { noteOf } from "@kira/board/SentWith"
+import type { KiraNote } from "@kira/board/SentWith"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
@@ -85,6 +87,24 @@ export const codeStoppedText = (
 				.filter((line) => line !== "")
 				.join("\n\n")
 
+/** The line a conversation shows for it: who stopped, and the first line of what they said. */
+export const codeStoppedNote = (
+	follow: { readonly title: string; readonly handedTo?: string | null },
+	how: CodeStopped,
+): KiraNote => {
+	const handed = follow.handedTo ?? null
+	const who = handed ?? `Session "${follow.title}"`
+	const said = how._tag === "Said" ? (how.said ?? "").trim().split("\n")[0] : ""
+	return noteOf(
+		handed === null ? "code-stopped" : "handed-back",
+		how._tag === "Failed"
+			? `${who} couldn't start`
+			: how._tag === "Asked"
+				? `${who} stopped: it asked for a yes`
+				: `${who} finished${said === "" ? "" : `: ${said}`}`,
+	)
+}
+
 /**
  * The clocks of bots that live in Kira: one that starts each task's chat when its time comes,
  * one that asks the host after those chats until each bot has answered, then tells its
@@ -140,35 +160,37 @@ export const makeBotClocks = (
 							)
 						: Effect.void
 				}
-				return checkfu.message(where.host, run.text, [], run.id).pipe(
-					Effect.flatMap(() =>
-						Effect.sync(() => board.conversationRuns.sent(run.id, where.chat, now)),
-					),
-					Effect.catch((error) =>
-						Effect.logWarning("bots: a run could not be sent to its conversation", {
-							run: run.id,
-							conversation: where.chat,
-							...faultOf(error),
-						}).pipe(
-							Effect.andThen(
-								now - run.slot > SEND_GIVE_UP
-									? Effect.sync(() => {
-											board.conversationRuns.ended(
-												run.id,
-												"failed",
-												"the agent service did not take it",
-												now,
-											)
-											// a task that could not be put to its bot three times in a row is paused
-											if (run.source === "task") {
-												board.tasks.ranBadly(run.sourceId, now)
-											}
-										})
-									: Effect.void,
+				return checkfu
+					.message(where.host, run.text, [], run.id, undefined, { kira: runNote(run) })
+					.pipe(
+						Effect.flatMap(() =>
+							Effect.sync(() => board.conversationRuns.sent(run.id, where.chat, now)),
+						),
+						Effect.catch((error) =>
+							Effect.logWarning("bots: a run could not be sent to its conversation", {
+								run: run.id,
+								conversation: where.chat,
+								...faultOf(error),
+							}).pipe(
+								Effect.andThen(
+									now - run.slot > SEND_GIVE_UP
+										? Effect.sync(() => {
+												board.conversationRuns.ended(
+													run.id,
+													"failed",
+													"the agent service did not take it",
+													now,
+												)
+												// a task that could not be put to its bot three times in a row is paused
+												if (run.source === "task") {
+													board.tasks.ranBadly(run.sourceId, now)
+												}
+											})
+										: Effect.void,
+								),
 							),
 						),
-					),
-				)
+					)
 			},
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(Effect.sync(() => board.conversationRuns.prune(now))), Effect.asVoid)
@@ -417,6 +439,8 @@ export const makeBotClocks = (
 								codeStoppedText(follow, how),
 								[],
 								`kira-code-stopped-${follow.code}`,
+								undefined,
+								{ kira: codeStoppedNote(follow, how) },
 							)
 							.pipe(
 								Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),

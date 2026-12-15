@@ -4,7 +4,7 @@ import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
-import { HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { SendToBot } from "../src/bots/Chat.ts"
@@ -222,6 +222,45 @@ describe("a turn Kira carried on at the service's cap", () => {
 						.toExist()
 						.expect(Locator.text(CARRY_ON))
 						.toBeAbsent()
+				}),
+			),
+		)
+	})
+})
+
+describe("what Kira tells a bot by itself", () => {
+	it("is a line that opens to the words it sent, and is no bubble of the person's", () => {
+		const board = chatOf()
+		board.hosted.stood(CHAT, "working", 8)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("costs", [])
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.loaded(
+							"feed",
+							hears(
+								got(
+									event(1, "user.message", 1, {
+										text: "Kira here, not Bea: Check bot has stopped.",
+										kira: { kind: "handed-back", line: "Check bot finished: seven" },
+									}),
+								),
+							),
+						)
+						.loaded("files", [])
+						.expect(HtmlLocator.role("article", { name: "Turn: Check bot finished: seven" }))
+						.toExist()
+						.expect(Locator.tag("summary"))
+						.toHaveText("Check bot finished: seven")
+						.expect(Locator.inside(Locator.tag("details"), Locator.tag("p")))
+						.toHaveText("Kira here, not Bea: Check bot has stopped.")
 				}),
 			),
 		)
