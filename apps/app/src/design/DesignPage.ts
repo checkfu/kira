@@ -313,7 +313,7 @@ import {
 	allBeside,
 	byPlace,
 	colorsIn,
-	dropped,
+	droppedTogether,
 	engineCanvas,
 	framesFor,
 	labelOf,
@@ -2381,11 +2381,23 @@ const DesignPageMade = Html.component({
 					)
 					return addCopies(changes, copies)
 				}
-				const move = dropped(layers, layer, ownerOf(drop.over), drop.where)
-				// a locked layer stays where it is
-				return move === undefined || own?.locked === true || readFile($.queries)?.archived === true
+				// one of the layers picked takes the others with it; a locked layer stays where it is
+				const picked = [$.model.selected, ...alsoOf($.model)].flatMap((id) =>
+					id === null ? [] : [ownerOf(id)],
+				)
+				const going = new Set(
+					(picked.includes(layer) ? picked : [layer]).filter(
+						(id) => layers.find((each) => each.id === id)?.locked === false,
+					),
+				)
+				const over = ownerOf(drop.over)
+				const moves = droppedTogether(layers, going, over, drop.where)
+				return moves.length === 0 ||
+					over === layer ||
+					own?.locked !== false ||
+					readFile($.queries)?.archived === true
 					? $.model
-					: edit([{ _tag: "MoveLayer", layer, ...move }])
+					: edit(moves.map((move) => ({ _tag: "MoveLayer" as const, ...move })))
 			},
 			// carried and let go where it was: a frame that stacks its layers keeps their order,
 			// so say how one is placed freely instead of leaving the person to guess

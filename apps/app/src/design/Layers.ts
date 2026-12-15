@@ -304,6 +304,56 @@ export const dropped = (
 	}
 }
 
+/**
+ * Where several layers carried together go, in the order to move them: as `dropped` says for
+ * each, keeping the order they stand in. One held in another of them goes with that one, and the
+ * one they are let go over stays. Nothing when any of them cannot go there.
+ */
+export const droppedTogether = (
+	layers: ReadonlyArray<Layer>,
+	ids: ReadonlySet<string>,
+	over: string,
+	where: Where,
+): ReadonlyArray<{ readonly layer: string; readonly home: Home; readonly place: string }> => {
+	const target = layers.find((each) => each.id === over)
+	if (target === undefined) {
+		return []
+	}
+	const { tops, inside } = arranged(layers, topOf(layers, target)?.page ?? undefined)
+	const outermost = (held: ReadonlyArray<Layer>): ReadonlyArray<Layer> =>
+		held.flatMap((each) =>
+			ids.has(each.id) && each.id !== over ? [each] : outermost(inside(each.id)),
+		)
+	const going = outermost(tops)
+	// each goes straight after the target, so the last goes first; one put inside goes to the end
+	const reversed = (each: Layer) =>
+		where === "after" && (target.parent !== null || each.kind === "frame")
+	const moves: Array<{ layer: string; home: Home; place: string }> = []
+	let now = layers
+	for (const { id } of [
+		...going.filter((each) => !reversed(each)),
+		...going.filter(reversed).toReversed(),
+	]) {
+		const move = dropped(now, id, over, where)
+		if (move === undefined) {
+			return []
+		}
+		moves.push({ layer: id, ...move })
+		now = now.map((each) =>
+			each.id === id
+				? {
+						...each,
+						place: move.place,
+						...("parent" in move.home
+							? { parent: move.home.parent, page: null }
+							: { parent: null, page: move.home.page }),
+					}
+				: each,
+		)
+	}
+	return moves
+}
+
 /** The frames a layer could go into: every frame but itself and those in it, named by their path. */
 export const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
 	const byId = new Map(layers.map((each) => [each.id, each]))
