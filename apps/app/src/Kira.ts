@@ -143,6 +143,7 @@ export {
 	SetEmoji,
 	EditMessage,
 	FilesOf,
+	ChannelFilesOf,
 	AttachFiles,
 	ArchiveFile,
 	AttachmentsOf,

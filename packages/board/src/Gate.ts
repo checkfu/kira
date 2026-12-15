@@ -73,6 +73,7 @@ export const REACH = {
 	InboxRead: "read",
 	Following: "read",
 	Thread: "read",
+	ChannelFiles: "read",
 	Attachments: "read",
 	Contacts: "read",
 	Files: "read",
