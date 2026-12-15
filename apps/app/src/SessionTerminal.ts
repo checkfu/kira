@@ -1,3 +1,4 @@
+import { stayWords } from "@kira/board/StayWords"
 import { startFailedWords } from "@kira/board/CodeSessions"
 import { factLook } from "./HeaderFacts.ts"
 import type { CodeSession } from "@kira/board/CodeSessions"
@@ -191,37 +192,60 @@ export interface PlaceSaid {
  * apart from the words, so the page can cut it short and offer it to copy.
  * Nothing for one whose machine has not said (a connector from before places).
  */
-export const placeSaid = (place: Place, machine: string, over: boolean): PlaceSaid | null => {
+export const placeSaid = (
+	place: Place,
+	machine: string,
+	stands: { readonly over: boolean; readonly archived: boolean },
+): PlaceSaid | null => {
 	if (place === null) {
 		return null
 	}
 	switch (place._tag) {
 		case "Folder": {
 			return {
-				words: over
+				words: stands.over
 					? `It worked in a folder on ${machine}. What it changed is there:`
 					: `It works in a folder on ${machine}, beside anything else at work there:`,
 				path: place.path,
 			}
 		}
 		case "Worktree": {
+			const { branch, path, stays } = place
+			if (stays !== undefined && (stands.archived || stays === "not_all_back")) {
+				return {
+					words: stands.archived
+						? `Its worktree was kept on ${machine}: ${stayWords(stays)}. Its work is there, on branch ${branch}:`
+						: `Its worktree is back on ${machine}, on branch ${branch}, but ${stayWords(stays)}. The rest is still saved there, and the connector's output says where:`,
+					path,
+				}
+			}
 			return {
-				words: over
-					? `Its work is kept on ${machine}, on branch ${place.branch}, in its worktree:`
-					: `It works on branch ${place.branch}, in a worktree of its own on ${machine}:`,
-				path: place.path,
+				words: stands.over
+					? `Its work is kept on ${machine}, on branch ${branch}, in its worktree:`
+					: `It works on branch ${branch}, in a worktree of its own on ${machine}:`,
+				path,
 			}
 		}
 		case "Cleared": {
-			return {
-				words:
-					place.saved === true
-						? `Archived: its work is saved on ${machine}, and its worktree was removed. Restore the session to bring all of it back, on branch ${place.branch}.`
-						: `It changed nothing, so its worktree and its branch ${place.branch} were removed from ${machine}.`,
-				path: null,
-			}
+			return { words: clearedWords(place, machine, stands.archived), path: null }
 		}
 	}
+}
+
+const clearedWords = (
+	{ branch, saved, stays }: Extract<Place, { readonly _tag: "Cleared" }>,
+	machine: string,
+	archived: boolean,
+): string => {
+	if (saved !== true) {
+		return `It changed nothing, so its worktree and its branch ${branch} were removed from ${machine}.`
+	}
+	if (stays !== undefined) {
+		return `Its work is saved on ${machine}, but ${stayWords(stays)}.${archived ? " Restore brings its work back." : ""}`
+	}
+	return archived
+		? `Its work is saved on ${machine}, in its repository, and its worktree was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch ${branch}.`
+		: `Its work is saved on ${machine}. Its worktree is made again, on branch ${branch}, when the connector there next looks.`
 }
 
 /** How much of a path's end always shows: its last letters, where one worktree differs from the next. */
@@ -274,7 +298,7 @@ export const machineEndedWords = (place: Place, pushable = false): string => {
 		}
 		case "Cleared": {
 			return place.saved === true
-				? "This session ended with its terminal. Its work was saved on its machine when it was archived. "
+				? "This session ended with its terminal. Its work is saved on its machine. "
 				: "This session ended with its terminal, having changed nothing. "
 		}
 		case "Folder":
@@ -329,11 +353,10 @@ export const SessionTerminal = Html.component({
 		const machineName = machine?.name ?? "its machine"
 		const tool = harnessLabel(card.harness)
 		const up = model.line?.online ?? machine?.online === true
-		const where = placeSaid(
-			card.place,
-			machineName,
-			life._tag === "Closed" || (model.line !== null && model.line.ended !== null),
-		)
+		const where = placeSaid(card.place, machineName, {
+			over: life._tag === "Closed" || (model.line !== null && model.line.ended !== null),
+			archived: card.archived,
+		})
 		if (life._tag === "NotStarted") {
 			// its machine could not start it: there was never a terminal
 			return h.div.attrs(sx(styles.words)).children(

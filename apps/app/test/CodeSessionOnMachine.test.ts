@@ -971,6 +971,78 @@ describe("A session on a machine, on the session page", () => {
 		assert.strictEqual(workFileWords({ path: "b", kind: "renamed", lines: null }), "b, renamed")
 	})
 
+	it("says what became of an archived session's worktree, and of one that is being brought back", () => {
+		const worktree = {
+			_tag: "Worktree",
+			path: "/w/shop-s",
+			branch: "kira/s",
+			base: "0123456789abcdef",
+		} as const
+		const saved = { _tag: "Cleared", branch: "kira/s", saved: true } as const
+		const words = (place: Parameters<typeof placeSaid>[0], archived: boolean) =>
+			placeSaid(place, "Studio", { over: true, archived })?.words
+		assert.strictEqual(
+			words(saved, true),
+			"Its work is saved on Studio, in its repository, and its worktree was removed. The files git ignores are kept beside it, but not installed packages. Restore brings its work back, on branch kira/s.",
+		)
+		assert.strictEqual(
+			words({ ...worktree, stays: "half_done" }, true),
+			"Its worktree was kept on Studio: a merge or a rebase is half done in it. Its work is there, on branch kira/s:",
+		)
+		// restored, it is a worktree like any other, whatever was said of it while it was archived
+		assert.strictEqual(
+			words({ ...worktree, stays: "half_done" }, false),
+			"Its work is kept on Studio, on branch kira/s, in its worktree:",
+		)
+		// a reason from a machine newer than this page
+		assert.include(words({ ...worktree, stays: "new_reason" }, true), "it could not be saved whole")
+		assert.strictEqual(
+			words(saved, false),
+			"Its work is saved on Studio. Its worktree is made again, on branch kira/s, when the connector there next looks.",
+		)
+		assert.strictEqual(
+			words({ ...saved, stays: "unmade" }, false),
+			"Its work is saved on Studio, but git could not make its worktree again.",
+		)
+		assert.include(
+			words({ ...worktree, stays: "not_all_back" }, false),
+			"not all of its files could be put back",
+		)
+	})
+
+	/** A session of this person's that is archived, with its worktree put away. */
+	const putAway = (owner: string) =>
+		onStudio(owner, (board) => {
+			board.code.placed("code_one", "t1", person(owner, 3), "p1")
+			board.code.told("code_one", "ended", person(owner, 4), 4)
+			board.code.edit("code_one", "archived", false, true, person(owner, 5), "a1")
+			board.code.housed(
+				"code_one",
+				{ _tag: "Cleared", branch: "kira/code_one", saved: true },
+				person(owner, 6),
+			)
+		})
+
+	it("says an archived session's worktree is put away, and its owner restores it there", async () => {
+		const { board, layer } = putAway(BEA)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Restore brings its work back", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+			yield* page.expect(Locator.text("Its worktree is made again", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isFalse(board.code.get("code_one")?.archived)
+	})
+
+	it("offers nobody else to restore an archived session", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Restore brings its work back", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(putAway(ADA).layer), Effect.runPromise)
+	})
+
 	it("says where it works for each place its machine may say, going and over", () => {
 		const worktree = {
 			_tag: "Worktree",
@@ -1019,18 +1091,9 @@ describe("A session on a machine, on the session page", () => {
 					path: null,
 				},
 			],
-			[
-				{ _tag: "Cleared", branch: "kira/s", saved: true },
-				true,
-				{
-					words:
-						"Archived: its work is saved on Studio, and its worktree was removed. Restore the session to bring all of it back, on branch kira/s.",
-					path: null,
-				},
-			],
 		] as const
 		for (const [place, over, said] of rows) {
-			assert.deepStrictEqual(placeSaid(place, "Studio", over), said)
+			assert.deepStrictEqual(placeSaid(place, "Studio", { over, archived: false }), said)
 		}
 	})
 

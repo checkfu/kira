@@ -29,6 +29,7 @@ import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import { makeDelivering, makeTyped } from "./Delivering.ts"
 import type { TypedNames } from "./Delivering.ts"
+import { stayWords } from "@kira/board/StayWords"
 import type { Stays } from "./Archiving.ts"
 import { EXTRA_LABEL, makeExtras, OF_LABEL } from "./Extras.ts"
 import type { TellExtra } from "./Extras.ts"
@@ -420,7 +421,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				const why = "why" in came ? came.why : ""
 				stayed.set(what, { at: now, why })
 				if (before?.why !== why) {
-					yield* log(saysSo(why))
+					yield* log(saysSo(stayWords(why)))
 				}
 				return undefined
 			})
