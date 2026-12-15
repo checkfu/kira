@@ -10,7 +10,7 @@ import { TokenField } from "./TokenField.ts"
 import { tokensFor } from "./TokensFor.ts"
 
 /** Puts a field's tokens beside it, or the token it is in its place; a field no token fits stays. */
-export type Tokening<M> = (
+export type Tokening<M> = <R = never>(
 	field: {
 		readonly name: string
 		readonly caption: string
@@ -18,8 +18,8 @@ export type Tokening<M> = (
 		/** how the field takes its room beside others */
 		readonly style?: Style
 	},
-	plain: View.Content<M>,
-) => View.Content<M>
+	plain: View.Content<M, R>,
+) => View.Content<M, R>
 
 export const tokening =
 	<M>(

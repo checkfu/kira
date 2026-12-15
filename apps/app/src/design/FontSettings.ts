@@ -8,12 +8,13 @@ const SETTING = /["']([A-Za-z0-9]{4})["']\s*(-?\d*\.?\d+|on|off)?/gu
 /** The settings a value lists, by tag; a feature named alone is on. */
 export const readSettings = (value: string): ReadonlyMap<string, number> =>
 	new Map(
-		value
-			.matchAll(SETTING)
-			.map(([, tag = "", number = "on"]) => [
+		Array.from(
+			value.matchAll(SETTING),
+			([, tag = "", number = "on"]): readonly [string, number] => [
 				tag,
 				number === "on" ? 1 : number === "off" ? 0 : Number(number),
-			]),
+			],
+		),
 	)
 
 /** The value with one setting changed, or, for null, left to the font; "" when none is left. */

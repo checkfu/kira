@@ -47,15 +47,16 @@ export const PanelsAway = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly panels: Panels
-		readonly name: View.Content<M, R>
+		readonly name: View.Input<M, R>
 		readonly shown: M
 	},
 ): ReadonlyArray<View.Content<M, R>> =>
 	options.panels === "shown"
 		? []
 		: [
-				options.panels === "minimal" &&
-					h.div.key("floating-name").attrs(sx(styles.bar, styles.name)).children(options.name),
+				...(options.panels === "minimal"
+					? [h.div.key("floating-name").attrs(sx(styles.bar, styles.name)).children(options.name)]
+					: []),
 				h.div
 					.key("panels-back")
 					.attrs(sx(styles.bar, styles.back))

@@ -373,7 +373,7 @@ export const DialogBody = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, ch
  * The person confirms a destructive action in a native modal <dialog>. It names exactly what goes.
  * Escape and Cancel send `onCancel`; the confirm button sends `onConfirm`.
  */
-export const ConfirmDialog = <M, R = never>(
+export const ConfirmDialog = <M, C extends View.Input<M, any> = []>(
 	h: Html.H<M>,
 	options: {
 		/** Whether the dialog shows. The caller keeps it. */
@@ -392,8 +392,11 @@ export const ConfirmDialog = <M, R = never>(
 		readonly onConfirm: M
 		/** keeps the confirm button disabled, as until a name is typed */
 		readonly confirmDisabled?: boolean
-		/** More content between the description and the buttons, such as a field to type the name. */
-		readonly body?: View.Children<M, R>
+		/**
+		 * More content between the description and the buttons, such as a field to type the name. Its
+		 * type is its own: with none, the dialog asks for nothing, whatever it is placed in.
+		 */
+		readonly body?: C
 		/** names the confirmation among dialogs in the same view, "confirm" by default; its title may change */
 		readonly key?: string
 	},
@@ -405,9 +408,7 @@ export const ConfirmDialog = <M, R = never>(
 		description: options.description,
 		onOpenChange: () => options.onCancel,
 		size: "sm",
-		children: [
-			...(options.body ?? []),
-		],
+		children: options.body ?? [],
 		footer: [
 			Button(h, {}).on("click", options.onCancel).children(options.cancelLabel ?? t(h, "dialog.cancel")),
 			Button(h, { tone: "danger" })

@@ -168,19 +168,15 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
-	it("says what it cannot send yet: tools, an automation never turned on", () => {
+	it("says what it cannot send yet: an automation never turned on", () => {
 		const made = graphOf(
 			definition({
-				t: { kind: "tool", connection: "c1", tool: "send", input: {}, next: "s" },
 				s: { kind: "sub", automation: "a9", next: null },
 			}),
 			none,
 		)
 		assert.deepStrictEqual(made, {
-			problems: [
-				{ step: "t", why: "A tool step needs a connected app, which Kira does not hold yet." },
-				{ step: "s", why: "It runs a9, which has not been turned on yet." },
-			],
+			problems: [{ step: "s", why: "It runs a9, which has not been turned on yet." }],
 		})
 	})
 

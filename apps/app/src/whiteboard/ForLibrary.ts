@@ -1,3 +1,4 @@
+import { fieldsCarried } from "./Sync.ts"
 import { copyShapes } from "../ui/uicontext/components/canvas/Editor.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
@@ -15,6 +16,6 @@ export const forLibrary = (
 	return {
 		name: (words ?? taken[0]?.name ?? "").slice(0, 80).trim() || "Item",
 		// each says the board it is from, as a copy does: a mark for words from outside goes with them
-		shapes: taken.map((shape) => ({ ...shape, copiedFrom: board })),
+		shapes: taken.map((shape) => fieldsCarried({ ...shape, copiedFrom: board })),
 	}
 }

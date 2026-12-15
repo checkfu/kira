@@ -143,7 +143,7 @@ describe("an issue list's orders and groups", () => {
 											? String(issue.due)
 											: group === "created"
 												? new Date(issue.createdAt).toISOString().slice(0, 7)
-												: issue[group]
+												: String(issue[group])
 					const seen: Array<string> = []
 					for (const issue of whole.entries) {
 						const value = of(issue)

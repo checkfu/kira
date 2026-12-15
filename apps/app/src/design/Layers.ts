@@ -84,7 +84,11 @@ export const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => 
 	layers: new Map(
 		(canvas?.layers ?? []).map((layer) => [
 			layer.id,
-			{ ...layer, styles: new Map(Object.entries(layer.styles)) },
+			{
+				...layer,
+				guides: layer.guides ?? null,
+				styles: new Map(Object.entries(layer.styles)),
+			},
 		]),
 	),
 	tokens: new Map((canvas?.tokens ?? []).map((token) => [token.name, token])),
