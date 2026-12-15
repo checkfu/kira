@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { Flag, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -179,6 +179,21 @@ export const makeBots = (
 			bot,
 			dayOf(at),
 		)[0]?.why
+	/**
+	 * Whether a run of this bot's own, that began from outside, goes now: its step was handed those
+	 * words by the agent service, which the door did not see.
+	 */
+	const inOutsideRun = (bot: string, at: number): boolean =>
+		any(
+			sql,
+			`SELECT 1 FROM automation_runs AS run
+			JOIN automation_versions AS version ON version.automation = run.automation
+				AND version.number = run.version
+			WHERE json_extract(version.definition, '$.bot') = ? AND run.outside = 1
+				AND run.state = 'running' AND run.started_at <= ?`,
+			bot,
+			at,
+		)
 	/** Whether what a bot writes for a member is marked as from outside: see `actor` for each reason. */
 	const writesOutside = (bot: string, member: string, at: number): boolean => {
 		const found = get(bot)
@@ -392,7 +407,8 @@ export const makeBots = (
 			if (get(bot)?.trusted !== true || get(bot)?.owner !== emailOf(member)) {
 				return { ...actor, outside: true, untrusted: true }
 			}
-			return marked(bot, at) === undefined ? actor : { ...actor, outside: true }
+			const read = marked(bot, at) === undefined ? actor : { ...actor, outside: true }
+			return inOutsideRun(bot, at) ? { ...read, inOutsideRun: true } : read
 		},
 	}
 }

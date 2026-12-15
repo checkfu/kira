@@ -75,6 +75,13 @@ export const Actor = Schema.Struct({
 	 * agent's new issues wait in triage.
 	 */
 	untrusted: Schema.optionalKey(Schema.Boolean),
+	/**
+	 * Set for an agent while a run of its own began from outside (a webhook, an email) and goes: the
+	 * agent service handed its step those words without the door, so the door never saw it read them.
+	 * Narrower than `outside`: it asks only that starting or steering a coding session waits for a
+	 * person's yes. What the agent writes to the board is not held, nor stamped, for it.
+	 */
+	inOutsideRun: Schema.optionalKey(Schema.Boolean),
 })
 export type Actor = typeof Actor.Type
 

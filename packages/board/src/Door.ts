@@ -262,6 +262,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
+				actor.inOutsideRun !== true &&
 				!issueOutside &&
 				started < CODE_STARTS
 			) {
@@ -336,6 +337,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
+				actor.inOutsideRun !== true &&
 				board.sessions.codeStarted(actor.by, day) < CODE_STARTS
 			) {
 				return
