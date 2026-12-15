@@ -10,6 +10,8 @@ import { Shape } from "./Scene.ts"
 export const PasteAsk = /* @__PURE__ */ Schema.Struct({
 	/** counts the asks: each new one pastes once */
 	ask: Schema.Int,
+	/** asked for in the menu a right-click opens: it goes where that was opened */
+	menu: Schema.optional(Schema.Boolean),
 	what: Schema.Union([
 		/** nothing the canvas can read: its own last copy */
 		Schema.TaggedStruct("Own", {}),
