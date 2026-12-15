@@ -55,29 +55,30 @@ describe("a session's page in front of its person", () => {
 			board.notices
 				.inbox(BEA)
 				.entries.toSorted((a, b) => a.subject.localeCompare(b.subject))
-				.map((entry) => [entry.subject, entry.state, entry.count])
+				// its state only: how many are new is counted from the read mark, on the board's clock (Notices.test.ts)
+				.map((entry) => [entry.subject, entry.state])
 		assert.deepStrictEqual(states(), [
-			[ID, "unread", 1],
-			["code_h2", "unread", 1],
+			[ID, "unread"],
+			["code_h2", "unread"],
 		])
 		await Effect.gen(function* () {
 			yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
 			assert.deepStrictEqual(states(), [
-				[ID, "read", 1],
-				["code_h2", "unread", 1],
+				[ID, "read"],
+				["code_h2", "unread"],
 			])
 			// she says something, it works and rests again: told anew, and read again
 			board.code.stood(ID, "working", 6)
 			board.code.stood(ID, "idle", 7)
-			assert.deepStrictEqual(states()[0], [ID, "unread", 2])
+			assert.deepStrictEqual(states()[0], [ID, "unread"])
 			yield* pulse
 			yield* TestHost.settle
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.deepStrictEqual(states(), [
-				[ID, "read", 2],
-				["code_h2", "unread", 1],
+				[ID, "read"],
+				["code_h2", "unread"],
 			])
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
