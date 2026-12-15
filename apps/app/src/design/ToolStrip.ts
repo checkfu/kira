@@ -83,7 +83,6 @@ export const ToolStrip = <M>(
 			tool("box", "Add rectangle", "rect", ["r"], to.shape("box")),
 			tool("ellipse", "Add ellipse", "ellipse", ["o"], to.shape("ellipse")),
 			options.picture,
-			tool("shader", "Add shader", "sparkle", ["s"], to.shape("shader")),
 			tool("pen", "Pen", "pen", ["p"], to.pen()),
 			tool("text", "Add text", "text", ["t"], to.shape("text")),
 		)
