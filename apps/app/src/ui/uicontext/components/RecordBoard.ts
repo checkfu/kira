@@ -9,6 +9,7 @@ import { ChoicePicker, choicePickerStyle, digitPick } from "./ChoicePicker.ts"
 import { dragSort, dragSortAttrs } from "./DragSort.ts"
 import { Glyph } from "./domain/Glyph.ts"
 import { FieldShortcut } from "./domain/Record.ts"
+import { OptionTone } from "./domain/OptionTone.ts"
 import { only } from "./Emit.ts"
 import { Avatar, GlyphView, NoOne } from "./Glyph.ts"
 import { labels } from "./Locale.ts"
@@ -96,6 +97,8 @@ export const BoardColumn = /* @__PURE__ */ Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	glyph: Schema.optional(Glyph),
+	/** the colour of the choice it holds: its name is drawn as the choice's pill */
+	tone: Schema.optional(OptionTone),
 	/** how many cards the column holds in all, when more than are shown */
 	count: Schema.optional(Schema.Int),
 	/** a small mark at the end of its header that leads somewhere, said by its label */
@@ -595,16 +598,20 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 								})
 								.children(
 									h.div.attrs(sx(styles.headRow)).children(
-										h.h3
-											.attrs(sx(styles.head))
-											.children(
-												column.glyph !== undefined &&
-													h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
-												column.label,
-												h.span
-													.attrs(sx(styles.count))
-													.children(`${column.count ?? column.cards.length}`),
-											),
+										h.h3.attrs(sx(styles.head)).children(
+											column.glyph !== undefined &&
+												h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
+											column.tone === undefined
+												? column.label
+												: Pill(h, {
+														value: column.value,
+														label: column.label,
+														tone: column.tone,
+													}),
+											h.span
+												.attrs(sx(styles.count))
+												.children(`${column.count ?? column.cards.length}`),
+										),
 										column.link !== undefined &&
 											ButtonLink(h, column.link.href, {
 												size: "sm",

@@ -37,7 +37,7 @@ describe("settings: labels", () => {
 			yield* page.change(HtmlLocator.label("Rename Bug"), "Defect")
 			yield* TestHost.settle
 			assert.strictEqual(board.labels.get("l_bug")?.name, "Defect")
-			yield* page.click(HtmlLocator.role("button", { name: "Blue" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Colour of Perf: Blue" }))
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Purple" }))
 			yield* TestHost.settle
 			assert.strictEqual(board.labels.get("l_perf")?.color, "purple")

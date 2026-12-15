@@ -5,7 +5,15 @@ import { AsyncResult } from "effect/reactivity"
 import * as stylex from "@stylexjs/stylex"
 import { LabelColor, LabelName } from "@kira/board/Labels"
 import type { Label } from "@kira/board/Labels"
-import { ALL_LABELS, CreateLabel, EditLabel, LabelsOf, nextLabelColor, settledAs } from "../Kira.ts"
+import {
+	ALL_LABELS,
+	COLOR_NAMES,
+	CreateLabel,
+	EditLabel,
+	LabelsOf,
+	nextLabelColor,
+	settledAs,
+} from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AUTOMATE, automateHref, withLabel } from "../AutomateLink.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -18,17 +26,6 @@ import { failed, header, part } from "./parts.ts"
 
 // The workspace's labels: a new one made here, each renamed, recoloured, archived or restored. An
 // archived label stays on the issues that carry it, and no picker offers it.
-
-const COLOR_NAMES: Record<LabelColor, string> = {
-	gray: "Gray",
-	red: "Red",
-	orange: "Orange",
-	yellow: "Yellow",
-	green: "Green",
-	blue: "Blue",
-	indigo: "Indigo",
-	purple: "Purple",
-}
 
 const isName = Schema.is(LabelName)
 const isColor = Schema.is(LabelColor)
@@ -212,6 +209,7 @@ export const Labels = Html.component({
 								props: {
 									label: COLOR_NAMES[label.color],
 									title: `Colour of ${label.name}`,
+									names: `Colour of ${label.name}`,
 									emphasis: "ghost",
 									size: "sm",
 									closeOnPick: true,
