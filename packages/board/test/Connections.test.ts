@@ -281,4 +281,42 @@ describe("connections", () => {
 			"disconnected",
 		)
 	})
+
+	it("lists a tool by its name when the host found it, never read-only, and keeps its policy when named again", () => {
+		const board = setUp()
+		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")
+		const made = board.connections.nameTool("c1", "search", person(ADA, 11), "k-name")
+		assert.deepStrictEqual(
+			[made.state, made.tools.map((tool) => [tool.name, tool.readOnly, tool.policy])],
+			["working", [["search", false, "each"]]],
+		)
+		// a person's policy stays when the tool is named again; a second tool is listed beside it
+		board.connections.setPolicy("c1", "search", "each", "ask", person(ADA, 12), "k-ask")
+		board.connections.nameTool("c1", "search", person(ADA, 13), "k-again")
+		const both = board.connections.nameTool("c1", "send", person(ADA, 14), "k-send")
+		assert.deepStrictEqual(
+			both.tools.map((tool) => [tool.name, tool.policy]),
+			[
+				["search", "ask"],
+				["send", "each"],
+			],
+		)
+		// a broken connection is connected again first; a bot never names one
+		board.connections.broke("c1", "The sign-in lapsed.", 20)
+		assert.strictEqual(
+			refusedOf(() => board.connections.nameTool("c1", "search", person(ADA, 21), "k-broken")),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.nameTool(
+					"c1",
+					"search",
+					board.bots.admit(ADA, AGENT, "mcp", 22),
+					"k-bot",
+				),
+			),
+			"PeopleOnly",
+		)
+	})
 })

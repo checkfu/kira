@@ -86,6 +86,31 @@ describe("the connections screen", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says plainly that a tool is checked by its name and not listed, and lists none the service can't check", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.connections.start(
+				{ id: "c1", owner: BOT, server: "https://tools.example.com/mcp" },
+				person(BEA, 3),
+				"k-c1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page
+				.expect(Locator.text("can check a tool by its name, but it can't list", { exact: false }))
+				.toExist()
+			yield* page
+				.expect(Locator.text("keep the tools and policies they started with", { exact: false }))
+				.toExist()
+			// this workspace has no agent service, so nothing can be checked: nothing is listed
+			yield* page.type(HtmlLocator.label("A tool's name"), "search")
+			yield* page.click(HtmlLocator.role("button", { name: "Check and confirm" }))
+			yield* page.expect(Locator.text("Tools can't be checked here", { exact: false })).toExist()
+			assert.deepStrictEqual(board.connections.get("c1")?.tools, [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lets a bot use a tool set to ask without asking, within the fields fixed, and takes it back", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

@@ -66,6 +66,25 @@ export class ConfirmTools extends Command.Service<ConfirmTools>()("kira/ConfirmT
 	)
 }
 
+/**
+ * Confirms one tool by its name. The agent service is asked first, and the tool is listed only when
+ * it finds no problem calling it through the connection's credential.
+ */
+export class NameTool extends Command.Service<NameTool>()("kira/NameTool", {
+	args: { id: Id, tool: Schema.String },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [ConnectionsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, tool }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.ConnectionToolName({ id, tool, key })))),
+		),
+	)
+}
+
 /** A tool's policy, from what the person saw to what they picked. */
 export class SetToolPolicy extends Command.Service<SetToolPolicy>()("kira/SetToolPolicy", {
 	args: { connection: Id, tool: Schema.String, was: OutwardPolicy, to: OutwardPolicy },
@@ -187,6 +206,7 @@ export const ConnectionsData = pipe(
 	refreshed(ConnectionsOf),
 	and(held(StartConnection)),
 	and(held(ConfirmTools)),
+	and(held(NameTool)),
 	and(held(SetToolPolicy)),
 	and(held(ReconnectTool)),
 	and(held(DisconnectTool)),
