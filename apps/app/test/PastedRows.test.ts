@@ -1,6 +1,6 @@
 import type { TableField } from "@kira/board/DataTables"
 import { assert, describe, it } from "vitest"
-import { pastedRows } from "../src/PastedRows.ts"
+import { leftOutNote, pastedRows } from "../src/PastedRows.ts"
 
 // Rows pasted from a spreadsheet, read as cells of the table's fields.
 
@@ -22,6 +22,12 @@ const FIELDS = [
 	field("f_old", "Old", "text", true),
 	field("f_link", "Link", "link"),
 ]
+const WITH_DATES = [
+	field("f_name", "Name", "text"),
+	field("f_size", "Size", "number"),
+	{ ...field("f_day", "Day", "date") },
+	{ ...field("f_state", "State", "status"), choices: [{ id: "c1", name: "Done" }] },
+]
 
 describe("pasted rows", () => {
 	it("follow a first line that names the fields, in any order, leaving out names it doesn't know", () => {
@@ -37,11 +43,79 @@ describe("pasted rows", () => {
 		])
 	})
 
-	it("go in the live fields' order without a first line of names, passing on what a kind can't read", () => {
-		const pasted = pastedRows("Write\tlots\r\nShip\t3", FIELDS)
+	it("go in the live fields' order without a first line of names", () => {
+		const pasted = pastedRows("Write\t2\r\nShip\t3", FIELDS)
 		assert.deepStrictEqual(pasted.rows, [
-			{ f_name: "Write", f_size: "lots" },
+			{ f_name: "Write", f_size: 2 },
 			{ f_name: "Ship", f_size: 3 },
 		])
+	})
+
+	it("leave a cell its field can't read empty, and say which: the rest of the paste goes in", () => {
+		const pasted = pastedRows("Write\tlots\r\nShip\t3\nPlan\t?", FIELDS)
+		assert.deepStrictEqual(pasted.rows, [
+			{ f_name: "Write", f_size: null },
+			{ f_name: "Ship", f_size: 3 },
+			{ f_name: "Plan", f_size: null },
+		])
+		assert.deepStrictEqual(pasted.unread, [
+			{ row: 1, field: "Size", kind: "number" },
+			{ row: 3, field: "Size", kind: "number" },
+		])
+	})
+
+	it("read a date and a choice only as the field takes them", () => {
+		const pasted = pastedRows(
+			"Name\tDay\tState\nA\t2026-03-04\tDone\nB\tMarch 4\tDone\nC\t2026-03-05\tLater",
+			WITH_DATES,
+		)
+		assert.deepStrictEqual(pasted.rows, [
+			{ f_name: "A", f_day: "2026-03-04", f_state: "Done" },
+			{ f_name: "B", f_day: null, f_state: "Done" },
+			{ f_name: "C", f_day: "2026-03-05", f_state: null },
+		])
+		assert.deepStrictEqual(pasted.unread, [
+			{ row: 2, field: "Day", kind: "date" },
+			{ row: 3, field: "State", kind: "status" },
+		])
+	})
+})
+
+describe("what a paste left out, said", () => {
+	it("says how many cells and in which rows, one line", () => {
+		assert.strictEqual(
+			leftOutNote([
+				{ row: 3, field: "Age", kind: "number" },
+				{ row: 7, field: "Age", kind: "number" },
+			]),
+			"2 cells in rows 3 and 7 weren't numbers, and were left empty.",
+		)
+		assert.strictEqual(
+			leftOutNote([{ row: 2, field: "Day", kind: "date" }]),
+			"1 cell in row 2 wasn't a date, and was left empty.",
+		)
+	})
+
+	it("names the first rows and counts the rest", () => {
+		const many = [1, 2, 3, 4, 5, 6, 7].map((row) => ({
+			row,
+			field: "Age",
+			kind: "number" as const,
+		}))
+		assert.strictEqual(
+			leftOutNote(many),
+			"7 cells in rows 1, 2, 3, 4, 5 and 2 more weren't numbers, and were left empty.",
+		)
+	})
+
+	it("joins what two kinds left out, and says nothing when nothing was", () => {
+		assert.strictEqual(
+			leftOutNote([
+				{ row: 1, field: "Age", kind: "number" },
+				{ row: 2, field: "Day", kind: "date" },
+			]),
+			"1 cell in row 1 wasn't a number; 1 cell in row 2 wasn't a date. They were left empty.",
+		)
+		assert.strictEqual(leftOutNote([]), "")
 	})
 })

@@ -62,7 +62,7 @@ import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { CopyLink } from "./CopyLink.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
-import { pastedRows } from "./PastedRows.ts"
+import { leftOutNote, pastedRows } from "./PastedRows.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -550,7 +550,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	TypedPaste: { value: Schema.String },
 	ClosedPaste: {},
 	SubmittedPaste: {},
-	PasteStarted: { count: Schema.Int, error: Schema.NullOr(Schema.String) },
+	PasteStarted: { count: Schema.Int, error: Schema.NullOr(Schema.String), left: Schema.String },
 })
 
 const NARROW_PAGE = "@container page (max-width: 759px)"
@@ -1276,24 +1276,25 @@ export const TablePage = Html.component({
 				if ((paste._tag !== "Open" && paste._tag !== "Refused") || table === undefined) {
 					return $.model
 				}
-				const rows = pastedRows(paste.text, table.fields).rows
+				const { rows, unread } = pastedRows(paste.text, table.fields)
+				const left = leftOutNote(unread)
 				return rows.length === 0
 					? $.model
 					: $.evolve({ paste: { _tag: "Sending", text: paste.text } }).run(
 							StartRowsImport.make({ table: $.props.id, rows }).pipe(
 								Command.map(({ error }) =>
-									TablePageMessage.PasteStarted({ count: rows.length, error }),
+									TablePageMessage.PasteStarted({ count: rows.length, error, left }),
 								),
 							),
 						)
 			},
-			PasteStarted: ({ count, error }) =>
+			PasteStarted: ({ count, error, left }) =>
 				error === null
 					? // begun, wherever the dialog is by now: its person is told
 						$.evolve({
 							paste: {
 								_tag: "Sent",
-								note: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.`,
+								note: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.${left === "" ? "" : ` ${left}`}`,
 							},
 						})
 					: // not begun: the rows are still written in the dialog, to send again, and why is
