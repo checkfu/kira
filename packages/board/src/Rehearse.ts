@@ -322,6 +322,11 @@ const readsOf = (
 			one("as the list opens", api.Channels({}, who)),
 		],
 		ProjectThreads: [one("", api.ProjectThreads(undefined, who))],
+		Milestones: each(
+			held.projects,
+			(id) => `projects ${id}`,
+			(project) => api.Milestones({ project }, who),
+		),
 		Labels: [one("archived too", api.Labels({ archived: true }, who))],
 		ChannelGet: each(
 			held.channels,
@@ -568,11 +573,6 @@ const readsOf = (
 				(home) => api.Files({ homeType: "doc", home }, who),
 			),
 		],
-		Updates: each(
-			held.projects,
-			(id) => `projects ${id}`,
-			(project) => api.Updates({ project }, who),
-		),
 		Thread: held.threads.flatMap((thread) =>
 			isHome(thread.homeType)
 				? [
