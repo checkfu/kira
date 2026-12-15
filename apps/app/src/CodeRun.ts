@@ -379,6 +379,43 @@ export class PushWork extends Command.Service<PushWork>()("kira/PushWork", {
 	)
 }
 
+/** What a machine's push onto a pull request's branch came to: the changed files left uncommitted. */
+export const PushedToPull = Schema.Struct({ left: Schema.Int })
+
+/**
+ * Have a session's machine push its commits onto the branch of the pull request it started from.
+ * The server and the machine both check it is that pull request, in its own repository, never a fork's.
+ */
+export class PushToPull extends Command.Service<PushToPull>()("kira/PushToPull", {
+	args: { id: Schema.String },
+	success: PushedToPull,
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					http.execute(HttpClientRequest.post(`/api/code/sessions/${id}/push-to-pull`)).pipe(
+						Effect.mapError(
+							() => "Couldn't reach the server. Look on GitHub before you press again.",
+						),
+						Effect.flatMap((response) =>
+							response.status < 300
+								? Effect.mapError(
+										HttpClientResponse.schemaBodyJson(PushedToPull)(response),
+										() => "The server's answer could not be read. Look on GitHub.",
+									)
+								: Effect.flatMap(problemOf(response), (said) =>
+										Effect.fail(said ?? `The server answered ${response.status}.`),
+									),
+						),
+					),
+		),
+	)
+}
+
 /** Merge a session's pull request, by its agent or its machine, at the commit its owner was shown. */
 export class MergePull extends Command.Service<MergePull>()("kira/MergePull", {
 	args: {
@@ -846,6 +883,7 @@ export const CodeCommands = Layer.mergeAll(
 	LookAtPull.layer,
 	MergePull.layer,
 	PushWork.layer,
+	PushToPull.layer,
 	SayOnMachine.layer,
 	EndCode.layer,
 	OpenTerminal.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),

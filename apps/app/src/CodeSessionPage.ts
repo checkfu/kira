@@ -57,6 +57,7 @@ import {
 	CodeAsks,
 	LookAtPull,
 	MergePull,
+	PushToPull,
 	PushWork,
 	SendCode,
 	saidBy,
@@ -264,6 +265,32 @@ const openedOnMachine = (left: number): string =>
 		: `Its branch was pushed and its pull request is open. ${
 				left === 1 ? "1 changed file was" : `${left} changed files were`
 			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
+/** What is said once its machine has pushed its work onto the pull request it started from. */
+const pushedToPull = (left: number): string =>
+	left === 0
+		? "Its work was pushed onto the pull request's branch."
+		: `Its work was pushed onto the pull request's branch. ${
+				left === 1 ? "1 changed file was" : `${left} changed files were`
+			} not committed, so only its machine has ${left === 1 ? "it" : "them"}.`
+
+/**
+ * The pull request of its own repository that a session started from, when its work can be pushed
+ * onto it: with the branch it goes to, and the one it comes from. Never a fork's, or one Kira
+ * can't tell, which is someone else's code.
+ */
+const pushableToPull = (
+	card: Pick<SessionRecord, "base" | "place"> | undefined,
+): { readonly number: number; readonly branch: string; readonly from: string } | null => {
+	const base = card?.base ?? null
+	const place = card?.place ?? null
+	return base !== null &&
+		base.kind === "pull" &&
+		trustOf(base) === "own" &&
+		place !== null &&
+		place._tag === "Worktree"
+		? { number: base.number, branch: base.branch, from: place.branch }
+		: null
+}
 const TAKEN_BY_HOST = "GitHub took the merge. This page says so once it is merged."
 
 /** The page is asking about merging, or getting ready to. */
@@ -720,6 +747,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** the pull request as the code host says it stands now, or why it can't be said */
 	LookedToMerge: { now: Schema.NullOr(PullNow), reason: Schema.String },
 	ClickedPush: {},
+	/** its owner pressed to push its work onto the branch of the pull request it started from */
+	ClickedPushToPull: {},
 	/** what its machine did, or why not */
 	LandedOnMachine: {
 		does: Schema.Literals(["push", "merge"]),
@@ -1117,6 +1146,20 @@ export const CodeSessionPage = Html.component({
 							}),
 						),
 					),
+				ClickedPushToPull: () =>
+					$.evolve({ error: null, action: { _tag: "Landing", does: "push" } }).run(
+						PushToPull.make({ id: $.props.id }).pipe(
+							Command.match({
+								onSuccess: ({ left }) =>
+									CodeSessionMessage.LandedOnMachine({
+										does: "push",
+										words: pushedToPull(left),
+										url: null,
+									}),
+								onFailure: (reason: string) => CodeSessionMessage.NotLandedOnMachine({ reason }),
+							}),
+						),
+					),
 				LandedOnMachine: ({ does, words, url }) =>
 					$.evolve({ action: { _tag: "Landed", does, words, url } }),
 				NotLandedOnMachine: ({ reason }) => $.evolve({ error: reason, action: IDLE }),
@@ -1452,6 +1495,7 @@ export const CodeSessionPage = Html.component({
 				})
 			/** what its machine is at for its owner, or did and this page doesn't show yet */
 			const onItsMachine = landingBy(model.action)
+			const toPull = pushableToPull(card)
 			// on a machine nothing prices it; one at work for the first time has nothing to say yet
 			const cost =
 				card === undefined ||
@@ -1515,7 +1559,23 @@ export const CodeSessionPage = Html.component({
 									.on("click", CodeSessionMessage.AskedAgent({ text: step.text }))
 									.children("Open a pull request"),
 							// its machine runs git and gh itself: said while it does, then gone
+							// a session that started from a pull request of its own repository pushes onto
+							// that one's branch: no second pull request is opened for what is open
 							step._tag === "Push" &&
+								toPull !== null &&
+								!(model.action._tag === "Landed" && onItsMachine === "push") &&
+								Button(h, {
+									size: "sm",
+									emphasis: "solid",
+									style: styles.end,
+								})
+									.disabled(onItsMachine !== null)
+									.on("click", CodeSessionMessage.ClickedPushToPull())
+									.children(
+										onItsMachine === null ? `Push to pull request #${toPull.number}` : "Pushing it…",
+									),
+							step._tag === "Push" &&
+								toPull === null &&
 								!(model.action._tag === "Landed" && onItsMachine === "push") &&
 								Button(h, {
 									size: "sm",
@@ -1957,6 +2017,20 @@ export const CodeSessionPage = Html.component({
 						),
 					h.div.attrs(sx(styles.dock)).children(
 						model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+						// what the press does, exactly, said before it is pressed
+						step._tag === "Push" &&
+							toPull !== null &&
+							!(model.action._tag === "Landed" && onItsMachine === "push") &&
+							h.p
+								.attrs({
+									role: "note",
+									"aria-label": "What pushing to the pull request does",
+									...sx(styles.note),
+								})
+								.children(
+									`Its machine pushes what it committed onto pull request #${toPull.number}'s branch, and never forces it: `,
+									h.code.children(`git push origin ${toPull.from}:${toPull.branch}`),
+								),
 						// until the code host's own word of it is on the page
 						model.action._tag === "Landed" &&
 							landing._tag === (model.action.does === "push" ? "BranchOnly" : "Open") &&
