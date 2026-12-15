@@ -1882,8 +1882,8 @@ export const AutomationPage = Html.component({
 						? "on"
 						: "off"
 					: null
-			const starts = latest?.definition.trigger
-			const takesRecord = starts?.kind === "manual" && starts.on !== undefined
+			const trigger = latest?.definition.trigger
+			const takesRecord = trigger?.kind === "manual" && trigger.on !== undefined
 			const primary = !writes
 				? []
 				: automation.on
