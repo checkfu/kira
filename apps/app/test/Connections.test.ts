@@ -102,7 +102,7 @@ describe("the connections screen", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page
-				.expect(Locator.text("can check a tool by its name, but it can't list", { exact: false }))
+				.expect(Locator.text("it is listed only when it is found", { exact: false }))
 				.toExist()
 			yield* page
 				.expect(Locator.text("keeps the tools and rules it started with", { exact: false }))

@@ -101,8 +101,19 @@ const styles = stylex.create({
 		padding: 0,
 		listStyle: "none",
 	},
-	tool: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-	toolText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
+	// a tool's words have room to read, and its control goes under them where there is none
+	tool: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "flex-start",
+		justifyContent: "space-between",
+		gap: 12,
+	},
+	toolText: { display: "flex", flexDirection: "column", gap: 2, flex: "1 1 14rem", minWidth: 0 },
+	// the one choice for a tool: as wide as its words, beside them where there is room
+	policy: { flex: "0 1 16rem", minWidth: 0 },
+	// what a card holds in one block (a key, a check): its parts with room between them
+	stack: { display: "flex", flexDirection: "column", gap: 8 },
 	toolName: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	described: {
 		fontSize: font.base,
@@ -376,7 +387,7 @@ export const Connections = Html.component({
 					// a passing check waits for a person to read what it found and confirm it
 					connection.foundDigest === null || theirs
 						? h.div.attrs({ hidden: "" })
-						: h.div.children(
+						: h.div.attrs(sx(styles.stack)).children(
 								h.p
 									.attrs(sx(styles.warn))
 									.children(
@@ -420,11 +431,11 @@ export const Connections = Html.component({
 					// types the name, and it is listed only when the service finds no problem calling it
 					theirs || connection.state === "disconnected" || connection.state === "broken"
 						? h.div.attrs({ hidden: "" })
-						: h.div.children(
+						: h.div.attrs(sx(styles.stack)).children(
 								h.p
 									.attrs(sx(styles.warn))
 									.children(
-										"The agent service can check a tool by its name, but it can't list a server's tools. Type a tool's name: it is listed only when the service finds no problem calling it with this connection's credential. Its policy starts where a call that may change something does, and is yours to change below.",
+										"Type a tool's name: it is listed only when it is found. A server that needs no key is asked for its tools; one with a key is checked by the agent service, calling the tool with this connection's credential. Its policy starts where a call that may change something does, and is yours to change below.",
 									),
 								h.div.attrs(sx(styles.actions)).children(
 									Input(h, { size: "sm" })
@@ -459,28 +470,30 @@ export const Connections = Html.component({
 											toolWords(h, tool),
 											theirs
 												? h.span.attrs(sx(styles.state)).children(POLICY_WORDS[tool.policy])
-												: Select(h, { size: "sm" })
-														.attrs({ "aria-label": `${tool.name}: each call` })
-														.value(tool.policy)
-														.on("change", ({ value }) =>
-															ConnectionsMessage.PickedPolicy({
-																connection: connection.id,
-																tool: tool.name,
-																was: tool.policy,
-																to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
-															}),
-														)
-														.children(
-															OutwardPolicy.literals.map((policy) =>
-																h.option
-																	.key(policy)
-																	.attrs({
-																		value: policy,
-																		selected: policy === tool.policy ? "" : undefined,
-																	})
-																	.children(POLICY_WORDS[policy]),
+												: h.div.attrs(sx(styles.policy)).children(
+														Select(h, { size: "sm" })
+															.attrs({ "aria-label": `${tool.name}: each call` })
+															.value(tool.policy)
+															.on("change", ({ value }) =>
+																ConnectionsMessage.PickedPolicy({
+																	connection: connection.id,
+																	tool: tool.name,
+																	was: tool.policy,
+																	to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
+																}),
+															)
+															.children(
+																OutwardPolicy.literals.map((policy) =>
+																	h.option
+																		.key(policy)
+																		.attrs({
+																			value: policy,
+																			selected: policy === tool.policy ? "" : undefined,
+																		})
+																		.children(POLICY_WORDS[policy]),
+																),
 															),
-														),
+													),
 										),
 								),
 							),
