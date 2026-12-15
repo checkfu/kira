@@ -459,6 +459,14 @@ export const Tasks = Html.component({
 		prompt: Schema.String,
 		time: Schema.String,
 		days: Schema.String,
+		/** the number of minutes or hours, the day of the month, and the date of one set for once */
+		every: Schema.String,
+		day: Schema.String,
+		date: Schema.String,
+		/** the zone its time is in; empty for the reader's own */
+		zone: Schema.String,
+		/** whether a time missed is run late */
+		catchUp: Schema.Boolean,
 		/** where each run happens */
 		runsIn: RunsIn,
 		/** the add or change on its way, or the last thing asked here that did not happen */
