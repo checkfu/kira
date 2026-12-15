@@ -962,7 +962,10 @@ export const makeNotices = (sql: Sql) => {
 					ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
 					messages.id AS message,
-					CASE n.subject_type WHEN 'automation' THEN '/automation/' || n.subject WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
+					CASE n.subject_type WHEN 'automation' THEN
+						-- what it told of one of its runs (its source is the run, as a1.3) opens that run
+						'/automation/' || n.subject || CASE WHEN last.source_type = 'automation' AND last.source != n.subject THEN '/run/' || substr(last.source, length(n.subject) + 2) ELSE '' END
+					WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN
 						-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
 						CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
 					END AS path
@@ -1049,6 +1052,8 @@ export const makeNotices = (sql: Sql) => {
 			notice: {
 				readonly person: string
 				readonly automation: string
+				/** the run it is about, by its id; left out, the automation itself */
+				readonly run?: string
 				readonly reason: AutomationNoticeReason
 				readonly why: string
 				readonly key: string
@@ -1077,7 +1082,7 @@ export const makeNotices = (sql: Sql) => {
 						?, 'automation', ?, 1, ?, ?, ?
 					FROM notices WHERE person = ? AND subject_type = 'automation' AND subject = ?`,
 					notice.reason,
-					notice.automation,
+					notice.run ?? notice.automation,
 					notice.why,
 					at,
 					notice.key,

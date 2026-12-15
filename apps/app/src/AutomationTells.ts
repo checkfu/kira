@@ -18,6 +18,11 @@ interface Told {
 	readonly tellsIn?: string | undefined
 }
 
+/** What a definition says of it: nothing, while it is the usual. */
+interface Notifies {
+	readonly notify?: Notify
+}
+
 const ENDS = ToldEnd.literals
 const written = (on: ReadonlyArray<ToldEnd>): string =>
 	ENDS.filter((end) => on.includes(end)).join(",")
@@ -33,7 +38,7 @@ export const tellsOf = (notify: Notify | undefined): Told =>
 			}
 
 /** What the form says of it, for the definition: left out while it is the usual. */
-export const notifyOf = (form: Told): { readonly notify?: Notify } => {
+export const notifyOf = (form: Told): Notifies => {
 	const tells = form.tells ?? USUAL
 	const channel = form.tellsIn ?? ""
 	if (tells === USUAL && channel === "") {
@@ -52,9 +57,9 @@ export const notifyOf = (form: Told): { readonly notify?: Notify } => {
 export const openChannels = (
 	channels: ReadonlyArray<Channel>,
 ): ReadonlyArray<{ readonly id: string; readonly name: string }> =>
-	channels
-		.filter((each) => !each.direct && !each.archived)
-		.map((each) => ({ id: each.id, name: each.title }))
+	channels.flatMap((each) =>
+		each.direct || each.archived ? [] : [{ id: each.id, name: each.title }],
+	)
 
 const END_WORDS = {
 	failed: "it fails",

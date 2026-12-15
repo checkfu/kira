@@ -67,6 +67,20 @@ describe("how a run's end is told", () => {
 		assert.deepStrictEqual(told(made, BEN), [])
 	})
 
+	it("opens the run it tells of, and the automation once that turned itself off", () => {
+		const made = going(undefined, 3)
+		const opens = () => made.notices.inbox(ADA).entries.map((entry) => entry.path)
+		fail(made, "a1.1", 40, "post: no")
+		assert.deepStrictEqual(opens(), ["/automation/a1/run/1"])
+		made.automations.started("a1.2", "run_2", 41)
+		fail(made, "a1.2", 42, "post: no")
+		assert.deepStrictEqual(opens(), ["/automation/a1/run/2"])
+		// the third in a row turns it off, which is told last
+		made.automations.started("a1.3", "run_3", 43)
+		fail(made, "a1.3", 44, "post: no")
+		assert.deepStrictEqual(opens(), ["/automation/a1"])
+	})
+
 	it("keeps one automation's failures in a row on one notice", () => {
 		const made = going(undefined, 2)
 		fail(made, "a1.1", 40, "post: no")
@@ -158,6 +172,6 @@ describe("how a run's end is told", () => {
 	it("reads a version saved before it could say who hears", () => {
 		const before = Schema.encodeSync(DefinitionSchema)(definition())
 		assert.isFalse("notify" in before)
-		assert.isUndefined(Schema.decodeUnknownSync(DefinitionSchema)(before).notify)
+		assert.isUndefined(Schema.decodeSync(DefinitionSchema)(before).notify)
 	})
 })

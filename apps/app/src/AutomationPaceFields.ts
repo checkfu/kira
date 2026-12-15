@@ -35,10 +35,11 @@ export const paceOf = (definition: Paced): PaceForm => ({
 	...(definition.whenBusy === undefined ? {} : { whenBusy: definition.whenBusy }),
 })
 
+/** What a form's pace comes to. */
+type PaceWritten = { readonly pace: Paced } | { readonly why: string }
+
 /** What the form says of it, for the definition, or why it can't be written. The usual is left out. */
-export const paceWritten = (
-	form: PaceForm,
-): { readonly pace: Paced } | { readonly why: string } => {
+export const paceWritten = (form: PaceForm): PaceWritten => {
 	const atOnce = Number(form.atOnce ?? "1")
 	const typed = form.queueMost?.trim() ?? ""
 	const most = typed === "" ? WAITING_MOST : Number(typed)
