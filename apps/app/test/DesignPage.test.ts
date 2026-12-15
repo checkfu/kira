@@ -988,6 +988,47 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("gives a card a line under it alone, and an outline, with nothing typed as CSS", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const side = (name: string) => page.click(HtmlLocator.role("radio", { name, exact: true }))
+			const width = HtmlLocator.label("Border width")
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add border" }))
+			yield* side("Bottom")
+			yield* page.change(width, "3")
+			// the sides differ: all together they are mixed, one by one each is its own
+			yield* side("All")
+			yield* page.expect(width).toHaveValue("")
+			yield* page.expect(width).toHaveAttribute("placeholder", "Mixed")
+			yield* side("Top")
+			yield* page.expect(width).toHaveValue("1")
+			yield* side("Bottom")
+			yield* page.click(HtmlLocator.role("button", { name: "Only the bottom side" }))
+			yield* side("Left")
+			yield* page.expect(HtmlLocator.role("button", { name: "Add left border" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add outline" }))
+			yield* page.change(HtmlLocator.label("Outline width"), "2")
+			yield* page.change(HtmlLocator.label("Outline offset"), "2")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			Object.fromEntries(
+				Object.entries(card()).filter(([prop]) => /^(?:border|outline)-/u.test(prop)),
+			),
+			{
+				"border-bottom-width": "3px",
+				"border-bottom-style": "solid",
+				"border-bottom-color": "#d4d4d8",
+				"outline-width": "2px",
+				"outline-style": "solid",
+				"outline-color": "#18181b",
+				"outline-offset": "2px",
+			},
+		)
+	})
+
 	// every field, once, with what a designer types into it: the CSS kept is what they meant
 	it("keeps what a designer types into each field as the CSS they meant", async () => {
 		const { board, layer } = seeded()

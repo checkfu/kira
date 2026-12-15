@@ -3,6 +3,8 @@ import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
+import { Border, borderProps } from "./InspectorBorder.ts"
+import type { BorderSide } from "./InspectorBorder.ts"
 import { ColorCells, PickerOn } from "./InspectorColor.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
@@ -126,12 +128,10 @@ export const INSPECTOR_SAYS = {
 const LIMITS = "Min and max sizes"
 const LIMIT_PROPS = ["min-width", "min-height", "max-width", "max-height"]
 const PADDING = SIDES.map((side) => `padding-${side}`)
-const BORDER = SIDES.map((side) => `border-${side}`)
 const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
 	(corner) => `border-${corner}-radius`,
 )
 
-const BORDER_PROPS = BORDER.flatMap((side) => [`${side}-width`, `${side}-style`, `${side}-color`])
 const OVERFLOW = ["overflow-x", "overflow-y"]
 const FILTERS = ["filter", "backdrop-filter"]
 const FIRST_FILTER = "blur(4px)"
@@ -139,11 +139,6 @@ const FIRST_RADIUS = "8px"
 const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
 
 /** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
-const FIRST_BORDER = BORDER.flatMap((side) => [
-	[`${side}-width`, "1px"] as const,
-	[`${side}-style`, "solid"] as const,
-	[`${side}-color`, "#d4d4d8"] as const,
-])
 const FIRST_OUTLINE = [
 	["outline-width", "1px"],
 	["outline-style", "solid"],
@@ -184,6 +179,9 @@ const SidesIcon = <M>(h: Html.H<M>) =>
 		})
 		.children(h.path.attrs({ d: iconPaths.link }))
 
+/** A border's width, style or color on a side: each side has its own, picked above the fields. */
+const BORDER_PART = /^border-(?:top|right|bottom|left)-(?:width|style|color)$/u
+
 /**
  * What the properties hold, as one value: the one they share, or each side's as CSS's shorthand
  * writes them ("8px 16px") over a box's sides or a gap; "" when one is not set, or they differ
@@ -197,12 +195,16 @@ const sharedOf = (
 	props: ReadonlyArray<string>,
 ): string => {
 	const values = props.map((prop) => styles[prop] ?? "")
-	if (props.length === 2 || props.length === 4) {
+	if ((props.length === 2 || props.length === 4) && !BORDER_PART.test(props[0] ?? "")) {
 		return gathered(values)
 	}
 	const first = values[0] ?? ""
 	return values.every((value) => value === first) ? first : ""
 }
+
+/** What a field says, greyed, while its properties hold values it can't show as one. */
+const mixedIn = (layer: Layer, props: ReadonlyArray<string>): string =>
+	shared(layer, props) === "" && holds(layer, props) ? "Mixed" : ""
 
 /** What each part of a text style is called beside its field. */
 const TEXT_STYLE_WORDS = {
@@ -232,6 +234,8 @@ export interface InspectorTo<M> {
 	readonly picking: (prop: string | null) => M
 	/** a field over a box's sides opens a field for each side, or goes back to one for them all */
 	readonly eachSide: (label: string) => M
+	/** the border's fields are for this side from now on */
+	readonly borderSided: (side: BorderSide) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
 	/** the layer goes into this frame, at its end */
@@ -340,6 +344,8 @@ export const Inspector = <M, R>(
 		readonly picked: number
 		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
 		readonly eachSide?: ReadonlyArray<string>
+		/** which side of the layer the border's fields are for */
+		readonly borderSide: BorderSide
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -540,7 +546,7 @@ export const Inspector = <M, R>(
 		}: { wide?: boolean; named?: string; says?: string | undefined } = {},
 	) => {
 		const value = shared(layer, props)
-		const hint = drawnAs(props)
+		const hint = mixedIn(layer, props) || drawnAs(props)
 		const px = value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined
 		const caption = captionOf(label)
 		// pointed at, it says what it does when its name alone would not
@@ -646,7 +652,7 @@ export const Inspector = <M, R>(
 					key: `${layer.id}:${prop}`,
 					label,
 					value,
-					hint: drawnAs(props),
+					hint: mixedIn(layer, props) || drawnAs(props),
 					open,
 					locked,
 					palette,
@@ -873,7 +879,7 @@ export const Inspector = <M, R>(
 		// a value written some other way stays a choice, so picking does not lose it unseen
 		const values = now === "" || given.includes(now) ? given : [now, ...given]
 		// nothing stored: the choice left empty says, greyed, what the layer is drawn with
-		const drawn = now === "" ? drawnAs(props) : ""
+		const drawn = now === "" ? mixedIn(layer, props) || drawnAs(props) : ""
 		// its caption inside the frame before the choice, as every field here has it; a caption and a
 		// word chosen need the panel's width, so a choice has a row of its own
 		return h.label.attrs({ title: says ?? label, ...sx(styles.field, styles.wide) }).children(
@@ -1370,25 +1376,23 @@ export const Inspector = <M, R>(
 						field("Offset", ["outline-offset"], { named: "Outline offset" }),
 						tint("Outline color", ["outline-color"]),
 					),
-			!holds(layer, BORDER_PROPS)
-				? group("Border", adds("Add border", to.dressed(FIRST_BORDER)))
-				: group(
-						"Border",
-						removes("Remove border", to.dressed(cleared(BORDER_PROPS))),
-						field(
-							"Border width",
-							BORDER.map((side) => `${side}-width`),
-						),
-						choice(
-							"Style",
-							BORDER.map((side) => `${side}-style`),
-							["solid", "dashed", "dotted", "none"],
-						),
-						tint(
-							"Border color",
-							BORDER.map((side) => `${side}-color`),
-						),
-					),
+			Border(h, {
+				layer,
+				locked,
+				side: options.borderSide,
+				sided: to.borderSided,
+				dressed: to.dressed,
+				fields: [
+					field("Border width", borderProps(options.borderSide, "width")),
+					choice("Style", borderProps(options.borderSide, "style"), [
+						"solid",
+						"dashed",
+						"dotted",
+						"none",
+					]),
+					tint("Border color", borderProps(options.borderSide, "color")),
+				],
+			}),
 			shadows(false),
 			shadows(true),
 			!holds(layer, FILTERS)
