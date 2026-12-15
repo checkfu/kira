@@ -110,6 +110,8 @@ export const MenuProps = /* @__PURE__ */ Schema.Struct({
 	disabled: Schema.optional(Schema.Boolean),
 	/** what a button whose label is only a value is called aloud, before the value: "Colour of Bug" */
 	names: Schema.optional(Schema.String),
+	/** all of what the button's few words mean: shown to a pointer at rest on it, and read after its name */
+	hint: Schema.optional(Schema.String),
 	/** the sheet's heading where the menu opens as one, on a phone; the label by default */
 	title: Schema.optional(Schema.String),
 	/**

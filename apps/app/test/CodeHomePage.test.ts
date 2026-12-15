@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
+import { ASKS, READ_BY_ALL, WAYS } from "../src/CodeStart.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
 import { codeMachinesHref, codeSessionHref } from "../src/routes.ts"
 import { CodeModels } from "../src/CodeRun.ts"
@@ -229,6 +230,51 @@ describe("Code's home", () => {
 		}).pipe(Effect.scoped, Effect.provide([many.layer, door]), Effect.runPromise)
 	})
 
+	// SEEN on live: three switches with long names and a paragraph of four lines stood under an empty box
+	it("says how a session works in one control in the box's row, its few words meaning all they did", async () => {
+		const how = (stands: string) => HtmlLocator.role("button", { name: `How it works: ${stands}` })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(InProject, {})
+			// until a person turns it off, a session asks: said on the control, and all of it on hover
+			yield* page
+				.expect(how("Asks first"))
+				.toHaveAttribute("title", `${WAYS.work.means} ${ASKS.means}`)
+			yield* page.expect(HtmlLocator.role("switch")).toHaveCount(0)
+			yield* page.click(how("Asks first"))
+			for (const { label, means } of Object.values(WAYS)) {
+				yield* page
+					.expect(HtmlLocator.role("menuitemradio", { name: `${label}${means}` }))
+					.toExist()
+			}
+			// a session that will not ask says so where it is started, not only in the list
+			yield* page.click(HtmlLocator.role("menuitemcheckbox"))
+			yield* page
+				.expect(how("Doesn't ask"))
+				.toHaveAttribute("title", `${WAYS.work.means} ${ASKS.not}`)
+			yield* page.click(
+				HtmlLocator.role("menuitemradio", { name: `${WAYS.plan.label}${WAYS.plan.means}` }),
+			)
+			yield* page.expect(how("Plans first, doesn't ask")).toExist()
+			yield* page.click(
+				HtmlLocator.role("menuitemradio", { name: `${WAYS.answer.label}${WAYS.answer.means}` }),
+			)
+			yield* page.expect(how("Only answers")).toHaveAttribute("title", WAYS.answer.means)
+		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
+	})
+
+	it("says the one line to know before sending, and keeps the rest behind What's sent", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(InProject, {})
+			yield* page
+				.expect(HtmlLocator.role("note"))
+				.toHaveText(new RegExp(`^${READ_BY_ALL} What's sent`, "u"))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
+			Effect.runPromise,
+		)
+	})
+
 	it("says, in a project with a repository and vaults on the host, that the session can push to it, with their secrets", async () => {
 		const note = HtmlLocator.role("note")
 		await Effect.gen(function* () {
@@ -236,7 +282,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(note)
 				.toHaveText(
-					/It works on a copy of acme\/api, on a branch of its own, and can push that branch if the agent service holds a credential for the repository\. It gets the secrets saved in 1 vault on the agent service, and with a GitHub token among them it can open a pull request on acme\/api\./u,
+					/It works on a copy of acme\/api, on a branch of its own, and can push that branch if the agent service holds a credential for the repository\.\s*It gets the secrets saved in 1 vault on the agent service, and with a GitHub token among them it can open a pull request on acme\/api\./u,
 				)
 		}).pipe(
 			Effect.scoped,
@@ -249,7 +295,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(note)
 				.toHaveText(
-					/sent to the agent service.*of its issues\. Each session spends model time on this workspace's key\.$/u,
+					/sent to the agent service.*of its issues\.\s*Each session spends model time on this workspace's key\.$/u,
 				)
 		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
 	})

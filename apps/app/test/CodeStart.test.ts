@@ -12,21 +12,22 @@ import { assert, describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
 import { HoldForNewSession } from "../src/CodeStartFiles.ts"
-import {
-	ASK_ONLY_LABEL,
-	PLAN_LABEL,
-	ASKS_LABEL,
-	StartSession,
-	StartSessionEvents,
-} from "../src/CodeStart.ts"
+import { ASKS, StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { EFFORT_NOTE, LIMIT_LABEL, LIMIT_NOTE, limitFrom } from "../src/SpendWords.ts"
+import { Menu } from "../src/ui/uicontext/components/Menu.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 
 // Starting a session, driven as a person drives it: on the agents' host where there is one, or on
 // one of the person's own machines that is online. With neither, it says what a person can do.
+
+/** What the control in the box's row says when it is picked from. */
+const pickWay = (value: "work" | "plan" | "answer") =>
+	({ _tag: "RequestedPickRadio", group: "way", value }) as const
+const turnAsks = (checked: boolean) =>
+	({ _tag: "RequestedToggle", value: "asks", checked }) as const
 
 const BEA = "bea@example.com"
 const STUDIO = `machine_${"a".repeat(32)}`
@@ -145,7 +146,6 @@ describe("starting a session", () => {
 
 	// SEEN: a first session ran commands and changed files with nobody asked, the switch being off
 	it("on the host, asks first until its person turns that off, and keeps their choice for next time", () => {
-		const asks = HtmlLocator.role("switch", { name: ASKS_LABEL })
 		// never chosen: on, and a session asks
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -153,14 +153,10 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.mounted(ReadAsks, NEVER_CHOSEN)
-				.expect(asks)
-				.toHaveAttribute("aria-checked", "true")
 				// turned off: kept for next time, and this one runs without asking
-				.click(asks)
+				.childEmit(Menu, "how", turnAsks(false))
 				.expectExact(KeepAsks.make({ on: false }).pipe(Command.asNoop))
 				.resolve(KeepAsks, Component.noop)
-				.expect(asks)
-				.toHaveAttribute("aria-checked", "false")
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Clean up the build",
@@ -186,8 +182,23 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.mounted(ReadAsks, { _tag: "Chosen", on: false })
-				.expect(asks)
-				.toHaveAttribute("aria-checked", "false")
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Clean up the build",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					HostCode.make({
+						prompt: "Clean up the build",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_3" })
+				.emitted(StartSessionEvents.Started({ id: "code_3" }))
 		})
 	})
 
@@ -199,7 +210,7 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.loaded("setup", SET_UP)
 				.mounted(ReadAsks, NEVER_CHOSEN)
-				.expect(HtmlLocator.role("switch", { name: ASKS_LABEL }))
+				.expect(Locator.text(ASKS.label, { exact: false }))
 				.toBeAbsent()
 		})
 	})
@@ -493,14 +504,14 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("on the host, starts to plan first when the switch is on (an ordinary start sends no such word)", () => {
+	it("on the host, starts to plan first when that is picked (an ordinary start sends no such word)", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.mounted(ReadAsks, NEVER_CHOSEN)
-				.click(HtmlLocator.role("switch", { name: PLAN_LABEL }))
+				.childEmit(Menu, "how", pickWay("plan"))
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Fix the login bug",
@@ -523,17 +534,15 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("on the host, starts to Ask when the switch is on, which puts Plan first down", () => {
+	it("on the host, starts to only answer when that is picked, and no longer to plan first", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
 				.mounted(ReadAsks, NEVER_CHOSEN)
-				.click(HtmlLocator.role("switch", { name: PLAN_LABEL }))
-				.click(HtmlLocator.role("switch", { name: ASK_ONLY_LABEL }))
-				.expect(HtmlLocator.role("switch", { name: PLAN_LABEL }))
-				.toHaveAttribute("aria-checked", "false")
+				.childEmit(Menu, "how", pickWay("plan"))
+				.childEmit(Menu, "how", pickWay("answer"))
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "How does login work?",
