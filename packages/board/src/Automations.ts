@@ -1093,6 +1093,14 @@ export const TraceStep = Schema.Struct({
 	micros: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** the way out it took, as Checkfu names it */
 	went: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** what kind of failure it was, in Checkfu's word, where it says */
+	failedAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the loop or at-once step it stands inside; null on the run's own path */
+	within: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** which of its loop's items this time was for, from 1, of how many; null outside a loop */
+	item: Schema.NullOr(Schema.Struct({ at: Schema.Int, of: Schema.Int })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 })
 export type TraceStep = typeof TraceStep.Type
 

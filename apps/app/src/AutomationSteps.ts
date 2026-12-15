@@ -3,6 +3,7 @@ import type { Definition, Step } from "@kira/board/Automations"
 import { actWords } from "@kira/board/ActCatalog"
 import { STEP_WORDS, stepsInOrder } from "@kira/board/AutomationOrder"
 import type { Way } from "@kira/board/AutomationOrder"
+import { heldIn } from "@kira/board/AutomationParallel"
 import type { EventOn } from "@kira/board/AutomationEvents"
 import { startedWords } from "@kira/board/FieldWords"
 import { cellPath } from "@kira/board/RowEvents"
@@ -16,15 +17,27 @@ import { listed } from "./ScheduleWords.ts"
 // An automation's steps as a person reads them: in the order a run takes them from its start, each
 // path, loop and branch set in under the step it leaves from, and what each step fills in at run time.
 
+/** The step a path goes to, by its number and name: "step 6, Done"; null where it goes to none. */
+const stepNumbered = ({ to, number }: Pick<Way, "to" | "number">): string | null =>
+	to === null || number === null ? null : `step ${number}, ${nameWords(to)}`
+
 /**
  * A way out that does not lead to the step set in right under it, as a line on the step: where the
  * path goes, by the number a person reads, or that it ends the run. "If it fails, goes to step 6, Done".
+ * A path that stops inside a loop or a branch ends that item or that branch, and the run goes on.
  */
 export const wayWords = (definition: Definition, way: Way): string => {
+	const next = stepNumbered(way)
+	const after = way.inside === null ? null : stepNumbered(way.inside)
 	const where =
-		way.to === null || way.number === null
-			? "ends the run"
-			: `goes to step ${way.number}, ${nameWords(way.to)}`
+		next !== null
+			? `goes to ${next}`
+			: way.inside === null
+				? "ends the run"
+				: way.inside.kind === "loop"
+					? `goes on to the next item${after === null ? "" : `, and after the last to ${after}`}`
+					: // the way on says where to; each other way out of the branch needs only its own end
+						`ends this branch${after === null || way.via !== null ? "" : `; when every branch is done, goes to ${after}`}`
 	return way.via === null
 		? `${where.charAt(0).toUpperCase()}${where.slice(1)}`
 		: `${inWords(definition, way.via)}, ${where}`
@@ -295,9 +308,17 @@ export const stepSentence = (
 			return `Runs ${titled(step.automation) ?? "another automation"}; its result isn't passed on yet`
 		case "parallel":
 			return `Runs ${listed(step.branches.map((branch) => stepCalled(definition, branch)))} at once`
-		case "end":
+		case "end": {
+			// an end inside a branch ends that branch, and the run goes on
+			const held = heldIn(definition)
+			const ends = Object.entries(definition.steps).some(
+				([name, each]) => each === step && held.has(name),
+			)
+				? "Ends this branch"
+				: "Ends the run"
 			return step.result === undefined || step.result === ""
-				? "Ends the run"
-				: `Ends the run, answering ${inWords(definition, step.result)}`
+				? ends
+				: `${ends}, answering ${inWords(definition, step.result)}`
+		}
 	}
 }

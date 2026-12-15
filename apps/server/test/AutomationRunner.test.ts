@@ -11,6 +11,7 @@ import * as Fiber from "effect/Fiber"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import {
+	dryResult,
 	filteredWhy,
 	FOLLOW_EVERY,
 	FULL,
@@ -226,6 +227,7 @@ const setUp = () => {
 						: { ...run, branch_steps: { branch_id: branch, steps: branches.get(branch) ?? [] } }
 				}),
 			),
+		stepOutput: () => Effect.fail(new CheckfuError({ status: 404, message: "none here" })),
 		runSessions: (run: { readonly id: string }) => Effect.sync(() => sessions.get(run.id) ?? []),
 		cancelRun: (checkfuRun: string) =>
 			Effect.andThen(
@@ -1429,6 +1431,55 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	it.effect("makes a new copy for one restored and turned on, never the one it let go", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked } = setUp()
+			yield* runner.pass
+			board.automations.edit("a1", "archived", false, true, person(ADA, 20), "x1")
+			yield* runner.pass
+			assert.include(asked, "archive aut_1")
+			board.automations.edit("a1", "archived", true, false, person(ADA, 30), "x2")
+			const digest = board.automations.version("a1", 1)?.digest ?? ""
+			board.automations.turnOn("a1", 1, digest, {}, person(ADA, 40), "on-again")
+			// sent as one the host has never had, and said to be another copy
+			assert.deepStrictEqual(
+				board.automations.work().send.map((each) => [each.checkfuId, each.copiesGone]),
+				[[null, 1]],
+			)
+			const before = asked.length
+			board.automations.runNow("a1", person(ADA, 50), "k1")
+			yield* runner.pass
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+			assert.notInclude(asked.slice(before), "archive aut_1")
+		}),
+	)
+
+	it.effect("leaves a copy alone while a run of it goes on, and archives it once that ends", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked, runs, failsCancels } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			// the host will not stop it yet, so it goes on there after its automation is archived
+			failsCancels(1000)
+			board.automations.edit("a1", "archived", false, true, person(ADA, 20), "x1")
+			const passes = yield* Effect.forkChild(runner.pass)
+			yield* TestClock.adjust("1 minute")
+			yield* Fiber.join(passes)
+			assert.notStrictEqual(board.automations.run("a1.1")?.state, "ended")
+			assert.notInclude(asked, "archive aut_1")
+			failsCancels(0)
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "cancelled", steps: [] })
+			yield* TestClock.adjust("1 hour")
+			yield* runner.pass
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.state, "ended")
+			assert.include(asked, "archive aut_1")
+		}),
+	)
+
 	it.effect(
 		"archives a try's copy once the try is done, and keeps a failed one's for its retry",
 		() =>
@@ -1672,6 +1723,61 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	// the host keeps an answer of more than 2 KB apart from its run, and says how it begins
+	it.effect("reads the answers kept apart from a run, a branch's too, only when asked", () =>
+		Effect.gen(function* () {
+			const { host, branches } = setUp()
+			const apart = (size_bytes: number) => ({ size_bytes, preview: "[{" })
+			branches.set("wfbranch_1", [{ node: "left", stored_output: apart(3000) }])
+			const run: CheckfuRun = {
+				id: "cr_1",
+				status: "succeeded",
+				steps: [
+					{ node: "fork", branch_runs: { left: "wfbranch_1" }, output: "ok" },
+					{ node: "each", stored_output: apart(4000) },
+					{ node: "huge", stored_output: apart(9_000_000) },
+				],
+			}
+			const asks: Array<string> = []
+			const reads = {
+				...host,
+				stepOutput: (id: string, place: number, branch?: string) =>
+					Effect.sync(() => {
+						asks.push(`${id} ${place} ${branch ?? "-"}`)
+						return [{ status: 200 }]
+					}),
+			}
+			const plain = yield* wholeRun(reads, run)
+			assert.deepStrictEqual([asks, plain.steps[1]?.output], [[], undefined])
+			const whole = yield* wholeRun(reads, run, { outputs: true })
+			assert.deepStrictEqual(
+				whole.steps.map((step) => [step.node, step.output]),
+				[
+					["fork", "ok"],
+					["left", [{ status: 200 }]],
+					["each", [{ status: 200 }]],
+					["huge", "[{…"],
+				],
+			)
+			assert.deepStrictEqual(asks.toSorted(), ["cr_1 1 wfbranch_1", "cr_1 2 -"])
+		}),
+	)
+
+	it("says what a try's loop would have sent, for each item", () => {
+		const would = (url: string) => ({ dry: true, would_send: { url } })
+		assert.deepStrictEqual(
+			dryResult({
+				id: "cr_1",
+				status: "succeeded",
+				steps: [{ node: "each", output: [would("a"), would("b")] }],
+			}),
+			[
+				{ step: "each", would: { url: "a" } },
+				{ step: "each", would: { url: "b" } },
+			],
+		)
+	})
+
 	it.effect("fails the run when the automation it runs as a step fails", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
@@ -1736,6 +1842,9 @@ describe("a host run's steps as a trace gives them", () => {
 				tokens: 320,
 				micros: 960,
 				went: "out",
+				failedAs: null,
+				within: null,
+				item: null,
 			},
 			{
 				step: "file",
@@ -1749,6 +1858,9 @@ describe("a host run's steps as a trace gives them", () => {
 				tokens: null,
 				micros: null,
 				went: null,
+				failedAs: "http_error",
+				within: null,
+				item: null,
 			},
 		])
 	})

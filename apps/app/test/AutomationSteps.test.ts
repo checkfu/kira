@@ -137,6 +137,41 @@ describe("an automation's steps in order", () => {
 		assert.deepStrictEqual(lines("pause"), [])
 	})
 
+	// KIR-645: the page said "Ends the run" on steps the run goes on after
+	it("says a step inside a loop or a branch ends its item or its branch, and what comes next", () => {
+		const held = (next: string | null): Definition => ({
+			...triage,
+			start: "both",
+			steps: {
+				both: { kind: "parallel", branches: ["left", "right"], next: "each" },
+				left: { kind: "approve", message: "Go?", yes: "left_end", no: null },
+				left_end: { kind: "end" },
+				right: { kind: "wait", seconds: 1, next: null },
+				each: { kind: "loop", items: "{{trigger.body.names}}", max: 5, each: "tell", next },
+				tell: { kind: "act", command: "MessagePost", input: {}, next: null },
+				done: { kind: "end" },
+			},
+		})
+		const lines = (definition: Definition, name: string) =>
+			stepsInOrder(definition)
+				.find((each) => each.name === name)
+				?.ways.filter((way) => !way.under)
+				.map((way) => wayWords(definition, way))
+		const goesOn = held("done")
+		const numbered = new Map(stepsInOrder(goesOn).map(({ name }, at) => [name, at + 1]))
+		assert.deepStrictEqual(lines(goesOn, "right"), [
+			`Ends this branch; when every branch is done, goes to step ${numbered.get("each")}, Each`,
+		])
+		assert.deepStrictEqual(lines(goesOn, "left"), ["No, ends this branch"])
+		assert.deepStrictEqual(lines(goesOn, "tell"), [
+			`Goes on to the next item, and after the last to step ${numbered.get("done")}, Done`,
+		])
+		assert.deepStrictEqual(lines(held(null), "tell"), ["Goes on to the next item"])
+		assert.deepStrictEqual(lines(held(null), "each"), ["Ends the run"])
+		assert.strictEqual(stepSentence(goesOn, goesOn.steps["left_end"]!), "Ends this branch")
+		assert.strictEqual(stepSentence(goesOn, goesOn.steps["done"]!), "Ends the run")
+	})
+
 	// KIR-325: a trigger's "any of these" group reads after the conditions that all hold
 	it("says a trigger's conditions and its any-of group in words", () => {
 		const when = { kind: "changed", field: "priority" } as const
