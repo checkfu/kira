@@ -1646,6 +1646,13 @@ describe("landing a session's work from its machine", () => {
 		outcome: { _tag: "Opened", url: "https://github.com/acme/web/pull/7", left: 2 },
 	}
 
+	interface Answers {
+		push: LandAnswer<PushOutcome>
+		merge: LandAnswer<MergeOutcome>
+	}
+	interface CodeHost {
+		now: PullNow | null
+	}
 	/** A session on Ada's machine on an issue, with its pull request; the code host says `host.now`. */
 	const setUpLanding = () => {
 		const board = makeBoard(memory())
@@ -1653,11 +1660,11 @@ describe("landing a session's work from its machine", () => {
 		board.people.invite(BEN, person(ADA, 1))
 		board.people.join(BEN, "Ben", person(BEN, 1))
 		const asked: Array<string> = []
-		const answers: { push: LandAnswer<PushOutcome>; merge: LandAnswer<MergeOutcome> } = {
+		const answers: Answers = {
 			push: OPENED,
 			merge: { _tag: "Answered", outcome: { _tag: "Taken" } },
 		}
-		const host: { now: PullNow | null } = {
+		const host: CodeHost = {
 			now: {
 				repo: "acme/web",
 				number: 7,
@@ -1723,7 +1730,7 @@ describe("landing a session's work from its machine", () => {
 			method: string,
 			action: string,
 			as: string,
-			body?: object,
+			body?: { readonly pull: string; readonly head: string },
 			headers: Record<string, string> = {},
 		) => {
 			const path = `/api/code/sessions/${ID}/${action}`

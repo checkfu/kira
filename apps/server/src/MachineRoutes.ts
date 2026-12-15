@@ -370,13 +370,13 @@ const notLanded = (why: NotLanded, said: string): string => {
 	}
 }
 
+const not = (message: string) => Effect.fail(new Answered({ status: 409, message }))
 /** What a machine was asked to land came to, or why it did not, as an answer. */
 const landed = <Done extends { readonly _tag: string }>(
 	asked: LandAnswer<
 		Done | { readonly _tag: "Refused"; readonly why: NotLanded; readonly said: string }
 	>,
 ): Effect.Effect<Done, Answered> => {
-	const not = (message: string) => Effect.fail(new Answered({ status: 409, message }))
 	switch (asked._tag) {
 		case "Offline": {
 			return not("Its machine is not connected right now, so nothing was done.")
