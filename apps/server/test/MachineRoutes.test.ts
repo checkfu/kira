@@ -5,7 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import { MachineArchiving, MachineSession } from "@kira/wire/MachineApi"
-import type { MergeOutcome, PushOutcome } from "@kira/wire/Machine"
+import type { MergeOutcome, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { PullNow } from "@kira/board/PullMerge"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -1718,6 +1718,7 @@ describe("landing a session's work from its machine", () => {
 
 	interface Answers {
 		push: LandAnswer<PushOutcome>
+		pushTo: LandAnswer<PullPushOutcome>
 		merge: LandAnswer<MergeOutcome>
 	}
 	interface CodeHost {
@@ -1732,6 +1733,7 @@ describe("landing a session's work from its machine", () => {
 		const asked: Array<string> = []
 		const answers: Answers = {
 			push: OPENED,
+			pushTo: { _tag: "Answered", outcome: { _tag: "Pushed", left: 1 } },
 			merge: { _tag: "Answered", outcome: { _tag: "Taken" } },
 		}
 		const host: CodeHost = {
@@ -1759,6 +1761,11 @@ describe("landing a session's work from its machine", () => {
 					Effect.sync(() => {
 						asked.push(`push ${machine} ${session} ${fixes}`)
 						return answers.push
+					}),
+				pushTo: (machine, session, number, branch) =>
+					Effect.sync(() => {
+						asked.push(`pushTo ${machine} ${session} ${number} ${branch}`)
+						return answers.pushTo
 					}),
 				merge: (machine, session, { repo, number, method, head }) =>
 					Effect.sync(() => {
@@ -1823,7 +1830,41 @@ describe("landing a session's work from its machine", () => {
 				}),
 			)
 		}
-		return { answers, ask, asked, board, host, key: `${board.settings.prefix()}-${issue.number}` }
+		/** The same, for the session named. */
+		const askOf = (
+			id: string,
+			method: string,
+			action: string,
+			as: string,
+			headers: Record<string, string> = {},
+		) => {
+			const path = `/api/code/sessions/${id}/${action}`
+			return Option.getOrThrow(gate.act(path, method)).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(`http://kira${path}`, {
+							method,
+							headers: { [ACTOR_HEADER]: as, ...headers },
+						}),
+					),
+				),
+				Effect.provide(SecureRandom.layerWebCrypto),
+				Effect.flatMap((response) => {
+					const web = HttpServerResponse.toWeb(response)
+					return Effect.promise(async () => ({ status: web.status, said: await web.text() }))
+				}),
+			)
+		}
+		return {
+			answers,
+			ask,
+			askOf,
+			asked,
+			board,
+			host,
+			key: `${board.settings.prefix()}-${issue.number}`,
+		}
 	}
 	const AN_APP = { [AGENT_HEADER]: "agent_1" }
 
@@ -1843,6 +1884,93 @@ describe("landing a session's work from its machine", () => {
 			assert.deepStrictEqual(asked, [`push ${MINI} ${ID} ${key}`])
 		}),
 	)
+
+	describe("onto the pull request it started from", () => {
+		/** Pull request 8 of the project, from `fix/login` in the repository itself or from a fork, and a session from it. */
+		const fromPull = (fork: boolean | undefined, id = "code_pull") => {
+			const made = setUpLanding()
+			made.board.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 8,
+					title: "Fix it",
+					url: "https://github.com/acme/web/pull/8",
+					state: "open",
+					body: "",
+					branch: "fix/login",
+					...(fork === undefined ? {} : { fork }),
+				},
+				5,
+			)
+			made.board.code.start(
+				{
+					id,
+					title: "From it",
+					machine: MINI,
+					harness: "codex",
+					project: "p1",
+					base: { kind: "pull", number: 8 },
+				},
+				person(ADA, 3),
+				`k-${id}`,
+			)
+			made.board.code.placed(id, "t2", person(ADA, 4), `p-${id}`)
+			const press = (as: string, headers: Record<string, string> = {}) =>
+				made.askOf(id, "POST", "push-to-pull", as, headers)
+			return { ...made, press }
+		}
+
+		it.effect(
+			"is its owner's press alone, a person's, and goes to the pull request's own branch",
+			() =>
+				Effect.gen(function* () {
+					const { asked, press } = fromPull(false)
+					assert.strictEqual((yield* press(BEN)).status, 403)
+					assert.strictEqual((yield* press(ADA, AN_APP)).status, 403)
+					assert.deepStrictEqual(asked, [])
+					const { status, said } = yield* press(ADA)
+					assert.strictEqual(status, 200)
+					assert.deepStrictEqual(JSON.parse(said), { left: 1 })
+					assert.deepStrictEqual(asked, [`pushTo ${MINI} code_pull 8 fix/login`])
+				}),
+		)
+
+		it.effect("is never asked for a fork's pull request, nor one the host never said was not", () =>
+			Effect.gen(function* () {
+				for (const fork of [true, undefined]) {
+					const { asked, press } = fromPull(fork)
+					const { status, said } = yield* press(ADA)
+					assert.strictEqual(status, 409)
+					assert.include(said, "someone else's code")
+					assert.deepStrictEqual(asked, [])
+				}
+			}),
+		)
+
+		it.effect("is not offered for a session that did not start from a pull request", () =>
+			Effect.gen(function* () {
+				const { asked, ask } = setUpLanding()
+				const { status, said } = yield* ask("POST", "push-to-pull", ADA)
+				assert.strictEqual(status, 409)
+				assert.include(said, "did not start from a pull request")
+				assert.deepStrictEqual(asked, [])
+			}),
+		)
+
+		it.effect("says what its machine refused, in words of its own", () =>
+			Effect.gen(function* () {
+				const { answers, press } = fromPull(false)
+				const refused = (why: "not_its_pull" | "default_branch" | "push_failed", said = "") =>
+					({ _tag: "Answered", outcome: { _tag: "Refused", why, said } }) as const
+				answers.pushTo = refused("not_its_pull")
+				assert.include((yield* press(ADA)).said, "to have started from that pull request")
+				answers.pushTo = refused("push_failed", "! [rejected] (non-fast-forward)")
+				assert.include((yield* press(ADA)).said, "non-fast-forward")
+				answers.pushTo = { _tag: "Outdated" }
+				assert.include((yield* press(ADA)).said, "Update the connector")
+			}),
+		)
+	})
 
 	it.effect("says why a push did not happen, with what git said", () =>
 		Effect.gen(function* () {

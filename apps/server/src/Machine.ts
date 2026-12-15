@@ -7,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
-import type { MergeOutcome, MergeWords, PushOutcome } from "@kira/wire/Machine"
+import type { MergeOutcome, MergeWords, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type {
 	ArrangeAnswer,
 	Arranging,
@@ -258,6 +258,23 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<PushOutcome> => ({ _tag: "Unanswered" }))),
+					),
+				/** Pushes a session's work onto the branch of the pull request it started from. */
+				pushTo: (
+					session: string,
+					number: number,
+					branch: string,
+				): Effect.Effect<LandAnswer<PullPushOutcome>> =>
+					Effect.callback<LandAnswer<PullPushOutcome>>((resume) => {
+						const giveUp = relay.askPushTo(session, number, branch, (answer) =>
+							resume(Effect.succeed(answer)),
+						)
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(LAND_WAIT),
+						Effect.map(
+							Option.getOrElse((): LandAnswer<PullPushOutcome> => ({ _tag: "Unanswered" })),
+						),
 					),
 				/** Merges a session's pull request, as its owner pressed for. */
 				merge: (session: string, pull: MergeWords): Effect.Effect<LandAnswer<MergeOutcome>> =>
