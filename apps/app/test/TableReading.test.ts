@@ -1,15 +1,18 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { READ_AT_ONCE, readingOf, readingWords } from "../src/table/Reading.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { LINES_LOOKED_AT } from "@kira/board/RowsMoved"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN: a filter on a table of over 200 rows looked through the first 200 alone, and said "3 of 200
@@ -30,12 +33,17 @@ const TheTable = Html.component({
 					key: "now",
 					view: () =>
 						Toaster(h, {
-							children: [TablePage(h, { key: "page", props: { id: "t1", layout: null } })],
+							children: [
+								// what listens to the workspace's pulse, as in the app
+								LiveIssues(h, { key: "live" }),
+								TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+							],
 						}),
 				}),
 		}),
 })
 
+const ADA = "ada@example.com"
 const bea = (at: number) => person(BEA, at)
 
 /** 450 rows, three pages: row 3 and row 449 are Overdue, the rest Fine, each smaller than the one before. */
@@ -92,6 +100,76 @@ describe("a table of more rows than one page", () => {
 			yield* TestHost.settle
 			assert.strictEqual(rows(page.root.container)[0], "Row 449", "the smallest of all 450")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a page open while someone else changes the table", () => {
+	const ada = (at: number) => person(ADA, at)
+	/** The page of the long table, filtered to Overdue, where Ada changes it and the page hears of it. */
+	const beside = async (
+		change: (board: ReturnType<typeof long>["board"]) => void,
+		seen: ReadonlyArray<string>,
+		count: string,
+	) => {
+		const { board, layer, pulse } = long()
+		board.people.invite(ADA, bea(800))
+		board.people.join(ADA, "Ada", ada(801))
+		const filter = { id: "f", field: "state", op: "is" as const, value: "Overdue" }
+		board.tables.changeView("t1", { _tag: "Filtered", view: "first", filter }, bea(900), "v")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			assert.deepStrictEqual(rows(page.root.container), ["Row 3", "Row 449"])
+			change(board)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.deepStrictEqual(rows(page.root.container), seen)
+			yield* page.expect(Locator.text(count)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	}
+
+	it("a row they edit out of the filter leaves, and one they edit into it comes", async () => {
+		await beside(
+			(board) => {
+				board.tables.setCells("r449", { state: "Overdue" }, { state: "Fine" }, ada(1000), "e1")
+				board.tables.setCells("r7", { state: "Fine" }, { state: "Overdue" }, ada(1001), "e2")
+			},
+			["Row 3", "Row 7"],
+			"2 of 450 rows",
+		)
+	})
+
+	it("a row they archive leaves", async () => {
+		await beside(
+			(board) => board.tables.editRow("r3", "archived", false, true, ada(1000), "a"),
+			["Row 449"],
+			"1 of 449 rows",
+		)
+	})
+
+	it("is right after more changes than the board looks through, as when it was asleep", async () => {
+		await beside(
+			(board) => {
+				board.tables.setCells("r449", { state: "Overdue" }, { state: "Fine" }, ada(1000), "e1")
+				board.tables.editRow("r3", "archived", false, true, ada(1001), "a")
+				board.tables.setCells("r7", { state: "Fine" }, { state: "Overdue" }, ada(1002), "e2")
+				for (let n = 0; n <= LINES_LOOKED_AT; n++) {
+					const was = n === 0 ? "Row 8" : `Name ${n - 1}`
+					board.tables.setCells("r8", { name: was }, { name: `Name ${n}` }, ada(1010 + n), `n${n}`)
+				}
+				// the last word said is past what one answer looks through: it has to be read whole
+				assert.deepStrictEqual(
+					board.tables.rowsMoved("t1", board.lastLine() - LINES_LOOKED_AT - 1),
+					{
+						_tag: "Whole",
+					},
+				)
+			},
+			["Row 7"],
+			"1 of 449 rows",
+		)
 	})
 })
 
