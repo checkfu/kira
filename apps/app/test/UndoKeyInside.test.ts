@@ -74,7 +74,13 @@ describe("the workspace's undo key on a doc's page", () => {
 		assert.strictEqual(board.docs.get("d")?.title, "Launch notes")
 	})
 
-	it("keeps to the doc the address names, and to nothing on a list", () => {
+	it("keeps to the doc, table or row the address names, and to nothing on a list", () => {
+		const params = { id: "x" }
+		assert.deepStrictEqual(undoInside(AppRoute.Table({ params })), {
+			type: "table",
+			id: "x",
+		})
+		assert.deepStrictEqual(undoInside(AppRoute.Row({ params })), { type: "row", id: "x" })
 		assert.deepStrictEqual(undoInside(AppRoute.Doc({ params: { id: "d" } })), {
 			type: "doc",
 			id: "d",

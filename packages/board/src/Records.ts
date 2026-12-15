@@ -146,7 +146,7 @@ export const postedWith = ":file:"
 
 /** The one thing an undo asked for inside it keeps to. */
 export interface Inside {
-	readonly type: "doc"
+	readonly type: "doc" | "table" | "row"
 	readonly id: string
 }
 
@@ -664,7 +664,9 @@ export const makeRecords = (
 		 * file gone. Such a file's line is known by its key (`postedWith`).
 		 *
 		 * With `inside`, only a change to that record counts, and not its making or its archiving:
-		 * undo inside a design never takes the design itself away.
+		 * undo inside a design never takes the design itself away. Inside a table a change to any
+		 * of its rows counts too, their making and archiving with it, but not the first column it
+		 * was given: a table is made with one, by a call of its own.
 		 */
 		lastOwn: (by: string, since: number, inside?: Inside | undefined): Change | undefined =>
 			rows(
@@ -675,6 +677,14 @@ export const makeRecords = (
 				   AND undoes IS NULL AND field != 'purged'
 				   AND (? IS NULL OR (
 				     c.type = ? AND c.record = ? AND c.field NOT IN ('created', 'archived')
+				     AND NOT (c.type = 'table' AND c.field = 'fields' AND c.seq = (
+				       SELECT MIN(f.seq) FROM changes AS f
+				       WHERE f.type = c.type AND f.record = c.record AND f.field = c.field
+				     ))
+				   ) OR (
+				     ? = 'table' AND c.type = 'row' AND EXISTS (
+				       SELECT 1 FROM data_rows AS r WHERE r.id = c.record AND r.table_id = ?
+				     )
 				   ))
 				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 				   AND NOT (
@@ -689,6 +699,8 @@ export const makeRecords = (
 				by,
 				since,
 				inside?.type ?? null,
+				inside?.type ?? null,
+				inside?.id ?? null,
 				inside?.type ?? null,
 				inside?.id ?? null,
 				postedWith,
