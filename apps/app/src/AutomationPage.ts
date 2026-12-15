@@ -86,7 +86,7 @@ import {
 	standingWords,
 	ringOf,
 } from "./AutomationWords.ts"
-import { RunFailure, runFailed } from "./RunSteps.ts"
+import { type RunFailed, RunFailure, runFailed } from "./RunSteps.ts"
 import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
 import { waitWords } from "./AutomationWait.ts"
@@ -208,7 +208,29 @@ const styles = stylex.create({
 	state: { margin: 0, fontSize: font.sm, fontWeight: weight.medium },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
-	run: { display: "flex", flexDirection: "column", gap: space.xs },
+	// the whole block opens the run, its reason with it: the link in it reaches over all of it. SEEN on
+	// live: the row lit up under the pointer, and only the words "Run 1" answered a press
+	run: {
+		position: "relative",
+		display: "flex",
+		flexDirection: "column",
+		marginInline: -8,
+		paddingInline: 8,
+		borderRadius: corner.control,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":has(a:focus-visible)": `2px solid ${color.focusRing}` },
+	},
+	runRow: { marginInline: 0, paddingInline: 0, backgroundColor: "transparent" },
+	runOpens: {
+		color: "inherit",
+		textDecoration: "none",
+		outline: "none",
+		"::after": { content: "''", position: "absolute", inset: 0 },
+	},
+	// what a run says under its line stands under its name, past the mark
+	runUnder: { paddingInlineStart: 22, paddingBlockEnd: 6 },
+	/** what is pressed for itself, above the link that covers the run */
+	runAbove: { position: "relative", zIndex: 1 },
 	runName: { flexShrink: 0, fontWeight: weight.medium },
 	runLink: {
 		color: "inherit",
@@ -881,12 +903,20 @@ const TRY_THINKS =
 const standingRing = (automation: Automation): Glyph =>
 	ringOf(standing(automation)._tag, standingWords(automation))
 
-/** How a run stands, as the mark at the start of its row. */
-export const runRing = (run: Pick<AutomationRun, "state" | "endedHow">): Glyph => {
-	const label = run.state === "ended" ? ENDED[run.endedHow ?? "done"] : run.state
+/** Why a run failed, under its line; its Details are opened there, so they are above the run's link. */
+const RunWhy = <M>(h: Html.H<M>, failed: RunFailed) =>
+	h.div
+		.attrs(sx(styles.runUnder, failed.raw.length > 0 && styles.runAbove))
+		.children(RunFailure(h, failed))
+
+/** How a run stands, as the one mark every list and page shows for it. */
+export const runRing = (
+	run: Pick<AutomationRun, "state" | "endedHow">,
+	label: string = run.state === "ended" ? ENDED[run.endedHow ?? "done"] : run.state,
+): Glyph => {
 	switch (run.endedHow ?? run.state) {
 		case "done":
-			return { _tag: "Ring", color: color.accent, progress: 1, mark: "check", label }
+			return { _tag: "Ring", color: signal.success, progress: 1, mark: "check", label }
 		case "failed":
 			return { _tag: "Ring", color: signal.danger, progress: 1, mark: "cross", label }
 		case "over_budget":
@@ -897,7 +927,7 @@ export const runRing = (run: Pick<AutomationRun, "state" | "endedHow">): Glyph =
 		case "running":
 			return { _tag: "Ring", color: statusColor.progress, progress: 0.5, label }
 		case "waiting":
-			return { _tag: "Ring", color: statusColor.todo, progress: 0.25, label }
+			return { _tag: "Ring", color: signal.warning, progress: 0.25, label }
 		default:
 			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
 	}
@@ -2566,14 +2596,14 @@ export const AutomationPage = Html.component({
 																.children(
 																	// its line, then why it failed under it at full width. SEEN: kept in the line, it
 																	// was squeezed beside it, and cut off at 390 wide
-																	h.div.attrs(sx(quietList.row)).children(
+																	h.div.attrs(sx(quietList.row, styles.runRow)).children(
 																		h.span
 																			.attrs(sx(styles.glyph))
 																			.children(GlyphView(h, runRing(run))),
 																		h.a
 																			.attrs({
 																				href: automationRunHref(automation.id, run.number),
-																				...sx(styles.runName, styles.runLink),
+																				...sx(styles.runName, styles.runOpens),
 																			})
 																			.children(
 																				// a test says where it stopped: the steps after it didn't run because it was a test
@@ -2590,7 +2620,11 @@ export const AutomationPage = Html.component({
 																		writes &&
 																			goesOn(run, me, detail) === "retry" &&
 																			run.endedHow === "failed" &&
-																			Button(h, { size: "sm", emphasis: "ghost" })
+																			Button(h, {
+																				size: "sm",
+																				emphasis: "ghost",
+																				style: styles.runAbove,
+																			})
 																				.attrs({
 																					disabled: busy ? "" : undefined,
 																					"aria-label": `Retry run ${run.number}`,
@@ -2602,7 +2636,11 @@ export const AutomationPage = Html.component({
 																				.children("Retry"),
 																		writes &&
 																			run.state !== "ended" &&
-																			Button(h, { size: "sm", emphasis: "ghost" })
+																			Button(h, {
+																				size: "sm",
+																				emphasis: "ghost",
+																				style: styles.runAbove,
+																			})
 																				.attrs({
 																					disabled: busy ? "" : undefined,
 																					"aria-label": `Stop run ${run.number}`,
@@ -2621,7 +2659,7 @@ export const AutomationPage = Html.component({
 																		h.p
 																			.attrs({
 																				"aria-label": `What try ${run.number} would have sent`,
-																				...sx(styles.sentence),
+																				...sx(styles.sentence, styles.runUnder),
 																			})
 																			.children(
 																				run.result
@@ -2634,7 +2672,7 @@ export const AutomationPage = Html.component({
 																	// why it failed, as the host said it, or why it never reached the host
 																	run.endedHow === "failed" &&
 																		run.why !== null &&
-																		RunFailure(
+																		RunWhy(
 																			h,
 																			runFailed(
 																				{ why: run.why, inKira: run.inKira },
@@ -2650,7 +2688,7 @@ export const AutomationPage = Html.component({
 																			run.why,
 																		) !== null &&
 																		h.p
-																			.attrs(sx(styles.note))
+																			.attrs(sx(styles.note, styles.runUnder))
 																			.children(
 																				filteredWords(
 																					versions.find((version) => version.number === run.version)
@@ -2661,7 +2699,7 @@ export const AutomationPage = Html.component({
 																	// a retry refused, said by the run it was asked of
 																	model.refused?.run === run.id &&
 																		h.p
-																			.attrs({ role: "alert", ...sx(styles.why) })
+																			.attrs({ role: "alert", ...sx(styles.why, styles.runUnder) })
 																			.children(model.refused.text),
 																),
 														),
