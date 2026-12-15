@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as Predicate from "effect/Predicate"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { COMPATIBILITY_DATE } from "./CompatibilityDate.ts"
 import { makeVersionSieve, seenOf, versionsOf } from "./Collected.ts"
@@ -28,12 +29,7 @@ export default class KiraCollector extends Cloudflare.Worker<KiraCollector>()(
 		// what this isolate already handed over of versions, so a sighting is sent once in a while
 		const sieve = makeVersionSieve()
 		yield* host.listen((event: unknown) => {
-			if (
-				typeof event !== "object" ||
-				event === null ||
-				!("type" in event) ||
-				event.type !== "tail"
-			) {
+			if (!Predicate.hasProperty(event, "type") || event.type !== "tail") {
 				return undefined
 			}
 			const traces = "input" in event ? event.input : []

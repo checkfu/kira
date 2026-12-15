@@ -1,4 +1,6 @@
 import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 // Who is here. A page says, on the socket it already holds, which record it has open; the
 // others with the same record open are told who is there with them. Nothing here is kept: a
 // seat lives on its socket and goes with it. It is never a row, a line of history or a part of
@@ -8,12 +10,15 @@ import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
 // read that: it is a small value passed on to the others there as it came, and forgotten.
 
 /** A page's seat: who the gate said it is, and the record it has open. */
-export interface Seat {
-	readonly person: string
-	readonly here: string | null
+export const Seat = Schema.Struct({
+	person: Schema.String,
+	here: Schema.NullOr(Schema.String),
 	/** A small number that tells this socket from the person's other tabs. */
-	readonly tab: number
-}
+	tab: Schema.Number,
+})
+export type Seat = typeof Seat.Type
+/** A seat as a socket kept it, if what it kept is one. */
+export const decodeSeat = Schema.decodeUnknownOption(Seat)
 
 /** One open page's socket, as the room uses it. */
 export interface Sitter {
@@ -45,6 +50,16 @@ export const freeTab = (taken: ReadonlyArray<number>): number => {
 	return tab
 }
 
+/** One thing at a time, and nothing beside it: where a page is now (an id, or nowhere), or where it points. */
+const Said = Schema.Union([
+	Schema.Struct({ here: Schema.NullOr(Schema.String.check(Schema.isPattern(ID))) }),
+	Schema.Struct({ at: Schema.Unknown }),
+])
+/** Compiled once: this reads every word every page says. */
+const decodeSaid = Schema.decodeUnknownOption(Schema.fromJsonString(Said), {
+	onExcessProperty: "error",
+})
+
 /**
  * What a page said: where it is now (`{"here": id}` or `{"here": null}`), or where it points
  * (`{"at": value}`, the value its own business). Anything else is nothing.
@@ -55,32 +70,12 @@ export const saidOf = (
 	if (typeof data !== "string" || data.length > SAID_LIMIT) {
 		return undefined
 	}
-	let said: unknown
-	try {
-		said = JSON.parse(data)
-	} catch {
+	const said = decodeSaid(data)
+	if (Option.isNone(said)) {
 		return undefined
 	}
-	if (typeof said !== "object" || said === null) {
-		return undefined
-	}
-	// one thing at a time, and nothing beside it
-	if (Object.keys(said).length !== 1) {
-		return undefined
-	}
-	if ("at" in said) {
-		// written out again from what was read: the room passes on a value, never a page's own text
-		return { at: JSON.stringify(said.at) }
-	}
-	if (!("here" in said)) {
-		return undefined
-	}
-	const here = said.here
-	return here === null
-		? { here: null }
-		: typeof here === "string" && ID.test(here)
-			? { here }
-			: undefined
+	// written out again from what was read: the room passes on a value, never a page's own text
+	return "at" in said.value ? { at: JSON.stringify(said.value.at) } : said.value
 }
 
 /**
