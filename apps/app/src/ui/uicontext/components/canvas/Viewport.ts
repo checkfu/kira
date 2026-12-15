@@ -8,6 +8,7 @@ import { isTypingTarget } from "../PageKeys.ts"
 import { sx, visuallyHidden } from "../Sx.ts"
 import { color, corner, density, elevation, font, motion, space, weight, family, stroke, leading } from "../tokens.stylex.ts"
 import { touchArea } from "../touch.stylex.ts"
+import { type Hold, sideMiddles } from "./Binding.ts"
 import { boxToScreen, type Camera, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
 import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
@@ -26,7 +27,7 @@ import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
 import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, creatingEnds, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -1314,7 +1315,19 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const hints = gesture._tag === "Moving" && gesture.started ? gesture.hints : resizing?.hints ?? []
 		const allMeasures = [...measures, ...parentMeasure, ...hints]
 		const showHandles = mode === "design" && edit && gesture._tag !== "Moving" && gesture._tag !== "PathEditing" && selection.every((id) => !isLocked(index, index.byId.get(id)!))
-		// the shape an end on the move would be put on
+		/** The shapes a line's ends are on, or would be, lit up, with the middles of their sides an end goes to. */
+		const HeldShapes = (...holds: ReadonlyArray<Hold | null>) => holds.flatMap((hold) => {
+			const s = hold === null ? undefined : live.byId.get(hold.shape)
+			return s === undefined ? [] : [
+				h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+				...SideDots(s),
+			]
+		})
+		const SideDots = (s: Shape) => props.sketch === undefined ? [] : sideMiddles(s).map((p, i) => {
+			const at = toScreen(camera, p)
+			return h.circle.key(`dot-${s.id}-${i}`).attrs({ cx: String(round(at.x, 1)), cy: String(round(at.y, 1)), r: "3", fill: "white", stroke: "currentColor", "stroke-width": "1.5" })
+		})
+		// the hold an end on the move would have on a shape
 		const landing = gesture._tag === "Ending" ? gesture.onto : gesture._tag === "LineEditing" && gesture.drag?.moved === true ? gesture.drag.onto : null
 		const singleConnector = selectionShape !== undefined && isConnector(selectionShape)
 		const guides = gesture._tag === "Moving" ? gesture.guides : resizing?.guides ?? []
@@ -1460,6 +1473,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				dropShape !== undefined && h.polygon.key("drop").attrs({ points: polygon(cornersOnScreen(camera, box(dropShape.x, dropShape.y, dropShape.w, dropShape.h), 0)), fill: "none", stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.selection) }),
 				h.g.key("hover").attrs(sx(overlayTone.selection)).children(
 					hover !== undefined && h.polygon.attrs({ points: polygon(cornersOnScreen(camera, isConnector(hover) ? boundsOf(live, hover) : box(hover.x, hover.y, hover.w, hover.h), isConnector(hover) ? 0 : hover.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "1.5" }),
+					hover !== undefined && (props.tool === "arrow" || props.tool === "line") && SideDots(hover),
 					marqueeHits.map((s) => h.polygon.key(`mq-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "1" })),
 					selection.length > 1 && selection.map((id) => {
 						const s = live.byId.get(id)
@@ -1508,29 +1522,22 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					fill: "rgb(11 132 243 / 0.08)", stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.selection),
 				}),
 				// the shape a dragged end will attach to lights up, as it does for a new arrow
-				landing !== null && (() => {
-					const s = live.byId.get(landing)
-					return s !== undefined && h.g.key("ending").attrs(sx(overlayTone.selection)).children(
-						h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
-					)
-				})(),
+				landing !== null && h.g.key("ending").attrs(sx(overlayTone.selection)).children(HeldShapes(landing)),
 				gesture._tag === "Pointing" && (() => {
 					const placed = [gesture.start, ...gesture.points].map((p) => toScreen(camera, p))
 					const next = toScreen(camera, gesture.current)
-					const bound = [gesture.from, gesture.to].flatMap((id) => { const s = id === null ? undefined : live.byId.get(id); return s === undefined ? [] : [s] })
 					return h.g.key("pointing").attrs(sx(overlayTone.selection)).children(
-						bound.map((s) => h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" })),
+						HeldShapes(gesture.from, gesture.to),
 						h.path.attrs({ d: routePath(placed[0]!, next, props.drawStyle?.route === "curved" ? "curved" : "straight", placed.slice(1)).d, fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round" }),
 						placed.map((p, i) => h.circle.key(`p-${i}`).attrs({ cx: String(p.x), cy: String(p.y), r: i === 0 && gesture.current === gesture.start && gesture.points.length > 0 ? "6" : "4", fill: "white", stroke: "currentColor", "stroke-width": "1.5" })),
 					)
 				})(),
 				gesture._tag === "Creating" && (() => {
 					const b = boxToScreen(camera, creatingBox(gesture))
-					const a = toScreen(camera, gesture.start), z = toScreen(camera, gesture.current)
-					// the shapes an arrow will attach to light up as it reaches them
-					const bound = [gesture.from, gesture.to].flatMap((id) => { const s = id === null ? undefined : live.byId.get(id); return s === undefined ? [] : [s] })
+					// a line shows from where its ends will be on their shapes, which light up as it reaches them
+					const [a, z] = creatingEnds(live, gesture).map((p) => toScreen(camera, p)) as [Point, Point]
 					return h.g.key("creating").attrs(sx(overlayTone.selection)).children(
-						bound.map((s) => h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" })),
+						HeldShapes(gesture.from, gesture.to),
 						gesture.kind === "line" || gesture.kind === "arrow"
 							? h.line.attrs({ x1: String(a.x), y1: String(a.y), x2: String(z.x), y2: String(z.y), stroke: "currentColor", "stroke-width": "1.5" })
 							: gesture.kind === "diamond"

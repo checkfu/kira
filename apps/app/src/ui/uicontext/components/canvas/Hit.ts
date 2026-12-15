@@ -151,16 +151,15 @@ export const onFrame = (index: SceneIndex, id: string | null, point: Point, opti
 	return shape !== undefined && isBoard(shape) && !isLocked(index, shape) && onOutline(index, shape, point, (options.slop ?? 4) / options.zoom)
 }
 
-/** How near a shape an arrow's end attaches to it, in screen pixels: it need not land inside. */
+/** How near a shape a design's arrow attaches to it, in screen pixels: it need not land inside. */
 export const ATTACH_PX = 8
 
 /**
  * The shape an arrow's end at a world point attaches to though it missed it: the topmost shape of
- * the page within `ATTACH_PX` screen pixels, so the reach is the same on screen at any zoom. Not
+ * the page within `reach` of it. Not
  * another arrow or a stroke of ink, nothing hidden or locked, and not a board.
  */
-export const attachNear = (index: SceneIndex, point: Point, zoom: number): string | null => {
-	const reach = ATTACH_PX / zoom
+export const attachNear = (index: SceneIndex, point: Point, reach: number): string | null => {
 	const top = index.children.get(null) ?? []
 	for (let i = top.length - 1; i >= 0; i--) {
 		const shape = top[i]!

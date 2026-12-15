@@ -79,6 +79,14 @@ describe("the line under the tools", () => {
 			to: null,
 		}
 		assert.include(hint("line", { gesture: points }), "Escape or Enter to finish")
+		const ending: CanvasViewportModel["gesture"] = {
+			_tag: "Ending",
+			id: "l",
+			end: "to",
+			current: { x: 0, y: 0 },
+			onto: null,
+		}
+		assert.include(hint("select", { gesture: ending }), "keep the end off shapes")
 		assert.include(hint("select", { gesture: resizing("a") }), "keep proportions")
 		assert.include(hint("select", { gesture: resizing("p") }), "change the proportions")
 		assert.include(hint("select", { editing: "a" }), "finish editing")
