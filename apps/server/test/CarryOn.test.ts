@@ -291,6 +291,20 @@ describe("the turns a session lost", () => {
 		assert.include(account, "64 tool calls")
 	})
 
+	it("tell a failed call's long answer without a word's worth of time for each letter of it", () => {
+		// a minified file or a hash dump, with no space in it, as a tool's answer
+		const answered = `Failed: ${"a".repeat(30_000)}`
+		const began = Date.now()
+		const account =
+			accountOf(
+				{ after: 0, until: 9, asked: [ask(1, "Read it")] },
+				[at(2, "agent.tool_use", { tool: "bash", text: "cat dump", failed: answered })],
+				16_384,
+			) ?? ""
+		assert.include(account, "It failed, answering: Failed: aaaa")
+		assert.isBelow(Date.now() - began, 1000)
+	})
+
 	it("are told in the room there is, the newest calls kept and the older counted", () => {
 		const span = { after: 0, until: 1000, asked: [ask(1, "x".repeat(30_000))] }
 		const did = Array.from({ length: 100 }, (_, index) =>
