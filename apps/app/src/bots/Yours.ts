@@ -10,7 +10,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
-import { failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import { BotChatsMine, failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import {
 	discardedUndo,
 	Kept,
@@ -27,7 +27,7 @@ import {
 import type { Unsaved } from "../UnsavedText.ts"
 import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
-import { AppRoute, hostedBotHref } from "../routes.ts"
+import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
@@ -168,6 +168,10 @@ const noteOf = (bot: HostedBot) =>
 	`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0] ?? ""}`}`
 
 /** A person's bots, and a dialog to make another, as the issue list's New issue. */
+/** Where a bot opens: its conversation with the caller, once they have begun it, else its page. */
+const conversationLink = (conversation: string | undefined, bot: string) =>
+	conversation === undefined ? hostedBotHref(bot) : botChatHref(conversation)
+
 const YoursShown = Html.component({
 	name: "BotsYours",
 	reads: { locale: localeSource },
@@ -189,6 +193,8 @@ const YoursShown = Html.component({
 	message: YoursMessage,
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
+		// every chat of the caller's: a bot opens on its conversation once there is one
+		chats: { query: BotChatsMine, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// who is typing: what a new bot should do is kept for them alone until it is made
 		me: { query: GetMe, args: () => ({}) },
@@ -288,6 +294,10 @@ const YoursShown = Html.component({
 		const failed = failureOf(model.asked)
 		const unsaved = unsavedHere(model)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		/** a bot's conversation with the caller, once they have begun it */
+		const conversationOf = (bot: string) =>
+			chats.find((chat) => chat.bot === bot && chat.main === true)
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		// the host's models, read and none: this workspace has no host (one that cannot be reached
 		// fails the read instead)
@@ -427,23 +437,22 @@ const YoursShown = Html.component({
 								}).children("Connected apps"),
 							],
 						})
-					: h.ul
-							.attrs({ "aria-label": "Your bots", ...sx(part.list) })
-							.children(
-								bots.map((bot) =>
-									h.li
-										.key(bot.id)
+					: h.ul.attrs({ "aria-label": "Your bots", ...sx(part.list) }).children(
+							bots.map((bot) =>
+								h.li.key(bot.id).children(
+									h.a
+										.attrs({
+											href: conversationLink(conversationOf(bot.id)?.id, bot.id),
+											...sx(part.row, part.listRow),
+										})
 										.children(
-											h.a
-												.attrs({ href: hostedBotHref(bot.id), ...sx(part.row, part.listRow) })
-												.children(
-													BotFace(h, { bot, style: styles.avatar }),
-													h.span.attrs(sx(part.listName)).children(bot.name),
-													h.span.attrs(sx(part.listNote)).children(noteOf(bot)),
-												),
+											BotFace(h, { bot, style: styles.avatar }),
+											h.span.attrs(sx(part.listName)).children(bot.name),
+											h.span.attrs(sx(part.listNote)).children(noteOf(bot)),
 										),
 								),
-							)
+							),
+						)
 		return Page(
 			h,
 			{
