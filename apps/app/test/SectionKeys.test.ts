@@ -338,7 +338,7 @@ describe("the acts elsewhere", () => {
 
 	it("Search finds a session by its title, branch, pull request and issue, and a bot by its name", async () => {
 		const code = codeAt(null)
-		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		const box = HtmlLocator.role("combobox", { name: "Search" })
 		await Effect.gen(function* () {
 			const { page } = yield* opened(code.at)
 			yield* page.press("k", { meta: true })

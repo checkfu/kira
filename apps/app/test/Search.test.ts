@@ -84,7 +84,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "launch")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "launch")
 			// one read once the typing pauses
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
@@ -106,7 +106,7 @@ describe("search", () => {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
 			yield* page
-				.expect(HtmlLocator.role("searchbox", { name: "Search" }))
+				.expect(HtmlLocator.role("combobox", { name: "Search" }))
 				.toHaveAttribute("placeholder", "Search everything…")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
@@ -132,7 +132,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "walk row")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "walk row")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			// the row says which table it is in
@@ -155,7 +155,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "crew")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "crew")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page
@@ -180,7 +180,7 @@ describe("search", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
-			const box = HtmlLocator.role("searchbox", { name: "Search" })
+			const box = HtmlLocator.role("combobox", { name: "Search" })
 			yield* page.press("k", { meta: true })
 			yield* page.type(box, "rollout plan")
 			yield* TestClock.adjust("200 millis")
@@ -213,7 +213,7 @@ describe("search", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
-			const box = HtmlLocator.role("searchbox", { name: "Search" })
+			const box = HtmlLocator.role("combobox", { name: "Search" })
 			yield* page.press("k", { meta: true })
 			yield* page.type(box, "KIR-2")
 			yield* TestClock.adjust("200 millis")
@@ -261,7 +261,7 @@ describe("search", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
-			const box = HtmlLocator.role("searchbox", { name: "Search" })
+			const box = HtmlLocator.role("combobox", { name: "Search" })
 			yield* page.press("k", { meta: true })
 			yield* page.type(box, "login")
 			yield* TestClock.adjust("200 millis")
@@ -316,7 +316,7 @@ describe("search", () => {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(ThePalette, {})
 				yield* page.press("k", { meta: true })
-				yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "bash doc")
+				yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "bash doc")
 				yield* TestClock.adjust("200 millis")
 				yield* TestHost.settle
 				const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
@@ -362,7 +362,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "roadmap")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "roadmap")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
@@ -401,7 +401,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "roadmap")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "roadmap")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
@@ -438,7 +438,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			const field = HtmlLocator.role("searchbox", { name: "Search" })
+			const field = HtmlLocator.role("combobox", { name: "Search" })
 			yield* page.type(field, "check board issue")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
@@ -473,7 +473,7 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "rollout")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "rollout")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page
@@ -497,16 +497,16 @@ describe("search", () => {
 				.toExist()
 			// picked by a click: the status step, then a status
 			yield* page.click(HtmlLocator.role("option", { name: /Change status…/ }))
-			yield* page.expect(HtmlLocator.role("searchbox", { name: "Change status…" })).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Change status…" })).toExist()
 			yield* page.click(HtmlLocator.role("option", { name: "In Progress" }))
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("searchbox")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("combobox")).toBeAbsent()
 			// picked by words and Enter: the priority step, then High
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "priority")
-			yield* page.submit(HtmlLocator.role("searchbox", { name: "Search" }))
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Set priority…" }), "high")
-			yield* page.submit(HtmlLocator.role("searchbox", { name: "Set priority…" }))
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "priority")
+			yield* page.submit(HtmlLocator.role("combobox", { name: "Search" }))
+			yield* page.type(HtmlLocator.role("combobox", { name: "Set priority…" }), "high")
+			yield* page.submit(HtmlLocator.role("combobox", { name: "Set priority…" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		const issue = board.issues.byNumber(1)
@@ -527,7 +527,7 @@ describe("search", () => {
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page.expect(hint).toExist()
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "login")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "login")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page.expect(hint).toBeAbsent()
@@ -542,7 +542,7 @@ describe("search", () => {
 		const { layer } = world((made) => {
 			made.docs.create({ id: "d", title: "Inbox zero plan" }, person(BEA, 2), "k1")
 		})
-		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		const box = HtmlLocator.role("combobox", { name: "Search" })
 		const seen = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			const router = yield* Effect.service(Router.Router)
@@ -601,7 +601,7 @@ describe("search", () => {
 	// it and opens it, as Chat's does.
 	it("starts a new doc and a new channel, each opened as it is made", async () => {
 		const { layer, board } = world()
-		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		const box = HtmlLocator.role("combobox", { name: "Search" })
 		const naming = HtmlLocator.role("searchbox", { name: "New channel's name" })
 		const seen = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
@@ -639,7 +639,7 @@ describe("search", () => {
 	// C opens, and what is written there is filed.
 	it("starts a new issue in the dialog C opens", async () => {
 		const { layer, board } = world()
-		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		const box = HtmlLocator.role("combobox", { name: "Search" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(BesideNewIssue, {})
 			yield* page.press("k", { meta: true })
@@ -690,7 +690,7 @@ describe("search", () => {
 			yield* TestHost.settle
 			const off = yield* labels
 			// Backspace with nothing typed goes back to the commands
-			yield* page.keydown(HtmlLocator.role("searchbox", { name: "Add label…" }), "Backspace")
+			yield* page.keydown(HtmlLocator.role("combobox", { name: "Add label…" }), "Backspace")
 			yield* page.click(HtmlLocator.role("option", { name: /^Archive issue/ }))
 			yield* TestHost.settle
 			return { on, off }

@@ -90,7 +90,7 @@ describe("a record links to its own page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			yield* page.press("k", { meta: true })
-			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "launch")
+			yield* page.type(HtmlLocator.role("combobox", { name: "Search" }), "launch")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page
