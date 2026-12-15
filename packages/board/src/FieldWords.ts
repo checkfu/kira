@@ -109,6 +109,8 @@ export type Holds =
 	| { readonly _tag: "Named"; readonly of: NamedKind; readonly none: string | null }
 	/** a list of labels */
 	| { readonly _tag: "Labels" }
+	/** a list of the people and bots a message names */
+	| { readonly _tag: "Mentions" }
 	/** a yes or no: its label reads after "it is" */
 	| { readonly _tag: "Flag" }
 	/** a calendar day, kept as a number */
@@ -133,6 +135,7 @@ const DAY: Holds = { _tag: "Day" }
 const MOMENT: Holds = { _tag: "Moment" }
 const NUMBER: Holds = { _tag: "Number" }
 const LABELS: Holds = { _tag: "Labels" }
+const MENTIONS: Holds = { _tag: "Mentions" }
 const choice = (words: Readonly<Record<string, string>>): Holds => ({ _tag: "Choice", words })
 const named = (of: NamedKind, none: string | null = null): Holds => ({ _tag: "Named", of, none })
 
@@ -229,8 +232,11 @@ export const FIELDS: { readonly [On in EventOn]: ReadonlyArray<FieldWords> } = {
 		offered("home", "Channel", named("channel")),
 		offered("author", "Author", named("actor")),
 		offered("body", "Text", TEXT),
+		offered("mentions", "Mentions", MENTIONS),
+		offered("reply", "A reply", FLAG),
 		offered("resolved", "Resolved", FLAG),
 		ARCHIVED,
+		kept("mentioned", "Mentioning somebody", FLAG),
 		kept("home_type", "Place", TEXT),
 		kept("parent", "Thread", TEXT),
 		...ITS_OWN,
@@ -329,6 +335,7 @@ export const fieldAsked = (on: EventOn, field: string): FieldAsked => {
 export const operatorsFor = (holds: Holds): ReadonlyArray<Operator> => {
 	switch (holds._tag) {
 		case "Labels":
+		case "Mentions":
 			return OPERATORS_FOR.list
 		case "Flag":
 			return OPERATORS_FOR.flag
@@ -424,6 +431,10 @@ export const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: Nam
 			return typeof value === "string" && value !== ""
 				? namedWords("label", value, nameOf)
 				: plainWords(value)
+		case "Mentions":
+			return typeof value === "string" && value !== ""
+				? namedWords("actor", value, nameOf)
+				: plainWords(value)
 		case "Day":
 			return typeof value === "number" ? dayWords(value) : plainWords(value)
 		case "Moment":
@@ -488,6 +499,17 @@ export const conditionWords = (on: EventOn, condition: Condition, nameOf: NameOf
 		}
 		if ("isEmpty" in condition || "isNotEmpty" in condition) {
 			return `it ${before ? "had" : "has"} ${"isEmpty" in condition ? "no labels" : "a label"}${then}`
+		}
+	}
+	if (holds._tag === "Mentions") {
+		if ("has" in condition) {
+			return `it mentions ${fieldValueWords(holds, condition.has, nameOf)}`
+		}
+		if ("hasNot" in condition) {
+			return `it doesn't mention ${fieldValueWords(holds, condition.hasNot, nameOf)}`
+		}
+		if ("isEmpty" in condition || "isNotEmpty" in condition) {
+			return `it mentions ${"isEmpty" in condition ? "nobody" : "somebody"}`
 		}
 	}
 	const operator = operatorOf(condition)

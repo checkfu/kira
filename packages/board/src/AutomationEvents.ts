@@ -242,6 +242,19 @@ const eventsOf = (
 	]
 }
 
+/** The ways one thing is made that have a name of their own, by what is true of it then. */
+const madeAs = (
+	on: EventOn,
+	ways: ReadonlyArray<readonly [id: string, words: string, implied: Implied]>,
+): ReadonlyArray<NamedEvent> =>
+	ways.map(([id, words, implied]) => ({
+		id: `${on}.${id}`,
+		on,
+		words,
+		when: { kind: "created" },
+		implied: [implied],
+	}))
+
 /** What happens to one thing, each by its own name. */
 const happensTo = (
 	on: EventOn,
@@ -310,6 +323,18 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 		archived,
 	]),
 	...eventsOf("channel", [renamed, archived]),
+	...madeAs("message", [
+		["in_channel", "A message is posted in a channel", { field: "home_type", is: "channel" }],
+		["replied", "A reply is posted in a thread", { field: "reply", is: true }],
+		["mentions", "A message mentions somebody", { field: "mentioned", is: true }],
+		["on_issue", "A comment is posted on an issue", { field: "home_type", is: "issue" }],
+		["on_project", "A comment is posted on a project", { field: "home_type", is: "project" }],
+		[
+			"on_doc",
+			"A comment is posted on a doc, a design or a whiteboard",
+			{ field: "home_type", is: "doc" },
+		],
+	]),
 	...eventsOf("message", [
 		{ id: "edited", does: " is edited", field: "body" },
 		{
@@ -433,11 +458,22 @@ export const eventNamed = (
 		undefined,
 	)
 
+/**
+ * What a condition may ask of a thing that its row does not keep by itself, and how it reads: a
+ * message's, worked out in ChatEvents.ts.
+ */
+export const EVENT_FACTS: {
+	readonly [On in EventOn]?: Readonly<Record<string, "value" | "list">>
+} = {
+	message: { reply: "value", mentioned: "value", mentions: "list" },
+}
+
 /** What a run is given of a record that is no field of its own (see `besides` in Automations.ts). */
 export const EVENT_BESIDES: { readonly [On in EventOn]?: ReadonlyArray<string> } = {
 	issue: ["key", "labels"],
 	design: ["pages"],
 	whiteboard: ["shapes"],
+	message: ["channel", "issue_key", "thread", "thread_text", "reply", "mentioned", "mentions"],
 	code_session: ["issue_key"],
 	pull_request: ["issue_key", "fixes"],
 }

@@ -32,6 +32,7 @@ const valueRead = (holds: Holds, text: string): ConditionValue => {
 			return isIsoDate(text) ? Date.parse(text) : null
 		case "Choice":
 		case "Labels":
+		case "Mentions":
 		case "Text":
 			return text
 	}

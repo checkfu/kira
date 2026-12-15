@@ -84,8 +84,9 @@ const choicesOf = (
 				],
 			}
 		case "Labels":
+		case "Mentions":
 		case "Named": {
-			const of = holds._tag === "Labels" ? "label" : holds.of
+			const of = holds._tag === "Labels" ? "label" : holds._tag === "Mentions" ? "actor" : holds.of
 			const known = names[of] ?? []
 			return {
 				empty: (holds._tag === "Named" ? holds.none : null) ?? `Pick ${KIND_OF[of]}`,

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { EVENT_CATALOG, EventOn } from "../src/AutomationEvents.ts"
+import { EVENT_CATALOG, EVENT_FACTS, EventOn } from "../src/AutomationEvents.ts"
 import { EVENT_FIELDS } from "../src/Automations.ts"
 import type { Condition } from "../src/Conditions.ts"
 import type { NamedKind } from "../src/FieldWords.ts"
@@ -9,6 +9,7 @@ import { changeWords, conditionWords, FIELDS } from "../src/FieldWords.ts"
 
 const NAMES = new Map([
 	["person:ada@example.com", "Ada"],
+	["actor:ada@example.com", "Ada"],
 	["project:p1", "Billing"],
 	["label:lbl_1", "Bug"],
 	["channel:chn_1", "launch"],
@@ -41,7 +42,12 @@ describe("a field in words", () => {
 		for (const on of EventOn.literals) {
 			const asked = FIELDS[on].flatMap((each) => (each.offered ? [each.field] : []))
 			for (const field of asked) {
-				assert.isTrue(field === "labels" || EVENT_FIELDS.get(on)?.has(field), `${on}.${field}`)
+				assert.isTrue(
+					field === "labels" ||
+						EVENT_FACTS[on]?.[field] !== undefined ||
+						EVENT_FIELDS.get(on)?.has(field),
+					`${on}.${field}`,
+				)
 			}
 			for (const hidden of ["id", "number", "created_at", "updated_at", "home_type"]) {
 				// a bot is picked by its name, as what its happenings are about
@@ -60,6 +66,9 @@ describe("a field in words", () => {
 			["issue", { field: "labels", hasNot: "lbl_1" }, "it doesn't have the label Bug"],
 			["issue", { field: "archived", is: false }, "it isn't archived"],
 			["issue", { field: "archived", isNot: false }, "it is archived"],
+			["message", { field: "mentions", has: "ada@example.com" }, "it mentions Ada"],
+			["message", { field: "mentions", hasNot: "ada@example.com" }, "it doesn't mention Ada"],
+			["message", { field: "reply", is: false }, "it isn't a reply"],
 			["issue", { field: "due", is: 20_261_231 }, "its due date is Dec 31, 2026"],
 			["issue", { field: "due", lt: 20_261_231 }, "its due date is before Dec 31, 2026"],
 			["issue", { field: "title", contains: "bug" }, 'its title contains "bug"'],

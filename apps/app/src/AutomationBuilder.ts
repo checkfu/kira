@@ -25,8 +25,10 @@ import {
 import type { NamedStep } from "./AutomationSteps.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { locate, stepsIn, stepsRunBefore } from "./AutomationFormPaths.ts"
+import { chatPicked } from "./AutomationChatPick.ts"
+import type { ChatPick } from "./AutomationChatPick.ts"
 import { ConditionsPart } from "./AutomationConditions.ts"
-import type { Names } from "./AutomationNames.ts"
+import type { NamedThing, Names } from "./AutomationNames.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
@@ -209,6 +211,44 @@ const inProject = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M
 		)
 }
 
+/** The channel a message is in, or whom it mentions: any, until one is picked. */
+const inChat = <M>(
+	h: Html.H<M>,
+	options_: BuilderOptions<M>,
+	pick: ChatPick,
+	asked: {
+		readonly label: string
+		readonly any: string
+		readonly gone: string
+		readonly names: ReadonlyArray<NamedThing> | undefined
+	},
+): View.Content<M> => {
+	const picked = chatPicked(options_.form.trigger, pick)
+	const names = asked.names ?? []
+	return (
+		picked !== null &&
+		Select(h, { style: styles.fit })
+			.attrs({ "aria-label": asked.label })
+			.on("change", ({ value }) => options_.edit({ _tag: "SetTrigger", field: pick, value }))
+			.children(
+				options(
+					h,
+					[
+						["", asked.any],
+						...names
+							.filter((each) => each.stands || each.id === picked)
+							.map(({ id, name }) => [id, name] as const),
+						// one not read yet, or gone: the draft keeps it until another is picked
+						...(picked === "" || names.some(({ id }) => id === picked)
+							? []
+							: [[picked, asked.gone] as const]),
+					],
+					picked,
+				),
+			)
+	)
+}
+
 const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
@@ -257,6 +297,18 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						.attrs({ "aria-label": "Which field changes" })
 						.on("change", ({ value }) => set("whenField", value))
 						.children(options(h, changed, trigger.whenField)),
+				inChat(h, options_, "channel", {
+					label: "Which channel",
+					any: "in any channel",
+					gone: "a channel",
+					names: options_.names.channel,
+				}),
+				inChat(h, options_, "mentions", {
+					label: "Who is mentioned",
+					any: "anybody",
+					gone: "a person or a bot",
+					names: options_.names.actor,
+				}),
 				inProject(h, options_),
 			],
 		),
