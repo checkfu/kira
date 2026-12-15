@@ -1,5 +1,5 @@
-import { pickApp, pickEvent } from "./AutomationEventPick.ts"
-import { EventOn } from "@kira/board/AutomationEvents"
+import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
+import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
 import {
 	conditionsOf,
@@ -82,7 +82,7 @@ export const FormStep = Schema.Struct({
 export type FormStep = typeof FormStep.Type
 
 const TRIGGER_KINDS = ["manual", "schedule", "event", "date", "webhook", "email"] as const
-const WHEN = ["any", "created", "changed"] as const
+const WHEN = ["any", "created", "changed", "happens"] as const
 const OPS = ["is", "has", "hasNot"] as const
 
 /** A condition: the field, how it's compared, and the value, kept as its type. */
@@ -235,9 +235,11 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 				project: trigger.project ?? "",
 				when: trigger.when?.kind ?? "any",
 				whenField:
-					trigger.when?.kind === "changed" && trigger.when.field !== undefined
-						? trigger.when.field
-						: "",
+					trigger.when?.kind === "happens"
+						? trigger.when.event
+						: trigger.when?.kind === "changed" && trigger.when.field !== undefined
+							? trigger.when.field
+							: "",
 				conditions,
 			}
 		}
@@ -325,12 +327,7 @@ const writeTrigger = (trigger: FormTrigger): Trigger => {
 				kind: "event",
 				on: trigger.on,
 				...(trigger.project === "" ? {} : { project: trigger.project }),
-				when:
-					trigger.when === "changed"
-						? trigger.whenField.trim() === ""
-							? { kind: "changed" }
-							: { kind: "changed", field: trigger.whenField.trim() }
-						: { kind: trigger.when },
+				when: whenOf(trigger),
 				...(trigger.conditions.length === 0
 					? {}
 					: { conditions: trigger.conditions.map(writeCondition) }),
@@ -943,9 +940,8 @@ export const startedFields = (
 		case "event":
 		case "date":
 			return [
-				...(trigger.on === "issue" ? ["key", "labels"] : []),
+				...(EVENT_BESIDES[trigger.on] ?? []),
 				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
-				...(trigger.on === "design" ? ["pages"] : trigger.on === "whiteboard" ? ["shapes"] : []),
 				"link",
 			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
 		case "webhook":

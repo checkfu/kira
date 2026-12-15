@@ -3,7 +3,15 @@ import { mayReadHome, readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
-import { EVENT_RECORDS, EventOn, heardOn, isOn, NEW_EVENT_FIELDS } from "./AutomationEvents.ts"
+import {
+	canHappen,
+	EVENT_RECORDS,
+	EventOn,
+	Happening,
+	heardOn,
+	isOn,
+	NEW_EVENT_FIELDS,
+} from "./AutomationEvents.ts"
 import {
 	comeBetween,
 	DATE_TRIGGER,
@@ -40,6 +48,7 @@ import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
+import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
 import type { NewMessage } from "./Messages.ts"
 import type { Approvals } from "./Approvals.ts"
@@ -189,12 +198,14 @@ export const EventValue = Schema.Union([Schema.String, Schema.Finite, Schema.Boo
 
 /**
  * Which change to a record starts an event trigger's run: its being made, a later change (to one
- * field, or to any), or either. Absent, either: what every one saved before this meant.
+ * field, or to any), or either; or something that happens to it and is no change of a field, such
+ * as a coding session ending. Absent, its being made or changed: what every one saved before meant.
  */
 export const EventWhen = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("created") }),
 	Schema.Struct({ kind: Schema.Literal("changed"), field: Schema.optional(FieldName) }),
 	Schema.Struct({ kind: Schema.Literal("any") }),
+	Schema.Struct({ kind: Schema.Literal("happens"), event: Happening }),
 ])
 export type EventWhen = typeof EventWhen.Type
 
@@ -262,6 +273,9 @@ export const startsOn = (when: EventWhen | undefined, field: string): boolean =>
 				field !== "created" &&
 				(when?.kind !== "changed" || when.field === undefined || when.field === field)
 			)
+		// told as it happens (see `happened`), never as a line of history
+		case "happens":
+			return false
 	}
 }
 
@@ -454,6 +468,15 @@ const eventProblems = (
 	const { noun } = EVENT_RECORDS[on]
 	const problems: Array<Problem> = []
 	const never = (why: string) => problems.push({ step: null, why })
+	if (trigger.when?.kind === "happens") {
+		if (!canHappen(on, trigger.when.event)) {
+			never(`It waits for ${an(noun)} to be "${trigger.when.event}", which never happens to one.`)
+		}
+	} else if (EVENT_RECORDS[on].happensOnly === true) {
+		never(
+			`Kira keeps no history of ${an(noun)}, so say what happens to it: when {kind:"happens", event}.`,
+		)
+	}
 	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
 		if (fieldOf(on, trigger.when.field) === "none") {
 			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(noun)} has.`)
@@ -697,6 +720,18 @@ export const TriggerKept = Schema.Struct({
 	at: Schema.Int,
 })
 export type TriggerKept = typeof TriggerKept.Type
+
+/** Something that happened, as whoever saw it tells automations (see `happened`). */
+export interface Happened {
+	readonly on: EventOn
+	readonly record: string
+	readonly event: Happening
+	/** What tells this time from another of the same: said twice with one key, it is one. */
+	readonly key: string
+	/** What it says beside the record. */
+	readonly about?: EventRow
+	readonly actor: Actor
+}
 
 /** A trigger to admit: its key, its cause, and what came before it. */
 export interface Trigger_ {
@@ -1537,6 +1572,10 @@ export const makeAutomations = (
 				)
 			case "update":
 				return one("SELECT project FROM updates WHERE id = ?")
+			case "code_session":
+				return one("SELECT project FROM code_sessions WHERE id = ?")
+			case "error":
+				return one("SELECT project FROM error_groups WHERE id = ?")
 			case "channel":
 				return one("SELECT project FROM channels WHERE id = ?")
 			case "file": {
@@ -1888,8 +1927,13 @@ export const makeAutomations = (
 					Schema.is(EventOn)(type) ? EVENT_RECORDS[type].table : "",
 					field,
 				)[0]
+				// what a happening says beside its record is a value too
+				const about =
+					Schema.is(EventOn)(type) && EVENT_RECORDS[type].about?.includes(field) === true
 				return column === undefined
-					? "none"
+					? about
+						? "value"
+						: "none"
 					: column.dflt === "'[]'"
 						? "list"
 						: /^(INTEGER|REAL|NUMERIC)$/iu.test(column.type)
@@ -1967,7 +2011,15 @@ export const makeAutomations = (
 			case "project":
 			case "table":
 			case "row":
+			case "error":
 				return `/${type}/${id}`
+			case "code_session":
+				return `/code/${id}`
+			case "deploy":
+				return "/deploys"
+			// where its code host shows it: Kira has no page of one
+			case "pull_request":
+				return one("SELECT NULL AS type, url AS home FROM code_changes WHERE id = ?")?.home ?? null
 			case "channel":
 				return `/chat/${id}`
 			case "update": {
@@ -1986,13 +2038,49 @@ export const makeAutomations = (
 				return null
 		}
 	}
-	/** How much a design or a whiteboard holds: its pages, or its shapes. */
-	const drawnOn = (
+	/** The automations that are on and start by an event of this type of record. */
+	const listeningTo = (type: string) =>
+		rows(
+			sql,
+			Schema.Struct({ id: Schema.String, definition: Schema.fromJsonString(Definition) }),
+			`SELECT automations.id, automation_versions.definition FROM automations
+			JOIN automation_versions ON automation_versions.automation = automations.id
+				AND automation_versions.number = automations.live
+			WHERE automations.turned_on = 1 AND automations.archived = 0`,
+		).flatMap(({ id, definition }) =>
+			definition.trigger.kind === "event" && EVENT_RECORDS[definition.trigger.on].type === type
+				? [{ id, trigger: definition.trigger }]
+				: [],
+		)
+	/** Whether a record is in a project. A pull request is in each project on its repository. */
+	const isIn = (type: string, id: string, project: string): boolean =>
+		type === "pull_request"
+			? rows(
+					sql,
+					Schema.Struct({ repo: Schema.String, host: Schema.String }),
+					`SELECT projects.repo, code_changes.repo AS host FROM projects, code_changes
+					WHERE projects.id = ? AND projects.repo IS NOT NULL AND code_changes.id = ?`,
+					project,
+					id,
+				).some(({ repo, host }) => repoName(repo).toLowerCase() === host)
+			: projectOf(type, id) === project
+	/** The keys of the issues a query names, in its order. */
+	const keysOf = (query: string, id: string): ReadonlyArray<string> =>
+		rows(sql, Schema.Struct({ number: Schema.Int }), query, id).map(
+			({ number }) => `${prefixHere(sql)}-${number}`,
+		)
+	/**
+	 * What is said of a record beside its own fields: how much a design or a whiteboard holds (its
+	 * pages, or its shapes), and the issue a coding session is for or a pull request says it fixes,
+	 * by key, as a later step names one.
+	 */
+	const besides = (
 		type: EventOn,
 		record: EventRow | undefined,
-	): { readonly pages?: number; readonly shapes?: number } => {
+	): Readonly<Record<string, number | string | null | ReadonlyArray<string>>> => {
+		const id = String(record?.["id"] ?? "")
 		const counted = (query: string) =>
-			rows(sql, Schema.Struct({ count: Schema.Int }), query, record?.["id"] ?? null)[0]?.count ?? 0
+			rows(sql, Schema.Struct({ count: Schema.Int }), query, id)[0]?.count ?? 0
 		switch (type) {
 			case "design":
 				return {
@@ -2002,6 +2090,22 @@ export const makeAutomations = (
 				}
 			case "whiteboard":
 				return { shapes: counted("SELECT COUNT(*) AS count FROM whiteboard_shapes WHERE doc = ?") }
+			case "code_session":
+				return {
+					issue_key:
+						keysOf(
+							"SELECT number FROM issues WHERE id = (SELECT issue FROM code_sessions WHERE id = ?)",
+							id,
+						)[0] ?? null,
+				}
+			case "pull_request": {
+				const fixes = keysOf(
+					`SELECT number FROM issues
+					WHERE id IN (SELECT issue FROM code_change_fixes WHERE change = ?) ORDER BY number`,
+					id,
+				)
+				return { issue_key: fixes[0] ?? null, fixes }
+			}
 			default:
 				return {}
 		}
@@ -2047,6 +2151,8 @@ export const makeAutomations = (
 			/** the field's value before the change, and who made it: a try's sample has neither */
 			readonly was?: unknown
 			readonly actor?: Actor
+			/** what a happening says beside its record */
+			readonly about?: EventRow
 		},
 		record: EventRow | undefined,
 	): string => {
@@ -2072,7 +2178,7 @@ export const makeAutomations = (
 		// what the changed field was before, and who made the change: `{{trigger.body.was.status}}`,
 		// `{{trigger.body.by_name}}`; left out of a try's sample, which is no change
 		const before =
-			line.actor === undefined || line.field === "created"
+			line.actor === undefined || line.field === "created" || line.was === undefined
 				? {}
 				: { was: { [line.field]: asKept(line.was) } }
 		const by =
@@ -2084,7 +2190,8 @@ export const makeAutomations = (
 			change: line.field,
 			...fields,
 			...issue,
-			...drawnOn(line.type, record),
+			...besides(line.type, record),
+			...line.about,
 			...(link === null ? {} : { link }),
 			...before,
 			...by,
@@ -2099,15 +2206,18 @@ export const makeAutomations = (
 		if (trigger.kind !== "event" && trigger.kind !== "date") {
 			return null
 		}
-		const { table, type } = EVENT_RECORDS[trigger.on]
-		// a record in its table cannot say what it was or who changed it: those are left to a real run
-		const conditions = conditionsOf(trigger).filter((condition) => !aboutChange(condition.field))
+		const { table, type, came, about } = EVENT_RECORDS[trigger.on]
+		// a record in its table cannot say what it was, who changed it or what happened to it: those
+		// are left to a real run
+		const conditions = conditionsOf(trigger).filter(
+			({ field }) => !aboutChange(field) && about?.includes(field) !== true,
+		)
 		// a date's try is given a record that has the date
 		const dateOf = trigger.kind === "date" ? trigger.field : null
 		const record = rows(
 			sql,
 			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-			`SELECT * FROM ${table} ORDER BY created_at DESC, id LIMIT ${SAMPLES_READ}`,
+			`SELECT * FROM ${table} ORDER BY ${came ?? "created_at"} DESC, id LIMIT ${SAMPLES_READ}`,
 		).find(
 			(each) =>
 				isOn(trigger.on, each) &&
@@ -2126,7 +2236,9 @@ export const makeAutomations = (
 								? trigger.field
 								: trigger.when?.kind === "changed"
 									? (trigger.when.field ?? "")
-									: "",
+									: trigger.when?.kind === "happens"
+										? trigger.when.event
+										: "",
 					},
 					record,
 				)
@@ -2497,28 +2609,11 @@ export const makeAutomations = (
 					)
 				}
 			}
-			const listening = rows(
-				sql,
-				Schema.Struct({ id: Schema.String, definition: Schema.fromJsonString(Definition) }),
-				`SELECT automations.id, automation_versions.definition FROM automations
-				JOIN automation_versions ON automation_versions.automation = automations.id
-					AND automation_versions.number = automations.live
-				WHERE automations.turned_on = 1 AND automations.archived = 0`,
-			).flatMap(({ id, definition }) =>
-				definition.trigger.kind === "event" &&
-				EVENT_RECORDS[definition.trigger.on].type === line.type
-					? [{ id, trigger: definition.trigger }]
-					: [],
-			)
+			const listening = listeningTo(line.type)
 			if (listening.length === 0) {
 				return []
 			}
-			const record = rows(
-				sql,
-				Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
-				`SELECT * FROM ${EVENT_RECORDS[heardAs].table} WHERE id = ?`,
-				line.record,
-			)[0]
+			const record = rowOf(heardAs, line.record)
 			const project = projectOf(line.type, line.record)
 			return listening.flatMap(({ id, trigger }) => {
 				if (trigger.project !== undefined && trigger.project !== project) {
@@ -2567,6 +2662,52 @@ export const makeAutomations = (
 					),
 				]
 			})
+		},
+
+		/**
+		 * Something that happened to a thing and is no line of its history (see `Happening`): each
+		 * automation that is on and waits for it gets a trigger, under the key it is told with, so one
+		 * told twice starts one run. What it says beside the record, such as which check failed, is
+		 * read by the conditions and given to the run.
+		 */
+		happened: (it: Happened): ReadonlyArray<Admitted> => {
+			if (it.actor.by === AUTOMATIONS || !heardOf(it.on, it.record)) {
+				return []
+			}
+			const listening = listeningTo(it.on).filter(
+				({ trigger }) => trigger.when?.kind === "happens" && trigger.when.event === it.event,
+			)
+			if (listening.length === 0) {
+				return []
+			}
+			const record = rowOf(it.on, it.record)
+			const facts = { ...record, ...it.about, by: it.actor.by, by_kind: it.actor.kind }
+			return listening.flatMap(({ id, trigger }) =>
+				isOn(trigger.on, record) &&
+				(trigger.project === undefined || isIn(it.on, it.record, trigger.project)) &&
+				conditionsOf(trigger).every((condition) => holds(facts, condition))
+					? [
+							admit(
+								id,
+								{
+									key: `happened:${it.on}:${it.record}:${it.event}:${it.key}`,
+									input: eventBody(
+										{
+											type: trigger.on,
+											field: it.event,
+											actor: it.actor,
+											...(it.about === undefined ? {} : { about: it.about }),
+										},
+										record,
+									),
+									cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
+									outside: it.actor.outside === true,
+								},
+								it.actor.at,
+							),
+						]
+					: [],
+			)
 		},
 
 		/** When a queue is next to be asked; null with none waiting to be. */

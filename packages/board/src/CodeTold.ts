@@ -1,3 +1,4 @@
+import type { Happening } from "./AutomationEvents.ts"
 import type { CodeLife, EndedWhy } from "./CodeSessions.ts"
 
 // When a session's person is told of it. A session changes how it stands in four places (the
@@ -157,6 +158,42 @@ const RULES: Rules = {
 /** What a session's person hears when it goes from standing one way to another; null for nothing. */
 export const toldOf = (was: Stand, now: Stand, by: Doer = "host"): Heard =>
 	was === now ? null : RULES[now](was, by)
+
+/** The ways of standing in which a session is over. */
+const OVER: ReadonlySet<Stand> = new Set([
+	"finished",
+	"failed",
+	"stopped",
+	"at_budget",
+	"timed_out",
+	"refused",
+	"closed",
+])
+/** The ways in which it did not do what it was asked: one that never began is one of them. */
+const FAILED: ReadonlySet<Stand> = new Set([
+	"not_started",
+	"failed",
+	"at_budget",
+	"timed_out",
+	"refused",
+])
+
+/**
+ * What happens to a session, for automations, when it goes from standing one way to another. It
+ * does not depend on whose doing it was: one its person stopped has ended too.
+ */
+export const happensOf = (was: Stand, now: Stand): ReadonlyArray<Happening> => {
+	if (was === now || OVER.has(was)) {
+		return []
+	}
+	const rested = now === "idle" && (was === "started" || was === "working")
+	return [
+		...(now === "waiting" ? (["asked"] as const) : []),
+		...(rested ? (["rested"] as const) : []),
+		...(OVER.has(now) ? (["ended"] as const) : []),
+		...(FAILED.has(now) ? (["failed"] as const) : []),
+	]
+}
 
 /** A sentence for each thing a person is told. */
 export type ToldWords = Readonly<Record<Told, string>>
