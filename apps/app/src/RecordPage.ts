@@ -89,6 +89,16 @@ const styles = stylex.create({
 		minHeight: 0,
 		overflow: "auto",
 	},
+	// no properties beside it: the reading column alone, in the middle of the page
+	centred: {
+		gridTemplateColumns: { default: "minmax(0, 720px)", [NARROW_PAGE]: "minmax(0, 1fr)" },
+	},
+	// the properties stay in view beside a long text, where they are opened and closed from the bar
+	sideStays: {
+		position: { default: "sticky", [NARROW_PAGE]: "static" },
+		insetBlockStart: 0,
+		alignSelf: "start",
+	},
 	// in the page's bar, at its end
 	toolbar: { display: "flex", alignItems: "center", gap: 6 },
 	onAccent: { color: color.accent },
@@ -205,7 +215,7 @@ export const recordButton = <M>(
 export const recordToggle = <M>(
 	h: Html.H<M>,
 	options: {
-		readonly icon: "star" | "bell"
+		readonly icon: "star" | "bell" | "panel"
 		readonly on: boolean
 		/** what a press does now: "Star" off, "Unstar" on */
 		readonly label: string
@@ -282,6 +292,11 @@ export const RecordLayout = <
 		 */
 		readonly side?: Side
 		/**
+		 * The side is there when asked for (a doc's Details): closed, the text is in the middle of
+		 * the page; open, the side stays in view beside it. Left out, the side is always there.
+		 */
+		readonly asked?: "open" | "closed"
+		/**
 		 * An archived record: its properties are drawn as they are and take no change, in a
 		 * disabled fieldset, so every picker in it reads and none opens.
 		 */
@@ -306,6 +321,7 @@ export const RecordLayout = <
 	const sideStyle = sx(
 		styles.side,
 		split ? styles.sideSplit : issue ? styles.sideIssue : styles.sideProject,
+		options.asked === "open" && styles.sideStays,
 	)
 	const sideView =
 		options.side === undefined
@@ -323,7 +339,7 @@ export const RecordLayout = <
 				)
 	return h.div
 		.key(options.id)
-		.attrs(sx(styles.layout, split && styles.split))
+		.attrs(sx(styles.layout, split && styles.split, options.asked === "closed" && styles.centred))
 		.children(
 			options.head !== undefined &&
 				h.div
@@ -333,6 +349,6 @@ export const RecordLayout = <
 					),
 			// with a head, the properties come before the rest in reading order too: a narrow page
 			// shows them there, and a reader or the Tab key meets them where they are seen
-			...(split ? [sideView, mainView] : [mainView, sideView]),
+			...(split ? [sideView, mainView] : [mainView, options.asked !== "closed" && sideView]),
 		)
 }
