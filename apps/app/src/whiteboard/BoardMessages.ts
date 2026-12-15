@@ -157,6 +157,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	/** the board saved as a file, and one opened onto it: picked, or let go at a place on the canvas's screen */
 	ClickedSaveFile: {},
 	ClickedOpenFile: {},
+	/** what is picked put in the workspace's library; the library opened or closed beside the board; an item of it picked */
+	ClickedAddToLibrary: {},
+	ToggledLibrary: {},
+	PickedItem: { shapes: Schema.Array(Shape) },
 	/** words looked for on the board: the field opened, or the caret back in it, typed in, a step to another match, closed */
 	OpenedFind: {},
 	ReadiedFind: {},

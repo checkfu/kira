@@ -134,6 +134,7 @@ import {
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
+import { NewWhiteboardItem, WhiteboardItem } from "./WhiteboardItems.ts"
 import { WhiteboardChange, WhiteboardRead } from "./Whiteboards.ts"
 import { Value } from "./Sql.ts"
 import { PlaceInList } from "./IssuePlace.ts"
@@ -752,6 +753,24 @@ export class WhiteboardGet extends Rpc.make("WhiteboardGet", {
 export class WhiteboardChanged extends Rpc.make("WhiteboardChange", {
 	payload: { id: Id, changes: Schema.Array(WhiteboardChange), key: Key },
 	success: Schema.Struct({ mark: Schema.Int }),
+	error: Refused,
+}) {}
+
+/** The whiteboard library, the newest item first: shapes put aside to use again, on any whiteboard. */
+export class WhiteboardItems extends Rpc.make("WhiteboardItems", {
+	success: Schema.Array(WhiteboardItem),
+	error: Refused,
+}) {}
+
+/** Adds an item to the library, once for its id. A person's. */
+export class WhiteboardItemAdd extends Rpc.make("WhiteboardItemAdd", {
+	payload: { item: NewWhiteboardItem },
+	error: Refused,
+}) {}
+
+/** Takes an item out of the library, or puts it back. A person's. */
+export class WhiteboardItemArchive extends Rpc.make("WhiteboardItemArchive", {
+	payload: { id: Id, archived: Schema.Boolean },
 	error: Refused,
 }) {}
 
@@ -2311,6 +2330,9 @@ export const Api = RpcGroup.make(
 	DesignRestore,
 	WhiteboardGet,
 	WhiteboardChanged,
+	WhiteboardItems,
+	WhiteboardItemAdd,
+	WhiteboardItemArchive,
 	DocPurge,
 	DocDiscard,
 	TableDiscard,

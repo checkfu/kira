@@ -148,6 +148,7 @@ export const REACH = {
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
 	},
 	WhiteboardGet: "read",
+	WhiteboardItems: "read",
 	// a screen sends the kit's own changes; an agent draws a few plain shapes, on the same board
 	WhiteboardChange: {
 		act: ["WhiteboardDraw", "WhiteboardEdit", "WhiteboardRemove", "WhiteboardMove"],
@@ -328,6 +329,8 @@ export const REACH = {
 	},
 	ViewDelete: { person: "View" },
 	EmojiSet: { person: "Emoji" },
+	WhiteboardItemAdd: { person: "LibraryItem" },
+	WhiteboardItemArchive: { person: "LibraryItem" },
 	NotificationsSet: { person: "Notifications" },
 	NoticeMark: { person: "Notice" },
 	AutomationNoticeMark: { person: "Notice" },

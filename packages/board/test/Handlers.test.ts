@@ -630,6 +630,7 @@ describe("the server's answers", () => {
 				TableDiscard: refusedTag(api.TableDiscard({ id: "t", key: "y4" }, CLAUDE)),
 				PurgeContact: refusedTag(api.ContactPurge({ id: "c", key: "z" }, CLAUDE)),
 				Emoji: refusedTag(api.EmojiSet({ message: "m", emoji: "👍", on: true }, CLAUDE)),
+				LibraryItem: refusedTag(api.WhiteboardItemArchive({ id: "none", archived: true }, CLAUDE)),
 				Star: refusedTag(api.StarSet({ type: "issue", id: "t", on: true }, CLAUDE)),
 				View: refusedTag(api.ViewDelete({ id: "v" }, CLAUDE)),
 				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),

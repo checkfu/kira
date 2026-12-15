@@ -1972,4 +1972,16 @@ CREATE INDEX channel_pins_of_channel ON channel_pins (channel, archived, created
 	`
 ALTER TABLE design_layers ADD COLUMN guides TEXT;
 `,
+	// the whiteboard library (WhiteboardItems.ts): shapes put aside to use again, for the workspace.
+	// One taken out is archived, so it can be put back.
+	`
+CREATE TABLE whiteboard_items (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	shapes TEXT NOT NULL,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0
+) STRICT;
+`,
 ]
