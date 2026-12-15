@@ -282,6 +282,34 @@ describe("a member's chat app linked to a project", () => {
 	)
 
 	it.effect(
+		"lets go of the channel it made when the board then refuses the link, so none is left that nothing of Kira's names",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, call } = yield* setUp()
+				// a link made while this press was on its way, which it does not see: as when pressed twice at once
+				board.projectChat.made(
+					{
+						id: "inc_other",
+						project: "p",
+						person: BEN,
+						type: "chatapp",
+						space: "D0BEN",
+						path: "/other",
+						agent: "agent_other",
+						application: "A0APP",
+						team: "T0TEAM",
+					},
+					6,
+				)
+				board.projectChat.of = () => undefined
+				const pressed = yield* call(BEN, "POST", link)
+				assert.notStrictEqual(pressed.status, 201)
+				assert.isTrue(sent.some((each) => each.line === "POST /v1/inbound_channels"))
+				assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
+			}),
+	)
+
+	it.effect(
 		"takes up a session its channel started as that member's, once, marked as from the app",
 		() =>
 			Effect.gen(function* () {

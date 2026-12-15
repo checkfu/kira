@@ -220,6 +220,15 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 					},
 					at,
 				),
+			).pipe(
+				// the board refused it (the member pressed twice): the channel just made on the service is let
+				// go, with the token it holds, so none is left that nothing of Kira's names
+				Effect.tapError(() =>
+					Effect.andThen(
+						Effect.ignore(service.revokeChannel(bound.id)),
+						Effect.ignore(service.removeKey(found.vault, kept)),
+					),
+				),
 			)
 			return shown(linkOf(bot, actor.by), 201)
 		})
