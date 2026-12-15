@@ -23,7 +23,7 @@ import type { Graph } from "@kira/board/AutomationGraph"
 import { actAddressOf } from "../src/AutomationAct.ts"
 import * as Schema from "effect/Schema"
 import { CheckfuError, failureOf, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
-import type { CheckfuRun, WaitAt } from "../src/Checkfu.ts"
+import type { CheckfuRun, OfRun, WaitAt } from "../src/Checkfu.ts"
 import { wholeRun } from "../src/AutomationBranches.ts"
 
 // Automations run on Checkfu: the runner sends the live version, starts runs with their own id as
@@ -84,10 +84,7 @@ const setUp = () => {
 	/** The steps each at-once branch ran, by the host's id of it. */
 	const branches = new Map<string, CheckfuRun["steps"]>()
 	/** The sessions each run opened, as the host lists them, and the branch each is in. */
-	const sessions = new Map<
-		string,
-		ReadonlyArray<{ readonly id: string; readonly branch: string | null }>
-	>()
+	const sessions = new Map<string, ReadonlyArray<OfRun>>()
 	let refuseStart = false
 	const gone = new Set<string>()
 	/** Copies of automations, and bots' agents, a replaced host no longer knows. */
@@ -236,17 +233,33 @@ const setUp = () => {
 	}
 	/** What each session spent, in cents; null where it can't be read. */
 	const spent = new Map<string, number | null>()
+	/** sessions that made a request the host had no price for */
+	const unpricedSessions = new Set<string>()
+	const limitSpend = (session: string, limit: number | null) =>
+		Effect.sync(() => {
+			asked.push(`limit ${session} ${limit ?? "none"}`)
+			for (const [run, all] of sessions) {
+				sessions.set(
+					run,
+					all.map((each) => (each.id === session ? { ...each, limit } : each)),
+				)
+			}
+		})
 	const sessionSpend = (session: string) =>
 		Effect.suspend(() => {
 			const cents = spent.get(session) ?? null
 			return cents === null
 				? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
-				: Effect.succeed({ tokens: 1000, micros: cents * 10_000 })
+				: Effect.succeed({
+						tokens: 1000,
+						micros: cents * 10_000,
+						priced: !unpricedSessions.has(session),
+					})
 		})
 	/** What each session's acts were answered. */
 	const answers = new Map<string, ReadonlyArray<string>>()
 	const actAnswers = (session: string) => Effect.sync(() => answers.get(session) ?? [])
-	const host = { ...checkfu, sessionSpend, actAnswers }
+	const host = { ...checkfu, sessionSpend, limitSpend, actAnswers }
 	const runner = makeAutomationRunner(board, host)
 	return {
 		board,
@@ -262,6 +275,7 @@ const setUp = () => {
 		runs,
 		branches,
 		sessions,
+		unpriced: (session: string) => void unpricedSessions.add(session),
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
 		fills: (to: boolean) => void (full = to),
@@ -298,6 +312,12 @@ const leftGoing = () =>
 		yield* Fiber.join(passing)
 		return made
 	})
+
+/** a1 again, on with a budget of so many cents. */
+const budgeted = (board: ReturnType<typeof setUp>["board"], budget: number) => {
+	const saved = board.automations.saveDraft("a1", 1, { ...morning, budget }, person(ADA, 6), "b2")
+	board.automations.turnOn("a1", 2, saved.digest, {}, person(ADA, 7), "b-on")
+}
 
 /** a1 runs a2 as a step; a2 is on. */
 const withChild = () => {
@@ -1515,23 +1535,102 @@ describe("running automations on Checkfu", () => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
 			const { board, runner, asked, runs, branches, sessions, spends } = setUp()
+			budgeted(board, 200)
 			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* TestClock.adjust(1)
 			yield* runner.pass
 			// one branch's step is over and listed; the other is still at work, known by its session
 			runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps: [] })
 			branches.set("wfbranch_1", [{ node: "left", session_id: "sesn_1" }])
 			sessions.set("cr_a1.1", [
-				{ id: "sesn_1", branch: "wfbranch_1" },
-				{ id: "sesn_2", branch: "wfbranch_2" },
+				{ id: "sesn_1", branch: "wfbranch_1", limit: null },
+				{ id: "sesn_2", branch: "wfbranch_2", limit: null },
 			])
 			spends("sesn_1", 90)
 			spends("sesn_2", 100)
+			yield* TestClock.adjust(1)
 			yield* runner.pass
 			assert.strictEqual(board.automations.run("a1.1")?.spent, 190)
+			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
 			spends("sesn_2", 111)
+			yield* TestClock.adjust(1)
 			yield* runner.pass
 			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "over_budget")
 			assert.include(asked, "cancel cr_a1.1")
+		}),
+	)
+
+	it.effect("has the host hold each session at work to what its run's budget leaves", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked, runs, sessions, spends, unpriced } = setUp()
+			budgeted(board, 200)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* TestClock.adjust(1)
+			yield* runner.pass
+			const told = () => asked.filter((line) => line.startsWith("limit "))
+			// 2 dollars: 50 cents are gone at a step before, and nothing is priced of the one at work
+			const before = { node: "summarize", session_id: "sesn_1" }
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps: [before] })
+			sessions.set("cr_a1.1", [
+				{ id: "sesn_1", branch: null, limit: null },
+				{ id: "sesn_2", branch: null, limit: null },
+			])
+			spends("sesn_1", 50)
+			yield* TestClock.adjust(1)
+			yield* runner.pass
+			assert.deepStrictEqual(told(), [])
+			spends("sesn_2", 10)
+			yield* TestClock.adjust(1)
+			yield* runner.pass
+			assert.deepStrictEqual(told(), [])
+			// from half the budget on it is held; what it spends itself leaves its limit as it is
+			spends("sesn_2", 60)
+			yield* TestClock.adjust(1)
+			yield* runner.pass
+			spends("sesn_2", 70)
+			yield* TestClock.adjust(1)
+			yield* runner.pass
+			assert.deepStrictEqual(told(), ["limit sesn_2 1500000"])
+			// the host would refuse it all once a request has no price: it is let go, and Kira counts
+			unpriced("sesn_2")
+			yield* TestClock.adjust(1)
+			yield* runner.pass
+			assert.deepStrictEqual(told(), ["limit sesn_2 1500000", "limit sesn_2 none"])
+		}),
+	)
+
+	it.effect("says a run the host stopped at its budget went over it, and no other limit's", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, runs, spends } = setUp()
+			const error = { type: "budget_reached", message: "The agent did not finish the turn." }
+			const ends = (id: string, cents: number) => {
+				spends("sesn_1", cents)
+				runs.set(`cr_${id}`, {
+					id: `cr_${id}`,
+					status: "failed",
+					error: { message: error.message },
+					steps: [{ node: "summarize", session_id: "sesn_1", error }],
+				})
+			}
+			budgeted(board, 200)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			ends("a1.1", 200)
+			yield* runner.pass
+			const over = board.automations.run("a1.1")
+			assert.deepStrictEqual([over?.endedHow, over?.spent, over?.why], ["over_budget", 200, null])
+			board.automations.runNow("a1", person(ADA, 11), "k2")
+			yield* runner.pass
+			ends("a1.2", 20)
+			yield* runner.pass
+			const other = board.automations.run("a1.2")
+			assert.deepStrictEqual(
+				[other?.endedHow, other?.why],
+				["failed", "summarize: The agent service stopped it at a spending limit of its own."],
+			)
 		}),
 	)
 
