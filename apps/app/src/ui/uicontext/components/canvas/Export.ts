@@ -1,4 +1,4 @@
-import { defaultInk, defaultSticky, inkOn, parseHex, toCss, toHex } from "./Color.ts"
+import { defaultInk, defaultSticky, inDark, inkOn, isLight, parseHex, SHEET, toCss, toHex } from "./Color.ts"
 import { type Box, mainCluster, union } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
@@ -25,7 +25,7 @@ export interface SvgOptions {
 	readonly look?: "board" | "design"
 	/** the page color behind the shapes; null leaves it transparent */
 	readonly background: string | null
-	/** a dark export: colors inverted, as the board looks in dark mode */
+	/** a dark export: each color as the board shows it in the dark (`inDark`), pictures as they are */
 	readonly dark?: boolean
 	/** space around the shapes, in board units */
 	readonly padding?: number
@@ -56,7 +56,7 @@ const familyOf = (shape: Shape, sketch: boolean) => {
 	return family.includes(",") ? family : `${family}, ui-sans-serif, system-ui, sans-serif`
 }
 
-interface Context { clips: number; defs: Array<string>; /** the frame a picture is of, and of nothing else */ alone: string | null }
+interface Context { clips: number; defs: Array<string>; /** the frame a picture is of, and of nothing else */ alone: string | null; /** a fixed color, as this export shows it */ tone: (hex: string) => string }
 
 const opaque = (hex: string) => { const c = parseHex(hex); return c === null ? hex : toHex({ ...c, a: 1 }) }
 
@@ -154,7 +154,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 		const [a, b] = connectorEnds(index, s)
 		const via = connectorVia(s)
 		const path = routePath(a, b, s.route, via)
-		const color = ink ?? defaultInk
+		const color = ink ?? ctx.tone(defaultInk)
 		const heads = [headPath(s.startHead ?? "none", path.after, a, width), headPath(s.endHead ?? (s.kind === "arrow" ? "arrow" : "none"), path.before, b, width)]
 			.filter((h) => h.d !== "")
 			.map((h) => `<path d="${h.d}" fill="${h.filled ? color : "none"}" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"/>`).join("")
@@ -162,7 +162,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 		const size = s.font?.size ?? 16
 		const label = text === "" ? "" : (() => {
 			const box = labelBox(text, size)
-			const ground = o.background ?? "#FFFFFF"
+			const ground = o.dark === true ? SHEET.dark : o.background ?? SHEET.light
 			return `<rect x="${n(path.mid.x - box.w / 2)}" y="${n(path.mid.y - box.h / 2)}" width="${n(box.w)}" height="${n(box.h)}" rx="4" fill="${ground}"/>${
 				textBlock(box.lines, path.mid.x, path.mid.y - box.h / 2 + 3, size, size * 1.25, "middle", color, familyOf(s, o.sketch), 400)}`
 		})()
@@ -187,7 +187,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			})()
 			// a picture of one frame is of what it holds
 			if (ctx.alone === s.id) return inside
-			const label = textBlock([s.name], 0, -20, BOARD_FRAME.name, 17, "start", BOARD_FRAME.nameColor, appSans, 400)
+			const label = textBlock([s.name], 0, -20, BOARD_FRAME.name, 17, "start", o.dark === true ? BOARD_FRAME.nameDark : BOARD_FRAME.nameColor, appSans, 400)
 			return `<g ${at}${opacity}>${label}<rect width="${n(s.w)}" height="${n(s.h)}" rx="${BOARD_FRAME.radius}" fill="none" stroke="${BOARD_FRAME.color}" stroke-width="${BOARD_FRAME.line}"/></g>${inside}`
 		}
 		case "rect":
@@ -211,20 +211,23 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			const x = align === "center" ? s.w / 2 : align === "right" ? s.w : 0
 			const held = heldBy(index, s)
 			const lines = held === undefined ? textLines(s) : labelLines(held, s)
-			return `<g ${at}${opacity}>${textBlock(lines, x, (lh - size) / 2, size, lh, align === "center" ? "middle" : align === "right" ? "end" : "start", fill ?? defaultInk, familyOf(s, o.sketch), s.font?.weight ?? 400, s.font?.letterSpacing ?? 0, s.font)}</g>${kids}`
+			return `<g ${at}${opacity}>${textBlock(lines, x, (lh - size) / 2, size, lh, align === "center" ? "middle" : align === "right" ? "end" : "start", fill ?? ctx.tone(defaultInk), familyOf(s, o.sketch), s.font?.weight ?? 400, s.font?.letterSpacing ?? 0, s.font)}</g>${kids}`
 		}
 		case "sticky": {
 			const size = s.font?.size ?? 18
 			const lh = size * (s.font?.lineHeight ?? 1.35)
-			const color = fill ?? defaultSticky
+			const color = fill ?? ctx.tone(defaultSticky)
+			const paper = (s.fills ?? []).filter((p) => p.visible !== false).at(-1)?.color ?? ctx.tone(defaultSticky)
+			// a paper turned over for the dark takes the ink it had, turned over with it
+			const words = o.dark === true ? ctx.tone(isLight(paper) ? "#FFFFFF" : defaultInk) : inkOn(paper)
 			const lines = wrapLines(s.text ?? "", s.w - 32, faceOf(s, size))
 			const h = Math.max(s.h, stickyHeight(s, s.text ?? ""))
 			const top = Math.max(16, (h - lines.length * lh) / 2)
 			return `<g ${at}${opacity}><rect y="3" width="${n(s.w)}" height="${n(h)}" fill="#000" opacity="0.08" rx="2"/><rect width="${n(s.w)}" height="${n(h)}" fill="${color}" rx="2"/>${
-				textBlock(lines, s.w / 2, top + (lh - size) / 2, size, lh, "middle", inkOn(color), familyOf(s, o.sketch), s.font?.weight ?? 400)}</g>${kids}`
+				textBlock(lines, s.w / 2, top + (lh - size) / 2, size, lh, "middle", words, familyOf(s, o.sketch), s.font?.weight ?? 400)}</g>${kids}`
 		}
 		case "draw": {
-			const color = ink ?? defaultInk
+			const color = ink ?? ctx.tone(defaultInk)
 			if (s.highlight === true) {
 				const d = (s.points ?? []).map(([x, y], i) => `${i === 0 ? "M" : "L"}${n(x)} ${n(y)}`).join(" ")
 				return `<g ${at}${opacity}><path d="${d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"/></g>`
@@ -245,6 +248,12 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			return kids
 	}
 }
+
+const paintsDark = (paints: ReadonlyArray<Paint>): ReadonlyArray<Paint> =>
+	paints.map((p) => ({ ...p, color: inDark(p.color), ...(p.gradient !== undefined && { gradient: { ...p.gradient, stops: p.gradient.stops.map((at) => ({ ...at, color: inDark(at.color) })) } }) }))
+
+/** A shape with the colors it shows in the dark. */
+const shownDark = (s: Shape): Shape => ({ ...s, ...(s.fills !== undefined && { fills: paintsDark(s.fills) }), ...(s.strokes !== undefined && { strokes: paintsDark(s.strokes) }) })
 
 /** The one frame of a whiteboard a picture is asked for: it is drawn without its line and its name, to its edges. */
 const aloneIn = (index: SceneIndex, ids: ReadonlyArray<string> | undefined, look: SvgOptions["look"]): string | null =>
@@ -277,22 +286,22 @@ export const coverIds = (shapes: ReadonlyArray<Shape>): ReadonlyArray<string> | 
  * the whole scene. Returns null for nothing to export.
  */
 export const sceneToSvg = (shapes: ReadonlyArray<Shape>, options: SvgOptions, ids?: ReadonlyArray<string>): { readonly svg: string; readonly w: number; readonly h: number } | null => {
-	const all = indexScene(shapes)
+	const tone = options.dark === true ? inDark : (hex: string) => hex
+	const all = indexScene(options.dark === true ? shapes.map(shownDark) : shapes)
 	const keep = ids === undefined || ids.length === 0 ? null : new Set(ids)
-	const roots = keep === null ? (all.children.get(null) ?? []) : shapes.filter((s) => keep.has(s.id))
+	const roots = keep === null ? (all.children.get(null) ?? []) : [...all.byId.values()].filter((s) => keep.has(s.id))
 	const bounds = exportBounds(shapes, ids, options.look)
 	if (bounds === null) return null
 	const alone = aloneIn(all, ids, options.look)
 	const pad = alone === null ? options.padding ?? 32 : 0
 	const view = { x: bounds.x - pad, y: bounds.y - pad, w: bounds.w + pad * 2, h: bounds.h + pad * 2 }
-	const ctx: Context = { clips: 0, defs: [], alone }
+	const ctx: Context = { clips: 0, defs: [], alone, tone }
 	const body = roots.map((s) => shapeSvg(all, s, options, ctx)).join("")
-	const bg = options.background === null ? "" : `<rect x="${n(view.x)}" y="${n(view.y)}" width="${n(view.w)}" height="${n(view.h)}" fill="${options.dark === true ? "#121212" : options.background}"/>`
+	const bg = options.background === null ? "" : `<rect x="${n(view.x)}" y="${n(view.y)}" width="${n(view.w)}" height="${n(view.h)}" fill="${options.dark === true ? SHEET.dark : options.background}"/>`
 	const defs = ctx.defs.length === 0 ? "" : `<defs>${ctx.defs.join("")}</defs>`
-	const content = options.dark === true ? `<g style="filter: invert(93%) hue-rotate(180deg)">${body}</g>` : body
 	const w = Math.ceil(view.w), h = Math.ceil(view.h)
 	return {
-		svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${n(view.x)} ${n(view.y)} ${n(view.w)} ${n(view.h)}">${defs}${bg}${content}</svg>`,
+		svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${n(view.x)} ${n(view.y)} ${n(view.w)} ${n(view.h)}">${defs}${bg}${body}</svg>`,
 		w,
 		h,
 	}

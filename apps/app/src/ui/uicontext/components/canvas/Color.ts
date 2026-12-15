@@ -65,6 +65,33 @@ export const toCss = (hex: string, opacity = 1) => {
 	return `rgb(${Math.round(c.r)} ${Math.round(c.g)} ${Math.round(c.b)} / ${Math.round(c.a * opacity * 1000) / 1000})`
 }
 
+/**
+ * The color a whiteboard shows in the dark for one kept in the light: turned over, light for dark,
+ * with its hue kept. A pastel comes out deep, near black comes out near white, and white comes out
+ * as the dark board itself (`SHEET`). What is kept never changes.
+ */
+export const inDark = (hex: string): string => {
+	const c = parseHex(hex)
+	if (c === null) return hex
+	// 93% inverted, so white is not quite black
+	const over = (v: number) => 0.93 * 255 - 0.86 * v
+	const r = over(c.r), g = over(c.g), b = over(c.b)
+	// then half a turn of hue, which puts the hue back where it was
+	return toHex({
+		r: -0.574 * r + 1.43 * g + 0.144 * b,
+		g: 0.426 * r + 0.43 * g + 0.144 * b,
+		b: 0.426 * r + 1.43 * g - 0.856 * b,
+		a: c.a,
+	})
+}
+
+/** A whiteboard's own surface, light and dark. */
+export const SHEET = { light: "#FFFFFF", dark: "#121212" } as const
+
+/** A color of a whiteboard's as CSS that follows the theme. */
+export const boardCss = (hex: string, opacity = 1) =>
+	parseHex(hex) === null ? hex : `light-dark(${toCss(hex, opacity)}, ${toCss(inDark(hex), opacity)})`
+
 /** Relative luminance: whether light or dark text reads on this color. */
 export const isLight = (hex: string) => {
 	const c = parseHex(hex)
