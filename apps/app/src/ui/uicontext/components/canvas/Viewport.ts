@@ -772,12 +772,18 @@ const styles = stylex.create({
 		gap: space.md,
 		pointerEvents: "none",
 	},
+	chromeStart: {
+		insetInlineEnd: "auto",
+		insetInlineStart: space.lg,
+		alignItems: "flex-start",
+	},
 	// on a narrow canvas whose tools are at the bottom: at the start, just above them
 	chromeLow: {
 		insetInlineEnd: { default: space.lg, "@container (max-width: 639px)": "auto" },
 		insetInlineStart: { default: "auto", "@container (max-width: 639px)": space.lg },
 		top: "auto",
 	},
+	chromeLowStart: { top: "auto" },
 	minimap: {
 		display: { default: "block", "@container (max-width: 560px)": "none" },
 		overflow: "hidden",
@@ -1715,7 +1721,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				})()
 			),
 			hint !== null && h.p.key("hint").attrs(sx(styles.hint)).children(hint),
-			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.narrowZoom !== undefined && styles.chromeLow, props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
+			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.zoomSide === "start" && styles.chromeStart, props.narrowZoom !== undefined && (props.zoomSide === "start" ? styles.chromeLowStart : styles.chromeLow), props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
 				mini !== null && h.svg.key("minimap").attrs({ role: "img", "aria-label": t(h, "viewport.minimap"), "data-minimap": "", viewBox: `0 0 176 120`, ...sx(styles.minimap) })
 					.children(
 						top.filter((s) => s.hidden !== true).map((s) => {
@@ -1731,6 +1737,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					onZoomOut: CanvasViewportMessage.ClickedZoomOut(),
 					onZoomIn: CanvasViewportMessage.ClickedZoomIn(),
 					onPick: (value) => CanvasViewportMessage.PickedZoom({ value }),
+					levelResets: props.zoomSide === "start",
 				}),
 			),
 			h.div.key("status").attrs({ role: "status", ...sx(visuallyHidden) }).children(announce),
