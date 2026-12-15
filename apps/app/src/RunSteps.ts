@@ -177,6 +177,13 @@ export const runFailedWords = (raw: string, steps: Definition["steps"] | undefin
 }
 
 /**
+ * Why a run failed in a few plain words: Kira's own reason as it is, else what a person can do
+ * about it; never the agent host's own line. The runs list says this after a failed run's title
+ */
+export const runWhyWords = (raw: string): string =>
+	KIRA_SAYS.some((opening) => raw.startsWith(opening)) ? raw : runFailedWords(raw, undefined)
+
+/**
  * Why a run failed, as its row says it: Kira's own reason as it is, or else plain words with the
  * agent host's line behind Details. `steps` are the version it ran's, to name the step it failed at.
  */

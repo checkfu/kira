@@ -7,6 +7,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { AutomationRunsPage } from "../src/AutomationRunsPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { COULD_NOT_REACH } from "../src/RunSteps.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // Every automation's runs on a real board in memory: going first, each saying where it is.
@@ -53,6 +54,16 @@ describe("the runs page", () => {
 				undefined,
 				"The agent service would not start it: bad input",
 			)
+			made.automations.runNow("a1", person(BEA, 9), "k3")
+			made.automations.ended(
+				"a1.3",
+				"failed",
+				0,
+				10,
+				undefined,
+				undefined,
+				"The MCP server request failed: MCP HTTP status 502",
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRuns, {})
@@ -60,6 +71,11 @@ describe("the runs page", () => {
 			// a failed run says it failed, and why after its title, not in the engine's words in its state
 			yield* page.expect(Locator.text("Failed")).toExist()
 			yield* page.expect(Locator.text("The agent service would not start it: bad input")).toExist()
+			// the engine's own line is said in plain words; its page keeps the line behind Details
+			yield* page.expect(Locator.text(COULD_NOT_REACH)).toExist()
+			yield* page
+				.expect(Locator.text("The MCP server request failed: MCP HTTP status 502"))
+				.toHaveCount(0)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u }))
 				.toHaveAttribute("href", "/automation/a1")
