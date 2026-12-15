@@ -116,6 +116,8 @@ const ASKED = {
 	withdrawn: "taken back",
 } satisfies Readonly<Record<ApprovalState, string>>
 
+const capital = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1)
+
 /** The lines by the reader's day, in the order they came. */
 const daysOf = (did: ReadonlyArray<BotDid>) => {
 	const days: Array<{ readonly at: number; readonly did: Array<BotDid> }> = []
@@ -243,7 +245,8 @@ export const BotActivity = Html.component({
 				}
 				case "Changed": {
 					const { line } = did
-					const said = changeSaid(line, issue, project, actors)
+					// a line of its own here, with nobody named before it: it begins as a sentence does
+					const said = capital(changeSaid(line, issue, project, actors))
 					const href = line.home === null ? undefined : placeHref(prefix, line.home)
 					return [
 						line.undoes === null ? said : `${said}, undoing an earlier change`,

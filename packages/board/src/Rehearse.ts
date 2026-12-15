@@ -8,6 +8,7 @@ import { RpcTest } from "effect/rpc"
 import { Api } from "./Api.ts"
 import type { Backup } from "./Backup.ts"
 import { makeBoard } from "./Board.ts"
+import { TIMELINE_MOST } from "./BotTimeline.ts"
 import { answering, makeDoor } from "./Door.ts"
 import type { DoorCall } from "./Door.ts"
 import type { REACH, Rpc } from "./Gate.ts"
@@ -440,6 +441,11 @@ const readsOf = (
 			held.days,
 			(session) => `session_marks ${session.bot} ${session.day}`,
 			(session) => api.SessionChanges(session, who),
+		),
+		BotTimeline: each(
+			held.botOwners.filter((bot) => bot.owner === me),
+			(bot) => `bots ${bot.id}`,
+			(bot) => api.BotTimeline({ asked: { bot: bot.id, take: TIMELINE_MOST } }, who),
 		),
 		Stars: [one("", api.Stars(undefined, who))],
 		WhiteboardItems: [one("", api.WhiteboardItems(undefined, who))],

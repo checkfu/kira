@@ -97,6 +97,7 @@ describe("a bot's activity", () => {
 			for (const each of [RAN, CHANGED, REFUSED, ASKED]) {
 				yield* page.expect(Locator.text(each)).toExist()
 			}
+			yield* page.expect(Locator.text("Set the priority to High")).toExist()
 			yield* page.click(pill("Refused"))
 			yield* page.expect(Locator.text(REFUSED)).toExist()
 			for (const each of [RAN, CHANGED, ASKED]) {

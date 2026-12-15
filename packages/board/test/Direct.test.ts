@@ -143,6 +143,7 @@ const ROWS = {
 	Refusals: { none: "the door's refusals" },
 	Sessions: { none: "bots' sessions: no bot writes in a direct conversation" },
 	SessionChanges: { none: "a bot's lines: no bot writes in a direct conversation" },
+	BotTimeline: { none: "a bot's lines: no bot writes in a direct conversation" },
 	Approvals: { none: "held commands" },
 	ApprovalsPast: { none: "settled commands" },
 	Machines: { none: "machines" },
