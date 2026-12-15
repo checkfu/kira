@@ -297,6 +297,41 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN on live: "bash doc" put a message on an issue above the doc titled "Check: bash doc"
+	it("puts a doc whose title holds every word above the messages, archived or not", async () => {
+		for (const archived of [false, true]) {
+			const { layer } = world((board) => {
+				const bea = person(BEA, 2)
+				board.issues.file({ id: "i1", title: "Main is red" }, bea, "i1")
+				board.messages.post(
+					{ id: "m1", homeType: "issue", home: "i1", body: "see the bash doc for this" },
+					bea,
+					"m1",
+				)
+				board.docs.create({ id: "d", title: "Check: bash doc" }, person(BEA, 1), "d")
+				if (archived) {
+					board.docs.edit("d", "archived", false, true, person(BEA, 4), "a1")
+				}
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(ThePalette, {})
+				yield* page.press("k", { meta: true })
+				yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "bash doc")
+				yield* TestClock.adjust("200 millis")
+				yield* TestHost.settle
+				const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+				const doc = shown.findIndex((each) => each.startsWith("Check: bash doc"))
+				const said = shown.findIndex((each) => each.includes("see the bash doc"))
+				assert.isAtLeast(doc, 0)
+				assert.isBelow(doc, said, shown.join(" | "))
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+		}
+	})
+
 	// One order for every kind: a title that is the words first, then one that starts with them,
 	// then what holds them elsewhere; archived things last, and said to be.
 	it("puts a doc titled exactly as asked above issues that only hold the word, and archived ones last", async () => {

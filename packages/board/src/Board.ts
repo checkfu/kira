@@ -98,7 +98,7 @@ import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
 import { issueType, makeIssues, namedIssue } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
-import { inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
+import { holdsEachWord, inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
 import { FIRST_PREFIX, person } from "./Values.ts"
@@ -1087,7 +1087,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				// automations by their names, archived ones too: a workspace has a handful, read whole
 				automations: inSearchOrder(
 					[...automations.list(), ...automations.list(true)].flatMap((automation) =>
-						automation.title.toLowerCase().includes(words.toLowerCase())
+						holdsEachWord(automation.title, words)
 							? [{ id: automation.id, title: automation.title, archived: automation.archived }]
 							: [],
 					),
