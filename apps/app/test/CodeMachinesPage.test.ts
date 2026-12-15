@@ -221,6 +221,45 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
+	it("says each session's worktree and what it takes, and lets its owner archive it from here", async () => {
+		const laptop = `machine_${"c".repeat(32)}`
+		const base = "0123456789abcdef"
+		const { board, layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 1))
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			board.machines.connect({ id: laptop, name: "Ada's laptop" }, person(ADA, 2))
+			const start = (id: string, title: string, machine: string, who: string) => {
+				board.code.start({ id, title, machine, harness: "codex" }, person(who, 3), `s-${id}`)
+				board.code.placed(id, `t-${id}`, person(who, 4), `p-${id}`)
+				board.code.housed(
+					id,
+					{ _tag: "Worktree", path: `/w/${id}`, branch: `kira/${id}`, base, size: 1_288_490_189 },
+					person(who, 5),
+				)
+			}
+			start("code_done", "Fix login", STUDIO, BEA)
+			start("code_going", "Add search", STUDIO, BEA)
+			start("code_hers", "Ship it", laptop, ADA)
+			board.code.told("code_done", "ended", person(BEA, 6), 6)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Worktree on kira/code_done, 1.2 GB")).toExist()
+			yield* page.expect(Locator.text("Worktree on kira/code_hers, 1.2 GB")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive Ship it" })).toBeAbsent()
+			// over: archived at once. Going: asked first, since its terminal closes
+			yield* page.click(HtmlLocator.role("button", { name: "Archive Fix login" }))
+			yield* page.expect(Locator.text("Worktree on kira/code_done, 1.2 GB")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Archive Add search" }))
+			assert.isFalse(board.code.get("code_going")?.archived)
+			yield* page.click(HtmlLocator.role("button", { name: "Archive and close" }))
+			yield* page.expect(Locator.text("Worktree on kira/code_going, 1.2 GB")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		assert.isTrue(board.code.get("code_done")?.archived)
+		assert.isTrue(board.code.get("code_going")?.archived)
+	})
+
 	it("renames one in its place, and disconnects one", async () => {
 		const { board, layer } = world((board) => {
 			board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))

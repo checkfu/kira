@@ -120,6 +120,8 @@ const Kept = Schema.Struct({
 	settled: Schema.optional(Schema.Literal("read")),
 	/** what was saved of it: of a `saved` one, and of a `kept` one while it is being put away */
 	saved: Schema.optional(Saved),
+	/** how much is in its folder, in bytes, read once its session ended; null when it could not be */
+	size: Schema.optional(Schema.NullOr(Schema.Int)),
 	/** its folder has been removed since: one there now is being brought back */
 	gone: Schema.optional(Schema.Literal(true)),
 })
@@ -141,7 +143,13 @@ const placeOf = (record: Kept): SessionPlace =>
 		? { _tag: "Cleared", branch: record.branch }
 		: record.state === "saved"
 			? { _tag: "Cleared", branch: record.branch, saved: true }
-			: { _tag: "Worktree", path: record.cwd, branch: record.branch, base: record.base }
+			: {
+					_tag: "Worktree",
+					path: record.cwd,
+					branch: record.branch,
+					base: record.base,
+					...(typeof record.size === "number" ? { size: record.size } : {}),
+				}
 
 /** The most files said of one session; the rest are counted. The board takes no more. */
 export const WORK_FILES_MOST = 200
@@ -312,6 +320,16 @@ const marked = (dir: string, file: WorkFile): Effect.Effect<WorkFile> =>
 						onSome: ({ size, mtimeMs }) => ({ ...file, mark: `${size}.${Math.floor(mtimeMs)}` }),
 					}),
 				)
+
+/** How much a folder takes on the disk, in bytes; null when it can't be read in half a minute. */
+const sizeOf = (path: string): Effect.Effect<number | null> =>
+	Effect.callback((resume) => {
+		const reading = execFile("du", ["-sk", path], { timeout: 30_000 }, (error, stdout) => {
+			const kilobytes = Number.parseInt(stdout, 10)
+			resume(Effect.succeed(error === null && kilobytes >= 0 ? kilobytes * 1024 : null))
+		})
+		return Effect.sync(() => void reading.kill())
+	})
 
 export const makePlaces = (run: Git = git) => {
 	/**
@@ -569,7 +587,7 @@ export const makePlaces = (run: Git = git) => {
 			if (record?.saved === undefined) {
 				return undefined
 			}
-			const { saved, gone: _, ...rest } = record
+			const { saved, gone: _, size: __, ...rest } = record
 			const aside = asidePath(session)
 			if (record.state === "kept") {
 				// archived and restored before its folder went
@@ -622,6 +640,18 @@ export const makePlaces = (run: Git = git) => {
 	return {
 		putAway,
 		restore,
+		/**
+		 * Reads how much the worktree of one ended session takes, where that was not read yet: one at
+		 * a look, since a folder with much in it takes a while.
+		 */
+		measure: Effect.gen(function* () {
+			const [session] = yield* having(({ state, size }) => state === "kept" && size === undefined)
+			const record = session === undefined ? undefined : yield* read(session)
+			if (session !== undefined && record !== undefined) {
+				yield* write(session, { ...record, size: yield* sizeOf(record.path) })
+			}
+		}),
+
 		/** The sessions that are put away, or were about to be. */
 		away: having(({ saved }) => saved !== undefined),
 

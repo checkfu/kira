@@ -145,6 +145,23 @@ describe("an archived session's worktree", () => {
 		}),
 	)
 
+	it.effect("says how much it takes once its session ended, read once", () =>
+		Effect.gen(function* () {
+			const { places } = yield* ended(everything)
+			const sizes = () =>
+				Effect.map(places.unsaid, (each) =>
+					each.map(({ place }) => (place._tag === "Worktree" ? place.size : "gone")),
+				)
+			assert.deepStrictEqual(yield* sizes(), [undefined])
+			yield* places.measure
+			const [size] = yield* sizes()
+			assert.isAbove(typeof size === "number" ? size : 0, 1000)
+			yield* places.putAway("code_a")
+			yield* places.measure
+			assert.deepStrictEqual(yield* sizes(), ["gone"])
+		}),
+	)
+
 	it.effect("comes back beside a branch that moved on since, or makes one that was deleted", () =>
 		Effect.gen(function* () {
 			const { repo, places, cwd } = yield* ended(everything)

@@ -619,6 +619,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							}
 						}
 						yield* putAway(archived)
+						yield* places.measure
 						// what each one's work changed: read now and then while it goes, and once more
 						// as it was left when it ended. Before its place is said: a cleared one is
 						// forgotten once Kira knows it is

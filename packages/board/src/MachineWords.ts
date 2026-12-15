@@ -104,6 +104,8 @@ export const SessionPlace = Schema.Union([
 		path: PlacePath,
 		branch: PlaceBranch,
 		base: Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,64}$/u)),
+		/** how much its folder takes there, in bytes, once its session ended; left out until it was read */
+		size: Schema.optionalKey(Schema.Int),
 	}),
 	/** Its folder is gone: it was left as it was found, or all in it was saved when it was archived. */
 	Schema.TaggedStruct("Cleared", {
