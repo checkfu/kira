@@ -1,0 +1,20 @@
+{
+	"task": "arrow-drag",
+	"rule": "principles",
+	"arm": "with",
+	"files": [
+		"apps/app/src/ui/uicontext/components/canvas/History.ts",
+		"apps/app/src/ui/uicontext/components/canvas/Scene.ts",
+		"apps/app/test/WhiteboardArrows.test.ts",
+		"apps/app/test/WhiteboardHistory.test.ts"
+	],
+	"format": true,
+	"lint": true,
+	"types": true,
+	"checks": true,
+	"diff": 66,
+	"testLines": 70,
+	"testsPassed": true,
+	"testsRun": 28,
+	"testsFailed": 0
+}

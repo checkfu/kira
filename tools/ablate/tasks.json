@@ -1,0 +1,18 @@
+[
+	{
+		"id": "run-step-waits",
+		"parent": "4a0e54e858b1ca2bff596afb9b6058de4f3d19ee",
+		"merged": "fe4ecaf4b18f8ab58d832f3dc9385b4a3f2975c7",
+		"pullRequest": 2541,
+		"issue": "A run's page lists each step of an automation's run as a row with a one-line summary (`stepRows` in apps/app/src/RunSteps.ts). An approval step whose question is open reads \"Waits for approval\".\n\nSEEN: a run was stopped while its question was open, and its step went on saying it waited, though nothing will ever answer it.\n\nAn approval step should say it waits only while its run is going and the step has no answer yet. Otherwise it reads just \"Approval\" (and \"Approval · Not reached yet\" where the step was never reached).",
+		"tests": ["apps/app/test/RunSteps.test.ts"]
+	},
+	{
+		"id": "arrow-drag",
+		"parent": "c6239ee463859fd6a452f8fd02a9ebd1cf214066",
+		"merged": "3a908774b93cbcc153f1c9b4ee1612ba1530c7d7",
+		"pullRequest": 2538,
+		"issue": "On a whiteboard, an arrow whose two ends are both fixed to shapes (each end names a `shape`) was dragged by its middle while the shapes it joins did not move with it. SEEN: the arrow stayed where it was, yet the drag saved a change for it (another x) and took one undo step in which nothing could be seen to change.\n\nA drag must not change an arrow whose both ends are held by shapes that are not moving: `moveChanges` in apps/app/src/ui/uicontext/components/canvas/Scene.ts should leave it out. An arrow with a free end, a bend of its own, or an end held by a shape that is gone still moves. And a change that changes nothing is no step of undo and leaves what can be done again (`commit` in canvas/History.ts).",
+		"tests": ["apps/app/test/WhiteboardArrows.test.ts", "apps/app/test/WhiteboardHistory.test.ts"]
+	}
+]

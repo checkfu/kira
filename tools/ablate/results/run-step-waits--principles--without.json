@@ -1,0 +1,15 @@
+{
+	"task": "run-step-waits",
+	"rule": "principles",
+	"arm": "without",
+	"files": ["apps/app/src/RunSteps.ts", "apps/app/test/RunSteps.test.ts"],
+	"format": true,
+	"lint": true,
+	"types": true,
+	"checks": true,
+	"diff": 11,
+	"testLines": 12,
+	"testsPassed": true,
+	"testsRun": 14,
+	"testsFailed": 0
+}
