@@ -542,7 +542,7 @@ describe("A hosted session's page", () => {
 		)
 	})
 
-	it("says where it started from, when that is not the default, and that a fork's pull request is someone else's code", async () => {
+	describe("where a session started from", () => {
 		const startedFrom = (
 			base: { kind: "branch"; name: string } | { kind: "pull"; number: number } | undefined,
 		) =>
@@ -589,23 +589,29 @@ describe("A hosted session's page", () => {
 		const chip = HtmlLocator.role("note", { name: /^Started from/u })
 		const looks = (made: ReturnType<typeof startedFrom>) =>
 			Effect.provide([made.layer, Layer.succeed(HttpClient.HttpClient, silent)])
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(chip).toBeAbsent()
-		}).pipe(Effect.scoped, looks(startedFrom(undefined)), Effect.runPromise)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(chip).toHaveText("From release/2")
-		}).pipe(
-			Effect.scoped,
-			looks(startedFrom({ kind: "branch", name: "release/2" })),
-			Effect.runPromise,
-		)
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(chip).toHaveText("From pull request #8 (fix/8, from a fork)")
-			yield* page.expect(chip).toHaveAttribute("title", /Someone else's code/u)
-		}).pipe(Effect.scoped, looks(startedFrom({ kind: "pull", number: 8 })), Effect.runPromise)
+		it("is not said when it is its project's own base", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(chip).toBeAbsent()
+			}).pipe(Effect.scoped, looks(startedFrom(undefined)), Effect.runPromise)
+		})
+		it("is a branch's name", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(chip).toHaveText("From release/2")
+			}).pipe(
+				Effect.scoped,
+				looks(startedFrom({ kind: "branch", name: "release/2" })),
+				Effect.runPromise,
+			)
+		})
+		it("says a fork's pull request is someone else's code", async () => {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(chip).toHaveText("From pull request #8 (fix/8, from a fork)")
+				yield* page.expect(chip).toHaveAttribute("title", /Someone else's code/u)
+			}).pipe(Effect.scoped, looks(startedFrom({ kind: "pull", number: 8 })), Effect.runPromise)
+		})
 	})
 
 	it("offers no box to type in once it has ended, and a way to go on instead", async () => {
