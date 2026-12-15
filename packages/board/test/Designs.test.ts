@@ -188,6 +188,12 @@ const paintedOp = (id: string, value: string): Op => ({
 	value,
 })
 
+const facesOf = (...files: FontFaces["files"]) => ({
+	files,
+	axes: [{ tag: "wdth", name: "Width", min: 75, start: 100, max: 125 }],
+	features: [{ tag: "tnum", name: "" }],
+})
+
 describe("a design file", () => {
 	it("is a row of docs of its own kind: listed apart from docs, and found by its id", () => {
 		const made = board()
@@ -771,18 +777,13 @@ describe("a design file", () => {
 			weight: "700",
 			style: "italic",
 		}
-		const faces = (...files: FontFaces["files"]) => ({
-			files,
-			axes: [{ tag: "wdth", name: "Width", min: 75, start: 100, max: 125 }],
-			features: [{ tag: "tnum", name: "" }],
-		})
-		const first = { ...setFont("s1", "Brand", light.file), faces: faces(light) }
+		const first = { ...setFont("s1", "Brand", light.file), faces: facesOf(light) }
 		const both = {
 			...setFont("s2", "Brand", light.file),
-			faces: faces(light, bold),
+			faces: facesOf(light, bold),
 			strict: true,
 			before: light.file,
-			beforeFaces: faces(light),
+			beforeFaces: facesOf(light),
 		}
 		assert.deepStrictEqual(
 			made.designs.edit(
@@ -792,11 +793,11 @@ describe("a design file", () => {
 					first,
 					both,
 					// said of the family as it was before the bold one: that is not lost
-					{ ...both, id: "s3", faces: faces(light) },
+					{ ...both, id: "s3", faces: facesOf(light) },
 					// one of its files is not this design's
 					{
 						...setFont("s4", "Other", light.file),
-						faces: faces(light, { ...light, file: "/api/files/far" }),
+						faces: facesOf(light, { ...light, file: "/api/files/far" }),
 					},
 				],
 				ada(22),
@@ -804,7 +805,7 @@ describe("a design file", () => {
 			["applied", "applied", "Changed", "BadImage"],
 		)
 		assert.deepStrictEqual(made.designs.edit("f", 0, [], ada(23)).fonts, [
-			{ family: "Brand", file: light.file, faces: faces(light, bold), deleted: false },
+			{ family: "Brand", file: light.file, faces: facesOf(light, bold), deleted: false },
 		])
 		assert.include(
 			made.designs.html("f")[0]?.html ?? "",
@@ -816,13 +817,13 @@ describe("a design file", () => {
 		made.designs.edit(
 			"f",
 			0,
-			[{ ...setFont("s5", "Brand", light.file), faces: faces(light) }],
+			[{ ...setFont("s5", "Brand", light.file), faces: facesOf(light) }],
 			ada(30),
 		)
 		made.undo(made.history("doc", "f").at(-1)?.seq ?? 0, ada(31), "undo-fonts")
 		assert.deepStrictEqual(
 			made.designs.edit("f", 0, [], ada(32)).fonts[0]?.faces,
-			faces(light, bold),
+			facesOf(light, bold),
 		)
 	})
 

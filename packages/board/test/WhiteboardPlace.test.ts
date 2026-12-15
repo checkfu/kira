@@ -12,6 +12,11 @@ const CLAUDE = `agent_${"c".repeat(32)}`
 const OTHER = `agent_${"d".repeat(32)}`
 const person = (at: number) => personAt(ADA, at)
 
+const refused = (work: () => void) => {
+	const result = answering(work)
+	return Result.isFailure(result) ? result.failure.refused : "answered"
+}
+
 const door = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(1))
@@ -27,11 +32,7 @@ const door = () => {
 	const made = makeDoor(board, false)
 	const start = (title: string, as = call) =>
 		made.act({ command: "WhiteboardCreate", input: { title }, key: title }, as).doc?.id ?? ""
-	const refused = (work: () => void) => {
-		const result = answering(work)
-		return Result.isFailure(result) ? result.failure.refused : "answered"
-	}
-	return { board, call, start, refused, ...made }
+	return { board, call, start, ...made }
 }
 
 /** A box with its words inside it, and an arrow from it to a shape that was left behind. */
@@ -54,7 +55,7 @@ const FLOW: ReadonlyArray<Shape> = [
 
 describe("the whiteboard library at the door", () => {
 	it("an agent lists the library's items and puts one on a whiteboard, once for its key", () => {
-		const { act, get, board, call, start, refused } = door()
+		const { act, get, board, call, start } = door()
 		board.whiteboardItems.add({ id: "item1", name: "Pay step", shapes: FLOW }, person(2))
 		assert.deepStrictEqual(get({ library: true }, call).library, [
 			{ id: "item1", name: "Pay step", w: 140, h: 50, shapes: 3 },
