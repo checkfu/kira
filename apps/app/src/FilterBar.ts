@@ -2,8 +2,6 @@ import type { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { buttonStyle } from "./ui/uicontext/components/Button.ts"
-import { menuTriggerStyle } from "./ui/uicontext/components/Menu.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -13,7 +11,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { tint } from "./ui/uicontext/components/tints.stylex.ts"
-import { toolbarTrigger } from "./ListToolbar.ts"
+import { roundButton } from "./ListToolbar.ts"
 import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import { Status } from "@kira/board/Issues"
@@ -256,20 +254,6 @@ const styles = stylex.create({
 		cursor: "pointer",
 		flexShrink: 0,
 	},
-	add: {
-		display: "inline-flex",
-		alignItems: "center",
-		gap: 6,
-		height: 26,
-		paddingInline: 8,
-		borderWidth: 0,
-		borderRadius: 6,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: color.muted,
-		fontFamily: "inherit",
-		fontSize: text.base,
-		cursor: "pointer",
-	},
 	positioner: {
 		zIndex: 60,
 		margin: 0,
@@ -428,8 +412,6 @@ export const FilterBar = <M>(
 	options: FilterData & {
 		readonly menu: FilterMenu
 		readonly messages: FilterMessages<M>
-		/** its button is its icon alone, named Filter: a narrow frame's toolbar */
-		readonly iconOnly?: boolean
 	},
 ) => {
 	const { chosen, menu, messages } = options
@@ -483,10 +465,8 @@ export const FilterBar = <M>(
 			Picked: ({ value }) => messages.picked(value),
 		}),
 		view: (parts) => {
-			// bright while a filter is set, as a chip beside it shows
-			const trigger = toolbarTrigger(
-				FilterField.literals.some((key) => chosen[key].length > 0 && !fixed.has(key)),
-			)
+			// lit while a filter is set, as a chip below it shows, and while its menu is open
+			const set = FilterField.literals.some((key) => chosen[key].length > 0 && !fixed.has(key))
 			// where focus comes back as the menu closes, by Escape or a pick: the menu looks for its
 			// trigger, but the closing render has already made this a plain button again, so without the
 			// mark focus stays in the leaving menu's field and the next key (C for New issue) is typed
@@ -494,21 +474,18 @@ export const FilterBar = <M>(
 			const add = parts.finalFocus(h.button).attrs({
 				type: "button",
 				"aria-haspopup": "menu",
-				...(options.iconOnly === true && { "aria-label": "Filter", title: "Filter" }),
+				"aria-label": "Filter",
+				title: "Filter",
+				"aria-keyshortcuts": "F",
 				id: menu === null ? undefined : triggerId,
-				// wide, the toolbar's one trigger, as Views and Display are; narrow, an icon (Narrow.ts)
-				...(options.iconOnly === true
-					? sx(styles.add)
-					: sx(
-							...buttonStyle({ size: trigger.size, emphasis: trigger.emphasis }),
-							menu === null ? trigger.quiet && menuTriggerStyle.quiet : menuTriggerStyle.open,
-						)),
+				// the toolbar's round button, one size with Display
+				...sx(roundButton.base, (set || menu !== null) && roundButton.lit),
 			})
 			return h.div.attrs(sx(styles.bar)).children(
 				(menu === null
 					? add.on("click", messages.opened)
 					: parts.trigger({ element: add })
-				).children(FrameIcon(h, "plus"), options.iconOnly !== true && "Filter"),
+				).children(FrameIcon(h, "filter", 16)),
 				parts
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

@@ -137,54 +137,48 @@ const layoutSwitch = HtmlLocator.role("radiogroup", { name: "Layout" })
 const views = HtmlLocator.role("button", { name: "Views" })
 
 describe("the issue list's toolbar at the frame's narrow width", () => {
-	it("draws Filter and Display as their icons, and Display holds List and Board", async () => {
+	it("draws Filter, Display and Views as their marks, and Display holds List and Board", async () => {
 		const { layer, narrow } = at(true)
 		await Effect.gen(function* () {
 			yield* narrow
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("Login breaks")).toExist()
 			// named, with no words drawn
-			yield* page.expect(filter).toExist()
-			yield* page.expect(display).toExist()
-			assert.strictEqual(Locator.textOf(page.root.get(filter)).trim(), "")
-			assert.strictEqual(Locator.textOf(page.root.get(display)).trim(), "")
-			yield* page.expect(layoutSwitch).toBeAbsent()
-			// SEEN at 390: Views and Display took a row of their own. Views is in Display now
-			yield* page.expect(views).toBeAbsent()
+			for (const button of [filter, display, views]) {
+				yield* page.expect(button).toExist()
+				assert.strictEqual(Locator.textOf(page.root.get(button)).trim(), "")
+			}
 			yield* page.click(display)
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Still to do" })).toExist()
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save view…" })).toExist()
-			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "List" })).toExist()
-			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Board" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Board" }))
 			yield* TestHost.settle
 			const router = yield* Router.Router
 			assert.include(router.location().url, "board")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("keeps the words and the List and Board switch where the frame is wide", async () => {
+	it("keeps Views' words where the frame is wide, and Filter and Display as marks", async () => {
 		const { layer, narrow } = at(false)
 		await Effect.gen(function* () {
 			yield* narrow
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("Login breaks")).toExist()
-			assert.include(Locator.textOf(page.root.get(filter)), "Filter")
-			assert.include(Locator.textOf(page.root.get(display)), "Display")
-			yield* page.expect(layoutSwitch).toExist()
-			yield* page.expect(views).toExist()
+			assert.strictEqual(Locator.textOf(page.root.get(filter)).trim(), "")
+			assert.strictEqual(Locator.textOf(page.root.get(display)).trim(), "")
+			assert.include(Locator.textOf(page.root.get(views)), "Views")
 			yield* page.click(display)
-			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Board" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Still to do" })).toBeAbsent()
+			yield* page.expect(layoutSwitch).toExist()
+			yield* page.click(views)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Still to do" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("opens a saved view from Display", async () => {
+	it("opens a saved view from Views", async () => {
 		const { layer, narrow } = at(true)
 		await Effect.gen(function* () {
 			yield* narrow
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(Locator.text("Login breaks")).toExist()
-			yield* page.click(display)
+			yield* page.click(views)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Still to do" }))
 			yield* TestHost.settle
 			const router = yield* Router.Router

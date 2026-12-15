@@ -3,7 +3,8 @@ import type { Html } from "effect/ui/html"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner } from "./ui/uicontext/components/tokens.stylex.ts"
+import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 
 /**
  * The one row under a list page's title: its views at the start, and what
@@ -74,3 +75,45 @@ export const NewInHeader = <M>(h: Html.H<M>) =>
 /** What NewInHeader says: a plus, then its words ("New issue"). */
 export const newInHeaderLabel = <M>(h: Html.H<M>, label: string) =>
 	[FrameIcon(h, "plus"), label] as const
+
+/**
+ * The toolbar's buttons at its end (Filter, Display) are round, one size, outlined, their mark alone;
+ * lit while what they open is open. A dot on a corner says it holds a choice other than the list's own.
+ */
+export const roundButton = stylex.create({
+	base: {
+		position: "relative",
+		display: "inline-grid",
+		placeItems: "center",
+		flexShrink: 0,
+		boxSizing: "border-box",
+		width: { default: 30, "@media (pointer: coarse)": 36 },
+		height: { default: 30, "@media (pointer: coarse)": 36 },
+		margin: 0,
+		padding: 0,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: { default: color.line, ":hover": color.lineStrong },
+		borderRadius: corner.pill,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: { default: color.muted, ":hover": color.fg },
+		fontFamily: "inherit",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outlineOffset: 2,
+	},
+	lit: { backgroundColor: tint.fgSoft, borderColor: color.lineStrong, color: color.fg },
+	dot: {
+		position: "absolute",
+		insetBlockStart: -1,
+		insetInlineEnd: -1,
+		width: 9,
+		height: 9,
+		borderRadius: corner.pill,
+		backgroundColor: color.accent,
+		borderWidth: 2,
+		borderStyle: "solid",
+		borderColor: color.panel,
+		pointerEvents: "none",
+	},
+})
