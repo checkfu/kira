@@ -55,7 +55,7 @@ export const Mode = UiSchema.TaggedEnum({
 		words: Schema.optional(Schema.String),
 		shows: Schema.optional(Schema.String),
 		/** where it was double-clicked, on the screen: its caret goes there, not round all its words */
-		at: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+		at: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 	},
 	/**
 	 * a text just added whose words were ended (Escape) before the board had made it: once made it

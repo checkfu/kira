@@ -37,7 +37,7 @@ const row = (words: RegExp) => HtmlLocator.role("link", { name: words })
 // a time as the app says one: "4:26 PM" here, as the reader's locale has it elsewhere
 const timeOf = (moment: number) =>
 	new Date(moment).toLocaleTimeString(undefined, { timeStyle: "short" })
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
+const escaped = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
 describe("a bot's session on Bots › Sessions", () => {
 	it("says its day where the reader is: today, yesterday, else the date; its address keeps the board's day", () => {

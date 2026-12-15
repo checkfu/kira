@@ -207,7 +207,7 @@ export const stageMessages = {
 	/** a text double-clicked, and where: its caret goes there */
 	OpenedText: {
 		layer: Schema.String,
-		at: Schema.optional(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+		at: Schema.optional(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 	},
 	/** typing in place ended: the words as they were left, or null when it was given up */
 	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
@@ -1339,7 +1339,7 @@ export const TypeWords = Mount.makeStream(
 			layer: Schema.String,
 			held: Schema.Boolean,
 			ended: Schema.Boolean,
-			at: Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
+			at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 		},
 	},
 	(node: HTMLElement, { layer, held, ended, at }) =>
