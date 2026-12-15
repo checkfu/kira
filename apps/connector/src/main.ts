@@ -1,12 +1,11 @@
 #!/usr/bin/env bun
-import { BunRuntime, BunServices } from "@effect/platform-bun"
+import { BunRuntime, BunServices, BunSocket } from "@effect/platform-bun"
 import { CONNECTOR, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
-import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import type { HttpClient } from "effect/http/HttpClient"
@@ -14,7 +13,7 @@ import * as Option from "effect/Option"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Result from "effect/Result"
-import * as Schedule from "effect/Schedule"
+import type { WebSocketConstructor } from "effect/socket/Socket"
 import * as Terminal from "effect/Terminal"
 import { resolve } from "node:path"
 import { isAgreed, isArchiveAgreed, keepAgreed } from "./Agreed.ts"
@@ -28,7 +27,7 @@ import { connectCore } from "./Core.ts"
 import type { Core } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
 import { foldersPath, keepFolder } from "./Folders.ts"
-import { holding, SignedOut } from "./Holding.ts"
+import { holding, REDIAL, SignedOut } from "./Holding.ts"
 import { makeLanding } from "./Landing.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { makePictures, picturesPath } from "./Pictures.ts"
@@ -130,7 +129,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 				yield* Console.log(`Connected to ${signedIn.door}. Sessions start in ${cwd}.`)
 				yield* Effect.forkScoped(bridge.over(line))
 				// a 401 to any later call ends this try: the next one finds out whether the sign-in is over
-				return { ended: Effect.raceFirst(Fiber.join(ended), kira.refused) }
+				return { ended: Effect.raceFirst(ended, kira.refused) }
 			}).pipe(
 				Effect.mapError((error) =>
 					"ended" in error && error.ended ? new SignedOut({ message: SIGNED_OUT }) : error,
@@ -139,12 +138,15 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		return yield* holding({
 			core: connectCore(),
 			start,
-			again: Schedule.spaced("5 seconds"),
+			again: REDIAL,
 			say: (line) => Console.error(line),
 		})
 	}).pipe(Effect.scoped)
 
-const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
+/** What the commands need of this computer. */
+type Needs = BunServices.BunServices | HttpClient | WebSocketConstructor
+
+const cli = runCli<CliError.UserError, Needs>({
 	connect: (address, name, going) =>
 		Effect.gen(function* () {
 			const kept = yield* signIn(address, {
@@ -213,5 +215,7 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 })
 
 BunRuntime.runMain(
-	cli(process.argv.slice(2)).pipe(Effect.provide([BunServices.layer, FetchHttpClient.layer])),
+	cli(process.argv.slice(2)).pipe(
+		Effect.provide([BunServices.layer, BunSocket.layerWebSocketConstructor, FetchHttpClient.layer]),
+	),
 )

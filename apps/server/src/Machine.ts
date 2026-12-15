@@ -1,5 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { Size } from "@kira/wire/Machine"
+import { MACHINE_PING, MACHINE_PONG, Size } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -81,6 +81,13 @@ export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
 /** What having a machine say something to an agent came to. */
 export type SayAsked = SayAnswer | { readonly _tag: "Unanswered" }
 
+type State = Effect.Success<typeof Cloudflare.DurableObjectState>
+/** The runtime's own global. */
+declare const WebSocketRequestResponsePair: new (
+	request: string,
+	response: string,
+) => NonNullable<Parameters<State["raw"]["setWebSocketAutoResponse"]>[0]>
+
 const OPEN = 1
 /** The close code of a line dropped because access may have changed. */
 const DROPPED = 4003
@@ -117,6 +124,10 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 	"Machine",
 	Effect.map(Effect.service(Cloudflare.DurableObjectState), (state) =>
 		Effect.sync(() => {
+			// answered by the runtime with the object asleep: a machine's ping costs nothing
+			state.raw.setWebSocketAutoResponse(
+				new WebSocketRequestResponsePair(MACHINE_PING, MACHINE_PONG),
+			)
 			type Socket = ReturnType<typeof state.raw.getWebSockets>[number]
 			/** A socket on its way out, which the runtime may still list. */
 			let leaving: Socket | undefined
