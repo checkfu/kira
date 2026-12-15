@@ -1,3 +1,5 @@
+import { alone } from "./Alone.ts"
+import type { Size } from "./Alone.ts"
 import { notAColour } from "./ColourText.ts"
 import {
 	checkStyle,
@@ -173,6 +175,16 @@ const definitions = (canvas: Canvas): ReadonlyMap<string, string> =>
  */
 export const layerHtml = (canvas: Canvas, layer: Layer, options: Writing = {}): string =>
 	written(drawnCanvas(canvas), layer, options)
+
+/**
+ * One layer and what is in it, as HTML to open or paste anywhere: it looks as it does on the canvas
+ * with nothing around it (Alone.ts), at `size` where that is given. As it is in the design, with its place there, is `layerHtml`.
+ */
+export const aloneHtml = (canvas: Canvas, layer: Layer, size?: Size): string => {
+	const drawn = drawnCanvas(canvas)
+	const out = alone(drawn, drawn.layers.get(layer.id) ?? layer, { boxes: true, size })
+	return written(out.canvas, out.layer, { tokens: true })
+}
 
 /** One layer as HTML, from a canvas whose instances are drawn already. */
 const written = (drawn: Canvas, layer: Layer, options: Writing = {}): string => {

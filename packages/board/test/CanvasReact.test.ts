@@ -78,11 +78,11 @@ describe("a layer as a React component", () => {
 			[
 				"export function PricingCard() {",
 				"  return (",
-				'    <div style={{ "--brand": "#112233", display: "flex", backgroundColor: "var(--brand)", WebkitLineClamp: "2" }}>',
+				'    <div style={{ "--brand": "#112233", display: "flex", backgroundColor: "var(--brand)", WebkitLineClamp: "2", fontFamily: "Inter, system-ui, sans-serif", fontSize: "14px", lineHeight: "1.5", color: "#111111" }}>',
 				'      <div style={{ fontSize: "20px" }}>Hello there</div>',
 				'      <img alt="Logo" src="https://kira.example/api/files/file_a1" />',
 				'      <div hidden>{"{a} < b & c"}</div>',
-				String.raw`      <div dangerouslySetInnerHTML={{ __html: "<svg viewBox=\"0 0 1 1\"></svg>" }} />`,
+				String.raw`      <div dangerouslySetInnerHTML={{ __html: "<svg viewBox=\"0 0 1 1\" style=\"display: block\"></svg>" }} />`,
 				"      <div />",
 				"    </div>",
 				"  )",
