@@ -81,7 +81,7 @@ export interface Come {
 }
 
 /** The calendar day of a moment in UTC, as a day is kept: 20261211. */
-const dayNumber = (at: number): number => {
+export const dayNumber = (at: number): number => {
 	const day = new Date(at)
 	return day.getUTCFullYear() * 10_000 + (day.getUTCMonth() + 1) * 100 + day.getUTCDate()
 }
