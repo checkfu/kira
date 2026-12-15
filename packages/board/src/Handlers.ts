@@ -390,6 +390,7 @@ export const handlers = (
 					subIssues: board.issues.subIssuesOf(issue.id),
 					links: board.links.of("issue", issue.id),
 					pullRequests: board.pullRequests.fixing(issue.id),
+					repeats: board.repeats.of(issue.id),
 				}
 			}),
 		IssueFile: ({ issue, key }, { headers }) =>
@@ -881,6 +882,10 @@ export const handlers = (
 				board.automations.stop(run, actor, key)
 				return {}
 			}),
+		IssueRepeat: ({ issue, automation, bot, repeat, key }, { headers }) =>
+			change("IssueRepeat", headers, (actor) =>
+				board.repeats.start({ issue, automation, bot }, repeat, actor, key),
+			),
 		AutomationsHere: ({ on, record }, { headers }) =>
 			read("AutomationsHere", headers, (actor) => board.automations.onRecord(on, record, actor.at)),
 		AutomationRunNow: ({ id, key, dry, version, step, record }, { headers }) =>

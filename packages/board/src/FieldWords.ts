@@ -101,6 +101,7 @@ export type NamedKind =
 	| "table"
 	| "issue"
 	| "doc"
+	| "automation"
 
 /** What a field holds: which control picks a value of it, and how a value reads. */
 export type Holds =
@@ -184,6 +185,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		ARCHIVED,
 		kept("parent", "Parent issue", named("issue", "no issue")),
 		kept("original", "Original issue", named("issue", "no issue")),
+		kept("repeats", "Repeated by", named("automation", "no automation")),
 		...ITS_OWN,
 	],
 	project: [
@@ -403,6 +405,7 @@ const SOME = {
 	table: "a table",
 	issue: "an issue",
 	doc: "a doc",
+	automation: "an automation",
 } as const satisfies Readonly<Record<NamedKind, string>>
 
 export const namedWords = (of: NamedKind, id: string, nameOf: NameOf): string =>

@@ -67,6 +67,7 @@ import {
 	TraceStep,
 } from "./Automations.ts"
 import { AutomationsOnRecord, RunOn } from "./AutomationHere.ts"
+import { Repeat, Repeating } from "./Repeats.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
 import {
@@ -434,6 +435,8 @@ export class IssueGet extends Rpc.make("IssueGet", {
 		links: Schema.Array(LinkShown),
 		/** the pull requests that say they fix it, as the code host told of them; their titles are outside text */
 		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** what files it again, where it repeats */
+		repeats: Schema.NullOr(Repeating).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	error: Refused,
 }) {}
@@ -1503,6 +1506,16 @@ export class AutomationsHere extends Rpc.make("AutomationsHere", {
 	error: Refused,
 }) {}
 
+/**
+ * Makes an issue repeat: an automation that files it again, made and turned on by the person who
+ * asks. The ids are the caller's, so sending it again makes nothing twice.
+ */
+export class IssueRepeat extends Rpc.make("IssueRepeat", {
+	payload: { issue: Id, automation: Id, bot: BotId, repeat: Repeat, key: Key },
+	success: Automation,
+	error: Refused,
+}) {}
+
 /** Runs an automation that is on, now, by hand; the run is for the caller. The key makes a retry one run. */
 export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
 	payload: {
@@ -2281,6 +2294,7 @@ export const Api = RpcGroup.make(
 	AutomationTurnOff,
 	AutomationRunNow,
 	AutomationsHere,
+	IssueRepeat,
 	AutomationHookMake,
 	AutomationsPaused,
 	AutomationsPause,

@@ -340,6 +340,7 @@ const ROWS = {
 	AutomationEdit: { none: "automations" },
 	AutomationSaveDraft: { none: "automations" },
 	AutomationTurnOn: { none: "automations" },
+	IssueRepeat: { none: "automations" },
 	AutomationHookMake: { none: "automations" },
 	AutomationsPause: { none: "automations" },
 	BuiltInRules: { none: "automations" },

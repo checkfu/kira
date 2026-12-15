@@ -269,6 +269,8 @@ export const REACH = {
 	AutomationEdit: { act: ["AutomationArchive"] },
 	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
 	AutomationTurnOn: { person: "TurnOnAutomation" },
+	// it turns its automation on
+	IssueRepeat: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationsPause: { person: "PauseAutomations" },
 	BuiltInRuleSet: { person: "SetBuiltInRule" },

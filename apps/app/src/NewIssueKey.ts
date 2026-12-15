@@ -21,6 +21,9 @@ import {
 } from "./Kira.ts"
 import {
 	afterFiled,
+	askRepeat,
+	repeatsNext,
+	Then,
 	closeDraft,
 	discardDraft,
 	openDraft,
@@ -75,7 +78,7 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	/** the board's answer to a label typed into the labels menu and made for the draft */
 	AnsweredLabel: { answer: LabelAnswer },
 	Submitted: {},
-	ToggledMore: { on: Schema.Boolean },
+	PickedThen: { then: Then },
 	Discarded: {},
 	Filed: {
 		id: Schema.String,
@@ -176,7 +179,7 @@ export const NewIssueKey = Html.component({
 					: drafted
 			},
 			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
-			ToggledMore: ({ on }) => writes((d) => ({ ...d, more: on })),
+			PickedThen: ({ then }) => writes((d) => ({ ...d, then })),
 			Submitted: () => {
 				const d = fileable($.model.draft)
 				if (d === undefined) {
@@ -202,10 +205,8 @@ export const NewIssueKey = Html.component({
 			Filed: ({ id, number, title, labels }) => {
 				const key = issueKey(prefixShown($.queries.me), { number })
 				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
-				const filed = $.evolve({ draft: afterFiled }).send(
-					ToastProvider,
-					filedToast(id, key, title),
-				)
+				const told = $.evolve({ draft: afterFiled }).send(ToastProvider, filedToast(id, key, title))
+				const filed = repeatsNext($.model.draft) ? told.run(askRepeat(id, title)) : told
 				// filed without the labels picked: they go on now, or it says so
 				return labelsMissed(picked, labels)
 					? filed.run(
@@ -255,7 +256,7 @@ export const NewIssueKey = Html.component({
 						typedQuery: (query) => NewIssueKeyMessage.TypedQuery({ query }),
 						picked: (value) => NewIssueKeyMessage.Picked({ value }),
 						submitted: NewIssueKeyMessage.Submitted(),
-						toggledMore: (on) => NewIssueKeyMessage.ToggledMore({ on }),
+						pickedThen: (then) => NewIssueKeyMessage.PickedThen({ then }),
 						discarded: NewIssueKeyMessage.Discarded(),
 					},
 					undefined,
