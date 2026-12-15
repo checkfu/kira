@@ -1,3 +1,4 @@
+import { actWords } from "./ActCatalog.ts"
 import { filledIn } from "./AutomationFill.ts"
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
 import type { Definition, Step, TraceStep } from "./Automations.ts"
@@ -54,7 +55,7 @@ const wordsOf = (step: Step): string | null => {
 		case "code":
 			return step.script
 		case "act":
-			return `${step.command} ${JSON.stringify(step.input)}`
+			return actWords(step.command, step.input)
 		case "if":
 			return [
 				...step.rules.map((rule) => `If ${rule.when}: ${rule.next ?? "end"}`),

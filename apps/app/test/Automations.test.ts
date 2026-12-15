@@ -46,7 +46,7 @@ import { ago } from "../src/Dates.ts"
 import { readerTimeZone } from "../src/ui/uicontext/components/domain/Time.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { inStep, stepSettings } from "./stepPanel.ts"
+import { inStep, pickStep, stepSettings } from "./stepPanel.ts"
 import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 // Automations on a real board in memory: the list, and one automation's page, where a person
@@ -633,9 +633,9 @@ describe("a new automation", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Bot" }))
+			yield* pickStep(page, "Flow", "Bot")
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Bot" }))
+			yield* pickStep(page, "Flow", "Bot")
 			// the second has one step before it: that one is offered as it was
 			yield* inStep(
 				page,
@@ -827,6 +827,41 @@ describe("a new automation", () => {
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 
+	it("builds a step that does something in Kira by picking its app and action, and filling its fields", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Chat", "Post a message")
+			yield* inStep(
+				page,
+				"Post a message",
+				page.type(HtmlLocator.label("Channel (optional)"), "bugs"),
+			)
+			yield* inStep(
+				page,
+				"Post a message",
+				page.type(HtmlLocator.label("Body"), "New bug: {{trigger.body.title}}"),
+			)
+			yield* page.expect(Locator.text("Post a message in Kira", { exact: false })).toBeAbsent()
+			yield* page
+				.expect(Locator.text("Post a message: New bug: {{trigger.body.title}}", { exact: false }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const steps = board.automations.version(made?.id ?? "", 1)?.definition.steps
+		assert.deepStrictEqual(steps?.["post_a_message"], {
+			kind: "act",
+			command: "MessagePost",
+			input: { channel: "bugs", body: "New bug: {{trigger.body.title}}" },
+			next: null,
+		})
+	})
+
 	it("draws a step's paths side by side, and puts a step inside one", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -834,13 +869,13 @@ describe("a new automation", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Approval" }))
+			yield* pickStep(page, "Flow", "Approval")
 			yield* page.expect(HtmlLocator.role("listitem", { name: "Approve: Yes" })).toExist()
 			yield* page.expect(HtmlLocator.role("listitem", { name: "Approve: No" })).toExist()
 			yield* page.click(
 				HtmlLocator.role("button", { name: "Add a step at the end in Approve, path 1" }),
 			)
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
+			yield* pickStep(page, "Flow", "Wait")
 			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 3, Wait" })).toExist()
 			// an approval asks something of a person: said when it is saved with nothing
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
@@ -862,7 +897,7 @@ describe("a new automation", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
+			yield* pickStep(page, "Flow", "Wait")
 			yield* inStep(page, "Wait", page.type(HtmlLocator.label("Seconds to wait"), "soon"))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page
@@ -2023,7 +2058,7 @@ describe("an automation's page", () => {
 				page.type(HtmlLocator.label("What its bot is asked"), "Say what this bug is about."),
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Web request" }))
+			yield* pickStep(page, "Outside Kira", "Web request")
 			yield* inStep(
 				page,
 				"Web",
@@ -2137,8 +2172,11 @@ describe("an automation's page", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step before step 2" }))
 			// an end closes the path: it is offered only at its end
+			yield* page.fire(HtmlLocator.role("menuitem", { name: "Flow" }), "keydown", {
+				key: "ArrowRight",
+			})
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "End" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
+			yield* pickStep(page, "Flow", "Wait")
 			// renaming a step others take from says so, and they follow
 			yield* inStep(
 				page,
@@ -2219,7 +2257,7 @@ describe("an automation's page", () => {
 			// the version's schedule, read back in words
 			yield* page.expect(Locator.text("Runs every weekday at 9:00", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
+			yield* pickStep(page, "Flow", "Wait")
 			yield* inStep(page, "Wait", page.type(HtmlLocator.label("Seconds to wait"), "soon"))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page

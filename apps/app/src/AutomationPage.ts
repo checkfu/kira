@@ -1,3 +1,4 @@
+import { actWords } from "@kira/board/ActCatalog"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { BotFace } from "./bots/Face.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
@@ -399,7 +400,7 @@ export const stepWords = (step: Step): string => {
 		case "tool":
 			return `${step.connection ?? "a connection filled in at run time"} · ${step.tool ?? "a tool filled in at run time"} · ${inputWords(step.input)}`
 		case "act":
-			return `${step.command} · ${inputWords(step.input)}`
+			return actWords(step.command, step.input)
 		case "web":
 			return `${step.method} ${step.url}`
 		case "code":
