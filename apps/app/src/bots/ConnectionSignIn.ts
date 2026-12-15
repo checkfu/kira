@@ -54,6 +54,9 @@ const isHttps = (address: string): boolean => {
 	}
 }
 
+/** What a press ends with: why it did not go, or none while the browser goes to the app's page. */
+type Pressed = { readonly error: string | null }
+
 /** Begins a sign-in and goes to the app's own page; this page is where they come back to. */
 export class BeginSignIn extends Command.Service<BeginSignIn>()("kira/BeginSignIn", {
 	args: { id: Schema.String },
@@ -64,32 +67,35 @@ export class BeginSignIn extends Command.Service<BeginSignIn>()("kira/BeginSignI
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id }) =>
-					http
+				({ id }: { readonly id: string }) => {
+					const went = (url: string): Effect.Effect<Pressed> =>
+						isHttps(url)
+							? Effect.sync(() => {
+									location.assign(url)
+									return { error: null }
+								})
+							: Effect.succeed({ error: "The app gave Kira no page to sign in at." })
+					return http
 						.execute(
 							HttpClientRequest.post(PATH(id)).pipe(
 								HttpClientRequest.bodyJsonUnsafe({ returnTo: location.pathname }),
 							),
 						)
 						.pipe(
-							Effect.flatMap((response) =>
+							Effect.flatMap((response): Effect.Effect<Pressed, unknown> =>
 								response.status < 300
 									? Effect.flatMap(response.json, Schema.decodeUnknownEffect(Begun)).pipe(
-											Effect.flatMap(({ url }) =>
-												isHttps(url)
-													? Effect.sync(() => {
-															location.assign(url)
-															return { error: null }
-														})
-													: Effect.succeed({ error: "The app gave Kira no page to sign in at." }),
-											),
+											Effect.flatMap(({ url }) => went(url)),
 										)
 									: Effect.map(problemOf(response), (said) => ({
 											error: said ?? "That sign-in couldn't be started.",
 										})),
 							),
-							Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
-						),
+							Effect.orElseSucceed((): Pressed => ({
+								error: "Couldn't reach the workspace. Try again.",
+							})),
+						)
+				},
 		),
 	)
 }
