@@ -12,6 +12,7 @@ import {
 	GetMe,
 	PauseBotWatch,
 	RemoveBotWatch,
+	SetWatchRunsIn,
 	settledAs,
 } from "../Kira.ts"
 import {
@@ -56,6 +57,8 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	PickedRunsIn: { value: RunsIn },
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
+	/** a watch set to run in the conversation, or a chat of its own */
+	ChangedRunsIn: { id: Schema.String, value: RunsIn },
 	ClickedRemove: { id: Schema.String },
 	CanceledRemove: {},
 	ConfirmedRemove: {},
@@ -173,6 +176,10 @@ export const Watches = Html.component({
 				reason === null
 					? $.evolve({ asked: IDLE, prompt: "", phrase: "", letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
+			ChangedRunsIn: ({ id, value }) =>
+				$.evolve({ asked: withoutFailure($.model.asked) }).run(
+					SetWatchRunsIn.make({ id, runsIn: value }).pipe(settled),
+				),
 			ClickedPause: ({ id, paused }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
 					PauseBotWatch.make({ id, paused }).pipe(settled),
@@ -248,6 +255,18 @@ export const Watches = Html.component({
 												h.a
 													.attrs({ href: botChatHref(watch.lastChat), ...sx(part.hint) })
 													.children("Last answer"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({
+													"aria-label": `${watch.runsIn === "chat" ? "Run in your conversation" : "Run in chats of its own"}: ${watch.phrase}`,
+												})
+												.on(
+													"click",
+													WatchesMessage.ChangedRunsIn({
+														id: watch.id,
+														value: watch.runsIn === "chat" ? "conversation" : "chat",
+													}),
+												)
+												.children(watch.runsIn === "chat" ? "Run in conversation" : "Run in chats"),
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.on(
 													"click",

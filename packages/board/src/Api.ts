@@ -15,6 +15,7 @@ import { OutwardPolicy } from "./Outward.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
+import { RunsIn } from "./ConversationRuns.ts"
 import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -415,6 +416,13 @@ export class BotWatchAdd extends Rpc.make("BotWatchAdd", {
 /** Pauses a watch, or turns it back on. */
 export class BotWatchPause extends Rpc.make("BotWatchPause", {
 	payload: { id: WatchId, paused: Schema.Boolean },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
+/** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
+export class BotWatchRunsIn extends Rpc.make("BotWatchRunsIn", {
+	payload: { id: WatchId, runsIn: RunsIn },
 	success: BotWatch,
 	error: Refused,
 }) {}
@@ -2474,6 +2482,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotWatches,
 	BotWatchAdd,
 	BotWatchPause,
+	BotWatchRunsIn,
 	BotWatchRemove,
 	Pulse,
 	Connections,

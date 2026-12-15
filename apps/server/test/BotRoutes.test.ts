@@ -124,7 +124,7 @@ const setUp = () => {
 					...(once === undefined ? {} : { once }),
 					...(mode === undefined ? {} : { mode }),
 				})
-				return "with" as const
+				return "asked" as const
 			}),
 		interrupt: () => Effect.void,
 		liveView: (run) =>
@@ -755,16 +755,16 @@ describe("a message sent while the bot works", () => {
 				board,
 				{
 					message: (run, text, pictures = [], once, mode) =>
-						Effect.sync(
-							() =>
-								void sent.push({
-									run,
-									text,
-									pictures,
-									...(once === undefined ? {} : { once }),
-									...(mode === undefined ? {} : { mode }),
-								}),
-						),
+						Effect.sync(() => {
+							sent.push({
+								run,
+								text,
+								pictures,
+								...(once === undefined ? {} : { once }),
+								...(mode === undefined ? {} : { mode }),
+							})
+							return "asked" as const
+						}),
 				},
 				CHAT,
 				"sesn_1",
