@@ -148,6 +148,22 @@ describe("an issue's labels", () => {
 		assert.deepStrictEqual(made.issues.get("i1")?.labels, ["l_bug", "l_design"])
 	})
 
+	it("an undo of taking labels off puts back one archived since, which stays archived", () => {
+		const made = board()
+		made.issues.edit("i1", "labels", "[]", '["l_bug","l_design"]', ada(5), "e1")
+		made.labels.edit("l_design", "archived", false, true, ada(6), "a")
+		made.issues.edit("i1", "labels", '["l_bug","l_design"]', "[]", ada(7), "e2")
+		const line = made.history("issue", "i1").at(-1)
+		made.undo(line?.seq ?? 0, ada(8), "u")
+		assert.deepStrictEqual(made.issues.get("i1")?.labels, ["l_bug", "l_design"])
+		assert.isTrue(made.labels.get("l_design")?.archived)
+		// putting it on again by hand is still refused
+		made.issues.edit("i1", "labels", '["l_bug","l_design"]', '["l_bug"]', ada(9), "e3")
+		refused("NotFound", () =>
+			made.issues.edit("i1", "labels", '["l_bug"]', '["l_bug","l_design"]', ada(10), "e4"),
+		)
+	})
+
 	it("a list is filtered to the issues carrying any of the labels asked for", () => {
 		const made = board()
 		made.issues.edit("i1", "labels", "[]", '["l_bug"]', ada(5), "e1")

@@ -33,7 +33,7 @@ export interface RecordType {
 	 */
 	readonly check?: (field: string, value: Value, back?: boolean) => void
 	/** A check that needs the record as it is (a duplicate's status stays). Throws Refused. */
-	readonly checkChange?: (record: Row, field: string, to: Value) => void
+	readonly checkChange?: (record: Row, field: string, to: Value, back?: boolean) => void
 	/**
 	 * What follows a field's change in the same transaction, unrecorded: the
 	 * change's own line is its history, and undoing it runs this again.
@@ -284,7 +284,7 @@ export const makeRecords = (
 		if (before[field] !== stored(was)) {
 			throw refusal("Changed")
 		}
-		type.checkChange?.(before, field, to)
+		type.checkChange?.(before, field, to, undoes !== null)
 		sql.run(
 			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE ${keyOf(type)} = ?`,
 			stored(to),
