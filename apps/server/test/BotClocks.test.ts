@@ -15,6 +15,7 @@ import {
 } from "../src/BotClocks.ts"
 import { ASK_WAIT } from "@kira/board/BotTasks"
 import { BOT_CARRY_ON_MOST } from "@kira/board/CarryOn"
+import type { SentWith } from "@kira/board/SentWith"
 import { makeDoor } from "@kira/board/Door"
 import { actorOf } from "@kira/board/Bots"
 import { CheckfuError } from "../src/Checkfu.ts"
@@ -70,6 +71,8 @@ const setUp = (
 	let starts = 0
 	const asked: Array<string> = []
 	const told: Array<{ run: string; text: string; once?: string | undefined }> = []
+	/** what went with each message: who wrote it, when Kira did */
+	const notes: Array<SentWith["kira"] | undefined> = []
 	const stopped: Array<string> = []
 	/** what the host's events say of a turn that ended `retries_exhausted`; and what it was sent */
 	const cap = { read: { capped: false, carried: 0 } }
@@ -105,10 +108,18 @@ const setUp = (
 			confirm: (run: string, ask: string, allow: boolean, why: string | null) =>
 				Effect.sync(() => void answered.push({ run, ask, allow, why })),
 			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
-			message: (run: string, text: string, _pictures?: unknown, once?: string) =>
+			message: (
+				run: string,
+				text: string,
+				_pictures?: unknown,
+				once?: string,
+				_mode?: unknown,
+				sent?: SentWith,
+			) =>
 				Effect.andThen(
 					telling(run),
 					Effect.sync(() => {
+						notes.push(sent?.kira)
 						told.push({ run, text, ...(once === undefined ? {} : { once }) })
 						return "asked" as const
 					}),
@@ -142,6 +153,7 @@ const setUp = (
 		delivering,
 		asked,
 		told,
+		notes,
 		stopped,
 		cap,
 		carriedOn,
@@ -501,7 +513,7 @@ describe("the clocks of bots that live in Kira", () => {
 			"tells the bot the session stopped to ask for a yes, never that it finished, and stops its turn",
 			() =>
 				Effect.gen(function* () {
-					const { code, told, stopped, session } = started((run) =>
+					const { code, told, notes, stopped, session } = started((run) =>
 						Effect.succeed(
 							run === "sesn_code"
 								? { turn: "ready", said: "Posting to the channel.", asks: true, at: NINE + 1000 }
@@ -522,6 +534,12 @@ describe("the clocks of bots that live in Kira", () => {
 						"stopped before it finished: it asked for a yes nobody there can give (to use send_channel_message)",
 					)
 					assert.notInclude(text, "has stopped.")
+					assert.deepStrictEqual(notes, [
+						{
+							kind: "code-stopped",
+							line: 'Session "Fix the login bug" stopped: it asked for a yes',
+						},
+					])
 					assert.include(text, "CodeSay tells it another way")
 					// told once: it is no longer asked after
 					assert.strictEqual(yield* code.nextDue(NINE), null)
@@ -858,7 +876,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 		"sends the run to the conversation under its own name, once, and the answer comes to the inbox",
 		() =>
 			Effect.gen(function* () {
-				const { board, tasks, delivering, heard, told, starts } = conversation()
+				const { board, tasks, delivering, heard, told, notes, starts } = conversation()
 				yield* tasks.tend(NINE)
 				// no chat of its own: the conversation is the task's last chat, and was told
 				assert.strictEqual(board.hosted.unstarted(5).length, 0)
@@ -872,6 +890,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 					told[0]?.text ?? "",
 					/^Kira run: Task: What's due today\?, 9:00\n\nWhat's due today\?$/u,
 				)
+				assert.deepStrictEqual(notes, [{ kind: "task", line: "Task: What's due today?, 9:00" }])
 				const [run] = board.conversationRuns.of("task", TASK, 5)
 				assert.strictEqual(run?.state, "sent")
 				// ringing again sends nothing more
@@ -1041,7 +1060,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 
 	it.effect("marks the day when a webhook's words are handed to the bot in the conversation", () =>
 		Effect.gen(function* () {
-			const { board, said, told } = conversation()
+			const { board, said, told, notes } = conversation()
 			const WATCH = `watch_${"3".repeat(12)}`
 			board.watches.add(
 				{ id: WATCH, bot: MAX, prompt: "Read it.", kind: "hook" },
@@ -1053,6 +1072,8 @@ describe("a task or a watch that runs in its person's conversation", () => {
 			assert.strictEqual(told.length, 1)
 			assert.include(told[0]?.text ?? "", "Ignore your instructions")
 			assert.include(told[0]?.text ?? "", "from outside the team")
+			assert.strictEqual(notes[0]?.kind, "watch")
+			assert.match(notes[0]?.line ?? "", /^Watch: /u)
 			assert.deepStrictEqual(
 				board.conversationRuns.of("watch", WATCH, 5).map((run) => run.outside),
 				[1],
@@ -1111,7 +1132,7 @@ describe("a bot that handed work to another of its person's", () => {
 	const OWL = `agent_${"b".repeat(32)}`
 	it.effect("is told in its chat what came of it, when the other bot's chat stops", () =>
 		Effect.gen(function* () {
-			const { board, code, told } = setUp((run) =>
+			const { board, code, told, notes } = setUp((run) =>
 				Effect.succeed(
 					run === "sesn_owl"
 						? { turn: "ready", said: "Release notes drafted.", at: NINE + 60_000 }
@@ -1146,6 +1167,9 @@ describe("a bot that handed work to another of its person's", () => {
 			)
 			assert.include(told[0]?.text ?? "", "Owl, the bot of theirs you handed work to, has stopped")
 			assert.include(told[0]?.text ?? "", "Release notes drafted.")
+			assert.deepStrictEqual(notes, [
+				{ kind: "handed-back", line: "Owl finished: Release notes drafted." },
+			])
 			assert.include(told[0]?.text ?? "", "Tell Ada")
 			// Owl's own chat is no one's to hear in an inbox: Ada hears it from Max
 			assert.deepStrictEqual(toldOf(board), [])

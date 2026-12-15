@@ -12,8 +12,10 @@ import {
 	pathIn,
 	PLAN_TOOL,
 	PROPOSE_PLAN_TOOL,
+	aboutSession,
 	withOneOpening,
 } from "@kira/board/CodeFeed"
+import type { KiraNote } from "@kira/board/SentWith"
 import { ReviewOffer } from "@kira/board/CodeReviews"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
@@ -1281,6 +1283,10 @@ export type TurnItem =
 export interface Turn {
 	readonly id: string
 	readonly prompt: string
+	/** set when Kira wrote the message by itself, not the person: `prompt` is then its words */
+	readonly kira?: KiraNote
+	/** on the first turn: what Kira told the agent of its session as it began */
+	readonly about?: string
 	readonly startedAt: string
 	readonly endedAt: string | null
 	/** where in the session's events it ended, at rest: what a fork is made from; null until it has */
@@ -1559,7 +1565,7 @@ const SAID_SKEW = 5000
  * text is the host's, matched to the line by time.
  */
 export const saidBy = (
-	turns: ReadonlyArray<Pick<Turn, "id" | "startedAt">>,
+	turns: ReadonlyArray<Pick<Turn, "id" | "startedAt" | "kira">>,
 	history: ReadonlyArray<{ readonly field: string; readonly by: string; readonly at: number }>,
 ): ReadonlyMap<string, string> => {
 	const said = new Map<string, string>()
@@ -1568,7 +1574,13 @@ export const saidBy = (
 		.toSorted((a, b) => a.at - b.at)) {
 		const turn = turns
 			.slice(1)
-			.find((each) => !said.has(each.id) && Date.parse(each.startedAt) >= line.at - SAID_SKEW)
+			// one Kira wrote by itself was said by nobody
+			.find(
+				(each) =>
+					each.kira === undefined &&
+					!said.has(each.id) &&
+					Date.parse(each.startedAt) >= line.at - SAID_SKEW,
+			)
 		if (turn !== undefined) {
 			said.set(turn.id, line.by)
 		}
@@ -1588,6 +1600,8 @@ export const turnsOf = (
 	const turns: Array<{
 		id: string
 		prompt: string
+		kira?: KiraNote
+		about?: string
 		startedAt: string
 		endedAt: string | null
 		endSeq: number | null
@@ -1609,12 +1623,18 @@ export const turnsOf = (
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
-	for (const event of withOneOpening(events)) {
+	const opened = withOneOpening(events)
+	// left out of the opening there: shown with the first turn. Untouched, it is a turn of its own
+	const about = opened === events ? null : aboutSession(events)
+	for (const event of opened) {
 		if (event.type === "user.message") {
+			const kira = event.kira ?? null
 			turns.push({
 				id: event.id,
 				// a later message is the person's own words whole: a rule they wrote is theirs
-				prompt: turns.length === 0 ? promptOf(event.text) : event.text,
+				prompt: turns.length === 0 && kira === null ? promptOf(event.text) : event.text,
+				...(kira === null ? {} : { kira }),
+				...(turns.length === 0 && about !== null ? { about } : {}),
 				startedAt: event.at,
 				endedAt: null,
 				endSeq: null,

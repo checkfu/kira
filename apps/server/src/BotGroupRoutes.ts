@@ -117,7 +117,14 @@ export const makeBotGroupRoutes = (
 			if (chat === undefined || chat.run === null) {
 				return yield* new Answered({ status: 409, message: "That conversation is still starting." })
 			}
-			yield* service.message(chat.run, sent.text, [], undefined, undefined)
+			yield* service.message(
+				chat.run,
+				sent.text,
+				[],
+				undefined,
+				undefined,
+				sent.note === null ? undefined : { kira: sent.note },
+			)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				board.hosted.touched(sent.chat, at)

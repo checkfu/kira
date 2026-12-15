@@ -1,9 +1,8 @@
-import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
-import { runCardOf } from "@kira/board/ConversationRuns"
 import { Schema } from "effect"
 import { AppCommand } from "../AppCommand.ts"
 import type { Turn } from "../CodeRun.ts"
 import { saveFile } from "../Download.ts"
+import { openedBy } from "../KiraSaid.ts"
 
 // A conversation with a bot as one markdown file: what its person said and what the bot said, in
 // order. It is made from what the person's own page already shows, so it asks nothing of the
@@ -22,14 +21,12 @@ const at = (iso: string): string => {
 		: ` (${time.toISOString().slice(0, 16).replace("T", " ")} UTC)`
 }
 
-const asked = (prompt: string): string => {
-	if (isCarryOn(prompt)) {
-		return CARRIED_ON_WORDS
-	}
-	const run = runCardOf(prompt)
-	return run === undefined
-		? prompt.trim()
-		: [`${run.what}: ${run.title}, ${run.at}`, run.rest.trim()].filter(Boolean).join("\n\n")
+/** What a turn opens with, under who wrote it. */
+const asked = (turn: Turn): ReadonlyArray<string> => {
+	const opening = openedBy(turn)
+	return opening._tag === "Person"
+		? [`## You${at(turn.startedAt)}`, opening.words.trim()]
+		: [`## Kira${at(turn.startedAt)}`, opening.line, opening.words]
 }
 
 /** What is said of a turn that did not simply finish; nothing of one that did. */
@@ -53,8 +50,7 @@ export const conversationText = (title: string, bot: string, turns: ReadonlyArra
 			)
 			const ended = ENDED[turn.state]
 			return [
-				`## You${at(turn.startedAt)}`,
-				asked(turn.prompt),
+				...asked(turn),
 				`## ${bot}`,
 				...turn.items.flatMap((item) => (item._tag === "Text" ? [item.body.trim()] : [])),
 				...(steps === 0

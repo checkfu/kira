@@ -1,5 +1,5 @@
 import { baseWords, trustOf } from "@kira/board/SessionBase"
-import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
+import { KiraLine, openedLabel, openedBy } from "./KiraSaid.ts"
 import { keptDrawn } from "./Drawn.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
@@ -586,13 +586,6 @@ const styles = stylex.create({
 	saidBy: { alignSelf: "flex-end", color: color.muted, fontSize: font.xs },
 	// in a turn footer's place, in its size: whose yes the turn rests on
 	waits: { margin: 0, color: color.muted, fontSize: font.xs },
-	// Kira carrying a turn on at the service's cap: a quiet line, never a person's bubble
-	carriedOn: {
-		alignSelf: "flex-start",
-		margin: 0,
-		fontSize: font.sm,
-		color: color.muted,
-	},
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -1375,7 +1368,7 @@ export const CodeSessionPage = Html.component({
 				// the message the host was sent, which begins with the project's brief and may hold a
 				// rule of the person's own. Without what Kira told it of an
 				// earlier session. A fork's first turn is the session's it was made from: as it was said
-				index === 0 && (card?.forked ?? null) === null
+				index === 0 && turn.kira === undefined && (card?.forked ?? null) === null
 					? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) }
 					: turn,
 			),
@@ -2579,17 +2572,20 @@ const turnView = <M, R = never>(
 	putBack: ReadonlyArray<View.Content<M, R>> = [],
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
+	const opening = openedBy(turn)
 	// how long it worked: the time it rested on its person's yes is theirs, not its
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt) - turn.waited
 	return h.article
 		.key(turn.id)
 		.ref(TurnAt.at(turn.id))
-		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
+		.attrs({ "aria-label": openedLabel(opening), ...sx(styles.turn) })
 		.children(
 			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
-			isCarryOn(turn.prompt)
-				? h.div.attrs(sx(styles.carriedOn)).children(CARRIED_ON_WORDS)
-				: h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+			opening._tag === "Kira"
+				? KiraLine(h, opening)
+				: h.div.attrs(sx(styles.prompt)).children(opening.words),
+			turn.about !== undefined &&
+				KiraLine(h, { line: "What Kira told it about this session", words: turn.about }),
 			turn.items.map((item) =>
 				item._tag === "Text"
 					? h.div

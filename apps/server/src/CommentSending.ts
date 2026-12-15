@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import type { SentWith } from "@kira/board/SentWith"
 import { COMMENTS_A_SESSION } from "@kira/board/CodeComments"
 import { PULL_COMMENTS_SHOWN } from "@kira/board/PullComments"
 import type { Actor } from "@kira/board/Values"
@@ -103,7 +104,7 @@ export const sendPullComments = <E, R>(
 	board: Board,
 	session: string,
 	actor: Actor,
-	say: (text: string, name: string) => Effect.Effect<BatchSaid<E>, never, R>,
+	say: (text: string, name: string, sent: SentWith) => Effect.Effect<BatchSaid<E>, never, R>,
 ) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -114,8 +115,8 @@ export const sendPullComments = <E, R>(
 		const claim = askBoard(() => board.pullComments.claim(session, ids, actor))
 		let next = yield* claim
 		while (next !== undefined) {
-			const { batch, text } = next
-			const said = yield* say(text, batch)
+			const { batch, text, note } = next
+			const said = yield* say(text, batch, { kira: note })
 			if (said._tag !== "Taken") {
 				if (said._tag === "TurnedAway") {
 					yield* askBoard(() => board.pullComments.refused(batch))

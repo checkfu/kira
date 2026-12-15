@@ -1,5 +1,6 @@
 import { isCarryOn } from "@kira/board/CarryOn"
-import { ABOUT_SESSION } from "@kira/board/CodeFeed"
+import { aboutWords, isAbout } from "@kira/board/CodeFeed"
+import type { KiraNote } from "@kira/board/SentWith"
 import { MESSAGE_MOST } from "./HostMessages.ts"
 
 // The agent service keeps nothing of a turn that did not end by itself: one its person stopped, one
@@ -19,6 +20,8 @@ export interface LostEvent {
 	/** a message's words, or what a tool was called with, in a line */
 	readonly text: string
 	readonly tool: string | null
+	/** a message Kira wrote by itself: what it is */
+	readonly kira?: KiraNote | null
 	/** on the end of a turn: why it ended */
 	readonly stopped: string | null
 }
@@ -93,13 +96,12 @@ export const accountOf = (
 	if (most < ROOM_LEAST) {
 		return null
 	}
-	const mine = (event: LostEvent) => event.text.startsWith(ABOUT_SESSION)
 	const about = asked
-		.filter(mine)
-		.map((event) => event.text.slice(ABOUT_SESSION.length))
+		.filter(isAbout)
+		.map((event) => aboutWords(event.text))
 		.join("\n\n")
 	const words = asked
-		.filter((event) => !mine(event) && !isCarryOn(event.text))
+		.filter((event) => !isAbout(event) && !isCarryOn(event))
 		.map((event) => event.text)
 		.join("\n\n")
 	const within = did.filter((event) => event.seq > after && event.seq < until)

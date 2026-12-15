@@ -32,7 +32,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ABOUT_SESSION } from "@kira/board/CodeFeed"
-import type { CodeChange } from "@kira/board/CodeFeed"
+import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
 import {
 	ASKS_CHIP,
@@ -2681,6 +2681,39 @@ describe("a session the host cannot say more of", () => {
 					.toBeAbsent()
 			},
 		)
+	})
+
+	it("shows what Kira wrote by itself as a line that opens, and its person's words as theirs", () => {
+		driven(running, (s) => {
+			const hears = hearing()
+			const said = (seq: number, text: string, kira: CodeEvent["kira"]) => ({
+				_tag: "Event" as const,
+				event: {
+					seq,
+					id: `e${seq}`,
+					type: "user.message",
+					at: "2026-01-01T00:00:01Z",
+					text,
+					tool: null,
+					toolId: null,
+					kind: null,
+					isError: false,
+					tokens: 0,
+					kira,
+				},
+			})
+			s.loaded("feed", hears(said(1, "Build it", null)))
+				.loaded(
+					"feed",
+					hears(said(2, "The test check failed.", { kind: "pull", line: "Failed checks on #7" })),
+				)
+				.expect(HtmlLocator.role("article", { name: "Turn: Failed checks on #7" }))
+				.toExist()
+				.expect(Locator.tag("summary"))
+				.toHaveText("Failed checks on #7")
+				.expect(Locator.inside(Locator.tag("details"), Locator.tag("p")))
+				.toHaveText("The test check failed.")
+		})
 	})
 
 	it("keeps the conversation on the page when its run goes away while it is open", () => {
