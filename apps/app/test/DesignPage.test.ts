@@ -15,7 +15,8 @@ import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/desi
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
-import { BringFonts, BroughtFont } from "../src/kira/DesignFonts.ts"
+import { ComputerFontsTold, ListComputerFonts } from "../src/kira/ComputerFonts.ts"
+import { BringFonts, BroughtFont, GoogleFonts } from "../src/kira/DesignFonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
@@ -464,7 +465,7 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Line height")).toHaveAttribute("placeholder", "30")
 			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("20")
 			// a choice left empty names it in place of a dash
-			yield* page.expect(HtmlLocator.role("option", { name: "Inter, sans-serif" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Font: Inter" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -701,15 +702,9 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page.change(HtmlLocator.role("combobox", { name: "Font" }), "ui-serif, Georgia, serif")
-			yield* page
-				.expect(
-					Locator.tag("option").pipe(
-						Locator.and(Locator.attr("selected")),
-						Locator.and(Locator.attr("value", "ui-serif, Georgia, serif")),
-					),
-				)
-				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^System serif/ }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Font: System serif" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(title()?.styles["font-family"], "ui-serif, Georgia, serif")
 		// a font written another way, by an agent or a paste, is still offered as it is
@@ -722,14 +717,8 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page
-				.expect(
-					Locator.tag("option").pipe(
-						Locator.and(Locator.attr("selected")),
-						Locator.and(Locator.attr("value", "Lobster")),
-					),
-				)
-				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Font: Lobster" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Lobster.*Now/ })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2908,7 +2897,8 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			yield* page.change(HtmlLocator.label("Font"), '"Brand", system-ui, sans-serif')
+			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Brand/ }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			read(board).find((each) => each.content === "Hello there")?.styles["font-family"],
@@ -4042,9 +4032,9 @@ describe("a design file's page", () => {
 			board.files.attach(id, "doc", "f", person(BEA, 31), `a-${id}`)
 		}
 		const brings = BringFonts.toLayer(
-			Effect.succeed(({ files }) =>
+			Effect.succeed(({ from }) =>
 				Effect.succeed(
-					files.map(({ name }, nth) =>
+					(from._tag === "Files" ? from.files : []).map(({ name }, nth) =>
 						name.startsWith("Gone")
 							? BroughtFont.Missed({ name, reason: "It couldn't be read." })
 							: BroughtFont.Stored({
@@ -4074,10 +4064,8 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Gone.ttf: It couldn't be read.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.expect(HtmlLocator.role("slider", { name: "Width" })).toBeAbsent()
-			yield* page.change(
-				HtmlLocator.label("Font", { exact: true }),
-				'"Brand", system-ui, sans-serif',
-			)
+			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Brand/ }))
 			yield* page.expect(HtmlLocator.role("slider", { name: "Width" })).toExist()
 			yield* page.change(HtmlLocator.label("Weight", { exact: true }), "900")
 			yield* page.click(HtmlLocator.role("button", { name: "Letter features" }))
@@ -4093,6 +4081,96 @@ describe("a design file's page", () => {
 				["/api/files/fnt-1", "900"],
 			],
 		)
+	})
+
+	it("brings a font of Google's to the design and puts the text in it, as one edit", async () => {
+		const { board, layer } = seeded()
+		board.files.begin(
+			{ id: "fnt", name: "lob.ttf", kind: "font/ttf", size: 100, digest: "b".repeat(64) },
+			"blob-fnt",
+			person(BEA, 30),
+		)
+		board.files.attach("fnt", "doc", "f", person(BEA, 31), "a-fnt")
+		const google = GoogleFonts.toLayer(
+			Effect.succeed(() => Effect.succeed(["Roboto", "Lobster Two"])),
+		)
+		const brings = BringFonts.toLayer(
+			Effect.succeed(({ from }) =>
+				Effect.succeed([
+					from._tag === "Google"
+						? BroughtFont.Stored({
+								name: "lob.ttf",
+								file: "fnt",
+								read: {
+									family: from.family,
+									weight: "400",
+									style: "normal",
+									axes: [],
+									features: [],
+								},
+							})
+						: BroughtFont.Missed({ name: "It", reason: "Not from there." }),
+				]),
+			),
+		)
+		const title = () => read(board).find((each) => each.id === "title")?.styles["font-family"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))
+			yield* page.type(HtmlLocator.label("Find a font…"), "lob")
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Roboto/ })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Lobster Two/ }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Font: Lobster Two" })).toExist()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, google, brings)), Effect.runPromise)
+		assert.isUndefined(title())
+		assert.deepStrictEqual(
+			board.designs.edit("f", 0, [], person(BEA, 40)).fonts.filter((font) => !font.deleted),
+			[],
+		)
+	})
+
+	it("says what sharing a font of this computer means before it is brought in", async () => {
+		const { layer } = seeded()
+		const lists = ListComputerFonts.toLayer(
+			Effect.succeed(() => Effect.succeed(ComputerFontsTold.Listed({ families: ["Avenir"] }))),
+		)
+		const asked: Array<string> = []
+		const brings = BringFonts.toLayer(
+			Effect.succeed(({ from }) =>
+				Effect.sync(() => {
+					asked.push(from._tag === "Computer" ? from.family : from._tag)
+					return [BroughtFont.Missed({ name: "Avenir", reason: "It is in a collection." })]
+				}),
+			),
+		)
+		globalThis.queryLocalFonts = async () => []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: /^Font: / }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Show fonts on this computer/ }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Avenir/ }))
+			yield* page
+				.expect(HtmlLocator.role("dialog", { name: "Share Avenir with this design?" }))
+				.toExist()
+			assert.deepStrictEqual(asked, [])
+			yield* page.click(HtmlLocator.role("button", { name: "Add the font" }))
+			yield* page.expect(Locator.text("Avenir: It is in a collection.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.mergeAll(layer, lists, brings)),
+			Effect.ensuring(
+				Effect.sync(() => {
+					globalThis.queryLocalFonts = undefined
+				}),
+			),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(asked, ["Avenir"])
 	})
 
 	it("presents a frame in the fonts the design carries", async () => {

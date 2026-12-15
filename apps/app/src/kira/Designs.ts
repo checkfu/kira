@@ -11,7 +11,8 @@ import { Id } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { CopyLayerPng, ExportLayers } from "./DesignExport.ts"
-import { BringFonts } from "./DesignFonts.ts"
+import { ListComputerFonts } from "./ComputerFonts.ts"
+import { BringFonts, GoogleFonts } from "./DesignFonts.ts"
 import { BringPictures } from "./DesignPictures.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
 
@@ -274,6 +275,8 @@ export const DesignsData = together(
 	held(PasteCanvas),
 	held(BringPictures),
 	held(BringFonts),
+	held(GoogleFonts),
+	held(ListComputerFonts),
 	held(ExportLayers),
 	held(CopyLayerPng),
 )
