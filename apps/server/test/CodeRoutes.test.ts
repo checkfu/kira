@@ -9,6 +9,7 @@ import type { PullNow } from "@kira/board/PullMerge"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -62,6 +63,9 @@ const noRoute = new CheckfuError({
 		error: { type: "not_found_error", message: "Route GET /v1/sessions/cf_old not found." },
 	}),
 })
+
+/** What its first turn cost, as the host says it. */
+const FIRST_TURN = { turn: 1, micros: 30_000, unpriced: 1, at: 5 }
 
 interface CodeHost {
 	now: PullNow
@@ -155,6 +159,7 @@ const setUp = (
 							hostEnvironments.push({ project, config: JSON.stringify(config), id })
 							return id
 						}),
+			turnCosts: (_, from) => Effect.succeed(from === null ? [FIRST_TURN] : []),
 			answerPlans: (run) =>
 				Effect.sync(() => {
 					plansAnswered.push(run)
@@ -1360,6 +1365,36 @@ describe("Code's routes", () => {
 				assert.strictEqual(other(), true)
 				assert.strictEqual(board.code.get("code_b")?.endedWhy, "failed")
 			}),
+	)
+
+	it.effect("keeps what its turns cost once one ends, and tells its page again", () =>
+		Effect.gen(function* () {
+			// the body is read as a browser reads it, outside the test's clock: these are of just now
+			const at = DateTime.formatIso(yield* TestClock.withLive(DateTime.now))
+			const { board, routes } = setUp(() =>
+				Stream.make(
+					event(1, "session.status_running", "", at),
+					event(2, "session.status_idle", "end_turn", at),
+				),
+			)
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const path = `/api/code/sessions/${SESSION}/feed`
+			yield* Option.match(routes(path, "GET"), {
+				onNone: () => Effect.die("no such route"),
+				onSome: (answer) =>
+					Effect.flatMap(
+						Effect.provideService(
+							answer,
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: ADA } }),
+							),
+						),
+						(response) => Effect.promise(() => HttpServerResponse.toWeb(response).text()),
+					),
+			})
+			assert.deepStrictEqual(board.costs.of(SESSION), { _tag: "AtLeast", micros: 30_000 })
+		}),
 	)
 
 	it.effect(

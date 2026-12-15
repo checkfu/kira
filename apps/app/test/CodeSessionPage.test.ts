@@ -48,6 +48,7 @@ import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
+import type { TurnCost } from "@kira/board/Costs"
 import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -714,6 +715,53 @@ describe("A hosted session's page", () => {
 		await seen(modeLayer({}), false, false)
 	})
 
+	it("says what it cost so far, at least that, or that it is not known, and nothing before a turn ends", async () => {
+		const turn = { turn: 1, micros: 420_000, unpriced: 0, at: 1 }
+		const stories: ReadonlyArray<
+			readonly ["working" | "idle", ReadonlyArray<TurnCost>, string | null]
+		> = [
+			["idle", [turn], "Cost $0.42"],
+			["idle", [{ ...turn, unpriced: 1 }], "Cost at least $0.42"],
+			["idle", [{ ...turn, micros: null, unpriced: 1 }], "Cost not known"],
+			["working", [], null],
+			// at work again, what its turns before cost still stands
+			["working", [turn], "Cost $0.42"],
+		]
+		for (const [standing, turns, says] of stories) {
+			const { layer } = hosted(BEA, false, "running", (board) => {
+				board.code.stood("code_one", standing, Date.now())
+				board.costs.keep("code_one", turns)
+			})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+				yield* says === null
+					? page.expect(Locator.text("Cost ", { exact: false })).toBeAbsent()
+					: page.expect(Locator.text(says)).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+				Effect.runPromise,
+			)
+		}
+	})
+
+	it("says nothing of what it cost to anyone but its own person", async () => {
+		const { layer } = hosted(ADA, false, "running", (board) => {
+			board.code.stood("code_one", "idle", Date.now())
+			board.costs.keep("code_one", [{ turn: 1, micros: 420_000, unpriced: 0, at: 1 }])
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+			yield* page.expect(Locator.text("Cost ", { exact: false })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
 	// SEEN at 390 wide: four ragged lines, the facts right-aligned under the title and End session
 	// alone on a line. One header serves both widths (a phone's two lines are its styles): its title
 	// and End session first, then the facts in one order: whose and how it stands, the model, that
@@ -793,6 +841,7 @@ describe("A hosted session's page", () => {
 								work: null,
 								shown: null,
 								waitsForSlot: false,
+								cost: { _tag: "NotKnown" },
 								outside,
 							})
 							.loaded("projects", [])
@@ -837,6 +886,7 @@ describe("A hosted session's page", () => {
 							work: null,
 							shown: null,
 							waitsForSlot: false,
+							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
 						.loaded("projects", [])
@@ -893,6 +943,7 @@ describe("A hosted session's page", () => {
 							work: null,
 							shown: null,
 							waitsForSlot: false,
+							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
 						.loaded("projects", [])
@@ -952,6 +1003,7 @@ describe("A hosted session's page", () => {
 								},
 							],
 							waitsForSlot: false,
+							cost: { _tag: "NotKnown" },
 							outside: [],
 						})
 						.loaded("projects", [])
@@ -2193,6 +2245,7 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 				work: null,
 				shown: null,
 				waitsForSlot: false,
+				cost: { _tag: "NotKnown" },
 				outside: [],
 			})
 			.loaded("projects", [])
@@ -2329,6 +2382,7 @@ describe("what its person is doing with a session", () => {
 				work: null,
 				shown: null,
 				waitsForSlot: false,
+				cost: board.costs.of("code_one"),
 				outside: [],
 			}
 		}
@@ -2383,6 +2437,7 @@ describe("what its person is doing with a session", () => {
 					work: null,
 					shown: null,
 					waitsForSlot: false,
+					cost: { _tag: "NotKnown" },
 					outside: [],
 				})
 				.expect(startingNote)
@@ -2594,6 +2649,7 @@ describe("a session the host cannot say more of", () => {
 					work: null,
 					shown: null,
 					waitsForSlot: false,
+					cost: { _tag: "NotKnown" },
 					outside: [],
 				})
 				.expect(HtmlLocator.role("status", { name: "Trying again" }))

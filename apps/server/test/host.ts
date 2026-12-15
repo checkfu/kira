@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
+import type { TurnCost } from "@kira/board/Costs"
 
 const gone = (run: string) => new CheckfuError({ status: 404, message: `no run ${run}` })
 
@@ -24,6 +25,10 @@ export const scriptedHost = () => {
 	const plans = new Map<string, number>()
 	/** each time the plan calls of a run were answered, with how many */
 	const answeredPlans: Array<{ readonly run: string; readonly calls: number }> = []
+	/** what each run's turns cost, as the host would say it now */
+	const costs = new Map<string, ReadonlyArray<TurnCost>>()
+	/** each reading of a run's costs: from which turn on */
+	const costsRead: Array<{ readonly run: string; readonly from: number | null }> = []
 	let deaf = false
 	let down = false
 	return {
@@ -80,7 +85,19 @@ export const scriptedHost = () => {
 				found.turn = { ...found.turn, turn: "ready", asks: false }
 				return Effect.void
 			}),
+		turnCosts: (run: string, from: number | null) =>
+			Effect.suspend(() => {
+				costsRead.push({ run, from })
+				return runs.has(run)
+					? Effect.succeed(
+							(costs.get(run) ?? []).filter((each) => from === null || each.turn >= from),
+						)
+					: Effect.fail(gone(run))
+			}),
 		// what a story tells it, and reads of it
+		/** What a run's turns cost from now on. */
+		costs: (run: string, turns: ReadonlyArray<TurnCost>) => void costs.set(run, turns),
+		costsRead,
 		/** How a run stands from now on, as its agent moved. */
 		moves: (run: string, turn: HostTurn) => {
 			const found = runs.get(run)

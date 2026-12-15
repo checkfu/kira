@@ -457,3 +457,34 @@ describe("a turn that ended at the host's cap", () => {
 		}),
 	)
 })
+
+describe("what a session cost, with no page open", () => {
+	it.effect("is kept as each turn ends, from the last turn kept on", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs, told } = setUp()
+			const [run = ""] = runs
+			const at = START + 40_000
+			const turn = (n: number, micros: number) => ({ turn: n, micros, unpriced: 0, at })
+			// at work: nothing has ended, and nothing is asked
+			yield* clock.tend(START + MINUTE)
+			assert.deepStrictEqual(host.costsRead, [])
+			host.costs(run, [turn(1, 40_000)])
+			host.moves(run, { turn: "ready", said: "Done.", asks: false, at })
+			yield* clock.tend(START + 3 * MINUTE)
+			assert.deepStrictEqual(board.costs.of("code_0"), { _tag: "Known", micros: 40_000 })
+			// once as it was seen at work, once as it came to rest
+			assert.strictEqual(told(), 2)
+			// still at rest: nothing new was spent, and the host is not asked for it again
+			yield* clock.tend(START + 10 * MINUTE)
+			assert.deepStrictEqual(host.costsRead, [{ run, from: null }])
+			// a second turn, seen at work and then at rest
+			host.moves(run, { turn: "working", said: null, asks: false, at: START + 11 * MINUTE })
+			yield* clock.tend(START + 16 * MINUTE)
+			host.costs(run, [turn(1, 40_000), turn(2, 5000)])
+			host.moves(run, { turn: "ready", said: "Done.", asks: false, at: START + 17 * MINUTE })
+			yield* clock.tend(START + 18 * MINUTE)
+			assert.deepStrictEqual(host.costsRead.at(-1), { run, from: 1 })
+			assert.deepStrictEqual(board.costs.of("code_0"), { _tag: "Known", micros: 45_000 })
+		}),
+	)
+})

@@ -4,6 +4,7 @@ import { makeCodeSetup } from "./CodeSetup.ts"
 import { makeCodeTerminals } from "./CodeTerminals.ts"
 import { codeCommentType, makeCodeComments } from "./CodeComments.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
+import { makeCosts } from "./Costs.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makePins, pinType } from "./Pins.ts"
@@ -383,6 +384,7 @@ export const makeBoard = (
 			? code.get(id)
 			: { owner: chat.person, archived: chat.archived === true }
 	})
+	const costs = makeCosts(sql, () => records.beat())
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	/** The first channel of a workspace, made as it is claimed. */
@@ -1127,6 +1129,7 @@ export const makeBoard = (
 		hookEvents,
 		pullComments,
 		codeWaiting,
+		costs,
 		codeTerminals,
 		codeSetup,
 		pins,

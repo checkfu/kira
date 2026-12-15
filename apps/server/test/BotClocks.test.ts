@@ -91,6 +91,7 @@ const setUp = (
 			},
 			// the host's running total for every session: what the chat is found to have used
 			used: () => Effect.succeed(USED),
+			turnCosts: () => Effect.succeed([{ turn: 1, micros: 12_000, unpriced: 0, at: 1 }]),
 			capRead: () => Effect.succeed(cap.read),
 			// the host takes one carry-on for each turn, however often it is sent
 			carryOn: (run: string, turn: number) =>
@@ -591,6 +592,9 @@ describe("the clocks of bots that live in Kira", () => {
 			assert.strictEqual(yield* rest.nextDue(NINE + 3 * ASK_EVERY), null)
 			// and what it used, as the host counts it, is kept on the chat
 			assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.tokens, USED)
+			// and what its turns cost, beside it
+			const chat = board.hosted.chats(MAX, ADA)[0]?.id ?? ""
+			assert.deepStrictEqual(board.costs.of(chat), { _tag: "Known", micros: 12_000 })
 		}),
 	)
 

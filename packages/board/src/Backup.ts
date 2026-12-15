@@ -30,6 +30,7 @@ export const TABLES = [
 	"code_sessions",
 	"code_comments",
 	"code_waiting",
+	"code_turn_costs",
 	"code_viewed",
 	"channels",
 	"channel_mutes",

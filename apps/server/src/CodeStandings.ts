@@ -1,10 +1,11 @@
 import type { Board } from "@kira/board/Board"
-import { liveRunIn } from "@kira/board/CodeSessions"
+import { liveRunIn, standingIn } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
 import { look } from "./CodeRuns.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
+import { keepCosts } from "./SessionCosts.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
@@ -43,7 +44,14 @@ export const makeCodeStandings = (
 	checkfu:
 		| Pick<
 				Checkfu,
-				"latest" | "wanted" | "interrupt" | "capRead" | "carryOn" | "message" | "answerPlans"
+				| "latest"
+				| "wanted"
+				| "interrupt"
+				| "capRead"
+				| "carryOn"
+				| "message"
+				| "answerPlans"
+				| "turnCosts"
 		  >
 		| undefined,
 	told: Effect.Effect<void>,
@@ -93,13 +101,25 @@ export const makeCodeStandings = (
 								? sendNext(board, checkfu, session.id, run, now)
 								: Effect.void,
 						),
-						Effect.map((looked) => {
+						// a turn ended since the last look, or none was ever counted: what it cost is kept
+						Effect.flatMap((looked) =>
+							looked._tag === "Stands" &&
+							looked.standing !== "working" &&
+							(looked.standing !== standingIn(session.life) ||
+								board.costs.lastTurn(session.id) === null)
+								? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
+										looked,
+										counted,
+									}))
+								: Effect.succeed({ looked, counted: false }),
+						),
+						Effect.map(({ looked, counted }) => {
 							// a host that could not be asked is asked again when the clock next rings
 							if (looked._tag === "Down") {
 								return false
 							}
 							asked.set(session.id, now)
-							return board.code.get(session.id)?.life._tag !== before
+							return counted || board.code.get(session.id)?.life._tag !== before
 						}),
 					)
 				},
