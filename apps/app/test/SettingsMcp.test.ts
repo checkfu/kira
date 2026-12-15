@@ -1,8 +1,15 @@
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
+import { ConnectAgent } from "../src/design/ConnectAgent.ts"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
-import { DOOR_UNKNOWN, Mcp } from "../src/settings/Mcp.ts"
+import {
+	DOOR_LOCAL_COMMAND,
+	DOOR_LOCAL_PRINTED,
+	DOOR_LOCAL_SETS,
+	DOOR_UNKNOWN,
+	Mcp,
+} from "../src/settings/Mcp.ts"
 
 // Settings' "Connect an AI app": the address an AI app connects to, with a copy button, whenever
 // this Kira knows it; one plain line when it does not. Nothing on it speaks to a developer.
@@ -40,6 +47,39 @@ describe("settings: connect an AI app", () => {
 		})
 	})
 
+	// SEEN by a newcomer on a fresh clone: they are whoever set it up, and were told to ask them
+	it("tells a run on this machine where the address is, with the command's gap and the setting", () => {
+		scene((s) => {
+			s.loaded("door", { url: null, local: true })
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_COMMAND))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_SETS))
+				.toExist()
+				.expect(Locator.text(DOOR_UNKNOWN))
+				.toBeAbsent()
+				// a command with a gap in it is not one to copy
+				.expect(HtmlLocator.role("button", { name: "Copy" }))
+				.toBeAbsent()
+		})
+		// told its door, a local run shows it as any run does; and a deployed one is as it was
+		scene((s) => {
+			s.loaded("door", { url: "http://localhost:1337", local: true })
+				.expect(Locator.text("http://localhost:1337/mcp"))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toBeAbsent()
+		})
+		scene((s) => {
+			s.loaded("door", { url: null, local: false })
+				.expect(Locator.text(DOOR_UNKNOWN))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toBeAbsent()
+		})
+	})
+
 	it("says who knows the address when this Kira has not said it", () => {
 		scene((s) => {
 			s.loaded("door", { url: null })
@@ -56,6 +96,27 @@ describe("settings: connect an AI app", () => {
 				.toHaveText(
 					"This workspace hasn't said where AI apps connect. Ask whoever set it up for the address.",
 				)
+		})
+	})
+})
+
+describe("a design's Connect your agent", () => {
+	const startAgent = () => HtmlScene.make(ConnectAgent, {})
+	const agent = (work: (s: Effect.Success<ReturnType<typeof startAgent>>) => void) =>
+		Effect.runSync(Effect.scoped(Effect.map(startAgent(), work)))
+
+	it("says the same to a run on this machine, and what it always said elsewhere", () => {
+		agent((s) => {
+			s.loaded("door", { url: null, local: true })
+				.expect(Locator.text(DOOR_LOCAL_PRINTED))
+				.toExist()
+				.expect(Locator.text(DOOR_LOCAL_COMMAND))
+				.toExist()
+				.expect(Locator.text(DOOR_UNKNOWN))
+				.toBeAbsent()
+		})
+		agent((s) => {
+			s.loaded("door", { url: null }).expect(Locator.text(DOOR_UNKNOWN)).toExist()
 		})
 	})
 })

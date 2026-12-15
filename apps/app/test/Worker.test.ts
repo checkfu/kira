@@ -1,4 +1,5 @@
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import worker from "../worker.ts"
 
@@ -31,10 +32,38 @@ const setUp = (more: { readonly DOOR_URL?: string; readonly MAIL_ADDRESS?: strin
 		init: RequestInit & { readonly headers?: Record<string, string> },
 		ctx: { readonly access?: { getIdentity(): Promise<{ readonly email?: string } | undefined> } },
 	) => worker.fetch(new Request(`${APP}${path}`, init), env, ctx)
-	return { sent, ask }
+	return { sent, ask, env }
 }
 
 const OWN = { origin: APP, "sec-fetch-site": "same-origin" }
+
+describe("where the door is, as the worker says it", () => {
+	const Told = Schema.Struct({ url: Schema.NullOr(Schema.String), local: Schema.Boolean })
+	const door = async (url: string, more: { readonly DOOR_URL?: string } = {}) => {
+		const { env } = setUp(more)
+		const { origin } = new URL(url)
+		const answer = await worker.fetch(
+			new Request(url, { headers: { origin, "sec-fetch-site": "same-origin" } }),
+			env,
+			{},
+		)
+		return Schema.decodeUnknownSync(Told)(await answer.json())
+	}
+
+	it("says whether this is a run on this machine, beside the address it was told or has none", async () => {
+		assert.deepInclude(await door("http://localhost:1337/api/door"), { url: null, local: true })
+		assert.deepInclude(await door("http://127.0.0.1:1337/api/door"), { local: true })
+		assert.deepInclude(
+			await door("http://localhost:1337/api/door", { DOOR_URL: "http://localhost:1338" }),
+			{ url: "http://localhost:1338", local: true },
+		)
+		// a deployment: its door is named by its own, and it is not a local run
+		assert.deepInclude(await door(`${APP}/api/door`), {
+			url: "https://kira-door-test-abc.example.workers.dev",
+			local: false,
+		})
+	})
+})
 
 describe("the gate in front of the board", () => {
 	it("names the person who signed in, in lower case, and nobody a header names", async () => {
@@ -112,6 +141,7 @@ describe("the gate in front of the board", () => {
 		const answer = await ask("/api/door", { method: "GET", headers: OWN }, {})
 		assert.deepStrictEqual(await answer.json(), {
 			url: "https://kira-door-test-abc.example.workers.dev",
+			local: false,
 		})
 	})
 
@@ -124,7 +154,10 @@ describe("the gate in front of the board", () => {
 	it("gives the door's address it was told, for a local run behind a tunnel, and tells the server", async () => {
 		const { ask, sent } = setUp({ DOOR_URL: "https://door.tunnel.example/ " })
 		const answer = await ask("/api/door", { method: "GET", headers: OWN }, {})
-		assert.deepStrictEqual(await answer.json(), { url: "https://door.tunnel.example" })
+		assert.deepStrictEqual(await answer.json(), {
+			url: "https://door.tunnel.example",
+			local: false,
+		})
 		await ask("/api/rpc", { method: "POST", headers: OWN }, signedIn("ada@example.com"))
 		assert.strictEqual(sent[0]?.headers.get(DOOR_URL_HEADER), "https://door.tunnel.example")
 	})
