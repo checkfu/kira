@@ -430,6 +430,15 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					due === null ? "Cleared the due date of" : "Set the due date of",
 				)
 			}
+			case "IssueMove": {
+				const given = decode(Acts.IssueMove.input, input)
+				const moved = findIssue(given.issue)
+				board.issues.reorder(
+					moved.id,
+					given.before === undefined ? null : findIssue(given.before).id,
+				)
+				return issue(moved.number, "Moved")
+			}
 			case "IssueAssign": {
 				const given = decode(Acts.IssueAssign.input, input)
 				const was = given.was === undefined ? undefined : personOrNone(given.was, call)

@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { placeBetween } from "./Body.ts"
 import { COPIED_STILL, wordsFromOutside } from "./CopiedWords.ts"
 import type { IssueGroup } from "./IssueGroups.ts"
 import type { IssueOrder } from "./IssueOrders.ts"
@@ -244,6 +245,8 @@ const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	due: [{ expr: "(issues.due IS NULL)" }, { expr: "COALESCE(issues.due, 0)" }, NEWEST],
 	// A to Z, as a person reads it: letters in either case together; two alike come newest first
 	title: [{ expr: "lower(issues.title)" }, NEWEST],
+	// the order people put them in: those not put anywhere yet first, newest first, then by place
+	manual: [{ expr: "(issues.place IS NOT NULL)" }, { expr: "COALESCE(issues.place, '')" }, NEWEST],
 }
 const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	status: [{ expr: "status_rank" }],
@@ -938,6 +941,59 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					return issue.id
 				}),
 			),
+
+		/**
+		 * Puts an issue before another in the manual order everyone shares (null: last). It gets a
+		 * place between its new neighbours'; where a neighbour has none yet, every issue takes one,
+		 * spread evenly in the order they stand, first. Kept apart from history: it is one order, not a
+		 * change anyone's activity is about, and the pulse moves so every screen reads again.
+		 */
+		reorder: (id: string, before: string | null): Issue => {
+			existing(id)
+			if (before !== null) {
+				existing(before)
+			}
+			if (before === id) {
+				return existing(id)
+			}
+			sql.atomically(() => {
+				const stand = () =>
+					rows(
+						sql,
+						Schema.Struct({ id: Schema.String, place: Schema.NullOr(Schema.String) }),
+						"SELECT id, place FROM issues WHERE id != ? ORDER BY (place IS NOT NULL), COALESCE(place, ''), number DESC",
+						id,
+					)
+				const first = stand()
+				const spot = (list: typeof first) =>
+					before === null ? list.length : list.findIndex((each) => each.id === before)
+				if (spot(first) < 0) {
+					throw refusal("NotFound")
+				}
+				const at = spot(first)
+				if (first[at - 1]?.place === null || first[at]?.place === null) {
+					// odd numbers in base 36, as wide as the last: none ends in the lowest digit, and between
+					// any two there is room for one more
+					const width = (2 * first.length + 1).toString(36).length
+					first.forEach((each, index) =>
+						sql.run(
+							"UPDATE issues SET place = ? WHERE id = ?",
+							(2 * index + 1).toString(36).padStart(width, "0"),
+							each.id,
+						),
+					)
+				}
+				const list = stand()
+				const here = spot(list)
+				sql.run(
+					"UPDATE issues SET place = ? WHERE id = ?",
+					placeBetween(list[here - 1]?.place ?? "", list[here]?.place ?? null),
+					id,
+				)
+			})
+			records.beat()
+			return existing(id)
+		},
 
 		/**
 		 * Files a copy of an issue: its title, description, labels, project and priority, as a new

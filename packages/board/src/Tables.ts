@@ -1984,4 +1984,10 @@ CREATE TABLE whiteboard_items (
 	archived INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 `,
+	// where an issue stands in the manual order everyone shares (Issues.ts reorder): a place, as text
+	// that sorts, with room between any two (Body.ts placeBetween). Null until it is put somewhere.
+	`
+ALTER TABLE issues ADD COLUMN place TEXT;
+CREATE INDEX issues_place ON issues (place) WHERE place IS NOT NULL;
+`,
 ]

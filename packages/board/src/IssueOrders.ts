@@ -4,11 +4,20 @@ import { Schema } from "effect"
 // the saved views that keep an order (Views.ts) and the page that offers it (apps/app ListDisplay.ts).
 
 /** What a view may order by: each is offered by Display. */
-export const VIEW_ORDER_KEYS = ["priority", "newest", "oldest", "updated", "due", "title"] as const
+export const VIEW_ORDER_KEYS = [
+	"priority",
+	"newest",
+	"oldest",
+	"updated",
+	"due",
+	"title",
+	"manual",
+] as const
 
 /**
  * The order of a list's rows: null is the list's own (by priority, then number). "updated" is the
- * last changed first; "due" the soonest due day first, those with none after; "title" A to Z.
+ * last changed first; "due" the soonest due day first, those with none after; "title" A to Z; "manual" the order
+ * people have put the issues in by hand, the ones not put anywhere yet first, newest first.
  */
 export const ViewOrdering = Schema.Literals(VIEW_ORDER_KEYS)
 export type ViewOrdering = typeof ViewOrdering.Type
@@ -21,6 +30,7 @@ export const ORDER_LABELS = {
 	updated: "Last updated",
 	due: "Due date",
 	title: "Title",
+	manual: "Manual",
 } as const satisfies Readonly<Record<ViewOrdering, string>>
 
 /**

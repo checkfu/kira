@@ -153,6 +153,22 @@ export class CopyIssue extends Command.Service<CopyIssue>()("kira/CopyIssue", {
 	)
 }
 
+/** Puts an issue before another in the manual order everyone shares (null: last). */
+export class ReorderIssue extends Command.Service<ReorderIssue>()("kira/ReorderIssue", {
+	args: { id: Schema.String, before: Schema.NullOr(Schema.String) },
+	success: Issue,
+	error: Failure,
+	invalidates: () => [Issues, IssueGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, before }) =>
+					UiRpc.wrap(keyed((key) => client.IssueReorder({ id, before, key }))),
+		),
+	)
+}
+
 /** An issue's or project's thread, oldest first. */
 /** One search over issues, projects and messages. */
 export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", {
@@ -383,6 +399,7 @@ export const IssuesData = together(
 	// the rest: commands
 	held(FileIssue),
 	held(CopyIssue),
+	held(ReorderIssue),
 	held(PostUpdate),
 	held(ArchiveUpdate),
 	held(EditIssue),
