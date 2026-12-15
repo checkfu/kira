@@ -58,6 +58,8 @@ export const Terminal = Schema.Struct({
 	state: Schema.optionalKey(Schema.String),
 	/** Why its program ended, once it has: `exited`, `killed`, or one of the ways it was lost. */
 	reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	/** What its program answered as it ended, when it said. */
+	exit_code: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
 	/**
 	 * What its program last reported of itself: `working`, `blocked` (on a
 	 * question, with what it asks in `msg`), `done`, `error`. Null when it reports nothing.
@@ -378,6 +380,8 @@ export const connectCore = (
 				readonly cwd: string
 				readonly name?: string
 				readonly labels?: Record<string, string>
+				/** Set for it, beside what this machine sets already. */
+				readonly env?: Record<string, string>
 				/** Bring it back in place if the machine restarts under it. */
 				readonly keep?: boolean
 				/** How large it is until someone looks at it. */

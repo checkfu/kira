@@ -10,6 +10,7 @@ import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import { resolve } from "node:path"
+import { isAgreed, keepAgreed } from "./Agreed.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { makeTyped } from "./Delivering.ts"
@@ -93,6 +94,10 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				shell: [process.env["SHELL"] ?? "/bin/sh", "-l"],
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				places: makePlaces(),
+				agreed: {
+					is: (project, plan) => Effect.provide(isAgreed(project, plan), NodeServices.layer),
+					keep: (project, plan) => Effect.provide(keepAgreed(project, plan), NodeServices.layer),
+				},
 				typed,
 				pictures: yield* makePictures(picturesPath(kept.door)),
 				log: (line) => Console.log(line),

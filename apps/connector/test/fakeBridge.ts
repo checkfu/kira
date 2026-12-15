@@ -1,11 +1,11 @@
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
-import type { StandingDetail } from "@kira/wire/MachineApi"
+import type { SetupState, StandingDetail } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
 import { makeBridge } from "../src/Bridge.ts"
-import type { KiraError, MachineSession } from "../src/Bridge.ts"
+import type { BridgeOptions, KiraError, MachineSession } from "../src/Bridge.ts"
 import { PicturesError } from "../src/Pictures.ts"
 import type { Pictures } from "../src/Pictures.ts"
 import { fakeCore } from "./fakeCore.ts"
@@ -39,79 +39,106 @@ export const fakePictures = () => {
 }
 
 /** A bridge over the fake core and a board that keeps what it was told, with one session running. */
-export const setUp = Effect.gen(function* () {
-	const fake = fakeCore()
-	const kept = fakePictures()
-	const sessions: Array<MachineSession> = [
-		{ id: "s1", title: "Fix login", harness: "shell", terminal: null, state: null },
-	]
-	const told: Array<string> = []
-	/** What was said beside each of them. */
-	const details: Array<StandingDetail | undefined> = []
-	/** The sessions Kira was told run another program than before. */
-	const restarts: Array<string> = []
-	const shown: Array<string> = []
-	/** What was said of the terminals besides an agent's: its id, where it is, how it stands. */
-	const extras: Array<string> = []
-	/** The status Kira refuses what a terminal showed with, if it does. */
-	const kira: { refuses: number | null } = { refuses: null }
-	const change = (id: string, to: Partial<MachineSession>) => {
-		const at = sessions.findIndex((each) => each.id === id)
-		const session = sessions[at]
-		if (session !== undefined) {
-			sessions[at] = { ...session, ...to }
+export const setUpWith = (more: Partial<BridgeOptions>) =>
+	Effect.gen(function* () {
+		const fake = fakeCore()
+		const kept = fakePictures()
+		const sessions: Array<MachineSession> = [
+			{ id: "s1", title: "Fix login", harness: "shell", terminal: null, state: null },
+		]
+		const told: Array<string> = []
+		/** What was said beside each of them. */
+		const details: Array<StandingDetail | undefined> = []
+		/** The sessions Kira was told run another program than before. */
+		const restarts: Array<string> = []
+		/** How far making a worktree ready was said to be. */
+		const setups: Array<SetupState> = []
+		const shown: Array<string> = []
+		/** What was said of the terminals besides an agent's: its id, where it is, how it stands. */
+		const extras: Array<string> = []
+		/** The status Kira refuses what a terminal showed with, if it does. */
+		const kira: { refuses: number | null } = { refuses: null }
+		const change = (id: string, to: Partial<MachineSession>) => {
+			const at = sessions.findIndex((each) => each.id === id)
+			const session = sessions[at]
+			if (session !== undefined) {
+				sessions[at] = { ...session, ...to }
+			}
 		}
-	}
-	const bridge = yield* makeBridge(
-		fake.core,
-		{
-			sessions: Effect.sync(() => [...sessions]),
-			placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
-			told: (id, state, _, detail, restarted) =>
-				Effect.sync(() => {
-					details.push(detail)
-					if (restarted === true) {
-						restarts.push(id)
-					}
-					told.push(state)
-					change(id, { state })
-				}),
-			housed: () => Effect.void,
-			extra: (session, id, terminal, state) =>
-				Effect.sync(() => {
-					extras.push(`${id} ${terminal} ${state}`)
-					change(session, {
-						terminals: sessions
-							.find((each) => each.id === session)
-							?.terminals?.map((each) => (each.id === id ? { ...each, terminal, state } : each)),
-					})
-				}),
-			worked: () => Effect.void,
-			shown: (_, text) =>
-				Effect.suspend(() => {
-					if (kira.refuses !== null) {
-						const refused: KiraError = {
-							_tag: "KiraError",
-							message: "Kira did not take it",
-							status: kira.refuses,
+		const bridge = yield* makeBridge(
+			fake.core,
+			{
+				sessions: Effect.sync(() => [...sessions]),
+				placed: (id, terminal) => Effect.sync(() => change(id, { terminal })),
+				told: (id, state, _, detail, restarted) =>
+					Effect.sync(() => {
+						details.push(detail)
+						if (restarted === true) {
+							restarts.push(id)
 						}
-						return Effect.fail(refused)
-					}
-					shown.push(text)
-					return Effect.void
-				}),
-		},
-		{
-			cwd: "/work",
-			commands: { shell: ["sh"] },
-			shell: ["myshell"],
-			shownEvery: 0,
-			pictures: kept,
-		},
-	)
-	yield* bridge.reconcile
-	return { ...fake, bridge, sessions, told, details, restarts, extras, shown, change, kira, kept }
-})
+						told.push(state)
+						change(id, { state })
+					}),
+				housed: () => Effect.void,
+				extra: (session, id, terminal, state) =>
+					Effect.sync(() => {
+						extras.push(`${id} ${terminal} ${state}`)
+						change(session, {
+							terminals: sessions
+								.find((each) => each.id === session)
+								?.terminals?.map((each) => (each.id === id ? { ...each, terminal, state } : each)),
+						})
+					}),
+				worked: () => Effect.void,
+				setup: (session, state) =>
+					Effect.sync(() => {
+						setups.push(state)
+						const setup = sessions.find((each) => each.id === session)?.setup
+						if (setup !== undefined) {
+							change(session, { setup: { ...setup, state } })
+						}
+					}),
+				shown: (_, text) =>
+					Effect.suspend(() => {
+						if (kira.refuses !== null) {
+							const refused: KiraError = {
+								_tag: "KiraError",
+								message: "Kira did not take it",
+								status: kira.refuses,
+							}
+							return Effect.fail(refused)
+						}
+						shown.push(text)
+						return Effect.void
+					}),
+			},
+			{
+				cwd: "/work",
+				commands: { shell: ["sh"] },
+				shell: ["myshell"],
+				shownEvery: 0,
+				pictures: kept,
+				...more,
+			},
+		)
+		yield* bridge.reconcile
+		return {
+			...fake,
+			bridge,
+			sessions,
+			told,
+			details,
+			restarts,
+			setups,
+			extras,
+			shown,
+			change,
+			kira,
+			kept,
+		}
+	})
+
+export const setUp = setUpWith({})
 
 /** Says one thing to the bridge down its line, and waits for its answer. */
 export const saying = (bridge: Effect.Success<typeof setUp>["bridge"], words: ToMachine) =>

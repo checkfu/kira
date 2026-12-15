@@ -1,3 +1,4 @@
+import { copiesIn, copyRefused } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { constants } from "node:fs"
@@ -6,7 +7,7 @@ import { basename, dirname, join, sep } from "node:path"
 import type { Git } from "./Places.ts"
 
 // What git ignores is not in a new worktree: no .env, so an agent there can run nothing. The files
-// it needs are copied in from its person's own folder, as the worktree is made. Only ones git
+// it needs are copied in from its person's own folder, before its agent starts. Only ones git
 // ignores in both: anything else is in the branch already, or is its person's own unfinished work.
 // Nothing is read or written through a link, so nothing comes from outside the folder. What they
 // hold is never read here, logged or sent.
@@ -16,7 +17,7 @@ export const INCLUDE_FILE = ".worktreeinclude"
 /** The most files copied: past this, what it names is more than a worktree should start with. */
 const COPIED_MOST = 20_000
 
-/** Without a file of their own: the ones named for an environment, not in a folder ignored whole. */
+/** Without any names: the ones named for an environment, not in a folder ignored whole. */
 const byDefault = (path: string) => basename(path).startsWith(".env")
 
 const attempt = <A>(work: () => Promise<A>) =>
@@ -28,7 +29,7 @@ const listed = (out: string): ReadonlyArray<string> => out.split("\0").filter((p
 const copyOne = (from: string, to: string, path: string) =>
 	attempt(async () => {
 		const source = join(from, path)
-		if (!(await lstat(source)).isFile()) {
+		if (!(await lstat(source)).isFile() || (await realpath(source)) !== source) {
 			return undefined
 		}
 		const target = join(to, path)
@@ -49,10 +50,18 @@ const copyOne = (from: string, to: string, path: string) =>
 
 /**
  * Copies the ignored files a session needs from a repository's folder into its new worktree, and
- * answers how many. Nothing that goes wrong keeps the session from starting.
+ * answers which. `names` are the ones its project has, agreed to by this machine's owner; a
+ * `.worktreeinclude` of the folder's own goes before them. A name that could lead out of the folder
+ * is not used, though Kira takes none. Nothing that goes wrong keeps the session from starting.
  */
-export const copyIgnored = (run: Git, top: string, worktree: string): Effect.Effect<number> =>
+export const copyIgnored = (
+	run: Git,
+	folder: string,
+	worktree: string,
+	names: string | null = null,
+): Effect.Effect<ReadonlyArray<string>> =>
 	Effect.gen(function* () {
+		const top = Option.getOrElse(yield* attempt(() => realpath(folder)), () => folder)
 		const to = Option.getOrUndefined(yield* attempt(() => realpath(worktree)))
 		// each ignored file, and each folder ignored whole as one name that ends in "/"
 		const ignored = yield* run(top, [
@@ -64,20 +73,25 @@ export const copyIgnored = (run: Git, top: string, worktree: string): Effect.Eff
 			"--directory",
 		])
 		if (to === undefined || ignored.code !== 0) {
-			return 0
+			return []
 		}
 		const alone = new Set(listed(ignored.out))
 		const include = join(top, INCLUDE_FILE)
 		const own = yield* attempt(async () => (await lstat(include)).isFile())
+		const patterns = Option.getOrElse(own, () => false)
+			? [`--exclude-from=${include}`]
+			: names === null
+				? null
+				: copiesIn(names).flatMap((name) =>
+						copyRefused(name) === null ? [`--exclude=${name}`] : [],
+					)
 		let wanted: ReadonlyArray<string>
-		if (Option.getOrElse(own, () => false)) {
-			const named = yield* run(top, [
-				"ls-files",
-				"-z",
-				"--others",
-				"--ignored",
-				`--exclude-from=${include}`,
-			])
+		if (patterns === null) {
+			wanted = [...alone].filter((path) => !path.endsWith("/") && byDefault(path))
+		} else if (patterns.length === 0) {
+			wanted = []
+		} else {
+			const named = yield* run(top, ["ls-files", "-z", "--others", "--ignored", ...patterns])
 			const inIgnored = (path: string) => {
 				const parts = path.split("/")
 				return parts.some((_, at) => alone.has(`${parts.slice(0, at).join("/")}/`))
@@ -86,25 +100,23 @@ export const copyIgnored = (run: Git, top: string, worktree: string): Effect.Eff
 				named.code === 0
 					? listed(named.out).filter((path) => alone.has(path) || inIgnored(path))
 					: []
-		} else {
-			wanted = [...alone].filter((path) => !path.endsWith("/") && byDefault(path))
 		}
 		if (wanted.length > COPIED_MOST) {
-			return 0
+			return []
 		}
 		const copied = new Set(
-			yield* Effect.forEach(wanted, (path) => copyOne(top, to, path), { concurrency: 16 }),
+			(yield* Effect.forEach(wanted, (path) => copyOne(top, to, path), {
+				concurrency: 16,
+			})).flatMap((path) => (path === undefined ? [] : [path])),
 		)
 		// one the worktree does not ignore would end up in a commit
 		const shown = yield* run(to, ["ls-files", "-z", "--others", "--exclude-standard"])
 		const loose =
-			shown.code === 0
-				? listed(shown.out).filter((path) => copied.has(path))
-				: [...copied].filter((path) => path !== undefined)
+			shown.code === 0 ? listed(shown.out).filter((path) => copied.has(path)) : [...copied]
 		yield* Effect.forEach(loose, (path) => attempt(() => rm(join(to, path), { force: true })), {
 			concurrency: 16,
 			discard: true,
 		})
-		copied.delete(undefined)
-		return copied.size - loose.length
+		const left = new Set(loose)
+		return [...copied].filter((path) => !left.has(path))
 	})
