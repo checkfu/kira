@@ -45,6 +45,7 @@ import {
 	WAS,
 } from "./Conditions.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
+import { formatProblemsOf } from "./AutomationFormat.ts"
 import { parallelProblems } from "./AutomationParallel.ts"
 import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
@@ -179,7 +180,10 @@ export const Step = Schema.Union([
 		question: Text,
 		paths: Schema.Record(Schema.String, Next),
 	}),
-	/** Reshapes what came before. */
+	/**
+	 * Format: makes text, or JSON when the template is JSON, from what the run holds. A `{{path}}` may
+	 * be followed by formatters: `{{trigger.body.title | trim | truncate:60}}` (AutomationFormat.ts).
+	 */
 	Schema.Struct({ kind: Schema.Literal("transform"), template: Text, next: Next }),
 	/** One step for each item of a list, at most fifty. */
 	Schema.Struct({
@@ -221,6 +225,7 @@ export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"approve",
 	"sub",
 	"parallel",
+	"transform",
 	"end",
 ])
 
@@ -693,7 +698,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			...eventProblems({ on, conditions, any }, checking, true),
 		)
 	}
-	problems.push(...parallelProblems(definition))
+	problems.push(...parallelProblems(definition), ...formatProblemsOf(definition))
 	if (definition.bot === "") {
 		problems.push({ step: null, why: NO_BOT })
 	} else {

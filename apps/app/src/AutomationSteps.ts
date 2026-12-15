@@ -254,7 +254,7 @@ export const STEP_WORDS = {
 	code: "code",
 	if: "if",
 	decide: "decide",
-	transform: "transform",
+	transform: "format",
 	loop: "for each",
 	wait: "wait",
 	approve: "approval",
@@ -409,7 +409,7 @@ export const stepSentence = (definition: Definition, step: Step): string => {
 		case "decide":
 			return inWords(definition, step.question)
 		case "transform":
-			return `Reshapes ${inWords(definition, step.template)}`
+			return `Makes ${inWords(definition, step.template)}`
 		case "loop":
 			return `For each of ${inWords(definition, step.items)}, at most ${step.max}`
 		case "wait":

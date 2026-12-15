@@ -269,7 +269,6 @@ describe("automations", () => {
 				steps: {
 					act: { kind: "tool", connection: null, tool: "create_issue", input: {}, next: "gone" },
 					call: { kind: "web", method: "GET", url: "https://{{trigger.host}}/x", next: null },
-					shape: { kind: "transform", template: "{{nodes.act.output}}", next: null },
 					again: { kind: "sub", automation: "a1", next: null },
 				},
 			},
@@ -278,7 +277,7 @@ describe("automations", () => {
 		)
 		assert.deepStrictEqual(
 			saved.problems.map((problem) => problem.step),
-			[null, "act", "act", "call", "shape", "again"],
+			[null, "act", "act", "call", "again"],
 		)
 		refused("NotAllowedHere", () =>
 			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"),
