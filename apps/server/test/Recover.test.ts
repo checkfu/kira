@@ -83,6 +83,7 @@ describe("a route's last resort", () => {
 				workspaceFile: () => Effect.succeedNone,
 				workspaceFolder: () => Effect.succeedNone,
 				workspaceSearch: () => Effect.succeed({ matches: [], truncated: false }),
+				turnCosts: () => Effect.succeed([]),
 				answerPlans: () => Effect.succeed({ answered: 0, plan: null }),
 				answerQuestion: () => Effect.void,
 				restoreTools: () => Effect.void,

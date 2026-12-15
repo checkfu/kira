@@ -1730,7 +1730,8 @@ export const CodeSessionPage = Html.component({
 							},
 						),
 					h.div.attrs(sx(styles.viewport)).children(
-						onMachine && SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
+						onMachine &&
+							SessionRestore(h, { key: `restore:${h.props.id}`, props: { id: h.props.id } }),
 						onMachine
 							? SessionTerminal(h, { key: `terminal:${h.props.id}`, props: { id: h.props.id } })
 							: ConversationViewport(h, {
