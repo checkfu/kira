@@ -31,6 +31,7 @@ import { Refused } from "@kira/board/Refused"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ABOUT_SESSION } from "@kira/board/CodeFeed"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
 import {
@@ -1953,6 +1954,27 @@ describe("a turn's calls", () => {
 		assert.deepStrictEqual(
 			turns.map((turn) => turn.prompt),
 			["Fix the login page", "Two things:\n\n---\n\nfirst the tests"],
+		)
+	})
+
+	it("shows what was asked as one turn, without what Kira told its agent or the pieces it went in", () => {
+		const turns = turnsOf(
+			[
+				event(1, "user.message", `${ABOUT_SESSION}The project is Kira.`, null, null),
+				event(2, "user.message", "Fix the login page.\n\n", null, null),
+				event(3, "user.message", "Then the tests.", null, null),
+				event(4, "session.status_running", "", null, null),
+				event(5, "session.status_idle", "end_turn", null, null),
+				event(6, "user.message", "Thanks", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual(
+			turns.map((turn) => [turn.id, turn.prompt]),
+			[
+				["e2", "Fix the login page.\n\nThen the tests."],
+				["e6", "Thanks"],
+			],
 		)
 	})
 

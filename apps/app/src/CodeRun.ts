@@ -11,6 +11,7 @@ import {
 	pathIn,
 	PLAN_TOOL,
 	PROPOSE_PLAN_TOOL,
+	withOneOpening,
 } from "@kira/board/CodeFeed"
 import { ReviewOffer } from "@kira/board/CodeReviews"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
@@ -1215,7 +1216,8 @@ const kindOf = (name: string | null, kind: string | null): ToolCallKind => {
 }
 
 /**
- * A session's first message without the project brief Kira put in front of it. Only the first
+ * A session's first message without the project brief Kira put in front of it, as sessions from
+ * before ABOUT_SESSION were sent it (withOneOpening leaves the others' out). Only the first
  * carries one, and only where the page does not hold what was asked (it does for a session: see
  * CodeSessionPage): there the end of the brief is the last rule in the text.
  */
@@ -1470,7 +1472,7 @@ export const turnsOf = (
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
-	for (const event of events) {
+	for (const event of withOneOpening(events)) {
 		if (event.type === "user.message") {
 			turns.push({
 				id: event.id,
