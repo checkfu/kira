@@ -1,10 +1,18 @@
 import { Api } from "@kira/board/Api"
-import { Cause, Effect, Exit, Layer } from "effect"
+import { Cause, Effect, Exit, Fiber, Layer } from "effect"
+import { HttpClientRequest, HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcMessage } from "effect/rpc"
+import { TestClock } from "effect/testing"
 import { assert, describe, it } from "vitest"
 import { isRefused } from "@kira/board/Refused"
-import { patient, SERVER_FAILED, unknownCall } from "../src/kira/Client.ts"
+import {
+	MAYBE_UPDATING,
+	patient,
+	problemOf,
+	SERVER_FAILED,
+	unknownCall,
+} from "../src/kira/Client.ts"
 import { BROKEN, readable } from "../src/kira/Readable.ts"
 import { Waiting } from "../src/kira/Waiting.ts"
 
@@ -138,5 +146,42 @@ describe("a call the server on the version before does not have", () => {
 		const { asked, unsendable } = server(0, NONE)
 		assert.strictEqual(refusalIn(await Effect.runPromiseExit(unsendable)), BROKEN)
 		assert.strictEqual(asked.count, 0)
+	})
+
+	// a deploy can take minutes to reach a workspace: longer than a call is asked again for
+	it("says the server may still be updating when it still doesn't know the call, not that it broke", async () => {
+		const { asked, call } = server(Number.POSITIVE_INFINITY, NONE)
+		const exit = await Effect.gen(function* () {
+			const asking = yield* Effect.forkChild(Effect.exit(call))
+			for (let second = 0; second < 60; second += 1) {
+				yield* TestClock.adjust("1 second")
+			}
+			return yield* Fiber.join(asking)
+		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
+		assert.strictEqual(refusalIn(exit), MAYBE_UPDATING)
+		assert.strictEqual(asked.count, 11)
+	})
+})
+
+describe("an address the server on the version before does not have", () => {
+	const said = (status: number, body: string) =>
+		Effect.runPromise(
+			problemOf(
+				HttpClientResponse.fromWeb(
+					HttpClientRequest.post("/api/connections/c1/sign-in"),
+					new Response(body, { status }),
+				),
+			),
+		)
+
+	it("says the server may still be updating, and leaves every other answer as it is", async () => {
+		// what the workspace object answers for an address it does not have
+		assert.strictEqual(await said(404, "Not Found"), MAYBE_UPDATING)
+		// one it has, refusing in its own words
+		assert.strictEqual(
+			await said(404, JSON.stringify({ error: "No such session." })),
+			"No such session.",
+		)
+		assert.isNull(await said(502, "Bad gateway"))
 	})
 })

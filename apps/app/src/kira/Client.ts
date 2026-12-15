@@ -31,6 +31,13 @@ export const SERVER_FAILED =
 	"Something went wrong on the server. Try again in a moment, or reload the page if it keeps happening."
 
 /**
+ * What a page is told when the server still doesn't have what was asked of it: a deploy can take
+ * minutes to reach a workspace, and nothing is broken meanwhile.
+ */
+export const MAYBE_UPDATING =
+	"Kira may still be updating: its server doesn't have this yet. Try again in a minute."
+
+/**
  * An answer in which the server died, as the refusal every call is ready for; any other answer
  * as it is. Every call of the Api fails only with Refused, so a screen shows these words in
  * its place instead of a defect taking the whole page down.
@@ -45,7 +52,10 @@ export const refusedInstead = (
 					{
 						_tag: "Fail",
 						error: Schema.encodeSync(Refused)(
-							new Refused({ tag: "Unavailable", message: SERVER_FAILED }),
+							new Refused({
+								tag: "Unavailable",
+								message: unknownCall(exit) ? MAYBE_UPDATING : SERVER_FAILED,
+							}),
 						),
 					},
 				],
@@ -267,9 +277,12 @@ export function together<Fails, Needs>(
 
 const Problem = Schema.Struct({ error: Schema.String })
 
-/** The server's own words for an answer it refused with, or null where it gave none. */
+/**
+ * The server's own words for an answer it refused with, or null where it gave none. A 404 with no
+ * words is an address the server does not have: one on the version before, for one this version added.
+ */
 export const problemOf = (response: HttpClientResponse.HttpClientResponse) =>
 	HttpClientResponse.schemaBodyJson(Problem)(response).pipe(
 		Effect.map((problem): string | null => problem.error),
-		Effect.orElseSucceed(() => null),
+		Effect.orElseSucceed(() => (response.status === 404 ? MAYBE_UPDATING : null)),
 	)
