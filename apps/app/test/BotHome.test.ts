@@ -372,6 +372,11 @@ describe("what a bot remembers", () => {
 					),
 				)
 				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(region, Locator.text("Notes are private from here on", { exact: false })),
+				)
+				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Read and edit people/bea.md" }))
 			yield* TestHost.settle
 			const text = HtmlLocator.role("textbox", { name: "Its text" })
