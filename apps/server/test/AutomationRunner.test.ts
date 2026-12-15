@@ -250,6 +250,21 @@ const setUp = () => {
 	}
 }
 
+/** A run stopped while it was being started, whose stop the host failed at every ask. */
+const leftGoing = () =>
+	Effect.gen(function* () {
+		const made = setUp()
+		const { board, runner, whileStarting, failsCancels } = made
+		whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
+		// the ask and each of its three tries again
+		failsCancels(4)
+		board.automations.runNow("a1", person(ADA, 10), "k1")
+		const passing = yield* Effect.forkChild(runner.pass)
+		yield* TestClock.adjust("10 seconds")
+		yield* Fiber.join(passing)
+		return made
+	})
+
 /** a1 runs a2 as a step; a2 is on. */
 const withChild = () => {
 	const made = setUp()
@@ -793,21 +808,6 @@ describe("running automations on Checkfu", () => {
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
 		}),
 	)
-
-	/** A run stopped while it was being started, whose stop the host failed at every ask. */
-	const leftGoing = () =>
-		Effect.gen(function* () {
-			const made = setUp()
-			const { board, runner, whileStarting, failsCancels } = made
-			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
-			// the ask and each of its three tries again
-			failsCancels(4)
-			board.automations.runNow("a1", person(ADA, 10), "k1")
-			const passing = yield* Effect.forkChild(runner.pass)
-			yield* TestClock.adjust("10 seconds")
-			yield* Fiber.join(passing)
-			return made
-		})
 
 	it.effect("keeps a run the host would not stop, says so, and wakes to ask again", () =>
 		Effect.gen(function* () {
