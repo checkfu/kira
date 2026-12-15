@@ -178,7 +178,7 @@ interface Concern {
 	readonly source: readonly [string, string]
 	/** whoever did it hears of it too: a bot's suggestion waits on its own person */
 	readonly own?: boolean
-	/** what it came to, in the board's own word, when no message says it: an issue's new status */
+	/** what it came to, in the board's own word, when no message says it: a new status */
 	readonly why?: string
 }
 
@@ -594,6 +594,7 @@ export const makeNotices = (sql: Sql) => {
 				subject: ["project", record],
 				source: ["project", record],
 				hear: followers("project", record).map((person) => ({ person, reason: "status" as const })),
+				...(typeof line.now === "string" ? { why: line.now } : {}),
 			}
 		}
 		if (type === "project" && field === "created") {

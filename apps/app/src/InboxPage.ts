@@ -35,6 +35,7 @@ import { ApprovalCards } from "./ApprovalCards.ts"
 import { atMessage, automationHref, codeSessionHref, inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
 import { STATUSES, statusLabel } from "./Issue.ts"
+import { PROJECT_STATUSES, projectStatusLabel } from "./Project.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
@@ -69,16 +70,20 @@ export const newCount = (notice: Pick<InboxNotice, "count" | "state">) =>
 	notice.state === "unread" && notice.count > 1 ? ` · ${notice.count} new` : ""
 
 /**
- * Where a status change took an issue, by the status's own name: the board says the status it was
+ * Where a status change took an issue or a project, by the status's own name: the board says the status it was
  * given as the change's words. Undefined for any other notice, and from a board before it.
  */
 const movedTo = (notice: Pick<InboxNotice, "subjectType" | "reason" | "latest" | "excerpt">) => {
-	const status = STATUSES.find((each) => each === notice.excerpt)
-	return notice.subjectType === "issue" &&
-		(notice.latest ?? notice.reason) === "status" &&
-		status !== undefined
-		? statusLabel[status]
-		: undefined
+	if ((notice.latest ?? notice.reason) !== "status") {
+		return undefined
+	}
+	const issue = STATUSES.find((each) => each === notice.excerpt)
+	const project = PROJECT_STATUSES.find((each) => each === notice.excerpt)
+	return notice.subjectType === "issue" && issue !== undefined
+		? statusLabel[issue]
+		: notice.subjectType === "project" && project !== undefined
+			? projectStatusLabel[project]
+			: undefined
 }
 
 /** What happened, in the words a row says it: "Ada mentioned you". */
