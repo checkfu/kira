@@ -1,372 +1,47 @@
-import { BotGroup, GROUP_MEMBERS_LEAST, GROUP_MEMBERS_MOST } from "@kira/board/BotGroups"
-import type { GroupMemberView, GroupView } from "@kira/board/BotGroups"
+import { GROUP_MEMBERS_LEAST, GROUP_MEMBERS_MOST, GROUP_TITLE_MOST } from "@kira/board/BotGroups"
+import type { GroupListed } from "@kira/board/BotGroups"
+import type { HostedBot } from "@kira/board/HostedBots"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { keptDrawn } from "../Drawn.ts"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
-import { Bots, GetMe } from "../Kira.ts"
-import { botGroupHref, botsGroupsHref } from "../routes.ts"
+import { HostedBots, readFailed } from "../Kira.ts"
+import { keptDrawn } from "../Drawn.ts"
+import { NotLoaded } from "../NotLoaded.ts"
+import { AppRoute, botGroupHref, botsYoursHref } from "../routes.ts"
+import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Checkbox } from "../ui/uicontext/components/Checkbox.ts"
+import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
-import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
-import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { BotChatPage } from "./ChatPage.ts"
-import { AnswerPass, GroupOf, GroupsOf, MakeGroup, PutAwayGroup, SayToGroup } from "./GroupCalls.ts"
+import { BotFace } from "./Face.ts"
+import { GroupsOf, MakeGroup } from "./GroupCalls.ts"
+import { speakerOf, standingFace } from "./GroupRounds.ts"
+import { part } from "./parts.ts"
 
-// A group conversation: two to six of a person's own bots, talked to from one page. What the person
-// writes goes to one bot, the one chosen or named, or the lead; each bot answers in a conversation of
-// its own, shown here under what was said (its feed and its cards, as in its own page), so what it
-// remembers and its limits are its own. One bot answers at a time: the box says who, and waits. A
-// bot may suggest another answers next: it is a card here, and only a press on it sends anything.
-
-/** How a bot of a group stands, in a few words. */
-export const standingWords = (member: GroupMemberView): string =>
-	member.failure !== null
-		? "couldn't start"
-		: member.chat === null
-			? "not spoken to yet"
-			: member.standing === "working"
-				? "answering"
-				: member.standing === "waiting"
-					? "needs you"
-					: member.standing === "idle"
-						? "ready"
-						: "starting"
-
-/** Why the box to write in is shut, or null: one bot answers at a time. */
-export const shutWords = (group: GroupView): string | null => {
-	const speaking = group.members.find((member) => member.bot === group.speaking)
-	return speaking === undefined
-		? null
-		: `${speaking.name} is answering. Write again when it has finished.`
-}
+// A person's groups of their own bots, and the dialog that makes one: the same bar, rows and dialog
+// as Your bots. Only bots that live in Kira are offered: a connected app calls Kira, and nobody can
+// write to it here.
 
 const styles = stylex.create({
-	column: { display: "flex", flexDirection: "column", gap: space.lg, minWidth: 0 },
-	head: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: space.md },
-	title: { margin: 0, fontSize: font.lg, fontWeight: 600, color: color.fg },
-	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
-	members: {
-		display: "flex",
-		flexWrap: "wrap",
-		gap: space.sm,
-		margin: 0,
-		padding: 0,
-		listStyle: "none",
-	},
-	member: {
-		display: "inline-flex",
-		gap: space.xs,
-		alignItems: "baseline",
-		paddingInline: space.sm,
-		paddingBlock: space.xs,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: 999,
-		fontSize: font.sm,
-	},
-	turns: {
-		display: "flex",
-		flexDirection: "column",
-		gap: space.sm,
-		margin: 0,
-		padding: 0,
-		listStyle: "none",
-	},
-	said: {
-		margin: 0,
+	// the page header's create action, as Your bots has it
+	newGroup: {
+		color: { default: color.muted, ":hover": color.fg },
 		fontSize: font.base,
-		color: color.fg,
-		whiteSpace: "pre-wrap",
-		overflowWrap: "anywhere",
+		fontWeight: 500,
+		gap: 6,
 	},
-	card: {
-		display: "flex",
-		flexDirection: "column",
-		gap: space.sm,
-		padding: space.md,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: 8,
-		backgroundColor: color.panel,
-	},
-	actions: { display: "flex", justifyContent: "flex-end", gap: space.sm },
-	section: { display: "flex", flexDirection: "column", gap: space.sm },
-	sectionHead: { display: "flex", alignItems: "center", gap: space.sm },
-	form: { display: "flex", flexDirection: "column", gap: space.sm },
-	grow: { flex: "1 1 auto", minWidth: 0 },
-})
-
-const PageMessage = UiSchema.TaggedEnum({
-	TypedText: { value: Schema.String },
-	PickedTo: { value: Schema.String },
-	ClickedSend: {},
-	ToggledShown: { bot: Schema.String },
-	ClickedPass: { seq: Schema.Int, yes: Schema.Boolean },
-	ClickedPutAway: {},
-	Settled: { error: Schema.NullOr(Schema.String), sent: Schema.Boolean },
-})
-
-/** One group's page. */
-export const BotGroupPage = Html.component({
-	name: "BotGroupPage",
-	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({
-		text: Schema.String,
-		/** the bot chosen to answer; "" for the lead (or the one the words name) */
-		to: Schema.String,
-		/** the bots whose own conversations are opened under what was said */
-		shown: Schema.Array(Schema.String),
-		asked: Asked,
-	}),
-	message: PageMessage,
-	queries: { group: { query: GroupOf, args: ({ props }) => ({ id: props.id }) } },
-	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
-}).make({
-	init: () => ({ text: "", to: "", shown: [], asked: IDLE }),
-	update: ($, message) =>
-		PageMessage.match(message, {
-			TypedText: ({ value }) => $.evolve({ text: value, asked: IDLE }),
-			PickedTo: ({ value }) => $.evolve({ to: value }),
-			ToggledShown: ({ bot }) =>
-				$.evolve({
-					shown: $.model.shown.includes(bot)
-						? $.model.shown.filter((each) => each !== bot)
-						: [...$.model.shown, bot],
-				}),
-			ClickedSend: () => {
-				const text = $.model.text.trim()
-				if (isBusy($.model.asked) || text === "") {
-					return $.model
-				}
-				return $.evolve({ asked: BUSY }).run(
-					SayToGroup.make({
-						id: $.props.id,
-						text,
-						to: $.model.to === "" ? null : $.model.to,
-					}).pipe(
-						Command.match({
-							onSuccess: () => PageMessage.Settled({ error: null, sent: true }),
-							onFailure: (error: string) => PageMessage.Settled({ error, sent: false }),
-						}),
-					),
-				)
-			},
-			ClickedPass: ({ seq, yes }) =>
-				isBusy($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							AnswerPass.make({ id: $.props.id, seq, yes }).pipe(
-								Command.match({
-									onSuccess: () => PageMessage.Settled({ error: null, sent: false }),
-									onFailure: (error: string) => PageMessage.Settled({ error, sent: false }),
-								}),
-							),
-						),
-			ClickedPutAway: () =>
-				isBusy($.model.asked)
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							PutAwayGroup.make({ id: $.props.id }).pipe(
-								Command.match({
-									onSuccess: () => PageMessage.Settled({ error: null, sent: false }),
-									onFailure: (error: string) => PageMessage.Settled({ error, sent: false }),
-								}),
-							),
-						),
-			Settled: ({ error, sent }) =>
-				error !== null
-					? $.evolve({ asked: ended(error) })
-					: sent
-						? $.evolve({ asked: IDLE, text: "" })
-						: $.evolve({ asked: IDLE }),
-		}),
-	view: keptDrawn((h, model) => {
-		const group = Option.getOrUndefined(AsyncResult.value(h.queries.group))
-		const failed = failureOf(model.asked)
-		if (group === undefined) {
-			return Page(
-				h,
-				{ trail: [{ label: "Groups", href: botsGroupsHref() }] },
-				PageColumn(
-					h,
-					{},
-					AsyncResult.isFailure(h.queries.group)
-						? EmptyState(h, {
-								title: "There's no such group",
-								hint: "Its address may be wrong, or it's someone else's.",
-								actions: ButtonLink(h, botsGroupsHref(), { size: "sm" }).children("Your groups"),
-							})
-						: SkeletonList(h, { label: "Reading the group", shape: "rows" }),
-				),
-			)
-		}
-		const shut = shutWords(group)
-		const nameOf = (bot: string) =>
-			group.members.find((member) => member.bot === bot)?.name ?? "A bot"
-		return Page(
-			h,
-			{ trail: [{ label: "Groups", href: botsGroupsHref() }, { label: group.title }] },
-			PageColumn(
-				h,
-				{},
-				h.div.attrs(sx(styles.column)).children(
-					h.div
-						.attrs(sx(styles.head))
-						.children(
-							h.h1.attrs(sx(styles.title)).children(group.title),
-							group.archived
-								? h.span.attrs(sx(styles.note)).children("Put away")
-								: Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", PageMessage.ClickedPutAway())
-										.children("Put away"),
-						),
-					h.ul
-						.attrs({ "aria-label": "Its bots", ...sx(styles.members) })
-						.children(
-							group.members.map((member) =>
-								h.li
-									.key(member.bot)
-									.attrs(sx(styles.member))
-									.children(`${member.emoji} ${member.name}`, " · ", standingWords(member)),
-							),
-						),
-					h.ul.attrs({ "aria-label": "What was said", ...sx(styles.turns) }).children(
-						group.turns.map((turn) =>
-							h.li.key(String(turn.seq)).children(
-								turn._tag === "Said"
-									? h.p.attrs(sx(styles.said)).children(`To ${nameOf(turn.bot)}: `, turn.text)
-									: turn._tag === "PassOffered"
-										? h.div
-												.attrs({
-													role: "group",
-													"aria-label": `${nameOf(turn.from)} suggests ${nameOf(turn.to)}`,
-													...sx(styles.card),
-												})
-												.children(
-													h.p
-														.attrs(sx(styles.said))
-														.children(
-															`${nameOf(turn.from)} suggests that ${nameOf(turn.to)} answers next: `,
-															turn.note,
-														),
-													h.p
-														.attrs(sx(styles.note))
-														.children(
-															"Nothing is sent until you say yes: what is sent is marked as another bot's words.",
-														),
-													h.div.attrs(sx(styles.actions)).children(
-														Button(h, { size: "sm", emphasis: "ghost" })
-															.on("click", PageMessage.ClickedPass({ seq: turn.seq, yes: false }))
-															.children("No"),
-														Button(h, { size: "sm" })
-															.attrs({ "aria-disabled": shut === null ? "false" : "true" })
-															.on("click", PageMessage.ClickedPass({ seq: turn.seq, yes: true }))
-															.children(`Let ${nameOf(turn.to)} answer`),
-													),
-												)
-										: h.p
-												.attrs(sx(styles.note))
-												.children(
-													turn._tag === "PassTaken"
-														? `${nameOf(turn.to)} was asked to answer, on ${nameOf(turn.from)}'s suggestion.`
-														: `You passed on ${nameOf(turn.from)}'s suggestion that ${nameOf(turn.to)} answers.`,
-												),
-							),
-						),
-					),
-					group.archived
-						? h.div.attrs({ hidden: "" })
-						: h.div.attrs(sx(styles.form)).children(
-								FormField(h, { id: "group-to", label: "To" }, (attrs) =>
-									Select(h, { size: "sm" })
-										.attrs(attrs)
-										.value(model.to)
-										.on("change", ({ value }) => PageMessage.PickedTo({ value }))
-										.children(
-											group.members.map((member) =>
-												h.option
-													.key(member.bot)
-													.attrs({ value: member.bot === group.lead ? "" : member.bot })
-													.children(
-														member.bot === group.lead ? `${member.name} (lead)` : member.name,
-													),
-											),
-										),
-								),
-								Textarea(h, { size: "sm" })
-									.attrs({
-										"aria-label": "Write to the group",
-										rows: "3",
-										placeholder: shut ?? "Write to the group…",
-										...(shut === null ? {} : { disabled: "" }),
-									})
-									.value(model.text)
-									.on("input", ({ value }) => PageMessage.TypedText({ value })),
-								shut === null
-									? h.div.attrs({ hidden: "" })
-									: h.p.attrs({ role: "status", ...sx(styles.note) }).children(shut),
-								failed === null
-									? h.div.attrs({ hidden: "" })
-									: InlineNotice(h, { tone: "danger", text: failed }),
-								h.div.attrs(sx(styles.actions)).children(
-									Button(h, { size: "sm" })
-										.attrs({
-											"aria-disabled":
-												shut !== null || isBusy(model.asked) || model.text.trim() === ""
-													? "true"
-													: "false",
-										})
-										.on("click", PageMessage.ClickedSend())
-										.children(isBusy(model.asked) ? "Sending…" : "Send"),
-								),
-							),
-					group.members.flatMap((member) =>
-						member.chat === null
-							? []
-							: [
-									h.section
-										.key(`bot:${member.bot}`)
-										.attrs({ "aria-label": `${member.name}'s conversation`, ...sx(styles.section) })
-										.children(
-											h.div.attrs(sx(styles.sectionHead)).children(
-												Button(h, { size: "sm", emphasis: "ghost" })
-													.attrs({
-														"aria-expanded":
-															model.shown.includes(member.bot) || group.speaking === member.bot
-																? "true"
-																: "false",
-													})
-													.on("click", PageMessage.ToggledShown({ bot: member.bot }))
-													.children(`${member.name}'s conversation · ${standingWords(member)}`),
-												ButtonLink(h, `/bots/chats/${member.chat}`, {
-													size: "sm",
-													emphasis: "ghost",
-												}).children("Open on its own"),
-											),
-											model.shown.includes(member.bot) || group.speaking === member.bot
-												? BotChatPage(h, {
-														key: `member:${member.chat}`,
-														props: { id: member.chat, embedded: true },
-													})
-												: h.div.attrs({ hidden: "" }),
-										),
-								],
-					),
-				),
-			),
-		)
-	}),
+	faces: { display: "inline-flex", gap: space.xxs, flexShrink: 0 },
+	fields: { display: "flex", flexDirection: "column", gap: 12 },
+	picks: { display: "flex", flexDirection: "column" },
+	pick: { display: "flex", alignItems: "center", minHeight: 32 },
 })
 
 const ListMessage = UiSchema.TaggedEnum({
@@ -375,45 +50,60 @@ const ListMessage = UiSchema.TaggedEnum({
 	ToggledBot: { bot: Schema.String, on: Schema.Boolean },
 	PickedLead: { value: Schema.String },
 	ClickedMake: {},
-	Settled: { error: Schema.NullOr(Schema.String), id: Schema.NullOr(Schema.String) },
+	Made: { id: Schema.String },
+	NotMade: { error: Schema.String },
 })
 
-/** The person's groups, and the form that makes one. */
+/** A group not yet begun: what the dialog starts from, and what Cancel goes back to. */
+const BLANK = { title: "", chosen: [], lead: "", asked: IDLE }
+
+/** Whether a bot can be put in a group: one that could not be made answers nobody. */
+const canJoin = (bot: HostedBot) => bot.state !== "failed"
+
+/** What a group's row says after its name: its bots, and who is answering. */
+const noteOf = (group: GroupListed) => {
+	const speaking = speakerOf(group)
+	return `${group.members.map((member) => member.name).join(", ")}${
+		speaking === undefined
+			? ""
+			: ` · ${speaking.name} ${speaking.standing === "waiting" ? "needs you" : "is answering"}`
+	}`
+}
+
+/** The person's groups, and the dialog that makes one. */
 export const BotGroups = Html.component({
 	name: "BotGroups",
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		title: Schema.String,
 		chosen: Schema.Array(Schema.String),
+		/** "" is the first chosen */
 		lead: Schema.String,
 		asked: Asked,
 	}),
 	message: ListMessage,
 	queries: {
 		groups: { query: GroupsOf, args: () => ({}) },
-		me: { query: GetMe, args: () => ({}) },
-		bots: { query: Bots, args: () => ({}) },
+		bots: { query: HostedBots, args: () => ({}) },
 	},
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ open: false, title: "", chosen: [], lead: "", asked: IDLE }),
+	init: () => ({ open: false, ...BLANK }),
+	head: () => [Head.title("Groups")],
 	update: ($, message) =>
 		ListMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, asked: IDLE }),
+			// closed, it keeps nothing: the next one starts blank. Not while a group is being made
+			ChangedOpen: ({ open }) => (isBusy($.model.asked) ? $.model : $.evolve({ open, ...BLANK })),
 			TypedTitle: ({ value }) => $.evolve({ title: value, asked: IDLE }),
 			ToggledBot: ({ bot, on }) =>
 				$.evolve({
-					chosen: on
-						? $.model.chosen.includes(bot)
-							? $.model.chosen
-							: [...$.model.chosen, bot]
-						: $.model.chosen.filter((each) => each !== bot),
+					chosen: (chosen) => [...chosen.filter((each) => each !== bot), ...(on ? [bot] : [])],
 					asked: IDLE,
 				}),
 			PickedLead: ({ value }) => $.evolve({ lead: value }),
 			ClickedMake: () => {
-				const title = $.model.title.trim()
 				const { chosen } = $.model
+				const title = $.model.title.trim()
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
@@ -431,134 +121,157 @@ export const BotGroups = Html.component({
 				return $.evolve({ asked: BUSY }).run(
 					MakeGroup.make({ title, bots: chosen, lead }).pipe(
 						Command.match({
-							onSuccess: (id: string) => ListMessage.Settled({ error: null, id }),
-							onFailure: (error: string) => ListMessage.Settled({ error, id: null }),
+							onSuccess: (id: string) => ListMessage.Made({ id }),
+							onFailure: (error: string) => ListMessage.NotMade({ error }),
 						}),
 					),
 				)
 			},
-			Settled: ({ error }) =>
-				error === null
-					? $.evolve({ open: false, title: "", chosen: [], lead: "", asked: IDLE })
-					: $.evolve({ asked: ended(error) }),
+			// made, it opens, as a bot just made does
+			Made: ({ id }) =>
+				$.evolve({ open: false, ...BLANK }).run(
+					Router.push(AppRoute, AppRoute.BotGroup({ params: { id } })).pipe(Command.asNoop),
+				),
+			NotMade: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: keptDrawn((h, model) => {
 		const listed = Option.getOrUndefined(AsyncResult.value(h.queries.groups))
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).filter(canJoin)
+		const making = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const lead = model.chosen.includes(model.lead) ? model.lead : (model.chosen[0] ?? "")
-		return Page(
-			h,
-			{ trail: [{ label: "Groups" }] },
-			PageColumn(
+		const canMake = bots.length >= GROUP_MEMBERS_LEAST
+		// nothing is said of having too few until the read has answered
+		const tooFew = Option.isSome(AsyncResult.value(h.queries.bots)) && !canMake
+		const dialog = Dialog(h, {
+			key: "make-group",
+			open: model.open,
+			onOpenChange: (open) => ListMessage.ChangedOpen({ open }),
+			title: "Make a group",
+			onSubmit: ListMessage.ClickedMake(),
+			trigger: (parts) =>
+				parts
+					.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newGroup }))
+					.children(FrameIcon(h, "plus"), "New group"),
+			children: DialogBody(
 				h,
-				{},
-				h.div.attrs(sx(styles.column)).children(
-					h.p
-						.attrs(sx(styles.note))
-						.children(
-							"Talk to several of your bots from one page. Each answers in a conversation of its own, with its own memory; one answers at a time, and none starts another unless you say so.",
-						),
-					listed === undefined
-						? AsyncResult.isFailure(h.queries.groups)
-							? InlineNotice(h, { tone: "warning", text: "The groups couldn't be read just now." })
-							: SkeletonList(h, { label: "Reading your groups", shape: "rows" })
-						: listed.groups.length === 0
-							? EmptyState(h, {
-									title: "No groups yet",
-									hint: "Make one from two or more of your bots.",
-								})
-							: h.ul
-									.attrs({ "aria-label": "Groups", ...sx(styles.turns) })
+				h.div.attrs(sx(styles.fields)).children(
+					FormField(h, { id: "group-title", label: "Name", required: true }, (attrs) =>
+						Input(h, { size: "sm" })
+							.attrs({
+								...attrs,
+								maxLength: String(GROUP_TITLE_MOST),
+								placeholder: "Weekly planning",
+								autofocus: "",
+							})
+							.value(model.title)
+							.on("input", ({ value }) => ListMessage.TypedTitle({ value })),
+					),
+					FormField(h, { id: "group-bots", label: "Its bots", group: true }, (attrs) =>
+						h.div.attrs({ ...attrs, role: "group", ...sx(styles.picks) }).children(
+							bots.map((bot) =>
+								h.div
+									.key(bot.id)
+									.attrs(sx(styles.pick))
 									.children(
-										listed.groups.map((group) =>
-											h.li
-												.key(group.id)
-												.children(
-													h.a
-														.attrs({ href: botGroupHref(group.id), ...sx(styles.card) })
-														.children(
-															h.span.attrs(sx(styles.title)).children(group.title),
-															h.span
-																.attrs(sx(styles.note))
-																.children(
-																	group.members.map((member) => member.name).join(", "),
-																	group.speaking === null
-																		? ""
-																		: ` · ${group.members.find((member) => member.bot === group.speaking)?.name ?? "A bot"} is answering`,
-																),
-														),
-												),
+										Checkbox(h, {
+											key: `pick:${bot.id}`,
+											checked: model.chosen.includes(bot.id),
+											label: bot.name,
+											mark: BotFace(h, { bot, size: "sm" }),
+											onToggle: (on) => ListMessage.ToggledBot({ bot: bot.id, on }),
+										}),
+									),
+							),
+						),
+					),
+					model.chosen.length >= GROUP_MEMBERS_LEAST &&
+						FormField(
+							h,
+							{
+								id: "group-lead",
+								label: "Lead",
+								description: "Answers when you name no one.",
+							},
+							(attrs) =>
+								Select(h, { size: "sm" })
+									.attrs(attrs)
+									.value(model.chosen.includes(model.lead) ? model.lead : (model.chosen[0] ?? ""))
+									.on("change", ({ value }) => ListMessage.PickedLead({ value }))
+									.children(
+										model.chosen.map((id) =>
+											h.option
+												.key(id)
+												.attrs({ value: id })
+												.children(bots.find((bot) => bot.id === id)?.name ?? "A bot"),
 										),
 									),
-					model.open
-						? h.form
-								.attrs({ "aria-label": "Make a group", ...sx(styles.form) })
-								.on("submit", ListMessage.ClickedMake())
-								.children(
-									FormField(h, { id: "group-title", label: "Name" }, (attrs) =>
-										Input(h, { size: "sm" })
-											.attrs(attrs)
-											.value(model.title)
-											.on("input", ({ value }) => ListMessage.TypedTitle({ value })),
-									),
-									mine.length < GROUP_MEMBERS_LEAST
-										? h.p
-												.attrs(sx(styles.note))
-												.children("A group needs at least two bots of yours.")
-										: h.div.attrs(sx(styles.form)).children(
-												mine.map((bot) =>
-													Checkbox(h, {
-														key: `pick:${bot.id}`,
-														checked: model.chosen.includes(bot.id),
-														label: bot.client,
-														onToggle: (on) => ListMessage.ToggledBot({ bot: bot.id, on }),
+						),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+				),
+			),
+			footer: [
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", ListMessage.ChangedOpen({ open: false }))
+					.children("Cancel"),
+				Button(h, { size: "sm", tone: "primary", type: "submit" })
+					.disabled(making)
+					.children(making ? "Making…" : "Make group"),
+			],
+		})
+		const groups =
+			listed === undefined
+				? readFailed(h.queries.groups)
+					? NotLoaded(h, { key: "not-loaded", props: { what: "your groups" } })
+					: SkeletonList(h, { label: "Reading your groups", shape: "rows" })
+				: listed.groups.length === 0
+					? EmptyState(h, {
+							title: "No groups yet",
+							hint: tooFew
+								? "A group is two or more bots that live in Kira. Make another bot first."
+								: "Put two or more of your bots in one conversation.",
+							art: "statuses",
+							density: "comfortable",
+							placement: "page",
+							actions: canMake
+								? Button(h, { size: "sm", tone: "primary" })
+										.on("click", ListMessage.ChangedOpen({ open: true }))
+										.children("New group")
+								: ButtonLink(h, botsYoursHref(), { size: "sm" }).children("Your bots"),
+						})
+					: h.ul.attrs({ "aria-label": "Groups", ...sx(part.list) }).children(
+							listed.groups.map((group) =>
+								h.li.key(group.id).children(
+									h.a
+										.attrs({ href: botGroupHref(group.id), ...sx(part.row, part.listRow) })
+										.children(
+											h.span.attrs(sx(styles.faces)).children(
+												group.members.map((member) =>
+													BotFace(h, {
+														bot: { id: member.bot, emoji: member.emoji },
+														size: "sm",
+														state: standingFace(member),
 													}),
 												),
 											),
-									model.chosen.length < 2
-										? h.div.attrs({ hidden: "" })
-										: FormField(
-												h,
-												{ id: "group-lead", label: "Lead (answers when no one is named)" },
-												(attrs) =>
-													Select(h, { size: "sm" })
-														.attrs(attrs)
-														.value(lead)
-														.on("change", ({ value }) => ListMessage.PickedLead({ value }))
-														.children(
-															model.chosen.map((id) =>
-																h.option
-																	.key(id)
-																	.attrs({ value: id })
-																	.children(mine.find((bot) => bot.id === id)?.client ?? "A bot"),
-															),
-														),
-											),
-									failed === null
-										? h.div.attrs({ hidden: "" })
-										: InlineNotice(h, { tone: "danger", text: failed }),
-									h.div.attrs(sx(styles.actions)).children(
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", ListMessage.ChangedOpen({ open: false }))
-											.children("Cancel"),
-										Button(h, { size: "sm" })
-											.attrs({
-												type: "submit",
-												"aria-disabled": isBusy(model.asked) ? "true" : "false",
-											})
-											.children(isBusy(model.asked) ? "Making…" : "Make the group"),
-									),
-								)
-						: Button(h, { size: "sm" })
-								.on("click", ListMessage.ChangedOpen({ open: true }))
-								.children("New group"),
-				),
+											h.span.attrs(sx(part.listName)).children(group.title),
+											h.span.attrs(sx(part.listNote)).children(noteOf(group)),
+										),
+								),
+							),
+						)
+		return Page(
+			h,
+			{ trail: [{ label: "Groups" }], ...(canMake ? { actions: dialog } : {}) },
+			PageColumn(
+				h,
+				{ style: part.body },
+				h.p
+					.attrs(sx(part.lede))
+					.children(
+						"Talk to several of your bots in one conversation. Each keeps its own memory; one answers at a time, and none starts another unless you say so.",
+					),
+				groups,
 			),
 		)
 	}),
 })
-
-export { BotGroup }

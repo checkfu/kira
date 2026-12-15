@@ -1,10 +1,16 @@
-import type { GroupMemberView, GroupView } from "@kira/board/BotGroups"
+import type { Board } from "@kira/board/Board"
+import { framing } from "@kira/board/BotGroups"
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Schema, Stream } from "effect"
+import type { View } from "effect/ui"
+import { SecureRandom } from "effect/crypto"
+import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { BotChatFiles, ChatFeedOf, SendToBot } from "../src/bots/Chat.ts"
 import {
 	AnswerPass,
 	GroupOf,
@@ -13,110 +19,146 @@ import {
 	PutAwayGroup,
 	SayToGroup,
 } from "../src/bots/GroupCalls.ts"
-import { BotGroupPage, BotGroups } from "../src/bots/Groups.ts"
+import { BotGroupPage } from "../src/bots/GroupPage.ts"
+import { roundsOf } from "../src/bots/GroupRounds.ts"
+import { BotGroups } from "../src/bots/Groups.ts"
+import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
+import { turnsOf } from "../src/CodeRun.ts"
+import { NowProvider } from "../src/Now.ts"
+import { GetDoor } from "../src/settings/Door.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// A group of a person's own bots, on its page: who is answering, what was said and suggested, a box
-// that is shut while one bot answers, and a suggestion that is only sent by a press.
+// A group of a person's own bots: its page is one conversation, each message with its bot's answer
+// under it, read from a real group on a board in memory and a feed as the agents' host tells it.
 
 const MAX = `agent_${"a".repeat(32)}`
 const SAM = `agent_${"b".repeat(32)}`
 const GROUP = "group_abcdefgh"
 
-const member = (
-	bot: string,
+const staged = <R>(
 	name: string,
-	position: number,
-	change: Partial<GroupMemberView> = {},
+	screen: (h: Html.H<typeof StageMessage.Type>) => View.Content<typeof StageMessage.Type, R>,
+) =>
+	Html.component({ name, model: Schema.Struct({}), message: StageMessage }).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () => ToastProvider(h, { view: () => screen(h) }),
+					}),
+			}),
+	})
+const PageStage = staged("GroupPageStage", (h) =>
+	BotGroupPage(h, { key: "group", props: { id: GROUP } }),
+)
+const ListStage = staged("GroupListStage", (h) => BotGroups(h, { key: "groups" }))
+
+/** Bea's two bots that live in Kira, ready to answer. */
+const twoBots = (board: Board) => {
+	for (const [id, name, emoji] of [
+		[MAX, "Max", "hexagon-teal"],
+		[SAM, "Sam", "drop-blue"],
+	] as const) {
+		board.hosted.make({ id, name, emoji, instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(id, { agent: `host-${name}`, vault: "v", keyDigest: name }, 4)
+	}
+}
+const planning = (board: Board) => {
+	twoBots(board)
+	board.botGroups.create(
+		{ id: GROUP, title: "Planning", bots: [MAX, SAM], lead: MAX },
+		person(BEA, 5),
+		"made",
+	)
+}
+/** Bea writes to a bot of the group, and it has its run on the host, at rest or at work. */
+const said = (
+	board: Board,
+	bot: string,
+	text: string,
+	at: number,
+	standing: "idle" | "working",
+) => {
+	const sent = board.botGroups.say(GROUP, text, person(BEA, at), bot)
+	if (sent._tag === "Start") {
+		board.hosted.attach(sent.chat, `run_${sent.chat}`, at)
+	}
+	board.hosted.stood(sent.chat, standing, at)
+	return sent.chat
+}
+
+const iso = (at: number) => new Date(at).toISOString()
+const event = (
+	seq: number,
+	type: string,
+	at: number,
+	text: string,
+	more: Partial<CodeEvent> = {},
 ) => ({
-	bot,
-	name,
-	emoji: "🦊",
-	position,
-	chat: null,
-	standing: null,
-	failure: null,
-	...change,
+	seq,
+	id: `e${seq}`,
+	type,
+	at: iso(at),
+	text,
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	change: null,
+	...more,
 })
-const viewOf = (change: Partial<GroupView> = {}): GroupView => ({
-	id: GROUP,
-	title: "Planning",
-	lead: MAX,
-	updatedAt: 10,
-	members: [member(MAX, "Max", 0), member(SAM, "Sam", 1)],
-	speaking: null,
-	archived: false,
-	turns: [],
-	...change,
-})
-
-const PageStage = Html.component({
-	name: "GroupPageStage",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				ToastProvider(h, {
-					view: () => BotGroupPage(h, { key: "group", props: { id: GROUP } }),
-				}),
-		}),
-})
-
-const ListStage = Html.component({
-	name: "GroupListStage",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				ToastProvider(h, {
-					view: () => BotGroups(h, { key: "groups" }),
-				}),
-		}),
-})
+const framed = (name: string, text: string) =>
+	`${framing({ id: GROUP, title: "Planning" }, name, ["Max", "Sam"])}\n${text}`
 
 interface Done {
 	readonly said: Array<{ id: string; text: string; to: string | null }>
 	readonly passes: Array<{ seq: number; yes: boolean }>
 	readonly made: Array<{ title: string; bots: ReadonlyArray<string>; lead: string }>
+	readonly stopped: Array<string>
 }
+const none = (): Done => ({ said: [], passes: [], made: [], stopped: [] })
 
-const serving = <A, E>(
-	base: Layer.Layer<A, E>,
-	view: GroupView,
+const serving = (
+	seed: (board: Board) => void,
 	done: Done,
+	feeds: Record<string, ReadonlyArray<CodeEvent>> = {},
 	refuse: string | null = null,
-) =>
-	Layer.mergeAll(
+) => {
+	let board: Board | undefined
+	const base = world((made) => {
+		board = made
+		seed(made)
+	}).layer
+	const read = <A>(from: (board: Board) => A) =>
+		Effect.suspend(() =>
+			board === undefined ? Effect.fail("No board") : Effect.succeed(from(board)),
+		)
+	return Layer.mergeAll(
 		base,
-		GroupOf.toLayer(Effect.succeed(() => Effect.succeed(view))),
-		GroupsOf.toLayer(
-			Effect.succeed(() =>
-				Effect.succeed({
-					groups: [
-						{
-							id: view.id,
-							title: view.title,
-							lead: view.lead,
-							updatedAt: 10,
-							members: view.members,
-							speaking: view.speaking,
-						},
-					],
-				}),
+		FetchHttpClient.layer,
+		BrowserLink.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+		AnswerBotAsk.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+		SecureRandom.layerWebCrypto,
+		GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null }))),
+		BotChatFiles.toLayer(Effect.succeed(() => Effect.succeed([]))),
+		ChatFeedOf.toLayer(({ id }) =>
+			Stream.make({ events: feeds[id] ?? [], preview: null, lost: false }).pipe(
+				Stream.concat(Stream.never),
 			),
+		),
+		GroupOf.toLayer(
+			Effect.succeed(({ id }) => read((made) => made.botGroups.view(id, person(BEA, 9)))),
+		),
+		GroupsOf.toLayer(
+			Effect.succeed(() => read((made) => ({ groups: made.botGroups.list(person(BEA, 9)) }))),
 		),
 		SayToGroup.toLayer(
 			Effect.succeed((args) =>
@@ -125,6 +167,15 @@ const serving = <A, E>(
 		),
 		AnswerPass.toLayer(
 			Effect.succeed(({ seq, yes }) => Effect.sync(() => void done.passes.push({ seq, yes }))),
+		),
+		SendToBot.toLayer(
+			Effect.succeed(({ id, text }) =>
+				Effect.sync(() => {
+					if (text === null) {
+						done.stopped.push(id)
+					}
+				}),
+			),
 		),
 		MakeGroup.toLayer(
 			Effect.succeed((args) =>
@@ -138,106 +189,146 @@ const serving = <A, E>(
 		),
 		PutAwayGroup.toLayer(Effect.succeed(() => Effect.void)),
 	)
+}
 
-const none = (): Done => ({ said: [], passes: [], made: [] })
+const box = HtmlLocator.role("combobox", { name: "Write to the group" })
+const bubble = (name: RegExp) => HtmlLocator.role("article", { name })
 
 describe("a group's page", () => {
-	it("says how each bot stands, and what was said and suggested, in order", async () => {
-		const { layer } = world()
-		const view = viewOf({
-			members: [
-				member(MAX, "Max", 0, { chat: "chat_aaaaaaaa", standing: "idle" }),
-				member(SAM, "Sam", 1, { chat: "chat_bbbbbbbb", standing: "waiting" }),
-			],
-			turns: [
-				{ _tag: "Said", seq: 1, bot: MAX, text: "Plan the week", at: 1 },
-				{ _tag: "PassOffered", seq: 2, from: MAX, to: SAM, note: "Sam knows the budget", at: 2 },
-				{ _tag: "PassDeclined", seq: 3, from: MAX, to: SAM, note: "old", at: 3 },
-				{ _tag: "PassTaken", seq: 4, from: SAM, to: MAX, note: "older", at: 4 },
-			],
-		})
+	it("is one conversation: each message with its bot's name and its answer under it, and none of Kira's own words", async () => {
+		const feeds: Record<string, ReadonlyArray<CodeEvent>> = {}
+		const layer = serving(
+			(board) => {
+				planning(board)
+				const max = said(board, MAX, "Plan the week", 10_000, "idle")
+				const sam = said(board, SAM, "What is the budget?", 20_000, "idle")
+				said(board, MAX, "Thanks, shorter", 30_000, "idle")
+				feeds[max] = [
+					event(1, "user.message", 10_100, framed("Max", "Plan the week")),
+					event(2, "agent.message", 10_200, "Monday first."),
+					event(3, "session.status_idle", 10_300, "end_turn"),
+					event(4, "user.message", 30_100, "Thanks, shorter"),
+					event(5, "agent.message", 30_200, "Monday."),
+					event(6, "session.status_idle", 30_300, "end_turn"),
+				]
+				feeds[sam] = [
+					event(1, "user.message", 20_100, framed("Sam", "What is the budget?")),
+					event(2, "agent.message", 20_200, "Ten thousand."),
+					event(3, "session.status_idle", 20_300, "end_turn"),
+				]
+			},
+			none(),
+			feeds,
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* page.expect(Locator.text("Max", { exact: false })).toExist()
-			yield* page.expect(Locator.text("ready", { exact: false })).toExist()
-			yield* page.expect(Locator.text("needs you", { exact: false })).toExist()
-			yield* page.expect(Locator.text("To Max: Plan the week")).toExist()
+			for (const [name, words, answer] of [
+				[/To Max: Plan the week/u, "Plan the week", "Monday first."],
+				[/To Sam: What is the budget/u, "What is the budget?", "Ten thousand."],
+				[/To Max: Thanks, shorter/u, "Thanks, shorter", "Monday."],
+			] as const) {
+				yield* page.expect(Locator.inside(bubble(name), Locator.text(words))).toExist()
+				yield* page.expect(Locator.inside(bubble(name), Locator.text(answer))).toExist()
+			}
 			yield* page
-				.expect(Locator.text("Max suggests that Sam answers next: Sam knows the budget"))
+				.expect(Locator.inside(bubble(/To Sam/u), Locator.text("Sam", { exact: true })))
 				.toExist()
-			yield* page
-				.expect(Locator.text("Nothing is sent until you say yes", { exact: false }))
-				.toExist()
-			yield* page.expect(Locator.text("You passed on Max's suggestion that Sam answers.")).toExist()
-			yield* page.expect(Locator.text("Max was asked to answer, on Sam's suggestion.")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(serving(layer, view, none())), Effect.runPromise)
+			yield* page.expect(Locator.text("Kira here", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("hexagon-teal", { exact: false })).toBeAbsent()
+			assert.strictEqual(page.root.head().title, "Planning")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("writes to the bot chosen, or the lead, and clears the box once it is sent", async () => {
-		const { layer } = world()
+	it("has its bots in the bar, each with how it stands", async () => {
+		const layer = serving((board) => {
+			planning(board)
+			said(board, MAX, "Plan the week", 10, "idle")
+		}, none())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			const bar = Locator.tag("header")
+			yield* page
+				.expect(Locator.inside(bar, HtmlLocator.role("link", { name: "Max, ready" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(bar, HtmlLocator.role("link", { name: "Sam, not spoken to yet" })))
+				.toHaveAttribute("href", `/bots/yours/${SAM}`)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("writes to the lead, to the bot picked, or to the one the words name", async () => {
 		const done = none()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
-			yield* page.type(HtmlLocator.label("Write to the group"), "Plan the week")
-			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-			yield* page.change(HtmlLocator.label("To"), SAM)
-			yield* page.type(HtmlLocator.label("Write to the group"), "And you?")
-			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-		}).pipe(Effect.scoped, Effect.provide(serving(layer, viewOf(), done)), Effect.runPromise)
+			const send = HtmlLocator.role("button", { name: "Send" })
+			yield* page.type(box, "Plan the week")
+			yield* page.click(send)
+			yield* page.type(box, "@Sam and you?")
+			yield* page.click(send)
+			yield* page.change(HtmlLocator.label("Who answers"), SAM)
+			yield* page.type(box, "The budget?")
+			yield* page.click(send)
+		}).pipe(Effect.scoped, Effect.provide(serving(planning, done)), Effect.runPromise)
 		assert.deepStrictEqual(done.said, [
-			{ id: GROUP, text: "Plan the week", to: null },
-			{ id: GROUP, text: "And you?", to: SAM },
+			{ id: GROUP, text: "Plan the week", to: MAX },
+			{ id: GROUP, text: "@Sam and you?", to: SAM },
+			{ id: GROUP, text: "The budget?", to: SAM },
 		])
 	})
 
-	it("sends nothing empty, and says the server's words when it won't", async () => {
-		const { layer } = world()
+	it("says the server's words when a message won't go, and keeps it in the box", async () => {
 		const done = none()
+		const layer = serving(planning, done, {}, "Max isn't ready to answer just now.")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page.type(box, "hello")
 			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-			yield* page.type(HtmlLocator.label("Write to the group"), "hello")
-			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
-			yield* page.expect(Locator.text("Max is still answering", { exact: false })).toExist()
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(serving(layer, viewOf(), done, "Max is still answering. Wait for it.")),
-			Effect.runPromise,
-		)
+			yield* page
+				.expect(Locator.text("Max isn't ready to answer just now.", { exact: false }))
+				.toExist()
+			yield* page.expect(box).toHaveValue("hello")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(done.said, [])
 	})
 
-	it("shuts the box while a bot answers, saying which, and the suggestions cannot be taken", async () => {
-		const { layer } = world()
+	it("shuts the box while a bot answers, saying which, and stops it from there", async () => {
 		const done = none()
-		const view = viewOf({
-			speaking: MAX,
-			members: [member(MAX, "Max", 0, { standing: "working" }), member(SAM, "Sam", 1)],
-			turns: [{ _tag: "PassOffered", seq: 1, from: SAM, to: MAX, note: "over to you", at: 1 }],
-		})
+		let chat = ""
+		const layer = serving((board) => {
+			planning(board)
+			chat = said(board, MAX, "Plan the week", 10, "working")
+		}, done)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* page
 				.expect(Locator.text("Max is answering. Write again when it has finished."))
 				.toExist()
-			yield* page.expect(HtmlLocator.label("Write to the group")).toBeDisabled()
-		}).pipe(Effect.scoped, Effect.provide(serving(layer, view, done)), Effect.runPromise)
+			yield* page.expect(box).toBeDisabled()
+			yield* page.click(HtmlLocator.role("button", { name: "Stop now" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(done.stopped, [chat])
 	})
 
 	it("sends a suggestion only when it is pressed, and says no on request", async () => {
-		const { layer } = world()
 		const done = none()
-		const view = viewOf({
-			turns: [
-				{ _tag: "PassOffered", seq: 2, from: MAX, to: SAM, note: "Sam knows the budget", at: 2 },
-			],
-		})
+		const layer = serving((board) => {
+			planning(board)
+			said(board, MAX, "Plan the week", 10, "idle")
+			board.botGroups.offer(GROUP, MAX, SAM, "Sam knows the budget", {
+				...person(BEA, 11),
+				by: MAX,
+				kind: "agent",
+			})
+		}, done)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
+			yield* page
+				.expect(Locator.text("Max suggests that Sam answers next: Sam knows the budget"))
+				.toExist()
 			assert.deepStrictEqual(done.passes, [])
 			yield* page.click(HtmlLocator.role("button", { name: "No" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Let Sam answer" }))
-		}).pipe(Effect.scoped, Effect.provide(serving(layer, view, done)), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(done.passes, [
 			{ seq: 2, yes: false },
 			{ seq: 2, yes: true },
@@ -245,25 +336,122 @@ describe("a group's page", () => {
 	})
 })
 
+describe("which answers belong to which message", () => {
+	const sent = (seq: number, text: string, at: number) =>
+		({ _tag: "Said", seq, bot: MAX, text, at }) as const
+	const chat = (...messages: ReadonlyArray<readonly [string, number]>) =>
+		turnsOf(
+			messages.flatMap(([text, at], index) => [
+				event(index * 2 + 1, "user.message", at, text),
+				event(index * 2 + 2, "session.status_idle", at + 1, "end_turn"),
+			]),
+			null,
+		)
+	const prompts = (
+		messages: Parameters<typeof roundsOf>[0],
+		turns: Parameters<typeof roundsOf>[1],
+	) =>
+		[...roundsOf(messages, turns)].map(([seq, round]) => [seq, round.map((turn) => turn.startedAt)])
+
+	it("keeps what the bot was told between two messages with the one before it", () => {
+		assert.deepStrictEqual(
+			prompts(
+				[sent(1, "One", 100_000), sent(4, "Two", 300_000)],
+				chat([framed("Max", "One"), 100_100], ["You may: yes.", 200_000], ["Two", 300_100]),
+			),
+			[
+				[1, [iso(100_100), iso(200_000)]],
+				[4, [iso(300_100)]],
+			],
+		)
+	})
+
+	it("does not give a message words of the same spelling said long before it was sent", () => {
+		assert.deepStrictEqual(
+			prompts(
+				[sent(1, "One", 100_000), sent(4, "yes", 300_000)],
+				chat([framed("Max", "One"), 100_100], ["yes", 200_000], ["yes", 300_100]),
+			),
+			[
+				[1, [iso(100_100), iso(200_000)]],
+				[4, [iso(300_100)]],
+			],
+		)
+	})
+
+	it("goes past a message that never reached the bot", () => {
+		assert.deepStrictEqual(
+			prompts(
+				[sent(1, "One", 100_000), sent(2, "Lost", 200_000), sent(3, "Three", 300_000)],
+				chat([framed("Max", "One"), 100_100], ["Three", 300_100]),
+			),
+			[
+				[1, [iso(100_100)]],
+				[3, [iso(300_100)]],
+			],
+		)
+	})
+})
+
 describe("the list of groups", () => {
+	const dialog = HtmlLocator.role("dialog", { name: "Make a group" })
+	const pick = (name: string) => Locator.inside(dialog, HtmlLocator.role("checkbox", { name }))
+	const open = Locator.inside(
+		Locator.tag("header"),
+		HtmlLocator.role("button", { name: "New group" }),
+	)
+
+	it("offers the bots that live in Kira alone, not the connected agents nobody can chat with", async () => {
+		const layer = serving((board) => {
+			for (const each of ["c", "d", "e"]) {
+				board.bots.connect(`agent_${each.repeat(32)}`, "Claude Code", person(BEA, 2))
+			}
+			twoBots(board)
+		}, none())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ListStage, {})
+			yield* page.click(open)
+			yield* page.expect(pick("Max")).toExist()
+			yield* page.expect(pick("Sam")).toExist()
+			yield* page.expect(Locator.inside(dialog, HtmlLocator.role("checkbox"))).toHaveCount(2)
+			yield* page.expect(Locator.text("Claude Code", { exact: false })).toBeAbsent()
+			assert.strictEqual(page.root.head().title, "Groups")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers no New group to a person with one bot, and says what is missing", async () => {
+		const layer = serving((board) => {
+			board.bots.connect(SAM, "Claude Code", person(BEA, 2))
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "drop-blue", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+		}, none())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ListStage, {})
+			yield* page.expect(Locator.text("Make another bot first.", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New group" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists them, and makes one of two of the person's own bots", async () => {
-		const { layer } = world((made) => {
-			made.bots.connect(MAX, "Max", person(BEA, 2))
-			made.bots.connect(SAM, "Sam", person(BEA, 3))
-		})
 		const done = none()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ListStage, {})
-			yield* page.expect(Locator.text("Planning")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "New group" }))
-			yield* page.type(HtmlLocator.label("Name"), "Weekly")
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /Planning/u }))
+				.toHaveAttribute("href", `/bots/groups/${GROUP}`)
+			yield* page.click(open)
+			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Weekly")
 			// one bot is not a group
-			yield* page.click(HtmlLocator.role("checkbox", { name: "Max" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Make the group" }))
+			yield* page.click(pick("Max"))
+			const make = HtmlLocator.role("button", { name: "Make group" })
+			yield* page.click(make)
 			yield* page.expect(Locator.text("A group is 2 to 6 of your bots.")).toExist()
-			yield* page.click(HtmlLocator.role("checkbox", { name: "Sam" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Make the group" }))
-		}).pipe(Effect.scoped, Effect.provide(serving(layer, viewOf(), done)), Effect.runPromise)
+			yield* page.click(pick("Sam"))
+			yield* page.click(make)
+		}).pipe(Effect.scoped, Effect.provide(serving(planning, done)), Effect.runPromise)
 		assert.deepStrictEqual(done.made, [{ title: "Weekly", bots: [MAX, SAM], lead: MAX }])
 	})
 })
