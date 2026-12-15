@@ -607,7 +607,12 @@ const inkOf = (fill: Fill, name: string): Ink => {
 		}
 	}
 	// svg has no gradient that turns: it runs out from the same middle
-	const radius = shape._tag === "Radial" ? Math.max(shape.radius.x, shape.radius.y) / 100 : 0.5
+	const radius =
+		shape._tag === "Radial"
+			? Math.max(shape.radius.x, shape.radius.y) / 100
+			: shape._tag === "Circle" && shape.reach === "farthest-corner"
+				? Math.SQRT1_2
+				: 0.5
 	return {
 		paint: `url(#${name})`,
 		made: `<radialGradient id="${name}" cx="${r2(shape.center.x / 100)}" cy="${r2(shape.center.y / 100)}" r="${r2(radius)}">${inside}</radialGradient>`,

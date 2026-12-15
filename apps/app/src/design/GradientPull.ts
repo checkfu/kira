@@ -1,4 +1,4 @@
-import type { Gradient, GradientStop, Percents } from "./Gradient.ts"
+import type { Gradient, GradientShape, GradientStop, Percents } from "./Gradient.ts"
 import { stopMoved } from "./GradientStops.ts"
 import { SNAP_REACH } from "./Snap.ts"
 
@@ -25,11 +25,12 @@ export type Pull =
 	| "center"
 	| "radius-x"
 	| "radius-y"
+	| "reach"
 	/** where a conic one starts */
 	| "angle"
 
 const isStop = (pull: string): pull is `stop:${number}` => /^stop:\d+$/u.test(pull)
-const PULLS = ["start", "end", "center", "radius-x", "radius-y", "angle"] as const
+const PULLS = ["start", "end", "center", "radius-x", "radius-y", "reach", "angle"] as const
 
 /** A handle's name as its element holds it, read back. */
 export const pullOf = (name: string | undefined): Pull | undefined =>
@@ -83,6 +84,26 @@ const placed = (at: Percents, size: Size): Point => ({
 /** How far from its center a conic gradient's angle is carried: inside the layer, clear of the center. */
 const armOf = (size: Size): number => Math.max(24, Math.min(size.width, size.height) * 0.35)
 
+/** How far a circle reaches on a layer of this size, in its pixels. */
+const reachOf = (shape: Extract<GradientShape, { readonly _tag: "Circle" }>, size: Size) => {
+	if (typeof shape.reach === "number") {
+		return shape.reach
+	}
+	const at = placed(shape.center, size)
+	const across = [Math.abs(at.x), Math.abs(size.width - at.x)]
+	const down = [Math.abs(at.y), Math.abs(size.height - at.y)]
+	switch (shape.reach) {
+		case "farthest-corner":
+			return Math.hypot(Math.max(...across), Math.max(...down))
+		case "closest-corner":
+			return Math.hypot(Math.min(...across), Math.min(...down))
+		case "farthest-side":
+			return Math.max(...across, ...down)
+		case "closest-side":
+			return Math.min(...across, ...down)
+	}
+}
+
 /** A gradient's handles on a layer of this size. */
 export const handlesOf = ({ shape, stops }: Gradient, size: Size): Handles => {
 	if (shape._tag === "Linear") {
@@ -111,6 +132,18 @@ export const handlesOf = ({ shape, stops }: Gradient, size: Size): Handles => {
 			pulls: [
 				{ pull: "center", at: center },
 				{ pull: "angle", at },
+			],
+		}
+	}
+	if (shape._tag === "Circle") {
+		const far = reachOf(shape, size)
+		const at = { x: center.x + far, y: center.y }
+		return {
+			lines: [{ from: center, to: at }],
+			ellipse: { center, radius: { x: far, y: far } },
+			pulls: [
+				{ pull: "center", at: center },
+				{ pull: "reach", at },
 			],
 		}
 	}
@@ -205,6 +238,17 @@ export const pulled = (gradient: Gradient, pull: Pull, to: Point, size: Size): G
 	if (shape._tag === "Conic") {
 		return pull === "angle" && Math.hypot(to.x - center.x, to.y - center.y) >= 1
 			? { ...gradient, shape: { ...shape, angle: angleTo(center, point) } }
+			: gradient
+	}
+	if (shape._tag === "Circle") {
+		return pull === "reach"
+			? {
+					...gradient,
+					shape: {
+						...shape,
+						reach: Math.max(1, tenth(Math.hypot(point.x - center.x, point.y - center.y))),
+					},
+				}
 			: gradient
 	}
 	return pull === "radius-x"

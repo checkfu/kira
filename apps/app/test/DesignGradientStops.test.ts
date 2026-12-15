@@ -76,7 +76,7 @@ describe("a gradient's stops", () => {
 	})
 
 	it("reads back every gradient the editor makes", () => {
-		for (const kind of ["Linear", "Radial", "Conic"] as const) {
+		for (const kind of ["Linear", "Radial", "Circle", "Conic"] as const) {
 			for (const space of [null, "oklab", "oklch"]) {
 				const made = [stopAdded(gradient, 33.333), reversed(gradient), quarterTurned(gradient)].map(
 					(each) => ({ ...runAs(each, kind), space }),
