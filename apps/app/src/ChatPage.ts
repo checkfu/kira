@@ -7,7 +7,7 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import {
 	channelLabel,
@@ -237,6 +237,9 @@ export const DIRECT_ARCHIVED = archivedWords("conversation")
 export const ANSWERS_HERE = "Bot that answers here"
 export const ANSWERS_HINT = "A bot set here reads each message and may answer."
 
+/** The channel's name field, in its details: Rename in More opens them with the caret here. */
+const NameField = Html.ref("ChatPage.channelTitle", "input")
+
 /** The values of a conversation's More menu's items. */
 /**
  * What is not done every minute, behind one quiet button last in the header: mute (muted, it tells
@@ -249,12 +252,17 @@ const moreMenu = <M>(
 		readonly channel: Pick<Channel, "muted" | "archived">
 		readonly mute: M
 		readonly archive: M
+		/** a channel's name is changed here, as every record's is: left out where it has none */
+		readonly rename?: M
 	},
 ) =>
 	recordMore(h, {
 		key: "more",
 		follow: null,
 		groups: [
+			...(given.rename === undefined || given.channel.archived
+				? []
+				: [[{ value: "rename", label: "Rename", does: given.rename }]]),
 			[{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
 			[
 				{
@@ -410,6 +418,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	Refused: { field: Field, words: Schema.String, was: Schema.String, reason: Schema.String },
 	/** the browser opened or closed the channel's details */
 	ToggledDetails: { open: Schema.Boolean },
+	/** Rename in More: the details open with the caret in the name */
+	ClickedRename: {},
 })
 
 export const ChatPage = Html.component({
@@ -702,6 +712,8 @@ export const ChatPage = Html.component({
 							),
 				Edited: ({ error }) => $.evolve({ error }),
 				ToggledDetails: ({ open }) => $.evolve({ details: open }),
+				ClickedRename: () =>
+					$.evolve({ details: true }).run(HtmlCommand.focus(NameField, () => Component.noop)),
 			})
 		},
 		// a channel's tab says its "#" name, a direct conversation's who else is in it; Chat's own, Chat
@@ -883,6 +895,7 @@ export const ChatPage = Html.component({
 															.attrs({ for: "channel-title", ...sx(styles.topic) })
 															.children("Name"),
 														Input(h, { size: "sm" })
+															.ref(NameField)
 															.attrs({
 																id: "channel-title",
 																autocomplete: "off",
@@ -990,6 +1003,7 @@ export const ChatPage = Html.component({
 									}),
 									moreMenu(h, {
 										channel,
+										rename: ChatPageMessage.ClickedRename(),
 										mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
 										archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
 									}),
