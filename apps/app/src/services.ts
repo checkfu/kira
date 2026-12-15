@@ -22,6 +22,7 @@ import { SetupLayers } from "./SessionSetup.ts"
 import { WaitingLayers } from "./WaitingMessages.ts"
 import { KiraClient } from "./kira/Client.ts"
 import { kiraOver } from "./Kira.ts"
+import { ReloadPage } from "./PageStays.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
@@ -37,6 +38,8 @@ export const servicesOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 	return Layer.mergeAll(
 		kira,
 		GetDoor.layer,
+		// the one way on from a page a fault stopped
+		ReloadPage.layer,
 		// a browser has no system pickers: files come by a drop, a paste or the browser's own file
 		// field, and a pick asked for anyway is answered "unavailable" rather than left unanswered
 		filePickerLayer({}),

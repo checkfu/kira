@@ -5,6 +5,7 @@ import type { RpcMessage } from "effect/rpc"
 import { assert, describe, it } from "vitest"
 import { isRefused } from "@kira/board/Refused"
 import { patient, SERVER_FAILED, unknownCall } from "../src/kira/Client.ts"
+import { BROKEN, readable } from "../src/kira/Readable.ts"
 import { Waiting } from "../src/kira/Waiting.ts"
 
 // For a while after a deploy, a page meets a Durable Object still on the version before: a call
@@ -55,10 +56,15 @@ const server = (times: number, then: RpcMessage.ExitEncoded<unknown, unknown>) =
 		}),
 	)
 	const call = Effect.gen(function* () {
-		const api = yield* RpcClient.make(Api)
+		const api = readable(yield* RpcClient.make(Api))
 		return yield* api.DeployList({})
 	}).pipe(Effect.scoped, Effect.provide(patient(transport)))
-	return { asked, call }
+	const unsendable = Effect.gen(function* () {
+		const api = readable(yield* RpcClient.make(Api))
+		// a name longer than the contract takes
+		return yield* api.Join({ name: "n".repeat(100_000) })
+	}).pipe(Effect.scoped, Effect.provide(patient(transport)))
+	return { asked, call, unsendable }
 }
 
 /** An answer that died saying `defect`. */
@@ -68,6 +74,15 @@ const died = (defect: unknown): RpcMessage.ExitEncoded<unknown, unknown> => ({
 })
 
 const NONE: RpcMessage.ExitEncoded<unknown, unknown> = { _tag: "Success", value: [] }
+
+/** What a call was refused with, when it failed in a way a screen is ready for; a defect is not one. */
+const refusalIn = (exit: Exit.Exit<unknown, unknown>) => {
+	const error =
+		Exit.isFailure(exit) && !Cause.hasDies(exit.cause)
+			? Cause.findErrorOption(exit.cause)
+			: undefined
+	return error?._tag === "Some" && isRefused(error.value) ? error.value.message : undefined
+}
 
 describe("a call the server on the version before does not have", () => {
 	it("is told apart from any other death", () => {
@@ -111,8 +126,17 @@ describe("a call the server on the version before does not have", () => {
 		assert.strictEqual(asked.count, 1)
 		// a screen is ready for a refusal; a defect would take the whole page down
 		assert.isTrue(Exit.isFailure(exit) && !Cause.hasDies(exit.cause))
-		const error = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : undefined
-		const refused = error?._tag === "Some" && isRefused(error.value) ? error.value : undefined
-		assert.strictEqual(refused?.message, SERVER_FAILED)
+		assert.strictEqual(refusalIn(exit), SERVER_FAILED)
+	})
+
+	it("is a refusal when its answer does not read as the contract says", async () => {
+		const { call } = server(0, { _tag: "Success", value: "not a list" })
+		assert.strictEqual(refusalIn(await Effect.runPromiseExit(call)), BROKEN)
+	})
+
+	it("is a refusal, and is not sent, when the contract does not take what it was given", async () => {
+		const { asked, unsendable } = server(0, NONE)
+		assert.strictEqual(refusalIn(await Effect.runPromiseExit(unsendable)), BROKEN)
+		assert.strictEqual(asked.count, 0)
 	})
 })
