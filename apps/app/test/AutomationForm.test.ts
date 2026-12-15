@@ -308,6 +308,25 @@ describe("filling in the form", () => {
 		assert.isTrue("draft" in back && back.draft._tag === "Building")
 	})
 
+	it("turns a draft half done to text and back, though it can't be saved yet", () => {
+		const form = after(
+			formFrom(held(0)),
+			{ _tag: "AddStep", kind: "act", command: "MessagePost" },
+			{ _tag: "AddStep", kind: "transform" },
+		)
+		const asked = definitionOf(form)
+		assert.strictEqual("why" in asked ? asked.why : null, "Fill in its body.")
+		const text = turned({ _tag: "Building", form })
+		assert.isTrue("draft" in text && text.draft._tag === "Writing")
+		const back = "draft" in text ? turned(text.draft) : text
+		assert.deepStrictEqual(
+			"draft" in back && back.draft._tag === "Building"
+				? back.draft.form.steps.map((step) => step.kind)
+				: back,
+			["agent", "act", "transform"],
+		)
+	})
+
 	const start = formFrom(held(0))
 
 	it("adds steps one after the other, each going on to the next, under names of their own", () => {
