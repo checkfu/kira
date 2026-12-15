@@ -11,6 +11,7 @@ import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
 import { menuTriggerStyle } from "../src/ui/uicontext/components/Menu.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
+import { touch } from "../src/ui/uicontext/components/Touch.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -103,5 +104,19 @@ describe("the issue list's toolbar", () => {
 			{ name: "Filter", missing: [] },
 			{ name: "Display", missing: [] },
 		])
+	})
+
+	// SEEN at 390 wide: Filter and Display took a finger only on their 36px, every control beside them on 44
+	it("gives a finger the kit's 44px reach around a round button", () => {
+		// one class for each style, the same class wherever the style is the same: all of the kit's
+		// but how it is placed, which this button sets for itself
+		const reach = String(sx(touch.target).class ?? "")
+			.split(/\s+/u)
+			.filter((one) => /^x[a-z0-9]+$/u.test(one))
+		assert.isAtLeast(reach.length, 4)
+		assert.lengthOf(
+			reach.filter((one) => !round.includes(one)),
+			1,
+		)
 	})
 })

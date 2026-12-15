@@ -8,6 +8,7 @@ import { OutsideMark } from "./Outside.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar, Glyph, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { touch } from "./ui/uicontext/components/Touch.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One quiet line of a stream: who, what they did, when. What can be done about a line shows
@@ -203,7 +204,9 @@ export const streamLine = <M>(
 						.attrs(sx(styles.via))
 						.children(
 							", via automation ",
-							h.a.attrs({ href: line.run.href, ...sx(styles.run) }).children(line.run.words),
+							h.a
+								.attrs({ href: line.run.href, ...sx(touch.words, styles.run) })
+								.children(line.run.words),
 						),
 				" ",
 				line.said.map((part, index) =>
