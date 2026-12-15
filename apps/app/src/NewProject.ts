@@ -38,6 +38,8 @@ export const ProjectDraftSchema = Schema.Union([
 		error: Schema.NullOr(Schema.String),
 	}),
 	Schema.TaggedStruct("Saving", Form),
+	/** closed, holding what was written: the next open takes it up again, until made or discarded */
+	Schema.TaggedStruct("Kept", Form),
 ])
 export type ProjectDraft = typeof ProjectDraftSchema.Type
 export type ProjectWriting = Extract<ProjectDraft, { readonly _tag: "Writing" }>
@@ -53,6 +55,40 @@ export const projectDraftAtRest = (draft: ProjectDraft): ProjectDraft =>
 	draft._tag === "Saving"
 		? { ...draft, _tag: "Writing", picker: closedProjectPicker, error: MAY_BE_CREATED }
 		: draft
+
+/** Whether a draft holds anything the person wrote or picked, beyond where it was opened from. */
+const projectWritten = (draft: Omit<ProjectWriting, "_tag" | "picker" | "error">): boolean =>
+	draft.title.trim() !== "" ||
+	draft.description.trim() !== "" ||
+	draft.priority !== "none" ||
+	draft.lead !== null ||
+	draft.start !== null ||
+	draft.target !== null
+
+/**
+ * The draft as the dialog closes (Escape, a press outside, its trigger): what was written is kept
+ * for the next open; an empty one is let go. One being made stays as it is. The rule a new issue's
+ * draft keeps (NewIssue.ts).
+ */
+export const closeProjectDraft = (draft: ProjectDraft): ProjectDraft => {
+	if (draft._tag !== "Writing") {
+		return draft
+	}
+	const { picker: _, error: __, ...form } = draft
+	return projectWritten(form) ? { ...form, _tag: "Kept" } : closedProjectDraft
+}
+
+/** The draft as the dialog opens: what was kept is taken up again; with none, `fresh`. */
+export const openProjectDraft = (draft: ProjectDraft, fresh: ProjectWriting): ProjectDraft =>
+	draft._tag === "Closed"
+		? fresh
+		: draft._tag === "Kept"
+			? { ...draft, _tag: "Writing", picker: closedProjectPicker, error: null }
+			: draft
+
+/** The draft once the dialog's Discard is pressed: let go, and the dialog closes. */
+export const discardProjectDraft = (draft: ProjectDraft): ProjectDraft =>
+	draft._tag === "Saving" ? draft : closedProjectDraft
 
 export const writingProject = (status: ProjectStatus = "backlog"): ProjectWriting => ({
 	_tag: "Writing",
@@ -128,6 +164,8 @@ export interface ProjectDraftMessages<M> {
 	readonly picked: (value: string) => M
 	readonly dated: (key: "start" | "target", day: Day | null) => M
 	readonly submitted: M
+	/** Discard, shown while the draft holds something written: it is let go */
+	readonly discarded: M
 }
 
 const styles = stylex.create({
@@ -142,6 +180,8 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: text.base, color: color.danger },
 	footer: { display: "flex", alignItems: "flex-end", gap: space.sm, paddingBlockStart: space.md },
 	create: { marginInlineStart: "auto", flexShrink: 0 },
+	// before Create project, at the row's end with it
+	discard: { marginInlineStart: "auto", flexShrink: 0 },
 	title: {
 		borderWidth: 0,
 		borderStyle: "none",
@@ -175,11 +215,11 @@ export const NewProjectDialog = <M>(
 	messages: ProjectDraftMessages<M>,
 	trigger: NonNullable<DialogOptions<M, []>["trigger"]>,
 ) => {
-	const form = draft._tag === "Closed" ? writingProject() : draft
+	const form = draft._tag === "Closed" || draft._tag === "Kept" ? writingProject() : draft
 	const saving = draft._tag === "Saving"
 	return Dialog(h, {
 		key: "new-project",
-		open: draft._tag !== "Closed",
+		open: draft._tag === "Writing" || draft._tag === "Saving",
 		onOpenChange: messages.opened,
 		title: "New project",
 		hideTitle: true,
@@ -241,6 +281,12 @@ export const NewProjectDialog = <M>(
 					},
 					look: "chips",
 				}),
+				// what was written is kept when the dialog closes: Discard lets it go
+				form._tag === "Writing" &&
+					projectWritten(form) &&
+					Button(h, { emphasis: "ghost", type: "button", style: styles.discard })
+						.on("click", messages.discarded)
+						.children("Discard"),
 				Button(h, { tone: "primary", type: "submit", style: styles.create })
 					.attrs({ "aria-keyshortcuts": FILE_KEYS() })
 					.disabled(saving || form.title.trim() === "")

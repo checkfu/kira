@@ -32,7 +32,10 @@ import {
 import type { ProjectWriting } from "./NewProject.ts"
 import {
 	closedProjectDraft,
+	closeProjectDraft,
 	dateProject,
+	discardProjectDraft,
+	openProjectDraft,
 	NewProjectDialog,
 	pickProject,
 	projectDraftAtRest,
@@ -85,6 +88,7 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	Focused: {},
 	OpenedPicker: { key: ProjectPickerKey },
 	ClosedPicker: {},
+	Discarded: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
@@ -219,24 +223,21 @@ export const ProjectsPage = Html.component({
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return ProjectsPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			// what was written is kept as the dialog closes, and taken up again as it opens
 			ChangedComposer: ({ open }) =>
 				$.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? d
-							: open
-								? d._tag === "Writing"
-									? d
-									: writingProject()
-								: closedProjectDraft,
+					draft: (d) => (open ? openProjectDraft(d, writingProject()) : closeProjectDraft(d)),
 				}),
+			Discarded: () => $.evolve({ draft: discardProjectDraft }),
 			ComposedInGroup: ({ group }) => {
 				const status = decodeStatus(group)
+				const start = status._tag === "Some" ? status.value : "backlog"
+				// what was kept is taken up again, in that group's status
 				return $.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? d
-							: writingProject(status._tag === "Some" ? status.value : "backlog"),
+					draft: (d) => {
+						const next = openProjectDraft(d, writingProject(start))
+						return next._tag === "Writing" ? { ...next, status: start } : next
+					},
 				})
 			},
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
@@ -324,6 +325,7 @@ export const ProjectsPage = Html.component({
 						picked: (value) => ProjectsPageMessage.PickedChoice({ value }),
 						dated: (key, day) => ProjectsPageMessage.PickedDay({ key, day }),
 						submitted: ProjectsPageMessage.SubmittedNewProject(),
+						discarded: ProjectsPageMessage.Discarded(),
 					},
 					(dialog) =>
 						dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New project")),
