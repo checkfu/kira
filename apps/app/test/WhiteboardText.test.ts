@@ -1,20 +1,9 @@
 import { assert, describe, it } from "vitest"
-import {
-	answerCanvas,
-	canvasState,
-	type CanvasState,
-} from "../src/ui/uicontext/components/canvas/Editor.ts"
-import { indexScene, settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
+import { settle } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { fitText } from "../src/ui/uicontext/components/canvas/TextBox.ts"
-import { previewOf, reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
-import type {
-	CanvasTool,
-	CanvasViewportMessage,
-	CanvasViewportModel,
-	CanvasViewportProps,
-} from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import { keys, worked } from "./worked.ts"
 
 // A whiteboard's text standing on its own. No font is at hand here, so an average letter is 0.52
 // of the font's size: at 20, 10.4 wide, and a line is 25 tall.
@@ -42,103 +31,6 @@ const text = (words: string, more: Partial<Shape> = {}): Shape => ({
 	textBox: "hug",
 	...more,
 })
-
-const keys = { shift: false, alt: false, mod: false }
-
-/** A whiteboard worked by its messages, with `selection` picked. */
-const worked = (
-	shapes: ReadonlyArray<Shape>,
-	tool: CanvasTool = "select",
-	selection: ReadonlyArray<string> = ["t"],
-) => {
-	let state: CanvasState = { ...canvasState(settle(shapes)), selection }
-	let model: CanvasViewportModel = {
-		camera: { x: 0, y: 0, zoom: 1 },
-		size: { w: 1000, h: 800 },
-		gesture: { _tag: "Idle" },
-		hover: null,
-		pointer: null,
-		space: false,
-		alt: false,
-		scope: null,
-		editing: null,
-		draft: "",
-		holdDraft: false,
-		revealed: null,
-		pendingReveal: null,
-		trail: [],
-		nonce: "t",
-		counter: 0,
-	}
-	const props = (): CanvasViewportProps => ({
-		label: "Board",
-		shapes: state.shapes,
-		selection: state.selection,
-		tool,
-		sketch: true,
-		snap: false,
-		idPrefix: "t",
-		drawStyle: {
-			stroke: "#1E1E1E",
-			fill: null,
-			strokeWidth: 2,
-			dash: "solid",
-			fontSize: 20,
-			sticky: "#FFEC99",
-			route: "straight",
-		},
-	})
-	const send = (message: CanvasViewportMessage) => {
-		const result = reduce(props(), model, message)
-		model = result.model
-		for (const event of result.events) {
-			state = answerCanvas(state, event, "t")
-		}
-	}
-	const first = () => {
-		const [shape] = state.shapes
-		if (shape === undefined) {
-			throw new Error("the board is empty")
-		}
-		return shape
-	}
-	return {
-		send,
-		undo: () => {
-			state = answerCanvas(state, { _tag: "RequestedUndo" }, "t")
-		},
-		shapes: () => state.shapes,
-		first,
-		/** Presses at one point and lets go at another; gives what was shown just before. */
-		pull: (
-			handle: string | null,
-			from: readonly [number, number],
-			to: readonly [number, number],
-			held: typeof keys = keys,
-		) => {
-			send({
-				_tag: "PressedPointer",
-				x: from[0],
-				y: from[1],
-				button: 0,
-				clicks: 1,
-				target: null,
-				handle,
-				label: false,
-				...keys,
-			})
-			const at = { x: to[0], y: to[1], target: null }
-			send({ _tag: "MovedPointer", ...at, pressed: true, ...held })
-			const shown = previewOf(props(), indexScene(state.shapes), model.gesture)
-			send({ _tag: "ReleasedPointer", ...at, ...held })
-			return shown
-		},
-		type: (words: string) => {
-			send({ _tag: "UpdatedDraft", text: words })
-			send({ _tag: "FinishedDraft" })
-		},
-	}
-}
 
 const boxOf = ({ x, y, w, h }: Shape) => [x, y, w, h]
 

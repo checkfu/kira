@@ -2228,6 +2228,42 @@ describe("the door", () => {
 		assert.isUndefined(get({ doc: design }, call).doc?.shapes)
 	})
 
+	it("whiteboards: an arrow turns at the points it is given, read back where they were put", () => {
+		const { act, get, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act({ command: "WhiteboardCreate", input: { title: "Turns" }, key: "c" }, call).doc?.id ?? ""
+		const from = { x: 100, y: 100 }
+		const to = { x: 300, y: 100 }
+		const points = [{ x: 150, y: 40 }]
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: { whiteboard: id, shapes: [{ id: "bend", kind: "arrow", from, to, points }] },
+				key: "d",
+			},
+			call,
+		)
+		const read = () =>
+			get({ doc: id }, call).doc?.shapes?.find((each) => each["id"] === "bend") ?? {}
+		// kept from the corner of the box around it all, as the screen keeps them
+		assert.deepInclude(board.whiteboards.shape(id, "bend"), {
+			x: 100,
+			y: 40,
+			w: 200,
+			h: 60,
+			points: [[50, 0]],
+		})
+		assert.deepStrictEqual(read()["points"], points)
+		const edit = (set: DoorShapeEdit, key: string) =>
+			act({ command: "WhiteboardEdit", input: { whiteboard: id, shape: "bend", set }, key }, call)
+		const refused = refusedBy(() => edit({ points }, "alone"))
+		assert.include(JSON.stringify(refused), "with its from and to")
+		// given new ends and no points, it runs straight between them
+		edit({ from, to: { x: 400, y: 100 } }, "straight")
+		assert.deepStrictEqual(read()["points"], [])
+	})
+
 	it("whiteboards: a shape drawn without w or h takes the size a click gives it; one without x or y is refused", () => {
 		const { act, get, board, call } = door()
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))

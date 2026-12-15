@@ -1,7 +1,19 @@
 import { assert, describe, it } from "vitest"
-import { connectorEnds, indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import { boardShapes } from "../src/ui/uicontext/components/canvas/BoardPaste.ts"
+import { sceneToSvg } from "../src/ui/uicontext/components/canvas/Export.ts"
+import { connectorLine, hitsShape } from "../src/ui/uicontext/components/canvas/Hit.ts"
+import {
+	applyChanges,
+	boundsOf,
+	connectorEnds,
+	indexScene,
+	moveChanges,
+	runCommand,
+} from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import { boardStyle } from "../src/ui/uicontext/components/whiteboard/style.ts"
+import { routePath } from "../src/ui/uicontext/components/canvas/Sketch.ts"
+import { boardStyle, styleRows } from "../src/ui/uicontext/components/whiteboard/style.ts"
+import { keys, worked } from "./worked.ts"
 
 // An arrow tied to two shapes: where its ends sit, read as numbers. Each end leaves its shape on the
 // line between the two shapes' middles, a 6px gap off the outline, and moves when a shape moves.
@@ -61,5 +73,230 @@ describe("an arrow tied to two shapes", () => {
 
 	it("is drawn straight unless a person picks another route", () => {
 		assert.strictEqual(boardStyle.route, "straight")
+	})
+})
+
+/** The places a line on the board runs through. */
+const run = (shapes: ReadonlyArray<Shape>, line: Shape) =>
+	connectorLine(indexScene(shapes), line).map((p) => [r(p.x), r(p.y)])
+
+describe("a line put down point by point", () => {
+	it("has each place pressed, and Enter ends it as one step", () => {
+		const made = worked([], "arrow", [])
+		made.click([100, 100])
+		made.click([200, 100])
+		made.click([200, 300])
+		assert.deepStrictEqual(made.shapes(), [])
+		made.press("Enter")
+		const arrow = made.first()
+		assert.strictEqual(arrow.kind, "arrow")
+		assert.deepStrictEqual(run(made.shapes(), arrow), [
+			[100, 100],
+			[200, 100],
+			[200, 300],
+		])
+		// the head follows the last run, which goes down
+		const { before } = routePath({ x: 100, y: 100 }, { x: 200, y: 300 }, "straight", [
+			{ x: 200, y: 100 },
+		])
+		assert.deepStrictEqual(before, { x: 200, y: 100 })
+		made.undo()
+		assert.deepStrictEqual(made.shapes(), [])
+	})
+
+	it("ends with Escape, and with a press within 8px of its last place", () => {
+		const escaped = worked([], "line", [])
+		escaped.click([100, 100])
+		escaped.click([200, 100])
+		escaped.press("Escape")
+		assert.deepStrictEqual(run(escaped.shapes(), escaped.first()), [
+			[100, 100],
+			[200, 100],
+		])
+		const pressed = worked([], "line", [])
+		pressed.click([100, 100])
+		pressed.click([200, 100])
+		pressed.click([200, 200])
+		pressed.click([205, 205])
+		assert.deepStrictEqual(run(pressed.shapes(), pressed.first()), [
+			[100, 100],
+			[200, 100],
+			[200, 200],
+		])
+	})
+
+	it("leaves nothing when only its start was pressed", () => {
+		const made = worked([], "line", [])
+		made.click([100, 100])
+		made.press("Escape")
+		assert.deepStrictEqual(made.shapes(), [])
+		assert.strictEqual(made.gesture()._tag, "Idle")
+	})
+
+	it("keeps to steps of 15 degrees with Shift", () => {
+		const made = worked([], "line", [])
+		made.click([100, 100])
+		made.click([200, 124], null, { ...keys, shift: true })
+		made.press("Enter")
+		const [, end] = run(made.shapes(), made.first())
+		assert.deepStrictEqual(end, [199, 127])
+	})
+
+	it("ends by itself when an arrow reaches a shape, and that end stays on it", () => {
+		const box = shape("a", "rect", 300, 300)
+		const made = worked([box], "arrow", [])
+		made.click([100, 100])
+		made.click([350, 100])
+		made.click([350, 350], "a")
+		const arrow = made.shapes().find((each) => each.kind === "arrow")
+		if (arrow === undefined) {
+			throw new Error("no arrow")
+		}
+		assert.strictEqual(arrow.to?.shape, "a")
+		assert.deepStrictEqual(run(made.shapes(), arrow), [
+			[100, 100],
+			[350, 100],
+			[350, 294],
+		])
+		// the shape carried down: that end goes with it, and nothing else of the arrow
+		const moved = applyChanges(made.shapes(), [moveChanges(made.shapes(), ["a"], 0, 100)])
+		assert.deepStrictEqual(run(moved, arrow), [
+			[100, 100],
+			[350, 100],
+			[350, 394],
+		])
+	})
+
+	it("has only its two ends when it is an elbow", () => {
+		const made = worked([], "arrow", [], { route: "elbow" })
+		made.click([100, 100])
+		made.click([300, 200])
+		assert.deepStrictEqual(
+			[made.first().from, made.first().to],
+			[
+				{ x: 100, y: 100 },
+				{ x: 300, y: 200 },
+			],
+		)
+		assert.isUndefined(made.first().points)
+	})
+})
+
+describe("a line closed on its start", () => {
+	const ring = () => {
+		const made = worked([], "line", [], { fill: "#A5D8FF" })
+		made.click([100, 100])
+		made.click([300, 100])
+		made.click([300, 300])
+		made.click([112, 110])
+		return made
+	}
+
+	it("closes within 20px of it, and is filled with the background's color", () => {
+		const made = ring()
+		const line = made.first()
+		assert.deepStrictEqual(line.to, { x: 100, y: 100 })
+		assert.deepStrictEqual(
+			line.fills?.map((fill) => fill.color),
+			["#A5D8FF"],
+		)
+		const index = indexScene(made.shapes())
+		assert.isTrue(hitsShape(index, line, { x: 250, y: 150 }, 4))
+		assert.isFalse(hitsShape(index, line, { x: 150, y: 250 }, 4))
+		const svg = sceneToSvg([line], { sketch: true, background: null })?.svg ?? ""
+		assert.include(svg, 'fill="rgb(165 216 255 / 1)"')
+	})
+
+	it("offers the background, as an open line does not", () => {
+		const line = ring().first()
+		assert.isTrue(styleRows("select", [line]).background)
+		assert.isFalse(styleRows("select", [{ ...line, to: { x: 110, y: 300 } }]).background)
+	})
+})
+
+describe("a line that turns", () => {
+	const line: Shape = {
+		...shape("l", "line", 100, 100),
+		w: 200,
+		h: 100,
+		from: { x: 100, y: 100 },
+		to: { x: 300, y: 100 },
+		points: [[50, 100]],
+		route: "straight",
+	}
+
+	it("keeps its turns where they are when one end is moved", () => {
+		const made = worked([line], "select", ["l"])
+		made.pull("end-from", [100, 100], [50, 40])
+		assert.deepStrictEqual(run(made.shapes(), made.first()), [
+			[50, 40],
+			[150, 200],
+			[300, 100],
+		])
+	})
+
+	it("moves, sizes and turns over whole", () => {
+		const moved = applyChanges([line], [moveChanges([line], ["l"], 10, 20)])
+		const flipped = applyChanges([line], runCommand([line], ["l"], "flip-x", String).changes)
+		assert.deepStrictEqual(
+			[moved, flipped].map((shapes) => run(shapes, shapes[0] ?? line)),
+			[
+				[
+					[110, 120],
+					[160, 220],
+					[310, 120],
+				],
+				[
+					[300, 100],
+					[250, 200],
+					[100, 100],
+				],
+			],
+		)
+	})
+
+	it("bends through its turns when it is curved, inside its box", () => {
+		const curved: Shape = { ...line, route: "curved" }
+		const index = indexScene([curved])
+		const places = connectorLine(index, curved)
+		assert.isTrue(places.some((p) => r(p.x) === 150 && r(p.y) === 200))
+		const around = boundsOf(index, curved)
+		for (const p of places) {
+			assert.isAtMost(p.y, around.y + around.h)
+		}
+	})
+})
+
+describe("a line copied from another whiteboard", () => {
+	it("keeps its turns", () => {
+		const text = JSON.stringify({
+			type: "board/clipboard",
+			elements: [
+				{
+					id: "x",
+					type: "arrow",
+					x: 100,
+					y: 100,
+					width: 100,
+					height: 50,
+					points: [
+						[0, 0],
+						[100, -20],
+						[100, 50],
+					],
+				},
+			],
+		})
+		const shapes = boardShapes(text) ?? []
+		assert.deepStrictEqual(
+			shapes.map((each) => run(shapes, each)),
+			[
+				[
+					[100, 100],
+					[200, 80],
+					[200, 150],
+				],
+			],
+		)
 	})
 })

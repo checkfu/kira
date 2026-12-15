@@ -6,7 +6,8 @@ import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidde
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
 import { textLines } from "./TextBox.ts"
-import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
+import { isLoop } from "./Line.ts"
+import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
 // the canvas. A board's hand-drawn or clean paths, or a design's frames and boxes with their stacked
@@ -165,7 +166,14 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			return `<rect x="${n(path.mid.x - box.w / 2)}" y="${n(path.mid.y - box.h / 2)}" width="${n(box.w)}" height="${n(box.h)}" rx="4" fill="${ground}"/>${
 				textBlock(box.lines, path.mid.x, path.mid.y - box.h / 2 + 3, size, size * 1.25, "middle", color, familyOf(s, o.sketch), 400)}`
 		})()
-		return `<g${opacity}><path d="${o.sketch ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
+		// a line that goes all the way round is filled inside, as on the canvas
+		const inside = !isLoop(s) || fill === null ? "" : (() => {
+			const hatch = loopHatch(s, o.sketch, s.roughness ?? 1)
+			if (hatch === "") return `<path d="${path.d}" fill="${fill}"/>`
+			const clip = `wb-clip-${ctx.clips++}`
+			return `<clipPath id="${clip}"><path d="${path.d}"/></clipPath><g clip-path="url(#${clip})"><path d="${hatch}" transform="translate(${n(s.x)} ${n(s.y)})" fill="none" stroke="${fill}" stroke-width="${n(Math.max(1, Math.min(2, width / 2 + 0.5)))}" stroke-linecap="round"/></g>`
+		})()
+		return `<g${opacity}>${inside}<path d="${o.sketch ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
 	}
 	if (o.look === "design" && isBox(s)) return designBox(index, s, o, ctx, kids)
 	switch (s.kind) {

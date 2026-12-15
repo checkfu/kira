@@ -1,7 +1,8 @@
 import { Schema } from "effect"
 import { type Camera, toScreen, toWorld } from "./Camera.ts"
-import { type Box, center, containsBox, containsPoint, elbowPoints, intersects, nearSegment, type Point, rotatePoint } from "./Geometry.ts"
+import { type Box, center, containsBox, containsPoint, intersects, nearSegment, type Point, rotatePoint } from "./Geometry.ts"
 import { hitsOutlines, outlinesOf } from "./Path.ts"
+import { insideRing, isLoop, lineThrough } from "./Line.ts"
 import { ancestorsOf, connectorEnds, connectorVia, type HandleName, isConnector, isHidden, isLocked, type SceneIndex, type Shape, boundsOf } from "./Scene.ts"
 
 // What a point on the canvas lands on, from the scene alone: the shape under a pointer or a finger,
@@ -40,10 +41,10 @@ const curve = (a: Point, b: Point): ReadonlyArray<Point> => {
 /** The points a connector's line runs through, in world units. */
 export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
 	const [a, b] = connectorEnds(index, shape)
+	const via = connectorVia(shape)
+	if (via !== undefined) return lineThrough(a, via, b, shape.route)
 	if (shape.route === "curved") return curve(a, b)
 	if (shape.route === "elbow") {
-		const via = connectorVia(shape)
-		if (via !== undefined) return elbowPoints(a, via, b)
 		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
 			const mx = (a.x + b.x) / 2
 			return [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b]
@@ -59,7 +60,11 @@ export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Po
  * stroke of ink takes points within `reach` world units of it, so a thin line stays easy to hit.
  */
 export const hitsShape = (index: SceneIndex, shape: Shape, point: Point, reach: number): boolean => {
-	if (isConnector(shape)) return nearPolyline(point, connectorLine(index, shape), Math.max(reach, (shape.strokeWidth ?? 2) / 2))
+	if (isConnector(shape)) {
+		const line = connectorLine(index, shape)
+		if (nearPolyline(point, line, Math.max(reach, (shape.strokeWidth ?? 2) / 2))) return true
+		return isLoop(shape) && (shape.fills ?? []).some((f) => f.visible !== false) && insideRing(point, line)
+	}
 	const p = local(index, shape, point)
 	if (shape.kind === "draw") {
 		const width = (shape.strokeWidth ?? 2) * (shape.highlight === true ? 4 : 1)

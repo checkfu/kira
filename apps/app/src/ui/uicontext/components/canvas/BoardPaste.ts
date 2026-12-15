@@ -1,3 +1,4 @@
+import { placeLine } from "./Line.ts"
 import type { ArrowHead, Dash, FillStyle, Paint, Shape } from "./Scene.ts"
 import { ROUND, sketchFonts } from "./Sketch.ts"
 
@@ -94,11 +95,12 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 				const [first, last] = [points[0]!, points[points.length - 1]!]
 				const bound = (v: unknown) => ids.get(str(rec(v)?.["elementId"]))
 				const fromShape = bound(e["startBinding"]), toShape = bound(e["endBinding"])
+				const elbow = e["elbowed"] === true
+				const { points: between, ...placed } = placeLine({ x: r2(x + first[0]), y: r2(y + first[1]), ...(fromShape !== undefined && { shape: fromShape }) }, { x: r2(x + last[0]), y: r2(y + last[1]), ...(toShape !== undefined && { shape: toShape }) }, elbow ? [] : points.slice(1, -1).map((p) => ({ x: r2(x + p[0]), y: r2(y + p[1]) })))
 				return [{
-					...base, kind: type, name: type === "arrow" ? "Arrow" : "Line", ...stroke,
-					from: { x: r2(x + first[0]), y: r2(y + first[1]), ...(fromShape !== undefined && { shape: fromShape }) },
-					to: { x: r2(x + last[0]), y: r2(y + last[1]), ...(toShape !== undefined && { shape: toShape }) },
-					route: e["elbowed"] === true ? "elbow" : points.length > 2 ? "curved" : "straight",
+					...base, kind: type, name: type === "arrow" ? "Arrow" : "Line", ...stroke, ...(type === "line" && filled), ...placed,
+					...(between.length > 0 && { points: between }),
+					route: elbow ? "elbow" : points.length > 2 && rounded ? "curved" : "straight",
 					startHead: head(e["startArrowhead"]), endHead: type === "arrow" ? head(e["endArrowhead"]) : "none",
 				}]
 			}

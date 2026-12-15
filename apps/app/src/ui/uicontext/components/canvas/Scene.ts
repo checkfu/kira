@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { type Box, box, boxFromPoints, center, edgePoint, type Point, rotatedBounds, union } from "./Geometry.ts"
 import { fitLabels } from "./Labels.ts"
+import { boxAround, lineThrough } from "./Line.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
 import { fitTexts } from "./TextBox.ts"
 
@@ -176,7 +177,7 @@ const shapeFields = {
 	font: Schema.optional(TextStyle),
 	/** a whiteboard text's way to its box; one kept without it keeps the box it has */
 	textBox: Schema.optional(TextBox),
-	/** a freehand stroke's points, relative to x and y */
+	/** a freehand stroke's points, or those a line or arrow passes between its ends, relative to x and y */
 	points: Schema.optional(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
 	/** a `path` layer's nodes and curves */
 	path: Schema.optional(VectorPath),
@@ -319,13 +320,13 @@ const attachPoint = (shape: Shape, toward: Point, gap = 6): Point => {
 
 // --- bounds ---------------------------------------------------------------------------------------
 
-/** A connector's two ends, following the shapes it's attached to. */
-/** An elbow connector's waypoints in world units: its `points`, which are relative to its x and y. */
+/** The points a connector passes between its ends, in world units: its `points`, which are relative to its x and y. */
 export const connectorVia = (shape: Shape): ReadonlyArray<Point> | undefined =>
-	isConnector(shape) && shape.route === "elbow" && shape.points !== undefined && shape.points.length > 0
+	isConnector(shape) && shape.points !== undefined && shape.points.length > 0
 		? shape.points.map(([px, py]) => ({ x: shape.x + px, y: shape.y + py }))
 		: undefined
 
+/** A connector's two ends, following the shapes it's attached to. */
 export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point, Point] => {
 	const from = shape.from ?? { x: shape.x, y: shape.y }
 	const to = shape.to ?? { x: shape.x + shape.w, y: shape.y + shape.h }
@@ -336,8 +337,8 @@ export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point,
 	const towardTo = toBox === undefined ? to : center(toBox)
 	const towardFrom = fromBox === undefined ? from : center(fromBox)
 	// an elbow leaves and enters at the middle of a side, so its corners land square
+	const via = connectorVia(shape)
 	if (shape.route === "elbow") {
-		const via = connectorVia(shape)
 		const across = Math.abs(towardTo.x - towardFrom.x) >= Math.abs(towardTo.y - towardFrom.y)
 		const side = (b: Box, toward: Point, horizontal: boolean): Point => {
 			const c = center(b)
@@ -352,9 +353,10 @@ export const connectorEnds = (index: SceneIndex, shape: Shape): readonly [Point,
 			toBox === undefined ? { x: to.x, y: to.y } : via === undefined ? side(toBox, towardFrom, across) : facing(toBox, via[via.length - 1]!),
 		]
 	}
+	// an end faces where the line goes next: its first turn, or the other end
 	return [
-		fromShape === undefined ? { x: from.x, y: from.y } : attachPoint(fromShape, towardTo),
-		toShape === undefined ? { x: to.x, y: to.y } : attachPoint(toShape, towardFrom),
+		fromShape === undefined ? { x: from.x, y: from.y } : attachPoint(fromShape, via?.[0] ?? towardTo),
+		toShape === undefined ? { x: to.x, y: to.y } : attachPoint(toShape, via?.at(-1) ?? towardFrom),
 	]
 }
 
@@ -363,7 +365,7 @@ export const boundsOf = (index: SceneIndex, shape: Shape): Box => {
 	if (isConnector(shape)) {
 		const [a, b] = connectorEnds(index, shape)
 		const via = connectorVia(shape)
-		return via === undefined ? boxFromPoints(a, b) : union([a, ...via, b].map((p) => boxFromPoints(p, p))) ?? boxFromPoints(a, b)
+		return via === undefined ? boxFromPoints(a, b) : boxAround(lineThrough(a, via, b, shape.route))
 	}
 	return rotatedBounds(box(shape.x, shape.y, shape.w, shape.h), shape.rotation ?? 0)
 }

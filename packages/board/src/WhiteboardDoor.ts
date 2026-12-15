@@ -91,6 +91,14 @@ const settable = {
 	stroke: Schema.optional(Color),
 	from: Schema.optional(End.annotate({ description: "Where a line or an arrow starts" })),
 	to: Schema.optional(End.annotate({ description: "Where a line or an arrow ends" })),
+	points: Schema.optional(
+		Schema.Array(Schema.Struct({ x: Place, y: Place }))
+			.check(Schema.isMaxLength(100))
+			.annotate({
+				description:
+					"The places a line or an arrow turns at between its ends, in order. Given with from and to; left out, it runs straight from one to the other. A line of two or more that ends where it starts has an inside, which fill colors",
+			}),
+	),
 }
 
 /** A shape as an agent draws it. */
@@ -127,16 +135,24 @@ const NAMES = new Map<string, string>([
 export const isDoorKind = (kind: unknown): boolean =>
 	typeof kind === "string" && DOOR_KINDS.some((each) => each === kind)
 
-/** The box around a connector's two ends. */
-const boxOf = (
-	from: { readonly x: number; readonly y: number },
-	to: { readonly x: number; readonly y: number },
-) => ({
-	x: Math.min(from.x, to.x),
-	y: Math.min(from.y, to.y),
-	w: Math.abs(to.x - from.x),
-	h: Math.abs(to.y - from.y),
-})
+interface At {
+	readonly x: number
+	readonly y: number
+}
+
+/** A connector's box, around its ends and where it turns, and its turns from the box's corner, as they are kept. */
+const placed = (from: At, to: At, turns: ReadonlyArray<At>) => {
+	const all = [from, ...turns, to]
+	const x = Math.min(...all.map((at) => at.x))
+	const y = Math.min(...all.map((at) => at.y))
+	return {
+		x,
+		y,
+		w: Math.max(...all.map((at) => at.x)) - x,
+		h: Math.max(...all.map((at) => at.y)) - y,
+		points: turns.map((at) => [at.x - x, at.y - y]),
+	}
+}
 
 /** An end as it is kept: its point, and the shape it is on when it is on one. */
 const endOf = (end: {
@@ -217,8 +233,11 @@ const written = (id: string, kind: string, given: DoorShapeEdit, whole: boolean)
 		) {
 			throw refusal("BadInput", `A ${kind} has both ends: give from and to together.`)
 		}
+		if (given.points !== undefined && given.from === undefined) {
+			throw refusal("BadInput", `Give a ${kind}'s points with its from and to.`)
+		}
 	} else {
-		if (given.from !== undefined || given.to !== undefined) {
+		if (given.from !== undefined || given.to !== undefined || given.points !== undefined) {
 			throw refusal(
 				"BadInput",
 				`Only a line or an arrow has ends: place a ${kind} by x, y, w and h.`,
@@ -226,6 +245,10 @@ const written = (id: string, kind: string, given: DoorShapeEdit, whole: boolean)
 		}
 	}
 	const set = whole && !connector ? sized(kind, given) : given
+	const ends =
+		set.from === undefined || set.to === undefined
+			? undefined
+			: placed(set.from, set.to, set.points ?? [])
 	return {
 		...(set.name === undefined ? {} : { name: set.name }),
 		...(set.x === undefined ? {} : { x: set.x }),
@@ -235,9 +258,9 @@ const written = (id: string, kind: string, given: DoorShapeEdit, whole: boolean)
 		...(set.text === undefined ? {} : { text: set.text }),
 		...(set.fill === undefined ? {} : { fills: paint(id, "f", set.fill) }),
 		...(set.stroke === undefined ? {} : { strokes: paint(id, "s", set.stroke) }),
-		...(set.from === undefined || set.to === undefined
+		...(set.from === undefined || set.to === undefined || ends === undefined
 			? {}
-			: { from: endOf(set.from), to: endOf(set.to), ...boxOf(set.from, set.to) }),
+			: { from: endOf(set.from), to: endOf(set.to), ...ends }),
 	}
 }
 
@@ -389,6 +412,19 @@ const labelsFolded = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	return read.filter((shape) => !folded.has(shape["id"]))
 }
 
+/** A line or an arrow with its turns where they are on the whiteboard, as an agent gives them. */
+const turnsForDoor = (shape: Shape): Shape => {
+	const { points, x, y } = shape
+	return !CONNECTORS.has(String(shape["kind"])) || !Array.isArray(points)
+		? shape
+		: {
+				...shape,
+				points: points.flatMap((at: unknown) =>
+					Array.isArray(at) ? [{ x: num(x) + num(at[0]), y: num(y) + num(at[1]) }] : [],
+				),
+			}
+}
+
 /**
  * A whiteboard's shapes as a read answers them: as they are kept, the first of them, with any
  * field too long to read (a pen stroke's points, a picture held in its address) left out and
@@ -399,7 +435,7 @@ export const shapesForDoor = (all: ReadonlyArray<Shape>) => {
 	return {
 		shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
 			Object.fromEntries(
-				Object.entries(shape).map(([field, value]) => {
+				Object.entries(turnsForDoor(shape)).map(([field, value]) => {
 					const length = JSON.stringify(value).length
 					return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
 				}),

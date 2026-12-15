@@ -1,4 +1,5 @@
 import { elbowPoints, type Point } from "./Geometry.ts"
+import { halfway, lineThrough, smoothPieces } from "./Line.ts"
 import type { ArrowHead, FillStyle, Shape } from "./Scene.ts"
 
 // Sketch: the paths a canvas draws a shape with, either clean or hand-drawn. Hand-drawn strokes wobble
@@ -179,15 +180,26 @@ export const shapePaths = (shape: Pick<Shape, "id" | "kind" | "w" | "h" | "radiu
 			stroke = [...sides, ...corners].join(" ")
 		} else stroke = area
 	}
-	const gap = width * 4
-	const fill = shape.fillStyle ?? "solid"
-	const hatch = fill === "hachure" ? hatchLines(w, h, gap, -0.72, rand, rough)
-		: fill === "cross-hatch" ? `${hatchLines(w, h, gap, -0.72, rand, rough)} ${hatchLines(w, h, gap, 0.85, rand, rough)}`
-		: ""
-	return { area, stroke, hatch }
+	return { area, stroke, hatch: hatching(shape, w, h, rand, rough) }
 }
 
+/** The hatching a shape's fill style asks for, in its own box; none for a solid one. */
+const hatching = (shape: Pick<Shape, "strokeWidth" | "fillStyle">, w: number, h: number, rand: Rand, rough: number) => {
+	const gap = (shape.strokeWidth ?? 2) * 4
+	const fill = shape.fillStyle ?? "solid"
+	return fill === "hachure" ? hatchLines(w, h, gap, -0.72, rand, rough)
+		: fill === "cross-hatch" ? `${hatchLines(w, h, gap, -0.72, rand, rough)} ${hatchLines(w, h, gap, 0.85, rand, rough)}`
+		: ""
+}
+
+/** The hatching inside a line that goes all the way round, from its box's corner. */
+export const loopHatch = (shape: Pick<Shape, "id" | "w" | "h" | "strokeWidth" | "fillStyle">, sketch: boolean, roughness = 1) =>
+	hatching(shape, Math.max(1, shape.w), Math.max(1, shape.h), sequence(seedOf(shape.id)), sketch ? roughness : 0)
+
 // --- connectors ---------------------------------------------------------------------------------
+
+/** A curve's pieces as one path. */
+const smoothPath = (pieces: ReturnType<typeof smoothPieces>) => `M${pt(pieces[0]![0])}${pieces.map(([, c1, c2, end]) => ` C${pt(c1)} ${pt(c2)} ${pt(end)}`).join("")}`
 
 /** The middle of a polyline's longest run: where its label sits. */
 const longestMid = (pts: ReadonlyArray<Point>): Point => {
@@ -205,6 +217,12 @@ const longestMid = (pts: ReadonlyArray<Point>): Point => {
  * waypoints runs through them, so it can go around shapes instead of through them.
  */
 export const routePath = (a: Point, b: Point, route: Shape["route"], via?: ReadonlyArray<Point>): { readonly d: string; readonly before: Point; readonly after: Point; readonly mid: Point } => {
+	if (route !== "elbow" && via !== undefined && via.length > 0) {
+		const mid = halfway(lineThrough(a, via, b, route))
+		if (route !== "curved") return { d: [a, ...via, b].map((p, i) => `${i === 0 ? "M" : "L"}${pt(p)}`).join(" "), before: via[via.length - 1]!, after: via[0]!, mid }
+		const pieces = smoothPieces([a, ...via, b])
+		return { d: smoothPath(pieces), before: pieces[pieces.length - 1]![2], after: pieces[0]![1], mid }
+	}
 	if (route === "elbow" && via !== undefined && via.length > 0) {
 		const pts = elbowPoints(a, via, b)
 		return { d: pts.map((p, i) => `${i === 0 ? "M" : "L"}${pt(p)}`).join(" "), before: pts[pts.length - 2]!, after: pts[1]!, mid: longestMid(pts) }
@@ -231,6 +249,20 @@ export const routePath = (a: Point, b: Point, route: Shape["route"], via?: Reado
 /** The same route drawn by hand: each straight run wobbles, a curve gets a second, offset pass. */
 export const sketchRoute = (id: string, a: Point, b: Point, route: Shape["route"], roughness = 1, via?: ReadonlyArray<Point>) => {
 	const rand = sequence(seedOf(id))
+	if (route !== "elbow" && via !== undefined && via.length > 0) {
+		const pts = [a, ...via, b]
+		if (route !== "curved") return pts.slice(1).map((p, i) => sketchLine(pts[i]!, p, rand, roughness)).join(" ")
+		// the second pass wanders off the first between the points, and each piece starts where the last one ended
+		const pieces = smoothPieces(pts)
+		const j = (p: Point, by: number) => ({ x: p.x + spread(rand) * by * roughness, y: p.y + spread(rand) * by * roughness })
+		let from = j(a, 1.5)
+		const second = pieces.map(([, c1, c2, end]) => {
+			const start = from
+			from = j(end, 1.5)
+			return [start, j(c1, 3), j(c2, 3), from] as const
+		})
+		return `${smoothPath(pieces)} ${smoothPath(second)}`
+	}
 	if (route === "elbow" && via !== undefined && via.length > 0) {
 		const pts = elbowPoints(a, via, b)
 		return pts.slice(1).map((p, i) => sketchLine(pts[i]!, p, rand, roughness * 0.8)).join(" ")
