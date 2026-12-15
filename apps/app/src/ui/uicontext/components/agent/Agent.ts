@@ -129,7 +129,8 @@ export const makeRegistry = (
 	/** a suffixed id that was given its plain id back → the id it has now */
 	const aliases = new Map<string, string>()
 	const warned = new Set<string>()
-	const warn = options.warn ?? ((message: string) => console.warn(message))
+	const warn =
+		options.warn ?? ((message: string) => void Effect.runSync(Effect.logWarning(message)))
 	const settle = options.settle ?? ((check: () => void) => void setTimeout(check, 100))
 	const free = (id: string) => {
 		if (!slots.has(id)) {
@@ -532,7 +533,9 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 				try {
 					return Context.get(context, AgentRegistry).register(entry)
 				} catch (error) {
-					console.warn(`${spec.component} "${id}" isn't available to agents.`, error)
+					Effect.runSync(
+						Effect.logWarning(`${spec.component} "${id}" isn't available to agents.`, error),
+					)
 					return () => {}
 				}
 			},

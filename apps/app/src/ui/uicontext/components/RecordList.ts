@@ -3027,13 +3027,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const menuRow =
 							area === undefined
 								? attrs
-								: (
-										area(
-											attrs.attr("tabindex", "-1"),
-											`${rowMenuPrefix}${item.id}`,
-											rowStyle,
-										) as typeof attrs
-									).on("keydown", listKeys, { preventDefault: true })
+								: area(attrs.attr("tabindex", "-1"), `${rowMenuPrefix}${item.id}`, rowStyle).on(
+										"keydown",
+										listKeys,
+										{ preventDefault: true },
+									)
 						// the row the mouse comes onto: the keys act on it (`pointed`), and an open peek card shows it
 						const row = menuRow.on("pointerenter", ({ pointerType }) =>
 							pointerType === "mouse" ? RecordListMessage.HoveredRow({ item: item.id }) : undefined,

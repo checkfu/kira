@@ -64,6 +64,12 @@ const rec = (v: unknown): Rec | undefined =>
 const num = (v: unknown, fallback = 0) =>
 	typeof v === "number" && Number.isFinite(v) ? v : fallback
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback)
+/** A text's place in its container, when it names one the canvas has. */
+const sideOf = (v: string): "top" | "bottom" | undefined =>
+	v === "top" || v === "bottom" ? v : undefined
+/** Where an arrow's end is held on its shape, when it names a way the canvas has. */
+const heldOf = (v: unknown): "inside" | "orbit" | undefined =>
+	v === "inside" || v === "orbit" ? v : undefined
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** The board's elements, if `text` is a copy from another whiteboard or a file of one. */
@@ -192,7 +198,7 @@ export const readBoard = (
 	}
 	const fontOf = (e: Rec) => {
 		const align = str(e["textAlign"]),
-			valign = str(e["verticalAlign"])
+			valign = sideOf(str(e["verticalAlign"]))
 		return {
 			family: fontFor(num(e["fontFamily"], 1)),
 			size: r2(num(e["fontSize"], 20)),
@@ -205,8 +211,7 @@ export const readBoard = (
 					: align === "right"
 						? ("right" as const)
 						: ("left" as const),
-			...(str(e["containerId"]) !== "" &&
-				(valign === "top" || valign === "bottom") && { valign: valign as "top" | "bottom" }),
+			...(str(e["containerId"]) !== "" && valign !== undefined && { valign }),
 		}
 	}
 	const wordsOf = (e: Rec) => str(e["originalText"], str(e["text"]))
@@ -386,7 +391,7 @@ export const readBoard = (
 						shape,
 						...(stays && {
 							fixed: [num(at[0]), num(at[1])] as const,
-							mode: mode as "inside" | "orbit",
+							mode: heldOf(mode),
 						}),
 					}
 				}

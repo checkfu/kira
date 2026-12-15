@@ -59,7 +59,6 @@ export default defineConfig({
 			// once the kit keeps it, and none is added.
 			files: ["apps/app/src/ui/uicontext/**"],
 			rules: {
-				"@typescript-eslint/no-unnecessary-type-assertion": "off",
 				"@typescript-eslint/no-explicit-any": "off",
 				"@typescript-eslint/no-non-null-assertion": "off",
 				"@typescript-eslint/no-unsafe-argument": "off",
@@ -70,7 +69,6 @@ export default defineConfig({
 				"effecttsgo/any-unknown-in-error-context": "off",
 				"effecttsgo/schema-number": "off",
 				"effecttsgo/unsafe-effect-type-assertion": "off",
-				"no-console": "off",
 				"quality/no-known-value-widening": "off",
 				"quality/no-object-parameters": "off",
 				"quality/no-unsafe-dictionary-type": "off",
