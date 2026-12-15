@@ -265,6 +265,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** whether this opening came from Enter in the docs list */
 	Opened: { byKey: Schema.Boolean },
 	TitleFocused: {},
+	/** the line a notice named was found and shown, or never drawn: either way the looking is over */
+	Revealed: {},
 	LeftEditor: {},
 	/** the page was hidden: the text and the title go at once, as a hidden page may be discarded */
 	PageHidden: {},
@@ -398,6 +400,58 @@ const untouched = (
 	(model.title?.words ?? props.title) === UNTITLED &&
 	toMarkdown(writtenMentions(model.blocks)).trim() === ""
 
+/** Words as a search reads them: letters and digits, one case, the marks around them gone. */
+const plain = (words: string): string =>
+	words
+		.toLowerCase()
+		.replaceAll(/[^\p{L}\p{N}]+/gu, " ")
+		.trim()
+
+/**
+ * The first of these blocks that holds `line`, found by the line's first words as a notice quotes
+ * it, whatever marks or case the text drew them in; undefined when none does.
+ */
+export const blockHolding = <B extends { readonly textContent: string | null }>(
+	blocks: ReadonlyArray<B>,
+	line: string,
+): B | undefined => {
+	const wanted = plain(line).slice(0, 48)
+	return wanted === ""
+		? undefined
+		: blocks.find((block) => plain(block.textContent ?? "").includes(wanted))
+}
+
+/** How many times, and how far apart, the editor is looked at for the line while it is drawn. */
+const LOOKS = 40
+const LOOK_EVERY = "150 millis"
+
+/**
+ * Scrolls the block holding `line` to the middle of the page and lets it glow a moment, once the
+ * editor has drawn it: the text arrives after the page, so it looks until it is there, then gives up
+ * and leaves the doc at its top.
+ */
+const revealLine = (line: string) =>
+	Effect.gen(function* () {
+		if (typeof document === "undefined") {
+			return
+		}
+		for (let look = 0; look < LOOKS; look += 1) {
+			const found = blockHolding(
+				Array.from(document.querySelector<HTMLElement>('[aria-label="Doc text"]')?.children ?? []),
+				line,
+			)
+			if (found instanceof HTMLElement) {
+				found.scrollIntoView({ block: "center", behavior: "smooth" })
+				found.animate(
+					[{ backgroundColor: "rgba(255, 200, 0, 0.35)" }, { backgroundColor: "transparent" }],
+					{ duration: 2200, easing: "ease-out" },
+				)
+				return
+			}
+			yield* Effect.sleep(LOOK_EVERY)
+		}
+	})
+
 const TitleField = Html.ref("DocBody.title", "textarea")
 
 /** Asks, once as the page starts, whether this doc was opened with Enter from the docs list. */
@@ -438,6 +492,11 @@ export const DocBody = Html.component({
 		home: Schema.NullOr(Schema.String),
 		/** this site's address: a line that is a link to one of its issues or docs draws as a card */
 		site: Schema.String,
+		/**
+		 * A line of the text to show the reader first: a notice that named them in it opens the doc
+		 * with that line scrolled into view. Left out, the doc opens at its top.
+		 */
+		reveal: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		blocks: Schema.Array(Block),
@@ -588,6 +647,7 @@ export const DocBody = Html.component({
 	subscriptions: ($) => {
 		const sync = $.model.sync
 		const typed = unsent(sync)
+		const reveal = $.props.reveal
 		// the items are read when the page opens, and again whenever the board's text is one this
 		// page has not had (someone else edited it), or has changed more times than the page holds:
 		// a revert brings back a text the page had, by its digest, and only the count says so
@@ -596,6 +656,11 @@ export const DocBody = Html.component({
 			!$.model.known.includes($.props.body) ||
 			(($.props.edits ?? 0) > $.model.held.seq && ($.props.edits ?? 0) > $.model.asked)
 		return [
+			// a notice that named the reader in a line opens the doc at it, once the text is drawn
+			reveal !== undefined &&
+				Subscription.make("doc-reveal", `${$.props.id}:${reveal}`, () =>
+					Stream.fromEffect(revealLine(reveal)).pipe(Stream.map(() => DocBodyMessage.Revealed())),
+				),
 			// this page is on the doc for as long as it shows it, and hears who else is
 			!$.props.archived &&
 				Subscription.make("here", $.props.id, () =>
@@ -861,6 +926,7 @@ export const DocBody = Html.component({
 			Opened: ({ byKey }) =>
 				byKey ? $.run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused())) : $.model,
 			TitleFocused: () => $.model,
+			Revealed: () => $.model,
 			LeftEditor: () => save(),
 			// the text as leaving the editor sends it, and a title being typed as a pause sends it
 			PageHidden: () => {

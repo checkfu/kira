@@ -241,7 +241,16 @@ export const InboxSubject = Html.component({
 							: notice.subjectType === "doc"
 								? DocPage(h, {
 										key: `inbox-doc:${notice.subject}`,
-										props: { id: notice.subject, site: h.props.site },
+										props: {
+											id: notice.subject,
+											site: h.props.site,
+											// named in a line of it: opens scrolled to that line, as the row quotes it
+											...(notice.reason === "mention" &&
+											notice.message === null &&
+											notice.excerpt !== null
+												? { reveal: notice.excerpt }
+												: {}),
+										},
 									})
 								: notice.subjectType === "row"
 									? RowPage(h, {
