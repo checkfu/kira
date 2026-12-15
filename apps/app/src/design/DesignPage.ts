@@ -46,7 +46,7 @@ import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
-import { LayerTold } from "@kira/board/Designs"
+import { CANVAS_OPS, LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { codeOf, CODE_COPIED } from "./CopyAs.ts"
@@ -196,6 +196,8 @@ import {
 import { BringPictures } from "../kira/DesignPictures.ts"
 import type { HeldFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
+import { PageList } from "./PageList.ts"
+import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
 import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
@@ -522,6 +524,8 @@ const DesignPageMade = Html.component({
 		),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
+		/** the page whose name is being typed over in the list of pages */
+		renamingPage: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the design's name in the header: shown, or being typed in its place */
 		naming: Schema.optional(Naming),
 		/** whether the view still owes what is drawn a framing */
@@ -2001,7 +2005,10 @@ const DesignPageMade = Html.component({
 				const row = menu.open ? layerOfMenuRow(menu.target) : null
 				const opened = row === null ? $.evolve({}) : menuFor(row)
 				// closed, it forgets what was under the pointer: it is the layer menu again
-				const under = menu.open && row === null ? ($.model.choice?.under ?? []) : []
+				const under =
+					menu.open && row === null && pageOfMenu(menu.target) === null
+						? ($.model.choice?.under ?? [])
+						: []
 				return opened.evolve({ choice: { menu, under } })
 			},
 			ReadDeepPick: ({ on }) => $.evolve({ deep: on }),
@@ -2724,28 +2731,47 @@ const DesignPageMade = Html.component({
 				])
 			},
 			// the page before it is shown next; undone like any other edit
-			RemovedPage: () => {
-				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-				const page = shownPage()
-				if (page === undefined || pages.length < 2) {
+			RemovedPage: ({ page }) => {
+				const pages = canvas?.pages ?? []
+				return pages.length < 2 ||
+					!pages.some((each) => each.id === page) ||
+					readFile($.queries)?.archived === true
+					? $.model
+					: edit([{ _tag: "SetPage", page, slot: "deleted", value: "1" }]).evolve(
+							shownPage()?.id === page ? { page: pageBeside(pages, page), selected: null } : {},
+						)
+			},
+			RenamingPage: ({ page }) =>
+				readFile($.queries)?.archived === true ? $.model : $.evolve({ renamingPage: page }),
+			MovedPage: ({ page, over, side }) => {
+				const move = pageMoved(canvas?.pages ?? [], page, over, side)
+				return move === undefined || readFile($.queries)?.archived === true ? $.model : edit([move])
+			},
+			// the copy is shown once the canvas read holds it
+			DuplicatedPage: ({ page: id }) => {
+				const pages = canvas?.pages ?? []
+				const page = pages.find((each) => each.id === id)
+				if (page === undefined || readFile($.queries)?.archived === true) {
 					return $.model
 				}
-				const at = pages.indexOf(page)
-				const next = pages[at === 0 ? 1 : at - 1]
-				return $.evolve({
-					page: next?.id ?? null,
-					selected: null,
-					error: null,
-					steps: cleared,
-				}).run(
-					EditCanvas.make({
-						id: $.props.id,
-						changes: [{ _tag: "SetPage", page: page.id, slot: "deleted", value: "1" }],
-					}).pipe(
+				const copy = pageCopied(pages, layers, page, minted)
+				// one edit, so one undo takes it back: no more than one may hold
+				if (copy.changes.length > CANVAS_OPS) {
+					return $.evolve({ error: "This page has too much on it to copy at once." })
+				}
+				return $.evolve({ error: null, steps: cleared, made }).run(
+					EditCanvas.make({ id: $.props.id, changes: [...copy.changes] }).pipe(
 						Command.match({
-							onSuccess: () => DesignPageMessage.Edited({ reason: null }),
-							onFailure: (failure) => DesignPageMessage.Edited({ reason: failureText(failure) }),
+							onSuccess: (outcomes) =>
+								DesignPageMessage.AddedPage(
+									outcomes[0] === "applied"
+										? { page: copy.page, reason: null }
+										: { page: null, reason: "The page could not be copied." },
+								),
+							onFailure: (failure) =>
+								DesignPageMessage.AddedPage({ page: null, reason: failureText(failure) }),
 						}),
+						Command.afterRefetch(READ_BACK),
 					),
 				)
 			},
@@ -2850,12 +2876,24 @@ const DesignPageMade = Html.component({
 								trail: [...$.model.mode.trail, frame],
 							}),
 						}),
-			NamedPage: ({ name }) => {
-				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
-				return page === undefined || name === "" || name === page.name
+			NamedPage: ({ page: id, name }) => {
+				const page = canvas?.pages.find((each) => each.id === id)
+				const named = name.trim()
+				return page === undefined || named === "" || named === page.name
 					? $.model
-					: edit([{ _tag: "SetPage", page: page.id, slot: "name", value: name }])
+					: edit([{ _tag: "SetPage", page: id, slot: "name", value: named }])
+			},
+			// heard too as Escape takes the field away: given up by then, it names nothing
+			RenamedPage: ({ page: id, name }) => {
+				const named = name.trim()
+				const was = canvas?.pages.find((each) => each.id === id)?.name
+				return $.model.renamingPage !== id
+					? $.model
+					: named === "" || named === was
+						? $.evolve({ renamingPage: null })
+						: edit([{ _tag: "SetPage", page: id, slot: "name", value: named }]).evolve({
+								renamingPage: null,
+							})
 			},
 			ClickedVersion: ({ mark }) =>
 				$.evolve({
@@ -3545,6 +3583,7 @@ const DesignPageMade = Html.component({
 					]
 		// what a right click is about: every layer under the pointer, or what is picked
 		const under = model.choice?.under ?? []
+		const menuPage = pageOfMenu(model.choice?.menu.target ?? null)
 		const menuOn = {
 			selected,
 			count: 1 + also.size,
@@ -3861,8 +3900,16 @@ const DesignPageMade = Html.component({
 							key: "layers-here",
 							state: model.choice?.menu ?? contextMenuClosed,
 							onStateChange: (menu) => DesignPageMessage.ChangedChoice({ menu }),
-							entries: under.length > 0 ? choices(layers, under) : layerEntries(menuOn),
+							entries:
+								menuPage !== null
+									? pageEntries(pages.length)
+									: under.length > 0
+										? choices(layers, under)
+										: layerEntries(menuOn),
 							onSelect: (event) => {
+								if (menuPage !== null) {
+									return pageAsked(event, menuPage)
+								}
 								if (under.length === 0) {
 									return layerPicked(event, menuOn)
 								}
@@ -3876,14 +3923,29 @@ const DesignPageMade = Html.component({
 								locked ||
 								typing !== null ||
 								model.renaming !== null ||
+								(model.renamingPage ?? null) !== null ||
 								commentingAt(model.mode) !== null,
 							view: (area) =>
 								h.div.attrs(sx(styles.both)).children(
 									SidePanel(h, {
 										locked,
 										menuArea: area,
-										pages,
-										page: page?.id,
+										pages: PageList(h, {
+											locked,
+											pages,
+											page: page?.id,
+											renaming: model.renamingPage ?? null,
+											menuArea: area,
+											to: {
+												added: () => DesignPageMessage.ClickedAddPage(),
+												picked: (id) => DesignPageMessage.PickedPage({ page: id }),
+												renaming: (id) => DesignPageMessage.RenamingPage({ page: id }),
+												renamed: (id, name) => DesignPageMessage.RenamedPage({ page: id, name }),
+												moved: (id, over, side) =>
+													DesignPageMessage.MovedPage({ page: id, over, side }),
+												idle: () => DesignPageMessage.Pointed(),
+											},
+										}),
 										tops,
 										inside,
 										selected: pickedId,
@@ -3901,8 +3963,6 @@ const DesignPageMade = Html.component({
 											props: { id: h.props.id, locked },
 										}),
 										to: {
-											pageAdded: () => DesignPageMessage.ClickedAddPage(),
-											pagePicked: (id) => DesignPageMessage.PickedPage({ page: id }),
 											picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
 											hovered: (layer) => DesignPageMessage.Hovered({ layer }),
 											renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
@@ -4238,8 +4298,9 @@ const DesignPageMade = Html.component({
 										stroked: (width) => DesignPageMessage.Stroked({ width }),
 										moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 										linked: (frame) => DesignPageMessage.Linked({ frame }),
-										pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
-										pageRemoved: () => DesignPageMessage.RemovedPage(),
+										pageNamed: (name) =>
+											DesignPageMessage.NamedPage({ page: page?.id ?? "", name }),
+										pageRemoved: () => DesignPageMessage.RemovedPage({ page: page?.id ?? "" }),
 										screened: (width, height) => DesignPageMessage.Screened({ width, height }),
 										picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 										eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),

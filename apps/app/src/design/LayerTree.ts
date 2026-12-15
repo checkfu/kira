@@ -26,7 +26,7 @@ const MARKS: Record<Where, string> = {
  * inside it. The row it would go to is marked while it is carried; the mark is the mount's own
  * and gone when the row is let go.
  */
-const Drag = Mount.makeStream("DesignTree.Drag", {}, (node: HTMLElement) =>
+export const Drag = Mount.makeStream("DesignTree.Drag", {}, (node: HTMLElement) =>
 	Stream.callback<TreeDrop>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
