@@ -16,7 +16,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -821,10 +821,7 @@ export const IssuePage = Html.component({
 				)
 		},
 	})
-	.pipe(
-		Component.provide(CopyText.layer),
-		Component.provide(Layer.mergeAll(ReadWalk.layer, KeepWalk.layer)),
-	)
+	.pipe(Component.provide(CopyText.layer))
 
 type Detail = AsyncResult.AsyncResult<
 	{

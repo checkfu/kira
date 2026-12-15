@@ -1453,9 +1453,8 @@ const columnsShown = <C extends RecordListColumn>(
 	columns: ReadonlyArray<C>,
 ): ReadonlyArray<C> => columns.filter((column) => !hidden.includes(column.key))
 
-/** The list, with the clipboard its copy commands use and what keeps the rows an issue was opened among. */
+/** The list, with the clipboard its copy commands use. */
 export const IssuesPage = IssuesPageShown.pipe(
 	Component.provide(CopyText.layer),
 	Component.provide(OpenTab.layer),
-	Component.provide(KeepWalk.layer),
 )

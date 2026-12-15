@@ -22,6 +22,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
 import { keptAs } from "./Drafts.ts"
+import { AsksChoice, KeepAsks, ReadAsks } from "./AsksKept.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
 import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -302,47 +303,8 @@ export const ASK_ONLY_LABEL = "Ask about the code: it reads and answers, and no 
 /** The choice, as the start field offers it. */
 export const ASKS_LABEL = "Ask before it runs commands or changes files"
 
-/**
- * Whether a session on the host asks first, as its person left it: never chosen, so it does (a
- * person's first session waits for their yes), or chosen on or off, kept for their next ones.
- */
-export const AsksChoice = Schema.Union([
-	Schema.TaggedStruct("NeverChosen", {}),
-	Schema.TaggedStruct("Chosen", { on: Schema.Boolean }),
-])
-export type AsksChoice = typeof AsksChoice.Type
-
 /** Whether a session asks first, by the choice: on until its person turns it off. */
 const asksOf = (choice: AsksChoice) => choice._tag === "NeverChosen" || choice.on
-
-// the choice is kept by this browser, as the whiteboard's grid is; a browser that refuses storage
-// asks first, and the switch still holds on its page
-const ASKS_KEY = "code-asks-first"
-
-/** Reads what this person chose before, if they ever did. */
-export const ReadAsks = Mount.make("CodeStart.ReadAsks", {}, () =>
-	Effect.sync((): AsksChoice => {
-		try {
-			const kept = localStorage.getItem(ASKS_KEY)
-			return kept === "on" || kept === "off"
-				? { _tag: "Chosen", on: kept === "on" }
-				: { _tag: "NeverChosen" }
-		} catch {
-			return { _tag: "NeverChosen" }
-		}
-	}),
-)
-
-/** Keeps the choice for this person's next sessions. */
-export const KeepAsks = Command.make("code/KeepAsks", { args: { on: Schema.Boolean } }, ({ on }) =>
-	Effect.sync(() => {
-		try {
-			localStorage.setItem(ASKS_KEY, on ? "on" : "off")
-		} catch {
-			// private browsing: the choice holds on this page
-		}
-	}),
-)
 
 /** Where it starts from as typed: asked of a project that has a repository, nothing for any other. */
 const startsFrom = (
