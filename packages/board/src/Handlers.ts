@@ -555,6 +555,7 @@ export const handlers = (
 		DocDiscard: ({ id, key }) => acting((actor) => board.docs.discard(id, actor, key)),
 		TableDiscard: ({ id, key }) => acting((actor) => board.tables.discard(id, actor, key)),
 
+		WorkspaceSizeGet: () => acting(() => board.size()),
 		BackupTake: (_) =>
 			acting((actor) => {
 				personOnly("TakeBackup", actor)

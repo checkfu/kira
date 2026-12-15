@@ -184,6 +184,7 @@ import { HookHeard } from "./HookEvents.ts"
 import { PullCommentsRead } from "./PullComments.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
+import { WorkspaceSize } from "./WorkspaceSize.ts"
 
 /**
  * What the screens ask the server, and what it answers. The server answers
@@ -1234,6 +1235,12 @@ export const UndoInside = Schema.Struct({ type: Schema.Literals(["doc", "table",
 export class UndoLast extends Rpc.make("UndoLast", {
 	payload: { since: Schema.Int, inside: Schema.optional(UndoInside), key: Key },
 	success: Undone,
+	error: Refused,
+}) {}
+
+/** How much the workspace's database holds. */
+export class WorkspaceSizeGet extends Rpc.make("WorkspaceSizeGet", {
+	success: WorkspaceSize,
 	error: Refused,
 }) {}
 
@@ -2869,6 +2876,7 @@ export const WorkCalls = RpcGroup.make(
 	ImportConfirm,
 	ImportStop,
 	UndoLast,
+	WorkspaceSizeGet,
 	BackupTake,
 )
 	.middleware(Gated)

@@ -210,7 +210,14 @@ export const makeBoard = (
 	sql: Sql,
 	said: (line: string) => void = () => {},
 	/** whether this workspace has an agent service: without one, what needs it is refused, not queued */
-	{ agentService = true }: { readonly agentService?: boolean } = {},
+	{
+		agentService = true,
+		bytes = () => null,
+	}: {
+		readonly agentService?: boolean
+		/** how large the database is, where it says */
+		readonly bytes?: () => number | null
+	} = {},
 ) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
@@ -1438,6 +1445,9 @@ export const makeBoard = (
 				messages: messages.naming(path, 50, reader),
 			}
 		},
+
+		/** How much its database holds. */
+		size: () => ({ bytes: bytes() }),
 
 		/** The whole workspace; for a person, what they may read of it. */
 		backup: (reader?: string) => backup(sql, reader),
