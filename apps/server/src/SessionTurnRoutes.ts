@@ -80,8 +80,7 @@ const told = (asked: LandAnswer<TurnTold>, want: TurnWant) => {
 	}
 }
 
-const answer = (body: object) =>
-	HttpServerResponse.jsonUnsafe(body, { headers: { "cache-control": "private, no-store" } })
+const FRESH = { headers: { "cache-control": "private, no-store" } }
 
 export const makeSessionTurns = <R>(needs: {
 	/** the session's machine, once it is the caller's own session on their own machine */
@@ -103,20 +102,20 @@ export const makeSessionTurns = <R>(needs: {
 		Effect.map(asking(session, want), (outcome) => {
 			switch (outcome._tag) {
 				case "Read": {
-					return answer(outcome.work)
+					return HttpServerResponse.jsonUnsafe(outcome.work, FRESH)
 				}
 				case "File": {
-					return answer(outcome.patch)
+					return HttpServerResponse.jsonUnsafe(outcome.patch, FRESH)
 				}
 				case "List": {
-					return answer({ turns: outcome.turns })
+					return HttpServerResponse.jsonUnsafe({ turns: outcome.turns }, FRESH)
 				}
 				case "Look": {
-					return answer({ work: outcome.work, now: outcome.now })
+					return HttpServerResponse.jsonUnsafe({ work: outcome.work, now: outcome.now }, FRESH)
 				}
 				// never an answer to reading
 				case "PutBack": {
-					return answer({})
+					return HttpServerResponse.jsonUnsafe({}, FRESH)
 				}
 			}
 		})
@@ -130,9 +129,12 @@ export const makeSessionTurns = <R>(needs: {
 			)
 			const done = yield* asking(session, { _tag: "PutBack", turn, now })
 			const work = done._tag === "PutBack" ? done.work : { files: [], more: 0 }
-			return answer({
-				told: work.files.length > 0 && (yield* needs.tell(session, putBackWords(work))),
-			})
+			return HttpServerResponse.jsonUnsafe(
+				{
+					told: work.files.length > 0 && (yield* needs.tell(session, putBackWords(work))),
+				},
+				FRESH,
+			)
 		})
 
 	/** The session a path is about and what answers it, or nothing when the path is not one of these. */

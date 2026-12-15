@@ -121,7 +121,10 @@ const page = ({
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 const change = (path: string) => HtmlLocator.role("region", { name: `The change to ${path}` })
 const dialog = HtmlLocator.role("dialog")
-const pick = (play: HtmlPlay.HtmlPlay<unknown, unknown>, name: RegExp) =>
+const pick = <Model, Msg, Events, Props>(
+	play: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	name: RegExp,
+) =>
 	Effect.gen(function* () {
 		yield* play.click(button("All changes"))
 		yield* TestHost.settle
