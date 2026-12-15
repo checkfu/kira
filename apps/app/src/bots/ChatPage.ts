@@ -212,7 +212,13 @@ const ChatMessage = UiSchema.TaggedEnum({
 	LostFeed: { reason: Schema.String },
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
-	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String), request: Schema.String },
+	SentMessage: {
+		text: Schema.String,
+		files: Schema.Array(Schema.String),
+		request: Schema.String,
+		/** Stop and send: the run is stopped first */
+		interrupts: Schema.Boolean,
+	},
 	Attached: {
 		ids: Schema.Array(Schema.String),
 		added: Schema.Array(
@@ -390,7 +396,7 @@ export const BotChatPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
 				MendedFeed: () => $.evolve({ lost: null }),
-				SentMessage: ({ text, files, request }) => {
+				SentMessage: ({ text, files, request, interrupts }) => {
 					const pictures = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 					)
@@ -403,7 +409,12 @@ export const BotChatPage = Html.component({
 								latest: (sends) => String(Number(sends || "0") + 1),
 								sentAfter: heardOf($.model.events),
 							}).run(
-								SendToBot.make({ id: $.props.id, text, files: pictures }).pipe(
+								SendToBot.make({
+									id: $.props.id,
+									text,
+									files: pictures,
+									...(interrupts ? { interrupt: true } : {}),
+								}).pipe(
 									Command.match({
 										onSuccess: () => ChatMessage.SentTo({ request, error: null }),
 										onFailure: (error: string) => ChatMessage.SentTo({ request, error }),
@@ -675,6 +686,8 @@ export const BotChatPage = Html.component({
 									: `Reply to ${name}…`,
 							busy: working,
 							running: working && !starting,
+							// words written while it works can stop it and go, not only queue behind it
+							stopAndSend: true,
 							disabledReason:
 								life._tag === "Starting" || life._tag === "NotStarted"
 									? `Wait for ${name} to start.`
@@ -704,6 +717,7 @@ export const BotChatPage = Html.component({
 										files: (event.files ?? []).map((file) => file.id),
 										// the composer names every send
 										request: event.request ?? "",
+										interrupts: event.interrupts === true,
 									})
 								: event._tag === "Attached"
 									? ChatMessage.Attached({
