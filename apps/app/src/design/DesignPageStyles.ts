@@ -14,13 +14,6 @@ export const styles = stylex.create({
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
-	// the same, in the header on a phone only: a wider screen has them in the right panel
-	hereOnPhone: {
-		display: { default: "none", [NARROW]: "flex" },
-		alignItems: "center",
-		gap: 4,
-		marginInlineEnd: 8,
-	},
 	// someone else here, pressed to follow them
 	person: {
 		display: "grid",
