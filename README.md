@@ -66,6 +66,8 @@ The first call opens your browser to sign in and pick permissions. Actions are l
 
 Hosted coding sessions and built-in bots run on [Checkfu](https://github.com/checkfu/checkfu) `0.0.6` or later. On `0.0.5` sessions and bots run, but a hosted session's Files panel, Changes and reviews need `0.0.6` (Kira says so where they would be), and so do automations whose agent steps run longer than about 30 seconds.
 
+`apps/server/test/CheckfuContract.test.ts` reads every request Kira sends against the contract in `@checkfu/sdk`, a dev dependency. Moving its version is how Kira learns that the contract changed.
+
 1. Deploy Checkfu with `npx checkfu@latest deploy`.
 2. Copy `url` and `api_key` from `~/.config/checkfu/config.json` to `CHECKFU_URL` and `CHECKFU_API_KEY`, then redeploy.
 

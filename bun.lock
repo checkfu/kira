@@ -89,6 +89,7 @@
         "postal-mime": "4.2.1",
       },
       "devDependencies": {
+        "@checkfu/sdk": "0.0.5",
         "@effect/vitest": "catalog:",
         "@modelcontextprotocol/conformance": "0.1.16",
         "vitest": "catalog:",
@@ -187,6 +188,8 @@
     "@cacheable/memory": ["@cacheable/memory@2.2.0", "", { "dependencies": { "@cacheable/utils": "^2.5.0", "@keyv/bigmap": "^1.3.1", "hookified": "^1.15.1", "keyv": "^5.6.0" } }, "sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ=="],
 
     "@cacheable/utils": ["@cacheable/utils@2.5.0", "", { "dependencies": { "hashery": "^1.5.1", "keyv": "^5.6.0" } }, "sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA=="],
+
+    "@checkfu/sdk": ["@checkfu/sdk@0.0.5", "", { "peerDependencies": { "effect": "4.2.1" }, "optionalPeers": ["effect"] }, "sha512-+l5AXtDp+GikFOlQ+S4d62Jtq2sVF1F6uxczS6Q0fvTJBMqsJtLji5OtbbhmMdNI6GlcF/nDPS5xBc7xixjM1Q=="],
 
     "@cloudflare/oxlint-config": ["@cloudflare/oxlint-config@0.1.0", "", { "dependencies": { "@nkzw/oxlint-config": "3.0.0" }, "peerDependencies": { "oxlint": "^1.94.0", "tsrs": ">=0.25.0-ts7.1.0-beta" } }, "sha512-ZIajMHdEImUjtKZEHbpddrXsnNBpQT7Gy1MZg2lOL3ketdmWYpNWtZghkkKAlhgi2R8z/HATZyas4OOpMy6TIQ=="],
 
