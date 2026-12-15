@@ -2066,4 +2066,9 @@ ALTER TABLE code_sessions ADD COLUMN standing_detail TEXT;
 	`
 ALTER TABLE data_tables ADD COLUMN views TEXT;
 `,
+	// how long a hosted coding session of a project may work before it is ended for it: its hours.
+	// Null is the standard one hour (SESSION_HOURS_DEFAULT), so long work is possible on purpose
+	`
+ALTER TABLE projects ADD COLUMN session_hours INTEGER;
+`,
 ]

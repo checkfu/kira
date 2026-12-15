@@ -226,6 +226,25 @@ describe("projects", () => {
 		assert.deepStrictEqual([projects.get("p1")?.title, projects.get("p1")?.repo], ["Launch", null])
 	})
 
+	it("says how many hours a coding session of it may work: any member, one to 72, undone like any change", () => {
+		const made = board()
+		const { projects, people, history } = made
+		people.invite(BEN, ada(1))
+		people.join(BEN, "Ben", person(BEN, 2))
+		projects.create({ id: "p1", title: "Launch" }, ada(3), "k1")
+		// none set is the standard hour
+		assert.isNull(projects.get("p1")?.session_hours ?? null)
+		assert.strictEqual(
+			projects.edit("p1", "session_hours", null, 8, person(BEN, 4), "h1").session_hours,
+			8,
+		)
+		refused("BadInput", () => projects.edit("p1", "session_hours", 8, 0, ada(5), "h2"))
+		refused("BadInput", () => projects.edit("p1", "session_hours", 8, 73, ada(6), "h3"))
+		const [line] = history("project", "p1").filter((each) => each.field === "session_hours")
+		made.undo(line?.seq ?? 0, ada(7), "h4")
+		assert.isNull(projects.get("p1")?.session_hours ?? null)
+	})
+
 	it("says where its sessions run and the secrets they get: only its lead, or with none whoever made it", () => {
 		const made = board()
 		const { projects, people, history } = made
