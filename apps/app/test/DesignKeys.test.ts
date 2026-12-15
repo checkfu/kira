@@ -45,6 +45,35 @@ const text = (keys: string) => {
 	return found
 }
 
+const inLayers = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role("region", { name: "Layers" }),
+		HtmlLocator.role("button", { name }),
+	)
+
+const current = (name: string) =>
+	HtmlLocator.role("button", { name }).pipe(Locator.and(Locator.attr("aria-current", "page")))
+
+const frameAt = (layer: string, place: string) => ({
+	id: `add-${layer}`,
+	_tag: "AddLayer" as const,
+	layer,
+	kind: "frame" as const,
+	home: { page: FIRST_PAGE },
+	place,
+	name: layer,
+})
+
+const textAt = (layer: string, place: string) => ({
+	id: `add-${layer}`,
+	_tag: "AddLayer" as const,
+	layer,
+	kind: "text" as const,
+	home: { parent: "card" },
+	place,
+	content: layer,
+})
+
 describe("a design's keys", () => {
 	it("lists each key once, in the frame's spelling", () => {
 		const keys = DESIGN_KEYS.map((each) => each.keys)
@@ -265,11 +294,6 @@ describe("⌘B on a design", () => {
 			board.designs.edit("f", 0, [], person(BEA, 9)).layers.find((each) => each.id === id)?.styles[
 				"font-weight"
 			]
-		const inLayers = (name: string) =>
-			Locator.inside(
-				HtmlLocator.role("region", { name: "Layers" }),
-				HtmlLocator.role("button", { name }),
-			)
 		const hide = HtmlLocator.role("button", { name: "Hide designs" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Framed, {})
@@ -300,32 +324,14 @@ describe("⌘B on a design", () => {
 const twoFrames = () =>
 	world((board) => {
 		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
-		const frame = (layer: string, place: string) => ({
-			id: `add-${layer}`,
-			_tag: "AddLayer" as const,
-			layer,
-			kind: "frame" as const,
-			home: { page: FIRST_PAGE },
-			place,
-			name: layer,
-		})
-		const inside = (layer: string, place: string) => ({
-			id: `add-${layer}`,
-			_tag: "AddLayer" as const,
-			layer,
-			kind: "text" as const,
-			home: { parent: "card" },
-			place,
-			content: layer,
-		})
 		board.designs.edit(
 			"f",
 			0,
 			[
-				frame("card", "i"),
-				frame("other", "p"),
-				inside("one", "i"),
-				inside("two", "p"),
+				frameAt("card", "i"),
+				frameAt("other", "p"),
+				textAt("one", "i"),
+				textAt("two", "p"),
 				{ id: "page", _tag: "AddPage", page: "second", name: "Second", place: "z" },
 			],
 			person(BEA, 4),
@@ -380,8 +386,6 @@ describe("going through the layers by the keyboard", () => {
 			yield* page.mounted(Track, { _tag: "PressedLayer", layer: "one", shift: false })
 			yield* on("Escape", "Escape", { shift: true })
 			yield* picked(false)
-			const current = (name: string) =>
-				HtmlLocator.role("button", { name }).pipe(Locator.and(Locator.attr("aria-current", "page")))
 			yield* on("PageDown", "PageDown")
 			yield* page.expect(current("Second")).toExist()
 			yield* on("PageDown", "PageDown")
