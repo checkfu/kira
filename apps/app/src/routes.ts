@@ -124,6 +124,11 @@ export const AppRoute = Route.union(
 		AutomationRun: Route.make("/automation/:id/run/:number", {
 			params: { id: Schema.String, number: Schema.String },
 		}),
+		/** One of its versions, read; `?with=2`: what is different in it from version 2. */
+		AutomationVersion: Route.make("/automation/:id/version/:number", {
+			params: { id: Schema.String, number: Schema.String },
+			search: { with: Schema.optional(Schema.String) },
+		}),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 		Whiteboards: Route.make("/whiteboards"),
@@ -320,6 +325,9 @@ export const builtInRulesHref = () =>
 /** The archived automations: off, and kept with their versions and runs. */
 export const automationsArchivedHref = () =>
 	AppRoute.print(AppRoute.Automations({ search: { state: "archived" } }))
+/** One version of an automation, to read. */
+export const automationVersionHref = (id: string, number: number) =>
+	AppRoute.print(AppRoute.AutomationVersion({ params: { id, number: String(number) } }))
 /** The runs list, narrowed as asked: every run when nothing is. */
 export const automationRunsHref = (search: RunSearch = {}) =>
 	AppRoute.print(AppRoute.AutomationRuns({ search }))
