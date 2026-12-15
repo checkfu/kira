@@ -4,14 +4,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import {
-	MAY_BE_PASTED,
-	notKept,
-	OVERTAKEN,
-	pasteAtRest,
-	TablePage,
-	TOO_LONG,
-} from "../src/TablePage.ts"
+import { MAY_BE_PASTED, pasteAtRest, TablePage } from "../src/TablePage.ts"
+import { notKept, OVERTAKEN, TOO_LONG } from "../src/table/Cells.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"

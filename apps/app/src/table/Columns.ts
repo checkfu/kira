@@ -20,20 +20,6 @@ const sameSort = (a: ReadonlyArray<SortBy>, b: ReadonlyArray<SortBy>): boolean =
 	a.length === b.length &&
 	a.every(({ field, direction }, n) => b[n]?.field === field && b[n]?.direction === direction)
 
-/** The columns a view shows, in its order; one it does not name comes after, as it was added. */
-export const columnsShown = (
-	view: TableView,
-	fields: ReadonlyArray<TableField>,
-): ReadonlyArray<TableField> => {
-	const place = (field: TableField) => {
-		const at = view.order.indexOf(field.id)
-		return at === -1 ? view.order.length : at
-	}
-	return fields
-		.filter((field) => !field.retired && !view.hidden.includes(field.id))
-		.toSorted((a, b) => place(a) - place(b))
-}
-
 /** What the grid is told of the view. */
 export const arranged = (view: TableView, title: TableField | undefined) => ({
 	order: view.order,
