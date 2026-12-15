@@ -66,7 +66,7 @@ import type {
 	NewFork,
 	NewHostedSession,
 } from "./CodeSessions.ts"
-import { happensOf, SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import { happensOf, SETTLED, standOf, stillSo, TOLD_WORDS, toldOf } from "./CodeTold.ts"
 import type { StandingDetail } from "./MachineWords.ts"
 import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
@@ -523,7 +523,7 @@ export const makeBoard = (
 				"its machine",
 			told: (who, session, said, key, at) =>
 				notices.fromCode({ person: who, session, said, key: `code:${session}:setup:${key}` }, at),
-			settled: notices.codeLookedOver,
+			settled: (session) => notices.codePast(session, []),
 		},
 	)
 	const codeComments = makeCodeComments(sql, records, code.get)
@@ -1055,9 +1055,12 @@ export const makeBoard = (
 				}),
 			)
 		}
+		if (before !== after) {
+			// what they were told of how it stood goes, in the same write as the change
+			notices.codePast(now.id, stillSo(before, after, by))
+		}
 		const told = toldOf(before, after, by)
 		if (told === SETTLED) {
-			// what they were told is no longer so: it is read, in the same write as the change
 			notices.codeLookedOver(now.owner, now.id)
 			return
 		}
@@ -1266,6 +1269,12 @@ export const makeBoard = (
 					// what that meant there, is not told again by the session itself
 					if (onIssue !== ended.owner) {
 						tell(was, ended, at, "host")
+					} else if (was !== undefined) {
+						// what the session itself told them of how it stood goes all the same
+						notices.codePast(
+							id,
+							stillSo(standOf(was.life, was.endedWhy, was.limitStop), "finished"),
+						)
 					}
 					return ended
 				}),
@@ -1302,6 +1311,13 @@ export const makeBoard = (
 			/** Its run did not start (see CodeSessions.ts), and its person told. */
 			fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
 				telling(id, actor.at, "host", () => code.fail(id, failure, actor, key)),
+			/** Tried again after it could not start, and its run or its terminal is there: it did not start no more. */
+			retry: (id: string, actor: Actor, key: string): CodeSession =>
+				telling(id, actor.at, "owner", () => code.retry(id, actor, key)),
+			attach: (id: string, run: string, actor: Actor, key: string): CodeSession =>
+				telling(id, actor.at, "host", () => code.attach(id, run, actor, key)),
+			placed: (id: string, terminal: string, actor: Actor, key: string): CodeSession =>
+				telling(id, actor.at, "host", () => code.placed(id, terminal, actor, key)),
 			/** An edit (see CodeSessions.ts); one its person looked over has told them what it had to. */
 			edit: (
 				id: string,
@@ -1359,10 +1375,10 @@ export const makeBoard = (
 			/** The service was told a limit (see SpendLimits.ts); what its person was told of the stop is settled. */
 			told: (session: string, limit: number | null, at: number): boolean =>
 				sql.atomically(() => {
+					notices.codeLimitKept(session)
 					const goesOn = spendLimits.told(session, limit, at)
-					const owner = goesOn ? code.get(session)?.owner : undefined
-					if (owner !== undefined) {
-						notices.codeLookedOver(owner, session)
+					if (goesOn) {
+						notices.codePast(session, stillSo("at_limit", "idle"))
 					}
 					return goesOn
 				}),

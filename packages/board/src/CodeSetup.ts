@@ -36,8 +36,8 @@ interface Hears {
 	readonly nameOf: (owner: string, machine: string) => string
 	/** tells the session's person, once under a key */
 	readonly told: (person: string, session: string, said: string, key: string, at: number) => void
-	/** what the session told them is no longer so, or is dealt with */
-	readonly settled: (person: string, session: string) => void
+	/** what the session told them is no longer so, or is dealt with: it is withdrawn */
+	readonly settled: (session: string) => void
 }
 
 /** Whether the agent doesn't start until its owner does something. */
@@ -115,7 +115,7 @@ export const makeCodeSetup = (
 				const news = needsOwner(state, was, at)
 				if (news === null) {
 					if (!needs(state) && needs(was)) {
-						hears.settled(session.owner, id)
+						hears.settled(id)
 					}
 				} else if (session.endAskedAt === null && !session.archived) {
 					hears.told(
@@ -160,8 +160,8 @@ export const makeCodeSetup = (
 					JSON.stringify(answer),
 					id,
 				)
-				// answered, so what it told them is read
-				hears.settled(session.owner, id)
+				// answered, so what it told them is dealt with
+				hears.settled(id)
 			})
 			return { machine }
 		},

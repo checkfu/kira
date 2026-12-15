@@ -57,12 +57,12 @@ describe("a coding session's notice in the inbox", () => {
 			const opens = Option.getOrUndefined(AppRoute.parse(codeSessionHref("code_h1")))
 			assert.deepStrictEqual([opens?._tag, opens?.params], ["CodeSession", { id: "code_h1" }])
 			assert.strictEqual(board.notices.inbox(BEA).unread.all, 1)
-			// it finished since: the same row says so, and how many times it told them
+			// it finished since: the same row says so, and that it needs them is said no more
 			board.code.stood("code_h1", "working", 6)
 			board.code.finished("code_h1", 7, "finished")
 			assert.deepStrictEqual(
 				board.notices.inbox(BEA).entries.map((entry) => [entry.excerpt, entry.count]),
-				[[TOLD_WORDS.finished, 2]],
+				[[TOLD_WORDS.finished, 1]],
 			)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})

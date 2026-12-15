@@ -109,7 +109,8 @@ export type Told = (typeof TOLDS)[number]
 
 /**
  * A change that tells nothing new, but makes what its person was told before untrue: one that
- * said it waits on them, when it no longer does. What they were told is read in the same write.
+ * said it waits on them, when it no longer does. That is withdrawn in the same write (`stillSo`), and
+ * what is left of what they were told is read.
  */
 export const SETTLED = "settled"
 
@@ -149,7 +150,7 @@ type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Heard>>
  * - What they were told never says what is no longer so. One told it needs them is told the
  *   end when it ends while it waits; when the wait is over by their own hand (they answered,
  *   stopped it or ended it) or one at rest is ended by them, what they were told is settled.
- *   What says it came to rest claims nothing of now, so it stays true when that rest runs out.
+ *   What says it came to rest stays when that rest runs out, and goes once it works again (STILL_SO).
  * - One stopped for its spending limit is told that once, in the place of "ready", and it is
  *   settled when it goes on or its limit no longer stops it.
  */
@@ -185,6 +186,41 @@ const RULES: Rules = {
 /** What a session's person hears when it goes from standing one way to another; null for nothing. */
 export const toldOf = (was: Stand, now: Stand, by: Doer = "host"): Heard =>
 	was === now ? null : RULES[now](was, by)
+
+/**
+ * What a session's person was told that is still so, for each way it stands now: everything else it
+ * told them is withdrawn as it comes to stand so. At work again, nothing is: it is no longer ready,
+ * waiting, stopped at a limit or over. One that rests may still wait on a yes, and one that ended
+ * at such a rest says it ended (`STANDS_NOW`). A way of standing added to `STANDS` does not compile
+ * without its row.
+ */
+const STILL_SO: Readonly<Record<Stand, ReadonlyArray<Told>>> = {
+	starting: [],
+	not_started: ["not_started"],
+	started: [],
+	opened: [],
+	working: [],
+	waiting: ["needs_you"],
+	idle: ["ready", "needs_you"],
+	at_limit: ["at_limit", "no_price"],
+	no_price: ["at_limit", "no_price"],
+	finished: ["ready", "needs_you", "finished"],
+	failed: ["ready", "failed"],
+	stopped: ["ready"],
+	at_budget: ["ready", "at_budget"],
+	timed_out: ["ready", "timed_out"],
+	refused: ["ready", "refused"],
+	closed: ["ready", "closed", "closed_waiting"],
+}
+
+/**
+ * What its person was told that is still so once a session goes from standing one way to another. One
+ * they settled by their own hand, or whose limit no longer stops it, waits on them no more either.
+ */
+export const stillSo = (was: Stand, now: Stand, by: Doer = "host"): ReadonlyArray<Told> =>
+	toldOf(was, now, by) === SETTLED
+		? STILL_SO[now].filter((told) => told === "ready")
+		: STILL_SO[now]
 
 /** The ways of standing in which a session is over. */
 const OVER: ReadonlySet<Stand> = new Set([
@@ -251,6 +287,7 @@ export const SETUP_NEEDS = {
 
 /**
  * What a notice that a session came to rest says once the session has ended, and once its person
- * looked it over: how it stands now, in place of "Ready for you". Read from the session, never stored.
+ * looked it over: how it stands now, in place of "Ready for you". One that rested waiting on a yes
+ * says it ended too, in place of "Needs you". Read from the session, never stored.
  */
 export const STANDS_NOW = { ended: "Ended.", reviewed: "Reviewed." } as const
