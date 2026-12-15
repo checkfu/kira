@@ -8,6 +8,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ReadDetailsOpen } from "../src/doc/DetailsOpen.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
@@ -226,6 +227,8 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("Second words.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "History" }))
 			yield* page.expect(HtmlLocator.label("Edits")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: /· Bea$/u }))
 			yield* page.expect(Locator.text("It added 1 and took out 1.")).toExist()
@@ -241,7 +244,7 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
-	it("reverts an edit from the doc's side", async () => {
+	it("reverts an edit from the doc's history", async () => {
 		const { board, layer } = world((board) => {
 			board.docs.create(
 				{ id: "doc_a", title: "Plan", text: "One.\n\nTwo.\n" },
@@ -254,6 +257,8 @@ describe("a doc's page", () => {
 		const services = withOutside(layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "History" }))
 			yield* page.click(HtmlLocator.role("button", { name: /^Revert the edit by Bea/u }))
 			yield* page.expect(Locator.text("Reverted an edit")).toExist()
 			assert.strictEqual(board.docs.get("doc_a")?.text, "One.\n\nTwo.\n")
@@ -284,7 +289,7 @@ describe("a doc's page", () => {
 	// so in words. SEEN later at desktop width: Copy link in words was the one record bar that said
 	// it so; an issue's, a project's, a table's and a channel's bars have the round link icon. One
 	// look for a record's bar: the star, Copy link and More are icons. The names are as they were
-	it("says Comments in words, with the star, Copy doc link and More as icons", async () => {
+	it("says Comments in words, with the star, Copy doc link, More and the details as icons", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
 		})
@@ -334,6 +339,7 @@ describe("a doc's page", () => {
 				["More", ""],
 				["Copy doc link", ""],
 				["Comments", "Comments"],
+				["Show details", ""],
 			],
 		)
 	}, 30_000)
@@ -458,6 +464,7 @@ describe("a doc's page", () => {
 		const services = withOutside(layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Show details" }))
 			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Launch" }))
 			assert.strictEqual(board.docs.get("doc_a")?.project, "p1")
@@ -478,6 +485,7 @@ describe("a doc's page", () => {
 		const services = withOutside(layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Show details" }))
 			yield* page.click(HtmlLocator.role("button", { name: "No parent" }))
 			// a doc inside it can't hold it: only the doc beside it is offered
 			// a row names its doc, then when it last changed: matched by the title it starts with
@@ -507,6 +515,7 @@ describe("a doc's page", () => {
 		const services = withOutside(layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Show details" }))
 			yield* page.click(HtmlLocator.role("button", { name: "No parent" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /^Five/u }))
 			yield* page.expect(Locator.text("Docs nest 5 levels at most.")).toExist()
@@ -921,6 +930,24 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("region", { name: "Docs" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("is its words alone until its details are asked for, and keeps them open for who did", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const side = HtmlLocator.role("complementary", { name: "Details" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(side).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Show details" }))
+			yield* page.expect(side).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hide details" }))
+			yield* page.expect(side).toBeAbsent()
+			// this browser keeps them open: they are there as the next doc opens
+			yield* page.mounted(ReadDetailsOpen, true)
+			yield* page.expect(side).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
