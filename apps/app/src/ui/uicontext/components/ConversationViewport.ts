@@ -51,8 +51,10 @@ const styles = stylex.create({
 		display: "flex",
 		justifyContent: "center",
 		pointerEvents: "none",
+		// SEEN: on a phone a message's floating toolbar lay over "Jump to latest" and took the tap
+		zIndex: 4,
 	},
-	top: { insetBlockEnd: "auto", insetBlockStart: space.md, zIndex: 4 },
+	top: { insetBlockEnd: "auto", insetBlockStart: space.md },
 	jump: {
 		pointerEvents: "auto",
 		borderRadius: corner.pill,
