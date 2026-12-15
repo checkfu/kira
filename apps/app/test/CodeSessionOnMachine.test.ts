@@ -233,11 +233,19 @@ describe("A session on a machine, on the session page", () => {
 			const box = HtmlLocator.role("textbox", { name: "Message the agent" })
 			yield* page.type(box, "and the logout one")
 			yield* page.keydown(box, "Enter")
-			yield* page.expect(Locator.text("Your message waits on Studio.")).toExist()
+			yield* page
+				.expect(
+					Locator.text("Your message waits on Studio, and is lost if its connection restarts."),
+				)
+				.toExist()
 			yield* page.type(box, "and this")
 			yield* page.keydown(box, "Enter")
 			yield* page.expect(Locator.text("so this was not sent.")).toExist()
-			yield* page.expect(Locator.text("Your message waits on Studio.")).toBeAbsent()
+			yield* page
+				.expect(
+					Locator.text("Your message waits on Studio, and is lost if its connection restarts."),
+				)
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, answers]), Effect.runPromise)
 		assert.deepStrictEqual(said, ["code_one and the logout one", "code_one and this"])
 	})

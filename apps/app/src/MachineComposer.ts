@@ -81,7 +81,9 @@ export const MachineComposer = Html.component({
 				h.p
 					.key("held")
 					.attrs({ role: "status", ...sx(styles.note) })
-					.children(`Your message waits on ${machine}. It is typed in when the agent is done.`),
+					.children(
+						`Your message waits on ${machine}, and is lost if its connection restarts. It is typed in when the agent is done.`,
+					),
 			Composer(h, {
 				key: "composer",
 				props: {
