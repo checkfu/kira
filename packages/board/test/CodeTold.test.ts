@@ -219,6 +219,19 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [["h1", STANDS_NOW.ended, 1, "unread"]])
 	})
 
+	// CODE-03: it falls asleep an hour after it came to rest, which tells nothing more, and a message
+	// waking it tells nobody
+	it("nothing more when the rest it was told of becomes sleep, and nothing when a message wakes it", () => {
+		const made = hosted()
+		made.code.stood("h1", "working", 100)
+		made.code.stood("h1", "idle", 200)
+		const told = toldTo(made)
+		assert.strictEqual(told.length, 1)
+		// asleep is idle for an hour: nothing is written. A message wakes it
+		made.code.stood("h1", "working", 200 + 3 * 60 * 60 * 1000)
+		assert.deepStrictEqual(toldTo(made), told)
+	})
+
 	it("of one that ended waiting on a yes that never came, as it is of one that finished", () => {
 		const unanswered = endedAs("unanswered")
 		assert.strictEqual(unanswered.code.get("h1")?.endedWhy, "unanswered")

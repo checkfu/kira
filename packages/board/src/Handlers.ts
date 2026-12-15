@@ -552,6 +552,7 @@ export const handlers = (
 					filter.everyone === true ? null : (actor.for ?? actor.by),
 					filter,
 					{ take, ...(after === undefined ? {} : { after }) },
+					actor.at,
 				)
 				return {
 					...page,
@@ -574,7 +575,7 @@ export const handlers = (
 							? null
 							: { id: worksOn.id, number: worksOn.number, title: worksOn.title },
 					pullRequests: board.pullRequests.ofSession(id),
-					waitsForSlot: board.code.waitsForSlot(id),
+					waitsForSlot: board.code.waitsForSlot(id, actor.at),
 					outside: board.outside("code_session", id),
 				}
 			}),

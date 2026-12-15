@@ -1,4 +1,4 @@
-import { branchOf, isGoing, isOver } from "@kira/board/CodeSessions"
+import { branchOf, isAsleep, isGoing, isOver } from "@kira/board/CodeSessions"
 import { repoName } from "@kira/board/Projects"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
@@ -78,6 +78,9 @@ export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || 
  *   nothing of how it stands.
  * - `ready_for_you`: its agent rests, and what it said or did is the reader's to read.
  *   `at_rest`: someone else's rests.
+ * - `asleep`, `asleep_theirs`: a hosted session that has rested for an hour, kept with its files
+ *   until a message wakes it (or 14 days pass). It sits in the list and its counts as one at
+ *   rest does: only the word changes.
  * - `terminal_open`: its terminal on a machine is open; its machine has not said how it stands.
  * - `finished`, `failed`, `timed_out`, `at_budget`, `refused`, `stopped`: it ended, and why.
  *   `unanswered`: it ended while its agent waited on its person's yes, which never came.
@@ -104,6 +107,8 @@ export const STANDINGS = [
 	"runs",
 	"ready_for_you",
 	"at_rest",
+	"asleep",
+	"asleep_theirs",
 	"terminal_open",
 	"finished",
 	"failed",
@@ -147,6 +152,8 @@ export const SHOWN: Shown = {
 	runs: { status: "idle", word: "Running" },
 	ready_for_you: { status: "rested", word: "Ready for you" },
 	at_rest: { status: "idle", word: "Idle" },
+	asleep: { status: "rested", word: "Asleep" },
+	asleep_theirs: { status: "idle", word: "Asleep" },
 	terminal_open: { status: "idle", word: "Terminal open" },
 	finished: { status: "done", word: "Finished" },
 	failed: { status: "failed", word: "Failed" },
@@ -166,6 +173,8 @@ export const SHOWN: Shown = {
 export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 	readonly waitsForSlot?: boolean
 	readonly doing?: CodeSessionListed["doing"]
+	/** when its row last moved: with the time, tells whether a session at rest is asleep */
+	readonly updatedAt?: number
 }
 
 /** An open pull request from a session's branch, as far as a row says it: how its checks stand. */
@@ -253,7 +262,13 @@ const RESTS: ReadonlySet<Standing> = new Set([
  * rests or is over says how that stands, since that is what there is to do about it; one that
  * is at work, waits on its person or went wrong says that.
  */
-export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): Standing => {
+export const standingOf = (
+	session: Stands,
+	theirs = false,
+	pull?: OpenPull,
+	/** the time: a hosted session at rest for an hour by then is asleep. Without it none is. */
+	now?: number | null,
+): Standing => {
 	const quiet = (standing: Standing): Standing =>
 		pull === undefined ? standing : pullStanding(pull)
 	const { life } = session
@@ -275,7 +290,14 @@ export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): St
 			return going("waiting", theirs, "working")
 		}
 		case "Idle": {
-			return quiet(going("idle", theirs, "working"))
+			const asleep =
+				now !== undefined &&
+				now !== null &&
+				session.updatedAt !== undefined &&
+				isAsleep("idle", session.updatedAt, now)
+			return quiet(
+				asleep ? (theirs ? "asleep_theirs" : "asleep") : going("idle", theirs, "working"),
+			)
 		}
 		case "Ended": {
 			const ended = endedStanding(session.endedWhy)
@@ -308,6 +330,7 @@ export const waitsOnReader = (standing: Standing): boolean =>
 	standing === "turn_done" ||
 	standing === "hit_error" ||
 	standing === "ready_for_you" ||
+	standing === "asleep" ||
 	standing === "not_started" ||
 	standing === "checks_failed"
 
@@ -387,7 +410,7 @@ export const rowOf = (
 	/** the open pull request from its branch, if one is */
 	pull?: OpenPull,
 ): WorkspaceRow => {
-	const standing = standingOf(session, whose !== undefined, pull)
+	const standing = standingOf(session, whose !== undefined, pull, now)
 	const { status, activity } = shownAs(standing, whose)
 	return {
 		id: session.id,
