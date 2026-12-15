@@ -6,7 +6,7 @@ import type { Bot } from "./Bots.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { Flag, rows } from "./Sql.ts"
+import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -128,6 +128,8 @@ export const NewBotChat = Schema.Struct({
 	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST)),
 	/** Where their clock is, as their browser says (an IANA time zone): kept for their bots. */
 	zone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+	/** the person's one conversation with this bot, not a chat of its own: there is one at a time */
+	main: Schema.optional(Schema.Boolean),
 })
 export type NewBotChat = typeof NewBotChat.Type
 
@@ -167,6 +169,12 @@ export const BotChat = Schema.Struct({
 	 */
 	tokens: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	/**
+	 * It is its person's one conversation with the bot, which goes on from message to message. The
+	 * rest are chats of their own, and what tasks and watches started. Absent from a server from
+	 * before conversations, where none is.
+	 */
+	main: Schema.optional(Schema.Boolean),
+	/**
 	 * Put away by its person: it is left out of their lists, and its page still reads. Absent
 	 * from a server from before chats were archived, where none is.
 	 */
@@ -177,7 +185,7 @@ export const BotChat = Schema.Struct({
 export type BotChat = typeof BotChat.Type
 
 /** What a person may change of a chat of theirs, one field at a time: its name, and whether it is put away. */
-export const BotChatField = Schema.Literals(["title", "archived"])
+export const BotChatField = Schema.Literals(["title", "archived", "main"])
 export type BotChatField = typeof BotChatField.Type
 
 /**
@@ -423,14 +431,16 @@ const ChatRow = Schema.Struct({
 	...BotChat.fields,
 	standing: Schema.NullOr(Schema.String),
 	archived: Schema.Int,
+	main: Schema.NullOr(Schema.Int),
 })
 // a chat is a session with a bot: its person is the session's owner, its run the host's
-const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived,
+const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived, main,
 	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 const shownChat = (row: typeof ChatRow.Type): BotChat => ({
 	...row,
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 	archived: row.archived === 1,
+	main: row.main === 1,
 })
 
 /** How long after a bot is made again that its host forgetting it again is a failure, not a host replaced. */
@@ -890,6 +900,21 @@ export const makeHostedBots = (
 					return before
 				}
 				const bot = mayChat(input.bot, actor)
+				// their one conversation with the bot: there is one at a time, made by their first message
+				if (
+					input.main === true &&
+					any(
+						sql,
+						"SELECT 1 FROM code_sessions WHERE bot = ? AND owner = ? AND main = 1",
+						input.bot,
+						emailOf(actor.by),
+					)
+				) {
+					throw refusal(
+						"IdTaken",
+						"You already have a conversation with this bot: send your message to it.",
+					)
+				}
 				// a teammate's chat waits for a door key of their own: asked for here, made by the server
 				if (bot.owner !== emailOf(actor.by)) {
 					sql.run(
@@ -909,8 +934,8 @@ export const makeHostedBots = (
 					)
 				}
 				sql.run(
-					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?)`,
+					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at, main)
+					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
 					input.id,
 					input.bot,
 					emailOf(actor.by),
@@ -918,6 +943,7 @@ export const makeHostedBots = (
 					input.text,
 					actor.at,
 					actor.at,
+					input.main === true ? 1 : null,
 				)
 				const started = chat(input.id)
 				if (started === undefined) {
@@ -925,6 +951,21 @@ export const makeHostedBots = (
 				}
 				return started
 			}),
+
+		/**
+		 * A person's one conversation with a bot: the chat marked main, if they have sent it a first
+		 * message (or since Reset, a new one). Chats of before are not promoted into it.
+		 */
+		conversation: (bot: string, person: string): BotChat | undefined => {
+			const [found] = rows(
+				sql,
+				ChatRow,
+				`${CHAT_SELECT} WHERE bot = ? AND owner = ? AND main = 1`,
+				bot,
+				emailOf(person),
+			)
+			return found === undefined ? undefined : shownChat(found)
+		},
 
 		/** A person's chats with one of their bots, newest first: not those they put away. */
 		chats: (bot: string, person: string): ReadonlyArray<BotChat> =>
@@ -982,7 +1023,7 @@ export const makeHostedBots = (
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
 				}),
-				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived,
+				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived, c.main,
 					c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model
