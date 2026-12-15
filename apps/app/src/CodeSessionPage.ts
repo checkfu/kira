@@ -1402,7 +1402,7 @@ export const CodeSessionPage = Html.component({
 							changesHead(h, CodeSessionMessage.ToggledShell(), "Shell", "Close shell"),
 							ShellPanel(h, {
 								key: `shell:${h.props.id}`,
-								props: { entries: shellOf(turns) },
+								props: { entries: shellOf(turns), unread: model.feed._tag === "Lost" },
 								onEmit: ({ turn }) => CodeSessionMessage.ShowedTurn({ turn }),
 							}),
 						),
