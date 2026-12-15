@@ -65,7 +65,11 @@ export const declared = <A, R>(
 		),
 	)
 
+/** An answer that carries this cache rule, whatever it is. */
+export const cachedAs = (rule: string) =>
+	HttpEffect.appendPreResponseHandler((_request, response) =>
+		Effect.succeed(HttpServerResponse.setHeader(response, "cache-control", rule)),
+	)
+
 /** An answer read from the host for one page: kept by no cache. */
-export const unkeptAnswer = HttpEffect.appendPreResponseHandler((_request, response) =>
-	Effect.succeed(HttpServerResponse.setHeader(response, "cache-control", "private, no-store")),
-)
+export const unkeptAnswer = cachedAs("private, no-store")

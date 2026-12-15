@@ -7,10 +7,14 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
+import { CatalogApi } from "@kira/wire/CatalogApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { cachedAs, declared } from "./CodeDeclared.ts"
 import type { CatalogEntryRead, CatalogSummary, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { notOurs, orNotOurs } from "./RouteCalls.ts"
@@ -143,15 +147,17 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			return made
 		})
 
-	const list = (request: HttpServerRequest): Answer =>
+	const listRead = (asked: {
+		readonly query?: string | undefined
+		readonly page?: string | undefined
+	}) =>
 		Effect.gen(function* () {
 			const service = checkfu
 			if (service === undefined) {
-				return shown({ _tag: "Unavailable" } satisfies CatalogList)
+				return { _tag: "Unavailable" } satisfies CatalogList
 			}
-			const url = new URL(request.url, "http://kira")
-			const query = url.searchParams.get("query") ?? ""
-			const page = url.searchParams.get("page")
+			const query = asked.query ?? ""
+			const page = asked.page ?? null
 			if (!Schema.is(QUERY)(query) || (page !== null && !Schema.is(PAGE)(page))) {
 				return yield* new Answered({ status: 400, message: "That search can't be read." })
 			}
@@ -159,7 +165,7 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			const key = `${query}\u0000${page ?? ""}`
 			const kept = pages.get(key)
 			if (kept !== undefined && now - kept.at < CATALOG_KEPT_FOR) {
-				return shown(kept.list)
+				return kept.list
 			}
 			const read = yield* service
 				.catalogEntries({ query, ...(page === null ? {} : { page }) })
@@ -172,7 +178,7 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				// said at once, and kept as long as an answer is: the list is not asked for again each keystroke
 				const none: CatalogList = { _tag: "Unavailable" }
 				pages.set(key, { at: now, list: none })
-				return shown(none)
+				return none
 			}
 			const found = yield* Effect.forEach(
 				read.data.filter((each) => each.kinds.includes("mcp")),
@@ -184,8 +190,20 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 			if (found.every((row) => row.how !== null)) {
 				pages.set(key, { at: now, list: listed })
 			}
-			return shown(listed)
+			return listed
 		})
+
+	const catalogGroup = HttpApiBuilder.group(CatalogApi, "catalog", (handlers) =>
+		handlers.handle("list", ({ query }) =>
+			Effect.andThen(
+				cachedAs("private, max-age=60"),
+				declared(
+					Effect.flatMap(signedIn, () => listRead(query)),
+					"catalog: a request failed",
+				),
+			),
+		),
+	)
 
 	const one = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -213,7 +231,10 @@ export const makeCatalogRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 		return Schema.is(ENTRY)(id) ? answering(Effect.flatMap(signedIn, () => one(id))) : notOurs
 	})
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", CATALOG_PATH, answering(Effect.flatMap(signedIn, list))),
+		HttpApiBuilder.layer(CatalogApi).pipe(
+			Layer.provide(catalogGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("GET", `${CATALOG_PATH}/*`, entry),
 	)
 
