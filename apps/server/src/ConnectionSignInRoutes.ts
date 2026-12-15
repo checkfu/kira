@@ -10,12 +10,16 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import { ConnectionSignInApi } from "@kira/wire/ConnectionSignInApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -312,13 +316,22 @@ export const makeConnectionSignInRoutes = (
 			return shown({ url: to.toString() })
 		})
 
-	const standing = (id: string): Answer =>
+	const standingRead = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			yield* mineFor(actor.by, id)
 			const at = yield* Clock.currentTimeMillis
-			return shown(board.signIns.said(id, actor.by, at))
+			return board.signIns.said(id, actor.by, at)
 		})
+
+	const signInGroup = HttpApiBuilder.group(ConnectionSignInApi, "signIn", (handlers) =>
+		handlers.handle("standing", ({ params }) =>
+			Effect.andThen(
+				unkeptAnswer,
+				declared(standingRead(params.id), "connections: a sign-in failed"),
+			),
+		),
+	)
 
 	/** The app's page brings the person back: with a code, or with its refusal. */
 	const callback: Answer = Effect.gen(function* () {
@@ -420,7 +433,10 @@ export const makeConnectionSignInRoutes = (
 	const routes = Layer.mergeAll(
 		HttpRouter.add("GET", CALLBACK_PATH, answering(callback)),
 		HttpRouter.add("POST", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(begin)),
-		HttpRouter.add("GET", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(standing)),
+		HttpApiBuilder.layer(ConnectionSignInApi).pipe(
+			Layer.provide(signInGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 	)
 
 	/** Answers a sign-in route, or None when the path is not one. */

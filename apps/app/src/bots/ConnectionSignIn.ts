@@ -1,13 +1,15 @@
+import { ConnectionSignInApi, SignInStand } from "@kira/wire/ConnectionSignInApi"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Query, UiSchema } from "effect/ui"
+import { Command, UiHttpApi, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
 import { AskedSaid, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import type { AskedSaid as AskedSaidType } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
+import { ConnectionSignInClient } from "../ConnectionSignInClient.ts"
 import { problemOf } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -19,33 +21,20 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 // component holds no token and sees none: the server trades what the app gives back, straight to the
 // bot's own vault.
 
-export const SignInStand = Schema.Struct({
-	// a standing an older page does not know is read as not finished, never as an error
-	standing: Schema.Literals(["none", "waiting", "connected", "refused", "abandoned"]).pipe(
-		Schema.catchDecoding(() => Effect.succeedSome("abandoned" as const)),
-	),
-	words: Schema.String,
-})
-export type SignInStand = typeof SignInStand.Type
+export { SignInStand }
 
 const PATH = (id: string) => `/api/connections/${encodeURIComponent(id)}/sign-in`
 
 /** How a person's newest sign-in at a connection stands. */
-export class SignInOf extends Query.Service<SignInOf>()("kira/SignInOf", {
+export class SignInOf extends UiHttpApi.QueryService<SignInOf>()("kira/SignInOf", {
+	api: ConnectionSignInApi,
+	client: ConnectionSignInClient,
+	group: "signIn",
+	endpoint: "standing",
 	args: { id: Schema.String },
-	success: SignInStand,
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	staleTime: "10 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(http, HttpClientRequest.get(PATH(id)), SignInStand),
-		),
-	)
-}
+}) {}
 
 const Begun = Schema.Struct({ url: Schema.String })
 const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
