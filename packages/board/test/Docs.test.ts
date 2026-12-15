@@ -624,6 +624,73 @@ describe("docs", () => {
 	})
 })
 
+describe("a doc's icon and cover", () => {
+	const png = (id: string, kind = "image/png") => ({
+		id,
+		name: `${id}.png`,
+		kind,
+		size: 10,
+		digest: "a".repeat(64),
+	})
+	const withFiles = () => {
+		const made = board()
+		made.docs.create({ id: "d", title: "Plan" }, ada(), key())
+		for (const file of [png("pic"), png("drawing", "image/svg+xml"), png("loose")]) {
+			made.files.begin(file, `blob-${file.id}`, ada())
+		}
+		made.files.attach("pic", "doc", "d", ada(), key())
+		made.files.attach("drawing", "doc", "d", ada(), key())
+		return made
+	}
+
+	it("are none until set, are lines of history like its title, and are undone", () => {
+		const made = withFiles()
+		const look = () => {
+			const doc = made.docs.get("d")
+			const [listed] = made.docs.list({})
+			assert.deepStrictEqual([listed?.icon, listed?.cover], [doc?.icon, doc?.cover])
+			return [doc?.icon, doc?.cover]
+		}
+		assert.deepStrictEqual(look(), [null, null])
+		made.docs.edit("d", "icon", null, "🚀", ada(2000), key())
+		made.docs.edit("d", "cover", null, "pic", ada(3000), key())
+		assert.deepStrictEqual(look(), ["🚀", "pic"])
+		const lines = made.activity("doc", "d").slice(-2)
+		assert.deepStrictEqual(
+			lines.map((line) => line.field),
+			["icon", "cover"],
+		)
+		for (const line of lines) {
+			made.undo(line.seq, ada(4000), key())
+		}
+		assert.deepStrictEqual(look(), [null, null])
+	})
+
+	it("are one emoji, and a picture stored with a doc", () => {
+		const { docs } = withFiles()
+		const set = (field: "icon" | "cover", to: string) =>
+			tagOf(() => docs.edit("d", field, docs.get("d")?.[field] ?? null, to, ada(), key()))
+		for (const one of ["📄", "❤️", "👍🏽", "👩‍💻", "🇳🇿", "3️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "⭐"]) {
+			assert.strictEqual(set("icon", one), "ran", one)
+		}
+		for (const other of ["", "A", "12", "🚀🚀", "🚀 ", "<b>"]) {
+			assert.strictEqual(set("icon", other), "BadInput", other)
+		}
+		assert.strictEqual(set("cover", "pic"), "ran")
+		for (const other of ["drawing", "loose", "nothing"]) {
+			assert.strictEqual(set("cover", other), "NotFound", other)
+		}
+	})
+
+	it("go with a copy of it", () => {
+		const { docs } = withFiles()
+		docs.edit("d", "icon", null, "🚀", ada(), key())
+		docs.edit("d", "cover", null, "pic", ada(), key())
+		const copy = docs.create({ id: "c", title: "Plan (copy)", copyOf: "d" }, ben(), key())
+		assert.deepStrictEqual([copy.icon, copy.cover], ["🚀", "pic"])
+	})
+})
+
 describe("a doc's edits", () => {
 	it("say who changed the text, the blocks each added and removed, what undid it, and what was brought back", () => {
 		const made = board()

@@ -2018,4 +2018,10 @@ CREATE TABLE secret_asks (
 ) STRICT;
 CREATE UNIQUE INDEX secret_asks_open ON secret_asks (person, bot, name) WHERE ended_at IS NULL;
 `,
+	// how a doc looks beside its name and at its top: one emoji, and a picture stored with a doc's
+	// files, by its id (Docs.ts). Null for none, as for every doc before this.
+	`
+ALTER TABLE docs ADD COLUMN icon TEXT;
+ALTER TABLE docs ADD COLUMN cover TEXT;
+`,
 ]
