@@ -21,6 +21,7 @@ import {
 	RetryAutomationRun,
 	StopAutomationRun,
 	RunAutomationNow,
+	TablesOf,
 	SaveAutomationDraft,
 	TurnOffAutomation,
 	TurnOnAutomation,
@@ -37,7 +38,9 @@ import type {
 	Step,
 	Trigger,
 } from "@kira/board/Automations"
-import { OPERATOR_WORDS, operatorOf, valueOf } from "@kira/board/Conditions"
+import { changeWords, conditionWords, fieldAsked, namedWords } from "@kira/board/FieldWords"
+import type { NameOf } from "@kira/board/FieldWords"
+import { nameIn, namesFrom } from "./AutomationNames.ts"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import { chatLifeOf } from "@kira/board/HostedBots"
 import type { BotChat } from "@kira/board/HostedBots"
@@ -130,7 +133,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
-import { projectsOf } from "./kira/Selectors.ts"
+import { peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -244,18 +247,6 @@ const indent = stylex.create({
 })
 const DEPTH = [indent.d0, indent.d1, indent.d2, indent.d3, indent.d4]
 
-/** A value an event trigger compares a field with, as a person reads it. */
-const valueWords = (value: string | number | boolean | null): string =>
-	value === null
-		? "empty"
-		: typeof value === "string"
-			? `"${value}"`
-			: value === true
-				? "yes"
-				: value === false
-					? "no"
-					: String(value)
-
 /** Which change of a record starts it: "When an issue is filed", "When an issue's labels change". */
 const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
 	const { noun, made } = EVENT_RECORDS[on]
@@ -264,7 +255,7 @@ const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
 			return `When ${an(noun)} is ${made}`
 		case "changed":
 			return when?.kind === "changed" && when.field !== undefined
-				? `When ${an(noun)}'s ${when.field} change${when.field.endsWith("s") ? "" : "s"}`
+				? `When ${an(noun)}'s ${changeWords(on, when.field)}`
 				: `When ${an(noun)} changes`
 		case "any":
 			return `When ${an(noun)} is ${made} or changes`
@@ -274,38 +265,17 @@ const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
 	}
 }
 
-/** One condition as a person reads it: "it has the label Bug", "its priority is "urgent"". */
-const conditionWords = (condition: EventCondition, labelName: (id: string) => string): string => {
-	if ("is" in condition) {
-		return `its ${condition.field} is ${valueWords(condition.is)}`
-	}
-	if ("has" in condition || "hasNot" in condition) {
-		const value = "has" in condition ? condition.has : condition.hasNot
-		const has = "has" in condition ? "has" : "hasn't"
-		return condition.field === "labels"
-			? `it ${has} the label ${labelName(value)}`
-			: `its ${condition.field} ${has} "${value}"`
-	}
-	// the rest, said by the operator's words: "its priority is at least 2", "its title contains "bug""
-	const operator = operatorOf(condition)
-	const value = valueOf(condition)
-	return `its ${condition.field} ${OPERATOR_WORDS[operator]}${
-		value === undefined
-			? ""
-			: ` ${Array.isArray(value) ? value.map((each) => valueWords(each)).join(", ") : valueWords(value as string | number | boolean | null)}`
-	}`
-}
-
 /** An "any of these" group in words, after the conditions that all hold: "and one of: …, or …". */
 const anyWords = (
+	on: EventOn,
 	group: ReadonlyArray<EventCondition> | undefined,
-	labelName: (id: string) => string,
+	nameBy: NameOf,
 	after: boolean,
 ): string => {
 	if (group === undefined || group.length === 0) {
 		return ""
 	}
-	const each = group.map((condition) => conditionWords(condition, labelName))
+	const each = group.map((condition) => conditionWords(on, condition, nameBy))
 	const said =
 		each.length === 1 ? (each[0] ?? "") : `${each.slice(0, -1).join(", ")} or ${each.at(-1)}`
 	return `${after ? ", and " : ", if "}${each.length === 1 ? "" : "one of: "}${said}`
@@ -313,14 +283,9 @@ const anyWords = (
 
 /**
  * How a trigger reads, after "Starts:": which change starts it and every condition it holds, so
- * a person reads what it waits for. A label is said by its name.
+ * a person reads what it waits for. What it names is said by its name.
  */
-export const triggerWords = (
-	trigger: Trigger,
-	labelName: (id: string) => string = (id) => id,
-	projectName: (id: string) => string = () => "a project",
-	personName: (id: string) => string = (id) => id,
-): string => {
+export const triggerWords = (trigger: Trigger, nameBy: NameOf = () => undefined): string => {
 	switch (trigger.kind) {
 		case "manual":
 			return "Run by hand"
@@ -341,24 +306,27 @@ export const triggerWords = (
 				? `When ${named.event.words.charAt(0).toLowerCase()}${named.event.words.slice(1)}`
 				: whenWords(trigger.on, trigger.when)
 			const asked = conditions.filter((_, at) => named?.said.has(at) !== true)
-			return `${starts}${trigger.project === undefined ? "" : ` in ${projectName(trigger.project)}`}${
+			return `${starts}${trigger.project === undefined ? "" : ` in ${namedWords("project", trigger.project, nameBy)}`}${
 				asked.length === 0
 					? ""
-					: `, if ${listed(asked.map((condition) => conditionWords(condition, labelName)))}`
-			}${anyWords(trigger.any, labelName, asked.length > 0)}`
+					: `, if ${listed(asked.map((condition) => conditionWords(trigger.on, condition, nameBy)))}`
+			}${anyWords(trigger.on, trigger.any, nameBy, asked.length > 0)}`
 		}
 		case "date":
-			return `${dateWords(trigger)}${trigger.project === undefined ? "" : `, in ${projectName(trigger.project)}`}${
+			return `${dateWords(trigger)}${trigger.project === undefined ? "" : `, in ${namedWords("project", trigger.project, nameBy)}`}${
 				conditionsOf(trigger).length === 0
 					? ""
-					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
-			}${anyWords(trigger.any, labelName, conditionsOf(trigger).length > 0)}`
+					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(trigger.on, condition, nameBy)))}`
+			}${anyWords(trigger.on, trigger.any, nameBy, conditionsOf(trigger).length > 0)}`
 		case "webhook":
 			return "When its webhook is called"
 		case "email":
 			return "When its address gets an email"
 		case "queue":
-			return queueWords(trigger, { person: personName, project: projectName })
+			return queueWords(trigger, {
+				person: (id) => namedWords("actor", id, nameBy),
+				project: (id) => namedWords("project", id, nameBy),
+			})
 	}
 }
 
@@ -368,6 +336,10 @@ export const EMAIL_STARTS_NOTHING =
 
 /** Cents as dollars, as a run shows what it spent. */
 export const money = (cents: number): string => `$${(cents / 100).toFixed(2)}`
+
+/** A field of a record as a sentence says it; one of a type no trigger listens to, as it is kept. */
+const labelOf = (type: string, field: string): string =>
+	Schema.is(EventOn)(type) ? fieldAsked(type, field).words.label.toLowerCase() : field
 
 /** What started a run, in a few words. */
 export const causeWords = (cause: Cause): string => {
@@ -394,7 +366,7 @@ export const causeWords = (cause: Cause): string => {
 			const said = `${which.charAt(0).toUpperCase()}${which.slice(1)}`
 			return cause.field === "created"
 				? `${said} was ${record?.made ?? "added"}`
-				: `${said}'s ${cause.field} changed`
+				: `${said}'s ${labelOf(cause.type, cause.field)} changed`
 		}
 		case "date":
 			return dateCauseWords(cause.type, cause.field)
@@ -973,6 +945,8 @@ export const AutomationPage = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 		// a trigger's labels are said by name; archived ones too, as an issue shows them
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
+		// the tables a condition on a row names, archived ones too
+		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
 	},
@@ -1607,10 +1581,15 @@ export const AutomationPage = Html.component({
 			// archived, it is read: only Restore and Duplicate act on it
 			const writes = mine && !detail.automation.archived
 			const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
-			const labelName = (id: string) => labels.find((label) => label.id === id)?.name ?? id
-			const projectName = (id: string) =>
-				projectsOf(h.queries.projects).find((project) => project.id === id)?.title ?? "a project"
-			const personName = (id: string) => nameOf(actors, id)
+			const names = namesFrom({
+				people: peopleOf(h.queries.people),
+				actors,
+				projects: projectsOf(h.queries.projects),
+				labels,
+				channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+				tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
+			})
+			const nameBy = nameIn(names)
 			const now = nowOf(h)
 			const latest: AutomationVersion | undefined = versions.find(
 				(version) => version.number === automation.latest,
@@ -1775,9 +1754,7 @@ export const AutomationPage = Html.component({
 					: [
 							{
 								label: "Starts",
-								words: capitalized(
-									triggerWords(latest.definition.trigger, labelName, projectName, personName),
-								),
+								words: capitalized(triggerWords(latest.definition.trigger, nameBy)),
 								// what starts it, by its own mark. SEEN: a clock for a webhook too
 								icon: triggerIcon(latest.definition.trigger.kind),
 							},
@@ -1967,7 +1944,7 @@ export const AutomationPage = Html.component({
 											.children(draftHeading(model.from)),
 										Builder(h, {
 											form: written.form,
-											labels,
+											names,
 											projects: projectsOf(h.queries.projects),
 											people: queuePeople(h.queries.people, h.queries.bots),
 											bots: choices,
@@ -2110,14 +2087,7 @@ export const AutomationPage = Html.component({
 																title: h.p
 																	.attrs(sx(flow.title))
 																	.children(
-																		capitalized(
-																			triggerWords(
-																				latest.definition.trigger,
-																				labelName,
-																				projectName,
-																				personName,
-																			),
-																		),
+																		capitalized(triggerWords(latest.definition.trigger, nameBy)),
 																	),
 															}),
 														),

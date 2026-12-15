@@ -44,7 +44,8 @@ describe("a field in words", () => {
 				assert.isTrue(field === "labels" || EVENT_FIELDS.get(on)?.has(field), `${on}.${field}`)
 			}
 			for (const hidden of ["id", "number", "created_at", "updated_at", "home_type"]) {
-				assert.isFalse(asked.includes(hidden), `${on}.${hidden}`)
+				// a bot is picked by its name, as what its happenings are about
+				assert.isTrue(on === "bot" || !asked.includes(hidden), `${on}.${hidden}`)
 			}
 		}
 	})
@@ -60,6 +61,7 @@ describe("a field in words", () => {
 			["issue", { field: "archived", is: false }, "it isn't archived"],
 			["issue", { field: "archived", isNot: false }, "it is archived"],
 			["issue", { field: "due", is: 20_261_231 }, "its due date is Dec 31, 2026"],
+			["issue", { field: "due", lt: 20_261_231 }, "its due date is before Dec 31, 2026"],
 			["issue", { field: "title", contains: "bug" }, 'its title contains "bug"'],
 			["issue", { field: "was.status", is: "todo" }, "its status before the change is Todo"],
 			["issue", { field: "by_kind", is: "agent" }, "the one who changed it is a bot"],

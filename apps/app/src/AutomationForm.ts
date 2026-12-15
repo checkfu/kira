@@ -1,4 +1,5 @@
-import { OPERATORS, OPERATORS_FOR, operatorOf, valueAsKept } from "@kira/board/Conditions"
+import { OPERATORS, operatorOf, valueAsKept } from "@kira/board/Conditions"
+import { conditionWith, newCondition } from "./AutomationConditionForm.ts"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
@@ -981,20 +982,6 @@ export type FormEdit = typeof FormEdit.Type
 const oneOf = <A extends string>(all: ReadonlyArray<A>, value: string): A | undefined =>
 	all.find((each) => each === value)
 
-/**
- * A value typed for a condition, kept as the type it had: a number stays a number while it reads
- * as one, a yes or no stays one; anything else is text.
- */
-export const typedValue = (was: typeof EventValue.Type, text: string): typeof EventValue.Type => {
-	if (typeof was === "boolean") {
-		return text === "yes" ? true : text === "no" ? false : text
-	}
-	if (typeof was === "number" && text.trim() !== "" && Number.isFinite(Number(text))) {
-		return Number(text)
-	}
-	return text
-}
-
 /** A trigger with one of its two lists of conditions changed: the ones that all hold, or the any-of group. */
 const inGroup = (
 	trigger: FormTrigger,
@@ -1196,38 +1183,16 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				...form,
 				trigger: inGroup(form.trigger, edit.group, (list) => [
 					...list,
-					form.trigger.on === "issue"
-						? { field: "labels", op: "has", value: "" }
-						: { field: "", op: "is", value: "" },
+					newCondition(form.trigger.on),
 				]),
 			}
 		case "SetCondition":
 			return {
 				...form,
 				trigger: inGroup(form.trigger, edit.group, (list) =>
-					replaced(list, edit.index, (condition) => {
-						switch (edit.field) {
-							case "field": {
-								// a list (an issue's labels) has or hasn't; any other field is, or compares: the
-								// operator goes with the field it was picked for
-								const list = edit.value === "labels"
-								const op = list
-									? (OPERATORS_FOR.list as ReadonlyArray<string>).includes(condition.op)
-										? condition.op
-										: "has"
-									: condition.op === "has" || condition.op === "hasNot"
-										? "is"
-										: condition.op
-								return { ...condition, field: edit.value, op }
-							}
-							case "op": {
-								const op = oneOf(OPS, edit.value)
-								return op === undefined ? condition : { ...condition, op }
-							}
-							case "value":
-								return { ...condition, value: typedValue(condition.value, edit.value) }
-						}
-					}),
+					replaced(list, edit.index, (condition) =>
+						conditionWith(form.trigger.on, condition, edit.field, edit.value),
+					),
 				),
 			}
 		case "RemoveCondition":

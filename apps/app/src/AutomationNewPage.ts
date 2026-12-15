@@ -4,11 +4,13 @@ import type { RunsAsChoice } from "./RunsAs.ts"
 import { openChannels } from "./AutomationTells.ts"
 import {
 	HostedBots,
+	BotNames,
 	Bots,
 	Channels,
 	CreateAutomation,
 	failureText,
 	People,
+	TablesOf,
 	SaveAutomationDraft,
 } from "./Kira.ts"
 import { Definition } from "@kira/board/Automations"
@@ -17,6 +19,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { namesFrom } from "./AutomationNames.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import type { Draft } from "./AutomationForm.ts"
@@ -34,7 +37,7 @@ import {
 } from "./AutomationForm.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
-import { projectsOf } from "./kira/Selectors.ts"
+import { actorsOf, peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
 import { STARTING_DRAFTS, startingDefinition } from "./AutomationStartingDrafts.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
@@ -171,9 +174,11 @@ export const AutomationNewPage = Html.component({
 	queries: {
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
-		// a queue may be of one person's records
-		people: { query: People, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
+		// whom and what a condition or a queue names, each picked by its name
+		people: { query: People, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
+		tables: { query: TablesOf, args: () => ({ archived: true, inDocs: true }) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 		// a trigger may be in one project, said and picked by its name
 		projects: { query: Projects, args: () => ({}) },
@@ -441,7 +446,14 @@ export const AutomationNewPage = Html.component({
 									.children("Or write its first draft"),
 								Builder(h, {
 									form: shown,
-									labels,
+									names: namesFrom({
+										people: peopleOf(h.queries.people),
+										actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
+										projects: projectsOf(h.queries.projects),
+										labels,
+										channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+										tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
+									}),
 									projects: projectsOf(h.queries.projects),
 									people: queuePeople(h.queries.people, h.queries.bots),
 									bots: choices,

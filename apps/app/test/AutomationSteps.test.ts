@@ -150,7 +150,7 @@ describe("an automation's steps in order", () => {
 					{ field: "title", contains: "payment" },
 				],
 			}),
-			'When an issue\'s priority changes, if its status is "todo", and one of: its title contains "login" or its title contains "payment"',
+			'When an issue\'s priority changes, if its status is Todo, and one of: its title contains "login" or its title contains "payment"',
 		)
 		assert.strictEqual(
 			triggerWords({

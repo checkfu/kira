@@ -1,8 +1,9 @@
+import type { ApprovalState } from "./Approvals.ts"
 import type { EventOn } from "./AutomationEvents.ts"
 import { HARNESS_LABELS } from "./CodeSessions.ts"
 import type { EndedWhy } from "./CodeSessions.ts"
-import type { Condition, ConditionValue } from "./Conditions.ts"
-import { OPERATOR_WORDS, operatorOf, valueOf, WAS } from "./Conditions.ts"
+import type { Condition, ConditionValue, Operator } from "./Conditions.ts"
+import { OPERATOR_WORDS, operatorOf, OPERATORS_FOR, valueOf, WAS } from "./Conditions.ts"
 import type { DocKind } from "./Docs.ts"
 import type { ErrorState } from "./Errors.ts"
 import type { Status } from "./Issues.ts"
@@ -68,6 +69,16 @@ const PULL_REQUEST_WORDS = {
 	merged: "Merged",
 	closed: "Closed",
 } as const satisfies Readonly<Record<PullRequestState, string>>
+
+/** What came of a bot's ask for a yes. */
+const ANSWER_WORDS = {
+	asked: "Waiting",
+	used: "Approved",
+	failed: "Approved, but it couldn't be done",
+	denied: "Denied",
+	expired: "Nobody answered in time",
+	withdrawn: "Taken back",
+} as const satisfies Readonly<Record<ApprovalState, string>>
 
 const ENDED_WORDS = {
 	finished: "It finished",
@@ -276,6 +287,19 @@ export const FIELDS: { readonly [On in EventOn]: ReadonlyArray<FieldWords> } = {
 		kept("first_seen", "Time first seen", MOMENT),
 		...ITS_OWN,
 	],
+	// the bot itself is what is asked first: which one
+	bot: [
+		offered("id", "Name", named("bot")),
+		offered("owner", "Person", named("person")),
+		offered("body", "Message's text", TEXT),
+		offered("command", "Action it asks for", TEXT),
+		offered("answer", "Answer", choice(ANSWER_WORDS)),
+		offered("why", "Reason", TEXT),
+		kept("name", "Name", TEXT),
+		kept("message", "Message", TEXT),
+		kept("approval", "Approval", TEXT),
+		kept("task", "Task", TEXT),
+	],
 }
 
 /** Who made the change: no column of the record, so it is asked of any. */
@@ -299,6 +323,48 @@ export const fieldAsked = (on: EventOn, field: string): FieldAsked => {
 	const column = before ? field.slice(WAS.length) : field
 	const from = before ? FIELDS[on] : [...BY, ...FIELDS[on]]
 	return { words: from.find((each) => each.field === column) ?? unnamed(column), before }
+}
+
+/** The operators that make sense of what a field holds, in the order a person is offered them. */
+export const operatorsFor = (holds: Holds): ReadonlyArray<Operator> => {
+	switch (holds._tag) {
+		case "Labels":
+			return OPERATORS_FOR.list
+		case "Flag":
+			return OPERATORS_FOR.flag
+		case "Number":
+			return OPERATORS_FOR.number
+		case "Day":
+		case "Moment":
+			return OPERATORS_FOR.number.filter((operator) => operator !== "in")
+		case "Text":
+			return OPERATORS_FOR.text
+		// one picked by name is that one, one of some, or none: no part of its id is ever typed
+		case "Choice":
+			return ["is", "isNot", "in"]
+		case "Named":
+			return holds.none === null
+				? ["is", "isNot", "in"]
+				: ["is", "isNot", "in", "isEmpty", "isNotEmpty"]
+	}
+}
+
+/** An operator in words, for what it compares: a date is after another, not more than it. */
+export const operatorWords = (holds: Holds, operator: Operator): string => {
+	if (holds._tag === "Day" || holds._tag === "Moment") {
+		switch (operator) {
+			case "gt":
+				return "is after"
+			case "gte":
+				return "is on or after"
+			case "lt":
+				return "is before"
+			case "lte":
+				return "is on or before"
+			default:
+		}
+	}
+	return OPERATOR_WORDS[operator]
 }
 
 /** The name of what an id is of; undefined while it isn't read, or once it is gone. */
@@ -373,6 +439,17 @@ export const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: Nam
 /** A label inside a sentence: "its due date". */
 const inSentence = (label: string): string => `${label.charAt(0).toLowerCase()}${label.slice(1)}`
 
+/** What a condition asks about, as its sentence starts: "its due date", "the one who changed it". */
+export const subjectWords = (on: EventOn, field: string): string => {
+	const { words, before } = fieldAsked(on, field)
+	const then = before ? " before the change" : ""
+	return BY.includes(words)
+		? "the one who changed it"
+		: words.holds._tag === "Flag"
+			? `whether it ${before ? "was" : "is"} ${inSentence(words.label)}${then}`
+			: `its ${inSentence(words.label)}${then}`
+}
+
 /** Whether a yes or no is asked to be yes; undefined for a question of it that is neither. */
 const askedYes = (condition: Condition): boolean | undefined => {
 	const value = "is" in condition ? condition.is : "isNot" in condition ? condition.isNot : null
@@ -416,14 +493,11 @@ export const conditionWords = (on: EventOn, condition: Condition, nameOf: NameOf
 	const operator = operatorOf(condition)
 	const value = valueOf(condition)
 	const said = (each: ConditionValue) => fieldValueWords(holds, each, nameOf)
-	const subject = BY.includes(words)
-		? "the one who changed it"
-		: `its ${inSentence(words.label)}${then}`
 	const compared =
 		value === undefined
 			? ""
 			: ` ${isList(value) ? value.map((each) => said(each)).join(", ") : said(value)}`
-	return `${subject} ${OPERATOR_WORDS[operator]}${compared}`
+	return `${subjectWords(on, condition.field)} ${operatorWords(holds, operator)}${compared}`
 }
 
 /** Fields that are several things: "its labels change". */
