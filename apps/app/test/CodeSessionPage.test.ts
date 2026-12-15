@@ -2723,7 +2723,7 @@ describe("a message sent while the agent works", () => {
 })
 
 describe("what waits for the agent, above the box", () => {
-	const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+	const field = HtmlLocator.role("combobox", { name: "Message the agent" })
 	const waiting = (more: Partial<WaitingOne> = {}): WaitingOne => ({
 		id: "wait_1",
 		text: "when you are done, add a test",
