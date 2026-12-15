@@ -10,6 +10,7 @@ import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { CodeGet, GetMe, Machines } from "./Kira.ts"
 import { MachineTerminals, SETUP_TAB } from "./MachineTerminals.ts"
+import { OpenIn } from "./OpenIn.ts"
 import { machineHref } from "./routes.ts"
 import { SessionCarry } from "./SessionCarry.ts"
 import { CodeRunOf, SessionRun } from "./SessionRun.ts"
@@ -287,9 +288,10 @@ const PATH_END = 20
 /**
  * Where a session works, on the page: the words, then its path on a line of its own, cut
  * in the middle where it does not fit (whole in its title and to a screen reader), with a
- * button that copies it.
+ * button that copies it. `opens`: the machine it is on, for that machine's owner, who can open it
+ * there in an editor of their own.
  */
-const PlaceLine = <M>(h: Html.H<M>, said: PlaceSaid, above: boolean) =>
+const PlaceLine = <M>(h: Html.H<M>, said: PlaceSaid, above: boolean, opens: string | null) =>
 	h.div.attrs(sx(styles.place, above && styles.above)).children(
 		h.p.attrs(sx(styles.note, styles.path)).children(said.words),
 		said.path !== null &&
@@ -314,6 +316,7 @@ const PlaceLine = <M>(h: Html.H<M>, said: PlaceSaid, above: boolean) =>
 						iconOnly: true,
 					},
 				}),
+				opens !== null && OpenIn(h, { key: "open-in", props: { path: said.path, machine: opens } }),
 			),
 	)
 
@@ -400,6 +403,8 @@ export const SessionTerminal = Html.component({
 			over: life._tag === "Closed" || (line !== null && line.ended !== null),
 			archived: card.archived,
 		})
+		const mine = card.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const opensOn = mine ? machineName : null
 		const carry = SessionCarry(h, {
 			key: "carry",
 			props: { id: card.id, tool, machine: machineName, up },
@@ -458,12 +463,12 @@ export const SessionTerminal = Html.component({
 			if (detail.shown === null) {
 				return h.div
 					.attrs(sx(styles.words))
-					.children(closedWords, where !== null && PlaceLine(h, where, false), carry)
+					.children(closedWords, where !== null && PlaceLine(h, where, false, opensOn), carry)
 			}
 			return h.div.attrs(sx(styles.body)).children(
 				h.div.attrs(sx(styles.aboveKept)).children(
 					closedWords,
-					where !== null && PlaceLine(h, where, false),
+					where !== null && PlaceLine(h, where, false, opensOn),
 					carry,
 					model.kept !== null &&
 						model.kept.read !== "shown" &&
@@ -489,7 +494,6 @@ export const SessionTerminal = Html.component({
 		}
 		const others = detail.terminals ?? []
 		const other = others.find((each) => each.id === model.picked)
-		const mine = card.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const run = Option.getOrUndefined(AsyncResult.value(h.queries.run))?.run ?? null
 		const going = run?.state?._tag === "Going" ? run.id : null
 		// more may be opened while it goes on and its machine is there to open them
@@ -502,7 +506,7 @@ export const SessionTerminal = Html.component({
 					.children(
 						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
 					),
-			where !== null && PlaceLine(h, where, true),
+			where !== null && PlaceLine(h, where, true, opensOn),
 			carry,
 			life._tag === "Terminal" &&
 				SessionRun(h, { key: "run", props: { id: card.id, machine: machineName, up } }),

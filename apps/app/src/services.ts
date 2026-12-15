@@ -32,6 +32,7 @@ import {
 import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
+import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
 import { CarryLayers } from "./SessionCarry.ts"
 import { RunLayers } from "./SessionRun.ts"
 import { SetupLayers } from "./SessionSetup.ts"
@@ -68,6 +69,8 @@ const KeptLayers = Layer.mergeAll(
 	KeepDetailsOpen.layer,
 	ReadWalk.layer,
 	KeepWalk.layer,
+	ReadEditor.layer,
+	OpenInEditor.layer,
 ).pipe(Layer.provideMerge(Kept.layer))
 
 /**
