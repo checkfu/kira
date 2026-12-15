@@ -289,13 +289,53 @@ const orderOf = (sort: ReadonlyArray<{ key: string; direction: "asc" | "desc" }>
 		: { _tag: "Sorted", column: first.key, direction: first.direction }
 }
 
-/** A column's menu: its sorts (Clear sort on the column sorted), then rename and retire. */
-const columnActionsFor = (order: RowOrder, columns: ReadonlyArray<string>) => [
+/** A column menu's grouping, by the action's id: the rows under each of its choices, on this page. */
+const GROUP_BY = { id: "group-by", label: "Group by this column" }
+const UNGROUP = { id: "ungroup", label: "Ungroup" }
+
+/**
+ * How the rows are gathered: one list, or under each choice of one column (a choice, a status or
+ * a person). This page's alone, as the order is. A page kept by an earlier build has none.
+ */
+const RowGrouping = Schema.Union([
+	Schema.TaggedStruct("Ungrouped", {}),
+	Schema.TaggedStruct("Grouped", { column: Schema.String }),
+]).pipe(Schema.withDecodingDefaultKey(Effect.succeed({ _tag: "Ungrouped" as const })))
+type RowGrouping = typeof RowGrouping.Type
+
+const UNGROUPED: RowGrouping = { _tag: "Ungrouped" }
+
+/** The kinds a table's rows group by: the ones whose cells hold one of a few values. */
+const GROUPABLE: ReadonlyArray<TableField["kind"]> = ["choice", "status", "person"]
+
+/** The grid's group for the page's grouping: a column's key, or none. */
+const groupOf = (grouping: RowGrouping) => (grouping._tag === "Grouped" ? grouping.column : null)
+
+/**
+ * A column's menu: its sorts (Clear sort on the column sorted), its grouping on a column with
+ * choices (Ungroup on the column grouped), then rename and retire.
+ */
+const columnActionsFor = (
+	order: RowOrder,
+	grouping: RowGrouping,
+	columns: ReadonlyArray<string>,
+	groupable: ReadonlyArray<string>,
+) => [
 	SORT_ASCENDING,
 	SORT_DESCENDING,
 	...(order._tag === "Sorted" && columns.includes(order.column)
 		? [{ ...CLEAR_SORT, columns: [order.column] }]
 		: []),
+	...(groupable.length === 0
+		? []
+		: grouping._tag === "Grouped" && groupable.includes(grouping.column)
+			? [
+					{ ...UNGROUP, columns: [grouping.column] },
+					...(groupable.length > 1
+						? [{ ...GROUP_BY, columns: groupable.filter((each) => each !== grouping.column) }]
+						: []),
+				]
+			: [{ ...GROUP_BY, columns: [...groupable] }]),
 	...COLUMN_ACTIONS,
 ]
 
@@ -808,6 +848,8 @@ export const TablePage = Html.component({
 		rowsShown: RowsShown,
 		/** the order the rows show in, on this page */
 		order: RowOrder,
+		/** how the rows are gathered, on this page */
+		grouping: RowGrouping,
 		/** which rows show, on this page */
 		filter: RowFilter,
 	}),
@@ -846,6 +888,7 @@ export const TablePage = Html.component({
 		rowsArchiving: AS_READ,
 		rowsShown: "live",
 		order: UNSORTED,
+		grouping: UNGROUPED,
 		filter: UNFILTERED,
 	}),
 	subscriptions: ($) => {
@@ -1032,6 +1075,12 @@ export const TablePage = Html.component({
 						},
 					})
 				}
+				if (action === GROUP_BY.id) {
+					return $.evolve({ grouping: { _tag: "Grouped", column: key } })
+				}
+				if (action === UNGROUP.id) {
+					return $.evolve({ grouping: UNGROUPED })
+				}
 				if (action === CLEAR_SORT.id) {
 					return $.evolve({ order: UNSORTED })
 				}
@@ -1139,8 +1188,9 @@ export const TablePage = Html.component({
 						)
 			},
 			// a header pressed sorts by its column: the order is the page's own, the rest the grid's
+			// the grouping is the page's too: the grid's view keeps none of either
 			ChangedView: ({ view }) =>
-				$.evolve({ view: { ...view, sort: [] }, order: orderOf(view.sort) }),
+				$.evolve({ view: { ...view, sort: [], groupBy: null }, order: orderOf(view.sort) }),
 			OpenedFilter: () =>
 				$.evolve({
 					filter:
@@ -1554,7 +1604,11 @@ export const TablePage = Html.component({
 									],
 									fields: columns.map((field) => propertyOf(field, people)),
 									// the page's order over the grid's widths and the rest
-									view: { ...model.view, sort: sortOf(model.order) },
+									view: {
+										...model.view,
+										sort: sortOf(model.order),
+										groupBy: groupOf(model.grouping),
+									},
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									// rows are picked by their numbers, for the bar's Archive (or Delete)
 									selectable: !table.archived,
@@ -1573,10 +1627,14 @@ export const TablePage = Html.component({
 											}),
 									create: "New row",
 									addColumn: "Add a column",
-									columnActions: columnActionsFor(model.order, [
-										TITLE,
-										...columns.map((field) => field.id),
-									]),
+									columnActions: columnActionsFor(
+										model.order,
+										model.grouping,
+										[TITLE, ...columns.map((field) => field.id)],
+										columns
+											.filter((field) => GROUPABLE.includes(field.kind))
+											.map((field) => field.id),
+									),
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
 									peek: "sheet",
