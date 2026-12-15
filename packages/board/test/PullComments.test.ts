@@ -135,7 +135,28 @@ describe("what is written on a session's pull request", () => {
 		assert.strictEqual(read().comments[0]?.body, "The icon is.")
 	})
 
-	it("goes as it is by then when the host turned it away, and the same again when nobody knows", () => {
+	it("goes again word for word while nobody knows whether it arrived, whatever was done to it since", () => {
+		const { heard, pulls, read } = setUp()
+		heard()
+		heard({ id: "comment:2", body: "Never mind" })
+		const first = pulls.claimDue(CHANGE, NOON + SETTLE)
+		heard({ did: "edited", body: "The icon is." })
+		heard({ id: "comment:2", did: "taken_back" })
+		const again = pulls.claimDue(CHANGE, NOON + SETTLE + APART)
+		assert.isDefined(first)
+		assert.deepStrictEqual([again?.batch, again?.text], [first?.batch, first?.text])
+		// its owner's press says the same, under the same name
+		const pressed = pulls.claim("code_1", [`${CHANGE}/comment:1`], ada(NOON))
+		assert.deepStrictEqual([pressed?.batch, pressed?.text], [first?.batch, first?.text])
+		// and once it is known to have arrived, the page keeps what the agent read
+		pulls.sent(first?.batch ?? "", NOON + SETTLE + APART)
+		assert.deepStrictEqual(
+			read().comments.map(({ body }) => body),
+			["The button is the wrong way round.", "Never mind"],
+		)
+	})
+
+	it("goes as it is by then when the host turned it away", () => {
 		const { heard, pulls, read } = setUp()
 		heard()
 		heard({ id: "comment:2", body: "Never mind" })
@@ -143,8 +164,6 @@ describe("what is written on a session's pull request", () => {
 		// both change while the message is on its way
 		heard({ did: "edited", body: "The icon is." })
 		heard({ id: "comment:2", did: "taken_back" })
-		const unsure = pulls.claimDue(CHANGE, NOON + SETTLE + APART)
-		assert.deepStrictEqual([unsure?.batch, unsure?.text], [first?.batch, first?.text])
 		pulls.refused(first?.batch ?? "")
 		assert.deepStrictEqual(
 			read().comments.map(({ body, state }) => [body, state._tag]),

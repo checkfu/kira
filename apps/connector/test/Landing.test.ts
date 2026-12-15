@@ -69,7 +69,7 @@ const scratch = (
 		}
 		/** The branches the remote has, each with its commit. */
 		const there = () => sh(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads")
-		return { asked, commit, cwd, landing, remote, repo, there }
+		return { asked, commit, cwd, landing, places, remote, repo, there }
 	})
 
 describe("pushing a session's branch and opening its pull request", () => {
@@ -151,6 +151,17 @@ describe("pushing a session's branch and opening its pull request", () => {
 				sh(repo, "remote", "remove", "origin")
 				expect(yield* landing.push("code_a", null)).toMatchObject({ why: "no_remote" })
 			}
+		}),
+	)
+
+	it.effect("pushes nothing of one that is archived: it is restored first", () =>
+		Effect.gen(function* () {
+			const { commit, landing, places, there } = yield* scratch()
+			commit("b.txt", "Mine")
+			yield* places.settle("code_a")
+			yield* places.putAway("code_a")
+			expect(yield* landing.push("code_a", null)).toMatchObject({ why: "no_worktree" })
+			expect(there()).toBe("main")
 		}),
 	)
 
