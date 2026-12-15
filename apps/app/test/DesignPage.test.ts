@@ -272,6 +272,20 @@ const toolInBar = (name: string) =>
 		HtmlLocator.role("button", { name }),
 	)
 
+const zoomLevel = (label: string) =>
+	Locator.inside(
+		HtmlLocator.role("group", { name: "Zoom" }),
+		HtmlLocator.role("button", { name: label }),
+	)
+
+const boxAt = (x: number, y: number) => ({ x, y, width: 100, height: 40 })
+
+const drawnAs = (id: string) =>
+	Locator.inside(
+		HtmlLocator.role("application", { name: "Canvas" }),
+		Locator.attr("data-layer", id),
+	)
+
 const layerRow = (name: string) =>
 	HtmlLocator.role("button", { name: new RegExp(`^${name}`) }).pipe(
 		Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
@@ -2131,7 +2145,6 @@ describe("a design file's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			const points = HtmlLocator.role("application", { name: "Points" })
 			const pen = HtmlLocator.role("button", { name: "Pen" })
 			const open = Effect.gen(function* () {
@@ -2884,11 +2897,6 @@ describe("a design file's page", () => {
 	it("zooms about the middle of the stage, or of what is picked, and keeps your place", async () => {
 		const { layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
-		const level = (label: string) =>
-			Locator.inside(
-				HtmlLocator.role("group", { name: "Zoom" }),
-				HtmlLocator.role("button", { name: label }),
-			)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
@@ -2929,9 +2937,9 @@ describe("a design file's page", () => {
 			yield* key("0")
 			assert.strictEqual(camera().zoom, 1)
 			stays(was, middle, "100%")
-			yield* page.click(level("100%"))
+			yield* page.click(zoomLevel("100%"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "200%" }))
-			yield* page.expect(level("200%")).toExist()
+			yield* page.expect(zoomLevel("200%")).toExist()
 			assert.strictEqual(camera().zoom, 2)
 			stays(was, middle, "200%")
 			// a layer picked: its own middle stays
@@ -2949,21 +2957,15 @@ describe("a design file's page", () => {
 
 	it("zooms about the picked layers' shared middle, and not one that is out of sight", () => {
 		const view = { width: 1000, height: 800 }
-		const box = (x: number, y: number) => ({ x, y, width: 100, height: 40 })
 		assert.deepStrictEqual(zoomPivot(view, []), { x: 500, y: 400 })
-		assert.deepStrictEqual(zoomPivot(view, [box(100, 60)]), { x: 150, y: 80 })
-		assert.deepStrictEqual(zoomPivot(view, [box(100, 60), box(300, 260)]), { x: 250, y: 180 })
-		assert.deepStrictEqual(zoomPivot(view, [box(-900, 60)]), { x: 500, y: 400 })
-		assert.deepStrictEqual(zoomPivot(null, [box(100, 60)]), { x: 0, y: 0 })
+		assert.deepStrictEqual(zoomPivot(view, [boxAt(100, 60)]), { x: 150, y: 80 })
+		assert.deepStrictEqual(zoomPivot(view, [boxAt(100, 60), boxAt(300, 260)]), { x: 250, y: 180 })
+		assert.deepStrictEqual(zoomPivot(view, [boxAt(-900, 60)]), { x: 500, y: 400 })
+		assert.deepStrictEqual(zoomPivot(null, [boxAt(100, 60)]), { x: 0, y: 0 })
 	})
 
 	it("outlines the layer pointed at on the canvas and its row, and a picked frame's texts", async () => {
 		const { layer } = seeded()
-		const drawnAs = (id: string) =>
-			Locator.inside(
-				HtmlLocator.role("application", { name: "Canvas" }),
-				Locator.attr("data-layer", id),
-			)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
@@ -3053,8 +3055,6 @@ describe("a design file's page", () => {
 		const { layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
 		const zoom = HtmlLocator.role("group", { name: "Zoom" })
-		const level = (label: string) =>
-			Locator.inside(zoom, HtmlLocator.role("button", { name: label }))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
@@ -3069,21 +3069,21 @@ describe("a design file's page", () => {
 				all: { x: 100, y: 100, width: 400, height: 300 },
 			})
 			yield* page.keydown(canvas, "=", { meta: true })
-			yield* page.click(level("150%"))
+			yield* page.click(zoomLevel("150%"))
 			// the menu says the keys this canvas answers, as its keys sheet does: 100% is Mod+0 here
 			yield* page
 				.expect(HtmlLocator.role("menuitem", { name: "100%" }))
 				.toHaveAttribute("aria-keyshortcuts", ariaShortcut("mod+0"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "200%" }))
-			yield* page.expect(level("200%")).toExist()
-			yield* page.click(level("200%"))
+			yield* page.expect(zoomLevel("200%")).toExist()
+			yield* page.click(zoomLevel("200%"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "100%" }))
-			yield* page.expect(level("100%")).toExist()
+			yield* page.expect(zoomLevel("100%")).toExist()
 			yield* page.keydown(canvas, "=", { meta: true })
-			yield* page.click(level("150%"))
+			yield* page.click(zoomLevel("150%"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Zoom to fit" }))
-			yield* page.expect(level("100%")).toExist()
-			yield* page.expect(level("150%")).toBeAbsent()
+			yield* page.expect(zoomLevel("100%")).toExist()
+			yield* page.expect(zoomLevel("150%")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -4723,18 +4723,15 @@ describe("a design file's page", () => {
 	// SEEN, KIR-248: a new frame is a phone's size, 844 tall: on a stage that shows less, its foot
 	// ran under the toolbar. It is brought in whole; one that fits keeps the view at 100%
 	it("brings a new frame taller than the stage into view, and leaves one that fits", async () => {
-		const zoom = HtmlLocator.role("group", { name: "Zoom" })
-		const level = (label: string) =>
-			Locator.inside(zoom, HtmlLocator.role("button", { name: label }))
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
-			yield* page.expect(level("100%")).toExist()
+			yield* page.expect(zoomLevel("100%")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* TestHost.settle
-			yield* page.expect(level("100%")).toBeAbsent()
+			yield* page.expect(zoomLevel("100%")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
@@ -4742,7 +4739,7 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* TestHost.settle
-			yield* page.expect(level("100%")).toExist()
+			yield* page.expect(zoomLevel("100%")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
