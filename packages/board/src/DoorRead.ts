@@ -634,9 +634,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					blocks: blocksOfDoc(doc.id, call.link),
 					...(doc.kind === "design"
 						? {
-								pages: board.designs
-									.html(doc.id)
-									.map(({ name, html, outline }) => ({ name, html, outline })),
+								pages: board.designs.html(doc.id).map(({ name, html, outline, background }) => ({
+									name,
+									html,
+									outline,
+									...(background === undefined ? {} : { background }),
+								})),
 							}
 						: {}),
 					...(doc.kind === "whiteboard" ? shapesOf(doc.id) : {}),

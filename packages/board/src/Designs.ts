@@ -759,6 +759,8 @@ export const makeDesigns = (
 			readonly html: string
 			/** the page's layers as an outline: a line a layer, to find one without reading the HTML */
 			readonly outline: string
+			/** the color behind the page's layers; left out for a page with none */
+			readonly background?: string | undefined
 		}> => {
 			if (docs.get(id)?.kind !== "design") {
 				throw refusal("NotAllowedHere", "Only a design file has a canvas.")
@@ -770,6 +772,7 @@ export const makeDesigns = (
 				name: page.name,
 				html: pageHtml(canvas, page.id),
 				outline: outlineOf(canvas, page.id),
+				...(page.background === undefined ? {} : { background: page.background }),
 			}))
 		},
 
