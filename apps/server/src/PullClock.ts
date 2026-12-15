@@ -1,10 +1,12 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import type { PullTell } from "@kira/board/PullComments"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import type { Checkfu } from "./Checkfu.ts"
 import { turnedAway } from "./CommentSending.ts"
 import { isGone } from "./CodeRuns.ts"
 import type { Clock } from "./Scheduler.ts"
+import { Board, Host } from "./Services.ts"
 
 /** How many pull requests one ring sends a message about. */
 const TELLS_A_RING = 10
@@ -15,8 +17,13 @@ const TELLS_A_RING = 10
  * board's to say (PullComments.ts); this says it to the host, which takes one name once and reads a
  * message queued behind the turn it is in, or wakes for it. `told` runs after, so open pages read again.
  */
-export const makePullClock = (
-	board: Board,
+export const makePullClock = (told: Effect.Effect<void>) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		pullClockOf(board, Option.getOrUndefined(host), told),
+	)
+
+const pullClockOf = (
+	board: TheBoard,
 	checkfu: Pick<Checkfu, "message"> | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
