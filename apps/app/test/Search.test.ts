@@ -402,7 +402,63 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
-	it("elsewhere, offers no commands", async () => {
+	// SEEN by a tester against the reference: ⌘K only searched. It also goes places: with nothing
+	// typed the commands come first, and words that name one put it above what the search found,
+	// in one list the same keys move through.
+	it("goes to a section by a command, above what the search found, by Enter or a click", async () => {
+		const { layer } = world((made) => {
+			made.docs.create({ id: "d", title: "Inbox zero plan" }, person(BEA, 2), "k1")
+		})
+		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		const seen = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const router = yield* Effect.service(Router.Router)
+			const titles = () =>
+				page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node).trim())
+			yield* page.press("k", { meta: true })
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			// nothing typed: the commands, the first lit
+			const empty = titles()
+			yield* page.expect(option("Go to Issues")).toHaveAttribute("aria-selected", "true")
+			// words naming a command: it first, the doc found below it, and Down reaches the doc
+			yield* page.type(box, "inbox")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const typed = titles()
+			yield* page.expect(option("Go to Inbox")).toHaveAttribute("aria-selected", "true")
+			yield* page.keydown(box, "ArrowDown")
+			yield* page.expect(option("Inbox zero plan")).toHaveAttribute("aria-selected", "true")
+			yield* page.keydown(box, "ArrowUp")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const byEnter = router.location().url
+			yield* page.expect(box).toBeAbsent()
+			// a click does it too
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "settings")
+			yield* TestHost.settle
+			yield* page.click(option("Go to Settings"))
+			yield* TestHost.settle
+			return { empty, typed, byEnter, byClick: router.location().url }
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+		assert.deepStrictEqual(seen.empty, [
+			"Go to Issues",
+			"Go to My issues",
+			"Go to Inbox",
+			"Go to Docs",
+			"Go to Chat",
+			"Go to Code",
+			"Go to Automations",
+			"Go to Bots",
+			"Go to Settings",
+		])
+		assert.deepStrictEqual(seen.typed, ["Go to Inbox", "Inbox zero plan"])
+		assert.match(seen.byEnter, /\/inbox$/u)
+		assert.match(seen.byClick, /\/settings$/u)
+	})
+
+	it("elsewhere, offers no issue's commands", async () => {
 		const { layer } = world((made) => {
 			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
 		})
