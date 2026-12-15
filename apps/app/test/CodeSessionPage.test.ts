@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing"
 import { makeBoard } from "@kira/board/Board"
 import { startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
+import { FileOf, FolderOf, FoundIn } from "../src/CodeFiles.ts"
 import {
 	AnswerCodeAsk,
 	CodeAsks,
@@ -916,6 +917,45 @@ describe("which turns a bot asked for", () => {
 		assert.deepStrictEqual(
 			[...saidBy(turns.slice(0, 1), [{ field: "said", by: "agent_a", at: 0 }])],
 			[],
+		)
+	})
+
+	it("opens its saved files or its commands beside the conversation in place of its changes, one panel at a time, for a hosted session only", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const reads = Layer.mergeAll(
+			FolderOf.toLayer(
+				Effect.succeed(() =>
+					Effect.succeed({
+						entries: [{ kind: "file" as const, name: "a.txt", path: "/a.txt", size: 3 }],
+						next: null,
+						hidden: 0,
+						saved: true,
+					}),
+				),
+			),
+			FileOf.toLayer(Effect.succeed(({ path }) => Effect.succeed({ _tag: "Gone" as const, path }))),
+			FoundIn.toLayer(Effect.succeed(() => Effect.succeed({ matches: [], truncated: false }))),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const files = HtmlLocator.role("button", { name: "Files" })
+			const shell = HtmlLocator.role("button", { name: "Shell" })
+			yield* page.click(files)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Files" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "a.txt, 3 B" })).toExist()
+			yield* page.expect(files).toHaveAttribute("aria-pressed", "true")
+			// the Shell takes its place, and says it is a record with no commands yet
+			yield* page.click(shell)
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Files" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Shell" })).toExist()
+			yield* page.expect(Locator.text("No commands yet")).toExist()
+			yield* page.click(shell)
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Shell" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
 		)
 	})
 
