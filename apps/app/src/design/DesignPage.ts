@@ -349,6 +349,8 @@ const AROUND_HALF = { x: 80, y: 80 }
 /** The room a frame made around a shape keeps about it, and half of a shape's starting size. */
 const AROUND_ROOM = 16
 const SHAPE_HALF = { x: 60, y: 60 }
+/** How wide a press on the text tool must be dragged (on the screen) to be a box of its own, not a click. */
+const TEXT_DRAG_LEAST = 24
 const SCREEN_HALF = { x: 195, y: 422 }
 
 /** The picture tool's file input, for ⇧⌘K to open. */
@@ -1216,12 +1218,22 @@ const DesignPageMade = Html.component({
 			// its own. Dragged out, it is where and as large as it was dragged; clicked, it is its
 			// starting size around the click. `room` is what a frame made around it keeps about it
 			const zoom = $.model.camera.zoom
-			const dragged = drawn !== undefined && drawn.box.width >= 4 && drawn.box.height >= 4
+			// a text is dragged out by its width alone (its height is its words'), and a press that
+			// wandered a few pixels is a click: SEEN (KIR-637), a click made a box 48 px wide, and
+			// its words wrapped to three lines
+			const dragged =
+				drawn !== undefined &&
+				(kind === "text"
+					? drawn.box.width >= TEXT_DRAG_LEAST
+					: drawn.box.width >= 4 && drawn.box.height >= 4)
 			// a shape clicked is put around the click; a text's words start where it was clicked
 			const centred = !dragged && kind !== "text"
 			const size =
 				drawn === undefined || !dragged
-					? {}
+					? // a text clicked grows with its words, on one line; dragged, it keeps its width and wraps
+						kind === "text"
+						? { width: "max-content" }
+						: {}
 					: {
 							width: `${Math.round(drawn.box.width / zoom)}px`,
 							// a text's height is its words'
