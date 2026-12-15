@@ -1208,7 +1208,7 @@ export const DocBody = Html.component({
 					label: "More",
 					iconOnly: true,
 					emphasis: "ghost",
-					size: "sm",
+					size: "md",
 					align: "end",
 					entries: props.archived
 						? [MORE.download]

@@ -35,4 +35,18 @@ describe("a record bar's round buttons", () => {
 			}
 		})
 	}
+
+	// SEEN at desktop width: on an issue's, a table's, a channel's and a doc's bar the More button
+	// was 24px while Star and Copy link beside it were 28px. The bar's round buttons are 28px
+	// (iconButton above); a menu button the "md" size is the same 28px, and 44px under a finger
+	for (const path of ["RecordMore.ts", "doc/Body.ts"]) {
+		it(`the More menu in ${path} is the size of the round buttons beside it`, () => {
+			assert.match(button, /width: 28,\n\t\theight: 28,/u)
+			const calls = [...source(path).matchAll(/Menu\(h, \{\n(\t*)key: "more",[\s\S]*?^\1\},?$/gmu)]
+			assert.isNotEmpty(calls)
+			for (const [call] of calls) {
+				assert.include(call, 'size: "md"', call)
+			}
+		})
+	}
 })
