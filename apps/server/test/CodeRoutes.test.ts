@@ -9,6 +9,7 @@ import type { PullNow } from "@kira/board/PullMerge"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -1369,7 +1370,7 @@ describe("Code's routes", () => {
 	it.effect("keeps what its turns cost once one ends, and tells its page again", () =>
 		Effect.gen(function* () {
 			// the body is read as a browser reads it, outside the test's clock: these are of just now
-			const at = new Date().toISOString()
+			const at = DateTime.formatIso(DateTime.makeUnsafe(Date.now()))
 			const { board, routes } = setUp(() =>
 				Stream.make(
 					event(1, "session.status_running", "", at),

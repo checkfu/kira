@@ -30,19 +30,13 @@ export const costOf = ({ micros, unpriced }: Priced): Cost =>
 			: { _tag: "Known", micros }
 
 /** Costs together. One that is not known leaves the rest at least what it is; none is not known. */
-export const addCosts = (costs: ReadonlyArray<Cost>): Cost =>
-	costOf(
-		costs.reduce<Priced>(
-			(sum, cost) =>
-				cost._tag === "NotKnown"
-					? { ...sum, unpriced: sum.unpriced + 1 }
-					: {
-							micros: (sum.micros ?? 0) + cost.micros,
-							unpriced: sum.unpriced + (cost._tag === "AtLeast" ? 1 : 0),
-						},
-			{ micros: null, unpriced: 0 },
-		),
-	)
+export const addCosts = (costs: ReadonlyArray<Cost>): Cost => {
+	const known = costs.flatMap((cost) => (cost._tag === "NotKnown" ? [] : [cost.micros]))
+	return costOf({
+		micros: known.length === 0 ? null : known.reduce((sum, micros) => sum + micros, 0),
+		unpriced: costs.filter((cost) => cost._tag !== "Known").length,
+	})
+}
 
 /** One turn's requests, as the service priced them, and when the last of them settled. */
 export interface TurnCost extends Priced {
