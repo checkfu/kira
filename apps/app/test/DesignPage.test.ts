@@ -1336,6 +1336,33 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(title(), { color: "red", "font-size": "20px" })
 	})
 
+	it("shows the styles a bot drew that no field is for, changes one, adds one and refuses one", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "o9", _tag: "SetStyle", layer: "card", prop: "margin-top", value: "12px" },
+				{ id: "o10", _tag: "SetStyle", layer: "card", prop: "aspect-ratio", value: "16/9" },
+			],
+			person(BEA, 9),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.label("margin-top", { exact: true })).toHaveValue("12px")
+			yield* page.change(HtmlLocator.label("aspect-ratio"), "4/3")
+			yield* page.click(HtmlLocator.role("button", { name: "Remove margin-top" }))
+			yield* page.change(HtmlLocator.label("Add a style"), "z-index: 2")
+			yield* page.expect(HtmlLocator.label("z-index")).toHaveValue("2")
+			yield* page.change(HtmlLocator.label("Add a style"), "position: sticky")
+			yield* page.expect(Locator.text("That value can't be used there.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(card(), { "aspect-ratio": "4/3", "z-index": "2" })
+		assert.isUndefined(card()["margin-top"])
+	})
+
 	it("underlines a text, strokes its letters and cuts it after three lines", async () => {
 		const { board, layer } = seeded()
 		const title = () => read(board).find((each) => each.id === "title")?.styles ?? {}

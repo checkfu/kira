@@ -25,8 +25,20 @@ import { ALIGN_PATHS, InspectorIcon, ORIENT_PATHS } from "./InspectorIcons.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
+import { Other } from "./InspectorOther.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { styles } from "./InspectorStyles.ts"
+import {
+	isFlex,
+	isGrid,
+	LIMIT_PROPS,
+	OUTLINE,
+	OVERFLOW,
+	PADDING,
+	RADIUS,
+	TEXT_STROKE,
+	UNDERLINE,
+} from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
 import { labelOf, sizedAs, sizingOf } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
@@ -73,8 +85,6 @@ export const tracksWritten = (typed: string): string => {
 
 /** How a grid's columns or rows are typed, said where its field shows nothing typed. */
 const TRACKS_HINT = "3, or 200px 1fr"
-
-const SIDES = ["top", "right", "bottom", "left"] as const
 
 // a length in whole or part pixels, and its number
 const PX = /^(-?\d*\.?\d+)px$/u
@@ -131,28 +141,11 @@ export const INSPECTOR_SAYS = {
 
 // the folded Min and max sizes: opened, they are kept open as a box's sides are kept split
 const LIMITS = "Min and max sizes"
-const LIMIT_PROPS = ["min-width", "min-height", "max-width", "max-height"]
-const PADDING = SIDES.map((side) => `padding-${side}`)
-const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
-	(corner) => `border-${corner}-radius`,
-)
-
-const OVERFLOW = ["overflow-x", "overflow-y"]
 const FIRST_RADIUS = "8px"
-const UNDERLINE = [
-	"text-decoration-line",
-	"text-decoration-style",
-	"text-decoration-thickness",
-	"text-decoration-color",
-	"text-decoration-skip-ink",
-	"text-underline-offset",
-]
-const TEXT_STROKE = ["-webkit-text-stroke-width", "-webkit-text-stroke-color", "paint-order"]
 const FIRST_TEXT_STROKE = [
 	["-webkit-text-stroke-width", "1px"],
 	["-webkit-text-stroke-color", "#18181b"],
 ] as const
-const OUTLINE = ["outline-width", "outline-style", "outline-color", "outline-offset"]
 
 /** What "+" on a bare section gives the layer: enough to be seen, and changed from there. */
 const FIRST_OUTLINE = [
@@ -873,15 +866,10 @@ export const Inspector = <M, R>(
 			),
 		)
 	}
-	const flex =
-		layer.kind === "frame" &&
-		(layer.styles.display === "flex" || layer.styles.display === "inline-flex")
-	const grid =
-		layer.kind === "frame" &&
-		(layer.styles.display === "grid" || layer.styles.display === "inline-grid")
+	const flex = isFlex(layer)
+	const grid = isGrid(layer)
 	const placed = isAbsolute(layer.styles)
-	const inGrid =
-		options.parent?.styles.display === "grid" || options.parent?.styles.display === "inline-grid"
+	const inGrid = options.parent !== undefined && isGrid(options.parent)
 	// how round its corners are: a slider for the four together in pixels, and the number or one for
 	// each corner under it. Words and drawings are seldom rounded, so theirs waits to be asked for
 	const radius = () => {
@@ -1231,7 +1219,9 @@ export const Inspector = <M, R>(
 						],
 						INSPECTOR_SAYS.padding,
 					),
+				// a text cut after so many lines is cut by its overflow: its Max lines says so
 				(layer.kind === "frame" || holds(layer, OVERFLOW)) &&
+					!(layer.kind === "text" && linesOf(layer.styles) !== null) &&
 					choice("Overflow", OVERFLOW, ["visible", "hidden", "auto"]),
 			),
 			radius(),
@@ -1397,12 +1387,21 @@ export const Inspector = <M, R>(
 						shadows({ prop: "text-shadow", inset: false, word: "Shadow" }),
 						holds(layer, ["box-shadow"]) &&
 							shadows({ prop: "box-shadow", inset: false, word: "Box shadow" }),
+						holds(layer, ["box-shadow"]) &&
+							shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
 					]
 				: [
 						shadows({ prop: "box-shadow", inset: false, word: "Shadow" }),
 						shadows({ prop: "box-shadow", inset: true, word: "Inner shadow" }),
 					]),
 			Filters(h, { layer, locked, to }),
+			Other(h, {
+				layer,
+				parent: options.parent,
+				locked,
+				styled: to.styled,
+				dressed: to.dressed,
+			}),
 			tokens,
 			options.saves,
 		)
