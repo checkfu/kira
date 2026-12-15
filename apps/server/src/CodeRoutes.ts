@@ -267,12 +267,6 @@ export const makeCodeRoutes = (
 	const end = (id: string): Answer =>
 		Effect.gen(function* () {
 			const session = yield* sessionOf(id)
-			if (session.machine !== null) {
-				return yield* new Answered({
-					status: 409,
-					message: "A session on a machine ends on its machine.",
-				})
-			}
 			if (session.life._tag === "Ended") {
 				return HttpServerResponse.empty({ status: 204 })
 			}

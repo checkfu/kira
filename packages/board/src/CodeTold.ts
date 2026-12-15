@@ -15,7 +15,8 @@ import type { CodeLife, EndedWhy } from "./CodeSessions.ts"
  * - `working`, `waiting`, `idle`: how its agent stands, on the host or on a machine.
  * - the words of `EndedWhy`: its run on the host is over, and why. One that ended waiting on a
  *   yes that never came (`unanswered`) is told as finished: it was over at rest, as one is.
- * - `closed`: its terminal on a machine is over. A machine does not say why.
+ * - `closed`: its terminal on a machine is over. A machine does not say why; one its owner asked
+ *   to end is `stopped`.
  */
 export const STANDS = [
 	"starting",
@@ -65,7 +66,7 @@ export const standOf = (life: CodeLife, endedWhy: EndedWhy | null): Stand => {
 			return life.standing ?? "opened"
 		}
 		case "Closed": {
-			return "closed"
+			return endedWhy === "stopped" ? "stopped" : "closed"
 		}
 	}
 }

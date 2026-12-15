@@ -7,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
-import type { MachineLine, PageLine, PatchAnswer } from "./Relay.ts"
+import type { MachineLine, PageLine, PatchAnswer, StopAnswer } from "./Relay.ts"
 
 /** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
 export const TERMINAL_HEADER = "x-kira-terminal"
@@ -40,6 +40,12 @@ export const PATCH_WAIT = "8 seconds"
 
 /** What asking a machine for a file came to: its answer, its line not up, or no answer in time. */
 export type PatchAsked = PatchAnswer | { readonly _tag: "Unanswered" }
+
+/** How long a machine is given to stop an agent: longer than the machine itself watches for it. */
+export const STOP_WAIT = "12 seconds"
+
+/** What asking a machine to stop an agent came to. */
+export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
 
 const OPEN = 1
 /** The close code of a line dropped because access may have changed. */
@@ -186,6 +192,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(PATCH_WAIT),
 						Effect.map(Option.getOrElse((): PatchAsked => ({ _tag: "Unanswered" }))),
+					),
+				/** Stops what a session's agent is doing, and answers what the machine saw come of it. */
+				stop: (session: string): Effect.Effect<StopAsked> =>
+					Effect.callback<StopAnswer>((resume) => {
+						const giveUp = relay.askStop(session, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(STOP_WAIT),
+						Effect.map(Option.getOrElse((): StopAsked => ({ _tag: "Unanswered" }))),
 					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 					Effect.sync(() => {

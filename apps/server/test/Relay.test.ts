@@ -2,7 +2,7 @@ import { packView, readToMachine, readToPage, unpackView } from "@kira/wire/Mach
 import type { Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
 import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
-import type { PageLine, PatchAnswer } from "../src/Relay.ts"
+import type { PageLine, PatchAnswer, StopAnswer } from "../src/Relay.ts"
 
 const KEYS = new TextEncoder().encode("ls\r")
 const SIZE = JSON.stringify({ _tag: "size", cols: 80, rows: 24 })
@@ -216,6 +216,25 @@ describe("a changed file asked of a machine", () => {
 		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
 		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 99, patch: SHOWN }))
 		assert.strictEqual(first.length, 1)
+	})
+
+	it("asks it to stop an agent the same way, each answer to its own asker", () => {
+		const { relay, words, setOnline } = setUp()
+		const stops: Array<StopAnswer> = []
+		const files: Array<PatchAnswer> = []
+		relay.askStop("s1", (answer) => void stops.push(answer))
+		relay.askPatch("s1", "a.ts", (answer) => void files.push(answer))
+		assert.deepStrictEqual(words(), [
+			{ _tag: "stop", ask: 1, session: "s1" },
+			{ _tag: "patch", ask: 2, session: "s1", path: "a.ts" },
+		])
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 2, patch: SHOWN }))
+		relay.machineSaid(JSON.stringify({ _tag: "stopped", ask: 1, outcome: "still_working" }))
+		assert.deepStrictEqual(stops, [{ _tag: "Answered", outcome: "still_working" }])
+		assert.deepStrictEqual(files, [{ _tag: "Answered", patch: SHOWN }])
+		setOnline(false)
+		relay.askStop("s1", (answer) => void stops.push(answer))
+		assert.deepStrictEqual(stops.at(-1), { _tag: "Offline" })
 	})
 
 	it("says at once that the line is not up, and tells whoever waits when it goes", () => {

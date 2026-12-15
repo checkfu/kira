@@ -56,6 +56,8 @@ export const MachineSession = Schema.Struct({
 	prompt: Schema.NullOr(Schema.String),
 	/** The project it is filed under: the machine may keep a folder of its own for it. */
 	project: Schema.NullOr(MachineProject),
+	/** Its owner asked for it to end: the machine ends its terminal. A Kira built before this says nothing. */
+	ending: Schema.optionalKey(Schema.Boolean),
 })
 export type MachineSession = typeof MachineSession.Type
 

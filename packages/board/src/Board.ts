@@ -960,7 +960,16 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				actor: Actor,
 				at: number,
 				why?: CodeStartFailed,
-			): CodeSession => telling(id, at, "host", () => code.told(id, state, actor, at, why)),
+				/** whose doing it was, where the server knows: one its owner stopped rests by their own hand */
+				by: Doer = "host",
+			): CodeSession =>
+				telling(
+					id,
+					at,
+					// and one its owner asked to end ended so
+					state === "ended" && (code.get(id)?.endAskedAt ?? null) !== null ? "owner" : by,
+					() => code.told(id, state, actor, at, why),
+				),
 			/** Its run did not start (see CodeSessions.ts), and its person told. */
 			fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
 				telling(id, actor.at, "host", () => code.fail(id, failure, actor, key)),

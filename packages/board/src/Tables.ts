@@ -2052,4 +2052,9 @@ CREATE INDEX issues_milestone ON issues (milestone) WHERE milestone IS NOT NULL;
 ALTER TABLE code_sessions ADD COLUMN main INTEGER;
 CREATE UNIQUE INDEX code_sessions_main ON code_sessions (bot, owner) WHERE main = 1;
 `,
+	// when its owner asked for a session on their machine to end (CodeSessions.ts): its machine ends it, at
+	// once or when it is back. Null for none, as for every session before this.
+	`
+ALTER TABLE code_sessions ADD COLUMN end_asked_at INTEGER;
+`,
 ]

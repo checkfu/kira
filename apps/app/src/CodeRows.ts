@@ -217,9 +217,9 @@ export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): St
 				? quiet(standing)
 				: standing
 		}
-		// its terminal is over: a machine does not say why
+		// its terminal is over: a machine does not say why, but its owner asking for it is known
 		case "Closed": {
-			return quiet("ended")
+			return quiet(session.endedWhy === "stopped" ? "stopped" : "ended")
 		}
 	}
 }

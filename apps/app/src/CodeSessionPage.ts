@@ -22,6 +22,8 @@ import {
 	RetryCode,
 	EndCode,
 	END_WORDS,
+	endingWords,
+	endOnMachineWords,
 	HostWork,
 	SendCode,
 	saidBy,
@@ -821,10 +823,18 @@ export const CodeSessionPage = Html.component({
 			}
 			// on a person's machine: the same page, with its terminal where the conversation is
 			const onMachine = card !== undefined && card.machine !== null
-			const machineUp =
-				Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
-					(each) => each.id === card?.machine,
-				)?.online === true
+			const itsMachine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+				(each) => each.id === card?.machine,
+			)
+			const machineUp = itsMachine?.online === true
+			const machineName = itsMachine?.name ?? "its machine"
+			// its owner stops and ends one on their machine once it has its terminal
+			const steers =
+				card !== undefined &&
+				card.owner === me?.email &&
+				!card.archived &&
+				card.life._tag === "Terminal" &&
+				card.endAskedAt === null
 			const project =
 				card?.project === null || card === undefined
 					? undefined
@@ -971,11 +981,16 @@ export const CodeSessionPage = Html.component({
 					h.div.attrs(sx(styles.titleLine)).children(
 						ShowSidebarButton(h),
 						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-						// its owner ends a run on the host for good; a machine's session ends on its machine
+						// on the host the composer stops it; on a machine there is none, so it is stopped here
+						steers &&
+							machineUp &&
+							standingIn(card.life) === "working" &&
+							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
+								.on("click", CodeSessionMessage.RequestedStop())
+								.children("Stop"),
+						// its owner ends it for good: its run on the host, or its terminal on their machine
 						card !== undefined &&
-							card.owner === me?.email &&
-							!card.archived &&
-							isLive(card.life) &&
+							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
 							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
 								.on("click", CodeSessionMessage.ClickedEnd())
 								.children("End session"),
@@ -1070,7 +1085,7 @@ export const CodeSessionPage = Html.component({
 					key: "end-session",
 					open: model.action._tag === "ConfirmingEnd",
 					title: "End this session?",
-					description: END_WORDS,
+					description: onMachine ? endOnMachineWords(machineName, machineUp) : END_WORDS,
 					confirmLabel: "End for good",
 					onCancel: CodeSessionMessage.CanceledEnd(),
 					onConfirm: CodeSessionMessage.ConfirmedEnd(),
@@ -1307,7 +1322,19 @@ export const CodeSessionPage = Html.component({
 					// on a machine its terminal is what is typed in: the line below says whose it is
 					!ended &&
 						card !== undefined &&
+						card.endAskedAt !== null &&
+						h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+							endingWords({
+								machine: machineName,
+								up: machineUp,
+								askedAt: card.endAskedAt,
+								now,
+							}),
+						),
+					!ended &&
+						card !== undefined &&
 						onMachine &&
+						card.endAskedAt === null &&
 						machineUp &&
 						run === "running" &&
 						h.p.attrs({ role: "note", ...sx(styles.note) }).children(
@@ -1316,7 +1343,7 @@ export const CodeSessionPage = Html.component({
 								: // its row says it needs you: its tool asks in its terminal (a first run's folder trust)
 									standingIn(card.life) === "waiting"
 									? "Its tool is asking you something in the terminal: answer it there."
-									: "Type in the terminal to steer it. It ends when its terminal does, on its machine.",
+									: "Type in the terminal to steer it.",
 						),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.

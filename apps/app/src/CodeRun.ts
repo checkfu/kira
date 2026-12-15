@@ -334,6 +334,26 @@ export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
 export const END_WORDS =
 	"Its agent stops for good, and its workspace on the agent service is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
 
+/** What ending a session on a person's own machine costs, said before it is done. */
+export const endOnMachineWords = (machine: string, up: boolean): string =>
+	`Its agent stops and its terminal closes on ${machine}${up ? "" : ", once that machine is back"}. If it changed anything, its worktree and its branch are kept there. This can't be undone.`
+
+/** How long a machine that is connected is given to end a session before its page says it has not. */
+const ENDS_WITHIN = 60_000
+
+/** What the page says of a session on a machine that its owner asked to end, until it is over. */
+export const endingWords = (on: {
+	readonly machine: string
+	readonly up: boolean
+	readonly askedAt: number
+	readonly now: number | null
+}): string =>
+	on.up
+		? on.now !== null && on.now - on.askedAt > ENDS_WITHIN
+			? `${on.machine} hasn't ended it yet. Update the Kira connector there, or end it in its terminal.`
+			: `Ending on ${on.machine}…`
+		: `Ends when ${on.machine} is back.`
+
 /** Start a session's run again after a failed start. */
 export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 	args: { id: Schema.String },
