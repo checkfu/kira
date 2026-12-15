@@ -41,6 +41,18 @@ export const delegatedPrompt = (issue: {
 		.filter((line) => line !== "")
 		.join("\n")
 
+/** Where the work on an issue given to a bot stands, for the line under the issue's delegate. */
+export const DelegationState = Schema.Struct({
+	/** the bot's name */
+	bot: Schema.String,
+	state: Schema.Literals(["paused", "queued", "working", "waiting", "done"]),
+	/** the chat it works in, once it was woken */
+	chat: Schema.NullOr(Schema.String),
+	/** the first line of what it said last on the issue, once it has answered */
+	said: Schema.NullOr(Schema.String),
+})
+export type DelegationState = typeof DelegationState.Type
+
 const Delegated = Schema.Struct({
 	issue: Schema.String,
 	number: Schema.Int,
@@ -107,7 +119,8 @@ export const makeBotDelegations = (
 				(hour?.count ?? 0) >= DELEGATED_AN_HOUR
 					? Math.max(apart, (hour?.first ?? now) + HOUR_MS)
 					: apart
-			return [{ ...each, owner: found.owner, due }]
+			// a real time, never before now: the clock that asks hands it to the alarm
+			return [{ ...each, owner: found.owner, due: Math.max(now, due) }]
 		})
 
 	const nameOf = (email: string): string | null =>
@@ -119,6 +132,69 @@ export const makeBotDelegations = (
 		)[0]?.name ?? null
 
 	return {
+		/**
+		 * Where the work on an issue stands, when it is given to a bot that lives in Kira and no coding
+		 * session does it (the issue's coding sessions are listed on its own): paused, waiting to
+		 * start, working, waiting on its person, or done with the first line of its last comment.
+		 * Null for an issue given to no such bot.
+		 */
+		stateOf: (issue: string): DelegationState | null => {
+			const [row] = rows(
+				sql,
+				Schema.Struct({ bot: BotId, repo: Schema.NullOr(Schema.String) }),
+				`SELECT i.delegate AS bot, p.repo AS repo FROM issues i LEFT JOIN projects p ON p.id = i.project
+				WHERE i.id = ? AND i.delegate IS NOT NULL`,
+				issue,
+			)
+			const found = row === undefined ? undefined : hosted.get(row.bot)
+			if (row === undefined || found === undefined || row.repo !== null) {
+				return null
+			}
+			if (found.paused) {
+				return { bot: found.name, state: "paused", chat: null, said: null }
+			}
+			const [chat] = rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					standing: Schema.NullOr(Schema.String),
+					woken: Schema.NullOr(Schema.Int),
+					createdAt: Schema.Int,
+				}),
+				`SELECT id, standing, woken_at AS woken, created_at AS createdAt FROM code_sessions
+				WHERE bot = ? AND issue = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+				row.bot,
+				issue,
+			)
+			if (chat === undefined) {
+				return { bot: found.name, state: "queued", chat: null, said: null }
+			}
+			if (chat.woken !== null) {
+				return {
+					bot: found.name,
+					state: chat.standing === "waiting" ? "waiting" : "working",
+					chat: chat.id,
+					said: null,
+				}
+			}
+			const [comment] = rows(
+				sql,
+				Schema.Struct({ body: Schema.String }),
+				`SELECT body FROM messages WHERE home_type = 'issue' AND home = ? AND by = ? AND archived = 0
+				AND created_at >= ? ORDER BY created_at DESC LIMIT 1`,
+				issue,
+				row.bot,
+				chat.createdAt,
+			)
+			const first = comment?.body.trim().split("\n")[0]?.trim() ?? ""
+			return {
+				bot: found.name,
+				state: "done",
+				chat: chat.id,
+				said: first === "" ? null : first.slice(0, 160),
+			}
+		},
+
 		/** When the soonest delegation may be woken for; null with none waiting. */
 		due: (now: number): number | null =>
 			waiting(now).reduce<number | null>(

@@ -378,6 +378,8 @@ export const handlers = (
 			),
 		IssueCounts: ({ filter }, { headers }) =>
 			read("IssueCounts", headers, () => board.issues.counts(filter)),
+		IssueDelegation: ({ id }, { headers }) =>
+			read("IssueDelegation", headers, () => board.delegations.stateOf(id)),
 		IssueGet: ({ number }, { headers }) =>
 			read("IssueGet", headers, () => {
 				const issue = found(board.issues.byNumber(number))
