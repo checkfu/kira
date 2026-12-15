@@ -1969,8 +1969,13 @@ export const makeCheckfu = (
 			Effect.map(
 				all("/v1/vaults", Vault),
 				(vaults) =>
-					vaults.find((each) => !each.archived_at && each.metadata?.["kira_project"] === project)
-						?.id,
+					vaults.find(
+						(each) =>
+							!each.archived_at &&
+							// a member's vault for the project's chat app names the project too, and is not this one
+							each.metadata?.["kira"] === "project_vault" &&
+							each.metadata["kira_project"] === project,
+					)?.id,
 			)
 		const projectVault = (project: string) =>
 			Effect.gen(function* () {

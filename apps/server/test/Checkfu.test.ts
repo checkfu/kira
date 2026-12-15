@@ -1486,6 +1486,39 @@ const waitedOut = <A, E>(work: Effect.Effect<A, E>) =>
 		return yield* Fiber.join(working)
 	})
 
+describe("a project's own vault", () => {
+	// a member's vault for a project's chat app has the project's name too, and is listed first
+	it.effect(
+		"is found among vaults that name the project, never taken for a member's chat app vault",
+		() =>
+			Effect.gen(function* () {
+				const layer = slow((path) =>
+					Effect.succeed(
+						Response.json(
+							path === "/v1/vaults"
+								? {
+										data: [
+											{
+												id: "vlt_member",
+												metadata: { kira: "chat_app_vault", kira_project: "project_1" },
+											},
+											{
+												id: "vlt_project",
+												metadata: { kira: "project_vault", kira_project: "project_1" },
+											},
+										],
+										next_page: null,
+									}
+								: { data: [], next_page: null },
+						),
+					),
+				)
+				const checkfu = yield* client(layer)
+				assert.strictEqual(yield* checkfu.findProjectVault("project_1"), "vlt_project")
+			}),
+	)
+})
+
 /** A call that is to succeed, whatever it answers. */
 const whole = <A, E>(call: Effect.Effect<A, E>) => Effect.orDie(Effect.asVoid(call))
 
