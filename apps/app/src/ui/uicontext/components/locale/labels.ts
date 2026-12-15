@@ -1,3 +1,4 @@
+import { Effect } from "effect"
 import { formatNumber } from "../domain/Format.ts"
 import { countLabels } from "./en/count.ts"
 import type { LocaleValue } from "./key.ts"
@@ -47,8 +48,10 @@ export const localeRead = (from: object): LocaleValue | undefined => {
 		const name = componentOf(from)
 		if (!warned.has(name)) {
 			warned.add(name)
-			console.warn(
-				`${name} ignores the LocaleProvider above it, so its labels and formats stay English. Add \`reads: { locale: localeSource }\` to ${name}.`,
+			Effect.runSync(
+				Effect.logWarning(
+					`${name} ignores the LocaleProvider above it, so its labels and formats stay English. Add \`reads: { locale: localeSource }\` to ${name}.`,
+				),
 			)
 		}
 	}
@@ -66,7 +69,7 @@ export const labels = <D extends English>(english: D) => ({
 	 */
 	t: <K extends keyof D & string>(from: object, key: K, ...vars: VarsArg<D, K>): string => {
 		const text = localeRead(from)?.labels[key] ?? english[key] ?? key
-		const values = vars[0] as Readonly<Record<string, Value>> | undefined
+		const values: Readonly<Record<string, Value>> | undefined = vars[0]
 		return values === undefined
 			? text
 			: text.replaceAll(/\{(\w+)\}/gu, (whole, name: string) =>
