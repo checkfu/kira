@@ -4536,8 +4536,9 @@ const DesignPageMade = Html.component({
 						})
 					: $.evolve(
 							reason === null
-								? {
-										error: null,
+								? // what is said about another change stays: SEEN, a change that failed was no
+									// longer said once an earlier one's answer came
+									{
 										coming: ($.model.coming ?? []).filter((each) => !heard.includes(each.id)),
 									}
 								: { error: reason, ...NOT_DRAGGED },

@@ -67,7 +67,21 @@ export const styles = stylex.create({
 		color: color.muted,
 		pointerEvents: "none",
 	},
-	notice: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12, insetInlineEnd: 12 },
+	// on a ground of its own: what is drawn and its labels are under it
+	notice: {
+		position: "absolute",
+		insetBlockStart: 12,
+		insetInlineStart: 12,
+		width: "fit-content",
+		maxWidth: "calc(100% - 24px)",
+		paddingBlock: 6,
+		paddingInline: 10,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.panel,
+	},
 	empty: {
 		position: "absolute",
 		inset: 0,
