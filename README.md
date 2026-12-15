@@ -110,7 +110,7 @@ Runs get sender, subject, text, and attachment names (no files); emails over 10 
 
 ## Backup, restore, and upgrade
 
-Download a JSON backup in **Settings** (excludes private chats you aren't in; uploaded files stay in R2) and restore it on an empty workspace's setup screen to recover or migrate. To upgrade, back up first and deploy a newer commit; migrations run automatically.
+Download a JSON backup in **Settings** (excludes private chats you aren't in; uploaded files stay in R2) and restore it on an empty workspace's setup screen to recover or migrate. To upgrade, back up first and deploy a newer commit; migrations run automatically. On Cloudflare, each upgrade that changes the tables first notes where the database stood, as a point-in-time-recovery bookmark in the files bucket under `bookmarks/`; Cloudflare keeps thirty days of them. **Settings** > **Backup** shows how much of the 10 GB a workspace may hold is used.
 
 ## When something fails
 

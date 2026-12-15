@@ -261,6 +261,7 @@ export const REACH = {
 	GoBack: { person: "GoBack" },
 	GoBackPlan: { person: "GoBack" },
 	UndoLast: { person: "UndoLast" },
+	WorkspaceSizeGet: "read",
 	BackupTake: { person: "TakeBackup" },
 	BackupRestore: { person: "TakeBackup" },
 	SessionUndoPlan: { person: "UndoSession" },

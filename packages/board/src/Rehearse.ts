@@ -170,6 +170,7 @@ const readsOf = (
 	return {
 		Me: [one("", api.Me(undefined, who))],
 		People: [one("", api.People(undefined, who))],
+		WorkspaceSizeGet: [one("", api.WorkspaceSizeGet(undefined, who))],
 		Machines: [one("", api.Machines(undefined, who))],
 		Bots: [one("", api.Bots(undefined, who))],
 		BotNames: [one("", api.BotNames(undefined, who))],
