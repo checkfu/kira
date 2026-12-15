@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Function, Schema } from "effect"
 
 /**
  * The three things the board needs from a database. A Durable Object's own
@@ -23,7 +23,6 @@ export const stored = (value: Value): Bind => (typeof value === "boolean" ? (val
 /** A yes or no as a column holds it. */
 export const Flag = Schema.Literals([0, 1])
 
-/** Reads rows, each checked against what the caller expects of it. */
 /**
  * The most terms one compound SELECT may have (its UNION / UNION ALL parts, a multi-row VALUES
  * list's rows): the Durable Object's SQLite allows five, far fewer than SQLite's default. Board
@@ -31,25 +30,33 @@ export const Flag = Schema.Literals([0, 1])
  */
 export const MAX_COMPOUND_TERMS = 5
 
+/** What reads rows of a kind, made once for each schema and kept with it. */
+const readerOf = Function.memoize(<A>(row: Schema.Codec<A, unknown>) =>
+	Schema.decodeSync(Schema.Array(row)),
+)
+
+/**
+ * Reads rows, each checked against what the caller expects of it. `row` is a constant of its
+ * module: one built in the call has its reader built in the call too, at some seventy times the
+ * cost of reading a row.
+ */
 export const rows = <A>(
 	sql: Sql,
 	row: Schema.Codec<A, unknown>,
 	query: string,
 	...binds: ReadonlyArray<Bind>
-): ReadonlyArray<A> => Schema.decodeSync(Schema.Array(row))(sql.all(query, ...binds))
+): ReadonlyArray<A> => readerOf(row)(sql.all(query, ...binds))
 
 /** Whether a query finds anything. */
 export const any = (sql: Sql, query: string, ...binds: ReadonlyArray<Bind>): boolean =>
 	sql.all(query, ...binds).length > 0
 
+const StepRow = Schema.Struct({ step: Schema.NullOr(Schema.Int) })
+
 /** Statements run once each, in order, and never edited after they ship: add a new one. */
 export const migrate = (sql: Sql, migrations: ReadonlyArray<string>) => {
 	sql.run("CREATE TABLE IF NOT EXISTS migrations (step INTEGER PRIMARY KEY)")
-	const [done] = rows(
-		sql,
-		Schema.Struct({ step: Schema.NullOr(Schema.Int) }),
-		"SELECT MAX(step) AS step FROM migrations",
-	)
+	const [done] = rows(sql, StepRow, "SELECT MAX(step) AS step FROM migrations")
 	for (let step = (done?.step ?? -1) + 1; step < migrations.length; step++) {
 		sql.atomically(() => {
 			for (const statement of splitStatements(migrations[step] ?? "")) {
