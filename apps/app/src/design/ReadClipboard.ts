@@ -59,6 +59,13 @@ const read = Effect.gen(function* () {
 			: Clipped.Html({ html })
 })
 
+/** Reads the clipboard's plain words, whatever is in them; null when the browser would not say. */
+export const ReadWords = Command.make("design/ReadWords", {}, () =>
+	Effect.tryPromise({ try: () => navigator.clipboard.readText(), catch: refused }).pipe(
+		Effect.orElseSucceed(() => null),
+	),
+)
+
 /** Reads the clipboard, as the paste key is given it. */
 export const ReadClipboard = Command.make("design/ReadClipboard", {}, () =>
 	read.pipe(Effect.orElseSucceed(() => Clipped.Refused())),

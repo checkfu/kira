@@ -371,6 +371,24 @@ describe("a design file", () => {
 		assert.deepStrictEqual(shown(), ["card", "title"])
 	})
 
+	it("keeps what a token is for while its value changes, and gives it back on undo", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
+		const told = () =>
+			made.designs
+				.edit("f", 0, [], ada(90))
+				.tokens.map(({ name, value, description }) => [name, value, description])
+		const words = { ...token("t1", "brand", "#3355ff"), description: "Buttons" }
+		made.designs.change("f", [words], ada(20), "k1")
+		made.designs.change("f", [token("t2", "brand", "#ff0000")], ada(21), "k2")
+		assert.deepStrictEqual(told(), [["brand", "#ff0000", "Buttons"]])
+		made.designs.change("f", [{ ...words, id: "t3", description: "" }], ada(22), "k3")
+		assert.deepStrictEqual(told(), [["brand", "#3355ff", undefined]])
+		made.undoLast(ada(23), 0, "undo")
+		assert.deepStrictEqual(told(), [["brand", "#ff0000", "Buttons"]])
+	})
+
 	it("names the line an undo wrote, sent again or not, so a page can redo it by that line", () => {
 		const made = board()
 		made.designs.edit("f", 0, [frame], ada(20))

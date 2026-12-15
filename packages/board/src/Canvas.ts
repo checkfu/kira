@@ -84,6 +84,8 @@ export interface Layer {
 export interface Token {
 	readonly name: string
 	readonly value: string
+	/** what it is for, in words; left out when nothing is said */
+	readonly description?: string | undefined
 	readonly deleted: boolean
 }
 
@@ -231,6 +233,8 @@ export type Op =
 			readonly token: string
 			/** null deletes the token */
 			readonly value: string | null
+			/** what it is for; "" says nothing, and left out, what was said stays */
+			readonly description?: string | undefined
 	  } & Strict<string | null>)
 	| ({
 			readonly id: string
@@ -1064,9 +1068,18 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					? refuse("NotThere")
 					: applied(withToken(canvas, op.id, { ...held, deleted: true }))
 			}
-			return checkTokenValue(op.value)
-				? applied(withToken(canvas, op.id, { name: op.token, value: op.value, deleted: false }))
-				: refuse("BadStyle")
+			if (!checkTokenValue(op.value)) {
+				return refuse("BadStyle")
+			}
+			const description = op.description ?? (was === null ? "" : (held?.description ?? ""))
+			return applied(
+				withToken(canvas, op.id, {
+					name: op.token,
+					value: op.value,
+					...(description !== "" && { description }),
+					deleted: false,
+				}),
+			)
 		}
 		case "SetTextStyle": {
 			if (!TOKEN_NAME.test(op.style)) {

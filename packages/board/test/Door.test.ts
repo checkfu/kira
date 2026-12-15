@@ -1620,6 +1620,16 @@ describe("the door", () => {
 			)?.message ?? "",
 			"lower case",
 		)
+		// said what it is for, it stays what it is
+		act(
+			{
+				command: "DesignSetToken",
+				input: { design: id, token: "brand", description: "Buttons" },
+				key: "t2b",
+			},
+			call,
+		)
+		assert.include(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", "--brand: #3355ff")
 		act({ command: "DesignSetToken", input: { design: id, token: "brand" }, key: "t3" }, call)
 		assert.notInclude(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", "--brand")
 		// a layer linked to the other frame, and the link taken off
