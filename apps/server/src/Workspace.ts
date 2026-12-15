@@ -173,7 +173,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					{ agentService: hostChecked !== undefined, bytes },
 				)
 				// a bot's agent changed, and what its sessions already going hold of it, are kept level here
-				const checkfu = hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)
+				const sessionTools =
+					hostChecked === undefined ? undefined : withSessionTools(board, hostChecked)
+				const checkfu = sessionTools?.host
 				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
 				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
 				const files = makeFileRoutes(fileGate, {
@@ -309,7 +311,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const projectSecretRoutes = yield* makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
 				const hostHookScreen = makeHostHookScreen(board, checkfu)
-				const hostCall = makeHostCall(board, checkfu, makeChatAppAdoption(board, checkfu))
+				const hostCall = makeHostCall(
+					board,
+					checkfu,
+					makeChatAppAdoption(board, checkfu),
+					sessionTools?.ended,
+				)
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
 				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
 				// a person's group conversations with several of their own bots

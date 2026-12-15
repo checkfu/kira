@@ -48,7 +48,7 @@ const setUp = (
 				Effect.tap(() => Effect.sync(() => void log.push(`sync ${session}`))),
 			),
 	}
-	const guarded = withSessionTools(board, host)
+	const { host: guarded, ended } = withSessionTools(board, host)
 	const bot: BotOnHost = {
 		kiraId: MAX,
 		name: "Max",
@@ -57,7 +57,7 @@ const setUp = (
 		person: "Ada",
 		again: null,
 	}
-	return { board, log, guarded, bot }
+	return { board, log, guarded, ended, bot }
 }
 
 describe("a bot's conversations and a change to its agent", () => {
@@ -119,6 +119,28 @@ describe("a bot's conversations and a change to its agent", () => {
 					`sync ${OWN}`,
 					`message ${OWN}`,
 				])
+			}),
+	)
+
+	it.effect(
+		"gives a session that was mid-turn the tools when its turn ends, a teammate's none",
+		() =>
+			Effect.gen(function* () {
+				let running = true
+				const { log, guarded, ended, bot } = setUp({
+					sync: () => Effect.succeed(running ? "busy" : "synced"),
+				})
+				// the agent changed while the turn ran: the push finds it busy
+				yield* guarded.updateBot(AGENT, bot)
+				assert.deepStrictEqual(log, ["update", `sync ${OWN}`])
+				// the turn ended: a person who writes no more is not left on the old rule
+				running = false
+				yield* ended(OWN)
+				yield* ended(THEIRS)
+				assert.deepStrictEqual(log, ["update", `sync ${OWN}`, `sync ${OWN}`])
+				// level now: a second end does nothing
+				yield* ended(OWN)
+				assert.strictEqual(log.length, 3)
 			}),
 	)
 
