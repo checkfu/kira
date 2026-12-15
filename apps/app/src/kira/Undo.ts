@@ -12,6 +12,7 @@ import { CodeNotesOf } from "./CodeNotes.ts"
 import { Canvas, CanvasAgentEdits, CanvasVersions } from "./Designs.ts"
 import { DocEditsOf, DocGet, Docs } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
+import { RowOf, RowsOf, TableOf, TablesOf } from "./Tables.ts"
 
 /** What going back to just after one of a record's changes would set, field by field. */
 export class GoBackPlanOf extends UiRpc.QueryService<GoBackPlanOf>()("kira/GoBackPlan", {
@@ -57,6 +58,10 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 		DocEditsOf,
 		Canvas,
 		CanvasVersions,
+		TablesOf,
+		TableOf,
+		RowsOf,
+		RowOf,
 		CanvasAgentEdits,
 	],
 }) {
@@ -212,6 +217,10 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 		DocEditsOf,
 		Canvas,
 		CanvasVersions,
+		TablesOf,
+		TableOf,
+		RowsOf,
+		RowOf,
 	],
 }) {
 	// Ctrl+Z reaches back no further than when this page opened: the clock is read once, as the

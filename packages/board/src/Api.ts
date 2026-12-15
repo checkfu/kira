@@ -1098,8 +1098,11 @@ export class Undo extends Rpc.make("Undo", {
 	error: Refused,
 }) {}
 
-/** What undo keeps to when it is asked for inside one thing: a doc is a design or a whiteboard too. */
-export const UndoInside = Schema.Struct({ type: Schema.Literals(["doc"]), id: Id })
+/**
+ * What undo keeps to when it is asked for inside one thing: a doc is a design or a whiteboard too,
+ * a table is its rows, columns and views with it, and a row is that one alone.
+ */
+export const UndoInside = Schema.Struct({ type: Schema.Literals(["doc", "table", "row"]), id: Id })
 
 /**
  * Ctrl+Z: puts back the person's own latest change, made on a screen since
