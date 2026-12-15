@@ -122,6 +122,39 @@ describe("a description", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
+	// SEEN: an "@" typed in an issue's description offered nobody, as one in a comment does: the
+	// notice only came to anyone whose whole name was typed out
+	it("offers the people an @ names, picks one with Enter, and keeps their name in the words", async () => {
+		const { board, layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Fix login", description: "" }, person(BEA, 2), "i1")
+			made.people.invite("ben@example.com", person(BEA, 3))
+			made.people.join("ben@example.com", "Ben", person("ben@example.com", 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* opened
+			const people = HtmlLocator.role("listbox", { name: "People" })
+			yield* page.type(field, "Hello @Be")
+			yield* TestHost.settle
+			yield* page.expect(people).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Ben" })).toExist()
+			// no name matches: nothing is offered
+			yield* page.type(field, "Hello @Zz")
+			yield* TestHost.settle
+			yield* page.expect(people).toBeAbsent()
+			// back to a match, and Enter puts the name in, the caret after it
+			yield* page.type(field, "Hello @Ben")
+			yield* TestHost.settle
+			yield* page.focus(field)
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("Hello @Ben ")
+			yield* page.expect(people).toBeAbsent()
+			yield* page.blur(field)
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.get("i1")?.description, "Hello @Ben ")
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
 	it("writes what was typed when its field is left, once, and is read again", async () => {
 		const { board, layer } = made("Old words")
 		await Effect.gen(function* () {
