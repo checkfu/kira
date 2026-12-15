@@ -624,25 +624,26 @@ describe("docs", () => {
 	})
 })
 
-describe("a doc's icon and cover", () => {
-	const png = (id: string, kind = "image/png") => ({
-		id,
-		name: `${id}.png`,
-		kind,
-		size: 10,
-		digest: "a".repeat(64),
-	})
-	const withFiles = () => {
-		const made = board()
-		made.docs.create({ id: "d", title: "Plan" }, ada(), key())
-		for (const file of [png("pic"), png("drawing", "image/svg+xml"), png("loose")]) {
-			made.files.begin(file, `blob-${file.id}`, ada())
-		}
-		made.files.attach("pic", "doc", "d", ada(), key())
-		made.files.attach("drawing", "doc", "d", ada(), key())
-		return made
-	}
+const png = (id: string, kind = "image/png") => ({
+	id,
+	name: `${id}.png`,
+	kind,
+	size: 10,
+	digest: "a".repeat(64),
+})
 
+const withFiles = () => {
+	const made = board()
+	made.docs.create({ id: "d", title: "Plan" }, ada(), key())
+	for (const file of [png("pic"), png("drawing", "image/svg+xml"), png("loose")]) {
+		made.files.begin(file, `blob-${file.id}`, ada())
+	}
+	made.files.attach("pic", "doc", "d", ada(), key())
+	made.files.attach("drawing", "doc", "d", ada(), key())
+	return made
+}
+
+describe("a doc's icon and cover", () => {
 	it("are none until set, are lines of history like its title, and are undone", () => {
 		const made = withFiles()
 		const look = () => {
