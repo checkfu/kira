@@ -73,19 +73,24 @@ const NAMED_BY: Partial<Record<Holdable, string>> = {
 }
 
 /**
- * What a held command acts on, by name. Undefined when its lines give the name twice: a text of
- * several lines may hold one that reads like a field, and a title never picks between them.
+ * A field's value among a command's lines. Undefined when they give it twice: a text of several
+ * lines may hold one that reads like a field, and a title never picks between them.
  */
-const nameIn = (command: Holdable, lines: ReadonlyArray<string>) => {
-	const field = NAMED_BY[command]
-	const found = field === undefined ? [] : lines.filter((line) => line.startsWith(`${field}: `))
+export const onlyField = (field: string, lines: ReadonlyArray<string>): string | undefined => {
+	const found = lines.filter((line) => line.startsWith(`${field}: `))
 	return found.length === 1 ? found[0]?.slice(`${field}: `.length) : undefined
+}
+
+/** What a held command acts on, by name. */
+export const nameIn = (command: Holdable, lines: ReadonlyArray<string>): string | undefined => {
+	const field = NAMED_BY[command]
+	return field === undefined ? undefined : onlyField(field, lines)
 }
 
 const isCommand = (line: string) => COMMANDS.some((each) => each === line)
 
 /** A held batch's commands in order, each with its lines: a command's own name heads each block. */
-const batchOf = (shown: string) => {
+export const batchOf = (shown: string) => {
 	const blocks: Array<{ readonly command: string; readonly lines: Array<string> }> = []
 	let begins = true
 	for (const line of shown.split("\n")) {
@@ -132,7 +137,7 @@ const batchWords = (shown: string) => {
 			].join("; ")
 }
 
-const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+export const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
 /** What a held command asks for, beginning with what it does: "File 6 issues: Whiteboard keys, …". */
 export const askedFor = ({ command, shown }: Pick<Approval, "command" | "shown">): string => {

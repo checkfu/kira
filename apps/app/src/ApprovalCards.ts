@@ -1,4 +1,5 @@
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
+import { groupOf, namesIn } from "@kira/board/ApprovalGroups"
 import { askedFor, isHoldable, linesOf } from "@kira/board/ApprovalWords"
 import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
@@ -186,7 +187,7 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 export const ApprovalCardsEvents = UiSchema.TaggedEnum({
 	/** A chat's card was answered: what its bot should be told, for the chat to say to it. */
 	Answered: { tell: Schema.String },
-	/** One card alone (`only`) was answered: what came of it, for the page that holds it to say. */
+	/** One card alone (`only`), or one of a group's (`together`), was answered: what came of it, for the page that holds it to say. */
 	Settled: { said: Schema.String },
 })
 
@@ -210,6 +211,8 @@ export const ApprovalCards = Html.component({
 		chat: Schema.optionalKey(Schema.Struct({ id: Schema.String, bot: Schema.String })),
 		/** one held command alone, by its id, as a card with what will run in full */
 		only: Schema.optionalKey(Schema.String),
+		/** the requests read as one under this id (ApprovalGroups.ts), each a row with what it asks for */
+		together: Schema.optionalKey(Schema.String),
 	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: ApprovalCardsMessage,
@@ -269,7 +272,7 @@ export const ApprovalCards = Html.component({
 				// a yes can file, change or archive records: every screen reads again; in a chat its
 				// bot hears the answer too, said in the chat
 				return tell === null
-					? ($.props.only === undefined
+					? ($.props.only === undefined && $.props.together === undefined
 							? answered
 							: answered.emit(ApprovalCardsEvents.Settled({ said: text }))
 						).run(refresh)
@@ -287,12 +290,14 @@ export const ApprovalCards = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const chat = h.props.chat
 		// a chat's: its bot's, for the person signed in, who answers them here
-		const { only: alone } = h.props
+		const { only: alone, together } = h.props
 		const shown =
 			alone !== undefined
 				? open.filter((approval) => approval.id === alone)
-				: chat === undefined
-					? open
+				: together !== undefined
+					? open.filter((approval) => groupOf(approval) === together)
+					: chat === undefined
+						? open
 					: open.filter((approval) => approval.bot === chat.bot && approval.for === me)
 		return shown.length === 0
 			? h.props.whenNone === null
@@ -322,6 +327,16 @@ export const ApprovalCards = Html.component({
 													},
 												]),
 										...saidOf(approval).facts,
+										// what a batch of a group is of, a line each
+										...(together === undefined || namesIn(approval).length === 0
+											? []
+											: [
+													{
+														label: "Each",
+														value: namesIn(approval).join("\n"),
+														kind: "long" as const,
+													},
+												]),
 									],
 									warnings: saidOf(approval).warnings,
 									// why it waits and what will run, word for word, for whoever checks it

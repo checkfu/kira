@@ -1,4 +1,5 @@
 import { admitCommand } from "./Gate.ts"
+import { batchRan } from "./ApprovalGroups.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
@@ -431,13 +432,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 			`These wait for a person's approval, all together: they would take you past ${allowed} issues and projects made or archived today ${whereYes(call, approval.id, "a person")}`,
 		)
 	}
-	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
+	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran, and why the rest did not. */
 	const runHeldMany = (
 		id: string,
 		commands: ReadonlyArray<typeof HeldOne.Type>,
 		call: DoorCall,
 	): string => {
 		let ran = 0
+		const refused: Array<string> = []
 		commands.forEach((one, index) => {
 			const key = `${call.actor.by}:${one.key ?? `${id}_${index}`}`
 			if (board.ran(key) !== undefined) {
@@ -452,9 +454,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 					throw error
 				}
 				board.refusals.note(one.command, error.tag, call.actor)
+				refused.push(error.message)
 			}
 		})
-		return `Ran ${ran} of ${commands.length} commands.`
+		return batchRan(ran, refused)
 	}
 	/** Runs a command; a refusal leaves its line in the gate log, then goes on to the caller. */
 	const noting = <A>(command: Command, call: DoorCall, work: () => A): A => {

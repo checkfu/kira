@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Approval } from "@kira/board/Approvals"
+import { waitingIn } from "@kira/board/ApprovalGroups"
 import type { Inbox } from "@kira/board/Notices"
 import { whatHappened } from "./InboxNotices.ts"
 import {
@@ -39,9 +40,9 @@ const styles = stylex.create({
 const unreadOf = (inbox: Inbox | undefined, which: "all" | "mention" | "assigned" = "all") =>
 	inbox?.unread[which] ?? 0
 
-/** Held commands still waiting for a yes: they need someone as much as an unread mention. */
+/** Held commands still waiting for a yes, as many as the inbox has rows of them: they need someone as much as an unread mention. */
 const waitingOf = (approvals: ReadonlyArray<Approval> | undefined) =>
-	(approvals ?? []).filter((approval) => approval.state === "asked").length
+	waitingIn(approvals ?? []).length
 
 /** How many notices are unread, beside an inbox link; nothing when none are. */
 export const InboxCount = Html.component({
