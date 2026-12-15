@@ -243,6 +243,58 @@ describe("starting a fork's run (CODE-26)", () => {
 })
 
 describe("starting a run", () => {
+	// SEEN by reading: every 4xx read as "the model may not be available to your keys", with the service's reason dropped
+	it.effect(
+		"keeps the agent service's own words for a start it refused, and no value or address in them",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", ada)
+				const refusing = (message: string) => ({
+					...nothingChanged,
+					models: Effect.succeed(["m"]),
+					environments: Effect.succeed([]),
+					vaults: Effect.succeed([]),
+					end: () => Effect.void,
+					start: () =>
+						Effect.fail(
+							hostSaid(
+								400,
+								JSON.stringify({
+									type: "error",
+									error: { type: "invalid_request_error", message },
+								}),
+							),
+						),
+				})
+				const session = board.code.host({ id: "s1", title: "Go", prompt: "Build it" }, ada, "k1")
+				yield* startRun(
+					board,
+					refusing(
+						"The environment's networking does not let the session's machine reach any target of credential vcrd_0123456789abcdef0123 (github.com, https://api.example.com/v1/some/long/path/that/goes/on). Add a host to its allowed_hosts for GH_TOKEN.",
+					),
+					session,
+					ada,
+				)
+				const words = board.code.get("s1")?.startWords ?? ""
+				// the name of a secret stays, an id and an address do not, and it still reads as a sentence
+				assert.include(words, "GH_TOKEN")
+				assert.include(words, "Add a host to its allowed_hosts")
+				assert.notInclude(words, "vcrd_0123456789abcdef0123")
+				assert.notInclude(words, "/v1/some/long/path")
+				assert.strictEqual(board.code.get("s1")?.startWords, words)
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "refused" })
+				// tried again: what was kept goes, and the next refusal's words take its place
+				yield* startRun(
+					board,
+					refusing("The model gpt-9 is not available."),
+					board.code.retry("s1", ada, "r1"),
+					ada,
+				)
+				assert.strictEqual(board.code.get("s1")?.startWords, "The model gpt-9 is not available.")
+			}),
+	)
+
 	it.effect(
 		"runs a session that names no model on the host's first, and fails in words when it lists none",
 		() =>

@@ -162,6 +162,31 @@ export type CodeState = typeof CodeState.Type
 export const CodeStartFailed = StartFailed
 export type CodeStartFailed = typeof CodeStartFailed.Type
 
+/** The most of the agent service's own words kept of a refused start. */
+export const HOST_WORDS_MOST = 300
+
+/**
+ * The agent service's own words for a start it refused, made safe to keep and to show: a run of
+ * 24 or more letters, digits and the marks of an id, a token or an address is left out (a secret's
+ * name is short and stays; a value, an id or an address is not kept), the rest is cut at a word to
+ * HOST_WORDS_MOST characters. Null when nothing readable is left.
+ */
+export const hostWordsOf = (message: string): string | null => {
+	const cleaned = message
+		.replaceAll(/[\w./:@%+=~?#&-]{24,}/gu, "…")
+		.replaceAll(/\s+/gu, " ")
+		.trim()
+	if (cleaned.replaceAll("…", "").trim() === "") {
+		return null
+	}
+	if (cleaned.length <= HOST_WORDS_MOST) {
+		return cleaned
+	}
+	const cut = cleaned.slice(0, HOST_WORDS_MOST - 1)
+	const at = cut.lastIndexOf(" ")
+	return `${(at > HOST_WORDS_MOST / 2 ? cut.slice(0, at) : cut).trimEnd()}…`
+}
+
 /**
  * Why a session did not start, in sentences its person can act on: the one place that words
  * it, for the session's page and for what its person is told. On the host: the host said no,
@@ -171,12 +196,16 @@ export type CodeStartFailed = typeof CodeStartFailed.Type
 export const startFailedWords = (
 	why: CodeStartFailed | HostedStartFailed | "unknown",
 	on: { readonly tool: string; readonly machine: string },
+	/** the agent service's own words for it, when it gave some and they were kept (`hostWordsOf`) */
+	said: string | null = null,
 ): string => {
 	const there =
 		"The Kira connector's output on that machine says more. Fix it there, then start a new session."
 	switch (why) {
 		case "refused": {
-			return "The agent service wouldn't start this run. The model may not be available to your keys."
+			return said === null
+				? "The agent service wouldn't start this run. The model may not be available to your keys."
+				: `The agent service wouldn't start this run: ${said}`
 		}
 		case "settings": {
 			return "The project's environment or secrets aren't on the agent service any more, or its cloud environment can't be read. Check the project's settings, then try again."
@@ -572,6 +601,13 @@ export const CodeSession = Schema.Struct({
 	planDone: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	planAll: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
+	 * The agent service's own words for the start it refused, cut to a sentence with no id or address in it
+	 * (`hostWordsOf`); null where none was kept, and the sentence of its kind stands.
+	 */
+	startWords: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
+	/**
 	 * On a machine: what its agent waits on, or how it came to rest, where its program says. Null
 	 * where it does not, and on the host. Its `message` is null for everyone but the person whose
 	 * session and machine it is (see `asksTo`). A kind added since the reader's version reads as none.
@@ -726,6 +762,7 @@ const stored = ({ life: _, mode: __, forked: ___, ...fields }: typeof CodeSessio
 	startFailed: Schema.NullOr(CodeStartFailed),
 	checkfu: Schema.NullOr(HostedRun),
 	failure: Schema.NullOr(HostedStartFailed),
+	startWords: Schema.NullOr(Schema.String),
 	archived: Flag,
 	reviewed: Flag,
 	pinned: Flag,
@@ -756,7 +793,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, EXISTS (SELECT 1 FROM chat_app_sessions WHERE session = code_sessions.id) AS fromApp, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, failure_words AS startWords, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, EXISTS (SELECT 1 FROM chat_app_sessions WHERE session = code_sessions.id) AS fromApp, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -1630,8 +1667,18 @@ export const makeCodeSessions = (
 			learned(id, "checkfu", run, actor, key),
 
 		/** Its run did not start. Each failed attempt is a line of history; the session may be started again. */
-		fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
-			learned(id, "failure", failure, actor, key),
+		fail: (
+			id: string,
+			failure: HostedStartFailed,
+			actor: Actor,
+			key: string,
+			/** the agent service's own words for a refusal, as `hostWordsOf` left them */
+			words: string | null = null,
+		): CodeSession => {
+			const failed = learned(id, "failure", failure, actor, key)
+			sql.run("UPDATE code_sessions SET failure_words = ? WHERE id = ?", words, id)
+			return { ...failed, startWords: words }
+		},
 
 		/**
 		 * The host said a session's run is over. A reading, as a machine's word
@@ -1901,6 +1948,7 @@ export const makeCodeSessions = (
 			}
 			records.once(key, () => {
 				records.set("code_session", id, "failure", null, actor, key)
+				sql.run("UPDATE code_sessions SET failure_words = NULL WHERE id = ?", id)
 				return id
 			})
 			return existing(id)

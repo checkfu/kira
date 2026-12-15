@@ -77,6 +77,12 @@ describe("an answer from the version before", () => {
 			life: { _tag: "NotStarted", why: "asks" },
 		})
 		assert.include(startFailedWords("unknown", { tool: "", machine: "" }), "didn't start")
+		// the service's own words stand in place of the guess about the model, when it gave some
+		assert.include(
+			startFailedWords("refused", { tool: "", machine: "" }, "Add a host to its allowed_hosts."),
+			"wouldn't start this run: Add a host to its allowed_hosts.",
+		)
+		assert.include(startFailedWords("refused", { tool: "", machine: "" }), "may not be available")
 	})
 
 	it("reads a session from before it could ask as never asking", () => {
