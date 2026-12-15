@@ -4063,6 +4063,32 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN, KIR-248: a new frame is a phone's size, 844 tall: on a stage that shows less, its foot
+	// ran under the toolbar. It is brought in whole; one that fits keeps the view at 100%
+	it("brings a new frame taller than the stage into view, and leaves one that fits", async () => {
+		const zoom = HtmlLocator.role("group", { name: "Zoom" })
+		const level = (label: string) =>
+			Locator.inside(zoom, HtmlLocator.role("button", { name: label }))
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.expect(level("100%")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* TestHost.settle
+			yield* page.expect(level("100%")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 1400, all: null })
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* TestHost.settle
+			yield* page.expect(level("100%")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN: a layer added to a frame went to the end of its stack, and nothing said why
 	it("says how a layer is placed freely when one is added to a frame", async () => {
 		const { layer } = seeded()

@@ -716,6 +716,38 @@ const DesignPageMade = Html.component({
 			if (frame === undefined) {
 				// only a frame sits straight on a page
 				const fresh = `added-${minted}-frame`
+				const put = spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF) ?? {}
+				// SEEN, KIR-248: a new frame is a phone's size, 844 tall, and the person clicked
+				// where they looked: its foot ran under the toolbar and off the stage. One that
+				// does not fit what the stage shows is brought in whole, as far as 100%
+				const fitted = (
+					at: { left?: string; top?: string },
+					boxed: { readonly box: Box } | undefined,
+				) => {
+					const { view } = $.model
+					const left = Number.parseFloat(at.left ?? "")
+					const top = Number.parseFloat(at.top ?? "")
+					if (view === null || Number.isNaN(left) || Number.isNaN(top)) {
+						return {}
+					}
+					const wide = boxed === undefined ? 390 : Math.round(boxed.box.width / zoom)
+					const high = boxed === undefined ? 844 : Math.round(boxed.box.height / zoom)
+					const camera = $.model.camera
+					const foot = (top + high - camera.y) * zoom
+					const edge = (left + wide - camera.x) * zoom
+					return foot <= view.height - 72 &&
+						edge <= view.width &&
+						top >= camera.y &&
+						left >= camera.x
+						? {}
+						: {
+								camera: fitBounds(
+									{ x: left, y: top, w: wide, h: high },
+									{ w: view.width, h: view.height },
+									{ padding: 72, maxZoom: 1 },
+								),
+							}
+				}
 				return adding([
 					{
 						_tag: "AddLayer",
@@ -724,13 +756,14 @@ const DesignPageMade = Html.component({
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
 						name: frameName(tops),
-						styles: {
-							...SCREEN,
-							...size(SCREEN),
-							...(spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF) ?? {}),
-						},
+						styles: { ...SCREEN, ...size(SCREEN), ...put },
 					},
-				]).evolve({ selected: fresh, made, ...also })
+				]).evolve({
+					selected: fresh,
+					made,
+					...also,
+					...fitted(put, dragged ? drawn : undefined),
+				})
 			}
 			const start = own ?? STARTS[kind]
 			const fresh = `added-${minted}-${start.kind}`
