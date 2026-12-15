@@ -75,6 +75,21 @@ describe("a line's points", () => {
 		assert.strictEqual(elbow.gesture()._tag, "Idle")
 	})
 
+	// SEEN in a browser: a picked line's middle handle lies where people double-click it, and took the
+	// press for its own, so neither the points nor an arrow's words opened
+	it("open with a double press on the middle handle of a picked line, as anywhere on it", () => {
+		const twice = (shape: Shape, mod = false) => {
+			const made = worked([shape], "select", [])
+			made.doubled([200, 100], "l", { ...keys, mod })
+			made.press("Escape")
+			made.doubled([200, 100], null, { ...keys, mod }, "mid-0")
+			return made
+		}
+		assert.strictEqual(twice(line()).gesture()._tag, "LineEditing")
+		assert.strictEqual(twice(line({ kind: "arrow" }), true).gesture()._tag, "LineEditing")
+		assert.strictEqual(twice(line({ kind: "arrow" })).editing(), "l")
+	})
+
 	it("move where they are dragged, shown on the way, as one step with the line still open", () => {
 		const made = opened()
 		const shown = made.pull("point-1", [300, 100], [350, 60])
@@ -98,6 +113,17 @@ describe("a line's points", () => {
 		assert.deepStrictEqual(run(made), [
 			[110, 130],
 			[310, 130],
+			[300, 300],
+		])
+	})
+
+	it("are added by a press with Alt on the middle handle too, which lies on the line", () => {
+		const made = opened()
+		made.pull("mid-0", [200, 100], [200, 100], { ...keys, alt: true })
+		assert.deepStrictEqual(run(made), [
+			[100, 100],
+			[200, 100],
+			[300, 100],
 			[300, 300],
 		])
 	})
