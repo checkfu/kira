@@ -53,7 +53,7 @@ const setUp = (
 				return Effect.fail(new CheckfuError({ status, message: "no" }))
 			}
 			heard.push([run, text])
-			return Effect.void
+			return Effect.succeed("asked" as const)
 		},
 		end: () => Effect.void,
 		start: (options: { readonly attempt: string }) => {

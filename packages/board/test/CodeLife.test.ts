@@ -76,8 +76,8 @@ type Move = keyof typeof MOVES
  * method fails to compile at `EVERY_METHOD` until it is put in one of the two.
  */
 const MOVED_BY = ["attach", "fail", "retry", "stood", "finished", "say", "sayable"] as const
-/** The moves a machine makes on its own session: the second table's. */
-const MOVED_BY_A_MACHINE = ["placed", "told"] as const
+/** The moves of a session on a machine, its machine's and its owner's: the second table's. */
+const MOVED_BY_A_MACHINE = ["placed", "told", "steered", "askEnd"] as const
 const NOT_MOVES = {
 	host: "makes a session: its first state, Starting, is where this table begins",
 	start:
@@ -108,6 +108,16 @@ const NOT_MOVES = {
 	askedInThread: "a read",
 	edit: "its title, project and archived: never its life",
 	get: "a read",
+	holdFile: "keeps a file for a session that hasn't begun: no session is there to move",
+	heldFiles: "a read: the files kept for a session about to begin",
+	nextHeldDue: "a read: when files of sessions that never began are next to go",
+	staleHeldFiles: "a read: the files of sessions that never began, old enough to go",
+	forgetHeld: "a kept file is gone from the host: no session is touched",
+	planned: "how far its agent's plan is: never its life",
+	planApproved: "its person approved its agent's plan, so it plans first no more: never its life",
+	planTurnedDown: "its agent's plan was turned down, so it plans first again: never its life",
+	archivedOn: "a read: the archived sessions with a worktree still on a machine",
+	asksTo: "a read: the session with what its agent asks, for its owner",
 	issueBrief: "a read: what a session started from an issue is told of it",
 	list: "a read",
 } as const
@@ -299,6 +309,9 @@ const MACHINE_MOVES = {
 	"told waiting": ({ code }) => void code.told("m", "waiting", ada(30), 30),
 	"told idle": ({ code }) => void code.told("m", "idle", ada(30), 30),
 	"told ended": ({ code }) => void code.told("m", "ended", ada(30), 30),
+	// its owner's: to speak to it, stop it or end it
+	steered: ({ code }) => void code.steered("m", ada(30)),
+	askEnd: ({ code }) => code.askEnd("m", 30),
 	// the host's moves, on a session that is not the host's
 	attach: ({ code }) => void code.attach("m", "run_1", ada(30), "move"),
 	finished: ({ code }) => void code.finished("m", 30, "finished"),
@@ -336,6 +349,8 @@ const afterOnMachine = (state: MachineState, move: MachineMove): string => {
  * - Before its terminal, the one thing a machine can say is that it could not start it.
  * - In its terminal it stands as its machine says, until the machine says it ended: Closed is
  *   the end, and stays.
+ * - Its owner steers it once it has its terminal. Asked to end, it stays where it is until its
+ *   machine says it ended.
  * - The host's moves are refused: it has no run there.
  */
 const MACHINE_TABLE = {
@@ -346,6 +361,8 @@ const MACHINE_TABLE = {
 		"told waiting": "refused: BadInput",
 		"told idle": "refused: BadInput",
 		"told ended": "NotStarted",
+		steered: "refused: Unavailable",
+		askEnd: "Starting",
 		attach: "refused: BadInput",
 		finished: "refused: BadInput",
 	},
@@ -356,6 +373,8 @@ const MACHINE_TABLE = {
 		"told waiting": "refused: BadInput",
 		"told idle": "refused: BadInput",
 		"told ended": "NotStarted",
+		steered: "refused: Unavailable",
+		askEnd: "NotStarted",
 		attach: "refused: BadInput",
 		finished: "refused: BadInput",
 	},
@@ -366,6 +385,8 @@ const MACHINE_TABLE = {
 		"told waiting": "Terminal",
 		"told idle": "Terminal",
 		"told ended": "Closed",
+		steered: "Terminal",
+		askEnd: "Terminal",
 		attach: "refused: BadInput",
 		finished: "refused: BadInput",
 	},
@@ -376,6 +397,8 @@ const MACHINE_TABLE = {
 		"told waiting": "Closed",
 		"told idle": "Closed",
 		"told ended": "Closed",
+		steered: "Closed",
+		askEnd: "Closed",
 		attach: "refused: BadInput",
 		finished: "refused: BadInput",
 	},
@@ -384,7 +407,7 @@ const MACHINE_TABLE = {
 }
 
 describe("a session's life on a machine", () => {
-	it("moves as the table says: every state, every move its machine makes", () => {
+	it("moves as the table says: every state, every move its machine and its owner make", () => {
 		const found = Object.fromEntries(
 			Object.keys(MACHINE_REACH)
 				.filter(isMachineState)

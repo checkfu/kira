@@ -951,6 +951,7 @@ describe("a task or a watch that runs in its person's conversation", () => {
 							patience: 1,
 							title: "x",
 							text: "x",
+							outside: false,
 						},
 						NINE,
 					),
