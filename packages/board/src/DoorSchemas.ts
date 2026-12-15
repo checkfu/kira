@@ -1,5 +1,6 @@
 import { Effect, Result, Schema, SchemaAST } from "effect"
 import { DesignAnswer } from "./DesignReads.ts"
+import { CHANGED_LAYERS, LayerChange, ONE_CHANGE } from "./DesignWrites.ts"
 import { LookRegion, LookScale } from "./Looks.ts"
 import { Health } from "./Updates.ts"
 import { Definition, Problem } from "./Automations.ts"
@@ -1116,58 +1117,42 @@ export const Acts = {
 		}),
 	},
 	DesignDraw: {
-		does: "Draw on a design by writing HTML with inline styles: each element becomes a layer. An element holding only words is a text, an svg a drawing, an img an image, any other a frame laid out by its CSS (use display: flex). With `into` (a frame's data-layer id) the layers go at the end of that frame; without, each top element becomes a frame of its own on the page (the first page, or `page` by name): give it a width. Only the style attribute is read: no classes, style sheets or scripts. A style that is not allowed is left out and named in the answer; nothing loads from other sites. All of it is drawn or none. Read what you drew with get.",
+		does: "Draw on a design by writing HTML with inline styles: each element becomes a layer. An element holding only words is a text, an svg a drawing, an img an image, any other a frame laid out by its CSS (use display: flex). With `into` (a frame's data-layer id) the layers go at the end of that frame; without, each top element becomes a frame of its own on the page (the first page, or `page` by name): give it a width. Only the style attribute is read: no classes, style sheets or scripts. A style that is not allowed is left out and named in the answer; nothing loads from other sites. With `replace`, what is in the frame `into` is taken off first, in the same edit. All of it is drawn or none. The answer's drawn lists the new layers with their ids.",
 		input: Schema.Struct({
 			design: DocId,
 			html: Schema.String.check(Schema.isMaxLength(400_000)),
 			into: Schema.optional(
 				Schema.String.annotate({ description: "The data-layer id of a frame" }),
 			),
+			replace: Schema.optional(
+				Schema.Boolean.annotate({
+					description: "With into: in place of the layers the frame holds, not after them",
+				}),
+			),
 			page: Schema.optional(Schema.String.annotate({ description: "A page's name" })),
 		}),
 	},
 	DesignChange: {
-		does: "Change one layer of a design, named by its data-layer id: its styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, its name, or whether a frame is a component or an instance of one. Everything given is changed together or nothing is.",
+		does: `Change layers of a design, each named by its data-layer id: styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, a name, or whether a frame is a component or an instance of one. One layer: give layer and what to change beside it. Several, up to ${CHANGED_LAYERS}: give them in changes instead, each with its own. Everything given is changed together or nothing is.`,
+		input: Schema.Struct({
+			design: DocId,
+			...ONE_CHANGE,
+			changes: Schema.optional(
+				Schema.Array(LayerChange)
+					.check(Schema.isMinLength(1), Schema.isMaxLength(CHANGED_LAYERS))
+					.annotate({ description: "Several layers, each with what to change of it" }),
+			),
+		}),
+	},
+	DesignDuplicate: {
+		does: "Copy a layer of a design with everything in it: right after the layer, or at the end of a frame (`into`) or of a page (`page`, by name: only a frame sits straight on a page). The answer's copies names each layer copied with the id of its copy, to change them next. A copy of an instance is an instance; a copy of a component is a plain frame. Undone by Undo.",
 		input: Schema.Struct({
 			design: DocId,
 			layer: Schema.String,
-			styles: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
-			text: Schema.optional(Schema.String),
-			name: Schema.optional(Schema.String),
-			hidden: Schema.optional(
-				Schema.Boolean.annotate({
-					description: "Hidden: kept, and written with the hidden attribute, but not drawn",
-				}),
+			into: Schema.optional(
+				Schema.String.annotate({ description: "The data-layer id of a frame" }),
 			),
-			locked: Schema.optional(
-				Schema.Boolean.annotate({
-					description:
-						"Locked: people cannot pick or move it on the canvas, only from the list of layers",
-				}),
-			),
-			component: Schema.optional(
-				Schema.Boolean.annotate({
-					description: "A component: a frame made to be used again, as instances of it",
-				}),
-			),
-			instanceOf: Schema.optional(
-				Schema.NullOr(Schema.String).annotate({
-					description:
-						"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it a plain frame again",
-				}),
-			),
-			textStyle: Schema.optional(
-				Schema.NullOr(Schema.String).annotate({
-					description:
-						"Makes this text use the design's text style of this name (its type becomes the style's, and follows it); null stops using one, keeping its type",
-				}),
-			),
-			linkTo: Schema.optional(
-				Schema.NullOr(Schema.String).annotate({
-					description:
-						"When the design is presented, a click on this layer shows the frame with this data-layer id, which must sit straight on a page; null takes the link off",
-				}),
-			),
+			page: Schema.optional(Schema.String.annotate({ description: "A page's name" })),
 		}),
 	},
 	DesignMove: {
@@ -1189,6 +1174,18 @@ export const Acts = {
 	DesignRenamePage: {
 		does: "Rename a page of a design, named by its present name.",
 		input: Schema.Struct({ design: DocId, page: Schema.String, name: Title }),
+	},
+	DesignMovePage: {
+		does: "Put a page of a design before another, or with before left out, last. Both by name. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			page: Schema.String,
+			before: Schema.optional(Schema.String.annotate({ description: "A page's name" })),
+		}),
+	},
+	DesignRemovePage: {
+		does: "Take a page off a design, with everything on it. A design keeps one page at least. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, page: Schema.String }),
 	},
 	DesignSetToken: {
 		does: "Set a token of a design: a value its layers share by name, such as brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--brand), and every layer using it changes with it. Leave value out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
@@ -1458,10 +1455,13 @@ export const COMMANDS = [
 	"DesignCreate",
 	"DesignDraw",
 	"DesignChange",
+	"DesignDuplicate",
 	"DesignRemove",
 	"DesignMove",
 	"DesignAddPage",
 	"DesignRenamePage",
+	"DesignMovePage",
+	"DesignRemovePage",
 	"DesignSetToken",
 	"DesignSetTextStyle",
 	"WhiteboardCreate",
@@ -1518,6 +1518,24 @@ export interface ActAnswer {
 	readonly doc?: DocSummary
 	/** after DocEditBlocks: the blocks its edits made, in the order they were asked for */
 	readonly blocks?: ReadonlyArray<DocBlock>
+	/** after DesignDraw: the layers it drew, as an outline with their ids */
+	readonly drawn?: string
+	/** after DesignDuplicate: each layer copied, by its id, with the id of its copy */
+	readonly copies?: Readonly<Record<string, string>>
+}
+
+/** What act and act_many both say of layers a command made. */
+export const LayersMade = {
+	drawn: Schema.optional(
+		Schema.String.annotate({
+			description: "After DesignDraw: the layers it drew, a line a layer, each with its #id",
+		}),
+	),
+	copies: Schema.optional(
+		Schema.Record(Schema.String, Schema.String).annotate({
+			description: "After DesignDuplicate: each layer copied, by its id, with the id of its copy",
+		}),
+	),
 }
 
 /** How many commands one actMany call may run. */
@@ -1536,6 +1554,7 @@ export const ActLine = Schema.Union([
 		project: Schema.optional(Schema.String),
 		/** the doc's id */
 		doc: Schema.optional(Schema.String),
+		...LayersMade,
 	}),
 	Schema.Struct({
 		index: Schema.Int,
@@ -1646,4 +1665,6 @@ export type Done = {
 	readonly doc?: string
 	/** the ids of the blocks a doc edit made */
 	readonly made?: ReadonlyArray<string>
+	readonly drawn?: string
+	readonly copies?: Readonly<Record<string, string>>
 }

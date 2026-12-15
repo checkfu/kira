@@ -28,6 +28,7 @@ import {
 	tokensOf,
 	versionOf,
 } from "./CanvasStore.ts"
+import { copyOps, placeAfter } from "./DesignWrites.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import { lookedAt } from "./Looks.ts"
@@ -742,13 +743,28 @@ export const makeDesigns = (
 			drawn: ReadonlyArray<Drawn>,
 			actor: Actor,
 			key: string,
+			/** takes what the home holds off first, in the same edit */
+			replace = false,
 		): ReadonlyArray<string> =>
 			sql.atomically(() => {
 				const stem = stemOf(key)
 				let made = 0
-				const ops: Array<Op> = []
 				opened(sql, id)
-				const canvas = canvasOf(sql, id)
+				const held = canvasOf(sql, id)
+				const ops: Array<Op> = replace
+					? layersIn(held, home)
+							// what this same call drew before is not what it replaces
+							.filter((layer) => !layer.id.startsWith(stem))
+							.map((layer): Op => ({
+								_tag: "SetLayer",
+								id: `${stem}off:${layer.id}`,
+								layer: layer.id,
+								slot: "deleted",
+								value: "1",
+							}))
+					: []
+				// drawn on what is left: a component taken off has no new instances
+				const canvas = ops.reduce((before, op) => apply(before, op).canvas, held)
 				const add = (layer: Drawn, into: Home, place: string): string => {
 					made += 1
 					const name = `${stem}${made}`
@@ -847,7 +863,7 @@ export const makeDesigns = (
 				if (ops.length > CANVAS_OPS) {
 					throw refusal(
 						"BadInput",
-						`That is ${ops.length} layers: draw ${CANVAS_OPS} at most at a time.`,
+						`That is ${ops.length} changes to the canvas, about one a layer: ${CANVAS_OPS} at most at a time. Draw it in parts.`,
 					)
 				}
 				designs.change(id, ops, actor, key)
@@ -859,7 +875,14 @@ export const makeDesigns = (
 		 * DesignDraw and a person's paste both do. Refused in words when the HTML cannot be
 		 * read or holds nothing; answers the layers added and the styles left out.
 		 */
-		paste: (id: string, home: Home, html: string, actor: Actor, key: string): CanvasPasted => {
+		paste: (
+			id: string,
+			home: Home,
+			html: string,
+			actor: Actor,
+			key: string,
+			replace = false,
+		): CanvasPasted => {
 			const read = fromHtml(html, ownPictures(id))
 			if (typeof read === "string") {
 				throw refusal("BadInput", UNREAD[read])
@@ -867,8 +890,40 @@ export const makeDesigns = (
 			if (read.layers.length === 0) {
 				throw refusal("BadInput", "There is nothing to draw in that HTML.")
 			}
-			return { layers: designs.draw(id, home, read.layers, actor, key), left: read.left }
+			return { layers: designs.draw(id, home, read.layers, actor, key, replace), left: read.left }
 		},
+
+		/**
+		 * Copies a layer and what is in it, as one edit: right after it, or at the end of a home.
+		 * Answers each layer copied with its copy.
+		 */
+		duplicate: (
+			id: string,
+			layer: string,
+			to: Home | undefined,
+			actor: Actor,
+			key: string,
+		): ReadonlyMap<string, string> =>
+			sql.atomically(() => {
+				opened(sql, id)
+				const canvas = canvasOf(sql, id)
+				const source = canvas.layers.get(layer)
+				if (source === undefined || source.deleted) {
+					throw refusal("NotFound", "The design has no layer with that id to copy.")
+				}
+				const home: Home =
+					to ?? (source.parent === null ? { page: source.page ?? "" } : { parent: source.parent })
+				const place = placeAfter(layersIn(canvas, home), to === undefined ? source.id : undefined)
+				const { ops, copies } = copyOps(canvas, source, home, place, stemOf(key))
+				if (ops.length > CANVAS_OPS) {
+					throw refusal(
+						"BadInput",
+						`${copies.size} layers are too many to copy at once: copy what is in it in parts.`,
+					)
+				}
+				designs.change(id, ops, actor, key)
+				return copies
+			}),
 
 		/**
 		 * Moves a layer, as one edit: before a layer (beside it, in its home), or else at the
@@ -927,9 +982,17 @@ export const makeDesigns = (
 		change: (id: string, ops: ReadonlyArray<Op>, actor: Actor, key: string): void =>
 			sql.atomically(() => {
 				const { outcomes } = designs.edit(id, 0, ops, actor, key)
-				const refused = outcomes.find((outcome) => outcome !== "applied" && outcome !== "nothing")
+				const at = outcomes.findIndex((outcome) => outcome !== "applied" && outcome !== "nothing")
+				const refused = outcomes[at]
 				if (refused !== undefined) {
-					throw refusal("BadInput", WHY.get(refused) ?? "That could not be changed.")
+					const op = ops[at]
+					// of several layers changed, the one that could not be is named
+					const which =
+						(op?._tag === "SetLayer" || op?._tag === "SetStyle") &&
+						ops.some((each) => "layer" in each && each.layer !== op.layer)
+							? ` That was for the layer ${op.layer}; nothing was changed.`
+							: ""
+					throw refusal("BadInput", `${WHY.get(refused) ?? "That could not be changed."}${which}`)
 				}
 			}),
 

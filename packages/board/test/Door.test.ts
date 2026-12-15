@@ -3,6 +3,7 @@ import type { DoorShape, DoorShapeEdit } from "../src/WhiteboardDoor.ts"
 import { assert, describe, it } from "vitest"
 import { Acts, COMMANDS, fieldsOf } from "../src/DoorSchemas.ts"
 import { makeBoard } from "../src/Board.ts"
+import { pagesOf } from "../src/Canvas.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
 import { answering, HELD_UNREADABLE, makeDoor } from "../src/Door.ts"
@@ -684,7 +685,7 @@ describe("the door", () => {
 			// what an automation may run as for Ada: here, only Claude, an app connected from outside
 			bots: [{ id: CLAUDE, name: "Claude", inKira: false, runs: true }],
 		})
-		assert.strictEqual(describe().commands.length, 74)
+		assert.strictEqual(describe().commands.length, 77)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1810,6 +1811,96 @@ describe("the door", () => {
 		)
 		act({ command: "Undo", input: { change: lines[0]?.seq } }, call)
 		assert.strictEqual(layers().length, 0)
+	})
+
+	it("designs: an agent changes several layers at once, replaces a frame's, copies one, and orders pages", () => {
+		const { act, actMany, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act({ command: "DesignCreate", input: { title: "Screens" }, key: "c" }, call).doc?.id ?? ""
+		const run = (command: Parameters<typeof act>[0]["command"], input: object, key: string) =>
+			act({ command, input: { design: id, ...input }, key }, call)
+		const layers = () => board.designs.edit(id, 0, [], person(ADA, 9)).layers
+		const named = (name: string) => layers().find((layer) => layer.name === name)?.id ?? ""
+		const why = (work: () => unknown) => refusedBy(work)
+
+		const drew = run(
+			"DesignDraw",
+			{
+				html: `<div data-name="Card" style="width: 390px; display: flex"><p data-name="One">One</p><p data-name="Two" style="color: #111111">Two</p></div>`,
+			},
+			"d",
+		)
+		// the answer lists every layer drawn with its id
+		for (const name of ["Card", "One", "Two"]) {
+			assert.include(drew.drawn ?? "", `#${named(name)}`)
+		}
+
+		const [card, one, two] = [named("Card"), named("One"), named("Two")]
+		const changes = (last: string) => [
+			{ layer: one, styles: { color: "#ff0000" }, text: "First" },
+			{ layer: last, styles: { color: null }, hidden: true },
+		]
+		// one of them can't be changed: none is, and the answer names it
+		const refused = why(() => run("DesignChange", { changes: changes("nope") }, "x1"))
+		assert.strictEqual(refused?.tag, "BadInput")
+		assert.include(refused?.message ?? "", "nope")
+		assert.strictEqual(layers().find((layer) => layer.id === one)?.content, "One")
+		run("DesignChange", { changes: changes(two) }, "x2")
+		const after = new Map(layers().map((layer) => [layer.id, layer]))
+		assert.deepStrictEqual(
+			[after.get(one)?.content, after.get(one)?.styles["color"], after.get(two)?.hidden],
+			["First", "#ff0000", true],
+		)
+		assert.isUndefined(after.get(two)?.styles["color"])
+		for (const input of [
+			{},
+			{ layer: one, changes: changes(two) },
+			{ changes: changes(two), text: "lost" },
+			{ changes: changes(one) },
+		]) {
+			assert.strictEqual(why(() => run("DesignChange", input, "x3"))?.tag, "BadInput")
+		}
+
+		// a copy goes right after its layer, with what it holds; both calls that run acts name the copies
+		const [line] = actMany(
+			{
+				commands: [{ command: "DesignDuplicate", input: { design: id, layer: card }, key: "dup" }],
+			},
+			call,
+		)
+		const copies = line !== undefined && "copies" in line ? (line.copies ?? {}) : {}
+		assert.sameMembers(Object.keys(copies), [card, one, two])
+		const copied = layers().find((layer) => layer.id === copies[two])
+		assert.deepStrictEqual([copied?.parent, copied?.hidden], [copies[card], true])
+
+		// in place of what a frame holds, and only there
+		run("DesignDraw", { html: "<p>New</p>", into: card, replace: true }, "r")
+		assert.deepStrictEqual(
+			layers()
+				.filter((layer) => layer.parent === card)
+				.map((layer) => layer.content),
+			["New"],
+		)
+		assert.strictEqual(layers().filter((layer) => layer.parent === copies[card]).length, 2)
+		assert.strictEqual(
+			why(() => run("DesignDraw", { html: "<p>New</p>", replace: true }, "r2"))?.tag,
+			"BadInput",
+		)
+
+		// pages: put in order, and taken off down to the last
+		run("DesignAddPage", { name: "B" }, "p1")
+		run("DesignAddPage", { name: "C" }, "p2")
+		const pages = () => pagesOf(board.designs.canvas(id)).map((page) => page.name)
+		run("DesignMovePage", { page: "C", before: "Page 1" }, "p3")
+		assert.deepStrictEqual(pages(), ["C", "Page 1", "B"])
+		run("DesignMovePage", { page: "C" }, "p4")
+		assert.deepStrictEqual(pages(), ["Page 1", "B", "C"])
+		run("DesignRemovePage", { page: "Page 1" }, "p5")
+		run("DesignRemovePage", { page: "B" }, "p6")
+		assert.deepStrictEqual(pages(), ["C"])
+		assert.strictEqual(why(() => run("DesignRemovePage", { page: "C" }, "p7"))?.tag, "BadInput")
+		assert.strictEqual(why(() => run("DesignRemovePage", { page: "B" }, "p8"))?.tag, "NotFound")
 	})
 
 	it("designs: what an untrusted agent drew is marked as from outside", () => {
