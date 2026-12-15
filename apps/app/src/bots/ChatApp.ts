@@ -9,7 +9,7 @@ import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../
 import { call } from "../CodeRun.ts"
 import { problemOf } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
+import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -34,6 +34,26 @@ const LinkState = Schema.Struct({
 	groups: Schema.Boolean,
 })
 export type LinkState = typeof LinkState.Type
+
+/** The chat apps the agent service can bind: by its catalogue's id, and its name. */
+export const ChatApps = Schema.Struct({
+	apps: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+})
+
+/** Which chat apps a conversation can be linked from. */
+export class ChatAppsOf extends Query.Service<ChatAppsOf>()("kira/ChatApps", {
+	args: {},
+	success: ChatApps,
+	error: Schema.String,
+	staleTime: "1 hour",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () => call(http, HttpClientRequest.get("/api/chat-apps"), ChatApps),
+		),
+	)
+}
 
 const PATH = (bot: string) => `/api/bots/${encodeURIComponent(bot)}/chat-app`
 
@@ -74,6 +94,7 @@ const Id = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,25
 export class LinkChatApp extends Command.Service<LinkChatApp>()("kira/LinkChatApp", {
 	args: {
 		bot: Schema.String,
+		app: Schema.String,
 		application: Id,
 		team: Id,
 		space: Id,
@@ -140,12 +161,14 @@ export const linkWords = (state: LinkState, name: string): string => {
 }
 
 export const WRONG_SECRET = "A token and a signing secret are 8 characters or more, with no spaces."
+export const WRONG_APP = "Pick the chat app your team uses."
 export const WRONG_ID =
 	"The app's ID, the workspace's ID and your conversation's ID are letters, numbers, dots, dashes or underscores."
 
 const ChatAppMessage = UiSchema.TaggedEnum({
 	ClickedOpen: {},
 	Closed: {},
+	PickedApp: { value: Schema.String },
 	Typed: {},
 	Submitted: { fields: Schema.Record(Schema.String, Schema.String) },
 	ClickedRemove: {},
@@ -156,17 +179,21 @@ const ChatAppMessage = UiSchema.TaggedEnum({
 export const ChatApp = Html.component({
 	name: "ChatApp",
 	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
-	model: Schema.Struct({ open: Schema.Boolean, asked: Asked }),
+	model: Schema.Struct({ open: Schema.Boolean, app: Schema.String, asked: Asked }),
 	message: ChatAppMessage,
 	// what is being typed is the form's alone, and a form that was open starts again closed
 	restore: false,
-	queries: { state: { query: ChatAppOf, args: ({ props }) => ({ bot: props.bot }) } },
+	queries: {
+		state: { query: ChatAppOf, args: ({ props }) => ({ bot: props.bot }) },
+		apps: { query: ChatAppsOf, args: () => ({}) },
+	},
 }).make({
-	init: () => ({ open: false, asked: IDLE }),
+	init: () => ({ open: false, app: "", asked: IDLE }),
 	update: ($, message) =>
 		ChatAppMessage.match(message, {
 			ClickedOpen: () => $.evolve({ open: true, asked: IDLE }),
 			Closed: () => (isBusy($.model.asked) ? $.model : $.evolve({ open: false, asked: IDLE })),
+			PickedApp: ({ value }) => $.evolve({ app: value, asked: withoutFailure }),
 			Typed: () => $.evolve({ asked: withoutFailure }),
 			Submitted: ({ fields }) => {
 				if (isBusy($.model.asked)) {
@@ -177,6 +204,10 @@ export const ChatApp = Html.component({
 				if (!Schema.is(SecretValue)(token) || !Schema.is(SecretValue)(signing)) {
 					return $.evolve({ asked: ended(WRONG_SECRET) })
 				}
+				const app = $.model.app
+				if (app === "") {
+					return $.evolve({ asked: ended(WRONG_APP) })
+				}
 				const application = (fields["app-id"] ?? "").trim()
 				const team = (fields["app-team"] ?? "").trim()
 				const space = (fields["app-space"] ?? "").trim()
@@ -184,9 +215,15 @@ export const ChatApp = Html.component({
 					return $.evolve({ asked: ended(WRONG_ID) })
 				}
 				return $.evolve({ asked: BUSY }).run(
-					LinkChatApp.make({ bot: $.props.bot, application, team, space, token, signing }).pipe(
-						Command.map(({ error }) => ChatAppMessage.Settled({ error })),
-					),
+					LinkChatApp.make({
+						bot: $.props.bot,
+						app,
+						application,
+						team,
+						space,
+						token,
+						signing,
+					}).pipe(Command.map(({ error }) => ChatAppMessage.Settled({ error }))),
 				)
 			},
 			ClickedRemove: () =>
@@ -209,6 +246,11 @@ export const ChatApp = Html.component({
 		}
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
+		const apps = Option.match(AsyncResult.value(h.queries.apps), {
+			onNone: () => [],
+			onSome: (given) => given.apps,
+		})
+		const chosen = model.app
 		const field = (id: string, label: string, secret: boolean, description?: string) =>
 			FormField(h, { id, label, ...(description === undefined ? {} : { description }) }, (attrs) =>
 				Input(h, { size: "sm" })
@@ -229,6 +271,21 @@ export const ChatApp = Html.component({
 						.attrs({ "aria-label": `Link your chat with ${h.props.name}`, ...sx(styles.form) })
 						.on("submit", ({ fields }) => ChatAppMessage.Submitted({ fields }))
 						.children(
+							FormField(h, { id: "app-kind", label: "Chat app" }, (attrs) =>
+								Select(h, { size: "sm" })
+									.attrs(attrs)
+									.value(chosen)
+									.on("change", ({ value }) => ChatAppMessage.PickedApp({ value }))
+									.children(
+										h.option.key("none").attrs({ value: "" }).children("Pick one"),
+										apps.map((each) =>
+											h.option
+												.key(each.id)
+												.attrs({ value: each.id, selected: each.id === chosen ? "" : undefined })
+												.children(each.name),
+										),
+									),
+							),
 							field("app-id", "App ID", false, "From the app's own page, made once for your team."),
 							field("app-team", "Workspace ID", false),
 							field(

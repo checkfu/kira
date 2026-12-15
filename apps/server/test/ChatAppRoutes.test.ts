@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema"
 import { rows } from "../../../packages/board/src/Sql.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
-import { CHAT_APP_API, makeChatAppRoutes } from "../src/ChatAppRoutes.ts"
+import { makeChatAppRoutes } from "../src/ChatAppRoutes.ts"
 
 // A member links their own private conversation in the team's chat app to a bot: a channel of their
 // own on the agent service, under their own vault, the app's token in that vault and nowhere in Kira.
@@ -26,6 +26,7 @@ const PATH = `/api/bots/${MAX}/chat-app`
 const TOKEN = "xoxb-9f3a71-token-never-shown"
 const SIGNING = "sign-5c11-secret-never-shown"
 const link = {
+	app: "chatapp",
 	application: "A0APP",
 	team: "T0TEAM",
 	space: "D0BEN",
@@ -70,8 +71,46 @@ const setUp = () =>
 							next_page: null,
 						})
 					}
-					if (request.method === "POST" && /^\/v1\/vaults\/[a-z_]+\/credentials$/u.test(path)) {
-						return answer(200, { id: `cred_${sent.length}` })
+					if (request.method === "GET" && path === "/v1/catalog_entries") {
+						return answer(200, {
+							data: [
+								{
+									id: "chatapp",
+									name: "Chat App",
+									domain: "chat.example.com",
+									kinds: ["channel"],
+									categories: [],
+								},
+							],
+							next_page: null,
+						})
+					}
+					if (request.method === "GET" && path.startsWith("/v1/catalog_entries/")) {
+						const id = path.split("/").at(-1)
+						return id === "chatapp"
+							? answer(200, {
+									id,
+									name: "Chat App",
+									domain: "chat.example.com",
+									kinds: ["channel"],
+									categories: [],
+									api: {
+										credentials: [{ id: "bot_token", label: "Bot token", checkable: true }],
+									},
+								})
+							: answer(200, {
+									id,
+									name: "A Server",
+									domain: null,
+									kinds: ["mcp"],
+									categories: [],
+								})
+					}
+					if (
+						request.method === "POST" &&
+						/^\/v1\/vaults\/[a-z_]+\/catalog_credentials$/u.test(path)
+					) {
+						return answer(201, { id: `cred_${sent.length}` })
 					}
 					if (request.method === "POST" && path === "/v1/inbound_channels") {
 						return failChannel
@@ -161,10 +200,14 @@ describe("a member's chat app linked to a bot", () => {
 				const body = JSON.parse(bound?.body ?? "{}")
 				assert.deepStrictEqual(
 					[body.agent_id, body.vault_ids, body.credential.vault_id, body.space, body.type],
-					["agent_host_1", ["vlt_ben"], "vlt_ben", "D0BEN", "slack"],
+					["agent_host_1", ["vlt_ben"], "vlt_ben", "D0BEN", "chatapp"],
 				)
-				const token = sent.find((each) => each.line === "POST /v1/vaults/vlt_ben/credentials")
-				assert.include(token?.body ?? "", CHAT_APP_API)
+				// its token is kept by the service as the catalogue's own credential for that app
+				const token = sent.find(
+					(each) => each.line === "POST /v1/vaults/vlt_ben/catalog_credentials",
+				)
+				const kept = JSON.parse(token?.body ?? "{}")
+				assert.deepStrictEqual([kept.service, kept.credential], ["chatapp", "bot_token"])
 				// nothing went to the owner's vault
 				assert.isUndefined(sent.find((each) => each.line.includes("vlt_ada")))
 				assert.strictEqual(board.chatChannels.of(MAX, BEN)?.space, "D0BEN")
@@ -225,6 +268,23 @@ describe("a member's chat app linked to a bot", () => {
 				assert.isTrue(sent.some((each) => each.line.startsWith("DELETE /v1/inbound_channels/inc_")))
 				assert.isUndefined(board.chatChannels.of(MAX, BEN))
 				assert.strictEqual((yield* call(BEN, "POST", { ...link, space: "D0OTHER" })).status, 201)
+			}),
+	)
+
+	it.effect(
+		"offers the chat apps the service lists, and refuses one it doesn't list as a chat app",
+		() =>
+			Effect.gen(function* () {
+				const { sent, call } = yield* setUp()
+				const apps = yield* call(BEN, "GET", undefined, "/api/chat-apps")
+				assert.deepStrictEqual(JSON.parse(apps.said), {
+					apps: [{ id: "chatapp", name: "Chat App" }],
+				})
+				const refused = yield* call(BEN, "POST", { ...link, app: "aserver" })
+				assert.strictEqual(refused.status, 409)
+				// nothing was given to the vault, nor bound
+				assert.isUndefined(sent.find((each) => each.line.includes("catalog_credentials")))
+				assert.isUndefined(sent.find((each) => each.line === "POST /v1/inbound_channels"))
 			}),
 	)
 

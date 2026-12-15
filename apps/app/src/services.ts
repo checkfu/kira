@@ -5,7 +5,7 @@ import { BotChatFiles, HoldForNewChat, SendToBot } from "./bots/Chat.ts"
 import { BotLibraryOf } from "./bots/Library.ts"
 import { HoldForNewSession } from "./CodeStartFiles.ts"
 import { BotAsksOf } from "./bots/Asks.ts"
-import { ChatAppOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
+import { ChatAppOf, ChatAppsOf, LinkChatApp, UnlinkChatApp } from "./bots/ChatApp.ts"
 import { ConnectionKeyOf, KeepConnectionKey, RemoveConnectionKey } from "./bots/ConnectionKey.ts"
 import { AnswerBotAsk, BrowserLink } from "./BrowserPane.ts"
 import { SaveCloud } from "./ProjectCloud.ts"
@@ -119,6 +119,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		BotAsksOf.layer,
 		// a connection's key, from its card to the bot's own vault on the agent service
 		ChatAppOf.layer,
+		ChatAppsOf.layer,
 		LinkChatApp.layer,
 		UnlinkChatApp.layer,
 		ConnectionKeyOf.layer,

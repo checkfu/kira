@@ -6,6 +6,7 @@ import { assert, describe, it } from "vitest"
 import {
 	ChatApp,
 	ChatAppOf,
+	ChatAppsOf,
 	LinkChatApp,
 	linkWords,
 	UnlinkChatApp,
@@ -43,6 +44,7 @@ const Stage = Html.component({
 const server = (answers: { state: LinkState; error?: string | null }) => {
 	const sent: Array<{
 		readonly bot: string
+		readonly app: string
 		readonly application: string
 		readonly team: string
 		readonly space: string
@@ -52,6 +54,9 @@ const server = (answers: { state: LinkState; error?: string | null }) => {
 	const removed: Array<string> = []
 	const layer = Layer.mergeAll(
 		ChatAppOf.toLayer(Effect.succeed(() => Effect.succeed(answers.state))),
+		ChatAppsOf.toLayer(
+			Effect.succeed(() => Effect.succeed({ apps: [{ id: "chatapp", name: "Chat App" }] })),
+		),
 		LinkChatApp.toLayer(
 			Effect.succeed((given) =>
 				Effect.sync(() => {
@@ -94,6 +99,7 @@ describe("a member's chat app linked to a bot", () => {
 			yield* TestHost.settle
 			yield* page.expect(button("Take my link away")).toBeAbsent()
 			yield* page.click(button("Link my chat"))
+			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
 			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
 			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
 			yield* page.type(HtmlLocator.label("Your private conversation's ID"), "D0BEN")
@@ -104,6 +110,7 @@ describe("a member's chat app linked to a bot", () => {
 			assert.deepStrictEqual(sent, [
 				{
 					bot: BOT,
+					app: "chatapp",
 					application: "A0APP",
 					team: "T0TEAM",
 					space: "D0BEN",
@@ -131,6 +138,7 @@ describe("a member's chat app linked to a bot", () => {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* TestHost.settle
 			yield* page.click(button("Link my chat"))
+			yield* page.change(HtmlLocator.label("Chat app"), "chatapp")
 			yield* page.type(HtmlLocator.label("App ID"), "A0APP")
 			yield* page.type(HtmlLocator.label("Workspace ID"), "T0TEAM")
 			yield* page.type(HtmlLocator.label("Your private conversation's ID"), "D0BEN")
