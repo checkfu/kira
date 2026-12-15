@@ -21,6 +21,7 @@ import type { NamedStep } from "./AutomationSteps.ts"
 import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
+import { DatePart } from "./AutomationDatePart.ts"
 import { capitalized, cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -151,6 +152,7 @@ const TRIGGER_WORDS = [
 	["manual", "By hand"],
 	["schedule", "On a schedule"],
 	["event", "When something changes in Kira"],
+	["date", "By a date it has"],
 	["webhook", "When its webhook is called"],
 	["email", "When its address gets an email"],
 ] as const
@@ -360,10 +362,13 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 							.on("input", ({ value }) => set("cron", value)),
 					),
 				),
-		trigger.kind === "event" &&
+		trigger.kind === "date" && DatePart(h, trigger, options_.edit),
+		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
-			h.p.attrs(sx(styles.note)).children("Only if, after the change:"),
-		trigger.kind === "event" &&
+			h.p
+				.attrs(sx(styles.note))
+				.children(trigger.kind === "date" ? "Only if, by then:" : "Only if, after the change:"),
+		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
 			h.ul.attrs({ "aria-label": "Only if", ...sx(styles.conditions) }).children(
 				trigger.conditions.map((condition, at) =>
@@ -408,7 +413,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						),
 				),
 			),
-		trigger.kind === "event" &&
+		(trigger.kind === "event" || trigger.kind === "date") &&
 			h.div.attrs(sx(styles.row)).children(
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", options_.edit({ _tag: "AddCondition" }))

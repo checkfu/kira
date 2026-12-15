@@ -324,6 +324,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							tell,
 						),
 				}
+				/** Automations by a record's date: each record's moment as it comes, once a minute at most. */
+				const datesClock: Timed = {
+					name: "dates",
+					nextDue: (now) => Effect.sync(() => board.automations.nextDate(now)),
+					tend: (now) =>
+						Effect.andThen(
+							Effect.sync(() => board.automations.tendDates(now)),
+							tell,
+						),
+				}
 				/** Queues: asked at most once a minute after a change they name, each new match once. */
 				const queuesClock: Timed = {
 					name: "queues",
@@ -351,6 +361,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					[
 						errorsClock,
 						schedulesClock,
+						datesClock,
 						queuesClock,
 						runsClock,
 						...makeBotClocks(board, checkfu, settle),

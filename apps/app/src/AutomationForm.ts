@@ -16,6 +16,18 @@ import {
 	withHeaders,
 } from "./WebHeadersForm.ts"
 import { notifyOf, tellsOf } from "./AutomationTells.ts"
+import { isDayField } from "@kira/board/AutomationDates"
+import {
+	BLANK_DATE,
+	DATE_SIDES,
+	DATE_UNITS,
+	dateFor,
+	dateOn,
+	dateUnwritten,
+	FormDate,
+	formDate,
+	offsetOf,
+} from "./AutomationDateForm.ts"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
 // other, its bot and what a run may spend. The form holds what the definition holds, as text where
@@ -68,7 +80,7 @@ export const FormStep = Schema.Struct({
 })
 export type FormStep = typeof FormStep.Type
 
-const TRIGGER_KINDS = ["manual", "schedule", "event", "webhook", "email"] as const
+const TRIGGER_KINDS = ["manual", "schedule", "event", "date", "webhook", "email"] as const
 const WHEN = ["any", "created", "changed"] as const
 const OPS = ["is", "has", "hasNot"] as const
 
@@ -91,6 +103,8 @@ export const FormTrigger = Schema.Struct({
 	/** for "changed": the one field; empty for any */
 	whenField: Schema.String,
 	conditions: Schema.Array(FormCondition),
+	/** date: which one it waits for, and how long from it */
+	date: FormDate,
 })
 export type FormTrigger = typeof FormTrigger.Type
 
@@ -136,6 +150,7 @@ const BLANK_TRIGGER: FormTrigger = {
 	when: "any",
 	whenField: "",
 	conditions: [],
+	date: BLANK_DATE,
 }
 
 const formStep = (id: string, step: Step): Option.Option<FormStep> => {
@@ -178,6 +193,13 @@ const formStep = (id: string, step: Step): Option.Option<FormStep> => {
 const nextOf = (step: Step): string | null =>
 	"next" in step && typeof step.next === "string" ? step.next : null
 
+const formCondition = (condition: EventCondition): FormCondition =>
+	"is" in condition
+		? { field: condition.field, op: "is", value: condition.is }
+		: "has" in condition
+			? { field: condition.field, op: "has", value: condition.has }
+			: { field: condition.field, op: "hasNot", value: condition.hasNot }
+
 const formTrigger = (trigger: Trigger): FormTrigger | null => {
 	switch (trigger.kind) {
 		case "manual":
@@ -197,13 +219,17 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 					trigger.when?.kind === "changed" && trigger.when.field !== undefined
 						? trigger.when.field
 						: "",
-				conditions: conditionsOf(trigger).map((condition) =>
-					"is" in condition
-						? { field: condition.field, op: "is", value: condition.is }
-						: "has" in condition
-							? { field: condition.field, op: "has", value: condition.has }
-							: { field: condition.field, op: "hasNot", value: condition.hasNot },
-				),
+				conditions: conditionsOf(trigger).map(formCondition),
+			}
+		case "date":
+			return {
+				...BLANK_TRIGGER,
+				kind: "date",
+				on: trigger.on,
+				project: trigger.project ?? "",
+				timezone: trigger.timezone ?? BLANK_TRIGGER.timezone,
+				conditions: conditionsOf(trigger).map(formCondition),
+				date: formDate(trigger),
 			}
 		case "queue":
 			return null
@@ -282,6 +308,23 @@ const writeTrigger = (trigger: FormTrigger): Trigger => {
 					? {}
 					: { conditions: trigger.conditions.map(writeCondition) }),
 			}
+		case "date": {
+			const { field } = trigger.date
+			const timezone = trigger.timezone.trim()
+			return {
+				kind: "date",
+				on: dateOn(trigger.on),
+				field,
+				// what isn't one is said before this is written: see `dateUnwritten`
+				offset: offsetOf(trigger.date) ?? 0,
+				// only a calendar day starts in a zone, and one left out is UTC
+				...(isDayField(field) && timezone !== "UTC" ? { timezone } : {}),
+				...(trigger.project === "" ? {} : { project: trigger.project }),
+				...(trigger.conditions.length === 0
+					? {}
+					: { conditions: trigger.conditions.map(writeCondition) }),
+			}
+		}
 	}
 }
 
@@ -366,6 +409,10 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 	}
 	// a draft with no bot yet is written all the same: the saved version says "Pick who it runs as"
 	// and cannot be turned on until a bot is picked
+	const undated = form.trigger.kind === "date" ? dateUnwritten(form.trigger.date) : null
+	if (undated !== null) {
+		return { step: null, why: undated }
+	}
 	const steps: Record<string, Step> = {}
 	for (const [at, step] of form.steps.entries()) {
 		const written = writeStep(step, form.steps[at + 1]?.id ?? null)
@@ -472,6 +519,11 @@ export const FormEdit = Schema.Union([
 		/** with a turn to a schedule: the person's own time zone, for one that names none of theirs yet */
 		zone: Schema.optional(Schema.String),
 	}),
+	/** the date it waits for: which one, how long from it, on which side, at what time */
+	Schema.TaggedStruct("SetDate", {
+		field: Schema.Literals(["field", "amount", "unit", "side", "time"]),
+		value: Schema.String,
+	}),
 	Schema.TaggedStruct("AddCondition", {}),
 	Schema.TaggedStruct("SetCondition", {
 		index: Schema.Int,
@@ -548,12 +600,25 @@ const setTrigger = (
 	switch (field) {
 		case "kind": {
 			const kind = oneOf(TRIGGER_KINDS, value)
-			return kind === undefined ? trigger : { ...trigger, kind }
+			if (kind !== "date") {
+				return kind === undefined ? trigger : { ...trigger, kind }
+			}
+			// only some types of record hold a date: on another, it starts on an issue's
+			const on = dateOn(trigger.on)
+			return {
+				...trigger,
+				kind,
+				on,
+				conditions: on === trigger.on ? trigger.conditions : [],
+				date: dateFor(trigger.date, on),
+			}
 		}
 		case "on": {
 			const on = oneOf(EventOn.literals, value)
 			// a condition names a field of the type it was on
-			return on === undefined || on === trigger.on ? trigger : { ...trigger, on, conditions: [] }
+			return on === undefined || on === trigger.on
+				? trigger
+				: { ...trigger, on, conditions: [], date: dateFor(trigger.date, dateOn(on)) }
 		}
 		case "when": {
 			const when = oneOf(WHEN, value)
@@ -561,6 +626,26 @@ const setTrigger = (
 		}
 		default:
 			return { ...trigger, [field]: value }
+	}
+}
+
+const setDate = (
+	date: FormDate,
+	field: Extract<FormEdit, { readonly _tag: "SetDate" }>["field"],
+	value: string,
+): FormDate => {
+	switch (field) {
+		case "field": {
+			const picked = FormDate.fields.field.literals.find((each) => each === value)
+			return picked === undefined ? date : { ...date, field: picked }
+		}
+		case "unit":
+			return { ...date, unit: oneOf(DATE_UNITS, value) ?? date.unit }
+		case "side":
+			return { ...date, side: oneOf(DATE_SIDES, value) ?? date.side }
+		case "amount":
+		case "time":
+			return { ...date, [field]: value }
 	}
 }
 
@@ -592,12 +677,17 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 			// weekday at 9:00" was not their 9:00, and nothing on a first look said so
 			const theirs =
 				edit.field === "kind" &&
-				edit.value === "schedule" &&
-				form.trigger.kind !== "schedule" &&
+				(edit.value === "schedule" || edit.value === "date") &&
+				form.trigger.kind !== edit.value &&
 				edit.zone !== undefined &&
 				trigger.timezone === BLANK_TRIGGER.timezone
 			return { ...form, trigger: theirs ? { ...trigger, timezone: edit.zone } : trigger }
 		}
+		case "SetDate":
+			return {
+				...form,
+				trigger: { ...form.trigger, date: setDate(form.trigger.date, edit.field, edit.value) },
+			}
 		case "AddCondition":
 			return {
 				...form,
@@ -815,6 +905,7 @@ export const startedFields = (
 ): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
 	switch (trigger.kind) {
 		case "event":
+		case "date":
 			return [
 				...(trigger.on === "issue" ? ["key", "labels"] : []),
 				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
