@@ -199,4 +199,19 @@ describe("the form's steps as a tree", () => {
 			{ when: "it is urgent", next: "end_yes" },
 		])
 	})
+
+	it("sets an if's rule as a comparison, says it in words, and turns it back to words", () => {
+		const base = after(formFor(STARTER("bot_1")), { _tag: "AddStep", kind: "if", at: 0 })
+		const test = { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 5 }] }
+		const compared = after(base, { _tag: "SetBranchTest", owner: "if", branch: 0, test })
+		const rule = compared.branches?.at(0)
+		assert.deepStrictEqual(rule?.test, test)
+		assert.notStrictEqual(rule?.label, "")
+		const saved = written(compared)
+		const step = saved?.steps.if
+		assert.deepStrictEqual(step?.kind === "if" ? step.rules.at(0)?.test : null, test)
+		const back = after(compared, { _tag: "SetBranchTest", owner: "if", branch: 0, test: null })
+		assert.isUndefined(back.branches?.at(0)?.test)
+		assert.strictEqual(back.branches?.at(0)?.label, rule?.label)
+	})
 })
