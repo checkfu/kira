@@ -1195,6 +1195,8 @@ describe("an agent changed on the host", () => {
 		readonly pinned: string | null
 		readonly keys: ReadonlyArray<ReturnType<typeof key>>
 		readonly metadata?: Readonly<Record<string, string>>
+		/** a status the host answers an update with, instead of taking it */
+		readonly refuses?: number
 	}) => {
 		const agent = {
 			id: "agent_1",
@@ -1232,6 +1234,12 @@ describe("an agent changed on the host", () => {
 					return Response.json({ id: "thing_1" })
 				}
 				meanwhile.shift()?.()
+				if (start.refuses !== undefined) {
+					return Response.json(
+						{ error: { message: "The host is unwell." } },
+						{ status: start.refuses },
+					)
+				}
 				const sent = yield* Effect.orDie(
 					Schema.decodeEffect(Schema.fromJsonString(UpdateSent))(
 						request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
@@ -1317,6 +1325,29 @@ describe("an agent changed on the host", () => {
 					[{ id: "claude-x", provider_credential_id: "k9" }],
 				)
 			}),
+	)
+
+	it.effect("is a coding agent still used when the host would not take its new key", () =>
+		Effect.gen(function* () {
+			const { host } = holding({
+				pinned: null,
+				keys: [key("k1")],
+				refuses: 503,
+				metadata: { kira: "code", kira_harness: "pi", kira_provider: "moon", kira_plan: "2" },
+			})
+			const checkfu = yield* client(host)
+			// the key is a better one to pay with, not a reason for a session not to begin
+			const result = yield* Effect.result(
+				checkfu.start({
+					kiraId: "code_1",
+					attempt: "a1",
+					title: "Fix it",
+					text: "Fix it",
+					model: "kimi-k3",
+				}),
+			)
+			assert.strictEqual(result._tag, "Success")
+		}),
 	)
 
 	it.effect(
