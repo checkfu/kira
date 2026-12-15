@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { makeCheckfu } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
+import newest from "./fixtures/openapi-bce2a9f6.json" with { type: "json" }
 
 // Every request Kira sends the agent service, read by the service's own contract. The service
 // refuses a field it doesn't know, so a body written by hand and checked only against a host
@@ -62,7 +63,7 @@ const THING = {
 	domain: null,
 	kinds: ["mcp"],
 	categories: [],
-	paths: {},
+	paths: newest.paths,
 }
 
 const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
@@ -429,6 +430,7 @@ const calls = (host: Checkfu) =>
 			}),
 		),
 		forks: [host.forks()],
+		lacks: [host.lacks()],
 		dropFile: [host.dropFile("file_1")],
 		liveView: [host.liveView(SESSION)],
 		end: [host.end(SESSION)],

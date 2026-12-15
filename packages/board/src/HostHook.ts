@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -34,6 +34,10 @@ export const HostHookShown = Schema.Struct({
 	state: HookHearing,
 	registeredAt: Schema.NullOr(Schema.Int),
 	heardAt: Schema.NullOr(Schema.Int),
+	/** what people here go without on the agent service's release, each a sentence; a server from before says none */
+	lacks: Schema.Array(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
+	),
 })
 export type HostHookShown = typeof HostHookShown.Type
 
@@ -68,7 +72,7 @@ export const makeHostHook = (sql: Sql) => {
 		hearing: (): HookHearing => hearingOf(read()),
 
 		/** What a screen may read. */
-		shown: (): HostHookShown => {
+		shown: (): Omit<HostHookShown, "lacks"> => {
 			const row = read()
 			return {
 				state: hearingOf(row),

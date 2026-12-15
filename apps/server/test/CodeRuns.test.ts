@@ -456,9 +456,7 @@ describe("starting a run", () => {
 					end: () => Effect.void,
 					start: (options: { readonly asks?: string | undefined }) => {
 						asked.push(options.asks)
-						return fails
-							? Effect.fail(new CantAsk({ said: "unknown tool" }))
-							: Effect.succeed("cf_1")
+						return fails ? Effect.fail(new CantAsk()) : Effect.succeed("cf_1")
 					},
 				})
 				const plain = board.code.host({ id: "s0", title: "Go", prompt: "Build it" }, ada, "k0")

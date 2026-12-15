@@ -15,6 +15,7 @@ import type { FilePatch, WorkFile } from "@kira/board/MachineWords"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { CheckfuError } from "./Checkfu.ts"
+import { RUN_DIFF } from "./HostCan.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { changeIn, diffsOf } from "./HostChanges.ts"
 import type { ChangesHost } from "./HostChanges.ts"
@@ -225,8 +226,6 @@ interface Changes {
 /** NO_WAY_TO_READ: said where a session's changes can be read from neither place. */
 export const NO_WAY_TO_READ =
 	"A review needs a pull request here: the agent service can't show what a session changed yet, and this session has no pull request."
-/** The service's call for what one run changed, which an older release of it lacks. */
-const RUN_DIFF = "/v1/sessions/{session_id}/runs/{run_id}/diff"
 const NOTHING_TO_READ = "There are no changes to read yet."
 
 /** The code host's no, in the words of a start that failed: one it will not change its mind on is final. */

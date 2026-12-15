@@ -82,6 +82,9 @@ export const HOOK_WORDS: Record<HookHearing, string> = {
 		"A session moved and no call came, so Kira asks every minute again until the agent service calls.",
 }
 
+/** Said after what the agent service's release lacks. */
+export const LACKS_UNTIL = "This works once the agent service is updated."
+
 /** Why a workspace with no public address cannot. */
 export const HOOK_LOCAL =
 	"This workspace has no public address (a local stage), so the agent service has nowhere to call."
@@ -160,6 +163,18 @@ export const HearFromHost = Html.component({
 							.children(model.busy ? "Registering…" : "Hear at once"),
 			),
 			failed(h, model.error),
+			...(hook === undefined || hook.lacks.length === 0
+				? []
+				: [
+						row(
+							h,
+							"What this agent service can't do yet",
+							h.span
+								.attrs(sx(part.hint, part.hintWrap))
+								.children(`${hook.lacks.join(" ")} ${LACKS_UNTIL}`),
+							null,
+						),
+					]),
 		)
 	},
 })
