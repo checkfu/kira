@@ -227,3 +227,62 @@ export const planProgress = (plan: ReadonlyArray<PlanStep>) => ({
 	done: plan.filter((step) => step.state === "done").length,
 	all: plan.length,
 })
+
+/** The tool an agent drives its browser with, and the one it asks its person to take the browser over with. */
+export const BROWSER_TOOL = "browser"
+export const HANDOFF_TOOL = "request_browser_handoff"
+
+/** Whether the agent has used its browser: a call of its browser tool, or a request for its person to take it over. */
+export const browserUsed = (events: ReadonlyArray<CodeEvent>): boolean =>
+	events.some(
+		(event) =>
+			event.type.startsWith("agent.") &&
+			(event.tool === BROWSER_TOOL || event.tool === HANDOFF_TOOL),
+	)
+
+/** The agent's request for its person to take over its browser: the call's id, and what it asks them to do. */
+export interface Handoff {
+	readonly ask: string
+	readonly instructions: string
+}
+
+const HandoffInput = Schema.Struct({
+	instructions: Schema.optional(Schema.String),
+	reason: Schema.optional(Schema.String),
+	message: Schema.optional(Schema.String),
+})
+const readHandoff = Schema.decodeUnknownOption(Schema.fromJsonString(HandoffInput))
+
+/** The most characters of an agent's instructions shown. */
+export const HANDOFF_WORDS_MOST = 1000
+
+/**
+ * The request for a person to take the browser over that waits for them now: the agent's latest
+ * call of the handoff tool that nothing has answered. None when it has asked nothing, or what it
+ * asked was answered, denied or never ran.
+ */
+export const handoffOf = (events: ReadonlyArray<CodeEvent>): Handoff | null => {
+	const call = events.findLast(
+		(event) => event.tool === HANDOFF_TOOL && event.type.startsWith("agent."),
+	)
+	if (call === undefined) {
+		return null
+	}
+	// the call waits while the turn rests on a yes and nothing has answered it: a turn that was
+	// stopped, or has gone on, no longer asks
+	const status = events.findLast((event) => event.type.startsWith("session.status_"))
+	const state = callStates(events)(call)._tag
+	if (
+		status?.type !== "session.status_idle" ||
+		status.text !== "requires_action" ||
+		(state !== "Waiting" && state !== "Running")
+	) {
+		return null
+	}
+	const read = readHandoff(call.text)
+	const said =
+		read._tag === "Some"
+			? (read.value.instructions ?? read.value.reason ?? read.value.message ?? "")
+			: call.text
+	return { ask: call.id, instructions: said.trim().slice(0, HANDOFF_WORDS_MOST) }
+}
