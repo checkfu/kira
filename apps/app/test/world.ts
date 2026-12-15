@@ -14,6 +14,7 @@ import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
 import { BotAsksOf } from "../src/bots/Asks.ts"
@@ -233,7 +234,7 @@ export const world = (
 			Effect.succeed(() =>
 				// as the server answers: none where no host is set up, a failure where it did not answer
 				models === UNREACHED
-					? Effect.fail("The agent service did not answer.")
+					? Effect.fail(new CodeHostFailed({ error: "The agent service did not answer." }))
 					: Effect.succeed(models),
 			),
 		),
