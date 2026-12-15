@@ -78,8 +78,8 @@ export const iconOf = (
 			? "circle"
 			: "square"
 
-/** How many versions the side lists: the newest. */
-const SHOWN_VERSIONS = 12
+/** How many versions are ready in the list before it opens, so it opens full; open, it has them all. */
+const READY_VERSIONS = 12
 
 /** The versions' list's id, which its button opens. */
 const VERSIONS = "design-versions"
@@ -471,7 +471,7 @@ export const SidePanel = <M, R = never>(
 					style: panel.versionsList,
 					children: [
 						h.ul.attrs(sx(side.list)).children(
-							versions.slice(0, SHOWN_VERSIONS).map((version) =>
+							(options.versionsOpen ? versions : versions.slice(0, READY_VERSIONS)).map((version) =>
 								h.li
 									.key(String(version.mark))
 									.attrs(sx(side.row))

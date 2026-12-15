@@ -1931,6 +1931,26 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
 	})
 
+	it("lists every version kept, down to the first", async () => {
+		const { board, layer } = seeded()
+		for (let n = 1; n <= 30; n++) {
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: `v${n}`, _tag: "SetLayer", layer: "title", slot: "content", value: `Words ${n}` }],
+				person(BEA, 6 + n),
+			)
+		}
+		const kept = board.designs.history("f").length
+		assert.isAbove(kept, 30)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const earlier = HtmlLocator.role("button", { name: /^Bring back the version of / })
+			yield* page.click(HtmlLocator.role("button", { name: `Versions ${kept}` }))
+			yield* page.expect(earlier).toHaveCount(kept - 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// what was made after the version brought back leaves the canvas: the page says so
 	it("says an earlier version is shown, to the one who did not bring it back too", async () => {
 		const { board, layer, nudge } = seeded()
