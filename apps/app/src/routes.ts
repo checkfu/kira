@@ -19,6 +19,13 @@ export const ListSearch = {
 	parent: Schema.optional(Schema.String),
 	outside: Schema.optional(Schema.String),
 	labels: Schema.optional(Schema.String),
+	creator: Schema.optional(Schema.String),
+	due: Schema.optional(Schema.String),
+	created: Schema.optional(Schema.String),
+	updated: Schema.optional(Schema.String),
+	title: Schema.optional(Schema.String),
+	/** the fields turned round, "is not": their names */
+	not: Schema.optional(Schema.String),
 }
 export type ListSearch = { readonly [K in keyof typeof ListSearch]?: string | undefined }
 

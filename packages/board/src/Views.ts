@@ -31,8 +31,44 @@ export const ViewChosen = Schema.Struct({
 	outside: Picks,
 	/** a view saved before labels has none */
 	labels: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** and none of these, saved before they were: who filed it, its due day, when filed and changed, words of its title */
+	creator: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	due: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	created: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	updated: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	title: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** the fields turned round, "is not" */
+	not: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type ViewChosen = typeof ViewChosen.Type
+
+/** The fields a view held before the filter grew: always written, as they always were. */
+const OLD_FIELDS = [
+	"status",
+	"priority",
+	"assignee",
+	"delegate",
+	"project",
+	"archived",
+	"parent",
+	"outside",
+	"labels",
+] as const
+
+/**
+ * A view's chosen filters as the text that is kept and compared. A field added since (who filed it,
+ * the dates, the title's words, "is not") is written only when it holds something, so a view saved
+ * before them has the very text it would have now, and saving changes to it is not a conflict.
+ */
+export const chosenText = (chosen: ViewChosen): string =>
+	JSON.stringify({
+		...Object.fromEntries(OLD_FIELDS.map((field) => [field, chosen[field]])),
+		...Object.fromEntries(
+			(["creator", "due", "created", "updated", "title", "not"] as const).flatMap((field) =>
+				chosen[field].length === 0 ? [] : [[field, chosen[field]]],
+			),
+		),
+	})
 
 export const ViewTab = Schema.Literals(["all", "active", "backlog"])
 export const ViewLayout = Schema.Literals(["list", "board"])
@@ -205,7 +241,7 @@ export const makeViews = (sql: Sql, records: Records) => {
 				view.name,
 				view.home,
 				view.tab,
-				JSON.stringify(view.chosen),
+				chosenText(view.chosen),
 				view.layout,
 				view.grouping ?? null,
 				view.ordering ?? null,

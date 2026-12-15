@@ -69,6 +69,12 @@ const NOTHING = {
 	parent: [],
 	outside: [],
 	labels: [],
+	creator: [],
+	due: [],
+	created: [],
+	updated: [],
+	title: [],
+	not: [],
 }
 
 describe("dashboards", () => {

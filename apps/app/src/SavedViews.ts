@@ -1,4 +1,4 @@
-import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import { chosenText, ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import type { View as SavedView } from "@kira/board/Views"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -115,13 +115,13 @@ export const differences = (
 		? []
 		: [{ field: "ordering" as const, was: view.ordering ?? null, now: now.ordering }]),
 	...(view.tab === now.tab ? [] : [{ field: "tab" as const, was: view.tab, now: now.tab }]),
-	...(JSON.stringify(view.chosen) === JSON.stringify(now.chosen)
+	...(chosenText(view.chosen) === chosenText(now.chosen)
 		? []
 		: [
 				{
 					field: "chosen" as const,
-					was: JSON.stringify(view.chosen),
-					now: JSON.stringify(now.chosen),
+					was: chosenText(view.chosen),
+					now: chosenText(now.chosen),
 				},
 			]),
 	...(view.layout === now.layout
