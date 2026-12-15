@@ -59,8 +59,8 @@ const TheRun = Html.component({
 
 type Made = Parameters<NonNullable<Parameters<typeof world>[0]>>[0]
 
-/** a1 on, as its person's, with one webhook run started. */
-const started =
+/** a1 on, as its person's, with one webhook run that waits to start. */
+const waiting =
 	(who = BEA, bot = BOT) =>
 	(made: Made) => {
 		if (who !== BEA) {
@@ -81,6 +81,12 @@ const started =
 			},
 			6,
 		)
+	}
+/** The same, once the agent service has started it. */
+const started =
+	(who = BEA, bot = BOT) =>
+	(made: Made) => {
+		waiting(who, bot)(made)
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 		made.automations.started("a1.1", "run_1", 7)
 	}
@@ -123,6 +129,20 @@ describe("a run's own page", () => {
 				"approved",
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in a browser: it said "It waits its turn" in a workspace where its turn never comes
+	it("says a waiting run can't start without the agent service, and that it waits its turn with one", async () => {
+		for (const [models, said] of [
+			[[], "Step 1, Bot, needs the agent service, and this workspace has none."],
+			[["sonnet"], "It waits its turn. Its steps show here once it starts."],
+		] as const) {
+			const { layer } = world(waiting(), models)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheRun, {})
+				yield* page.expect(Locator.text(said)).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
 	})
 
 	it("runs the same delivery again", async () => {

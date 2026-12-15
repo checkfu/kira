@@ -84,6 +84,7 @@ import {
 import { RunFailure, runFailed } from "./RunSteps.ts"
 import { Builder, focusAfter, StepCard, stepDrag } from "./AutomationBuilder.ts"
 import { onlyMovesCaret } from "./AutomationPillField.ts"
+import { waitWords } from "./AutomationWait.ts"
 import { waitedWords, WAITING_EVENT } from "./AutomationWaited.ts"
 import { dateCauseWords, dateWords } from "./AutomationDateForm.ts"
 import { queueWords } from "./AutomationQueueForm.ts"
@@ -455,7 +456,7 @@ export const stepWords = (step: Step): string => {
 		case "loop":
 			return `Each of ${step.items}, at most ${step.max}`
 		case "wait":
-			return `${step.seconds} seconds`
+			return waitWords(String(step.seconds))
 		case "approve":
 			return step.message
 		case "sub":

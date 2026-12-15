@@ -1741,9 +1741,9 @@ export const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(D
 export const NOT_A_DEFINITION =
 	"That isn't a definition this can save: it needs a trigger, a start, its steps, a bot and a budget, written as JSON."
 
-/** What the builder can't write, and at which step. */
+/** What the builder can't write, and at which step, by the name its card shows. */
 export const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
-	unwritten.step === null ? unwritten.why : `At ${unwritten.step}: ${unwritten.why}`
+	unwritten.step === null ? unwritten.why : `${nameWords(unwritten.step)}: ${unwritten.why}`
 
 /** A step's name as a person reads it: "draft_reply" is "Draft reply". */
 export const nameWords = (id: string): string => {
