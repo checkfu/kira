@@ -176,6 +176,7 @@ import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
+import { GradientHandles } from "./GradientHandles.ts"
 import { oriented } from "./Orient.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
@@ -2924,6 +2925,11 @@ const DesignPageMade = Html.component({
 		const selected = locked ? undefined : layers.find((layer) => layer.id === model.selected)
 		const also = new Set(locked ? [] : alsoOf(model))
 		const pickedId = locked ? null : model.selected
+		// where the selected layer's handles go, while it may be changed and is not being typed in
+		const handled =
+			selected === undefined || selected.locked || locked || typing !== null || model.box === null
+				? null
+				: framed(model.box, model.lie)
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
@@ -3355,14 +3361,7 @@ const DesignPageMade = Html.component({
 													point.layer === null ? [] : [[point.layer, personColor(point.from)]],
 												),
 											),
-											handles:
-												selected === undefined ||
-												selected.locked ||
-												locked ||
-												typing !== null ||
-												model.box === null
-													? null
-													: framed(model.box, model.lie),
+											handles: handled,
 											talked,
 											strays,
 											pins: model.pins,
@@ -3376,6 +3375,15 @@ const DesignPageMade = Html.component({
 											points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
 											to: (message) => message,
 										},
+										// an open gradient's handles, over the layer's own
+										GradientHandles(h, {
+											layer: drawnAll.find((each) => each.id === selected?.id),
+											picking: model.side._tag === "Inspector" ? model.picking : null,
+											frame: handled,
+											tokens: tokensOf(canvas),
+											tinted: (props, value, live) =>
+												DesignPageMessage.Tinted({ props: [...props], value, live }),
+										}),
 										// the pen's keys are not on the screen anywhere else
 										pen !== null &&
 											h.p

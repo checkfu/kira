@@ -237,6 +237,24 @@ export const homeOf = (
 			? "color"
 			: "background-color"
 
+/** One fill painted another way: the property that changes, and what it then holds. */
+export const repainted = (
+	fills: ReadonlyArray<Fill>,
+	index: number,
+	paint: Paint,
+	text: boolean,
+) => {
+	const home = homeOf(fills, index, text)
+	const kept = writeFills(refilled(fills, index, { paint }), text)
+	return { home, value: kept.find(([prop]) => prop === home)?.[1] ?? "" }
+}
+
+/** Which fill is open, when what is open in the inspector is one (`fill:1`) or a part of one. */
+export const fillOpen = (picking: string | null): number | undefined => {
+	const index = /^fill:(\d+)(?::|$)/u.exec(picking ?? "")?.[1]
+	return index === undefined ? undefined : Number(index)
+}
+
 // ---- Changing -------------------------------------------------------------------------------
 
 /** The fills with one of them changed. */

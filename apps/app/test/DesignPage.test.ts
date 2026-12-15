@@ -29,6 +29,7 @@ import {
 	PHONE_LOOKS,
 } from "../src/design/DesignPageRead.ts"
 import { GradientBarTrack } from "../src/design/GradientBar.ts"
+import { GradientPullTrack } from "../src/design/GradientHandles.ts"
 import { ListDrag } from "../src/design/ListDrag.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
@@ -1100,6 +1101,17 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Remove fill 1 stop 2" }))
 			yield* page.expect(HtmlLocator.label("Fill 1 stop 3 place")).toHaveCount(0)
 			yield* page.change(HtmlLocator.label("Fill 1 color space"), "oklab")
+			// its end carried on the canvas to the middle of the card, then back to the edge
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 200, height: 100 },
+				lie: { width: 200, height: 100, turn: 0 },
+			})
+			const carried = { from: card()?.styles["background-image"] ?? "", pull: "end" } as const
+			yield* page.mounted(GradientPullTrack, { ...carried, x: 100, y: 50, live: true })
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 place")).toHaveValue("50")
+			yield* page.mounted(GradientPullTrack, { ...carried, x: 200, y: 50, live: false })
+			yield* page.expect(HtmlLocator.label("Fill 1 stop 2 place")).toHaveValue("100")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			card()?.styles["background-image"],
