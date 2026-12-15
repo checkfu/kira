@@ -410,6 +410,8 @@ const PIXEL_GRID = "pixel-grid"
 const PIXEL_SNAP = "pixel-snap"
 const NUDGE = "nudge-settings"
 const LAYOUT_GUIDES = "layout-guides"
+const POINTERS = "pointers"
+const PINS = "pins"
 
 /** Why something on the clipboard takes no layer's place. */
 const ONLY_COPIED_HERE = "Only layers copied in this design can replace the ones you picked."
@@ -433,6 +435,12 @@ const exportOf = (value: string) => {
 	}
 	if (value === LAYOUT_GUIDES) {
 		return DesignPageMessage.ToggledGuides()
+	}
+	if (value === POINTERS) {
+		return DesignPageMessage.ToggledPointers()
+	}
+	if (value === PINS) {
+		return DesignPageMessage.ToggledPins()
 	}
 	if (value === CALM_BOTS) {
 		return DesignPageMessage.ToggledCalmBots()
@@ -2636,6 +2644,8 @@ const DesignPageMade = Html.component({
 			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			MeasuredGuided: ({ box }) => $.evolve({ guidedBox: box }),
 			ToggledGuides: () => $.evolve({ guidesHidden: $.model.guidesHidden !== true }),
+			ToggledPointers: () => $.evolve({ pointersHidden: $.model.pointersHidden !== true }),
+			ToggledPins: () => $.evolve({ pinsHidden: $.model.pinsHidden !== true }),
 			GuidesSet: ({ text }) =>
 				selected === undefined || selected.kind !== "frame" || selected.locked
 					? $.model
@@ -5457,6 +5467,21 @@ const DesignPageMade = Html.component({
 													value: PIXEL_SNAP,
 													label: "Snap to whole pixels",
 													checked: model.pixelsOff?.includes("snap") !== true,
+												},
+												{
+													value: LAYOUT_GUIDES,
+													label: "Layout guides",
+													checked: model.guidesHidden !== true,
+												},
+												{
+													value: POINTERS,
+													label: "Other people's pointers",
+													checked: model.pointersHidden !== true,
+												},
+												{
+													value: PINS,
+													label: "Comments on the canvas",
+													checked: model.pinsHidden !== true,
 												},
 											],
 											picked: (value) => exportOf(value) ?? DesignPageMessage.PickedZoom({ value }),
