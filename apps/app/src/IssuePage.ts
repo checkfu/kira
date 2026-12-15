@@ -58,6 +58,7 @@ import {
 	setIssueLabels,
 	actorsOf,
 	Bots,
+	HostedBots,
 	ALL_LABELS,
 	LabelsOf,
 	MilestonesOf,
@@ -378,6 +379,8 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		// the faces of the ones made in Kira
+		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// the milestones of the issue's project, once it is read and has one
 		milestones: {
@@ -807,7 +810,7 @@ export const IssuePage = Html.component({
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
-							botsOf(h.queries.bots),
+							botsOf(h.queries.bots, h.queries.hosted),
 							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 							AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 							nowOf(h),

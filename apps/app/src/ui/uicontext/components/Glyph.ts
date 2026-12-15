@@ -44,6 +44,8 @@ const styles = stylex.create({
 	swatch: { flexShrink: 0, width: 8, height: 8, margin: 3, borderRadius: corner.pill },
 	/** a face beside a name, large enough that its shape and eyes read: a pill is half as tall as wide */
 	persona: { width: 24, height: 24, marginBlock: -2 },
+	/** 16px in the room of a 14px mark, so the words after it line up with the rows around */
+	personaSmall: { margin: -1 },
 	/** an icon in its color's tile */
 	tile: { flexShrink: 0, display: "inline-grid", placeItems: "center", width: 20, height: 20, borderRadius: corner.control },
 	tileIcon: { color: "inherit" },
@@ -278,7 +280,7 @@ export const GlyphView = <M>(h: Html.H<M>, glyph: Glyph, size = 16) =>
 				: glyph._tag === "Swatch"
 					? h.span.attrs(sx(styles.swatch, styles.swatchColor(glyph.color)))
 					: glyph._tag === "Face"
-						? PersonaAvatar(h, { persona: glyph.persona, style: styles.persona })
+						? PersonaAvatar(h, glyph.small === true ? { persona: glyph.persona, size: "xs", style: styles.personaSmall } : { persona: glyph.persona, style: styles.persona })
 						: glyph.icon !== undefined
 								? TextIcon(h, glyph.icon, glyph.tint)
 								: h.span.attrs(sx(styles.text)).children(glyph.text)
