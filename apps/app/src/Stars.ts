@@ -19,7 +19,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 
-const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
+export const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
 
 const styles = stylex.create({

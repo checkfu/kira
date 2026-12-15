@@ -141,6 +141,8 @@ export const RecordListEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	 * link itself, and says which, among the records it showed and in their order
 	 */
 	Opened: { item: Schema.String, among: Schema.Array(Schema.String) },
+	/** a record's menu is opening, for these records: the app's entries can be the ones for them */
+	OpenedMenu: { items: Schema.Array(Schema.String) },
 })
 export type RecordListEvents = typeof RecordListEvents.Type
 
