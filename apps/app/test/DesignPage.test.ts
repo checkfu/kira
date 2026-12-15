@@ -4963,9 +4963,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title", at: { x: 120, y: 80 } })
-			yield* page.expectMount(
-				TypeWords({ layer: "title", held: false, ended: false, at: { x: 120, y: 80 } }),
-			)
+			yield* page.expectMount(TypeWords({ layer: "title", at: { x: 120, y: 80 } }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -5004,7 +5002,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
-			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
+			yield* page.expectMount(TypeWords({ layer: "title", at: null }))
 			for (const each of pressable) {
 				const { key, code, shift, alt } = each
 				// the stage tells of its own Enter and Tab: a button over the canvas has them too
@@ -5017,7 +5015,7 @@ describe("a design file's page", () => {
 				yield* page.press(key)
 			}
 			// still open for writing: no key closed it or picked another layer
-			yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
+			yield* page.expectMount(TypeWords({ layer: "title", at: null }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(JSON.stringify(read(board)), before)
 	})
@@ -5141,7 +5139,7 @@ describe("a design file's page", () => {
 				yield* TestHost.settle
 				assert.strictEqual(title(), "Leaving words")
 				// still open, and drawn as it was opened: the board's answer puts back no words or caret
-				yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false, at: null }))
+				yield* page.expectMount(TypeWords({ layer: "title", at: null }))
 				yield* page.expect(canvasText("Hello there")).toExist()
 			}).pipe(
 				Effect.scoped,
@@ -5350,17 +5348,16 @@ describe("a design file's page", () => {
 				// the text tool is taken in hand, then pressed again to add it at once
 				yield* page.press("t")
 				yield* page.press("t")
-				// f, r, o and t are tools' letters: here they are words
+				// the canvas keeps them and says each (WordsAhead.test.ts)
 				for (const key of "front") {
-					yield* page.press(key)
+					yield* page.mounted(Track, { _tag: "HeldKey", key })
 				}
 				yield* TestHost.settle
 				assert.deepStrictEqual(others(board), [])
 				yield* letGo
 				yield* TestHost.settle
-				yield* page.expect(Locator.text("front")).toExist()
 				const fresh = others(board).find((each) => each.kind === "text")?.id ?? ""
-				yield* page.expectMount(TypeWords({ layer: fresh, held: true, ended: false, at: null }))
+				yield* page.expectMount(TypeWords({ layer: fresh, at: null }))
 				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "front" })
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			// one text, with the words typed, and nothing a tool's letter would have made
@@ -5380,14 +5377,13 @@ describe("a design file's page", () => {
 				// the text tool is taken in hand, then pressed again to add it at once
 				yield* page.press("t")
 				yield* page.press("t")
-				yield* page.press("q")
-				yield* page.press("Escape", { code: "Escape" })
-				// the writing is over: a tool's letter is a tool's again, and is not one of the words
+				yield* page.mounted(Track, { _tag: "HeldKey", key: "q" })
+				yield* page.mounted(Track, { _tag: "HeldKey", key: "Escape" })
 				yield* letGo
 				yield* TestHost.settle
 				const fresh = others(board).find((each) => each.kind === "text")?.id ?? ""
-				// it is made holding the words, and closes at once: it says what it holds
-				yield* page.expectMount(TypeWords({ layer: fresh, held: true, ended: true, at: null }))
+				// it takes the words and closes at once: it says what it holds
+				yield* page.expectMount(TypeWords({ layer: fresh, at: null }))
 				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "q" })
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.deepStrictEqual(
@@ -5395,6 +5391,44 @@ describe("a design file's page", () => {
 				[["text", "q"]],
 			)
 		})
+
+		// SEEN on a slowed page: the text is drawn, typed in and left before the board has answered
+		for (const [name, paused] of [
+			["closed", false],
+			["paused on, the text never closed", true],
+		] as const) {
+			it(`keeps the words typed in it and ${name} before the board has made it`, async () => {
+				const { state, wait, letGo } = holding()
+				const { board, layer } = seeded(wait)
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(File, {})
+					yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+					state.on = true
+					yield* page.press("t")
+					yield* page.press("t")
+					yield* TestHost.settle
+					const open = page.root.query(Locator.attr("contenteditable"))
+					const fresh = open?._tag === "Element" ? (open.attrs["data-layer"] ?? "") : ""
+					assert.notStrictEqual(fresh, "")
+					yield* page.mounted(TypeWords, { _tag: "TypedText", layer: fresh, content: "early" })
+					if (paused) {
+						yield* TestClock.adjust("1 second")
+					} else {
+						yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "early" })
+					}
+					yield* letGo
+					yield* TestHost.settle
+				}).pipe(
+					Effect.scoped,
+					Effect.provide(Layer.merge(layer, TestClock.layer())),
+					Effect.runPromise,
+				)
+				assert.deepStrictEqual(
+					others(board).map((each) => [each.kind, each.content]),
+					[["text", "early"]],
+				)
+			})
+		}
 
 		it("says so when the board refuses the text, and drops what was typed for it", async () => {
 			const { state, wait, letGo } = holding()
@@ -5406,8 +5440,8 @@ describe("a design file's page", () => {
 				// the text tool is taken in hand, then pressed again to add it at once
 				yield* page.press("t")
 				yield* page.press("t")
-				yield* page.press("h")
-				yield* page.press("i")
+				yield* page.mounted(Track, { _tag: "HeldKey", key: "h" })
+				yield* page.mounted(Track, { _tag: "HeldKey", key: "i" })
 				// someone archives the design meanwhile: the board takes no change to it
 				board.docs.edit("f", "archived", false, true, person(BEA, 20), "gone")
 				yield* letGo

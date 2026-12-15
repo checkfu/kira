@@ -324,8 +324,6 @@ export const pageMessages = {
 		reason: Schema.NullOr(Schema.String),
 		added: Schema.optional(Schema.Array(Schema.String)),
 	},
-	/** a key pressed while a text just added waits to open: see `held` */
-	HeldKey: { key: Schema.String },
 	/** typing in a text paused on these words: they are kept, and it stays open */
 	TypingPaused: {
 		layer: Schema.String,

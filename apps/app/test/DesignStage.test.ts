@@ -42,7 +42,7 @@ const TheStage = Html.component({
 				fonts: [],
 				pen: null,
 				marquee: null,
-				armed: false,
+				armed: null,
 				guides: [],
 				measures: [],
 				points: null,
