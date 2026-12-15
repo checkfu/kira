@@ -295,9 +295,11 @@ export const PropertyPickers = <K extends string, M>(
 		readonly after?: ReadonlyArray<View.Input<M, never>>
 		/** left out, they take a change */
 		readonly access?: PickersAccess
+		/** which of them this is, on a page that draws a record's properties in two places */
+		readonly place?: string
 	},
 ) => {
-	const { rows, messages, look } = options
+	const { rows, messages, look, place } = options
 	const reads = options.access === "reads"
 	// a record that only reads has no picker open, whatever the page last held
 	const state = reads ? null : options.state
@@ -329,14 +331,14 @@ export const PropertyPickers = <K extends string, M>(
 							: picking.current,
 						NONE,
 					)
-	const triggerId = h.id("picker")
+	const triggerId = h.id(place === undefined ? "picker" : `picker-${place}`)
 	const open = adding || picking !== undefined
 	// a menu with nothing to offer and nothing typed says why, where its row has words for that
 	const nothing =
 		items.length === 0 && (state?.query ?? "").trim() === "" ? picking?.nothing : undefined
 
 	return Menu(h, {
-		key: "pickers-menu",
+		key: place === undefined ? "pickers-menu" : `pickers-menu-${place}`,
 		props: {
 			open,
 			triggerId: open ? triggerId : null,

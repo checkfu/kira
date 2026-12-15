@@ -24,14 +24,11 @@ import { issueKey } from "./Issue.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import { percentOf, progressOf } from "./Project.ts"
 import {
-	closedProjectPicker,
-	openProjectPicker,
 	pickedProjectChange,
 	ProjectPickerKey,
 	ProjectPickers,
 	leadField,
 	projectStatusField,
-	ProjectPickerState,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
@@ -98,12 +95,27 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
 
+/** Where the page draws the project's properties: the pills under its name, and the side column. */
+const PickersAt = Schema.Literals(["pills", "side"])
+type PickersAt = typeof PickersAt.Type
+
+/** The picker that is open and what was typed in it, and which of the two places it opened from. */
+const OpenPicker = Schema.NullOr(
+	Schema.Struct({
+		// a page kept in the browser's history by an earlier build had the side column alone
+		at: PickersAt.pipe(Schema.withDecodingDefaultKey(Effect.succeed("side" as const))),
+		key: ProjectPickerKey,
+		query: Schema.String,
+	}),
+)
+type OpenPicker = typeof OpenPicker.Type
+
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	/** Enter in the name: a name has one line, and the description is next */
 	EnteredTitle: {},
-	OpenedPicker: { key: ProjectPickerKey },
+	OpenedPicker: { at: PickersAt, key: ProjectPickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
@@ -196,16 +208,20 @@ export const repoWords = (repo: string) => repo.replace(/^https?:\/\//u, "")
 
 const styles = stylex.create({
 	repoWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	summary: {
-		display: "flex",
-		alignItems: "center",
-		flexWrap: "wrap",
-		gap: 8,
-		fontSize: text.base,
+	// its mark beside its name, level with the name's first line however many it takes
+	named: { display: "flex", alignItems: "flex-start", gap: 10 },
+	mark: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 30,
+		height: 30,
+		borderRadius: 6,
+		backgroundColor: color.hover,
 		color: color.muted,
 	},
-	summaryItem: { display: "inline-flex", alignItems: "center", gap: 6 },
-	dot: { color: color.line },
+	// a narrow page has its side column right under the name, as the same pills
+	pills: { display: { default: "block", "@container page (max-width: 759px)": "none" } },
 	progress: {
 		display: "flex",
 		flexDirection: "column",
@@ -313,7 +329,7 @@ export const ProjectPage = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		picker: ProjectPickerState,
+		picker: OpenPicker,
 		typing: Schema.Struct({
 			title: Schema.optional(Typed),
 			repo: Schema.optional(Typed),
@@ -351,7 +367,7 @@ export const ProjectPage = Html.component({
 	},
 }).make({
 	init: () => ({
-		picker: closedProjectPicker,
+		picker: null,
 		typing: {},
 		error: null,
 		starts: 0,
@@ -378,9 +394,7 @@ export const ProjectPage = Html.component({
 			}
 			// the description is written by its own field (DescriptionOn), never from here
 			const { description: _, ...rest } = change
-			return $.evolve({ picker: closedProjectPicker, error: null }).run(
-				editProject(ON_ITS_PAGE, project, rest),
-			)
+			return $.evolve({ picker: null, error: null }).run(editProject(ON_ITS_PAGE, project, rest))
 		}
 		/**
 		 * Writes a name or a repository typed in its field: against what the page showed as
@@ -392,7 +406,7 @@ export const ProjectPage = Html.component({
 				return $.evolve({ error: REFUSALS.NotFound })
 			}
 			return $.evolve({
-				picker: closedProjectPicker,
+				picker: null,
 				error: null,
 				typing: ({ [field]: _, ...t }) => t,
 			}).run(
@@ -477,8 +491,8 @@ export const ProjectPage = Html.component({
 						t.title?._tag === "Typing" ? { ...t, title: { ...t.title, saw: was } } : t,
 					error: reason,
 				}),
-			OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
-			ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
+			OpenedPicker: ({ at, key }) => $.evolve({ picker: { at, key, query: "" } }),
+			ClosedPicker: () => $.evolve({ picker: null }),
 			TypedQuery: ({ query }) => $.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
 			PickedChoice: ({ value }) => {
 				const change = pickedProjectChange(
@@ -486,7 +500,7 @@ export const ProjectPage = Html.component({
 					value,
 					shown()?.vaults ?? null,
 				)
-				return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
+				return change === undefined ? $.evolve({ picker: null }) : save(change)
 			},
 			// the answer is the project as kept: when the other date isn't what the page showed,
 			// the pick took it along
@@ -496,7 +510,7 @@ export const ProjectPage = Html.component({
 					return $.evolve({ error: REFUSALS.NotFound })
 				}
 				const other = otherDay[key]
-				return $.evolve({ picker: closedProjectPicker, error: null }).run(
+				return $.evolve({ picker: null, error: null }).run(
 					EditProject.make({ id: project.id, field: key, was: project[key], to: day }).pipe(
 						Command.match({
 							onSuccess: (kept) => {
@@ -818,11 +832,35 @@ const count = (h: Html.H<ProjectPageMessage>, label: string, value: string) =>
 		.attrs(sx(styles.count))
 		.children(h.span.children(label), h.span.attrs(sx(styles.countValue)).children(value))
 
+/** The project's properties as pickers in one of their two places: open in the one it was opened from. */
+const pickersOf = (
+	project: DetailedProject,
+	people: ReadonlyArray<Person>,
+	picker: OpenPicker,
+	at: PickersAt,
+) => ({
+	status: project.status,
+	priority: project.priority,
+	lead: project.lead,
+	start: project.start,
+	target: project.target,
+	people,
+	place: at,
+	state: picker?.at === at ? picker : null,
+	messages: {
+		opened: (key: ProjectPickerKey) => ProjectPageMessage.OpenedPicker({ at, key }),
+		closed: ProjectPageMessage.ClosedPicker(),
+		typed: (query: string) => ProjectPageMessage.TypedQuery({ query }),
+		picked: (value: string) => ProjectPageMessage.PickedChoice({ value }),
+		dated: (key: "start" | "target", day: Day | null) => ProjectPageMessage.PickedDay({ key, day }),
+	},
+})
+
 const projectView = (
 	h: Html.H<ProjectPageMessage>,
 	project: DetailedProject,
 	model: {
-		readonly picker: ProjectPickerState
+		readonly picker: OpenPicker
 		readonly error: string | null
 		readonly starts: number
 		readonly repoRow: "row" | "editing"
@@ -860,27 +898,40 @@ const projectView = (
 				restore: { pressed: ProjectPageMessage.ClickedRestore() },
 			}),
 		head: [
-			h.textarea
-				.attrs({
-					"aria-label": "Project name",
-					rows: "1",
-					// an archived project is read, not written: Restore first
-					readonly: project.archived ? "" : undefined,
-					...sx(record.field, record.title),
-				})
-				.value(model.typing.title?.words ?? project.title)
-				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
-				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value }))
-				// Enter ends the name and goes on to the description; leaving the field keeps it
-				.on(
-					"keydown",
-					({ key, shift, composing }) =>
-						key === "Enter" && !shift && !composing ? ProjectPageMessage.EnteredTitle() : undefined,
-					{ preventDefault: true },
-				),
+			h.div.attrs(sx(styles.named)).children(
+				h.span
+					.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+					.children(FrameIcon(h, "cube", 18)),
+				h.textarea
+					.attrs({
+						"aria-label": "Project name",
+						rows: "1",
+						// an archived project is read, not written: Restore first
+						readonly: project.archived ? "" : undefined,
+						...sx(record.field, record.title),
+					})
+					.value(model.typing.title?.words ?? project.title)
+					.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
+					.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value }))
+					// Enter ends the name and goes on to the description; leaving the field keeps it
+					.on(
+						"keydown",
+						({ key, shift, composing }) =>
+							key === "Enter" && !shift && !composing
+								? ProjectPageMessage.EnteredTitle()
+								: undefined,
+						{ preventDefault: true },
+					),
+			),
+			h.div.attrs({ role: "group", "aria-label": "At a glance", ...sx(styles.pills) }).children(
+				ProjectPickers(h, {
+					...pickersOf(project, people, model.picker, "pills"),
+					look: "chips",
+					access: project.archived ? "reads" : "changes",
+				}),
+			),
 		],
 		main: [
-			summary(h, project, people),
 			// the description, then what is on the project: each part a line of its own once it
 			// holds something, and one small control in the last row until then
 			h.div.attrs(sx(quiet.row)).children(
@@ -940,20 +991,7 @@ const projectView = (
 		],
 		side: [
 			ProjectPickers(h, {
-				status: project.status,
-				priority: project.priority,
-				lead: project.lead,
-				start: project.start,
-				target: project.target,
-				people,
-				state: model.picker,
-				messages: {
-					opened: (key) => ProjectPageMessage.OpenedPicker({ key }),
-					closed: ProjectPageMessage.ClosedPicker(),
-					typed: (query) => ProjectPageMessage.TypedQuery({ query }),
-					picked: (value) => ProjectPageMessage.PickedChoice({ value }),
-					dated: (key, day) => ProjectPageMessage.PickedDay({ key, day }),
-				},
+				...pickersOf(project, people, model.picker, "side"),
 				look: "rows",
 				// where its coding sessions run and the keys they get: there only with a host to pick
 				// from and a repository for those sessions to work on
@@ -1012,28 +1050,3 @@ const projectView = (
 						),
 		],
 	})
-
-/** One line under the name: status, lead and dates, as a quick read. */
-const summary = (
-	h: Html.H<ProjectPageMessage>,
-	project: DetailedProject,
-	people: ReadonlyArray<Person>,
-) => {
-	// its status is in its properties beside it, and said once
-	const parts = [
-		project.lead === null
-			? null
-			: `Led by ${people.find((person) => person.email === project.lead)?.name ?? project.lead}`,
-		project.start === null && project.target === null
-			? null
-			: `${dayLabel(project.start) ?? "…"} → ${dayLabel(project.target) ?? "…"}`,
-	].filter((part) => part !== null)
-	return h.p
-		.attrs(sx(styles.summary))
-		.children(
-			parts.flatMap((part, index) => [
-				index > 0 && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }).children("·"),
-				h.span.attrs(sx(styles.summaryItem)).children(part),
-			]),
-		)
-}
