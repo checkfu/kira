@@ -192,6 +192,7 @@ export const connectCore = (
 		const channels = new Map<number, Bytes>()
 		const reasons = new Map<number, string | null>()
 		const greeted = yield* Deferred.make<void, CoreError>()
+		const over = yield* Deferred.make<never, CoreError>()
 		let nextId = 0
 		let gone: CoreError | null = null
 
@@ -246,6 +247,7 @@ export const connectCore = (
 		const hangUp = (error: CoreError) =>
 			Effect.gen(function* () {
 				gone = error
+				yield* Deferred.fail(over, error)
 				yield* Deferred.fail(greeted, error)
 				for (const waiting of pending.values()) {
 					yield* Deferred.fail(waiting, error)
@@ -365,6 +367,9 @@ export const connectCore = (
 
 		return {
 			call,
+
+			/** Fails once the line to the core is gone: every call after that fails too. */
+			lost: Deferred.await(over),
 
 			/** The terminals now running here. */
 			list: Effect.map(
