@@ -1,11 +1,12 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ChannelPages } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { asksFor, channelRead, startOf } from "../src/thread/ChannelRead.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
@@ -125,6 +126,28 @@ describe("what is left to read of a channel", () => {
 			AsyncResult.initial(false),
 		)
 		assert.deepStrictEqual([read.settled, read.older, read.newer], [true, "Available", "End"])
+	})
+})
+
+describe("a channel whose messages are on their way", () => {
+	// SEEN: an empty box with only "Jump to latest" in it, for eight seconds
+	it("shows a placeholder, and nothing to jump to, until they are drawn", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const answer = yield* Deferred.make<void>()
+			const slow = ChannelPages.toLayer(
+				Effect.succeed(() => Effect.as(Deferred.await(answer), { messages: [], next: null })),
+			)
+			yield* Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(stage({ since: 1120, thread: null }), {})
+				const placeholder = Locator.text("Loading the messages", { exact: true })
+				yield* page.expect(placeholder).toExist()
+				yield* page.expect(HtmlLocator.role("button", { name: "Jump to latest" })).toBeAbsent()
+				yield* Deferred.succeed(answer, undefined)
+				yield* page.expect(Locator.text("Nobody has written here yet.")).toExist()
+				yield* page.expect(placeholder).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, slow)))
+		}).pipe(Effect.runPromise)
 	})
 })
 

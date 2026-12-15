@@ -107,6 +107,18 @@ describe("a call the server on the version before does not have", () => {
 		assert.strictEqual(asked.count, 3)
 	})
 
+	// SEEN: an object kept its old code for minutes, and after half a minute the page gave up on it
+	it("is still asked for after four minutes, and answered then", async () => {
+		const { asked, call } = server(60, NONE)
+		const waited = Effect.gen(function* () {
+			const asking = yield* Effect.forkChild(call)
+			yield* TestClock.adjust("4 minutes")
+			return yield* Fiber.join(asking)
+		}).pipe(Effect.provide(TestClock.layer()))
+		assert.deepStrictEqual(await Effect.runPromise(waited), [])
+		assert.strictEqual(asked.count, 61)
+	})
+
 	// KIR: while a call is asked again the page said nothing for up to half a minute. The client
 	// says how many calls it is waiting out, once for each, and nothing for a call answered the first time
 	it("is counted while it is asked again, and not at all when answered the first time", async () => {
@@ -148,18 +160,18 @@ describe("a call the server on the version before does not have", () => {
 		assert.strictEqual(asked.count, 0)
 	})
 
-	// a deploy can take minutes to reach a workspace: longer than a call is asked again for
+	// a deploy may take longer to reach a workspace than a call is asked again for
 	it("says the server may still be updating when it still doesn't know the call, not that it broke", async () => {
 		const { asked, call } = server(Number.POSITIVE_INFINITY, NONE)
 		const exit = await Effect.gen(function* () {
 			const asking = yield* Effect.forkChild(Effect.exit(call))
-			for (let second = 0; second < 60; second += 1) {
+			for (let second = 0; second < 360; second += 1) {
 				yield* TestClock.adjust("1 second")
 			}
 			return yield* Fiber.join(asking)
 		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
 		assert.strictEqual(refusalIn(exit), MAYBE_UPDATING)
-		assert.strictEqual(asked.count, 11)
+		assert.strictEqual(asked.count, 81)
 	})
 })
 

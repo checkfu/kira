@@ -60,6 +60,9 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	NearedEnd: { way: PageWay },
 	/** Jump to latest, where the newest messages are not here */
 	AskedLatest: {},
+	/** in a channel: the view came to its last message, or its reader scrolled back from it */
+	Followed: { following: Schema.Boolean },
+	SawNewest: {},
 	ClickedEdit: { id: Schema.String, body: Schema.String },
 	/** ↑ in an empty box: edit the last message I said there, at the top or in the thread open */
 	PressedEditLast: { parent: Schema.NullOr(Schema.String) },
