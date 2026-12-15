@@ -1,0 +1,421 @@
+import { Schema } from "effect"
+import type { CodeSession } from "./CodeSessions.ts"
+import { holdsSecret } from "./MachineWords.ts"
+import type { Records, RecordType } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { Flag, rows } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
+import { Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// What people say of a session's changes, line by line, and which of its files each has looked at.
+//
+// A comment is a record: written, changed and deleted with a line of history, and undone like any.
+// Its line never holds the code it quotes. It is kept here until the session's owner sends it to the
+// agent, with the others, as one message.
+//
+// A viewed mark is one person's own, with no history: which version of a file they looked at. A
+// later version of the file is one they have not.
+
+/** COMMENT_MOST: the longest a comment may be. */
+export const COMMENT_MOST = 4000
+/** QUOTE_MOST: how much of the code a comment is on is kept with it; more is cut, and said to be. */
+export const QUOTE_MOST = 2000
+/** COMMENTS_A_SESSION: the most comments a session holds. */
+export const COMMENTS_A_SESSION = 200
+/** SENT_MOST: the longest message a batch of comments makes: as long as a person's own may be. */
+export const SENT_MOST = 16_000
+
+const Path = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
+const Line = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+export const CommentText = Schema.String.check(
+	Schema.isTrimmed(),
+	Schema.isMinLength(1),
+	Schema.isMaxLength(COMMENT_MOST),
+)
+/** The old text of a file, or the new. */
+export const CommentSide = Schema.Literals(["before", "after"])
+
+/**
+ * Where a comment is on its way to the agent:
+ *
+ * - `Draft`: not sent. It can be changed.
+ * - `Sending`: on its way, or sent without word that it arrived. Sending again settles which: the
+ *   host takes one batch once.
+ * - `Sent`: the host took it.
+ */
+export const CommentState = Schema.Union([
+	Schema.TaggedStruct("Draft", {}),
+	Schema.TaggedStruct("Sending", {}),
+	Schema.TaggedStruct("Sent", { at: Schema.Int }),
+])
+
+export const CodeComment = Schema.Struct({
+	id: Id,
+	session: Id,
+	path: Schema.String,
+	side: CommentSide,
+	/** the first line it is on, and the last */
+	from: Schema.Int,
+	to: Schema.Int,
+	/** those lines as they were when it was written, QUOTE_MOST characters of them at most */
+	quoted: Schema.String,
+	/** the lines were longer than what is kept of them */
+	cut: Schema.Boolean,
+	text: Schema.String,
+	by: Schema.String,
+	at: Schema.Int,
+	state: CommentState,
+})
+export type CodeComment = typeof CodeComment.Type
+
+export const NewCodeComment = Schema.Struct({
+	id: Id,
+	session: Id,
+	path: Path,
+	side: CommentSide,
+	from: Line,
+	to: Line,
+	/** the code it is on: one character past QUOTE_MOST is enough to say it was cut */
+	quoted: Schema.String.check(Schema.isMaxLength(QUOTE_MOST + 1)),
+	text: CommentText,
+})
+export type NewCodeComment = typeof NewCodeComment.Type
+
+export const CodeCommentField = Schema.Literals(["text", "archived"])
+export type CodeCommentField = typeof CodeCommentField.Type
+
+/** A file a person looked at, and which version of it: the host's mark for that version. */
+export const ViewedFile = Schema.Struct({ path: Schema.String, mark: Schema.String })
+export type ViewedFile = typeof ViewedFile.Type
+export const ViewedMark = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+/** What a session's changes have on them: everyone's comments, and the files the reader looked at. */
+export const CodeNotes = Schema.Struct({
+	comments: Schema.Array(CodeComment),
+	viewed: Schema.Array(ViewedFile),
+})
+export type CodeNotes = typeof CodeNotes.Type
+
+const Row = Schema.Struct({
+	id: Id,
+	session: Id,
+	path: Schema.String,
+	side: CommentSide,
+	from: Schema.Int,
+	to: Schema.Int,
+	quoted: Schema.String,
+	cut: Flag,
+	text: Schema.String,
+	by: Schema.String,
+	at: Schema.Int,
+	batch: Schema.NullOr(Schema.String),
+	sentAt: Schema.NullOr(Schema.Int),
+	archived: Flag,
+})
+const COLUMNS =
+	'id, session, path, side, from_line AS "from", to_line AS "to", quoted, cut, text, by, created_at AS at, batch, sent_at AS sentAt, archived'
+
+const shaped = ({ archived: _, batch, sentAt, cut, ...row }: typeof Row.Type): CodeComment => ({
+	...row,
+	cut: cut === 1,
+	state:
+		sentAt !== null
+			? { _tag: "Sent", at: sentAt }
+			: batch === null
+				? { _tag: "Draft" }
+				: { _tag: "Sending" },
+})
+
+/** The lines as they are kept: cut to QUOTE_MOST, never through the middle of a character. */
+const quoteKept = (quoted: string) =>
+	quoted.length > QUOTE_MOST
+		? { quoted: quoted.slice(0, QUOTE_MOST).replace(/[\uD800-\uDBFF]$/u, ""), cut: 1 }
+		: { quoted, cut: 0 }
+
+/** Where a comment is, in words: "src/a.ts, lines 3 to 5 of the old version". */
+export const commentPlace = (comment: Pick<CodeComment, "path" | "side" | "from" | "to">): string =>
+	`${comment.path}, ${
+		comment.from === comment.to ? `line ${comment.from}` : `lines ${comment.from} to ${comment.to}`
+	}${comment.side === "before" ? " of the old version" : ""}`
+
+/** Code in a fence no run of backticks inside it closes. */
+const fenced = (code: string): string => {
+	const longest = (code.match(/`+/gu) ?? []).reduce((most, run) => Math.max(most, run.length), 2)
+	const fence = "`".repeat(longest + 1)
+	return `${fence}\n${code.replace(/\n$/u, "")}\n${fence}`
+}
+
+/** The one message a batch of comments is sent as: each with its place, its code and what was said. */
+export const commentsMessage = (
+	comments: ReadonlyArray<
+		Pick<CodeComment, "path" | "side" | "from" | "to" | "quoted" | "cut" | "text">
+	>,
+): string =>
+	[
+		comments.length === 1 ? "A comment on your changes:" : "Comments on your changes:",
+		...comments.map((comment, at) =>
+			[
+				`${at + 1}. ${commentPlace(comment)}${comment.cut ? " (only the start of the code is here)" : ""}`,
+				fenced(comment.quoted),
+				comment.text,
+			].join("\n"),
+		),
+	].join("\n\n")
+
+export const codeCommentType = (sql: Sql): RecordType => ({
+	name: "code_comment",
+	table: "code_comments",
+	fields: { text: CommentText },
+	// its words are its writer's, as a message's are; deleting one, or bringing it back, is anyone's
+	mayChange: (comment, actor, field) => {
+		if (field === "text" && comment["by"] !== (actor.for ?? actor.by)) {
+			throw refusal("NotYours", "Only who wrote a comment changes its words.")
+		}
+	},
+	// the agent may have it already: what it was sent stays as it was sent
+	checkChange: (comment, field) => {
+		if (comment["batch"] === null) {
+			return
+		}
+		if (comment["sent_at"] === null) {
+			throw refusal(
+				"Changed",
+				"This comment is on its way to the agent. Send it again to settle whether it arrived.",
+			)
+		}
+		if (field === "text") {
+			throw refusal("Changed", "This comment was sent to the agent. Write another to add to it.")
+		}
+	},
+	belongingTo: (type, id) =>
+		type === "code_session"
+			? rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM code_comments WHERE session = ?",
+					id,
+				).map((row) => row.id)
+			: [],
+})
+
+/** Comments on their way: the name the host knows the batch by, and which they are. */
+export interface CommentBatch {
+	readonly batch: string
+	readonly text: string
+}
+
+export const makeCodeComments = (
+	sql: Sql,
+	records: Records,
+	sessionOf: (id: string) => CodeSession | undefined,
+) => {
+	/**
+	 * A session on the agents' host, whose changes every member reads. One on a person's machine is
+	 * refused for now: its patches are its person's alone, and so would what is said of them be.
+	 */
+	const hosted = (id: string): CodeSession => {
+		const session = sessionOf(id)
+		if (session === undefined) {
+			throw refusal("NotFound")
+		}
+		if (session.machine !== null) {
+			throw refusal(
+				"NotAllowedHere",
+				"Comments and viewed marks are for sessions on the agent service, not yet for one on a machine.",
+			)
+		}
+		return session
+	}
+	const existing = (id: string): CodeComment => {
+		const [row] = rows(sql, Row, `SELECT ${COLUMNS} FROM code_comments WHERE id = ?`, id)
+		if (row === undefined) {
+			throw refusal("NotFound", "There's no comment like that.")
+		}
+		return shaped(row)
+	}
+	const live = (session: string) =>
+		rows(
+			sql,
+			Row,
+			`SELECT ${COLUMNS} FROM code_comments WHERE session = ? AND archived = 0 ORDER BY created_at, id`,
+			session,
+		)
+	const batchOf = (batch: string, taken: ReadonlyArray<CodeComment>): CommentBatch => ({
+		batch,
+		text: commentsMessage(taken),
+	})
+	return {
+		/** A session's comments, oldest first, and the files this reader looked at. None on a machine's. */
+		of: (session: string, actor: Actor): CodeNotes => {
+			const found = sessionOf(session)
+			if (found === undefined) {
+				throw refusal("NotFound")
+			}
+			return found.machine !== null
+				? { comments: [], viewed: [] }
+				: {
+						comments: live(session).map(shaped),
+						viewed: rows(
+							sql,
+							ViewedFile,
+							"SELECT path, mark FROM code_viewed WHERE session = ? AND person = ? ORDER BY path",
+							session,
+							actor.by,
+						),
+					}
+		},
+
+		/** Writes a comment on some lines of a file a session changed. */
+		add: (comment: NewCodeComment, actor: Actor, key: string): CodeComment =>
+			existing(
+				records.once(key, () => {
+					if (hosted(comment.session).archived) {
+						throw refusal("Archived")
+					}
+					if (holdsSecret(comment.path)) {
+						throw refusal(
+							"BadInput",
+							"This file's name says it holds a secret, so Kira keeps nothing of it, nor a comment on it.",
+						)
+					}
+					if (comment.to < comment.from) {
+						throw refusal("BadInput", "A comment's last line is not before its first.")
+					}
+					if (
+						rows(
+							sql,
+							Schema.Struct({ id: Id }),
+							"SELECT id FROM code_comments WHERE id = ?",
+							comment.id,
+						).length > 0
+					) {
+						throw refusal("IdTaken")
+					}
+					if (live(comment.session).length >= COMMENTS_A_SESSION) {
+						throw refusal(
+							"TooMany",
+							`A session holds ${COMMENTS_A_SESSION} comments at most. Delete one first.`,
+						)
+					}
+					const { quoted, cut } = quoteKept(comment.quoted)
+					sql.run(
+						`INSERT INTO code_comments (id, session, path, side, from_line, to_line, quoted, cut, text, by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						comment.id,
+						comment.session,
+						comment.path,
+						comment.side,
+						comment.from,
+						comment.to,
+						quoted,
+						cut,
+						comment.text,
+						actor.for ?? actor.by,
+						actor.at,
+						actor.at,
+					)
+					// the line says where it is and what was said: never the code
+					records.created(
+						"code_comment",
+						comment.id,
+						{
+							session: comment.session,
+							path: comment.path,
+							line: comment.from,
+							text: comment.text,
+						},
+						actor,
+						key,
+					)
+					return comment.id
+				}),
+			),
+
+		/** Changes a comment's words, deletes it (archives it), or brings it back. */
+		edit: (
+			id: string,
+			field: CodeCommentField,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): CodeComment =>
+			existing(
+				records.once(key, () => {
+					hosted(existing(id).session)
+					records.edit("code_comment", id, field, was, to, actor, key)
+					return id
+				}),
+			),
+
+		/** The reader looked at this version of a file; with no mark, they are to look again. */
+		viewed: (session: string, path: string, mark: string | null, actor: Actor): void => {
+			hosted(session)
+			if (mark === null) {
+				sql.run(
+					"DELETE FROM code_viewed WHERE session = ? AND person = ? AND path = ?",
+					session,
+					actor.by,
+					path,
+				)
+				return
+			}
+			sql.run(
+				`INSERT INTO code_viewed (session, person, path, mark, at) VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT (session, person, path) DO UPDATE SET mark = excluded.mark, at = excluded.at`,
+				session,
+				actor.by,
+				path,
+				mark,
+				actor.at,
+			)
+		},
+
+		/**
+		 * The next comments to send to a session's agent, as one message under one name, or nothing.
+		 * A batch sent before without word of how it went is the first again, whole and unchanged, so
+		 * the host takes it once. Otherwise as many of `ids` not yet sent as one message holds.
+		 */
+		claim: (session: string, ids: ReadonlyArray<string>, name: string): CommentBatch | undefined =>
+			sql.atomically(() => {
+				const waiting = live(session).filter((row) => row.sentAt === null)
+				const unsettled = waiting.find((row) => row.batch !== null)?.batch ?? null
+				if (unsettled !== null) {
+					return batchOf(unsettled, waiting.filter((row) => row.batch === unsettled).map(shaped))
+				}
+				const taken: Array<CodeComment> = []
+				for (const row of waiting) {
+					const comment = shaped(row)
+					if (!ids.includes(row.id)) {
+						continue
+					}
+					if (taken.length > 0 && commentsMessage([...taken, comment]).length > SENT_MOST) {
+						break
+					}
+					taken.push(comment)
+				}
+				if (taken.length === 0) {
+					return undefined
+				}
+				for (const { id } of taken) {
+					sql.run("UPDATE code_comments SET batch = ? WHERE id = ?", name, id)
+				}
+				records.beat()
+				return batchOf(name, taken)
+			}),
+
+		/** The host took a batch. */
+		sent: (batch: string, at: number): void => {
+			sql.run("UPDATE code_comments SET sent_at = ? WHERE batch = ? AND sent_at IS NULL", at, batch)
+			records.beat()
+		},
+
+		/** The host said no to a batch: none of it arrived, and its comments can be changed and sent again. */
+		refused: (batch: string): void => {
+			sql.run("UPDATE code_comments SET batch = NULL WHERE batch = ? AND sent_at IS NULL", batch)
+			records.beat()
+		},
+	}
+}
+export type CodeComments = ReturnType<typeof makeCodeComments>

@@ -211,13 +211,17 @@ const counted = (hunks: ReadonlyArray<Hunk>) => {
  * listed. Lines are what its runs added and removed, summed; not counted where a run left its
  * text out of the diff (binary, too large), or where its name says it holds a secret.
  */
-export const workOf = (diffs: ReadonlyArray<HostRunDiff>): SessionWork => {
+export const workOf = (
+	/** each with the run it is of, which then marks the version it left each of its files at */
+	diffs: ReadonlyArray<HostRunDiff & { readonly run?: string }>,
+): SessionWork => {
 	const files = new Map<
 		string,
 		{
 			first: "added" | "modified" | "deleted"
 			last: "added" | "modified" | "deleted"
 			lines: { added: number; removed: number } | null
+			mark: string | undefined
 		}
 	>()
 	let unlisted = 0
@@ -231,6 +235,7 @@ export const workOf = (diffs: ReadonlyArray<HostRunDiff>): SessionWork => {
 			files.set(file.path, {
 				first: was?.first ?? file.status,
 				last: file.status,
+				mark: diff.run,
 				lines:
 					(was !== undefined && was.lines === null) || lines === null
 						? null
@@ -246,7 +251,14 @@ export const workOf = (diffs: ReadonlyArray<HostRunDiff>): SessionWork => {
 			return []
 		}
 		const kind = file.first === "added" ? "added" : file.last === "deleted" ? "removed" : "changed"
-		return [{ path, kind, lines: holdsSecret(path) ? null : file.lines }]
+		return [
+			{
+				path,
+				kind,
+				lines: holdsSecret(path) ? null : file.lines,
+				...(file.mark === undefined ? {} : { mark: file.mark }),
+			},
+		]
 	})
 	return {
 		files: listed.slice(0, WORK_FILES_MOST),

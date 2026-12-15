@@ -59,6 +59,7 @@ export const REACH = {
 	CodeList: "read",
 	CodeGet: "read",
 	CodeReviews: "read",
+	CodeNotes: "read",
 	Search: "read",
 	Refusals: "read",
 	Sessions: "read",
@@ -354,6 +355,11 @@ export const REACH = {
 	AutomationNoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },
 
+	CodeCommentAdd: { notYet: "comments on a session's lines are written on its changes page" },
+	CodeCommentEdit: { notYet: "comments on a session's lines are changed on its changes page" },
+	CodeViewed: {
+		notYet: "which files a person has looked at is theirs to say, on the changes page",
+	},
 	CodeEdit: { notYet: "a coding session is its person's own; bots start none in phase 1" },
 	FileAttach: { notYet: "the door takes no bytes yet, so a bot has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },

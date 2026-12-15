@@ -579,6 +579,18 @@ export const handlers = (
 					outside: board.outside("code_session", id),
 				}
 			}),
+		CodeNotes: ({ session }, { headers }) =>
+			read("CodeNotes", headers, (actor) => board.codeComments.of(session, actor)),
+		CodeCommentAdd: ({ comment, key }, { headers }) =>
+			change("CodeCommentAdd", headers, (actor) => board.codeComments.add(comment, actor, key)),
+		CodeCommentEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("CodeCommentEdit", headers, (actor) =>
+				board.codeComments.edit(id, field, was, to, actor, key),
+			),
+		CodeViewed: ({ session, path, mark }, { headers }) =>
+			change("CodeViewed", headers, (actor) =>
+				board.codeComments.viewed(session, path, mark, actor),
+			),
 		CodeReviews: (_, { headers }) =>
 			read("CodeReviews", headers, () => ({
 				open: board.pullRequests.open(),
