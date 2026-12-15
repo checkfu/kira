@@ -11,10 +11,7 @@ import { StageMessage, world } from "./world.ts"
 const Views = Html.component({
 	name: "Views",
 	model: Schema.Struct({ value: Schema.String, said: Schema.Array(Schema.String) }),
-	message: Schema.Union([
-		StageMessage,
-		Schema.Struct({ _tag: Schema.Literal("Picked"), value: Schema.String }),
-	]),
+	message: Schema.Union([StageMessage, Schema.TaggedStruct("Picked", { value: Schema.String })]),
 }).make({
 	init: () => ({ value: "assigned", said: [] }),
 	update: ($, message) =>
