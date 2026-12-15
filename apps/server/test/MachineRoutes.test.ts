@@ -1066,6 +1066,9 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						return first.shift() ?? said
 					}),
 				push: () => Effect.succeed({ _tag: "Offline" }),
+				pushTo: () => Effect.succeed({ _tag: "Offline" }),
+				turns: () => Effect.succeed({ _tag: "Offline" }),
+				arrange: () => Effect.succeed({ _tag: "Offline" }),
 				merge: () => Effect.succeed({ _tag: "Offline" }),
 				online: () => Effect.sync(() => line.up),
 				outdated: () => Effect.sync(() => line.outdated),
@@ -1755,6 +1758,7 @@ describe("landing a session's work from its machine", () => {
 				say: () => Effect.succeed({ _tag: "Offline" }),
 				online: () => Effect.succeed(true),
 				outdated: () => Effect.succeed(false),
+				turns: () => Effect.succeed({ _tag: "Offline" }),
 				arrange: () => Effect.succeed({ _tag: "Offline" }),
 				poke: () => Effect.void,
 				push: (machine, session, fixes) =>
@@ -2043,7 +2047,9 @@ describe("setting a machine up", () => {
 			online: () => Effect.succeed(true),
 			outdated: () => Effect.succeed(false),
 			push: () => Effect.succeed({ _tag: "Offline" }),
+			pushTo: () => Effect.succeed({ _tag: "Offline" }),
 			merge: () => Effect.succeed({ _tag: "Offline" }),
+			turns: () => Effect.succeed({ _tag: "Offline" }),
 			arrange: (_, asking) =>
 				Effect.sync(() => {
 					asked.push(asking)

@@ -24,7 +24,7 @@ import { makeCheckpoints } from "../src/Checkpoints.ts"
 import { connectCore } from "../src/Core.ts"
 import { git, makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
-import type { FilePatch, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import type { FilePatch, SessionPlace, SessionWork, TurnTold } from "@kira/wire/MachineApi"
 import { installed, ownCore } from "./ownCore.ts"
 
 // these run against herdr-core itself, under a session of their own
@@ -174,6 +174,8 @@ const setUp = (
 			Queue.offer(toMachine, packView(view, utf8.encode(typed)))
 		/** What was answered for each file asked for, by the number it was asked under. */
 		const patched = new Map<number, FilePatch>()
+		/** What was answered about its turns, in order. */
+		const turned: Array<TurnTold> = []
 		/** Waits for the answer asked for under this number. */
 		const answered = (ask: number) =>
 			Effect.sync(() => patched.get(ask)).pipe(
@@ -209,6 +211,9 @@ const setUp = (
 					}
 					if (words?._tag === "patched") {
 						patched.set(words.ask, words.patch)
+					}
+					if (words?._tag === "turned") {
+						turned.push(words.told)
 					}
 				}),
 			),
@@ -250,6 +255,7 @@ const setUp = (
 			worked,
 			shown,
 			answered,
+			turned,
 		}
 	})
 
@@ -800,7 +806,7 @@ describe.skipIf(!installed)("the bridge", () => {
 						"done",
 					].join("\n"),
 				)
-				const { core, bridge, sessions, housed } = yield* setUp(
+				const { core, bridge, sessions, housed, say, turned } = yield* setUp(
 					[id],
 					["sh", script],
 					repo,
@@ -837,7 +843,32 @@ describe.skipIf(!installed)("the bridge", () => {
 				yield* Effect.sleep("2 seconds")
 				yield* core.send(terminal, "two", { onlyIdle: false })
 				expect(yield* before(2)).toBe("one\n")
+				/** Asks to go back to before the second turn, and waits for the answer. */
+				const back = (now: string, answers: number) =>
+					say({
+						_tag: "turns",
+						ask: answers,
+						session: id,
+						want: { _tag: "PutBack", turn: 2, now },
+					}).pipe(
+						Effect.andThen(
+							Effect.sync(() => turned.length).pipe(
+								Effect.repeat({
+									until: (count) => count === answers,
+									schedule: Schedule.spaced("100 millis"),
+								}),
+								Effect.timeout("20 seconds"),
+							),
+						),
+						Effect.map(() => turned.at(-1)),
+					)
+				// while its agent works it is refused before anything is looked at
+				expect(yield* back("0".repeat(40), 1)).toEqual({ _tag: "Not", why: "working" })
 				yield* heard("two")
+				yield* Effect.sleep("2 seconds")
+				const now = (yield* checkpoints.treeNow({ top: repo, path })) ?? ""
+				expect(yield* back(now, 2)).toMatchObject({ _tag: "PutBack", work: { more: 0 } })
+				expect(readFileSync(join(path, "said.txt"), "utf8")).toBe("one\n")
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 		90_000,
 	)

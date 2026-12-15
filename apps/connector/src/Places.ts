@@ -6,6 +6,8 @@ import type {
 	SessionPlace,
 	SessionWork,
 	Stay,
+	TurnTold,
+	TurnWant,
 } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -37,6 +39,8 @@ import {
 import type { Stays } from "./Archiving.ts"
 import { portOf } from "./Setup.ts"
 import { makeCheckpoints } from "./Checkpoints.ts"
+import { filesOf, SAID_TOO_MUCH } from "./Differing.ts"
+import { makeTurnReading } from "./TurnReading.ts"
 import { copyIgnored } from "./Copying.ts"
 import { keptPath } from "./SignIn.ts"
 
@@ -71,7 +75,7 @@ export interface GitAnswer {
 	readonly code: number
 	readonly out: string
 }
-export const SAID_TOO_MUCH = -2
+export { filesOf, SAID_TOO_MUCH }
 export type Git = (
 	cwd: string,
 	args: ReadonlyArray<string>,
@@ -230,54 +234,6 @@ type Held =
 	| { readonly _tag: "TooLarge" }
 const NOTHING: Held = { _tag: "Text", text: "" }
 
-/**
- * What `git diff --numstat -z -M <base>` and `git diff --name-status -z -M <base>` say, as
- * files: each path with its kind and its line counts. A binary file has no counts.
- */
-export const filesOf = (numstat: string, nameStatus: string): ReadonlyArray<WorkFile> => {
-	const lines = new Map<string, WorkFile["lines"]>()
-	const counts = numstat.split("\0")
-	for (let at = 0; at < counts.length; at += 1) {
-		const [added, removed, path] = (counts[at] ?? "").split("\t")
-		if (added === undefined || removed === undefined || path === undefined) {
-			continue
-		}
-		// a renamed file's two names follow, each on its own
-		const name = path === "" ? (counts[(at += 2)] ?? "") : path
-		lines.set(
-			name,
-			added === "-" || removed === "-" ? null : { added: Number(added), removed: Number(removed) },
-		)
-	}
-	const files: Array<WorkFile> = []
-	const names = nameStatus.split("\0")
-	for (let at = 0; at + 1 < names.length; at += 2) {
-		const status = names[at] ?? ""
-		const first = names[at + 1] ?? ""
-		const renamed = status.startsWith("R") || status.startsWith("C")
-		const path = renamed ? (names[(at += 1) + 1] ?? "") : first
-		if (path === "") {
-			continue
-		}
-		const counted = lines.get(path) ?? null
-		files.push({
-			path,
-			kind: status.startsWith("A")
-				? "added"
-				: status.startsWith("D")
-					? "removed"
-					: status.startsWith("R")
-						? "renamed"
-						: status.startsWith("C")
-							? "added"
-							: "changed",
-			...(status.startsWith("R") ? { from: first } : {}),
-			lines: holdsSecret(path) ? null : counted,
-		})
-	}
-	return files
-}
-
 /** How many lines a new file holds; null for one that is binary, too large, or cannot be read. */
 const linesIn = async (path: string): Promise<number | null> => {
 	const file = await open(path, "r")
@@ -403,6 +359,7 @@ const having = (is: (record: Kept) => boolean) =>
 
 export const makePlaces = (run: Git = git) => {
 	const checkpoints = makeCheckpoints(run)
+	const readTurns = makeTurnReading(run, checkpoints)
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
 	 * branch began, committed or not, then the new ones git does not ignore. Names and line
@@ -978,6 +935,16 @@ export const makePlaces = (run: Git = git) => {
 
 		work,
 		patch,
+
+		/** Answers what its owner asks of a session's turns. Whether something runs in it is not looked at. */
+		turns: (session: string, want: TurnWant): Effect.Effect<TurnTold> =>
+			Effect.gen(function* () {
+				const record = isNameable(session) ? yield* read(session) : undefined
+				return (record?.state === "open" || record?.state === "kept") &&
+					(yield* isThere(record.path))
+					? yield* readTurns(record, session, want)
+					: { _tag: "Not", why: "no_worktree" }
+			}),
 
 		/** A turn of a session's agent begins: its files are kept as they were before it. */
 		turnBegins: (session: string, seen: "at_once" | "late") =>

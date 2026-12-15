@@ -2,6 +2,7 @@ import { ArrangeChange, Arranged } from "@kira/board/MachineArranging"
 import { FilePatch } from "@kira/board/MachineWords"
 import { Commit, MergeMethod } from "@kira/board/PullMerge"
 import { RefName } from "@kira/board/SessionBase"
+import { TurnTold, TurnWant } from "@kira/board/SessionTurns"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
@@ -166,6 +167,15 @@ export const ToMachine = Schema.Union([
 		change: Schema.NullOr(ArrangeChange),
 		title: Schema.NullOr(Schema.String),
 	}),
+	/**
+	 * A session's owner asks about the turns of its agent, or puts its files back to before one. Sent
+	 * only to a machine that has said it `keeps_turns`.
+	 */
+	Schema.TaggedStruct("turns", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		want: TurnWant,
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -218,6 +228,9 @@ export const ARRANGES = "arranges"
  * started from. One that cannot is never asked, so its press is refused in Kira in words.
  */
 export const LANDS_PULL = "lands_pull"
+
+/** What a connector says it can do: keep a session's files as each turn began, and put them back. */
+export const KEEPS_TURNS = "keeps_turns"
 
 /**
  * Why a session's work did not land: it has no worktree here with work in it; that repository has no
@@ -292,6 +305,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("merged", { ask: Ask, outcome: MergeOutcome }),
 	/** What an `arrange` came to. */
 	Schema.TaggedStruct("arranged", { ask: Ask, arranged: Arranged }),
+	/** What a `turns` came to. */
+	Schema.TaggedStruct("turned", { ask: Ask, told: TurnTold }),
 ])
 export type FromMachine = typeof FromMachine.Type
 

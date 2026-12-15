@@ -8,6 +8,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
 import type { MergeOutcome, MergeWords, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
+import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import type {
 	ArrangeAnswer,
 	Arranging,
@@ -70,6 +71,9 @@ export const LAND_WAIT = "150 seconds"
 
 /** How long a machine is given to read or change its setup: it asks git of each folder it keeps. */
 export const ARRANGE_WAIT = "15 seconds"
+
+/** How long a machine is given to put a session's files back: it reads them all twice. */
+export const TURN_BACK_WAIT = "60 seconds"
 
 /** What asking a machine to stop an agent came to. */
 export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
@@ -284,6 +288,15 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					}).pipe(
 						Effect.timeoutOption(LAND_WAIT),
 						Effect.map(Option.getOrElse((): LandAnswer<MergeOutcome> => ({ _tag: "Unanswered" }))),
+					),
+				/** Asks about a session's turns, or puts its files back. Nothing of it is kept here. */
+				turns: (session: string, want: TurnWant): Effect.Effect<LandAnswer<TurnTold>> =>
+					Effect.callback<LandAnswer<TurnTold>>((resume) => {
+						const giveUp = relay.askTurns(session, want, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(want._tag === "PutBack" ? TURN_BACK_WAIT : ARRANGE_WAIT),
+						Effect.map(Option.getOrElse((): LandAnswer<TurnTold> => ({ _tag: "Unanswered" }))),
 					),
 				/** Reads or changes how it is set up, for its owner. Nothing of it is kept here. */
 				arrange: (asked: Arranging): Effect.Effect<ArrangeAnswer> =>

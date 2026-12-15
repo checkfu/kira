@@ -30,7 +30,7 @@ import {
 	MachineNotFound,
 	MachineSignedOut,
 } from "@kira/wire/MachineApi"
-import type { MachineArchiving } from "@kira/wire/MachineApi"
+import type { MachineArchiving, TurnTold, TurnWant } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -54,6 +54,7 @@ import type { pullFromHost } from "./PullFromHost.ts"
 import { makePullMerging, personsPress } from "./PullMerging.ts"
 import type { ArrangeAnswer, Arranging, LandAnswer, Said } from "./Relay.ts"
 import { answeringFault, recovering } from "./Recover.ts"
+import { makeSessionTurns } from "./SessionTurnRoutes.ts"
 
 /**
  * What a person's machine, and the gates in front of it, ask of the board.
@@ -226,6 +227,12 @@ export interface MachineHand {
 		session: string,
 		pull: MergeWords,
 	) => Effect.Effect<LandAnswer<MergeOutcome>>
+	/** Asks about a session's turns, or puts its files back to before one. */
+	readonly turns: (
+		machine: string,
+		session: string,
+		want: TurnWant,
+	) => Effect.Effect<LandAnswer<TurnTold>>
 	/** Reads or changes how a machine is set up. */
 	readonly arrange: (machine: string, asked: Arranging) => Effect.Effect<ArrangeAnswer>
 	/** The board has something new for the machine: it looks, if its line is up. */
@@ -489,6 +496,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		push: () => Effect.succeed({ _tag: "Offline" }),
 		pushTo: () => Effect.succeed({ _tag: "Offline" }),
 		merge: () => Effect.succeed({ _tag: "Offline" }),
+		turns: () => Effect.succeed({ _tag: "Offline" }),
 		arrange: () => Effect.succeed({ _tag: "Offline" }),
 		poke: () => Effect.void,
 	},
@@ -1190,6 +1198,40 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	const turns = makeSessionTurns({
+		machineOf: (id) => Effect.map(landing(id), ({ machine }) => machine),
+		ask: hand.turns,
+		// kept with what waits for its agent, so its owner sees it there until it goes
+		tell: (id, text) =>
+			Effect.gen(function* () {
+				const { actor } = yield* asking
+				const { machine, over } = yield* askBoard(() => board.code.steered(id, actor()))
+				if (over) {
+					return false
+				}
+				const up = yield* hand.online(machine)
+				const random = yield* SecureRandom.SecureRandom
+				const ulid = yield* random.ulid
+				yield* askBoard(() =>
+					board.codeWaiting.add(
+						{
+							id: `waiting_${ulid.toLowerCase()}`,
+							session: id,
+							text,
+							held: up ? undefined : "offline",
+						},
+						actor(),
+					),
+				)
+				board.beat()
+				waiting.deliver(id)
+				return true
+			}).pipe(
+				// the files are back whatever becomes of the words: too many may wait already
+				Effect.catchTag("Answered", () => Effect.succeed(false)),
+			),
+	})
+
 	const isOnMachine = (session: string) => (board.code.get(session)?.machine ?? null) !== null
 
 	return {
@@ -1239,6 +1281,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 									? setupAnswered(setupOf)
 									: undefined,
 					),
+					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
+				)
+			}
+			const turn = turns(path, method)
+			if (turn !== undefined) {
+				return Option.map(
+					Option.fromUndefinedOr(isOnMachine(turn.session) ? turn.answers : undefined),
 					(found) => answering(`${method} ${path}`, found, "Kira couldn't do that."),
 				)
 			}
