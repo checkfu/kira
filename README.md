@@ -88,7 +88,7 @@ Options: `--dir`, `--name`, `--claude-model`, `--codex-model`. In git repos, eac
 
 External services call `door`, not `app` (which requires sign-in):
 
-- GitHub PRs: set `GITHUB_WEBHOOK_SECRET`, redeploy, and point a repo webhook at `<door URL>/api/code/github` (`application/json`; events: Pull requests, Pull request reviews, Pull request review comments, Issue comments, Check runs). PRs with `Fixes KIR-12` move issues automatically (configure in **Automations → Built in**).
+- GitHub PRs: set `GITHUB_WEBHOOK_SECRET`, redeploy, and point a repo webhook at `<door URL>/api/code/github` (`application/json`; events: Pull requests, Pull request reviews, Pull request review comments, Issue comments, Check runs). A webhook made before needs any of these it lacks ticked too: without them reviews, comments and failed checks never reach a session. A project's page says which haven't come. PRs with `Fixes KIR-12` move issues automatically (configure in **Automations → Built in**).
 - Automation webhooks: copy the URL shown once on creation.
 
 ### Email to an automation
