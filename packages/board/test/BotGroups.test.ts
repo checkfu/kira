@@ -143,11 +143,13 @@ describe("writing to a group", () => {
 		assert.deepStrictEqual([first._tag, first.bot, first.text], ["Start", MAX, "Plan the week"])
 		const chat = b.hosted.chat(first.chat)
 		assert.strictEqual(chat?.bot, MAX)
-		// the first words it is sent say where it is and that the others do not see them
-		assert.include(chat?.title ?? "", "Kira here")
+		assert.strictEqual(chat?.title, "Plan the week")
 		const [prompt] = b.hosted.unstarted(5).filter((each) => each.chat.id === first.chat)
-		assert.include(prompt?.first ?? "", "Plan the week")
-		assert.include(prompt?.first ?? "", "Handoff")
+		assert.strictEqual(prompt?.first, "Plan the week")
+		// what it is told before them says where it is and that the others do not see them
+		assert.isUndefined(prompt?.sentWith?.kira)
+		assert.include(prompt?.sentWith?.about ?? "", "Kira here")
+		assert.include(prompt?.sentWith?.about ?? "", "Handoff")
 		// hidden from the bot's own list of chats
 		assert.deepStrictEqual(b.hosted.chats(MAX, ADA), [])
 		assert.deepStrictEqual(b.hosted.chatsOf(ADA), [])

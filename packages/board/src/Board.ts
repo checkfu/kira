@@ -128,6 +128,7 @@ import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { makeSpendLimits } from "./SpendLimits.ts"
 import type { LimitStop } from "./SpendLimits.ts"
+import { keepWith, noteOf } from "./SentWith.ts"
 import { any, migrate, rows } from "./Sql.ts"
 import { makeTriageRules } from "./TriageRules.ts"
 import { makeRepeats } from "./Repeats.ts"
@@ -950,7 +951,7 @@ export const makeBoard = (
 		if (repo === null) {
 			return
 		}
-		host(
+		const session = host(
 			{
 				// short and plain, so its branch name reads back as this session (PullRequests.ts)
 				id: `code_d${actor.at}_${issue.number}`,
@@ -962,6 +963,9 @@ export const makeBoard = (
 			actor,
 			`${key}:session`,
 		)
+		keepWith(sql, session.id, {
+			kira: noteOf("delegated", `${issueKey} was given to ${name}`),
+		})
 	}
 	/**
 	 * A session ended: if it worked on an issue whose delegate lives in Kira, opened no pull

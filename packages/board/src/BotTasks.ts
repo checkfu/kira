@@ -11,6 +11,7 @@ import type { Notices } from "./Notices.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { LimitStop } from "./SpendLimits.ts"
 import { refusal } from "./Refused.ts"
+import { keepWith, noteOf } from "./SentWith.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
@@ -709,6 +710,7 @@ export const makeBotTasks = (
 						actor.at,
 						actor.at,
 					)
+					keepWith(sql, chat, { kira: noteOf("task", `Task: ${titleOf(found.prompt)}`) })
 					conversationRuns.tried(
 						{
 							id: `kira-try-${found.id}-${Math.floor(actor.at / 1000).toString(36)}`,
@@ -936,6 +938,7 @@ export const makeBotTasks = (
 							now,
 							now,
 						)
+						keepWith(sql, chat, { kira: noteOf("task", `Task: ${titleOf(each.prompt)}`) })
 						started.push(chat)
 					}
 					sql.run(
@@ -985,6 +988,7 @@ export const makeBotTasks = (
 							now,
 							now,
 						)
+						keepWith(sql, chat, { kira: noteOf("named", "Messages in chat named it") })
 						return chat
 					})
 				if (started.length > 0) {

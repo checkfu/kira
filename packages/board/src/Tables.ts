@@ -2716,4 +2716,11 @@ CREATE TABLE skills (
 ) STRICT;
 ALTER TABLE hosted_bots ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';
 `,
+	// what goes with a message that is yet to be sent and is not its words (SentWith.ts), as JSON: that
+	// Kira wrote it, and what it is told before it. Null for a person's plain words. The first message
+	// of a chat or a session, and one that waits its turn
+	`
+ALTER TABLE code_sessions ADD COLUMN sent_with TEXT;
+ALTER TABLE code_waiting ADD COLUMN sent_with TEXT;
+`,
 ]

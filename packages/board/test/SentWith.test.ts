@@ -24,9 +24,13 @@ describe("what is sent with a message", () => {
 		})
 	})
 
-	it("leaves a message whose first block cannot be read as it was sent", () => {
-		const blocks = ["[From Kira, with this message] {not json", "Words"]
-		assert.deepStrictEqual(readSentWith(blocks), { sent: null, words: blocks })
+	it("is a plain message where it cannot be read, as a kind from a newer release", () => {
+		for (const block of ["{not json", '{"kira":{"kind":"unheard of","line":"Hm"}}']) {
+			assert.deepStrictEqual(readSentWith([`[From Kira, with this message] ${block}`, "Words"]), {
+				sent: null,
+				words: ["Words"],
+			})
+		}
 		assert.deepStrictEqual(readSentWith([]), { sent: null, words: [] })
 	})
 

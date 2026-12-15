@@ -77,6 +77,27 @@ const workspace = () => {
 	return { sql, made }
 }
 
+describe("what goes with a message yet to be sent", () => {
+	it.effect("is said when it cannot be read, though a read takes it for plain words", () =>
+		Effect.gen(function* () {
+			const { sql, made } = workspace()
+			made.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, ada(30))
+			const good = memory()
+			assert.deepStrictEqual((yield* rehearse(good, made.backup(), 100)).findings, [])
+			sql.run('UPDATE code_sessions SET sent_with = \'{"kira":{"kind":"unheard of"}}\'')
+			assert.deepStrictEqual(
+				made.hosted.unstarted(5).map((each) => each.sentWith),
+				[null],
+			)
+			const { findings } = yield* rehearse(memory(), made.backup(), 100)
+			assert.deepStrictEqual(
+				findings.map((each) => [each.read, each.of]),
+				[["sent with", "code_sessions chat_00000001"]],
+			)
+		}),
+	)
+})
+
 describe("a deploy rehearsed against a backup", () => {
 	it.effect("reads everything a made-up workspace holds, and finds nothing wrong", () =>
 		Effect.gen(function* () {

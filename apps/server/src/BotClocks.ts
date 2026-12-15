@@ -5,7 +5,7 @@ import { runNote, SEND_GIVE_UP, STILL_BUSY } from "@kira/board/ConversationRuns"
 import type { Heard } from "@kira/board/BotTasks"
 import { limitStopOf } from "@kira/board/SpendLimits"
 import { noteOf } from "@kira/board/SentWith"
-import type { KiraNote } from "@kira/board/SentWith"
+import type { KnownNote } from "@kira/board/SentWith"
 import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
@@ -91,7 +91,7 @@ export const codeStoppedText = (
 export const codeStoppedNote = (
 	follow: { readonly title: string; readonly handedTo?: string | null },
 	how: CodeStopped,
-): KiraNote => {
+): KnownNote => {
 	const handed = follow.handedTo ?? null
 	const who = handed ?? `Session "${follow.title}"`
 	const said = how._tag === "Said" ? (how.said ?? "").trim().split("\n")[0] : ""

@@ -117,6 +117,9 @@ describe("a bot's tasks", () => {
 			b.hosted.unstarted(5).map((each) => each.first),
 			["What's due today?"],
 		)
+		assert.deepStrictEqual(b.hosted.unstarted(5)[0]?.sentWith, {
+			kira: { kind: "task", line: "Task: What's due today?" },
+		})
 	})
 
 	it("skips a time while its bot is paused, and runs nothing while it is paused itself", () => {
@@ -506,6 +509,9 @@ describe("a bot named in Kira's chat", () => {
 			[waiting?.chat.id, waiting?.chat.person, waiting?.first],
 			[chat, ADA, NAMED_PROMPT],
 		)
+		assert.deepStrictEqual(waiting?.sentWith, {
+			kira: { kind: "named", line: "Messages in chat named it" },
+		})
 		// Kira listens for it to finish, so the chat comes to rest: it answered where it was named,
 		// so nothing goes to its person's inbox
 		assert.isTrue(b.tasks.listening())
