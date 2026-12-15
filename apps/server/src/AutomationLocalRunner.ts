@@ -84,6 +84,15 @@ const reasonOf = (output: string | null): string => {
 	return "it failed."
 }
 
+/** What a try's actions said they would do: its result, as a try on the agent service gives one. */
+const wouldOf = (board: Board, run: string) =>
+	board.automations.outputs.list(run).flatMap((visit) => {
+		const read = outputOf(visit.output)
+		return isRecord(read) && read["dry"] === true && read["would_do"] !== undefined
+			? [{ step: visit.step, would: read["would_do"] }]
+			: []
+	})
+
 export const makeLocalRunner = (board: Board, now: () => number) => {
 	const door = makeDoor(board, true)
 	const outputs = board.automations.outputs
@@ -164,12 +173,26 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 				return
 			}
 			if ("ends" in onward) {
-				board.automations.ended(run.id, "done", 0, now())
+				board.automations.ended(
+					run.id,
+					"done",
+					0,
+					now(),
+					undefined,
+					run.dry ? wouldOf(board, run.id) : undefined,
+				)
 				return
 			}
 			step = onward.to
 			if (step === null) {
-				board.automations.ended(run.id, "done", 0, now())
+				board.automations.ended(
+					run.id,
+					"done",
+					0,
+					now(),
+					undefined,
+					run.dry ? wouldOf(board, run.id) : undefined,
+				)
 				return
 			}
 		}

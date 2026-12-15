@@ -88,12 +88,19 @@ export const RUNS_UNREACHED = `${HOST_UNREACHED}, so runs will not start until i
  */
 export const hostNotice = (
 	models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+	/**
+	 * false when everything shown runs in Kira itself, with no agent service: then a host that is
+	 * missing or down is no news. Left out, the host is needed.
+	 */
+	needsHost = true,
 ): string | null =>
-	AsyncResult.isFailure(models)
-		? RUNS_UNREACHED
-		: AsyncResult.isSuccess(models) && models.value.length === 0
-			? RUNS_WAIT
-			: null
+	!needsHost
+		? null
+		: AsyncResult.isFailure(models)
+			? RUNS_UNREACHED
+			: AsyncResult.isSuccess(models) && models.value.length === 0
+				? RUNS_WAIT
+				: null
 
 /** What starts each kind of automation, as its row says it: a mark and a word. */
 const STARTS: ReadonlyArray<{
@@ -310,6 +317,8 @@ export const AutomationsPage = Html.component({
 		const glances = new Map(
 			AsyncResult.getOrElse(h.queries.glances, () => []).map((glance) => [glance.id, glance]),
 		)
+		// everything listed runs in Kira itself: a missing agent service is no news
+		const needsHost = glances.size === 0 || [...glances.values()].some((glance) => !glance.local)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
@@ -356,8 +365,8 @@ export const AutomationsPage = Html.component({
 					.children(FrameIcon(h, "plus"), "New automation"),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-			hostNotice(h.queries.models) !== null &&
-				InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models) ?? "" }),
+			hostNotice(h.queries.models, needsHost) !== null &&
+				InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models, needsHost) ?? "" }),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {

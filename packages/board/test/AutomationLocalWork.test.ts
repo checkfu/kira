@@ -63,6 +63,19 @@ describe("a flow Kira runs itself", () => {
 		assert.strictEqual(board.automations.run(queued.run)?.state, "running")
 	})
 
+	it("is said to be local in its glance, and one with an agent step is not", () => {
+		assert.isTrue(
+			setUp(flow)
+				.board.automations.glances(1_000)
+				.find((each) => each.id === "a1")?.local,
+		)
+		assert.isFalse(
+			setUp(withAgent)
+				.board.automations.glances(1_000)
+				.find((each) => each.id === "a1")?.local,
+		)
+	})
+
 	it("is sent as a twin as before when one of its steps needs an agent", () => {
 		const { board } = setUp(withAgent)
 		assert.deepStrictEqual(

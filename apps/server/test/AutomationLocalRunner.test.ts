@@ -100,6 +100,17 @@ describe("a flow Kira runs itself", () => {
 			assert.strictEqual(run(id)?.state, "ended")
 			assert.strictEqual(run(id)?.endedHow, "done")
 			assert.strictEqual(board.issues.byNumber(1)?.title, "Big: Card declined")
+			// its trace reads its own table: each step, what it gave back, and nothing of a model
+			const traced = board.automations.traced(id, person(ADA, 60))
+			assert.isNull(traced.checkfuRun)
+			assert.deepStrictEqual(
+				traced.ran?.map((each) => [each.step, each.failed]),
+				[
+					["check", null],
+					["file", null],
+					["done", null],
+				],
+			)
 			assert.deepStrictEqual(steps(id), [
 				["check", false],
 				["file", false],
@@ -218,13 +229,18 @@ describe("a flow Kira runs itself", () => {
 
 	it.effect("says what a try would do, and does nothing", () =>
 		Effect.gen(function* () {
-			const { board, runner, run, steps } = setUp(big, true)
+			const { board, runner, run, steps } = setUp({ ...big, start: "file" }, true)
 			const queued = board.automations.runNow("a1", person(ADA, 6), "k1", { dry: true })
 			const id = queued.outcome === "admitted" ? queued.run : ""
 			yield* runner.pass
 			assert.strictEqual(run(id)?.state, "ended")
 			assert.strictEqual(board.issues.byNumber(1), undefined)
-			assert.strictEqual(steps(id).at(0)?.[0], "check")
+			assert.strictEqual(steps(id).at(0)?.[0], "file")
+			// and the run keeps what it would have done, as a try on the agent service does
+			assert.deepStrictEqual(
+				run(id)?.result?.map((each) => each.step),
+				["file"],
+			)
 		}),
 	)
 

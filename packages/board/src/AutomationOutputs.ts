@@ -1,4 +1,6 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { hiddenOutput } from "./AutomationGraph.ts"
+import type { TraceStep } from "./Automations.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -40,6 +42,42 @@ export const kept = (output: unknown): string | null => {
 	return text.length <= OUTPUT_MOST
 		? text
 		: JSON.stringify({ cut: true, text: text.slice(0, OUTPUT_MOST - 100) })
+}
+
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+/** Why a failed visit failed, in the words its output holds. */
+const whyOf = (output: Schema.Json | null): string => {
+	if (typeof output === "object" && output !== null && !Array.isArray(output)) {
+		const why = output["reason"] ?? output["refused"] ?? output["why"]
+		if (typeof why === "string") {
+			return why
+		}
+	}
+	return "It failed."
+}
+
+/**
+ * A visit as the trace of a run shows a step: what went wrong, what it gave back (credentials
+ * hidden), and how long it took. Nothing of a model, since Kira's own steps use none.
+ */
+export const localStep = (visit: StepOutput): TraceStep => {
+	const output = Option.getOrNull(
+		Option.map(visit.output === null ? Option.none() : readJson(visit.output), hiddenOutput),
+	)
+	return {
+		step: visit.step,
+		failed: visit.failed ? whyOf(output) : null,
+		output,
+		kind: null,
+		written: null,
+		filled: null,
+		reached: true,
+		tookMs: visit.finishedAt === null ? null : Math.max(0, visit.finishedAt - visit.startedAt),
+		tokens: null,
+		micros: null,
+		went: null,
+	}
 }
 
 export const makeStepOutputs = (sql: Sql) => {

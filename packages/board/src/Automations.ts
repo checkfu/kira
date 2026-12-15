@@ -27,7 +27,7 @@ import { couldHold, RunOn, watchesInside } from "./AutomationHere.ts"
 import type { AutomationsOnRecord } from "./AutomationHere.ts"
 import { graphOf } from "./AutomationGraph.ts"
 import { localSafe } from "./AutomationLocal.ts"
-import { makeStepOutputs } from "./AutomationOutputs.ts"
+import { localStep, makeStepOutputs } from "./AutomationOutputs.ts"
 import {
 	END_REASON,
 	endMessage,
@@ -1020,7 +1020,10 @@ export type TraceStep = typeof TraceStep.Type
 
 /** A run to read the steps of: its run on Checkfu, the version it ran, and what started it. */
 export interface Traced {
-	readonly checkfuRun: string
+	/** its run on Checkfu; none for a run Kira ran itself, whose steps are in `ran` */
+	readonly checkfuRun: string | null
+	/** the steps of a run Kira ran itself, from its own table; null for one on Checkfu */
+	readonly ran: ReadonlyArray<TraceStep> | null
 	readonly definition: Definition | null
 	readonly run: AutomationRun
 	/** the body it started with, as kept: a webhook's, an event's, a person's; null with none */
@@ -1565,6 +1568,11 @@ export const AutomationGlance = Schema.Struct({
 	 * `lastRun` leaves it out. Defaults to null when absent, as `trigger` does
 	 */
 	lastTestAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * whether Kira runs it itself, its steps needing no agent service; false when absent, so an app
+	 * newer than its server says what it said before
+	 */
+	local: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type AutomationGlance = typeof AutomationGlance.Type
 
@@ -2858,6 +2866,7 @@ export const makeAutomations = (
 					spentMonth: row.spentMonth,
 					trigger: trigger?.kind ?? null,
 					lastTestAt: row.lastTestAt,
+					local: row.definition !== null && localSafe(row.definition),
 				}
 			})
 		},
@@ -3818,11 +3827,13 @@ export const makeAutomations = (
 				throw refusal("NotFound")
 			}
 			mustRunAs(existing(found.automation), actor, traceWords)
-			if (found.checkfuRun === null) {
+			const here = makeStepOutputs(sql).list(run)
+			if (found.checkfuRun === null && here.length === 0) {
 				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
 			}
 			return {
 				checkfuRun: found.checkfuRun,
+				ran: found.checkfuRun === null ? here.map(localStep) : null,
 				definition: found.definition,
 				run: ran,
 				input: found.input,
