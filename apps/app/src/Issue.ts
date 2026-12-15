@@ -2,6 +2,7 @@ import type { Change, Day, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
 import { PRIORITY_WORDS, STATUS_WORDS } from "@kira/board/FieldWords"
 import { OPEN, Status } from "@kira/board/Issues"
+import type { Estimate } from "@kira/board/Issues"
 import type { Issue as BoardIssue, IssueListed } from "@kira/board/Issues"
 
 export { Status } from "@kira/board/Issues"
@@ -78,6 +79,8 @@ export interface IssueChange {
 	readonly delegate?: string | null
 	/** the day it is due; null for none */
 	readonly due?: Day | null
+	/** its points; null for none */
+	readonly estimate?: Estimate | null
 }
 
 /**

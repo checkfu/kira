@@ -106,6 +106,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			return name === undefined ? [] : [name]
 		}),
 		due: dayText(issue.due),
+		estimate: issue.estimate,
 		archived: issue.archived,
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),

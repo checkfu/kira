@@ -1259,6 +1259,7 @@ const IssuesPageShown = Html.component({
 										// each label a dot and its name, as wide as they are; on a phone, as many as fit
 										// the second line's start, then "+N"
 										{ key: "labels", own: true },
+										{ key: "estimate", iconOnly: true },
 										// the cells a row often leaves empty come before the project, so what ends a wide row
 										// is the same four things in the same order: label(s), the project (left out in a
 										// project's own list), the assignee, the dates
@@ -1284,6 +1285,10 @@ const IssuesPageShown = Html.component({
 									barFields: false,
 									prefixAt: 1,
 									noPeekButton: true,
+									// a group's heading adds up its points, while the column is shown
+									...(model.hidden.includes("estimate")
+										? {}
+										: { sums: { key: "estimate", unit: "pts" } }),
 									// by hand, a row is dragged to where it goes: one order for everyone
 									reorderable: model.ordering === "manual",
 									create: "New issue",

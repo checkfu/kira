@@ -19,7 +19,7 @@ import {
 } from "./CodeSessions.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
-import { SettableStatus, Status } from "./Issues.ts"
+import { Estimate, SettableStatus, Status } from "./Issues.ts"
 import { LabelColor, LabelName } from "./Labels.ts"
 import { Priority, Title } from "./Values.ts"
 import {
@@ -129,6 +129,9 @@ export const IssueSummary = Schema.Struct({
 	}),
 	due: Schema.NullOr(Schema.String)
 		.annotate({ description: "The day it is due, such as 2027-03-31, or null" })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	estimate: Schema.NullOr(Estimate)
+		.annotate({ description: "Its points, one of 1, 2, 3, 5 or 8, or null for none" })
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
@@ -826,6 +829,9 @@ export const Acts = {
 			due: Schema.optional(Schema.NullOr(DayText)).annotate({
 				description: "The day it is due, such as 2027-03-31.",
 			}),
+			estimate: Schema.optional(Schema.NullOr(Estimate)).annotate({
+				description: "Its points: 1, 2, 3, 5 or 8. Left out, none.",
+			}),
 			dueIn: Schema.optional(DueIn).annotate({
 				description:
 					"Due this many days after it is filed, for a step of an automation, which cannot know the day. Left out where `due` is given.",
@@ -862,6 +868,14 @@ export const Acts = {
 			issue: Key,
 			due: Schema.NullOr(DayText),
 			was: Schema.optional(Schema.NullOr(DayText)),
+		}),
+	},
+	IssueSetEstimate: {
+		does: "Set an issue's points: 1, 2, 3, 5 or 8, or null for none.",
+		input: Schema.Struct({
+			issue: Key,
+			estimate: Schema.NullOr(Estimate),
+			was: Schema.optional(Schema.NullOr(Estimate)),
 		}),
 	},
 	IssueMove: {
@@ -1514,6 +1528,7 @@ export const COMMANDS = [
 	"IssueSetStatus",
 	"IssueSetPriority",
 	"IssueSetDue",
+	"IssueSetEstimate",
 	"IssueMove",
 	"IssueAssign",
 	"IssueDelegate",
@@ -1610,6 +1625,7 @@ export const SAID = new Map(
 		start: "set the start",
 		target: "set the target",
 		due: "set the due date",
+		estimate: "set the estimate",
 		purged: "erased it",
 		said: "said something to it",
 		unsent: "dropped something said to it, unsent",

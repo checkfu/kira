@@ -39,6 +39,11 @@ export const SettableStatus = Schema.Literals([
 ])
 export const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]
 
+/** The points an issue may be given: how big it is, in plain steps. None is no estimate. */
+export const ESTIMATES = [1, 2, 3, 5, 8] as const
+export const Estimate = Schema.Literals(ESTIMATES)
+export type Estimate = typeof Estimate.Type
+
 /** What an issue's fields may be changed to, one at a time. */
 export const IssueFields = {
 	title: Title,
@@ -55,6 +60,8 @@ export const IssueFields = {
 	delegate: Schema.NullOr(BotId),
 	/** The day it is due, or null. */
 	due: Schema.NullOr(Day),
+	/** Its points, or null for none. */
+	estimate: Schema.NullOr(Estimate),
 }
 
 export const IssueField = Schema.Literals([
@@ -68,6 +75,7 @@ export const IssueField = Schema.Literals([
 	"parent",
 	"delegate",
 	"due",
+	"estimate",
 	"labels",
 	"archived",
 ])
@@ -78,6 +86,8 @@ export const Issue = Schema.Struct({
 	...IssueFields,
 	/** The day it is due; none on a page that meets a board from before due days. */
 	due: Schema.NullOr(Day).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Its points; none on a page that meets a board from before them. */
+	estimate: Schema.NullOr(Estimate).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The ids of the labels it carries, sorted; none on a page that meets a board from before them. */
 	labels: Schema.Array(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	archived: Schema.Boolean,
@@ -191,6 +201,8 @@ export const NewIssue = Schema.Struct({
 	labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
 	/** The day it is due, if any. */
 	due: Schema.optional(Schema.NullOr(Day)),
+	/** Its points, if any. */
+	estimate: Schema.optional(Schema.NullOr(Estimate)),
 })
 export type NewIssue = typeof NewIssue.Type
 
@@ -271,6 +283,8 @@ const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	delegate: [{ expr: "(issues.delegate IS NULL)" }, { expr: "COALESCE(issues.delegate, '')" }],
 	// by due day, the soonest first, those with none last
 	due: [{ expr: "(issues.due IS NULL)" }, { expr: "COALESCE(issues.due, 0)" }],
+	// by points, the smallest first, those with none last
+	estimate: [{ expr: "(issues.estimate IS NULL)" }, { expr: "COALESCE(issues.estimate, 0)" }],
 	// by the month it was filed, the newest first
 	created: [{ expr: "strftime('%Y-%m', issues.created_at / 1000, 'unixepoch')", desc: true }],
 }
@@ -342,7 +356,7 @@ const Placed = Schema.Struct({
 	total: Schema.Int,
 })
 const LISTED =
-	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
+	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.estimate, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 /** The issue number a search names outright: "KIR-12" or "12". */
@@ -852,7 +866,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, estimate, labels, sla_by AS slaBy, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -878,6 +892,10 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			...((issue.labels ?? []).length === 0 ? {} : { labels: labelIdsText(issue.labels ?? []) }),
 			// likewise only when it has one
 			...(issue.due === undefined || issue.due === null ? {} : { due: issue.due }),
+			// and its points, only when it has them
+			...(issue.estimate === undefined || issue.estimate === null
+				? {}
+				: { estimate: issue.estimate }),
 		}
 		if (!Schema.is(NewIssue)(issue)) {
 			throw refusal("BadInput")
@@ -906,8 +924,8 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			throw refusal("IdTaken")
 		}
 		sql.run(
-			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, labels, due, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, labels, due, estimate, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			fields.id,
 			ISSUE_COUNTER,
 			number,
@@ -920,6 +938,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			fields.parent,
 			fields.labels ?? "[]",
 			fields.due ?? null,
+			fields.estimate ?? null,
 			at,
 			at,
 		)

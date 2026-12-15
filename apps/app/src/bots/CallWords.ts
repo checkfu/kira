@@ -19,6 +19,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	IssueSetStatus: ["Changing an issue's status", "Changed an issue's status"],
 	IssueSetPriority: ["Changing an issue's priority", "Changed an issue's priority"],
 	IssueSetDue: ["Setting an issue's due date", "Set an issue's due date"],
+	IssueSetEstimate: ["Setting an issue's estimate", "Set an issue's estimate"],
 	IssueMove: ["Moving an issue in the manual order", "Moved an issue in the manual order"],
 	IssueAssign: ["Assigning an issue", "Assigned an issue"],
 	IssueDelegate: ["Delegating an issue", "Delegated an issue"],

@@ -29,6 +29,7 @@ export const ISSUE_PROPERTIES: ReadonlyArray<DisplayProperty> = [
 	{ key: "status", label: "Status" },
 	{ key: "labels", label: "Labels" },
 	{ key: "subIssues", label: "Sub-issues" },
+	{ key: "estimate", label: "Estimate" },
 	{ key: "due", label: "Due date" },
 	{ key: "delegate", label: "Bot" },
 	{ key: "project", label: "Project" },
