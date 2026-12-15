@@ -134,7 +134,7 @@ const readSvg = (file: File, done: (shapes: ReadonlyArray<Shape>) => void) => {
 	})
 }
 
-type ReadImage = { readonly name: string; readonly src: string; readonly w: number; readonly h: number; readonly preview?: { readonly size: number; readonly type: string } }
+export type ReadImage = { readonly name: string; readonly src: string; readonly w: number; readonly h: number; readonly preview?: { readonly size: number; readonly type: string } }
 
 /**
  * Reads an image file into an address the canvas can draw, with its natural size; one without a
@@ -142,11 +142,11 @@ type ReadImage = { readonly name: string; readonly src: string; readonly w: numb
  * so the scene, its undo and its saves hold a short address, never the picture; otherwise the
  * picture is read in whole.
  */
-const readImage = (file: File, preview: boolean, done: (image: ReadImage) => void) => {
+export const readImage = (file: File, preview: boolean, done: (image: ReadImage) => void, refused: () => void = () => {}) => {
 	// a copied image comes as "image.png"
 	const base = file.name.replace(/\.[^.]+$/u, "")
 	const name = base === "" || base === "image" ? "Pasted image" : base
-	const sized = (src: string, extra: Partial<ReadImage> = {}, failed = () => {}) => {
+	const sized = (src: string, extra: Partial<ReadImage> = {}, failed: () => void = refused) => {
 		const img = new Image()
 		img.onload = () => done({ name, src, w: img.naturalWidth || 300, h: img.naturalHeight || 300, ...extra })
 		img.onerror = failed
@@ -154,11 +154,12 @@ const readImage = (file: File, preview: boolean, done: (image: ReadImage) => voi
 	}
 	if (preview) {
 		const src = URL.createObjectURL(file)
-		sized(src, { preview: { size: file.size, type: file.type } }, () => URL.revokeObjectURL(src))
+		sized(src, { preview: { size: file.size, type: file.type } }, () => { URL.revokeObjectURL(src); refused() })
 		return
 	}
 	const reader = new FileReader()
 	reader.onload = () => sized(String(reader.result))
+	reader.onerror = refused
 	reader.readAsDataURL(file)
 }
 
@@ -172,6 +173,12 @@ const keyOf = (e: KeyboardEvent) => {
 	if (e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) return e.code === "BracketLeft" ? "[" : "]"
 	return e.key
 }
+
+/** How long a finger is held still for the menu, in milliseconds, and how far it may stray, in pixels. */
+const HOLD = 500
+const HOLD_SLOP = 10
+
+const isMac = () => /Mac|iPhone|iPad/u.test(navigator.platform)
 
 /**
  * Follows the pointer, the wheel, the keys and the viewport's size. Moves and wheel deltas are
@@ -228,7 +235,21 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					const [a, b] = [...fingers.values()]
 					return a === undefined || b === undefined ? null : [a, b]
 				}
-				const lifted = (e: PointerEvent) => { fingers.delete(e.pointerId) }
+				// A finger held still asks for the menu, as a right click does: `HOLD` and `HOLD_SLOP` are the
+				// menu's own, so what the press began stops as the menu opens
+				let holding: { readonly timer: number; readonly x: number; readonly y: number } | null = null
+				const letGo = () => {
+					if (holding !== null) clearTimeout(holding.timer)
+					holding = null
+				}
+				const hold = (e: PointerEvent) => {
+					const target = targetOf(e)
+					letGo()
+					holding = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { holding = null; offer(CanvasViewportMessage.OpenedMenu({ target, mod: false, held: true })) }, HOLD) }
+				}
+				const lifted = (e: PointerEvent) => { letGo(); fingers.delete(e.pointerId) }
+				// the menu around the canvas leaves a field and the bars on it their own right click and hold
+				const keepOwnMenu = (e: Event) => { if (ui(e)) e.stopPropagation() }
 				const handlesOnScreen = () => [...node.querySelectorAll("[data-handle]")].map((each) => {
 					const rect = each.getBoundingClientRect()
 					return { name: each.getAttribute("data-handle") ?? "", x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
@@ -236,6 +257,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				const down = (e: PointerEvent) => {
 					if (e.pointerType === "touch" && !ui(e)) {
 						fingers.set(e.pointerId, local(e))
+						if (fingers.size === 1) hold(e)
+						else letGo()
 						if (fingers.size === 2) {
 							e.preventDefault()
 							if (pressed !== null) {
@@ -257,7 +280,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 						return
 					}
 					if (ui(e) || pressed !== null) return
-					if (e.button === 2) { offer(CanvasViewportMessage.OpenedMenu({ target: targetOf(e), mod: e.metaKey || e.ctrlKey })); return }
+					// a Mac's Control click is its right click, and the browser opens the menu for it
+					const control = e.button === 0 && e.ctrlKey && isMac()
+					if (e.button === 2 || control) { offer(CanvasViewportMessage.OpenedMenu({ target: targetOf(e), mod: e.metaKey || (e.ctrlKey && !control) })); return }
 					if (e.button !== 0 && e.button !== 1) return
 					e.preventDefault()
 					// a press focuses the canvas for its keys without the keyboard's focus ring
@@ -274,6 +299,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...mods(e) }))
 				}
 				const move = (e: PointerEvent) => {
+					if (holding !== null && Math.max(Math.abs(e.clientX - holding.x), Math.abs(e.clientY - holding.y)) > HOLD_SLOP) letGo()
 					if (fingers.size >= 2 && fingers.has(e.pointerId)) {
 						const was = pair()
 						fingers.set(e.pointerId, local(e))
@@ -435,6 +461,8 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 				node.addEventListener("pointerleave", exit)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("gesturestart", gesture)
+				node.addEventListener("contextmenu", keepOwnMenu)
+				node.addEventListener("touchstart", keepOwnMenu, { passive: true })
 				node.addEventListener("auxclick", gesture)
 				document.addEventListener("keydown", keydown)
 				document.addEventListener("keyup", keyup)
@@ -454,6 +482,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}
 					node.removeEventListener("pointerleave", exit)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("gesturestart", gesture)
+					node.removeEventListener("contextmenu", keepOwnMenu)
+					node.removeEventListener("touchstart", keepOwnMenu)
+					letGo()
 					node.removeEventListener("auxclick", gesture)
 					clearTimeout(pasting)
 					document.removeEventListener("keydown", keydown)

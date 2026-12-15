@@ -16,6 +16,7 @@ import {
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
 import { stickyHeight } from "./Sketch.ts"
 import { PasteSource } from "./Clipboard.ts"
+import { PasteAsk } from "./PasteAsk.ts"
 import { centeredOn } from "./Svg.ts"
 import { TextFormatAction, textFormatPatch } from "./TextFormat.ts"
 import { isSpacingHandle, snapSpacing, spacingChange, spacingDelta, spacingSides, spacingValue } from "./Spacing.ts"
@@ -170,6 +171,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	 * refused): text pasted now is older than that copy, so a paste brings back the canvas's own
 	 */
 	clipboardBehind: Schema.optional(Schema.Boolean),
+	/** a paste asked for from a menu: what the app read from the clipboard, put where Mod+V would put it */
+	paste: Schema.optional(Schema.NullOr(PasteAsk)),
 	/** top-level frames an agent is drawing: outlined in the agent's color, titled "Generating" */
 	generating: Schema.optional(Schema.Array(Schema.String)),
 	/** top-level layers an agent proposed that wait for review: each outlined, with Keep and Discard on it */
@@ -344,7 +347,10 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Mod+V found text and no layers: it becomes a text layer in the middle of the view */
 	PastedText: { text: Schema.String },
 	/** a right-click, or a long press, over `target`: what it's over joins the selection the menu acts on */
-	OpenedMenu: { target: Schema.NullOr(Schema.String), mod: Schema.Boolean },
+	/** `held`: a long press, whose finger is still down: what its press began (a move, a marquee) stops */
+	OpenedMenu: { target: Schema.NullOr(Schema.String), mod: Schema.Boolean, held: Schema.optional(Schema.Boolean) },
+	/** a paste asked for from a menu (`paste`) */
+	AskedPaste: { what: PasteAsk.fields.what },
 	/** Keep or Discard on a proposed layer */
 	ReviewedProposal: { id: Schema.String, keep: Schema.Boolean },
 	PressedMinimap: { x: Schema.Number, y: Schema.Number },
@@ -1490,8 +1496,26 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			const shape = newShape(props, "text", id, { x: Math.round(p.x - w / 2), y: Math.round(p.y - h / 2), w, h }, { text: message.text, ...(board !== null && { parent: board }) })
 			return { model: { ...m, counter: m.counter + 1 }, events: [change([create([shape])]), select([id])] }
 		}
+		case "AskedPaste": {
+			if (!edit) return none
+			const { what } = message
+			switch (what._tag) {
+				case "Own":
+					return { model: m, events: [CanvasViewportEvents.RequestedPaste({})] }
+				case "Layers":
+					return reduce(props, m, CanvasViewportMessage.PastedLayers({ shapes: what.shapes, ...(what.outside === true && { outside: true }), ...(what.source !== undefined && { source: what.source }) }))
+				case "Text":
+					return reduce(props, m, CanvasViewportMessage.PastedText({ text: what.text }))
+				case "Picture": {
+					const { _tag: _, ...picture } = what
+					return reduce(props, m, CanvasViewportMessage.DroppedImage({ ...picture, x: 0, y: 0, at: false, index: 0 }))
+				}
+			}
+		}
 		case "OpenedMenu": {
-			if (m.gesture._tag !== "Idle" || props.tool !== "select") return none
+			if (props.tool !== "select") return none
+			if (message.held === true && m.gesture._tag !== "Idle" && m.gesture._tag !== "PathEditing") return reduce(props, { ...m, gesture: idle }, message)
+			if (m.gesture._tag !== "Idle") return none
 			// a layer outside the selection becomes it; one inside keeps the whole selection; the page clears it
 			// a press inside a selected layer, a board's empty area too, is for the selection
 			const leaf = message.target === null ? undefined : index.byId.get(message.target)
@@ -1623,6 +1647,7 @@ export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logi
 		$.props.reveal !== undefined && $.props.reveal !== null && Subscription.make("CanvasViewport.reveal", $.props.reveal, () => Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! }))),
 		$.props.show !== undefined && $.props.show !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.show", $.props.show, () => Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! }))),
 		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),
+		$.props.paste !== undefined && $.props.paste !== null && Subscription.make("CanvasViewport.paste", String($.props.paste.ask), () => Stream.make(CanvasViewportMessage.AskedPaste({ what: $.props.paste!.what }))),
 		$.model.dropped !== undefined && $.model.dropped !== null && Subscription.make("CanvasViewport.drop", $.model.dropped.shapes.map((s) => s.id).join(), () => Stream.fromEffect(Effect.as(Effect.sleep("3 seconds"), CanvasViewportMessage.LetGoOfDrop()))),
 		$.model.trail.length > 0 && Subscription.make("CanvasViewport.fade", String($.model.trail.length), () => Stream.fromEffect(Effect.as(Effect.sleep("700 millis"), CanvasViewportMessage.FadedTrail()))),
 	],
