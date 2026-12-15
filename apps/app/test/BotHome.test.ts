@@ -10,6 +10,7 @@ import { Command, Component, Router } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { makeBotBudgetClock } from "../../server/src/BotBudgetClock.ts"
 import { makeCheckfu } from "../../server/src/Checkfu.ts"
+import { Board, Host } from "../../server/src/Services.ts"
 import { HostHookOf } from "../src/settings/HostHook.ts"
 import { Refused } from "@kira/board/Refused"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -1152,7 +1153,10 @@ describe("what a bot costs", () => {
 				{ url: "http://host.test", key: Redacted.make("k") },
 				service,
 			)
-			const [clock] = makeBotBudgetClock(board, checkfu, Effect.void)
+			const [clock] = yield* makeBotBudgetClock(Effect.void).pipe(
+				Effect.provideService(Board, board),
+				Effect.provideService(Host, checkfu),
+			)
 			yield* clock?.tend(NOW) ?? Effect.void
 		}).pipe(Effect.runPromise)
 		// the service counts in millionths of a dollar: five of them

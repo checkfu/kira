@@ -223,6 +223,37 @@ describe("connecting an app from the list", () => {
 		)
 	})
 
+	// a server still on the version before has no sign-in to begin: the connection is made all the same
+	it("begins the sign-in again for the connection it made, never making a second", async () => {
+		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
+		const went: Array<string> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(open)
+			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			yield* page.expect(Locator.text("Not yet.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				serving(layer, LIST),
+				BeginSignIn.toLayer(
+					Effect.succeed(({ id }) =>
+						Effect.sync(() => {
+							went.push(id)
+							return { error: went.length === 1 ? "Not yet." : null }
+						}),
+					),
+				),
+			]),
+			Effect.runPromise,
+		)
+		const made = board.connections.list().map((each) => each.id)
+		assert.strictEqual(made.length, 1)
+		assert.deepStrictEqual(went, [...made, ...made])
+	})
+
 	it("makes the connection for an app with no sign-in, with no key to ask for", async () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {

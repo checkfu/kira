@@ -14,7 +14,7 @@ const UpdatingMessage = UiSchema.TaggedEnum({ Counted: { count: Schema.Int } })
 export const UPDATING_TOAST = "updating"
 export const UPDATING_WORDS = {
 	title: "Kira is updating",
-	description: "Your change is waiting and goes through in a moment. Nothing is lost.",
+	description: "What you asked for is waiting and comes through in a moment. Nothing is lost.",
 } as const
 
 /** Whether calls are being waited out: the one thing the note's state holds. */
