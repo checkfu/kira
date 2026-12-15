@@ -11,6 +11,7 @@ import {
 	SIGNED_OUT_HEADER,
 	callerHeaders,
 	handlers,
+	served,
 } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Data from "effect/Data"
@@ -401,43 +402,48 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
-						Api.toLayer(
-							handlers(
-								board,
-								names,
-								nudge,
-								(ids) =>
-									// asked of each machine's own object, which alone knows; one that cannot answer is not up
-									Effect.map(
-										Effect.forEach(
-											ids,
-											(id) =>
-												machines
-													.getByName(id)
-													.online()
-													.pipe(Effect.orElseSucceed(() => false)),
-											{ concurrency: 8 },
-										),
-										(up) => new Set(ids.filter((_, at) => up[at] === true)),
-									),
-								checkfu !== undefined,
-								(checkfuRun) =>
-									checkfu === undefined
-										? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
-										: checkfu.automationRun(checkfuRun).pipe(
-												Effect.flatMap((run) =>
-													Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends)),
-												),
-												Effect.mapBoth({
-													onSuccess: (steps) => steps,
-													onFailure: () =>
-														refusal("Unavailable", "The agent service couldn't be read just now."),
-												}),
+						served(
+							Effect.sync(() =>
+								handlers(
+									board,
+									names,
+									nudge,
+									(ids) =>
+										// asked of each machine's own object, which alone knows; one that cannot answer is not up
+										Effect.map(
+											Effect.forEach(
+												ids,
+												(id) =>
+													machines
+														.getByName(id)
+														.online()
+														.pipe(Effect.orElseSucceed(() => false)),
+												{ concurrency: 8 },
 											),
-								(connection, tool) =>
-									checkfu === undefined
-										? Effect.succeed("Tools can't be checked here: there is no agent service.")
-										: checkTool(board, checkfu, connection, tool),
+											(up) => new Set(ids.filter((_, at) => up[at] === true)),
+										),
+									checkfu !== undefined,
+									(checkfuRun) =>
+										checkfu === undefined
+											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
+											: checkfu.automationRun(checkfuRun).pipe(
+													Effect.flatMap((run) =>
+														Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends)),
+													),
+													Effect.mapBoth({
+														onSuccess: (steps) => steps,
+														onFailure: () =>
+															refusal(
+																"Unavailable",
+																"The agent service couldn't be read just now.",
+															),
+													}),
+												),
+									(connection, tool) =>
+										checkfu === undefined
+											? Effect.succeed("Tools can't be checked here: there is no agent service.")
+											: checkTool(board, checkfu, connection, tool),
+								),
 							),
 						),
 						RpcSerialization.layerNdjson,

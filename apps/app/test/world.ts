@@ -3,7 +3,7 @@ import { Api } from "@kira/board/Api"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, PubSub, Stream } from "effect"
@@ -157,7 +157,7 @@ export const world = (
 		PubSub.publish(told, { here: id, people })
 	const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
-			Api.toLayer(
+			served(
 				Effect.sync(() => {
 					const answers = handlers(
 						board,

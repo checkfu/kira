@@ -9,7 +9,7 @@ import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { Acts } from "../src/DoorSchemas.ts"
 import { STAMP } from "../src/Gate.ts"
-import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -30,7 +30,7 @@ const joined = () => {
 }
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
 const call: DoorCall = {
 	actor: { by: AGENT, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },

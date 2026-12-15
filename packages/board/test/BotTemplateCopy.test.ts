@@ -4,7 +4,7 @@ import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -62,7 +62,7 @@ describe("a template's copy", () => {
 				person(ADA, 7),
 			)
 			const client = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-				Effect.provide(Api.toLayer(Effect.sync(() => handlers(b, PLAIN_HEADERS)))),
+				Effect.provide(served(Effect.sync(() => handlers(b, PLAIN_HEADERS)))),
 			)
 			const seen = yield* client.BotTemplates(undefined, HEADERS(BOB))
 			assert.strictEqual(seen.length, 1)

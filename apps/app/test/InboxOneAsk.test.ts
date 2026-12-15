@@ -3,7 +3,7 @@ import { waitingIn } from "@kira/board/ApprovalGroups"
 import { makeBoard } from "@kira/board/Board"
 import { answering, makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
@@ -76,7 +76,7 @@ const seeded = () => {
 const layerAt = (at: string, board: ReturnType<typeof seeded>) =>
 	servicesOver(
 		Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
-			Layer.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+			Layer.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 			Layer.provideMerge(
 				Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 			),
