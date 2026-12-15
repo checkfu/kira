@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { CONNECTOR, INSTALL_CONNECTOR } from "@kira/wire/ConnectorInstall"
+import { CONNECTOR, INSTALL_CONNECTOR, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as Effect from "effect/Effect"
-import { execFile } from "node:child_process"
+import { execFile, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
 	chmodSync,
@@ -13,7 +13,6 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gzipSync } from "node:zlib"
@@ -78,7 +77,8 @@ const install = (
 		}),
 		(server) =>
 			Effect.callback<{ readonly done: boolean; readonly said: string }>((resume) => {
-				const { port } = server.address() as AddressInfo
+				const address = server.address()
+				const port = typeof address === "object" ? address?.port : undefined
 				const shell = execFile(
 					"sh",
 					[],
@@ -100,6 +100,19 @@ describe("installing the connector", () => {
 	it("is the script and the place the pages show", () => {
 		assert.isTrue(INSTALL_CONNECTOR.includes("/main/apps/connector/install.sh"))
 		assert.strictEqual(CONNECTOR, "~/.kira/bin/kira-connector")
+	})
+
+	it("runs the whole script to update, and fails when it can't be fetched", () => {
+		const mine = computer()
+		const update = () =>
+			spawnSync("sh", ["-c", UPDATE_CONNECTOR], {
+				encoding: "utf8",
+				env: { HOME: mine.home, PATH: `${mine.folder}:/usr/bin:/bin` },
+			})
+		program(mine.folder, "curl", "exit 22")
+		assert.notStrictEqual(update().status, 0)
+		program(mine.folder, "curl", "echo 'exit 3'")
+		assert.strictEqual(update().status, 3)
 	})
 
 	it.live("fetches the newest release, and the next one in its place", () =>

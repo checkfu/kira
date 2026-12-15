@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun"
-import { CONNECTOR, INSTALL_CONNECTOR } from "@kira/wire/ConnectorInstall"
+import { CONNECTOR, UPDATE_CONNECTOR } from "@kira/wire/ConnectorInstall"
 import * as Clock from "effect/Clock"
 import { CliError } from "effect/cli"
 import * as Console from "effect/Console"
@@ -203,7 +203,7 @@ const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 	update: Effect.gen(function* () {
 		const spawner = yield* ChildProcessSpawner
 		const code = yield* spawner.exitCode(
-			ChildProcess.make("sh", ["-c", INSTALL_CONNECTOR], { stdout: "inherit", stderr: "inherit" }),
+			ChildProcess.make("sh", ["-c", UPDATE_CONNECTOR], { stdout: "inherit", stderr: "inherit" }),
 		)
 		if (code !== 0) {
 			return yield* notDone("It was not updated: the one that was here still is.")
