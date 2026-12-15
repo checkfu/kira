@@ -14,18 +14,6 @@ export const styles = stylex.create({
 	// what only a phone says, and what only a wider screen offers
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
-	// the tools sit together, apart from the actions after them
-	// a phone's bar has no room for them beside the file's name, and with the sides put away
-	// there is nowhere to style what they add: a phone looks, presents and comments
-	// the tools float at the bottom of the canvas, in the middle; a phone has no room beside its zoom
-	// and draws with a finger on what is there
-	tools: {
-		position: "absolute",
-		insetBlockEnd: 12,
-		insetInlineStart: "50%",
-		transform: "translateX(-50%)",
-		display: { default: "flex", [NARROW]: "none" },
-	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	// the selected layer's own buttons, in the bar as if they stood there themselves
 	layerTools: { display: { default: "contents", [NARROW]: "none" } },
@@ -52,12 +40,11 @@ export const styles = stylex.create({
 	around: { display: "flex", flex: 1, minWidth: 0, minHeight: 0 },
 	hint: {
 		position: "absolute",
-		// above the tools, which float in the middle of the canvas's foot: beside them a line
-		// of any length ran under the bar and was cut off
-		insetBlockEnd: { default: 64, [NARROW]: 72 },
+		// clear of the zoom: beside it while there is room, on a phone above it
+		insetBlockEnd: { default: 12, [NARROW]: 72 },
 		insetInlineStart: 12,
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
-		maxWidth: { default: "calc(100% - 24px)", [NARROW]: "none" },
+		maxWidth: { default: "calc(100% - 220px)", [NARROW]: "none" },
 		margin: 0,
 		paddingBlock: 6,
 		paddingInline: 10,
