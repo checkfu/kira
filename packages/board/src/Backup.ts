@@ -102,6 +102,8 @@ export const TABLES = [
 	"chat_app_sessions",
 	"bot_handoffs",
 	"bot_note_proposals",
+	"bot_suggestions",
+	"main_bots",
 	"bot_watch_hits",
 	"bot_code",
 	"connections",
@@ -256,6 +258,9 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_handoffs: "person = ?1",
 	// a note proposed from a teammate's conversation: its text is theirs and the bot's person's alone
 	bot_note_proposals: "from_person = ?1 OR bot IN (SELECT id FROM bots WHERE owner = ?1)",
+	// what a bot suggested to its person, and which bot is their main one: theirs alone
+	bot_suggestions: "person = ?1",
+	main_bots: "person = ?1",
 	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
 	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	bot_note_history: "person = ?1",

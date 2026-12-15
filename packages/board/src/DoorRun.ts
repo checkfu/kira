@@ -33,6 +33,7 @@ import type { DoorFinders } from "./DoorFinders.ts"
 import type { DoorTables } from "./DoorTables.ts"
 import { ADDED_WITH } from "./Records.ts"
 import { handoffChatId } from "./BotHandoffs.ts"
+import { suggestionId } from "./BotSuggestions.ts"
 import { shortOf } from "./BotTasks.ts"
 import type { Command, LinkWord, DoorCall, Done, RunsAsLine } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
@@ -1782,6 +1783,25 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 					throw refusal("NotFound", "You have no note at that path: whoami lists them.")
 				}
 				return { done: note.text }
+			}
+			case "TaskSuggest": {
+				const given = decode(Acts.TaskSuggest.input, input)
+				board.botSuggestions.suggestTask(
+					{ id: suggestionId(call.actor.by, key), ...given },
+					call.actor,
+				)
+				return {
+					done: "Suggested it: a card in your conversation. Nothing is set until they add it.",
+				}
+			}
+			case "WorkOffer": {
+				const given = decode(Acts.WorkOffer.input, input)
+				const { id, number } = findIssue(given.issue)
+				board.botSuggestions.offerWork(
+					{ id: suggestionId(call.actor.by, key), issue: id, plan: given.plan },
+					call.actor,
+				)
+				return issue(number, "Offered to take")
 			}
 			case "TaskAdd": {
 				const given = decode(Acts.TaskAdd.input, input)

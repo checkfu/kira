@@ -232,6 +232,10 @@ const ROWS = {
 	BotNoteProposals: {
 		none: "notes proposed for a bot: its person's alone, from teammates' conversations with it, never a direct conversation's",
 	},
+	BotSuggestions: { none: "what a bot suggests to its person" },
+	BotSuggestionAnswer: { none: "what a bot suggests to its person" },
+	BotCheckIn: { none: "bots" },
+	BotCheckInSet: { none: "bots" },
 	BotNoteProposalAnswer: { none: "notes proposed for a bot: its person's alone" },
 	BotChatHandoffs: { none: "a bot's chat: not a direct conversation" },
 	HostedBotRemove: { none: "bots" },

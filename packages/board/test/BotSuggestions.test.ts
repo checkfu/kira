@@ -1,0 +1,255 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { ANSWERED_SHOWN, SUGGESTIONS_OPEN } from "../src/BotSuggestions.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/DoorSchemas.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// What a bot suggests changes nothing until its person presses: then the task is made, or the issue
+// is the bot's, as that person, and their Undo takes it back.
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const REX = `agent_${"b".repeat(32)}`
+const NOW = Date.UTC(2026, 11, 14, 8, 0)
+const HOUR = 60 * 60_000
+const TASK = {
+	what: "List what is due.",
+	cron: "0 9 * * 1-5",
+	timezone: "UTC",
+	why: "You ask daily.",
+}
+
+const tag = (work: () => void): string => {
+	try {
+		work()
+		return "ran"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+
+const world = () => {
+	const sql = memory()
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEN, person(ADA, 1))
+	board.people.join(BEN, "Ben", person(BEN, 1))
+	for (const [id, name] of [
+		[MAX, "Max"],
+		[REX, "Rex"],
+	] as const) {
+		board.hosted.make({ id, name, emoji: "🦊", instructions: "Be brief." }, person(ADA, 2), null)
+		board.hosted.made(id, { agent: `host_${name}`, vault: "vlt", keyDigest: name }, 3)
+	}
+	board.issues.file({ id: "i1", title: "Fix the crash" }, person(ADA, 4), "file")
+	const door = makeDoor(board, true)
+	let ids = 0
+	const call: DoorCall = {
+		actor: { by: MAX, kind: "agent", for: ADA, door: "mcp", at: NOW },
+		link: (path) => path,
+		newId: (type) => `${type}_${(ids += 1)}`,
+	}
+	const suggest = (key: string, more: Partial<typeof TASK> = {}) =>
+		door.act({ command: "TaskSuggest", input: { ...TASK, ...more }, key }, call)
+	const offer = (key: string) =>
+		door.act(
+			{ command: "WorkOffer", input: { issue: "KIR-1", plan: "Find it, fix it." }, key },
+			call,
+		)
+	const cards = (at = NOW + 1) => board.botSuggestions.of(MAX, person(ADA, at))
+	const answer = (
+		id: string | undefined,
+		how: "add" | "dismiss" | "undo",
+		by = ADA,
+		at = NOW + 1,
+	) => board.botSuggestions.answer(id ?? "", how, person(by, at))
+	return { sql, board, suggest, offer, cards, answer }
+}
+
+describe("a task a bot suggests", () => {
+	it("is a card and nothing else until its person adds it, and Undo takes the task back", () => {
+		const { sql, board, suggest, cards, answer } = world()
+		suggest("s1")
+		const [card] = cards()
+		assert.deepStrictEqual(
+			[card?.state, card?.words, card?.of],
+			["open", TASK.what, { _tag: "Task", cron: TASK.cron, timezone: "UTC" }],
+		)
+		assert.deepStrictEqual(board.tasks.of(MAX, ADA), [])
+		assert.deepStrictEqual(sql.all("SELECT id FROM notices"), [])
+		// nobody else sees or answers it
+		assert.strictEqual(
+			tag(() => board.botSuggestions.of(MAX, person(BEN, NOW))),
+			"NotFound",
+		)
+		assert.strictEqual(
+			tag(() => answer(card?.id, "add", BEN)),
+			"NotFound",
+		)
+
+		answer(card?.id, "add")
+		answer(card?.id, "add")
+		assert.deepStrictEqual(
+			board.tasks.of(MAX, ADA).map((task) => [task.prompt, task.cron]),
+			[[TASK.what, TASK.cron]],
+		)
+		assert.strictEqual(cards()[0]?.state, "added")
+		answer(card?.id, "undo")
+		assert.deepStrictEqual(board.tasks.of(MAX, ADA), [])
+		assert.strictEqual(cards()[0]?.state, "open")
+		// and it can be added again
+		answer(card?.id, "add")
+		assert.strictEqual(board.tasks.of(MAX, ADA).length, 1)
+		// answered a while ago, its card is gone
+		assert.deepStrictEqual(cards(NOW + 2 + ANSWERED_SHOWN), [])
+	})
+
+	it("is not made again once dismissed, nor twice, and one that can't be kept is refused at once", () => {
+		const { suggest, cards, answer } = world()
+		suggest("s1")
+		suggest("s1")
+		assert.strictEqual(cards().length, 1)
+		assert.strictEqual(
+			tag(() => suggest("s2", { what: "list  what is DUE." })),
+			"Changed",
+		)
+		answer(cards()[0]?.id, "dismiss")
+		assert.strictEqual(
+			tag(() => suggest("s3")),
+			"Changed",
+		)
+		answer(cards()[0]?.id, "undo")
+		assert.strictEqual(cards()[0]?.state, "open")
+		assert.strictEqual(
+			tag(() => suggest("s4", { what: "Often", cron: "* * * * *" })),
+			"BadInput",
+		)
+		assert.strictEqual(
+			tag(() => suggest("s5", { what: " " })),
+			"BadInput",
+		)
+	})
+
+	it("waits with a few others at most: the oldest falls away", () => {
+		const { suggest, cards, answer } = world()
+		suggest("first", { what: "The first" })
+		const first = cards()[0]?.id
+		for (let index = 0; index < SUGGESTIONS_OPEN; index += 1) {
+			suggest(`s${index}`, { what: `Number ${index}` })
+		}
+		assert.deepStrictEqual(
+			cards().map((card) => card.words),
+			["Number 0", "Number 1", "Number 2", "Number 3", "Number 4"],
+		)
+		assert.strictEqual(
+			tag(() => answer(first, "add")),
+			"Changed",
+		)
+	})
+})
+
+describe("an issue a bot offers to take", () => {
+	it("is given to it at its person's press, as them, and Undo puts it back", () => {
+		const { board, offer, cards, answer } = world()
+		offer("o1")
+		const [card] = cards()
+		assert.deepStrictEqual(card?.of, {
+			_tag: "Work",
+			issue: "i1",
+			number: 1,
+			title: "Fix the crash",
+		})
+		assert.isNull(board.issues.get("i1")?.delegate)
+		answer(card?.id, "add")
+		assert.strictEqual(board.issues.get("i1")?.delegate, MAX)
+		const line = board.history("issue", "i1").findLast((each) => each.field === "delegate")
+		assert.deepStrictEqual([line?.by, line?.kind], [ADA, "person"])
+		answer(card?.id, "undo")
+		assert.isNull(board.issues.get("i1")?.delegate)
+		answer(card?.id, "dismiss")
+		assert.strictEqual(
+			tag(() => offer("o2")),
+			"Changed",
+		)
+	})
+
+	it("falls away when the issue is finished before its person answers", () => {
+		const { board, offer, cards, answer } = world()
+		offer("o1")
+		const id = cards()[0]?.id
+		board.issues.edit(
+			"i1",
+			"status",
+			board.issues.get("i1")?.status ?? "",
+			"done",
+			person(ADA, NOW + 1),
+			"done",
+		)
+		assert.deepStrictEqual(cards(), [])
+		assert.strictEqual(
+			tag(() => answer(id, "add")),
+			"Changed",
+		)
+		assert.strictEqual(
+			tag(() => offer("o2")),
+			"BadInput",
+		)
+	})
+})
+
+describe("a main bot's check-in", () => {
+	it("is off until its person turns it on, for one bot at a time, at most once a day", () => {
+		const { board } = world()
+		const on = (bot: string) => board.botSuggestions.checkIn(bot, person(ADA, NOW))
+		const set = (bot: string, to: boolean, by = ADA) =>
+			board.botSuggestions.setCheckIn(bot, to, "Europe/London", person(by, NOW))
+		assert.deepStrictEqual(on(MAX), { on: false, task: null, other: null })
+		assert.deepStrictEqual(board.tasks.of(MAX, ADA), [])
+		assert.strictEqual(
+			tag(() => set(MAX, true, BEN)),
+			"NotFound",
+		)
+
+		set(MAX, true)
+		const [task] = board.tasks.of(MAX, ADA)
+		assert.deepStrictEqual([task?.cron, task?.timezone], ["0 9 * * 1-5", "Europe/London"])
+		assert.strictEqual(task?.nextAt, NOW + HOUR)
+		const move = (cron: string) => board.tasks.edit(task?.id ?? "", { cron }, person(ADA, NOW))
+		assert.strictEqual(
+			tag(() => move("0 9,17 * * *")),
+			"BadInput",
+		)
+		assert.strictEqual(
+			tag(() => move("*/30 * * * *")),
+			"BadInput",
+		)
+		assert.strictEqual(
+			tag(() => move("30 7 * * *")),
+			"ran",
+		)
+
+		// another is made the main one: the first checks in no more
+		set(REX, true)
+		assert.deepStrictEqual(board.tasks.of(MAX, ADA), [])
+		assert.deepStrictEqual([on(MAX).on, on(MAX).other, on(REX).on], [false, "Rex", true])
+		// turned off where it is not on, the main one stays
+		set(MAX, false)
+		assert.isTrue(on(REX).on)
+		set(REX, false)
+		assert.deepStrictEqual(board.tasks.of(REX, ADA), [])
+	})
+
+	it("is off again once its task is taken away", () => {
+		const { board } = world()
+		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
+		const { task } = board.botSuggestions.checkIn(MAX, person(ADA, NOW))
+		board.tasks.remove(task ?? "", person(ADA, NOW))
+		assert.isFalse(board.botSuggestions.checkIn(MAX, person(ADA, NOW)).on)
+		board.botSuggestions.setCheckIn(MAX, true, "UTC", person(ADA, NOW))
+		assert.isTrue(board.botSuggestions.checkIn(MAX, person(ADA, NOW)).on)
+	})
+})
