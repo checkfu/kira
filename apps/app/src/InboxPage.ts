@@ -94,6 +94,18 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 	return `${isNoticeReason(reason) ? said[reason] : `${who}${via} did something there`}${more}`
 }
 
+/**
+ * Whether a tab lists a notice: Everything lists all; Mentions and Assigned each list a notice
+ * any of whose reasons is theirs. A server from before names the strongest reason only.
+ */
+export const inTab = (
+	shows: "all" | "mentions" | "assigned" | "approvals",
+	notice: Pick<InboxNotice, "reason" | "reasons">,
+) => {
+	const reason = shows === "mentions" ? "mention" : "assigned"
+	return shows === "all" || notice.reasons.includes(reason) || notice.reason === reason
+}
+
 /** A notice as an inbox row: its subject, what happened, and a link to it. */
 const rowOf = (
 	notice: InboxNotice,
@@ -231,11 +243,7 @@ export const InboxPage = Html.component({
 	view: (h, model) => {
 		const now = nowOf(h)
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
-		const shown = (inbox?.entries ?? []).filter(
-			(notice) =>
-				h.props.shows === "all" ||
-				notice.reason === (h.props.shows === "mentions" ? "mention" : "assigned"),
-		)
+		const shown = (inbox?.entries ?? []).filter((notice) => inTab(h.props.shows, notice))
 		const { shows } = h.props
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)

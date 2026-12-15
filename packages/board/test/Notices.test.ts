@@ -149,6 +149,16 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).unread.assigned, 1)
 	})
 
+	it("a notice names every reason it stands on, and each tab's unread count goes by them", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		say(made, "m", "t", `@${BEN} can you look`, ada())
+		made.issues.edit("t", "assignee", null, BEN, ada(), key())
+		const inbox = inboxOf(made, BEN)
+		assert.deepStrictEqual(inbox.entries[0]?.reasons, ["mention", "assigned"])
+		assert.deepStrictEqual(inbox.unread, { all: 1, mention: 1, assigned: 1 })
+	})
+
 	it("posting follows the thread; followers hear replies, one notice per thread", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
