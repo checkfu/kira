@@ -1405,6 +1405,16 @@ const SENT_NEXT = `(${SENT} || COALESCE(${ofNext(RESUMES)}, ''))`
 /** How the key of a run again begins: the run it was, then the caller's key, so it can be done twice. */
 export const AGAIN = "again:"
 
+/** The run a person had this one from, by a retry or by running it again; undefined for one of its own. */
+const hadFrom = (run: AutomationRun): string | undefined => {
+	const key = run.triggerKey
+	return key.startsWith(RETRY)
+		? key.slice(RETRY.length)
+		: key.startsWith(AGAIN)
+			? key.slice(AGAIN.length).split(":")[0]
+			: undefined
+}
+
 /** The UTC day a moment falls on. */
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 
@@ -2536,15 +2546,6 @@ export const makeAutomations = (
 			WHERE type = 'automation' AND record = ? AND field IN ('turned_on', 'live')`,
 			id,
 		)[0]?.seq ?? 0
-	/** The run a person had this one from, by a retry or by running it again; undefined for one of its own. */
-	const hadFrom = (run: AutomationRun): string | undefined => {
-		const key = run.triggerKey
-		return key.startsWith(RETRY)
-			? key.slice(RETRY.length)
-			: key.startsWith(AGAIN)
-				? key.slice(AGAIN.length).split(":")[0]
-				: undefined
-	}
 	/** A run is done: that the runs a person had it from failed is put right, and withdrawn. */
 	const putRight = (run: AutomationRun): void => {
 		let from = hadFrom(run)

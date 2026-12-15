@@ -163,7 +163,13 @@ export const suggestionType = (sql: Sql): RecordType => ({
 			: [],
 })
 
-export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
+export const makeSuggestions = (
+	sql: Sql,
+	docs: Docs,
+	records: Records,
+	/** Tells the inbox that nothing of a suggestion waits to be decided any more. */
+	settled: (id: string) => void = () => undefined,
+) => {
 	const withHunks = (found: ReadonlyArray<typeof SuggestionRow.Type>): ReadonlyArray<Suggestion> =>
 		found.map((row) => ({
 			...row,
@@ -200,7 +206,11 @@ export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
 				(SELECT 1 FROM suggestion_hunks WHERE suggestion = ?1 AND state = 'open')`,
 			suggestion.id,
 		)
-		return existing(suggestion.id)
+		const now = existing(suggestion.id)
+		if (now.state !== "open") {
+			settled(suggestion.id)
+		}
+		return now
 	}
 
 	return {
@@ -367,6 +377,7 @@ export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
 					throw refusal("NotAllowedHere", "Every change of this suggestion was already decided.")
 				}
 				sql.run("UPDATE suggestions SET state = 'withdrawn', archived = 1 WHERE id = ?", id)
+				settled(id)
 				return existing(id)
 			}),
 	}
