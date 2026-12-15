@@ -1164,6 +1164,18 @@ const notSaved = (error: CheckfuError) => hostSaid(error)._tag === "NotSaved"
 const refusesWhileRunning = (error: { readonly status: number; readonly message: string }) =>
 	(error.status === 400 || error.status === 422) && error.message.includes("while_running")
 
+/** Whether a session of this project may use this credential for this repository. */
+const opens = (each: typeof VaultCredential.Type, repo: string, project?: string) =>
+	!each.archived_at &&
+	each.auth.scope?.match === "prefix" &&
+	covers(each.auth.scope.targets, repo) &&
+	// one a project's form made is that project's alone: a session of another does not
+	// get it. One from before the form, with no project named, is found as it was
+	(each.metadata?.["kira_project"] === undefined || each.metadata["kira_project"] === project)
+
+/** Where a repository's access is remembered: by repository and project. */
+const accessName = (repo: string, project?: string) => JSON.stringify([repo, project ?? null])
+
 const userMessage = (
 	text: string,
 	pictures: ReadonlyArray<Picture> = [],
@@ -1536,18 +1548,8 @@ export const makeCheckfu = (
 				return made.id
 			})
 
-		/** Whether a session of this project may use this credential for this repository. */
-		const opens = (each: typeof VaultCredential.Type, repo: string, project?: string) =>
-			!each.archived_at &&
-			each.auth.scope?.match === "prefix" &&
-			covers(each.auth.scope.targets, repo) &&
-			// one a project's form made is that project's alone: a session of another does not
-			// get it. One from before the form, with no project named, is found as it was
-			(each.metadata?.["kira_project"] === undefined || each.metadata["kira_project"] === project)
-
 		/** Where a repository's access was last found, by repository and project: ids alone. */
 		const accessFound = new Map<string, { readonly vault: string; readonly credential: string }>()
-		const accessName = (repo: string, project?: string) => JSON.stringify([repo, project ?? null])
 
 		/**
 		 * The credential the host keeps for a repository, with its vault: the first that is scoped to
@@ -1756,7 +1758,7 @@ export const makeCheckfu = (
 						),
 						options.environment === undefined ? environmentId : Effect.succeed(options.environment),
 						options.repo === undefined || options.bare === true
-							? Effect.succeed(undefined)
+							? Effect.undefined
 							: accessTo(options.repo, options.project),
 					],
 					{ concurrency: 3 },
