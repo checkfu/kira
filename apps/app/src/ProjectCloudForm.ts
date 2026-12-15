@@ -70,21 +70,26 @@ const sizeOf = Schema.decodeUnknownOption(CloudSize)
  * The value a draft makes, checked against the limits the agent service has, in the words a
  * person can act on: the first thing wrong, not all of them.
  */
+/** What each manager takes, as the agent service does: its own patterns (an exact version, never a range or a tag). */
+const PACKAGE_SAYS = {
+	apt: "a Debian package name: lowercase letters, digits and + . -, with no version.",
+	npm: "an npm package name: lowercase, with an exact version if any, such as typescript@5.6.2 (no tag or range).",
+	pip: "a PyPI package name, with an exact version if any, such as httpie==3.2.4 (no range).",
+} as const
+
 export const cloudFrom = (draft: CloudDraft): CloudFrom => {
 	const kinds = [
 		["apt", "Apt packages", linesOf(draft.apt)],
 		["npm", "npm packages", linesOf(draft.npm)],
 		["pip", "pip packages", linesOf(draft.pip)],
 	] as const
-	for (const [, label, names] of kinds) {
+	for (const [manager, label, names] of kinds) {
 		if (names.length > CLOUD_PACKAGES_MOST) {
 			return invalid(`${label}: at most ${CLOUD_PACKAGES_MOST}.`)
 		}
-		const bad = names.find((name) => !isPackageName(name))
+		const bad = names.find((name) => !isPackageName(manager, name))
 		if (bad !== undefined) {
-			return invalid(
-				`${label}: "${bad}" is not a package name from its registry (no spaces, options or archive files).`,
-			)
+			return invalid(`${label}: "${bad}" is not ${PACKAGE_SAYS[manager]}`)
 		}
 	}
 	if (draft.setup.length > CLOUD_SETUP_MOST) {

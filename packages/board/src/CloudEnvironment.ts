@@ -12,22 +12,37 @@ export const CLOUD_SETUP_MOST = 16_384
 export const CLOUD_HOSTS_MOST = 64
 
 /**
- * A package as its manager names it: no spaces and not an option (a name that begins with a dash
- * would be read by the installer as one). An archive file is not a name from the registry.
+ * A package as its manager names it, as the agent service takes it (its own patterns): apt a
+ * lowercase Debian name; npm a lowercase registry name, with an exact x.y.z version when it has
+ * one; pip a PyPI name, with an exact == version when it has one. No spaces or options, and no
+ * archive file: that is a name from the registry. A range or a tag ("react@18", "tool>=2") is refused by it.
  */
-const PackageName = Schema.String.check(
-	Schema.isMinLength(1),
-	Schema.isMaxLength(214),
-	Schema.isPattern(/^[A-Za-z0-9@][A-Za-z0-9@._+:/=~^<>-]*$/u),
-	Schema.makeFilter(
-		(name: string) =>
-			!/\.(?:tgz|tar|tar\.gz|tar\.bz2|zip|whl|egg)(?:@|\[|==|$)/iu.test(name) ||
-			`${name} names an archive file: name a package from the registry`,
-	),
-)
-/** Whether a text is a package's name from its registry: what the form checks a line against. */
-export const isPackageName = Schema.is(PackageName)
-const Packages = Schema.Array(PackageName).check(Schema.isMaxLength(CLOUD_PACKAGES_MOST))
+const PACKAGE_PATTERNS = {
+	apt: /^[a-z0-9][a-z0-9+.-]*[a-z0-9+]$/u,
+	npm: /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*(?:@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)?$/u,
+	pip: /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?:\[[A-Za-z0-9._,-]+\])?(?:==[0-9A-Za-z.+!_-]+)?$/u,
+} as const
+export type PackageManager = keyof typeof PACKAGE_PATTERNS
+const PACKAGE_LONGEST = { apt: 100, npm: 214, pip: 100 } as const
+const packageName = (manager: PackageManager) =>
+	Schema.String.check(
+		Schema.isMinLength(1),
+		Schema.isMaxLength(PACKAGE_LONGEST[manager]),
+		Schema.isPattern(PACKAGE_PATTERNS[manager]),
+		Schema.makeFilter(
+			(name: string) =>
+				manager === "apt" ||
+				!/\.(?:tgz|tar|tar\.gz|tar\.bz2|tbz|tbz2|tar\.xz|txz|zip|whl|egg)(?:@|\[|==|$)/iu.test(
+					name,
+				) ||
+				`${name} names an archive file: name a package from the registry`,
+		),
+	)
+const packages = (manager: PackageManager) =>
+	Schema.Array(packageName(manager)).check(Schema.isMaxLength(CLOUD_PACKAGES_MOST))
+/** Whether a text is a package's name for its manager: what the form checks a line against. */
+export const isPackageName = (manager: PackageManager, name: string): boolean =>
+	Schema.is(packageName(manager))(name)
 
 /** A host a limited network lets through: its exact name, with no wildcard, scheme, path or spaces. */
 const Host = Schema.String.check(
@@ -63,9 +78,9 @@ export type CloudSize = typeof CloudSize.Type
 
 /** The project's cloud environment. */
 export const CloudEnvironment = Schema.Struct({
-	apt: Packages,
-	npm: Packages,
-	pip: Packages,
+	apt: packages("apt"),
+	npm: packages("npm"),
+	pip: packages("pip"),
 	/** a bash script run as root each time the machine starts or wakes, after the packages */
 	setup: Schema.String.check(Schema.isMaxLength(CLOUD_SETUP_MOST)),
 	size: CloudSize,
