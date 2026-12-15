@@ -197,6 +197,7 @@ import {
 import { BringPictures } from "../kira/DesignPictures.ts"
 import type { HeldFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
+import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
 import { layerOfMenuRow, SidePanel } from "./SidePanel.ts"
@@ -313,6 +314,16 @@ const ReadDeep = Command.make("DesignPage.ReadDeepPick", {}, () =>
 
 const ReadCalm = Command.make("DesignPage.ReadCalmBots", {}, () =>
 	Effect.map(readCalmBots, (on) => DesignPageMessage.ReadCalmBots({ on })),
+)
+
+/** One list, so a design with none folded is seen not to change. */
+const NONE_FOLDED: ReadonlyArray<string> = []
+
+const ReadFolded = Command.make(
+	"DesignPage.ReadFolds",
+	{ args: { design: Schema.String } },
+	({ design }) =>
+		Effect.map(readFolds(design), (folded) => DesignPageMessage.ReadFolds({ folded })),
 )
 
 const ReadDigits = Command.make("DesignPage.ReadNumberZoom", {}, () =>
@@ -526,6 +537,8 @@ const DesignPageMade = Html.component({
 		),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
+		/** the frames folded in the list of layers; none when left out */
+		folded: Schema.optional(Schema.Array(Schema.String)),
 		/** the page whose name is being typed over in the list of pages */
 		renamingPage: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the design's name in the header: shown, or being typed in its place */
@@ -799,6 +812,7 @@ const DesignPageMade = Html.component({
 			ReadDeep.make(),
 			ReadCalm.make(),
 			ReadDigits.make(),
+			ReadFolded.make({ design: $.props.id }),
 			ReadFormats.make(),
 		),
 	update: ($, message) => {
@@ -1186,6 +1200,14 @@ const DesignPageMade = Html.component({
 			}))
 		}
 		/** Copies made by a carry, added in one edit and picked in place of the layers they are of. */
+		/** The frames folded in the list from now on, kept in this browser when they are others. */
+		const folds = $.model.folded ?? NONE_FOLDED
+		const fold = (folded: ReadonlyArray<string>) =>
+			folded === folds
+				? $.evolve({})
+				: $.evolve({ folded: [...folded] }).run(
+						KeepFolds.make({ design: $.props.id, folded: [...folded] }).pipe(Command.asNoop),
+					)
 		const addCopies = (changes: ReadonlyArray<Change>, copies: ReadonlyArray<string>) => {
 			const [first] = copies
 			return (first === undefined ? $.evolve({}) : adding(changes)).evolve({
@@ -1860,6 +1882,9 @@ const DesignPageMade = Html.component({
 			// a pin opens its comment with the comments shown
 			ClickedPin: ({ comment }) => opened(comment).evolve({ side: shown }),
 			CanceledComment: () => $.evolve({ selected: null, side: closed }),
+			ReadFolds: ({ folded }) => $.evolve({ folded: [...folded] }),
+			ToggledFold: ({ frame }) => fold(foldToggled(folds, frame)),
+			ShownPicked: ({ layer }) => fold(openedTo(folds, layers, layer)),
 			RenamingLayer: ({ layer }) =>
 				readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer }),
 			// only the row still open takes its name: a field says its change as it leaves the page,
@@ -2662,6 +2687,14 @@ const DesignPageMade = Html.component({
 								: changesOf(resizedBy(layers, pickedSizes(), axis, by))
 						return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
 					}
+					case "foldAll":
+						return fold(allFolded(folds, layers))
+					case "rename":
+						return selected === undefined || readFile($.queries)?.archived === true
+							? $.model
+							: fold(openedTo(folds, layers, selected.id)).evolve({
+									renaming: selected.id,
+								})
 					case "togglePins":
 						return $.evolve({ pinsHidden: $.model.pinsHidden !== true })
 					case "zoomIn":
@@ -3991,6 +4024,7 @@ const DesignPageMade = Html.component({
 										also,
 										hovered: model.hovered ?? null,
 										renaming: model.renaming,
+										folded: new Set(model.folded ?? []),
 										versionsOpen: model.versionsOpen === true,
 										stepped: model.stepped ?? null,
 										versions,
@@ -4008,6 +4042,8 @@ const DesignPageMade = Html.component({
 											renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
 											flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
 											dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
+											folded: (frame) => DesignPageMessage.ToggledFold({ frame }),
+											shown: (layer) => DesignPageMessage.ShownPicked({ layer }),
 											versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
 											versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
 											stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),

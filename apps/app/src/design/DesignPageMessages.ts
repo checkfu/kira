@@ -171,6 +171,11 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	OpenedComment: { id: Schema.String },
 	/** the person no longer wants to comment on the selected layer */
 	CanceledComment: {},
+	/** the frames folded in the list of layers, as this browser keeps them for the design */
+	ReadFolds: { folded: Schema.Array(Schema.String) },
+	ToggledFold: { frame: Schema.String },
+	/** a layer was picked: its row is listed, whatever was folded */
+	ShownPicked: { layer: Schema.String },
 	/** a layer's row was opened to rename it, or closed (null) */
 	RenamingLayer: { layer: Schema.NullOr(Schema.String) },
 	/** a layer was given a name in its row */
