@@ -2090,6 +2090,14 @@ export class TableViewChange extends Rpc.make("TableViewChange", {
 	error: Refused,
 }) {}
 
+/** One page of a table's rows. */
+export const RowPage = Schema.Struct({
+	rows: Schema.Array(DataRow),
+	next: Schema.NullOr(Schema.String),
+	/** how many the table has, with its first page; null with the rest, and from a board of before */
+	total: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
+
 /** A table's rows a page at a time, in the order they were added. */
 export class RowList extends Rpc.make("RowList", {
 	payload: {
@@ -2098,7 +2106,7 @@ export class RowList extends Rpc.make("RowList", {
 		take: Take,
 		archived: Schema.optional(Schema.Boolean),
 	},
-	success: Schema.Struct({ rows: Schema.Array(DataRow), next: Schema.NullOr(Schema.String) }),
+	success: RowPage,
 	error: Refused,
 }) {}
 
