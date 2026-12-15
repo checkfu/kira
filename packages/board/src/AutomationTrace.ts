@@ -1,3 +1,4 @@
+import { filledIn } from "./AutomationFill.ts"
 import { OUTPUT_MOST, shownOutput } from "./AutomationGraph.ts"
 import type { Definition, Step, TraceStep } from "./Automations.ts"
 import { requestWords } from "./WebHeaders.ts"
@@ -7,8 +8,9 @@ type Json = Schema.Json
 
 // A run's steps as a person reads them. Checkfu answers each step it ran with what went wrong
 // there and what it gave back, and keeps no step's filled-in input. So beside each, Kira puts the
-// step as its version wrote it, which is certain, and never a value it would have to guess. Steps
-// of the version the run never came to are listed after, saying so.
+// step as its version wrote it, and that text filled in from what it holds (AutomationFill.ts),
+// never a value it would have to guess. Steps of the version the run never came to are listed
+// after, saying so.
 
 /** A step Checkfu ran, with nothing yet of what its version wrote. */
 export const ranStep = (
@@ -18,6 +20,7 @@ export const ranStep = (
 	output: null,
 	kind: null,
 	written: null,
+	filled: null,
 	reached: true,
 	tookMs: null,
 	tokens: null,
@@ -33,71 +36,84 @@ const shownText = (value: Json): string => {
 	return typeof shown === "string" ? shown : JSON.stringify(shown, null, 2)
 }
 
+const cutOrNone = (text: string | null): string | null => (text === null ? null : cut(text))
+
 /**
  * A step as its version wrote it, as text a person reads: its words, its request, its rules.
  * Nothing in it is filled in, and a tool's input goes through the same hiding as an output.
  */
-export const writtenOf = (step: Step): string | null => {
+const wordsOf = (step: Step): string | null => {
 	switch (step.kind) {
 		case "agent":
-			return cut(step.prompt)
+			return step.prompt
 		case "tool":
-			return cut(
-				`${step.connection ?? "(no app)"} · ${step.tool ?? "(no tool)"}\n${shownText(step.input)}`,
-			)
+			return `${step.connection ?? "(no app)"} · ${step.tool ?? "(no tool)"}\n${shownText(step.input)}`
 		case "web":
-			return cut(requestWords(step))
+			return requestWords(step)
 		case "code":
-			return cut(step.script)
+			return step.script
 		case "act":
-			return cut(`${step.command} ${JSON.stringify(step.input)}`)
+			return `${step.command} ${JSON.stringify(step.input)}`
 		case "if":
-			return cut(
-				[
-					...step.rules.map((rule) => `If ${rule.when}: ${rule.next ?? "end"}`),
-					`Otherwise: ${step.otherwise ?? "end"}`,
-				].join("\n"),
-			)
+			return [
+				...step.rules.map((rule) => `If ${rule.when}: ${rule.next ?? "end"}`),
+				`Otherwise: ${step.otherwise ?? "end"}`,
+			].join("\n")
 		case "decide":
-			return cut(
-				[
-					step.question,
-					...Object.entries(step.paths).map(([answer, next]) => `${answer}: ${next ?? "end"}`),
-				].join("\n"),
-			)
+			return [
+				step.question,
+				...Object.entries(step.paths).map(([answer, next]) => `${answer}: ${next ?? "end"}`),
+			].join("\n")
 		case "transform":
-			return cut(step.template)
+			return step.template
 		case "loop":
-			return cut(`For each of ${step.items}, at most ${step.max}: ${step.each}`)
+			return `For each of ${step.items}, at most ${step.max}: ${step.each}`
 		case "wait":
 			return `${step.seconds} seconds`
 		case "approve":
-			return cut(step.message)
+			return step.message
 		case "sub":
 			return step.automation
 		case "parallel":
 			return step.branches.join(", ")
 		case "end":
-			return step.result === undefined ? null : cut(step.result)
+			return step.result ?? null
 	}
 }
 
+/** The same, cut as an output is. */
+export const writtenOf = (step: Step): string | null => cutOrNone(wordsOf(step))
+
 /**
  * The steps Checkfu ran, each with what its version wrote, then the version's steps the run never
- * came to. With no version to read, the steps stand as Checkfu ran them.
+ * came to. With no version to read, the steps stand as Checkfu ran them. What a step gave back comes
+ * here whole, so a later step can be filled in from it, and is cut as it leaves. `trigger` is the
+ * body the run started with; null when it isn't known.
  */
 export const withWritten = (
 	definition: Definition | null,
 	ran: ReadonlyArray<TraceStep>,
+	trigger: Json | null = null,
 ): ReadonlyArray<TraceStep> => {
+	const shown = ran.map((step) =>
+		step.output === null ? step : { ...step, output: shownOutput(step.output) },
+	)
 	if (definition === null) {
-		return ran
+		return shown
 	}
+	const filled = filledIn(definition, ran, trigger, wordsOf)
 	const came = new Set(ran.map((step) => step.step))
 	return [
-		...ran.map((step) => {
+		...shown.map((step, index) => {
 			const wrote = definition.steps[step.step]
-			return wrote === undefined ? step : { ...step, kind: wrote.kind, written: writtenOf(wrote) }
+			return wrote === undefined
+				? step
+				: {
+						...step,
+						kind: wrote.kind,
+						written: writtenOf(wrote),
+						filled: cutOrNone(filled[index] ?? null),
+					}
 		}),
 		...Object.entries(definition.steps)
 			.filter(([id]) => !came.has(id))

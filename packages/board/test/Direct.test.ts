@@ -341,6 +341,8 @@ const ROWS = {
 	AutomationsPause: { none: "automations" },
 	AutomationRunRetry: { none: "runs: none starts from a direct conversation (below)" },
 	AutomationRunStop: { none: "runs" },
+	AutomationRunGet: { none: "runs" },
+	AutomationRunAgain: { none: "runs: none starts from a direct conversation (below)" },
 	AutomationRunTrace: { none: "runs" },
 	AutomationRunsListed: { none: "runs" },
 	AutomationTurnOff: { none: "automations" },

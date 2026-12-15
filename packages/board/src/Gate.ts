@@ -262,6 +262,9 @@ export const REACH = {
 	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationsPause: { person: "PauseAutomations" },
 	AutomationRunRetry: { person: "RetryRun" },
+	AutomationRunAgain: { person: "RetryRun" },
+	// what it was given is the runs-as person's and their agents' alone, at the board (`runRead`)
+	AutomationRunGet: "read",
 	AutomationRunStop: { person: "StopRun" },
 	// the runs-as person's and their agents' alone, at the board (`traced`)
 	AutomationRunTrace: "read",
