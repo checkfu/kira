@@ -439,6 +439,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const tendBots = yield* makeBotTending(
 					checkfu,
 					behind("workspace: tending a bot behind an answer died"),
+					(server) => askTools(web, server),
 				).pipe(
 					Effect.provide([
 						Layer.succeed(Services.Board, board),

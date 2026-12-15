@@ -85,6 +85,8 @@ const setUp = (
 		) => Effect.Effect<string, CheckfuError>
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
+		/** The tools a server lists when asked with no key: by default, none (it wants a key, or is down). */
+		readonly lists?: (server: string) => Effect.Effect<ReadonlyArray<string> | undefined>
 	} = {},
 ) =>
 	Effect.gen(function* () {
@@ -147,8 +149,10 @@ const setUp = (
 					Effect.sync(() => void archived.push(agent)),
 				),
 		}
-		const tend = yield* makeBotTending(checkfu, (work) =>
-			Effect.sync(() => void held.push(work)),
+		const tend = yield* makeBotTending(
+			checkfu,
+			(work) => Effect.sync(() => void held.push(work)),
+			options.lists,
 		).pipe(
 			Effect.provide([
 				Layer.succeed(BoardService, options.given?.(board) ?? board),
@@ -886,9 +890,10 @@ describe("a bot's agent and its connections", () => {
 		auth: { type: "static_secret", scope: { match: "exact", targets: [SERVER] } },
 	}
 	/** Max, made, with a working connection that has both tools confirmed. */
-	const connected = () =>
+	const connected = () => connectedWith({})
+	const connectedWith = (options: Parameters<typeof setUp>[0]) =>
 		Effect.gen(function* () {
-			const made = yield* setUp()
+			const made = yield* setUp(options)
 			yield* made.tend
 			yield* made.land
 			made.board.connections.start(
@@ -929,6 +934,95 @@ describe("a bot's agent and its connections", () => {
 				assert.strictEqual(apps.length, 1)
 			}),
 	)
+
+	describe("a server that needs no key", () => {
+		const both = ["search", "send"]
+
+		it.effect(
+			"is held once the server itself lists a confirmed tool, with no key on the host",
+			() =>
+				Effect.gen(function* () {
+					const asked: Array<string> = []
+					const { tend, land, apps } = yield* connectedWith({
+						lists: (server) =>
+							Effect.sync(() => {
+								asked.push(server)
+								return both
+							}),
+					})
+					yield* tend
+					yield* land
+					assert.strictEqual(apps.length, 1)
+					const [held] = apps[0]?.connections ?? []
+					assert.strictEqual(held?.url, SERVER)
+					assert.deepStrictEqual(held?.tools, [
+						{ name: "search", ask: false },
+						{ name: "send", ask: true },
+					])
+					assert.deepStrictEqual(asked, [SERVER])
+				}),
+		)
+
+		it.effect("is left off where the server wants a key, or lists none of what was confirmed", () =>
+			Effect.gen(function* () {
+				const wants = yield* connectedWith({ lists: () => Effect.undefined })
+				yield* wants.tend
+				yield* wants.land
+				assert.deepStrictEqual(wants.apps, [])
+				const other = yield* connectedWith({ lists: () => Effect.succeed(["something_else"]) })
+				yield* other.tend
+				yield* other.land
+				assert.deepStrictEqual(other.apps, [])
+			}),
+		)
+
+		it.effect(
+			"keeps a yes until the connection changes: a server briefly down takes nothing away",
+			() =>
+				Effect.gen(function* () {
+					let up = true
+					const asked: Array<string> = []
+					const { board, tend, land, apps } = yield* connectedWith({
+						lists: (server) =>
+							Effect.sync(() => {
+								asked.push(server)
+								return up ? both : undefined
+							}),
+					})
+					yield* tend
+					yield* land
+					assert.strictEqual(apps.length, 1)
+					// the server is down at the next look, and a policy changes: still held, and not asked again
+					up = false
+					board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 20), "p1")
+					yield* tend
+					yield* land
+					assert.deepStrictEqual(apps.at(-1)?.connections[0]?.tools, [
+						{ name: "search", ask: false },
+						{ name: "send", ask: false },
+					])
+					assert.strictEqual(asked.length, 1)
+				}),
+		)
+
+		it.effect("is held on its key once one stands, and not asked of the server then", () =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const { tend, land, apps, creds } = yield* connectedWith({
+					lists: (server) =>
+						Effect.sync(() => {
+							asked.push(server)
+							return undefined
+						}),
+				})
+				creds.push(KEY)
+				yield* tend
+				yield* land
+				assert.strictEqual(apps.length, 1)
+				assert.deepStrictEqual(asked, [])
+			}),
+		)
+	})
 
 	it.effect(
 		"follows a tool's policy, drops the connection when it breaks, and tells the agent of both",
