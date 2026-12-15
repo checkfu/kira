@@ -17,6 +17,8 @@ import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
+import { PicturesError } from "./Pictures.ts"
+import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
 import { makeSaying } from "./Saying.ts"
@@ -170,6 +172,8 @@ export interface BridgeOptions {
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
 	readonly places?: Places
+	/** Keeps the pictures sent to each session. Left out, a message with pictures is refused. */
+	readonly pictures?: Pictures
 	/** How often a going session's terminal is read for what it showed, in milliseconds. Left out, every two minutes. */
 	readonly shownEvery?: number
 	readonly log?: (line: string) => Effect.Effect<void>
@@ -190,7 +194,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		/** Whether a folder is there. One that cannot be looked at is not. */
 		const there = (path: string) => Effect.orElseSucceed(files.exists(path), () => false)
 
-		const { places } = options
+		const { places, pictures } = options
 		/**
 		 * Says a session's place to Kira. A place Kira will never take (it was built before
 		 * places, or no longer has the session) is not said again; one it could not be
@@ -331,7 +335,12 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					(each) => each.labels?.[SESSION_LABEL] === session && stateOf(each) !== "ended",
 				),
 			)
-		const saying = makeSaying(core, terminalOf, log)
+		const saying = makeSaying(
+			core,
+			terminalOf,
+			pictures?.keep ?? (() => new PicturesError({ message: "This machine keeps no pictures." })),
+			log,
+		)
 
 		/** Stops what a session's agent is doing, and says what came of it. */
 		const stop = (session: string) =>
@@ -354,6 +363,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			.withPermits(1)(
 				Effect.gen(function* () {
 					const sessions = yield* kira.sessions
+					// an archived session is not among them: the pictures sent to it go
+					yield* pictures?.clearBut(new Set(sessions.map(({ id }) => id))) ?? Effect.void
 					const marked = new Set(
 						(yield* core.list).flatMap((terminal) => terminal.labels?.[SESSION_LABEL] ?? []),
 					)
@@ -661,7 +672,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							// typed apart from the line: the core may wait for its person to finish typing
 							return Effect.forkScoped(
 								saying.say(words.session, words.text, words.pictures).pipe(
-									Effect.catch((error: CoreError) =>
+									Effect.catch((error: CoreError | PicturesError) =>
 										Effect.as(
 											log(`Could not type to ${words.session}: ${error.message}`),
 											"failed" as const,
