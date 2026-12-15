@@ -10,7 +10,7 @@ import { chrome } from "./chrome.ts"
 import { Icon, type IconName } from "./icons.ts"
 import { PALETTE_KEYS, QUICK_PICKS, sameColor, type PaletteSlot } from "./palette.ts"
 import { PalettePicker } from "./PalettePicker.ts"
-import { fonts, fontSizes, type StylePick, strokeWidths, type styleRows } from "./style.ts"
+import { fonts, fontSizes, nearest, type StylePick, strokeWidths, type styleRows } from "./style.ts"
 import { swatchFill, swatchStyles } from "./swatch.ts"
 
 // The Style panel: stroke and background colors, fill, stroke width and style, arrowheads and route,
@@ -152,16 +152,16 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 		]),
 		r.sticky && colors("note", "Note color", v.sticky, (color) => (color === null ? null : { _tag: "sticky", color })),
 		r.strokeWidth && row("width", "Stroke width", strokeWidths.map((w) =>
-			option(`w${w.value}`, w.label, v.strokeWidth === w.value, { _tag: "strokeWidth", width: w.value }, { text: w.value === 2 ? "—" : w.value === 4 ? "━" : "▬" }))),
+			option(`w${w.value}`, w.label, nearest(strokeWidths, v.strokeWidth) === w.value, { _tag: "strokeWidth", width: w.value }, { text: w.value === 1 ? "—" : w.value === 2 ? "━" : "▬" }))),
 		r.dash && row("dash", "Stroke style", [
 			option("solid", "Solid", v.dash === "solid", { _tag: "dash", dash: "solid" }, "thin"),
 			option("dashed", "Dashed", v.dash === "dashed", { _tag: "dash", dash: "dashed" }, "dashed"),
 			option("dotted", "Dotted", v.dash === "dotted", { _tag: "dash", dash: "dotted" }, "dotted"),
 		]),
-		r.roughness && row("roughness", "Hand-drawn", [
-			option("r0", "None", v.roughness === 0, { _tag: "roughness", roughness: 0 }, "smooth"),
-			option("r1", "Some", (v.roughness ?? 1) === 1, { _tag: "roughness", roughness: 1 }, "wobbly"),
-			option("r2", "A lot", v.roughness === 2, { _tag: "roughness", roughness: 2 }, "wild"),
+		r.roughness && row("roughness", "Sloppiness", [
+			option("r0", "Architect", v.roughness === 0, { _tag: "roughness", roughness: 0 }, "smooth"),
+			option("r1", "Artist", (v.roughness ?? 1) === 1, { _tag: "roughness", roughness: 1 }, "wobbly"),
+			option("r2", "Cartoonist", v.roughness === 2, { _tag: "roughness", roughness: 2 }, "wild"),
 		]),
 		r.edges && row("edges", "Edges", [
 			option("sharp", "Sharp", v.edges === "sharp", { _tag: "edges", edges: "sharp" }, "sharp"),
@@ -172,10 +172,8 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("elbow", "Elbow", v.route === "elbow", { _tag: "route", route: "elbow" }, "elbow"),
 			option("curved", "Curved", v.route === "curved", { _tag: "route", route: "curved" }, "curved"),
 		]),
-		r.heads && row("start", "Start", heads.map((x) => option(x.head, `Start: ${x.label}`, (v.startHead ?? "none") === x.head, { _tag: "startHead", head: x.head }, x.icon))),
-		r.heads && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
 		r.font && row("font", "Font", fonts.map((f) => option(f.label, f.label, v.font === f.value, { _tag: "font", font: f.value }, { text: "Aa", family: f.value }))),
-		r.font && row("size", "Font size", fontSizes.map((s) => option(s.label, `Size ${s.label}`, v.fontSize === s.value, { _tag: "fontSize", size: s.value }, { text: s.label }))),
+		r.font && row("size", "Font size", fontSizes.map((s) => option(s.label, `Size ${s.label}`, nearest(fontSizes, v.fontSize) === s.value, { _tag: "fontSize", size: s.value }, { text: s.label }))),
 		r.align && row("textAlign", "Text align", [
 			option("left", "Left", (v.align ?? "left") === "left", { _tag: "align", align: "left" }, "textLeft"),
 			option("center", "Center", v.align === "center", { _tag: "align", align: "center" }, "textCenter"),
@@ -186,6 +184,8 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("middle", "Middle", (v.valign ?? "middle") === "middle", { _tag: "valign", valign: "middle" }, "alignCenterV"),
 			option("bottom", "Bottom", v.valign === "bottom", { _tag: "valign", valign: "bottom" }, "alignBottom"),
 		]),
+		r.heads && row("start", "Start", heads.map((x) => option(x.head, `Start: ${x.label}`, (v.startHead ?? "none") === x.head, { _tag: "startHead", head: x.head }, x.icon))),
+		r.heads && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
 		// named as every other row is; the slider keeps the name for a screen reader
 		r.any && h.div.key("opacity").attrs(sx(styles.row)).children(h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading, styles.headed) }).children(h.span.children("Opacity"), h.span.children(`${Math.round((v.opacity ?? 1) * 100)}%`)), h.div.attrs(sx(styles.slider)).children(Slider(h, {
 			key: "opacity",

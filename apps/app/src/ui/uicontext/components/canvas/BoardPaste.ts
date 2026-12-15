@@ -1,5 +1,5 @@
 import type { ArrowHead, Dash, FillStyle, Paint, Shape } from "./Scene.ts"
-import { sketchFonts } from "./Sketch.ts"
+import { ROUND, sketchFonts } from "./Sketch.ts"
 
 // Elements copied on another whiteboard: JSON text of a `type` ending "/clipboard" and a list of
 // `elements` (rectangles, diamonds, ellipses, text, arrows, lines, freehand strokes, frames and
@@ -71,7 +71,7 @@ export const boardShapes = (text: string, prefix = "board"): ReadonlyArray<Shape
 			case "rectangle":
 			case "diamond":
 			case "ellipse":
-				return [{ ...base, kind: type === "rectangle" ? "rect" : type, name: type === "rectangle" ? "Rectangle" : type === "diamond" ? "Diamond" : "Ellipse", ...filled, ...stroke, ...(rounded && type === "rectangle" && { radius: r2(Math.min(32, Math.min(w, h) * 0.25)) }) }]
+				return [{ ...base, kind: type === "rectangle" ? "rect" : type, name: type === "rectangle" ? "Rectangle" : type === "diamond" ? "Diamond" : "Ellipse", ...filled, ...stroke, ...(rounded && type !== "ellipse" && { radius: ROUND }) }]
 			case "text": {
 				const body = str(e["text"], str(e["originalText"]))
 				const family = num(e["fontFamily"], 1)
