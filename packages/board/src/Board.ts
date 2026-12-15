@@ -1,5 +1,6 @@
 import { makeAtWork } from "./AtWork.ts"
 import { labelType, makeLabels } from "./Labels.ts"
+import { makePins, pinType } from "./Pins.ts"
 import { actProblem } from "./AutomationActs.ts"
 import { toolProblem } from "./AutomationTools.ts"
 import { makeStanding, standingType } from "./Standing.ts"
@@ -244,6 +245,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			attachmentType(sql),
 			channelType(sql),
 			labelType(sql),
+			pinType(sql),
 			connectionType(sql),
 			toolType(sql),
 			standingType(),
@@ -311,6 +313,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	/** The first channel of a workspace, made as it is claimed. */
 	const GENERAL = "channel_general"
 	const labels = makeLabels(sql, records)
+	const pins = makePins(sql, records, channels, (id) => messages.get(id))
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -980,6 +983,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		messages,
 		channels,
 		labels,
+		pins,
 		updates,
 		links,
 		stars,

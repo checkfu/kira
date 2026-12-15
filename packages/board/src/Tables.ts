@@ -1952,4 +1952,19 @@ END;
 ALTER TABLE changes ADD COLUMN via_run TEXT;
 CREATE INDEX changes_via_run ON changes (via_run, seq) WHERE via_run IS NOT NULL;
 `,
+	// a channel's pinned messages: a pin is a record (made, taken off by archiving it, undone like any
+	// change), one live pin for a message
+	`
+CREATE TABLE channel_pins (
+	id TEXT PRIMARY KEY,
+	channel TEXT NOT NULL,
+	message TEXT NOT NULL,
+	by TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX channel_pins_live ON channel_pins (message) WHERE archived = 0;
+CREATE INDEX channel_pins_of_channel ON channel_pins (channel, archived, created_at);
+`,
 ]

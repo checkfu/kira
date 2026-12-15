@@ -128,6 +128,33 @@ export class SetEmoji extends Command.Service<SetEmoji>()("kira/SetEmoji", {
 	)
 }
 
+/** The messages pinned in a channel, the newest pin first. */
+export class ChannelPinsOf extends UiRpc.QueryService<ChannelPinsOf>()("kira/ChannelPins", {
+	group: Api,
+	client: KiraClient,
+	tag: "ChannelPins",
+	staleTime: "10 seconds",
+}) {}
+
+/** Pins a message to its channel, or takes its pin off. */
+export class SetPin extends Command.Service<SetPin>()("kira/SetPin", {
+	args: { message: Id, channel: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ channel }) => [
+		Thread.entry({ homeType: "channel", home: channel }),
+		ChannelPinsOf.entry({ id: channel }),
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ message, on }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.PinSet({ message, on, key })))),
+		),
+	)
+}
+
 export class EditMessage extends Command.Service<EditMessage>()("kira/EditMessage", {
 	args: {
 		id: Id,
@@ -346,6 +373,8 @@ export const MessagesData = together(
 	refreshed(GetMessage),
 	refreshed(FilesOf),
 	refreshed(ChannelFilesOf),
+	refreshed(ChannelPinsOf),
+	held(SetPin),
 	refreshed(AttachmentsOf),
 	held(RereadThread),
 	// the rest: commands

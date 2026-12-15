@@ -26,6 +26,7 @@ import {
 	Contacts,
 	EditMessage,
 	SetEmoji,
+	SetPin,
 	GetMe,
 	People,
 	PostMessage,
@@ -785,6 +786,10 @@ const ThreadPanelShown = Html.component({
 								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
 							).pipe(Command.as(ThreadMessage.Reread())),
 						),
+			PickedPin: ({ id, on }) =>
+				$.evolve({ error: null }).run(
+					SetPin.make({ message: id, channel: $.props.home, on }).pipe(edited),
+				),
 			PickedCopyLink: ({ id }) =>
 				$.evolve({}).run(
 					$.props.homeType === "channel"
@@ -931,6 +936,8 @@ const ThreadPanelShown = Html.component({
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
 			homeArchived: h.props.archived,
+			// a channel's messages are pinned to it; no other thread has pins
+			pinnable: h.props.homeType === "channel",
 			offersCode:
 				inDoc || h.props.membersOnly === true
 					? null

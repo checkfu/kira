@@ -146,6 +146,8 @@ export {
 	EditMessage,
 	FilesOf,
 	ChannelFilesOf,
+	ChannelPinsOf,
+	SetPin,
 	AttachFiles,
 	ArchiveFile,
 	AttachmentsOf,
