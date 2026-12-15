@@ -48,6 +48,7 @@ import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
 import { markedName } from "./ChannelMark.ts"
+import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -587,6 +588,12 @@ export const ThreadPanel = Html.component({
 							Effect.map(Effect.service(Presence), (presence) => presence.nudges(home)),
 						).pipe(Stream.map(() => ThreadMessage.Nudged())),
 					),
+					// Escape leaves the thread open beside the channel, from its reply box too; an Escape
+					// something took first (an edit given up, a list of names shut, a menu) never comes here
+					typeof $.props.thread === "string" &&
+						pageKeys([
+							{ key: "Escape", message: ThreadMessage.PressedLeaveThread(), whileTyping: true },
+						]),
 				]
 	},
 	update: ($, message) => {
@@ -694,6 +701,16 @@ export const ThreadPanel = Html.component({
 							Router.push(
 								AppRoute,
 								AppRoute.Channel({ params: { id: $.props.home }, search: { thread: id } }),
+							).pipe(Command.as(ThreadMessage.Reread())),
+						),
+			// the emoji picker, a light popup, shuts on this same Escape: the thread stays
+			PressedLeaveThread: () =>
+				$.model.picking !== null
+					? $.model
+					: $.evolve({}).run(
+							Router.push(
+								AppRoute,
+								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
 							).pipe(Command.as(ThreadMessage.Reread())),
 						),
 			CanceledReply: () =>
