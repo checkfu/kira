@@ -130,13 +130,19 @@ export const HOLDABLE = [
 	"UndoSession",
 	"CodeStart",
 	"CodeSay",
+	"InstructionsSet",
 	MANY_HELD,
 	STEP_HELD,
 ] as const
 export type Holdable = (typeof HOLDABLE)[number]
 
 /** The held commands only the person they are for may answer: their inbox alone shows them. */
-const PERSONS_OWN: ReadonlySet<string> = new Set([STEP_HELD, "CodeStart", "CodeSay"])
+const PERSONS_OWN: ReadonlySet<string> = new Set([
+	STEP_HELD,
+	"CodeStart",
+	"CodeSay",
+	"InstructionsSet",
+])
 
 /** Whether only the person an approval is for may answer it. */
 export const isTheirsAlone = (approval: Pick<Approval, "command">): boolean =>

@@ -484,6 +484,7 @@ const ROWS = {
 	Recall: { input: () => ({ path: "ben.md" }), expect: "NotYours" },
 	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
 	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
+	InstructionsSet: { input: () => ({ text: "Be terse." }), expect: "NotYours" },
 	SecretAsk: {
 		input: () => ({
 			name: "KEY_A",
