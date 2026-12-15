@@ -194,20 +194,17 @@ export const ChatApp = Html.component({
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const field = (id: string, label: string, secret: boolean, description?: string) =>
-			FormField(
-				h,
-				{ id, label, ...(description === undefined ? {} : { description }) },
-				(attrs) =>
-					Input(h, { size: "sm" })
-						.attrs({
-							...attrs,
-							name: id,
-							...(secret ? { type: "password" } : {}),
-							autocomplete: "off",
-							autocapitalize: "off",
-							spellcheck: "false",
-						})
-						.on("input", ChatAppMessage.Typed()),
+			FormField(h, { id, label, ...(description === undefined ? {} : { description }) }, (attrs) =>
+				Input(h, { size: "sm" })
+					.attrs({
+						...attrs,
+						name: id,
+						...(secret ? { type: "password" } : {}),
+						autocomplete: "off",
+						autocapitalize: "off",
+						spellcheck: "false",
+					})
+					.on("input", ChatAppMessage.Typed()),
 			)
 		return h.div.attrs(sx(styles.box)).children(
 			h.p.attrs({ role: "status", ...sx(styles.note) }).children(linkWords(state, h.props.name)),
