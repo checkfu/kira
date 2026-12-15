@@ -6,6 +6,7 @@ import { personOnly } from "./People.ts"
 import { MergeMethod } from "./PullMerge.ts"
 import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
+import { RefName as BaseBranch } from "./SessionBase.ts"
 import { CopyFiles, SetupScript } from "./SetupWords.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
@@ -147,6 +148,8 @@ export const ProjectFields = {
 	setup_script: Schema.NullOr(SetupScript),
 	copy_files: Schema.NullOr(CopyFiles),
 	merge_method: Schema.NullOr(MergeMethod),
+	/** the branch its new sessions start from: none is the repository's default branch */
+	base_branch: Schema.NullOr(BaseBranch),
 }
 
 export const ProjectField = Schema.Literals([
@@ -168,6 +171,7 @@ export const ProjectField = Schema.Literals([
 	"setup_script",
 	"copy_files",
 	"merge_method",
+	"base_branch",
 	"archived",
 ])
 
@@ -195,6 +199,8 @@ export const Project = Schema.Struct({
 	copy_files: Schema.optional(Schema.NullOr(Schema.String)),
 	/** absent from a server from before it was a setting: squash */
 	merge_method: Schema.optional(Schema.NullOr(MergeMethod)),
+	/** absent from a server from before it could be set: the repository's default branch */
+	base_branch: Schema.optional(Schema.NullOr(Schema.String)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -315,7 +321,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, base_branch, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }

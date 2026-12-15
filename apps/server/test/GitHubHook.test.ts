@@ -31,7 +31,16 @@ const memory = (): Sql => {
 const signed = (body: string, secret = SECRET) =>
 	`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`
 
-const delivery = (over: { repo?: string; body?: string; merged?: boolean; state?: string } = {}) =>
+const delivery = (
+	over: {
+		repo?: string
+		body?: string
+		merged?: boolean
+		state?: string
+		/** the repository its head is in: the same as the base's when left out; null once it is deleted */
+		headRepo?: string | null
+	} = {},
+) =>
 	JSON.stringify({
 		action: "opened",
 		pull_request: {
@@ -41,7 +50,12 @@ const delivery = (over: { repo?: string; body?: string; merged?: boolean; state?
 			state: over.state ?? "open",
 			merged: over.merged ?? false,
 			body: over.body ?? "Fixes KIR-1",
-			head: { ref: "feature", sha: HEAD },
+			head: {
+				ref: "feature",
+				sha: HEAD,
+				repo:
+					over.headRepo === null ? null : { full_name: over.headRepo ?? over.repo ?? "acme/web" },
+			},
 		},
 		repository: { full_name: over.repo ?? "acme/web" },
 	})
@@ -189,6 +203,54 @@ describe("the code host's webhook", () => {
 			assert.strictEqual(merged.status, 202)
 			assert.strictEqual(status(), "done")
 			assert.strictEqual(board.pullRequests.fixing("i1")[0]?.state, "merged")
+		}),
+	)
+
+	it.effect("keeps a pull request's branch and whether its head is in another repository", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest } = setUp()
+			let starts = 0
+			const startedFrom = (number: number) =>
+				board.code.host(
+					{
+						id: `h${(starts += 1)}`,
+						title: "From it",
+						prompt: "Go",
+						project: "p1",
+						base: { kind: "pull", number },
+					},
+					person(ADA, 5),
+					`k${starts}`,
+				).base
+			yield* pullRequest(delivery())
+			assert.deepStrictEqual(startedFrom(7), {
+				kind: "pull",
+				number: 7,
+				branch: "feature",
+				fork: false,
+			})
+			// the same number from a head elsewhere, said by the host: a fork
+			yield* pullRequest(delivery({ headRepo: "mallory/web" }), "d2")
+			assert.strictEqual((startedFrom(7) as { fork: boolean }).fork, true)
+		}),
+	)
+
+	it.effect("takes a pull request whose head repository was deleted for a fork", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest } = setUp()
+			yield* pullRequest(delivery({ headRepo: null }))
+			const base = board.code.host(
+				{
+					id: "h1",
+					title: "From it",
+					prompt: "Go",
+					project: "p1",
+					base: { kind: "pull", number: 7 },
+				},
+				person(ADA, 5),
+				"k1",
+			).base
+			assert.strictEqual((base as { fork: boolean }).fork, true)
 		}),
 	)
 
