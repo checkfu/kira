@@ -36,6 +36,8 @@ export const SYSTEM_NAMES = {
 	close_stale: "Close stale issues",
 	archive_finished: "Archive finished issues",
 	slas: "SLAs",
+	// the agent that reads a session's changes and says what it found (CodeReviews.ts)
+	reviewer: "Reviewer",
 } as const satisfies Readonly<Record<string, string>>
 
 /** A system actor's name, or the word for one Kira does not know. */

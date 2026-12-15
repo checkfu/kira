@@ -3,7 +3,10 @@ import { liveRunIn, standingIn } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSession } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
+import { settleReview } from "./CodeReviewing.ts"
+import type { ReviewHost } from "./CodeReviewing.ts"
 import { look } from "./CodeRuns.ts"
+import { recovering } from "./Recover.ts"
 import { sendNext } from "./CodeWaitingSend.ts"
 import { keepCosts } from "./SessionCosts.ts"
 import type { Clock } from "./Scheduler.ts"
@@ -42,7 +45,7 @@ const every = (life: CodeLife): number =>
 export const makeCodeStandings = (
 	board: Board,
 	checkfu:
-		| Pick<
+		| (Pick<
 				Checkfu,
 				| "latest"
 				| "wanted"
@@ -52,7 +55,8 @@ export const makeCodeStandings = (
 				| "message"
 				| "answerPlans"
 				| "turnCosts"
-		  >
+		  > &
+				ReviewHost)
 		| undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
@@ -94,33 +98,44 @@ export const makeCodeStandings = (
 						return Effect.succeed(false)
 					}
 					const before = session.life._tag
-					return look(board, checkfu, session, run, now).pipe(
-						// found at rest: what waits for its agent goes, the oldest, once
-						Effect.tap((looked) =>
-							looked._tag === "Stands" && looked.standing === "idle"
-								? sendNext(board, checkfu, session.id, run, now)
-								: Effect.void,
+					// a review's answer is taken before its turn is looked at: taken, it does not rest on it
+					const taken =
+						session.reviews === null || session.life._tag === "Idle"
+							? Effect.succeed(false)
+							: settleReview(board, checkfu, session, run, now).pipe(
+									recovering(`code: the findings of ${session.id} could not be taken yet`, false),
+								)
+					return Effect.zipWith(
+						taken,
+						look(board, checkfu, session, run, now).pipe(
+							// found at rest: what waits for its agent goes, the oldest, once
+							Effect.tap((looked) =>
+								looked._tag === "Stands" && looked.standing === "idle"
+									? sendNext(board, checkfu, session.id, run, now)
+									: Effect.void,
+							),
+							// a turn ended since the last look, or none was ever counted: what it cost is kept
+							Effect.flatMap((looked) =>
+								looked._tag === "Stands" &&
+								looked.standing !== "working" &&
+								(looked.standing !== standingIn(session.life) ||
+									board.costs.lastTurn(session.id) === null)
+									? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
+											looked,
+											counted,
+										}))
+									: Effect.succeed({ looked, counted: false }),
+							),
+							Effect.map(({ looked, counted }) => {
+								// a host that could not be asked is asked again when the clock next rings
+								if (looked._tag === "Down") {
+									return false
+								}
+								asked.set(session.id, now)
+								return counted || board.code.get(session.id)?.life._tag !== before
+							}),
 						),
-						// a turn ended since the last look, or none was ever counted: what it cost is kept
-						Effect.flatMap((looked) =>
-							looked._tag === "Stands" &&
-							looked.standing !== "working" &&
-							(looked.standing !== standingIn(session.life) ||
-								board.costs.lastTurn(session.id) === null)
-								? Effect.map(keepCosts(checkfu, board, session.id, run), (counted) => ({
-										looked,
-										counted,
-									}))
-								: Effect.succeed({ looked, counted: false }),
-						),
-						Effect.map(({ looked, counted }) => {
-							// a host that could not be asked is asked again when the clock next rings
-							if (looked._tag === "Down") {
-								return false
-							}
-							asked.set(session.id, now)
-							return counted || board.code.get(session.id)?.life._tag !== before
-						}),
+						(found, moved) => found || moved,
 					)
 				},
 				{ concurrency: 4 },

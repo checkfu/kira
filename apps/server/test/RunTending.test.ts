@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import { makeRunTending, STARTS_A_TEND } from "../src/RunTending.ts"
+import { nothingChanged } from "./host.ts"
 
 const ADA = "ada@example.com"
 const ada = person(ADA, 1)
@@ -43,6 +44,7 @@ const setUp = (
 	const named: Array<string | undefined> = []
 	const held: Array<Effect.Effect<void>> = []
 	const checkfu = {
+		...nothingChanged,
 		models: () => Effect.succeed(["first"]),
 		environments: () => Effect.succeed([]),
 		vaults: () => Effect.succeed([]),

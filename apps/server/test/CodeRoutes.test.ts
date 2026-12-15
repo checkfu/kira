@@ -208,6 +208,8 @@ const setUp = (
 						? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
 						: Effect.sync(() => void sent.push(`${run}: end`)),
 			asks: () => Effect.sync(() => [...waiting]),
+			unanswered: () => Effect.succeed([]),
+			hasRoute: () => Effect.succeed(true),
 			runs: () => Effect.sync(() => [...hostRuns]),
 			runDiff: (run, id) =>
 				run === "cf_old"

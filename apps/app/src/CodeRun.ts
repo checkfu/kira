@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn, PLAN_TOOL } from "@kira/board/CodeFeed"
+import { ReviewOffer } from "@kira/board/CodeReviews"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
@@ -777,6 +778,23 @@ export class HostWork extends Query.Service<HostWork>()("kira/HostWork", {
 	)
 }
 
+/** Whether what a session on the agents' host changed can be reviewed now; `rests` as HostWork's. */
+export class HostReview extends Query.Service<HostReview>()("kira/HostReview", {
+	args: { id: Schema.String, rests: Schema.Int },
+	success: ReviewOffer,
+	error: Schema.String,
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(http, HttpClientRequest.get(`/api/code/sessions/${id}/review`), ReviewOffer),
+		),
+	)
+}
+
 /** One file's change, from the agents' host or from the session's own machine. */
 const readPatch = (http: HttpClient.HttpClient, id: string, path: string, hosted: boolean) =>
 	call(
@@ -837,6 +855,7 @@ export const CodeCommands = Layer.mergeAll(
 	AnswerCodePlan.layer,
 	ReadPatch.layer,
 	HostWork.layer,
+	HostReview.layer,
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )

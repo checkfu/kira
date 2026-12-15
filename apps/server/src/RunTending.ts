@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
 import { stand, startRun } from "./CodeRuns.ts"
+import type { ChangesHost } from "./HostChanges.ts"
 
 /** What the host answers for a session that cannot hear anything more. */
 const GONE = new Set([404, 409, 410])
@@ -31,7 +32,8 @@ export const makeRunTending = (
 	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
 	checkfu:
-		| Pick<Checkfu, "start" | "end" | "models" | "environments" | "vaults" | "message">
+		| (Pick<Checkfu, "start" | "end" | "models" | "environments" | "vaults" | "message"> &
+				ChangesHost)
 		| undefined,
 	later: (start: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,

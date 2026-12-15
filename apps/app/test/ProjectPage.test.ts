@@ -126,6 +126,28 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("keeps what its reviews look for, in its people's words", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const words = HtmlLocator.role("textbox", { name: "What to look for in review" })
+		const held = () => board.projects.get("p1")?.review_looks
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(button("Say what to look for in review"))
+			yield* page.type(words, " No password is logged. ")
+			yield* page.click(button("Save"))
+			yield* page.expect(heading("What to look for in review")).toExist()
+			yield* page.expect(words).toBeAbsent()
+			assert.strictEqual(held(), "No password is logged.")
+			yield* page.click(button("Remove what to look for in review"))
+			yield* page.expect(heading("What to look for in review")).toBeAbsent()
+			assert.isNull(held())
+			yield* page.expect(Locator.text("changed what to look for in review")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("keeps what makes its new worktrees ready: a script, and files from inside the repository", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

@@ -36,6 +36,7 @@ import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
+import { FINDINGS_SCHEMA, REVIEW_TOOL } from "@kira/board/CodeReviews"
 import { serversOf, toolsetsOf } from "./AgentConnections.ts"
 import type { AgentConnection } from "./AgentConnections.ts"
 import { NOTHING, unpriced } from "./AutomationSpend.ts"
@@ -788,6 +789,35 @@ const askingCodeTools = [
 	planTool,
 	askTool,
 ]
+/**
+ * A reviewer's tools, the whole list: the four that read the workspace, and the one it answers with.
+ * Everything else of the host's is off by default, including any a later host adds, so it can run,
+ * write, send and push nothing. Its agent is made with this list and its session is started with it
+ * again, so one changed on the host gives a review no more.
+ */
+export const reviewTools = [
+	readingToolset,
+	{
+		type: "custom",
+		name: REVIEW_TOOL,
+		description:
+			"Give what you found in the changes, all at once. Each finding is left as a comment on its line.",
+		input_schema: FINDINGS_SCHEMA,
+	},
+] as const
+const REVIEW_SYSTEM = [
+	"You review the changes another coding agent made, for a member of a small team, inside Kira's Code.",
+	"You read: you have no shell, and change no files. The changes are in the first message; where there is a repository, read the code around them under /workspace.",
+	"Report only what you are sure enough of to act on. For each, say what goes wrong and when.",
+	`Answer by calling ${REVIEW_TOOL}. Nobody reads findings you only write in your reply.`,
+].join("\n")
+/** What an agent of Kira's Code is made as: to work, by what it stops to ask; or only to review. */
+type AgentMake = CodeAsks | "review"
+const AGENT_NAMES = {
+	never: null,
+	commands_and_files: "asks",
+	review: "review",
+} as const satisfies Readonly<Record<AgentMake, string | null>>
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"
 
@@ -1168,7 +1198,7 @@ export const makeCheckfu = (
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
 		// One that has a browser is a third make, for the projects that turned it on.
-		const agentFor = (model: string, asks: CodeAsks = "never", browser = false) =>
+		const agentFor = (model: string, asks: AgentMake = "never", browser = false) =>
 			Effect.gen(function* () {
 				const provider = providerOf(model)
 				const key = [
@@ -1204,13 +1234,18 @@ export const makeCheckfu = (
 						Created,
 						HttpClientRequest.post("/v1/agents").pipe(
 							HttpClientRequest.bodyJsonUnsafe({
-								name: `Kira Code (${[provider, ...(asks === "never" ? [] : ["asks"]), ...(browser ? ["browser"] : [])].join(", ")})`,
+								name: `Kira Code (${[provider, ...(AGENT_NAMES[asks] === null ? [] : [AGENT_NAMES[asks]]), ...(browser ? ["browser"] : [])].join(", ")})`,
 								harness: HOSTED_HARNESS,
 								model:
 									credential === undefined
 										? { id: model }
 										: { id: model, provider_credential_id: credential.id },
-								system: browser ? [SYSTEM, ...BROWSER_SYSTEM].join("\n") : SYSTEM,
+								system:
+									asks === "review"
+										? REVIEW_SYSTEM
+										: browser
+											? [SYSTEM, ...BROWSER_SYSTEM].join("\n")
+											: SYSTEM,
 								...(tools === undefined ? {} : { tools }),
 								metadata: {
 									kira: "code",
@@ -1231,11 +1266,14 @@ export const makeCheckfu = (
 							? // one that cannot read a browser is not made without it: its project asked for one
 								yield* make([...codeTools, browserTool])
 							: yield* orWhenUnread(make(codeTools), () => make(undefined))
-						: yield* make(browser ? [...askingCodeTools, browserTool] : askingCodeTools).pipe(
-								Effect.mapError((error) =>
-									error.status === 400 ? new CantAsk({ said: error.message }) : error,
-								),
-							)
+						: // a host that can't make one that only reads makes none: never one that writes instead
+							asks === "review"
+							? yield* make(reviewTools)
+							: yield* make(browser ? [...askingCodeTools, browserTool] : askingCodeTools).pipe(
+									Effect.mapError((error) =>
+										error.status === 400 ? new CantAsk({ said: error.message }) : error,
+									),
+								)
 				agents.set(key, created.id)
 				return created.id
 			})
@@ -1456,6 +1494,11 @@ export const makeCheckfu = (
 			readonly vaults?: ReadonlyArray<string> | undefined
 			/** What it stops to ask its person before; nothing when left out. */
 			readonly asks?: CodeAsks | undefined
+			/**
+			 * It reviews and changes nothing: an agent with the reading tools alone (`reviewTools`), and
+			 * the repository mounted so that nothing can be pushed.
+			 */
+			readonly review?: true | undefined
 			/** Files already on the host, each placed in the session's uploads at its path. */
 			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }> | undefined
 			/** Plan first: it starts with the reading tools alone (`readOnlyTools`). */
@@ -1466,7 +1509,11 @@ export const makeCheckfu = (
 			readonly askOnly?: boolean | undefined
 		}) =>
 			Effect.gen(function* () {
-				const agent = yield* agentFor(options.model, options.asks, options.browser === true)
+				const agent = yield* agentFor(
+					options.model,
+					options.review === undefined ? options.asks : "review",
+					options.browser === true && options.review === undefined,
+				)
 				const environment_id = options.environment ?? (yield* environmentId)
 				const access =
 					options.repo === undefined || options.bare === true
@@ -1485,11 +1532,13 @@ export const makeCheckfu = (
 								id: agent,
 								overrides: {
 									model: options.model,
-									...(options.askOnly === true
-										? { tools: askOnlyTools }
-										: options.plan === true
-											? { tools: readOnlyTools }
-											: {}),
+									...(options.review === true
+										? { tools: reviewTools }
+										: options.askOnly === true
+											? { tools: askOnlyTools }
+											: options.plan === true
+												? { tools: readOnlyTools }
+												: {}),
 								},
 							},
 							environment_id,
@@ -1508,7 +1557,9 @@ export const makeCheckfu = (
 															...(options.branch === undefined
 																? {}
 																: { checkout: { type: "branch", name: options.branch } }),
-															...(options.askOnly === true ? { access: "read_only" } : {}),
+															...(options.askOnly === true || options.review === true
+																? { access: "read_only" }
+																: {}),
 														},
 													]),
 											...(options.files ?? []).map(({ file, path }) => ({
@@ -1870,17 +1921,12 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.asVoid)
 
-		/**
-		 * Answers the calls of the plan tool a session's agent has made and nothing has answered, each
-		 * with an empty success so the turn goes on, once each however often this is asked. How many
-		 * it answered, and how far the newest of those plans is (none when it answered no call).
-		 */
-		const answerPlans = (session: string) =>
+		/** The calls of one of Kira's own tools a session's agent made that nothing has answered, the newest first. */
+		const unanswered = (session: string, tool: string) =>
 			Effect.gen(function* () {
-				const path = `/v1/sessions/${session}/events`
 				const recent = yield* json(
 					Page(StoredEvent),
-					HttpClientRequest.get(path).pipe(
+					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
 						HttpClientRequest.setUrlParam("order", "desc"),
 						HttpClientRequest.setUrlParam("limit", "100"),
 						HttpClientRequest.appendUrlParam("types[]", "agent.custom_tool_use"),
@@ -1894,12 +1940,22 @@ export const makeCheckfu = (
 							: [],
 					),
 				)
-				const waiting = recent.data.filter(
+				return recent.data.filter(
 					(event) =>
 						event.type === "agent.custom_tool_use" &&
-						event.name === PLAN_TOOL &&
+						event.name === tool &&
 						!answered.has(event.id),
 				)
+			})
+
+		/**
+		 * Answers the calls of the plan tool a session's agent has made and nothing has answered, each
+		 * with an empty success so the turn goes on, once each however often this is asked. How many
+		 * it answered, and how far the newest of those plans is (none when it answered no call).
+		 */
+		const answerPlans = (session: string) =>
+			Effect.gen(function* () {
+				const waiting = yield* unanswered(session, PLAN_TOOL)
 				yield* Effect.forEach(
 					waiting,
 					(call) =>
@@ -2580,6 +2636,7 @@ export const makeCheckfu = (
 			vaults,
 			latest,
 			answerPlans,
+			unanswered,
 			cloudEnvironment,
 			findProjectVault,
 			projectVault,

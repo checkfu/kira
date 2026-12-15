@@ -147,6 +147,7 @@ export {
 export {
 	AddCodeComment,
 	CodeNotesOf,
+	AskCodeReview,
 	EditCodeComment,
 	PullCommentsOf,
 	SetCodeViewed,

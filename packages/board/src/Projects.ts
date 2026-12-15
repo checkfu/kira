@@ -4,6 +4,7 @@ import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { MergeMethod } from "./PullMerge.ts"
+import { ReviewLooks } from "./CodeReviews.ts"
 import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
 import { RefName as BaseBranch } from "./SessionBase.ts"
@@ -153,6 +154,8 @@ export const ProjectFields = {
 	/** what a person's machine does as it puts an archived session's worktree away */
 	archive_script: Schema.NullOr(SetupScript),
 	delete_branch: Schema.Boolean,
+	/** what a review of its sessions' changes looks for, in its people's words (CodeReviews.ts) */
+	review_looks: Schema.NullOr(ReviewLooks),
 }
 
 export const ProjectField = Schema.Literals([
@@ -177,6 +180,7 @@ export const ProjectField = Schema.Literals([
 	"base_branch",
 	"archive_script",
 	"delete_branch",
+	"review_looks",
 	"archived",
 ])
 
@@ -209,6 +213,7 @@ export const Project = Schema.Struct({
 	/** absent from a server from before they could be set: none, and the branch is kept */
 	archive_script: Schema.optional(Schema.NullOr(Schema.String)),
 	delete_branch: Schema.optional(Schema.Boolean),
+	review_looks: Schema.optional(Schema.NullOr(Schema.String)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -227,6 +232,7 @@ export const ProjectListed = Schema.Struct({
 			copy_files: _____,
 			archive_script: ______,
 			delete_branch: _______,
+			review_looks: ________,
 			...fields
 		}) => fields,
 	).fields,
@@ -331,7 +337,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, base_branch, archive_script, delete_branch, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, merge_method, base_branch, archive_script, delete_branch, review_looks, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
