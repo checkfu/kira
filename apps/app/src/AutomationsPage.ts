@@ -30,10 +30,11 @@ import {
 } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { AppRoute, automationHref, automationsArchivedHref } from "./routes.ts"
+import { RecipeGallery } from "./AutomationRecipesPart.ts"
+import { AppRoute, automationFromHref, automationHref, automationsArchivedHref } from "./routes.ts"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -53,7 +54,23 @@ const styles = stylex.create({
 		gap: 6,
 	},
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	/** none yet: what one is, then the rules to start from, in one column */
+	recipes: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.lg,
+		maxInlineSize: 640,
+		marginInline: "auto",
+		padding: space.md,
+	},
 })
+
+/** What the list says where none is made. */
+const NONE_YET = {
+	title: "No automations yet",
+	hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its steps do the rest. Start from one of these, or from New automation.",
+	art: "statuses",
+} as const
 
 /**
  * What an automations screen says on a workspace with no agents' host: nothing there sends or
@@ -324,6 +341,12 @@ export const AutomationsPage = Html.component({
 					].filter((item) => !on || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && !on && all.length === 0 && away > 0
+		const noneYet =
+			!failed &&
+			!archived &&
+			!onlyArchived &&
+			all.length === 0 &&
+			!AsyncResult.isInitial(h.queries.automations)
 		return Page(
 			h,
 			{
@@ -394,8 +417,8 @@ export const AutomationsPage = Html.component({
 												art: "statuses",
 											}
 										: {
-												title: "No automations yet",
-												hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
+												title: NONE_YET.title,
+												hint: NONE_YET.hint,
 												art: "statuses",
 											},
 					},
@@ -412,7 +435,17 @@ export const AutomationsPage = Html.component({
 											"Show archived",
 										),
 									})
-								: null,
+								: noneYet
+									? h.div.attrs(sx(styles.recipes)).children(
+											EmptyState(h, { ...NONE_YET, density: "compact" }),
+											RecipeGallery(h, (recipe) =>
+												ButtonLink(h, automationFromHref(recipe.id), { size: "sm" })
+													.key(recipe.id)
+													.attrs({ title: recipe.says })
+													.children(recipe.name),
+											),
+										)
+									: null,
 					},
 				}),
 			),

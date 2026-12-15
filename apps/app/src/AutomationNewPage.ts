@@ -39,7 +39,8 @@ import { LabelsOf } from "./kira/Labels.ts"
 import { Projects } from "./kira/Issues.ts"
 import { actorsOf, peopleOf, projectsOf } from "./kira/Selectors.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
-import { STARTING_DRAFTS, startingDefinition } from "./AutomationStartingDrafts.ts"
+import { recipeDefinition, recipeOf } from "./AutomationRecipes.ts"
+import { RecipeFill, RecipeGallery, RecipeSays } from "./AutomationRecipesPart.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -76,8 +77,6 @@ const styles = stylex.create({
 		"::placeholder": { color: color.muted },
 	},
 	actions: { display: "flex", gap: space.sm },
-	starts: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
-	startsWords: { fontSize: font.sm, color: color.muted },
 	editor: { minBlockSize: 280, fontFamily: "ui-monospace, monospace", fontSize: font.sm },
 })
 
@@ -101,17 +100,29 @@ const copied = (definition: Definition): Draft => {
 		: { _tag: "Writing", text: JSON.stringify(definition, null, 2) }
 }
 
+/** A recipe picked, by its id, with its blanks as far as they are filled. */
+const PickedRecipe = Schema.Struct({
+	id: Schema.String,
+	zone: Schema.String,
+	filled: Schema.Record(Schema.String, Schema.String),
+})
+
 const NewAutomationMessage = UiSchema.TaggedEnum({
 	TypedTitle: { value: Schema.String },
 	EditedForm: { edit: FormEdit },
 	/** a step's settings opened beside the path, or (null) closed */
 	OpenedStep: { step: Schema.NullOr(Schema.String) },
 	TypedDefinition: { text: Schema.String },
-	/** a starting draft, by its name, with the clock of the person who picked it */
-	PickedStartingDraft: { name: Schema.String, zone: Schema.String },
+	/** a recipe, by its id, with the clock of the person who picked it */
+	PickedRecipe: { id: Schema.String, zone: Schema.String },
+	/** one of the picked recipe's blanks, filled */
+	FilledBlank: { key: Schema.String, value: Schema.String },
+	/** its blanks are filled: it goes in the draft's place */
+	UsedRecipe: {},
+	CanceledRecipe: {},
 	/** yes to the one picked over a draft that was changed: it goes in its place */
-	ConfirmedStartingDraft: {},
-	CanceledStartingDraft: {},
+	ConfirmedRecipe: {},
+	KeptDraft: {},
 	ClickedAsText: {},
 	ClickedAsForm: {},
 	ClickedSave: {},
@@ -141,6 +152,8 @@ export const AutomationNewPage = Html.component({
 	props: Schema.Struct({
 		/** What it begins as, when it is a copy of another: its name and that one's newest draft. */
 		copy: Schema.optional(Schema.Struct({ title: Schema.String, definition: Definition })),
+		/** A recipe picked before the page opened, by its id: it opens ready to fill in. */
+		from: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		title: Schema.String,
@@ -150,16 +163,18 @@ export const AutomationNewPage = Html.component({
 		 */
 		draft: Schema.Union([Schema.TaggedStruct("Starter", {}), Building, Writing]),
 		asked: Asked,
-		/** the starting draft last picked, by its name: none until one is */
+		/** the recipe last put in the draft, by its id: none until one is */
 		picked: Schema.NullOr(Schema.String),
-		/** whether the draft was changed since the page opened or a starting draft was picked */
+		/** whether the draft was changed since the page opened or a recipe was picked */
 		edited: Schema.Boolean,
 		/** the step whose settings are open beside the path, by its id; none when null */
 		step: Schema.NullOr(Schema.String),
 		/** a move away held while the draft holds changes, until the person says to leave or stay */
 		leaving: Schema.NullOr(Router.Attempt),
-		/** a starting draft picked over a changed draft, waiting for a yes before it replaces it */
-		replacing: Schema.NullOr(Schema.Struct({ name: Schema.String, zone: Schema.String })),
+		/** the recipe picked whose blanks are being filled; null when none is */
+		filling: Schema.NullOr(PickedRecipe),
+		/** a recipe picked over a changed draft, waiting for a yes before it replaces it */
+		replacing: Schema.NullOr(PickedRecipe),
 		/**
 		 * Whether a save here has made one yet. WithoutItsDraft: made, but its draft didn't go with
 		 * it, as can happen while a deploy is under way, when a board from before takes the
@@ -191,6 +206,10 @@ export const AutomationNewPage = Html.component({
 		asked: IDLE,
 		picked: null,
 		edited: false,
+		filling:
+			$.props.from === undefined || recipeOf($.props.from) === undefined
+				? null
+				: { id: $.props.from, zone: readerTimeZone(), filled: {} },
 		replacing: null,
 		step: null,
 		leaving: null,
@@ -237,26 +256,33 @@ export const AutomationNewPage = Html.component({
 					)
 				: $.evolve({ asked: ended(other.refused) })
 		}
-		/** The starting draft by this name in the draft's place, named for it unless named otherwise. */
-		const started = (name: string, zone: string) => {
-			const picked = STARTING_DRAFTS.find((each) => each.name === name)
+		/** The recipe in the draft's place, named for it unless named otherwise. */
+		const started = ({ id, zone, filled }: typeof PickedRecipe.Type) => {
+			const picked = recipeOf(id)
 			if (picked === undefined) {
-				return $.evolve({ replacing: null })
+				return $.evolve({ filling: null, replacing: null })
 			}
-			const shown = formOf(startingDefinition(picked, firstBot(), zone))
+			const shown = formOf(recipeDefinition(picked, firstBot(), zone, filled))
 			if (!("form" in shown)) {
 				throw new Error(shown.why)
 			}
 			const title = $.model.title.trim()
 			return $.evolve({
-				title: title === "" || title === $.model.picked ? picked.name : $.model.title,
+				title:
+					title === "" || title === recipeOf($.model.picked ?? "")?.name
+						? picked.name
+						: $.model.title,
 				draft: { _tag: "Building", form: shown.form },
-				picked: picked.name,
+				picked: picked.id,
 				edited: false,
+				filling: null,
 				replacing: null,
 				asked: IDLE,
 			})
 		}
+		/** The recipe put in the draft's place: after a yes when the draft was changed. */
+		const use = (picked: typeof PickedRecipe.Type) =>
+			$.model.edited ? $.evolve({ replacing: picked }) : started(picked)
 		/** Saves the draft as the first version of one already made. */
 		const saveTo = (id: string, definition: Definition) =>
 			SaveAutomationDraft.make({ id, was: 0, definition }).pipe(
@@ -298,13 +324,23 @@ export const AutomationNewPage = Html.component({
 					? $.evolve({ draft: { _tag: "Writing", text }, edited: true })
 					: $.model,
 			// what was written since the last pick is only put over after a yes; a name typed stays
-			PickedStartingDraft: ({ name, zone }) =>
-				$.model.edited ? $.evolve({ replacing: { name, zone } }) : started(name, zone),
-			ConfirmedStartingDraft: () =>
-				$.model.replacing === null
+			PickedRecipe: ({ id, zone }) =>
+				(recipeOf(id)?.blanks.length ?? 0) > 0
+					? $.evolve({ filling: { id, zone, filled: {} } })
+					: use({ id, zone, filled: {} }),
+			FilledBlank: ({ key, value }) =>
+				$.model.filling === null
 					? $.model
-					: started($.model.replacing.name, $.model.replacing.zone),
-			CanceledStartingDraft: () => $.evolve({ replacing: null }),
+					: $.evolve({
+							filling: {
+								...$.model.filling,
+								filled: { ...$.model.filling.filled, [key]: value },
+							},
+						}),
+			UsedRecipe: () => ($.model.filling === null ? $.model : use($.model.filling)),
+			CanceledRecipe: () => $.evolve({ filling: null }),
+			ConfirmedRecipe: () => ($.model.replacing === null ? $.model : started($.model.replacing)),
+			KeptDraft: () => $.evolve({ replacing: null }),
 			ClickedAsText: () => turn("Building"),
 			ClickedAsForm: () => turn("Writing"),
 			ClickedSave: () => {
@@ -395,6 +431,16 @@ export const AutomationNewPage = Html.component({
 		const failed = failureOf(model.asked)
 		const unwritten = shown !== null && failed !== null ? definitionOf(shown) : null
 		const busy = isBusy(model.asked)
+		const names = namesFrom({
+			people: peopleOf(h.queries.people),
+			actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
+			projects: projectsOf(h.queries.projects),
+			labels,
+			channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+			tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
+		})
+		const filling = model.filling === null ? undefined : recipeOf(model.filling.id)
+		const used = model.picked === null ? undefined : recipeOf(model.picked)
 		return Page(
 			h,
 			{
@@ -416,22 +462,29 @@ export const AutomationNewPage = Html.component({
 					.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				// offered all along, but not over a copy: one picked over a changed draft asks first
 				h.props.copy === undefined &&
-					h.div.attrs({ role: "group", "aria-label": "Start from", ...sx(styles.starts) }).children(
-						h.span.attrs(sx(styles.startsWords)).children("Start from:"),
-						STARTING_DRAFTS.map((each) =>
-							Button(h, { size: "sm" })
-								.key(each.name)
-								.attrs({ "aria-pressed": model.picked === each.name ? "true" : "false" })
-								.on(
-									"click",
-									NewAutomationMessage.PickedStartingDraft({
-										name: each.name,
-										zone: readerTimeZone(),
-									}),
-								)
-								.children(each.name),
-						),
+					RecipeGallery(h, (recipe) =>
+						Button(h, { size: "sm" })
+							.key(recipe.id)
+							.attrs({
+								title: recipe.says,
+								"aria-pressed":
+									(model.filling?.id ?? model.picked) === recipe.id ? "true" : "false",
+							})
+							.on(
+								"click",
+								NewAutomationMessage.PickedRecipe({ id: recipe.id, zone: readerTimeZone() }),
+							)
+							.children(recipe.name),
 					),
+				model.filling !== null &&
+					filling !== undefined &&
+					RecipeFill(h, filling, model.filling.filled, names, {
+						fill: (key, value) => NewAutomationMessage.FilledBlank({ key, value }),
+						use: NewAutomationMessage.UsedRecipe(),
+						cancel: NewAutomationMessage.CanceledRecipe(),
+					}),
+				// the one the draft is of: what it does, and what has to be there for it
+				model.filling === null && used !== undefined && RecipeSays(h, used),
 				writing === null &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
@@ -446,14 +499,7 @@ export const AutomationNewPage = Html.component({
 									.children("Or write its first draft"),
 								Builder(h, {
 									form: shown,
-									names: namesFrom({
-										people: peopleOf(h.queries.people),
-										actors: actorsOf(h.queries.people, h.queries.bots, h.queries.named),
-										projects: projectsOf(h.queries.projects),
-										labels,
-										channels: Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-										tables: Option.getOrElse(AsyncResult.value(h.queries.tables), () => []),
-									}),
+									names,
 									projects: projectsOf(h.queries.projects),
 									people: queuePeople(h.queries.people, h.queries.bots),
 									bots: choices,
@@ -485,11 +531,11 @@ export const AutomationNewPage = Html.component({
 				ConfirmDialog(h, {
 					key: "replace-draft",
 					open: model.replacing !== null,
-					title: `Start from ${model.replacing?.name ?? "a ready draft"}?`,
+					title: `Start from ${recipeOf(model.replacing?.id ?? "")?.name ?? "a ready draft"}?`,
 					description: "What you changed in this draft is put over by it. A name you typed stays.",
 					confirmLabel: "Replace the draft",
-					onCancel: NewAutomationMessage.CanceledStartingDraft(),
-					onConfirm: NewAutomationMessage.ConfirmedStartingDraft(),
+					onCancel: NewAutomationMessage.KeptDraft(),
+					onConfirm: NewAutomationMessage.ConfirmedRecipe(),
 				}),
 				ConfirmDialog(h, {
 					key: "leave-draft",
