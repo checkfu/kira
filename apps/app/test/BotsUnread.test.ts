@@ -94,7 +94,7 @@ describe("what a bot said that its person has not read", () => {
 })
 
 describe("a bot's bell", () => {
-	it("mutes it: no dot, its group and count as before when it waits for a yes, and back", async () => {
+	it("mutes it: no dot, its row and count as before when it waits for a yes, and back", async () => {
 		const { board, layer } = max()
 		board.hosted.stood(TALK, "idle", 20)
 		board.hosted.stood(TASK, "idle", 21)
@@ -109,7 +109,7 @@ describe("a bot's bell", () => {
 		board.hosted.stood(TASK, "waiting", 30)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(null), {})
-			yield* page.expect(HtmlLocator.role("list", { name: "Needs you" })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveText(/Needs you/u)
 			yield* page.expect(Locator.text("1", { exact: true })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Unmute Max" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Mute Max" })).toExist()
