@@ -400,11 +400,11 @@ export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
 	fields: DocFields,
-	check: (field, value) => {
+	check: (field, value, back = false) => {
 		if (
 			field === "project" &&
 			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
+			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND (archived = 0 OR ?)", value, back ? 1 : 0)
 		) {
 			throw refusal("NotFound", "There's no such project.")
 		}
