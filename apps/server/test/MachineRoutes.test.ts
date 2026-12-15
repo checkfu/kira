@@ -1105,7 +1105,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 				carries: () => Effect.sync(() => line.up && !line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
 			},
-			(work) => void behind.push(work),
+			(work) => Effect.sync(() => void behind.push(work)),
 		)
 		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
 		board.code.start(

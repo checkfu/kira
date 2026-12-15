@@ -45,7 +45,7 @@ describe("a coding session asked for in a channel", () => {
 				const tend = makeRunTending(
 					board,
 					host,
-					(start) => void held.push(start),
+					(start) => Effect.sync(() => void held.push(start)),
 					Effect.sync(() => void told++),
 				)
 				const [clock] = makeCodeDeadlines(
