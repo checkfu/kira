@@ -1,6 +1,14 @@
 import type { EventApp, NamedEvent } from "@kira/board/AutomationEvents"
-import { EVENT_APPS, EVENT_RECORDS, eventNamed, eventsIn } from "@kira/board/AutomationEvents"
+import {
+	EVENT_APPS,
+	EVENT_RECORDS,
+	eventNamed,
+	eventsIn,
+	Happening,
+} from "@kira/board/AutomationEvents"
+import type { EventWhen } from "@kira/board/Automations"
 import { EVENT_FIELDS } from "@kira/board/Automations"
+import { Schema } from "effect"
 import type { FormCondition, FormTrigger } from "./AutomationForm.ts"
 
 // Picking what starts an automation in the builder: the app first, then one of its events by name.
@@ -26,16 +34,23 @@ const conditionsIn = (trigger: FormTrigger) =>
 				: { field, hasNot: String(value ?? "") },
 	)
 
+/** The change or the happening a trigger in the form waits for. */
+export const whenOf = (trigger: FormTrigger): EventWhen => {
+	const named = trigger.whenField.trim()
+	switch (trigger.when) {
+		case "changed":
+			return named === "" ? { kind: "changed" } : { kind: "changed", field: named }
+		case "happens":
+			// the form is only ever given one by its event's name
+			return Schema.is(Happening)(named) ? { kind: "happens", event: named } : { kind: "any" }
+		case "created":
+		case "any":
+			return { kind: trigger.when }
+	}
+}
+
 const pickedOf = (trigger: FormTrigger) =>
-	eventNamed(
-		trigger.on,
-		trigger.when === "changed"
-			? trigger.whenField === ""
-				? { kind: "changed" }
-				: { kind: "changed", field: trigger.whenField }
-			: { kind: trigger.when },
-		conditionsIn(trigger),
-	)
+	eventNamed(trigger.on, whenOf(trigger), conditionsIn(trigger))
 
 /** The event a trigger in the form is, by its name; undefined for one no name says. */
 export const eventPicked = (trigger: FormTrigger): NamedEvent | undefined =>
@@ -66,7 +81,12 @@ const withEvent = (trigger: FormTrigger, event: NamedEvent): FormTrigger => {
 		...trigger,
 		on: event.on,
 		when: event.when.kind,
-		whenField: event.when.kind === "changed" ? (event.when.field ?? "") : "",
+		whenField:
+			event.when.kind === "happens"
+				? event.when.event
+				: event.when.kind === "changed"
+					? (event.when.field ?? "")
+					: "",
 		conditions: [...implied, ...kept],
 	}
 }

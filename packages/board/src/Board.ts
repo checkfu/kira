@@ -29,7 +29,7 @@ import type {
 	HostedStartFailed,
 	NewHostedSession,
 } from "./CodeSessions.ts"
-import { SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import { happensOf, SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
 import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
@@ -86,7 +86,7 @@ import type { Issue } from "./Issues.ts"
 import { inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
-import { FIRST_PREFIX } from "./Values.ts"
+import { FIRST_PREFIX, person } from "./Values.ts"
 
 /**
  * A workspace: everything it holds, in one SQLite database.
@@ -165,6 +165,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	 * change a moment later.
 	 */
 	const nudged = new Set<string>()
+	/** What an automation makes of something that happened never stops the thing itself. */
+	const hear = (work: () => unknown): void => {
+		try {
+			work()
+		} catch (error) {
+			said(`automations: a change could not be heard: ${String(error)}`)
+		}
+	}
 	const records = makeRecords(
 		sql,
 		[
@@ -207,12 +215,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			if (line.type === "doc" && (line.field === "body" || line.field === "canvas")) {
 				nudged.add(line.record)
 			}
-			// what an automation makes of a change never stops the change itself
-			try {
-				hearing.automations?.heard(line)
-			} catch (error) {
-				said(`automations: a change could not be heard: ${String(error)}`)
-			}
+			hear(() => hearing.automations?.heard(line))
 		},
 	)
 	const setting = (name: string): string | undefined =>
@@ -595,7 +598,24 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		if (was === undefined) {
 			return
 		}
-		const told = toldOf(standOf(was.life, was.endedWhy), standOf(now.life, now.endedWhy), by)
+		const before = standOf(was.life, was.endedWhy)
+		const after = standOf(now.life, now.endedWhy)
+		for (const event of happensOf(before, after)) {
+			hear(() =>
+				automations.happened({
+					on: "code_session",
+					record: now.id,
+					event,
+					key: String(at),
+					// its person's own doing on its page, else what the host or a machine said
+					actor:
+						by === "owner"
+							? person(now.owner, at)
+							: { by: "code", kind: "system", for: null, door: "system", at },
+				}),
+			)
+		}
+		const told = toldOf(before, after, by)
 		if (told === SETTLED) {
 			// what they were told is no longer so: it is read, in the same write as the change
 			notices.codeLookedOver(now.owner, now.id)
@@ -641,6 +661,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		sessionExists: (id) => code.get(id) !== undefined,
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
+		happened: (it) => hear(() => automations.happened(it)),
 	})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX

@@ -50,7 +50,7 @@ import {
 	STOPS_AFTER,
 	WAITING_MOST,
 } from "@kira/board/Automations"
-import { EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
+import { EVENT_CATALOG, EVENT_RECORDS, eventNamed, EventOn } from "@kira/board/AutomationEvents"
 import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -250,6 +250,9 @@ const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
 				: `When ${an(noun)} changes`
 		case "any":
 			return `When ${an(noun)} is ${made} or changes`
+		// every one a thing can have is named in the catalog, so this is one that never happens to it
+		case "happens":
+			return `When something happens to ${an(noun)}`
 	}
 }
 
@@ -346,6 +349,14 @@ export const causeWords = (cause: Cause): string => {
 		case "event": {
 			// SEEN: "A issue changed" for a run on a label put on
 			const record = Schema.is(EventOn)(cause.type) ? EVENT_RECORDS[cause.type] : undefined
+			// what happened to it is said as its event is: "A coding session ends"
+			const happened = EVENT_CATALOG.find(
+				({ on, when }) =>
+					on === cause.type && when.kind === "happens" && when.event === cause.field,
+			)
+			if (happened !== undefined) {
+				return happened.words
+			}
 			const which = an(record?.noun ?? cause.type)
 			const said = `${which.charAt(0).toUpperCase()}${which.slice(1)}`
 			return cause.field === "created"

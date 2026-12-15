@@ -1,6 +1,8 @@
 import { Effect, Schema } from "effect"
 import { ruleMoves } from "./BuiltInRules.ts"
 import type { BuiltInRule, RuleDoes } from "./BuiltInRules.ts"
+import type { Happening } from "./AutomationEvents.ts"
+import type { EventRow, Happened } from "./Automations.ts"
 import { branchOf } from "./CodeSessions.ts"
 import { IssueRef } from "./Issues.ts"
 import type { Issue, Status } from "./Issues.ts"
@@ -122,6 +124,13 @@ export interface PullRequestSeen {
 	readonly ready?: boolean
 }
 
+/** What happened to a pull request that now stands this way. */
+const STANDS_AS = {
+	open: "opened",
+	merged: "merged",
+	closed: "closed",
+} as const satisfies Record<PullRequestState, Happening>
+
 /** "Fixes KIR-12", "closes kir-3", "Resolved: KIR-4": the key's letters and number. */
 const FIXES = /\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b[\s:]+([a-z]+)-(\d+)\b/giu
 
@@ -165,6 +174,8 @@ export const makePullRequests = (
 		/** what a built-in rule does for an issue in this project */
 		readonly ruleDoes: (rule: BuiltInRule, project: string | null) => RuleDoes
 		readonly beat: () => void
+		/** Tells automations of what happened to a pull request. */
+		readonly happened: (it: Happened) => void
 	},
 ) => {
 	const read = (id: string) =>
@@ -198,6 +209,22 @@ export const makePullRequests = (
 			runs,
 		}
 	}
+	/** What the code host said happened is from outside: anyone it lets write there can cause it. */
+	const happened = (
+		record: string,
+		event: Happening,
+		key: string,
+		at: number,
+		about: EventRow = {},
+	) =>
+		board.happened({
+			on: "pull_request",
+			record,
+			event,
+			key,
+			about,
+			actor: { ...githubActor(at), outside: true },
+		})
 	const shown = ({ openedAt: _, ...row }: typeof Row.Type): PullRequest => ({
 		...row,
 		checks: checksOf(row.id),
@@ -296,6 +323,10 @@ export const makePullRequests = (
 					sql.run("INSERT INTO code_change_fixes (change, issue) VALUES (?, ?)", id, issue.id)
 				}
 				board.beat()
+				// told as it comes to stand another way, so one the host sends again starts nothing
+				if (before?.state !== given.state) {
+					happened(id, STANDS_AS[given.state], String(at), at)
+				}
 				return fixed.flatMap((issue) => {
 					const found = ruleFor(given, before?.state, issue.project, at)
 					if (found === undefined) {
@@ -355,7 +386,22 @@ export const makePullRequests = (
 					repo,
 					given.sha,
 				)
+				const state = checkState(given.status, given.conclusion)
+				const name = given.name.slice(0, 200)
 				for (const change of changes) {
+					// how this check last stood, on which commit, and when the host said so
+					const last = rows(
+						sql,
+						Schema.Struct({
+							sha: Schema.String,
+							status: Schema.String,
+							conclusion: Schema.NullOr(Schema.String),
+							at: Schema.Int,
+						}),
+						"SELECT sha, status, conclusion, at FROM code_change_checks WHERE change = ? AND name = ?",
+						change.id,
+						name,
+					)[0]
 					sql.run(
 						`INSERT INTO code_change_checks (change, name, sha, status, conclusion, url, at)
 						VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -363,13 +409,27 @@ export const makePullRequests = (
 							conclusion = excluded.conclusion, url = excluded.url, at = excluded.at
 						WHERE excluded.at >= code_change_checks.at`,
 						change.id,
-						given.name.slice(0, 200),
+						name,
 						given.sha,
 						given.status.slice(0, 40),
 						given.conclusion === null ? null : given.conclusion.slice(0, 40),
 						onGitHub(given.url),
 						at,
 					)
+					// older than what is kept, or the same said again: nothing happened
+					const same =
+						last !== undefined &&
+						(last.at > at ||
+							(last.sha === given.sha && checkState(last.status, last.conclusion) === state))
+					if (state !== "running" && !same) {
+						happened(
+							change.id,
+							state === "failed" ? "check_failed" : "check_passed",
+							`${name}:${at}`,
+							at,
+							{ check: name, check_url: onGitHub(given.url) },
+						)
+					}
 				}
 				if (changes.length > 0) {
 					board.beat()
