@@ -122,6 +122,18 @@ describe("an undo after its project was put away", () => {
 	})
 })
 
+describe("a field no type has", () => {
+	it("is refused as one, though every object has something by its name", () => {
+		const { records } = board()
+		for (const field of ["constructor", "toString", "nothing"]) {
+			assert.strictEqual(
+				tagOf(() => records.edit("issue", "t", field, null, "x", person(ADA, 9), field)),
+				"BadInput",
+			)
+		}
+	})
+})
+
 describe("Records.amend", () => {
 	it("folds a caller's run of changes to a field into one line, from before the run to now", () => {
 		const made = board()

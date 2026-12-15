@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 
 // The conditions an event trigger (and the builder, and a step's rules) ask of a record: what a
 // field is, how it compares, whether a list holds a value, who changed it. One set of operators,
@@ -179,20 +179,14 @@ export type Row = Readonly<Record<string, string | number | null>>
 /** The prefix of a field that asks about the record as it was before the change. */
 export const WAS = "was."
 
+const readList = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
+
 /** A list a row keeps: as JSON text, or the list itself; no list for anything else. */
 export const listOf = (value: unknown): ReadonlyArray<unknown> => {
 	if (Array.isArray(value)) {
 		return value
 	}
-	if (typeof value !== "string") {
-		return []
-	}
-	try {
-		const read: unknown = JSON.parse(value)
-		return Array.isArray(read) ? read : []
-	} catch {
-		return []
-	}
+	return Option.getOrElse(readList(value), () => [])
 }
 
 /** Whether a row's value is nothing at all: no value, no words, or a list with nothing in it. */
