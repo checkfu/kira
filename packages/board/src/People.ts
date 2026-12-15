@@ -228,6 +228,11 @@ export const makePeople = (sql: Sql) => {
 				)
 			}
 			sql.run("UPDATE people SET name = ? WHERE email = ?", name, address)
+			// a bot that lives in Kira is told who it acts for, by name: the host hears the new one
+			sql.run(
+				"UPDATE hosted_bots SET behind = 1 WHERE bot IN (SELECT id FROM bots WHERE owner = ?)",
+				address,
+			)
 			const renamed = get(address)
 			if (renamed === undefined) {
 				throw refusal("NotFound")
