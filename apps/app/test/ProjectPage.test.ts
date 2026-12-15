@@ -1,3 +1,4 @@
+import { promptsHeld } from "@kira/board/SavedPrompts"
 import { TIME_LIMIT_NOTE } from "../src/ProjectPage.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -82,6 +83,48 @@ describe("a project's page", () => {
 			yield* page.expect(heading("Thread")).toBeAbsent()
 			yield* page.expect(Locator.text("Shipping Friday")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("keeps saved prompts: adds, changes and removes one, and says why one can't be kept", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const held = () => promptsHeld(board.projects.get("p1")?.prompts)
+		const button = (name: string) => HtmlLocator.role("button", { name })
+		const name = HtmlLocator.label("Prompt's name")
+		const text = HtmlLocator.label("Prompt's text")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(heading("Saved prompts")).toBeAbsent()
+			yield* page.click(button("New saved prompt"))
+			yield* page.type(name, "Tidy up")
+			yield* page.type(text, "Remove what is unused.")
+			yield* page.click(button("Save"))
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Tidy up" })).toExist()
+			assert.deepStrictEqual(held(), {
+				_tag: "Held",
+				prompts: [{ name: "Tidy up", text: "Remove what is unused." }],
+			})
+			// two of one name would leave "/" a question
+			yield* page.click(button("New saved prompt"))
+			yield* page.type(name, "tidy up")
+			yield* page.type(text, "Another")
+			yield* page.click(button("Save"))
+			yield* page.expect(Locator.text("There's already a saved prompt of that name.")).toExist()
+			yield* page.click(button("Cancel"))
+			yield* page.click(button("Edit Tidy up"))
+			yield* page.type(text, "Remove dead code.")
+			yield* page.click(button("Save"))
+			yield* page.expect(text).toBeAbsent()
+			assert.deepStrictEqual(held(), {
+				_tag: "Held",
+				prompts: [{ name: "Tidy up", text: "Remove dead code." }],
+			})
+			yield* page.click(button("Remove Tidy up"))
+			yield* page.expect(heading("Saved prompts")).toBeAbsent()
+			assert.isNull(board.projects.get("p1")?.prompts)
+			yield* page.expect(Locator.text("changed the saved prompts")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("says its status in its pills and its side column, and nowhere else", async () => {

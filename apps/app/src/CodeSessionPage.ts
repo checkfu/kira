@@ -48,6 +48,7 @@ import {
 	Machines,
 	nameOf,
 	People,
+	ProjectGet,
 	Projects,
 	readFailed,
 	refusedAs,
@@ -93,6 +94,7 @@ import {
 import type { WorkShown } from "./CodeWork.ts"
 import { FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
 import { filesNamed, folderNamed, wordsNamed } from "./CodeNames.ts"
+import { promptsNamed, promptsOf } from "./CodePrompts.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
@@ -716,6 +718,14 @@ export const CodeSessionPage = Html.component({
 				)
 					? { id: props.id, rests: restsIn(model.events) }
 					: undefined,
+		},
+		// its project, for the saved prompts "/" offers; a machine's composer reads them itself
+		prompts: {
+			query: ProjectGet,
+			args: ({ queries }) => {
+				const card = sessionOf(queries.detail)
+				return card?.machine === null ? promptsOf(card.project) : undefined
+			},
 		},
 		// the saved files "@" names: the folder typed so far, and those that hold the words
 		folder: {
@@ -1597,6 +1607,7 @@ export const CodeSessionPage = Html.component({
 								machine: machineName,
 								stands: standingIn(card.life),
 								changed: work._tag === "files" ? work.work.files : [],
+								project: card.project,
 							},
 						}),
 					// the agent's request for its person to take its browser over, and what they do with it
@@ -1679,6 +1690,7 @@ export const CodeSessionPage = Html.component({
 								hints: false,
 								// pictures go with a message to its running agent: its first words went as text
 								attachments: true,
+								commands: promptsNamed(h.queries.prompts),
 								names: {
 									query: model.naming,
 									items: filesNamed(
