@@ -161,7 +161,7 @@ const wayRound = (
 }
 
 /** Only the corners: no place twice, and none in the middle of a run. */
-const corners = (points: ReadonlyArray<Point>): ReadonlyArray<Point> => {
+export const corners = (points: ReadonlyArray<Point>): ReadonlyArray<Point> => {
 	const apart = points.filter(
 		(p, i) =>
 			i === 0 || Math.abs(p.x - points[i - 1]!.x) > 0.01 || Math.abs(p.y - points[i - 1]!.y) > 0.01,
@@ -204,4 +204,123 @@ export const elbowWay = (from: ElbowEnd, to: ElbowEnd): ReadonlyArray<Point> => 
 		]),
 		b,
 	])
+}
+
+// An elbow with turns of its own: a person moved a run of it, and it stays there. Its way is its
+// corners in order, every run square to the next, so a run is told by how far across it is.
+
+/** Which way a run goes; null when its two ends are one place, or it is not square. */
+const axisOf = (p: Point, q: Point): "across" | "down" | null => {
+	const dx = Math.abs(p.x - q.x),
+		dy = Math.abs(p.y - q.y)
+	return dy < 0.5 && dx >= 0.5 ? "across" : dx < 0.5 && dy >= 0.5 ? "down" : null
+}
+
+/** The side a shape is left by for its elbow's own first turn, read off the run after it; null when that does not say. */
+export const sideToward = (body: Box, via: ReadonlyArray<Point>): Side | null => {
+	const [first, second] = via
+	if (first === undefined || second === undefined) {
+		return null
+	}
+	const after = axisOf(first, second),
+		c = center(body)
+	return after === "down"
+		? first.x >= c.x
+			? "e"
+			: "w"
+		: after === "across"
+			? first.y >= c.y
+				? "s"
+				: "n"
+			: null
+}
+
+/** The corner next to an end, slid along the run after it until it is square to that end. */
+const slid = (end: Point, corner: Point, next: Point): Point => {
+	const after = axisOf(corner, next)
+	return after === "down"
+		? { x: corner.x, y: end.y }
+		: after === "across"
+			? { x: end.x, y: corner.y }
+			: corner
+}
+
+/** An elbow's own turns as its two ends have them now: the runs between stay, and reach as far as the ends went. */
+export const turnsBetween = (
+	a: Point,
+	via: ReadonlyArray<Point>,
+	b: Point,
+): ReadonlyArray<Point> => {
+	if (via.length < 2) {
+		return via
+	}
+	const led = [slid(a, via[0]!, via[1]!), ...via.slice(1)]
+	const last = led.length - 1
+	// its place along is the end's; the way its run goes is read before the first corner slid
+	const end = slid(b, via[last]!, via[last - 1]!)
+	return [...led.slice(0, last), end]
+}
+
+/** The corners of an elbow with one of its runs moved to where `to` is across it. An end's own run leaves a short way out first. */
+export const runMoved = (
+	way: ReadonlyArray<Point>,
+	run: number,
+	to: Point,
+): ReadonlyArray<Point> => {
+	const p = way[run],
+		q = way[run + 1]
+	if (p === undefined || q === undefined) {
+		return way.slice(1, -1)
+	}
+	const level = axisOf(p, q) === "across"
+	const across = (each: Point): Point => (level ? { x: each.x, y: to.y } : { x: to.x, y: each.y })
+	const long = Math.hypot(q.x - p.x, q.y - p.y)
+	const stub = (from: Point, toward: Point): Point => {
+		const out = long === 0 ? 0 : Math.min(CLEAR, long / 3) / long
+		return { x: from.x + (toward.x - from.x) * out, y: from.y + (toward.y - from.y) * out }
+	}
+	const starts = run === 0 ? [stub(p, q)] : [],
+		ends = run === way.length - 2 ? [stub(q, p)] : []
+	return [
+		...way.slice(1, run),
+		...starts,
+		across(starts[0] ?? p),
+		across(ends[0] ?? q),
+		...ends,
+		...way.slice(run + 2, -1),
+	]
+}
+
+const alike = (a: ReadonlyArray<Point>, b: ReadonlyArray<Point>) =>
+	a.length === b.length &&
+	a.every((p, i) => Math.abs(p.x - b[i]!.x) < 1 && Math.abs(p.y - b[i]!.y) < 1)
+
+/**
+ * The corners of an elbow with one of its runs let go, against the way it finds by itself (`free`).
+ * Nothing is left of its own once that is the same way. A run out of an end goes with the short way
+ * to it. One that can't be taken out alone takes the rest with it.
+ */
+export const runFreed = (
+	way: ReadonlyArray<Point>,
+	run: number,
+	free: ReadonlyArray<Point>,
+): ReadonlyArray<Point> => {
+	const a = way[0]!,
+		b = way.at(-1)!
+	const long = (i: number) => Math.hypot(way[i + 1]!.x - way[i]!.x, way[i + 1]!.y - way[i]!.y)
+	const left = (): ReadonlyArray<Point> => {
+		const own = free[run]
+		if (free.length === 2 || own === undefined) {
+			return []
+		}
+		if (way.length === free.length) {
+			return runMoved(way, run, own)
+		}
+		// with six corners a run out of either end is the third: the short way out says which end it is
+		const last = way.length - 4
+		const first = run === 2 && (last !== 2 || long(0) <= long(way.length - 2))
+		return first ? way.slice(3, -1) : run === last ? way.slice(1, -3) : []
+	}
+	const turns = corners([a, ...left(), b]).slice(1, -1)
+	return turns.length < 2 || alike(turnsBetween(a, turns, b), free.slice(1, -1)) ? [] : turns
 }
