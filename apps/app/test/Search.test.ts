@@ -121,6 +121,28 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN on the stage: a table's name and a channel's name found nothing ("Nothing matches"),
+	// though each has its own page and the palette says it searches everything.
+	it("finds a table and a channel by their names, each opening its own page", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Crew roster" }, person(BEA, 2), "k-t1")
+			board.channels.create({ id: "c1", title: "crew-chat" }, person(BEA, 3), "k-c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "crew")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Crew roster$/ }))
+				.toHaveAttribute("href", "/table/t1")
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^# crew-chat$/ }))
+				.toHaveAttribute("href", "/chat/c1")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// A key names one issue: Enter opens it, never another whose words hold its number, and never a
 	// hit left from what was typed before the search caught up.
 	it("opens the issue a key names on Enter, not a later one whose title holds the number", async () => {
