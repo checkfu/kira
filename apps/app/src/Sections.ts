@@ -31,7 +31,7 @@ export const SECTIONS: ReadonlyArray<{
 	readonly icon: "home" | FrameIconName
 }> = [
 	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Issues()), icon: "home" },
-	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
+	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "inbox" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "palette" },
 	{ id: "whiteboards", label: "Whiteboards", href: whiteboardsHref(), icon: "shapes" },

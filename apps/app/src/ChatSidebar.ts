@@ -787,7 +787,7 @@ export const ChatSidebar = Html.component({
 							sidebarLink(h, {
 								href: `${projectHref(project.id)}#thread`,
 								current: false,
-								icon: "target",
+								icon: "cube",
 								label: project.title,
 							}).key(project.id),
 						),
