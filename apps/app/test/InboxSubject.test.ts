@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxSubject } from "../src/InboxSubject.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -62,6 +63,46 @@ describe("what an inbox row opens", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open on its own" }))
 				.toHaveAttribute("href", `/doc/doc_${"a".repeat(32)}`)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN on the stage: a mention on a table's row opened a panel holding only a link, "Open" and
+	// the table's name; the row and the message were one more click away.
+	it("a mention on a table's row opens the row beside the inbox, at the message", async () => {
+		const { board, layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 1))
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(ADA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(ADA, 3),
+				"k-f1",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post" } },
+				person(ADA, 4),
+				"k-r1",
+			)
+			board.messages.post(
+				{ id: "m1", homeType: "row", home: "r1", body: `@${BEA} can you take this?` },
+				person(ADA, 5),
+				"m1",
+			)
+		})
+		const [notice] = board.notices.inbox(BEA).entries
+		assert.deepStrictEqual(
+			[notice?.subjectType, notice?.reason, notice?.message],
+			["row", "mention", "m1"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(String(notice?.id)), {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.expect(Locator.text("can you take this?", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open Launch tasks" })).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open on its own" }))
+				.toHaveAttribute("href", "/row/r1#message-m1")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

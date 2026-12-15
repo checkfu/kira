@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { InboxNotice } from "@kira/board/Notices"
 import { Channels, GetMe, GetMessage, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
 import { channelTitle } from "./Chat.ts"
+import { RowPage } from "./RowPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
@@ -222,22 +223,27 @@ export const InboxSubject = Html.component({
 										key: `inbox-doc:${notice.subject}`,
 										props: { id: notice.subject, site: h.props.site },
 									})
-								: notice.subjectType !== "project"
-									? // a channel, a row, or a kind added since this page loaded: it opens on its own page
-										h.p.attrs(sx(styles.gone)).children(
-											href === undefined
-												? "Reload Kira to open this: it is newer than this page."
-												: h.a
-														.attrs({
-															href,
-															...sx(styles.link),
-														})
-														.children(`Open ${notice.title}`),
-										)
-									: ProjectPage(h, {
-											key: `inbox-project:${notice.subject}`,
+								: notice.subjectType === "row"
+									? RowPage(h, {
+											key: `inbox-row:${notice.subject}`,
 											props: { id: notice.subject },
-										}),
+										})
+									: notice.subjectType !== "project"
+										? // a channel, or a kind added since this page loaded: it opens on its own page
+											h.p.attrs(sx(styles.gone)).children(
+												href === undefined
+													? "Reload Kira to open this: it is newer than this page."
+													: h.a
+															.attrs({
+																href,
+																...sx(styles.link),
+															})
+															.children(`Open ${notice.title}`),
+											)
+										: ProjectPage(h, {
+												key: `inbox-project:${notice.subject}`,
+												props: { id: notice.subject },
+											}),
 			),
 		)
 	},
