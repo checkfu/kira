@@ -735,6 +735,9 @@ describe("a bot on the host", () => {
 						if (path === "/openapi.json") {
 							return answer({ paths: { "/v1/agents": { post: {} } } })
 						}
+						if (request.method !== "POST" && path === "/v1/agents/made_1") {
+							return answer({ version: 1 })
+						}
 						if (request.method !== "POST") {
 							return answer(
 								path === "/v1/models" ? { data: [{ id: "claude-cheap" }], next_page: null } : PAGE,

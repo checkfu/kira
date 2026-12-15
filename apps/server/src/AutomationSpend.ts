@@ -8,6 +8,9 @@ import { faultOf } from "./HostWhy.ts"
 // asked for that. What a step asks of a model with no session (an If's question, a check before an
 // outward step) comes with its tokens and no price, and so do requests of a model the service has
 // no price for: those are counted at one stated rate.
+//
+// The prices newer releases list with their models can't take its place: a step doesn't say which
+// model it asked, and a session's requests are priced from that same list already.
 
 /** What was spent: its tokens, and its cost in millionths of a dollar. */
 export interface Spend {

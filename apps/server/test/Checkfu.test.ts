@@ -1164,6 +1164,190 @@ describe("the agent a coding session runs as", () => {
 	)
 })
 
+/** What an update of an agent says, as far as these look. */
+const UpdateSent = Schema.Struct({
+	version: Schema.optionalKey(Schema.Int),
+	name: Schema.optionalKey(Schema.String),
+	system: Schema.optionalKey(Schema.String),
+	model: Schema.optionalKey(
+		Schema.Struct({ id: Schema.String, provider_credential_id: Schema.NullOr(Schema.String) }),
+	),
+	mcp_servers: Schema.optionalKey(Schema.Array(Schema.Json)),
+	tools: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
+})
+
+describe("an agent changed on the host", () => {
+	const BOT = { kiraId: "agent_x", name: "Max", instructions: "", model: "kimi-k3", person: "Ada" }
+	const DOOR_TOOLS = { type: "mcp_toolset", mcp_server_name: "kira", configs: [] }
+	const GMAIL = { type: "mcp_toolset", mcp_server_name: "gmail", configs: [{ name: "send" }] }
+	const key = (id: string, revoked_at: string | null = null) => ({
+		id,
+		provider: "moon",
+		revoked_at,
+	})
+
+	/** A host with one agent, which holds an update to the version it was read at, as the real one does. */
+	const holding = (start: {
+		readonly pinned: string | null
+		readonly keys: ReadonlyArray<ReturnType<typeof key>>
+		readonly metadata?: Readonly<Record<string, string>>
+	}) => {
+		const agent = {
+			id: "agent_1",
+			version: 4,
+			model: { id: "kimi-k3", provider_credential_id: start.pinned },
+			tools: [DOOR_TOOLS, GMAIL] as ReadonlyArray<object>,
+			metadata: start.metadata ?? {},
+		}
+		const updates: Array<typeof UpdateSent.Type> = []
+		/** what someone else does to the agent between a read of it and the next update, each once */
+		const meanwhile: Array<() => void> = []
+		const list = (data: ReadonlyArray<object>) => Response.json({ data, next_page: null })
+		const host = slow((path, request) =>
+			Effect.gen(function* () {
+				if (request.method === "GET") {
+					switch (path) {
+						case "/v1/models": {
+							return list([{ id: "kimi-k3", provider: "moon" }])
+						}
+						case "/v1/provider_credentials": {
+							return list(start.keys)
+						}
+						case "/v1/agents": {
+							return list([agent])
+						}
+						case "/v1/agents/agent_1": {
+							return Response.json(agent)
+						}
+						default: {
+							return list([])
+						}
+					}
+				}
+				if (path !== "/v1/agents/agent_1") {
+					return Response.json({ id: "thing_1" })
+				}
+				meanwhile.shift()?.()
+				const sent = yield* Effect.orDie(
+					Schema.decodeEffect(Schema.fromJsonString(UpdateSent))(
+						request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+					),
+				)
+				if (sent.version !== agent.version) {
+					return Response.json(
+						{ error: { type: "conflict_error", message: "Agent version does not match." } },
+						{ status: 409 },
+					)
+				}
+				updates.push(sent)
+				agent.version += 1
+				agent.tools = sent.tools ?? agent.tools
+				return Response.json(agent)
+			}),
+		)
+		return { agent, updates, meanwhile, host }
+	}
+
+	it.effect("keeps a bot's connections, and what was changed as it was told what it is", () =>
+		Effect.gen(function* () {
+			const { agent, updates, meanwhile, host } = holding({ pinned: null, keys: [] })
+			const checkfu = yield* client(host)
+			// its connections are told between the read and the update: refused, it is read once more
+			meanwhile.push(() => {
+				agent.version += 1
+				agent.tools = [DOOR_TOOLS, GMAIL, { ...GMAIL, mcp_server_name: "notes" }]
+			})
+			yield* checkfu.updateBot("agent_1", BOT)
+			assert.deepStrictEqual(
+				updates.map(({ version, tools }) => [
+					version,
+					tools?.flatMap((tool) => tool["mcp_server_name"] ?? []),
+				]),
+				[[5, ["kira", "gmail", "notes"]]],
+			)
+			// moved on twice over, it is not told over someone else's change
+			const again = () => {
+				agent.version += 1
+			}
+			meanwhile.push(again, again)
+			const refused = yield* Effect.flip(checkfu.updateBot("agent_1", BOT))
+			assert.strictEqual(refused.status, 409)
+			assert.strictEqual(updates.length, 1)
+		}),
+	)
+
+	it.effect("told its connections, nothing else of a bot is sent", () =>
+		Effect.gen(function* () {
+			const { updates, host } = holding({ pinned: null, keys: [] })
+			const checkfu = yield* client(host)
+			yield* checkfu.updateBot("agent_1", BOT, { door: "https://kira.test", connections: [] })
+			assert.deepStrictEqual(
+				updates.map((each) => Object.keys(each).toSorted()),
+				[["mcp_servers", "tools", "version"]],
+			)
+		}),
+	)
+
+	it.effect(
+		"pays with a live key: the one it has, else one saved for the provider, else the host's",
+		() =>
+			Effect.gen(function* () {
+				const paid = (pinned: string | null, keys: ReadonlyArray<ReturnType<typeof key>>) =>
+					Effect.gen(function* () {
+						const { updates, host } = holding({ pinned, keys })
+						yield* (yield* client(host)).updateBot("agent_1", BOT)
+						return updates.map((each) => each.model?.provider_credential_id)
+					})
+				assert.deepStrictEqual(yield* paid("k2", [key("k1"), key("k2")]), ["k2"])
+				assert.deepStrictEqual(yield* paid("k1", [key("k1", "2026-12-01"), key("k2")]), ["k2"])
+				assert.deepStrictEqual(yield* paid(null, [key("k1")]), ["k1"])
+				assert.deepStrictEqual(yield* paid("k1", [key("k1", "2026-12-01")]), [null])
+				// given another provider's model, the key it had is not that one's
+				const other = holding({
+					pinned: "k1",
+					keys: [key("k1"), { ...key("k9"), provider: "anthropic" }],
+				})
+				yield* (yield* client(other.host)).updateBot("agent_1", { ...BOT, model: "claude-x" })
+				assert.deepStrictEqual(
+					other.updates.map((each) => each.model),
+					[{ id: "claude-x", provider_credential_id: "k9" }],
+				)
+			}),
+	)
+
+	it.effect(
+		"is a coding agent made before its provider's key was saved, or gone: told the key now",
+		() =>
+			Effect.gen(function* () {
+				const started = (pinned: string | null, keys: ReadonlyArray<ReturnType<typeof key>>) =>
+					Effect.gen(function* () {
+						const { updates, host } = holding({
+							pinned,
+							keys,
+							metadata: {
+								kira: "code",
+								kira_harness: "pi",
+								kira_provider: "moon",
+								kira_plan: "2",
+							},
+						})
+						const checkfu = yield* client(host)
+						yield* checkfu.start({
+							kiraId: "code_1",
+							attempt: "a1",
+							title: "Fix it",
+							text: "Fix it",
+							model: "kimi-k3",
+						})
+						return updates.map(({ version, model }) => [version, model?.provider_credential_id])
+					})
+				assert.deepStrictEqual(yield* started(null, [key("k1")]), [[4, "k1"]])
+				assert.deepStrictEqual(yield* started("k1", [key("k1", "2026-12-01")]), [[4, null]])
+				assert.deepStrictEqual(yield* started("k1", [key("k1")]), [])
+			}),
+	)
+})
+
 describe("what a tool call did to a file", () => {
 	it("reads an edit, in the shapes agents give it, and a write as the whole file", () => {
 		assert.deepStrictEqual(

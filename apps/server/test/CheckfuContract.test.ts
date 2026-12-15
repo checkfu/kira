@@ -538,6 +538,20 @@ const NEW = {
 /** One Kira has used before: what it finds there it changes or uses, and makes no second of. */
 const USED = {
 	...NEW,
+	// a coding agent made before its provider's key was saved: it is told the key
+	"/v1/agents": [
+		{
+			id: "agent_code_1",
+			version: 3,
+			model: { id: "anthropic/claude-sonnet-5-5" },
+			metadata: {
+				kira: "code",
+				kira_harness: "pi",
+				kira_provider: "anthropic",
+				kira_plan: "2",
+			},
+		},
+	],
 	"/v1/environments": [{ id: "env_1", name: "kira-bots", config: { type: "cloud" } }],
 	"/v1/vaults": [{ id: "vlt_1", display_name: "Keys" }],
 	"/v1/vaults/vlt_1/credentials": [
