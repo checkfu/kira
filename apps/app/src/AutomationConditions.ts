@@ -16,7 +16,7 @@ import type { FormCondition, FormEdit, FormTrigger } from "./AutomationForm.ts"
 import { nameIn } from "./AutomationNames.ts"
 import { columnsIn } from "./AutomationRowPick.ts"
 import type { Names } from "./AutomationNames.ts"
-import { dayFromIso, dayToIso } from "./Project.ts"
+import { dayToIso } from "./Project.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
@@ -197,7 +197,7 @@ export interface ConditionGroup {
 /** A list of what a start asks, each line taken out by its own button. */
 export const ConditionsPart = <M>(
 	h: Html.H<M>,
-	trigger: FormTrigger,
+	trigger: Pick<FormTrigger, "on" | "conditions">,
 	conditions: ReadonlyArray<FormCondition>,
 	group: ConditionGroup,
 	names: Names,

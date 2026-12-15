@@ -16,7 +16,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
@@ -33,6 +33,7 @@ import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner } from "./ui/uicontext/components/tokens.stylex.ts"
+import { slaLeft } from "./Dates.ts"
 import { text } from "./text.stylex.ts"
 import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
 import { Day, dueStanding, issueKey } from "./Issue.ts"
@@ -246,6 +247,16 @@ export const TITLE_NOT_SAVED =
 const styles = stylex.create({
 	// the page's own container, laid out as the page it holds; focus resting here shows no ring
 	root: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%", outline: "none" },
+	/** the time its SLA leaves it, a mark and words in a line above its properties */
+	sla: {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		margin: 0,
+		fontSize: text.base,
+		color: color.muted,
+	},
+	late: { color: color.danger },
 	// only hears the keys pressed inside the page: it draws nothing of its own
 	within: { display: "contents" },
 	// an issue in Triage: what it can become, on one line above its title. SEEN across the apps:
@@ -1022,6 +1033,15 @@ const issueView = (
 			}),
 		],
 		side: [
+			// the time its SLA leaves it, or how late it is
+			(issue.slaBy ?? null) !== null &&
+				now !== null &&
+				h.p
+					.attrs({ role: "status", ...sx(styles.sla, (issue.slaBy ?? 0) <= now && styles.late) })
+					.children(
+						FrameIcon(h, "clock"),
+						`SLA: ${slaLeft(issue.slaBy ?? 0, now)}, ${new Date(issue.slaBy ?? 0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`,
+					),
 			IssuePickers(h, {
 				status: issue.status,
 				priority: issue.priority,
