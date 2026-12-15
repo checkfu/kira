@@ -13,7 +13,7 @@ import type {
 	CanvasViewportModel,
 } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import { Board } from "../src/whiteboard/Board.ts"
-import { ReadChoices } from "../src/whiteboard/Choices.ts"
+import { FIRST, ReadChoices } from "../src/whiteboard/Choices.ts"
 import { world } from "./world.ts"
 
 // A large empty rectangle drawn round three boxes, over them: what is inside it stays in reach.
@@ -262,14 +262,14 @@ describe("a drag over the board", () => {
 			})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Board, props)
-			yield* page.mounted(ReadChoices, { grid: false, marquee: "enclosed" })
+			yield* page.mounted(ReadChoices, { ...FIRST, grid: false, marquee: "enclosed" })
 			yield* opened(page)
 			yield* page.expect(checked("Wrap")).toExist()
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Overlap" }))
 			yield* TestHost.settle
 			assert.strictEqual(kept.get("whiteboard-marquee"), "touched")
 			const next = yield* HtmlPlay.make(Board, props)
-			yield* next.mounted(ReadChoices, { grid: false, marquee: "touched" })
+			yield* next.mounted(ReadChoices, { ...FIRST, grid: false, marquee: "touched" })
 			yield* opened(next)
 			yield* next.expect(checked("Overlap")).toExist()
 		}).pipe(

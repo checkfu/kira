@@ -15,6 +15,7 @@ import type {
 import { Board } from "../src/whiteboard/Board.ts"
 import { menuEntries, menuMessage } from "../src/whiteboard/BoardMenu.ts"
 import type { OnMenu } from "../src/whiteboard/BoardMenu.ts"
+import { FIRST } from "../src/whiteboard/Choices.ts"
 import { world } from "./world.ts"
 
 // The board's right-click menu: for what is picked, or for the board when nothing is.
@@ -73,8 +74,7 @@ const on = (more: Partial<OnMenu> = {}): OnMenu => ({
 	selection: [],
 	locked: false,
 	look: false,
-	grid: false,
-	marquee: "enclosed",
+	choices: FIRST,
 	...more,
 })
 
@@ -96,6 +96,7 @@ describe("the board's menu", () => {
 			"Unlock all",
 			"Show hidden",
 			"Show grid",
+			"Show hints",
 			"Select on",
 		])
 		assert.deepStrictEqual(labels({ selection: ["a"] }), [

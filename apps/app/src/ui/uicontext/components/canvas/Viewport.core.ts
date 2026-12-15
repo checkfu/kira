@@ -149,6 +149,8 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),
 	/** offer the grid as a choice, in the zoom menu and by Mod+': the app keeps what is chosen */
 	gridChoice: Schema.optional(Schema.Boolean),
+	/** say under the tools what the one in hand can do (`hintOf`) */
+	hints: Schema.optional(Schema.Boolean),
 	/** what a marquee selects: what it touches (the default), or only what is wholly inside it */
 	marquee: Schema.optional(MarqueeTakes),
 	/** snap to edges, centres and equal gaps while moving and resizing; on by default */

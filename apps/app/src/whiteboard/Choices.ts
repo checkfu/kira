@@ -10,13 +10,24 @@ export const Choices = Schema.Struct({
 	grid: Schema.Boolean,
 	/** what a drag over the board selects: what it goes wholly round, until asked for what it touches */
 	marquee: MarqueeTakes,
+	/** a line under the tools says what the one in hand can do */
+	hints: Schema.Boolean,
 })
 export type Choices = typeof Choices.Type
 
-export const FIRST: Choices = { grid: false, marquee: "enclosed" }
+/** Some of them, changed at once. */
+export const SomeChoices = Schema.Struct({
+	grid: Schema.optionalKey(Schema.Boolean),
+	marquee: Schema.optionalKey(MarqueeTakes),
+	hints: Schema.optionalKey(Schema.Boolean),
+})
+
+export const FIRST: Choices = { grid: false, marquee: "enclosed", hints: true }
 
 const GRID_KEY = "whiteboard-grid"
 const MARQUEE_KEY = "whiteboard-marquee"
+
+const HINTS_KEY = "whiteboard-hints"
 
 const isTakes = Schema.is(MarqueeTakes)
 
@@ -28,6 +39,7 @@ export const ReadChoices = Mount.make("Board.ReadChoices", {}, () =>
 			return {
 				grid: localStorage.getItem(GRID_KEY) === "shown",
 				marquee: isTakes(marquee) ? marquee : FIRST.marquee,
+				hints: localStorage.getItem(HINTS_KEY) !== "hidden",
 			}
 		} catch {
 			return FIRST
@@ -48,6 +60,11 @@ export const KeepChoices = Command.make(
 					localStorage.removeItem(GRID_KEY)
 				}
 				localStorage.setItem(MARQUEE_KEY, choices.marquee)
+				if (choices.hints) {
+					localStorage.removeItem(HINTS_KEY)
+				} else {
+					localStorage.setItem(HINTS_KEY, "hidden")
+				}
 			} catch {
 				// private browsing: the choice holds on this page
 			}

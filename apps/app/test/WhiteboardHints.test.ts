@@ -1,0 +1,110 @@
+import { Effect } from "effect"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { hintOf } from "../src/ui/uicontext/components/canvas/Hints.ts"
+import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import type {
+	CanvasTool,
+	CanvasViewportModel,
+} from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import { Board } from "../src/whiteboard/Board.ts"
+import { menuMessage } from "../src/whiteboard/BoardMenu.ts"
+import { FIRST, ReadChoices } from "../src/whiteboard/Choices.ts"
+import { world } from "./world.ts"
+
+// What a whiteboard says of its tools: the key on each button, and one line under them that follows
+// the tool in hand and what is being done with it.
+
+const box: Shape = { id: "a", kind: "rect", name: "a", parent: null, x: 0, y: 0, w: 100, h: 100 }
+const photo: Shape = { ...box, id: "p", kind: "image" }
+const idle: CanvasViewportModel["gesture"] = { _tag: "Idle" }
+
+const hint = (
+	tool: CanvasTool,
+	more: {
+		readonly selection?: ReadonlyArray<string>
+		readonly gesture?: CanvasViewportModel["gesture"]
+		readonly editing?: string
+	} = {},
+) =>
+	hintOf(
+		{ tool, shapes: [box, photo], selection: more.selection ?? [] },
+		{ gesture: more.gesture ?? idle, editing: more.editing ?? null },
+	) ?? ""
+
+const resizing = (id: string): CanvasViewportModel["gesture"] => ({
+	_tag: "Resizing",
+	ids: [id],
+	handle: "se",
+	start: { x: 0, y: 0 },
+	from: box,
+	to: box,
+	guides: [],
+	gaps: [],
+	hints: [],
+})
+
+const props = {
+	id: "w",
+	label: "Board",
+	shapes: [box],
+	mark: 1,
+	sending: false,
+	peers: [],
+	pins: [],
+	shown: null,
+	locked: false,
+	prefix: "t",
+}
+
+describe("the line under the tools", () => {
+	it("follows the tool in hand", () => {
+		assert.include(hint("arrow"), "Click to start multiple points")
+		assert.include(hint("rect"), "Hold Shift")
+		assert.include(hint("text"), "double-clicking")
+		assert.include(hint("select", { selection: ["a"] }), "duplicate")
+		assert.notInclude(hint("select"), "duplicate")
+	})
+
+	it("follows what is being done", () => {
+		const points: CanvasViewportModel["gesture"] = {
+			_tag: "Pointing",
+			kind: "line",
+			start: { x: 0, y: 0 },
+			from: null,
+			points: [],
+			on: null,
+			current: { x: 0, y: 0 },
+			to: null,
+		}
+		assert.include(hint("line", { gesture: points }), "Escape or Enter to finish")
+		assert.include(hint("select", { gesture: resizing("a") }), "keep proportions")
+		assert.include(hint("select", { gesture: resizing("p") }), "change the proportions")
+		assert.include(hint("select", { editing: "a" }), "finish editing")
+	})
+
+	it("is on the board with each tool's key, and goes when it is turned off", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Board, props)
+			const rectangle = HtmlLocator.role("button", { name: "Rectangle, 2 or R" })
+			yield* page.expect(Locator.inside(rectangle, Locator.text("2"))).toExist()
+			yield* page.click(rectangle)
+			yield* TestHost.settle
+			const line = Locator.text("Hold Shift to keep proportions, Alt to draw from the middle")
+			yield* page.expect(line).toExist()
+			yield* page.mounted(ReadChoices, { ...FIRST, hints: false })
+			yield* TestHost.settle
+			yield* page.expect(line).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is turned off and on in the board's menu", () => {
+		const on = { shapes: [box], selection: [], locked: false, look: false, choices: FIRST }
+		const picked = { _tag: "RequestedPick", value: "Show hints" } as const
+		assert.deepInclude(menuMessage(picked, on), { _tag: "Chose", more: { hints: false } })
+		const off = { ...on, choices: { ...FIRST, hints: false } }
+		assert.deepInclude(menuMessage(picked, off), { _tag: "Chose", more: { hints: true } })
+	})
+})

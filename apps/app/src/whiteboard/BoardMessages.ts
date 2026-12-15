@@ -2,7 +2,6 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { ArrowHead, FillStyle, VerticalAlign } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
-import { MarqueeTakes } from "../ui/uicontext/components/canvas/Hit.ts"
 import { PasteAsk } from "../ui/uicontext/components/canvas/PasteAsk.ts"
 import { ContextMenuState } from "../ui/uicontext/components/ContextMenu.ts"
 import {
@@ -12,7 +11,7 @@ import {
 } from "../ui/uicontext/components/canvas/Viewport.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { HeldFile } from "../kira/Messages.ts"
-import { Choices } from "./Choices.ts"
+import { Choices, SomeChoices } from "./Choices.ts"
 
 // What a whiteboard's editor hears, from its canvas, its bars and the work it sends out, and
 // what it says to the page that holds it.
@@ -110,8 +109,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ToggledLook: {},
 	/** the board itself was touched */
 	TouchedBoard: {},
-	/** the menu's Select on: what a drag selects from now on */
-	PickedMarquee: { takes: MarqueeTakes },
+	/** a setting picked in the menu: what this person likes from now on */
+	Chose: { more: SomeChoices },
 	/** S or G: the stroke's colors, or the background's, open or close */
 	PressedPaletteKey: { opens: Schema.Literals(["stroke", "background"]) },
 	PickedStyle: { pick: LookPick, group: Schema.optional(Schema.String) },
