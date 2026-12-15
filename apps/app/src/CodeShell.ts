@@ -26,7 +26,10 @@ export const ShellEntry = Schema.Struct({
 	running: Schema.Boolean,
 	/** in milliseconds, when the host said */
 	duration: Schema.NullOr(Schema.Finite),
-	output: Schema.String,
+	/** it never ran: its person said no, or it is held for their yes */
+	notRun: Schema.Boolean,
+	/** what it printed, "" when nothing; null when that was never received */
+	output: Schema.NullOr(Schema.String),
 })
 export type ShellEntry = typeof ShellEntry.Type
 
@@ -51,7 +54,11 @@ export const shellOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<ShellEntry> =
 											call.status === "queued" ||
 											call.status === "waiting",
 										duration: call.duration ?? null,
-										output: call.output ?? "",
+										notRun:
+											call.status === "refused" ||
+											call.status === "held" ||
+											call.status === "skipped",
+										output: call.output ?? null,
 									},
 								]
 							: [],
@@ -72,13 +79,25 @@ export const shellFiltered = (
 			(!failedOnly || entry.failed) &&
 			(needle === "" ||
 				entry.command.toLowerCase().includes(needle) ||
-				entry.output.toLowerCase().includes(needle)),
+				(entry.output ?? "").toLowerCase().includes(needle)),
 	)
 }
 
 /** What the panel says over its list: what it is, and that nothing can be typed in it. */
 export const SHELL_NOTE =
 	"Every command its agent ran, in order, with what each printed. This is a record: a session on the agents' host has no terminal to type in."
+
+/** The same of a bot's conversation. */
+export const BOT_SHELL_NOTE =
+	"Every command the bot ran in this conversation, in order, with what each printed. This is a record: a person can't type commands here."
+
+/** Said in place of what a command printed, where nothing was received. */
+export const noOutputWords = (entry: Pick<ShellEntry, "notRun" | "running">): string =>
+	entry.notRun
+		? "It did not run, so it printed nothing."
+		: entry.running
+			? "It has not finished. What it prints is shown here when it does."
+			: "What it printed was not received, so it can't be shown."
 
 const styles = stylex.create({
 	panel: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
@@ -147,6 +166,8 @@ export const ShellPanel = Html.component({
 	name: "ShellPanel",
 	props: Schema.Struct({
 		entries: Schema.Array(ShellEntry),
+		/** a bot's conversation rather than a coding session: only the words differ */
+		bot: Schema.optionalKey(Schema.Boolean),
 		/** the feed they are read from is not coming through: no entries then is not "none ran" */
 		unread: Schema.optionalKey(Schema.Boolean),
 	}),
@@ -172,108 +193,125 @@ export const ShellPanel = Html.component({
 		}),
 	view: (h, model) => {
 		const shown = shellFiltered(h.props.entries, model.text, model.failedOnly)
-		return h.section.attrs({ "aria-label": "Shell", ...sx(styles.panel) }).children(
-			h.p.attrs(sx(styles.note)).children(SHELL_NOTE),
-			h.div.attrs(sx(styles.tools)).children(
-				Input(h, { size: "sm", style: styles.grow })
-					.attrs({
-						type: "search",
-						"aria-label": "Filter the commands",
-						placeholder: "Filter by command or output",
-						autocomplete: "off",
-						spellcheck: "false",
-					})
-					.value(model.text)
-					.on("input", ({ value }) => ShellMessage.TypedText({ text: value })),
-				Button(h, { size: "sm", emphasis: model.failedOnly ? "outline" : "ghost" })
-					.attrs({ "aria-pressed": model.failedOnly ? "true" : "false" })
-					.on("click", ShellMessage.ToggledFailed())
-					.children("Failed only"),
-			),
-			h.props.entries.length === 0 && h.props.unread === true
-				? EmptyState(h, {
-						title: "Couldn't read what it ran",
-						hint: "The session's feed is not coming through just now, so its commands can't be listed. They come back when it does.",
-						density: "compact",
-					})
-				: h.props.entries.length === 0
+		return h.section
+			.attrs({ "aria-label": h.props.bot === true ? "Commands" : "Shell", ...sx(styles.panel) })
+			.children(
+				h.p.attrs(sx(styles.note)).children(h.props.bot === true ? BOT_SHELL_NOTE : SHELL_NOTE),
+				h.props.unread === true &&
+					h.props.entries.length > 0 &&
+					h.p
+						.attrs({ role: "status", ...sx(styles.note) })
+						.children("The feed is not coming through just now, so newer commands may be missing."),
+				h.div.attrs(sx(styles.tools)).children(
+					Input(h, { size: "sm", style: styles.grow })
+						.attrs({
+							type: "search",
+							"aria-label": "Filter the commands",
+							placeholder: "Filter by command or output",
+							autocomplete: "off",
+							spellcheck: "false",
+						})
+						.value(model.text)
+						.on("input", ({ value }) => ShellMessage.TypedText({ text: value })),
+					Button(h, { size: "sm", emphasis: model.failedOnly ? "outline" : "ghost" })
+						.attrs({ "aria-pressed": model.failedOnly ? "true" : "false" })
+						.on("click", ShellMessage.ToggledFailed())
+						.children("Failed only"),
+				),
+				h.props.entries.length === 0 && h.props.unread === true
 					? EmptyState(h, {
-							title: "No commands yet",
-							hint: "When its agent runs a command, it is listed here with what it printed.",
+							title: "Couldn't read what it ran",
+							hint: "The feed is not coming through just now, so its commands can't be listed. They come back when it does.",
 							density: "compact",
 						})
-					: shown.length === 0
+					: h.props.entries.length === 0
 						? EmptyState(h, {
-								title: "No commands like that",
-								hint: model.failedOnly
-									? "None of the failed ones match: turn off Failed only, or change the filter."
-									: "Change the filter to see the rest.",
+								title: "No commands yet",
+								hint:
+									h.props.bot === true
+										? "When the bot runs a command, it is listed here with what it printed."
+										: "When its agent runs a command, it is listed here with what it printed.",
 								density: "compact",
 							})
-						: h.ol.attrs({ "aria-label": "Commands", ...sx(styles.list) }).children(
-								shown.map((entry) => {
-									const open = model.open.includes(entry.id)
-									return h.li
-										.key(entry.id)
-										.attrs(sx(styles.entry))
-										.children(
-											h.div.attrs(sx(styles.head)).children(
-												Button(h, { size: "sm", emphasis: "ghost", style: styles.command })
-													.attrs({
-														"aria-expanded": open ? "true" : "false",
-														"aria-label": `${entry.command}${entry.failed ? ", failed" : ""}`,
-													})
-													.on("click", ShellMessage.ToggledOutput({ id: entry.id }))
-													.children(entry.command),
-												entry.failed &&
-													h.span.attrs(sx(styles.meta, styles.failed)).children("failed"),
-												entry.running && h.span.attrs(sx(styles.meta)).children("running"),
-												entry.duration !== null &&
-													h.span.attrs(sx(styles.meta)).children(formatElapsed(entry.duration)),
-											),
-											h.div.attrs(sx(styles.actions)).children(
-												Button(h, { size: "sm", emphasis: "ghost" })
-													.attrs({ "aria-label": `Show where it ran: ${entry.command}` })
-													.on("click", ShellMessage.ClickedJump({ turn: entry.turn }))
-													.children("Show in the conversation"),
-												CopyButton(h, {
-													key: `copy:${entry.id}`,
-													props: {
-														value: entry.command,
-														label: "Copy the command",
-														accessibleName: `Copy the command: ${entry.command}`,
-														emphasis: "quiet",
-													},
-												}),
-											),
-											open &&
-												(entry.output === ""
-													? h.p.attrs(sx(styles.note)).children("It printed nothing.")
-													: h.div.attrs(sx(styles.panel)).children(
-															h.pre
-																.attrs({
-																	tabindex: "0",
-																	"aria-label": `What it printed: ${entry.command}`,
-																	...sx(styles.output),
-																})
+						: shown.length === 0
+							? EmptyState(h, {
+									title: "No commands like that",
+									hint: model.failedOnly
+										? "None of the failed ones match: turn off Failed only, or change the filter."
+										: "Change the filter to see the rest.",
+									density: "compact",
+								})
+							: h.ol.attrs({ "aria-label": "Commands", ...sx(styles.list) }).children(
+									shown.map((entry) => {
+										const open = model.open.includes(entry.id)
+										return h.li
+											.key(entry.id)
+											.attrs(sx(styles.entry))
+											.children(
+												h.div.attrs(sx(styles.head)).children(
+													Button(h, { size: "sm", emphasis: "ghost", style: styles.command })
+														.attrs({
+															"aria-expanded": open ? "true" : "false",
+															"aria-label": `${entry.command}${entry.failed ? ", failed" : ""}`,
+														})
+														.on("click", ShellMessage.ToggledOutput({ id: entry.id }))
+														.children(entry.command),
+													entry.failed &&
+														h.span.attrs(sx(styles.meta, styles.failed)).children("failed"),
+													entry.running && h.span.attrs(sx(styles.meta)).children("running"),
+													entry.notRun && h.span.attrs(sx(styles.meta)).children("did not run"),
+													entry.duration !== null &&
+														h.span.attrs(sx(styles.meta)).children(formatElapsed(entry.duration)),
+												),
+												h.div.attrs(sx(styles.actions)).children(
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.attrs({ "aria-label": `Show where it ran: ${entry.command}` })
+														.on("click", ShellMessage.ClickedJump({ turn: entry.turn }))
+														.children("Show in the conversation"),
+													CopyButton(h, {
+														key: `copy:${entry.id}`,
+														props: {
+															value: entry.command,
+															label: "Copy the command",
+															accessibleName: `Copy the command: ${entry.command}`,
+															emphasis: "quiet",
+														},
+													}),
+												),
+												open &&
+													(entry.output === null || entry.output === ""
+														? h.p
+																.attrs(sx(styles.note))
 																.children(
-																	entry.output.length > OUTPUT_SHOWN
-																		? `${entry.output.slice(0, OUTPUT_SHOWN)}\n… ${entry.output.length - OUTPUT_SHOWN} more characters are cut`
-																		: entry.output,
-																),
-															CopyButton(h, {
-																key: `copy-out:${entry.id}`,
-																props: {
-																	value: entry.output,
-																	label: "Copy the output",
-																	accessibleName: `Copy what it printed: ${entry.command}`,
-																	emphasis: "quiet",
-																},
-															}),
-														)),
-										)
-								}),
-							),
-		)
+																	entry.output === null
+																		? noOutputWords(entry)
+																		: "It printed nothing.",
+																)
+														: h.div.attrs(sx(styles.panel)).children(
+																h.pre
+																	.attrs({
+																		tabindex: "0",
+																		"aria-label": `What it printed: ${entry.command}`,
+																		...sx(styles.output),
+																	})
+																	.children(
+																		entry.output.length > OUTPUT_SHOWN
+																			? `${entry.output.slice(0, OUTPUT_SHOWN)}\n… ${entry.output.length - OUTPUT_SHOWN} more characters are cut`
+																			: entry.output,
+																	),
+																CopyButton(h, {
+																	key: `copy-out:${entry.id}`,
+																	props: {
+																		value: entry.output,
+																		label: "Copy the output",
+																		accessibleName: `Copy what it printed: ${entry.command}`,
+																		emphasis: "quiet",
+																	},
+																}),
+															)),
+											)
+									}),
+								),
+			)
 	},
 })

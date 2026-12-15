@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import { usedBy } from "./BotUse.ts"
-import { feedBody } from "./Checkfu.ts"
+import { feedBody, hostWords } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf } from "./UploadedFiles.ts"
@@ -23,6 +23,7 @@ import { PICTURES_CANT_WAIT, WAITED_ITS_TURN, WAITS_ON_A_YES } from "./CodeRoute
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
+import { savedFiles } from "./SavedFiles.ts"
 
 /**
  * What a chat with a bot that lives in Kira asks of its run on the host:
@@ -32,6 +33,9 @@ import { answeringFault } from "./Recover.ts"
  *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
  *   GET  /api/bots/chats/:id/files       the files the bot left for its person
  *   GET  /api/bots/chats/:id/files/:file one of them, to download
+ *   GET  /api/bots/chats/:id/saved       a folder of what its computer last saved: ?path= &page=
+ *   GET  /api/bots/chats/:id/saved/content   one of those files, to read: ?path=
+ *   GET  /api/bots/chats/:id/saved/search    the lines of them that hold some text: ?query=
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
  *   GET  /api/bots/chats/:id/waiting     what waits for the bot's turn to end, oldest first: { waiting }
@@ -56,6 +60,9 @@ type Checkfu = Pick<
 	| "used"
 	| "asks"
 	| "confirm"
+	| "workspaceFile"
+	| "workspaceFolder"
+	| "workspaceSearch"
 >
 
 const MessageRequest = Schema.Struct({
@@ -68,6 +75,8 @@ const WAITING_ROUTE =
 	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
 const CHAT_ROUTE =
 	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files|asks)$/u
+
+const SAVED_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/saved(?:\/(content|search))?$/u
 
 const ASK_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
@@ -383,6 +392,14 @@ export const makeBotRoutes = (
 			)
 		})
 
+	/**
+	 * What the chat's computer last saved, its person's alone as the chat is: with a shared bot too,
+	 * each person reads their own conversation's files. A chat not started yet has saved nothing.
+	 */
+	const saved = savedFiles(checkfu)
+	const savedOf = (id: string, read: (run: string | null) => Answer): Answer =>
+		Effect.flatMap(chatOf(id), (chat) => read(chat.run))
+
 	/** What waits for a chat's bot: its person's to read, oldest first. */
 	const waitingList = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -459,6 +476,19 @@ export const makeBotRoutes = (
 		if (file !== undefined) {
 			return method === "GET" ? download(chat, file) : undefined
 		}
+		const [, savedIn = "", savedAction] = SAVED_ROUTE.exec(path) ?? []
+		if (savedIn !== "") {
+			return method !== "GET"
+				? undefined
+				: savedOf(
+						savedIn,
+						savedAction === "content"
+							? saved.file
+							: savedAction === "search"
+								? saved.search
+								: saved.folder,
+					)
+		}
 		const [, asked = "", ask] = ASK_ROUTE.exec(path) ?? []
 		if (ask !== undefined) {
 			return method === "POST" ? answer(asked, ask) : undefined
@@ -500,7 +530,7 @@ export const makeBotRoutes = (
 					CheckfuError: (failed) =>
 						Effect.succeed(
 							HttpServerResponse.jsonUnsafe(
-								{ error: `The agent service answered ${failed.status}: ${failed.message}` },
+								{ error: `The agent service answered ${failed.status}: ${hostWords(failed)}` },
 								{ status: 502 },
 							),
 						),

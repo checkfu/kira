@@ -80,8 +80,8 @@ describe("the commands of a session, folded out of its turns", () => {
 		assert.deepStrictEqual(
 			going.map(({ command, running, output }) => ({ command, running, output })),
 			[
-				{ command: "bun install", running: true, output: "" },
-				{ command: "sleep 60", running: true, output: "" },
+				{ command: "bun install", running: true, output: null },
+				{ command: "sleep 60", running: true, output: null },
 			],
 		)
 	})
@@ -123,6 +123,39 @@ const Stage = (list: ReadonlyArray<ShellEntry>, jumped: Array<string>, unread = 
 					}),
 			}),
 	})
+
+describe("a command whose output was not received", () => {
+	const words = (more: Partial<ShellEntry>) => {
+		const [entry] = shellOf(turnsOf(events, null))
+		assert.isDefined(entry)
+		return { ...entry, output: null, ...more }
+	}
+
+	it("says so, apart from one that printed nothing, one that goes on, and one that never ran", async () => {
+		const list = [
+			words({ id: "lost", command: "lost" }),
+			words({ id: "quiet", command: "quiet", output: "" }),
+			words({ id: "going", command: "going", running: true }),
+			words({ id: "held", command: "held", notRun: true }),
+		]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage(list, []), {})
+			yield* TestHost.settle
+			for (const [command, said] of [
+				["lost", "What it printed was not received, so it can't be shown."],
+				["quiet", "It printed nothing."],
+				["going", "It has not finished. What it prints is shown here when it does."],
+				["held", "It did not run, so it printed nothing."],
+			] as const) {
+				const row = HtmlLocator.role("button", { name: command })
+				yield* page.click(row)
+				yield* page.expect(Locator.text(said)).toExist()
+				yield* page.click(row)
+				yield* page.expect(Locator.text(said)).toBeAbsent()
+			}
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+})
 
 describe("the Shell panel", () => {
 	const list = shellOf(turnsOf(events, null))

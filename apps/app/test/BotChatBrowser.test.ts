@@ -169,3 +169,47 @@ describe("the browser a chat's bot drives", () => {
 		)
 	})
 })
+
+describe("the files and commands beside a chat", () => {
+	const files = HtmlLocator.role("button", { name: "Files", exact: true })
+	const commands = HtmlLocator.role("button", { name: "Commands", exact: true })
+	const panel = (name: string) => HtmlLocator.role("complementary", { name })
+
+	it("open one at a time, and close again", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(), (s) => {
+					s.subscription(FEED, { _tag: "GotEvent", event: event(1, null) })
+						.expect(files)
+						.toHaveAttribute("aria-pressed", "false")
+						.click(files)
+						.expect(panel("Files"))
+						.toExist()
+						.click(commands)
+						.expect(panel("Files"))
+						.toBeAbsent()
+						.expect(panel("Commands"))
+						.toExist()
+						.click(HtmlLocator.role("button", { name: "Close commands" }))
+						.expect(panel("Commands"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
+	it("do not say what it ran before the chat's feed has told of anything", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(), (s) => {
+					s.click(commands)
+						.expect(Locator.text("Reading what it ran…"))
+						.toExist()
+						.subscription(FEED, { _tag: "GotEvent", event: event(1, null) })
+						.expect(Locator.text("Reading what it ran…"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+})

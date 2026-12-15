@@ -6,7 +6,7 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -57,24 +57,79 @@ import { spoken } from "./CallWords.ts"
 import { askedOf, doorAnswers, madeBy, MadeCards } from "./Made.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord } from "./Chat.ts"
 import { handOf, HandoffCard, LiveFrame } from "../BrowserPane.ts"
+import { FilesPanel } from "../CodeFiles.ts"
+import { shellOf, ShellPanel } from "../CodeShell.ts"
+import { onNarrow } from "../Narrow.ts"
+import { CloseButton } from "../CloseButton.ts"
 
 // A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
 // live, with a composer under it. Its run is on the agents' host, started by the server.
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
+/** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
+const NARROW_SHELL = "@container shell (max-width: 639px)"
+
+/** A turn, for what a command's row brings into view. */
+const TurnAt = Html.ref("BotChat.turn", "article")
+
+/** What is open beside the conversation: one at a time. */
+const Beside = Schema.Literals(["none", "files", "commands"])
+
 const styles = stylex.create({
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
 	chat: {
 		display: "grid",
-		// header, the browser when shown, the transcript, the composer
-		gridTemplateRows: "auto auto minmax(0, 1fr) auto",
+		// header, what is said under it, the browser when shown, the transcript, the composer: each in
+		// its own row, so the transcript has the room whichever of them are there
+		gridTemplateRows: "auto auto auto minmax(0, 1fr) auto",
 		gridTemplateColumns: "minmax(0, 1fr)",
 		height: "100%",
 		minHeight: 0,
 	},
+	// with a panel open, the conversation and the panel share the width
+	withPanel: {
+		gridTemplateColumns: {
+			default: "minmax(0, 1fr) minmax(320px, 44%)",
+			[NARROW_SHELL]: "minmax(0, 1fr)",
+		},
+	},
+	// beside the conversation and its composer; on a phone, over both
+	panel: {
+		gridColumn: { default: "2", [NARROW_SHELL]: "1" },
+		gridRow: "4 / span 2",
+		zIndex: 1,
+		display: "flex",
+		flexDirection: "column",
+		gap: space.md,
+		minWidth: 0,
+		minHeight: 0,
+		overflow: "auto",
+		padding: space.lg,
+		backgroundColor: color.panel,
+		borderInlineStartWidth: { default: 1, [NARROW_SHELL]: 0 },
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
+	panelHead: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	panelTitle: { margin: 0, fontSize: font.base, fontWeight: 600 },
+	// what can be read beside the conversation, under the header: a row of its own, so a phone has it
+	beside: {
+		gridColumn: "1 / -1",
+		gridRow: "2",
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.xs,
+		paddingInline: space.lg,
+		paddingBlock: space.xs,
+	},
+	besideButtons: { display: "flex", gap: space.xs },
 	// the browser and the bot's request to take it over, as one row over the conversation
 	browser: {
+		gridColumn: "1 / -1",
+		gridRow: "3",
 		display: "flex",
 		flexDirection: "column",
 		gap: space.md,
@@ -85,6 +140,8 @@ const styles = stylex.create({
 		backgroundColor: color.panel,
 	},
 	header: {
+		gridColumn: "1 / -1",
+		gridRow: "1",
 		display: "flex",
 		alignItems: "center",
 		columnGap: space.md,
@@ -94,14 +151,6 @@ const styles = stylex.create({
 		borderBlockEndStyle: "solid",
 		borderBlockEndColor: color.line,
 		minWidth: 0,
-	},
-	// what the agent service does with a conversation's computer, under the header
-	note: {
-		margin: 0,
-		paddingInline: space.lg,
-		paddingBlockEnd: space.xs,
-		fontSize: font.sm,
-		color: color.muted,
 	},
 	back: {
 		display: "inline-flex",
@@ -120,7 +169,13 @@ const styles = stylex.create({
 		fontWeight: 500,
 		textOverflow: "ellipsis",
 	},
-	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
+	viewport: {
+		gridColumn: "1",
+		gridRow: "4",
+		minHeight: 0,
+		display: "flex",
+		flexDirection: "column",
+	},
 	transcript: {
 		display: "flex",
 		flexDirection: "column",
@@ -162,6 +217,8 @@ const styles = stylex.create({
 	calls: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0 },
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 	dock: {
+		gridColumn: "1",
+		gridRow: "5",
 		maxInlineSize: 760,
 		marginInline: "auto",
 		inlineSize: "100%",
@@ -280,6 +337,12 @@ const ChatMessage = UiSchema.TaggedEnum({
 	Archived: { error: Schema.NullOr(Schema.String) },
 	ClickedRestore: {},
 	Navigated: {},
+	/** Files or Commands pressed: it opens beside the conversation, or closes when it was open */
+	ToggledBeside: { panel: Beside },
+	/** a command's row asked for the turn it ran in */
+	ShowedTurn: { turn: Schema.String },
+	/** the window turned as narrow as the phone layout, or wide again */
+	ChangedWidth: { narrow: Schema.Boolean },
 })
 
 /** Putting the chat away: not asked, asked whether to, or sent and waiting for its answer. */
@@ -349,6 +412,8 @@ export const BotChatPage = Html.component({
 		/** the title as typed in the header, until it is left: null while nobody types */
 		title: Schema.NullOr(Schema.String),
 		archiving: Archiving,
+		beside: Beside.pipe(Schema.withDecodingDefaultKey(Effect.succeed("none" as const))),
+		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: ChatMessage,
 	queries: {
@@ -396,6 +461,8 @@ export const BotChatPage = Html.component({
 			holding: null,
 			title: null,
 			archiving: { _tag: "Idle" },
+			beside: "none",
+			narrow: false,
 		}),
 		subscriptions: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
@@ -403,6 +470,7 @@ export const BotChatPage = Html.component({
 			// there is a feed to follow once the chat has its run
 			const follow = chat === undefined || chat.run === null ? null : chat.id
 			return [
+				onNarrow((narrow) => ChatMessage.ChangedWidth({ narrow })),
 				Subscription.make("bot-chat-feed", follow, (id) =>
 					id === null
 						? Stream.empty
@@ -540,6 +608,14 @@ export const BotChatPage = Html.component({
 						),
 					),
 				Navigated: () => $.model,
+				ToggledBeside: ({ panel }) =>
+					$.evolve({ beside: (open) => (open === panel ? "none" : panel) }),
+				// on a phone the panel lies over the conversation: it closes to show the turn
+				ShowedTurn: ({ turn }) =>
+					$.evolve({ beside: $.model.narrow ? "none" : $.model.beside }).run(
+						HtmlCommand.scrollIntoView(TurnAt.at(turn), () => Component.noop, { block: "start" }),
+					),
+				ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			})
 		},
 		head: ($) => {
@@ -604,7 +680,7 @@ export const BotChatPage = Html.component({
 					: botDoing(bot, [chat])
 			const state = step === null ? chatWord(life) : (doingWords(doing, now) ?? chatWord(life))
 			const made = Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
-			return h.div.attrs(sx(styles.chat)).children(
+			return h.div.attrs(sx(styles.chat, model.beside !== "none" && styles.withPanel)).children(
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
 				h.header.attrs(sx(styles.header)).children(
 					ShowSidebarButton(h),
@@ -656,7 +732,17 @@ export const BotChatPage = Html.component({
 								.on("click", ChatMessage.ClickedArchive())
 								.children(chat.main === true ? "Reset conversation" : "Archive"),
 				),
-				chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
+				h.div
+					.attrs(sx(styles.beside))
+					.children(
+						chat.main === true && h.p.attrs(sx(styles.note)).children(CONVERSATION_NOTE),
+						h.div
+							.attrs(sx(styles.besideButtons))
+							.children(
+								besideButton(h, "files", model.beside),
+								besideButton(h, "commands", model.beside),
+							),
+					),
 				(model.watching || hand._tag !== "Agent") &&
 					h.div.attrs(sx(styles.browser)).children(
 						hand._tag !== "Agent" &&
@@ -827,6 +913,29 @@ export const BotChatPage = Html.component({
 										: undefined,
 					}),
 				),
+				model.beside !== "none" &&
+					h.aside.attrs({ "aria-label": BESIDE[model.beside], ...sx(styles.panel) }).children(
+						h.div.attrs(sx(styles.panelHead)).children(
+							h.h2.attrs(sx(styles.panelTitle)).children(BESIDE[model.beside]),
+							CloseButton(h, {
+								label: `Close ${BESIDE[model.beside].toLowerCase()}`,
+								press: ChatMessage.ToggledBeside({ panel: model.beside }),
+							}),
+						),
+						model.beside === "files"
+							? FilesPanel(h, {
+									key: `files:${chat.id}`,
+									props: { kind: "bot", session: chat.id },
+								})
+							: // until its feed has told of anything, what it ran is not known: not "none ran"
+								chat.run !== null && model.events.length === 0 && model.lost === null
+								? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Reading what it ran…")
+								: ShellPanel(h, {
+										key: `commands:${chat.id}`,
+										props: { entries: shellOf(turns), bot: true, unread: model.lost !== null },
+										onEmit: ({ turn }) => ChatMessage.ShowedTurn({ turn }),
+									}),
+					),
 				// mounted only while asked, so a page at rest holds no dialog
 				model.archiving._tag !== "Idle" &&
 					ConfirmDialog(h, {
@@ -843,6 +952,20 @@ export const BotChatPage = Html.component({
 		},
 	})
 	.pipe(Component.provide(ChatFeed.layer))
+
+/** What can be read beside the conversation, by name. */
+const BESIDE = { files: "Files", commands: "Commands" } as const
+
+/** Opens one of them, or closes it when it is open. */
+const besideButton = (
+	h: Html.H<typeof ChatMessage.Type>,
+	panel: keyof typeof BESIDE,
+	open: typeof Beside.Type,
+) =>
+	Button(h, { size: "sm", emphasis: "ghost" })
+		.attrs({ "aria-pressed": open === panel ? "true" : "false" })
+		.on("click", ChatMessage.ToggledBeside({ panel }))
+		.children(BESIDE[panel])
 
 /**
  * What a bot wrote, as Markdown, with each issue key and web address in its words a link: the
@@ -875,6 +998,7 @@ const turnView = <M>(
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
 	return h.article
 		.key(turn.id)
+		.ref(TurnAt.at(turn.id))
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
 		.children(
 			isCarryOn(turn.prompt)
