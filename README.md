@@ -80,7 +80,7 @@ bun ~/.kira/connector/apps/connector/src/main.ts folder "<project>" <folder> # m
 bun ~/.kira/connector/apps/connector/src/main.ts setup                       # read a project's setup script and allow it here
 ```
 
-Options: `--dir`, `--name`, `--claude-model`, `--codex-model`. In git repos, each session gets its own worktree (`kira/<session id>`) and never pushes. Diffs skip secret files (`.env*`, keys); terminal output stays in R2 until archived.
+Options: `--dir`, `--name`, `--claude-model`, `--codex-model`; add `--help` to any of these to read them. In git repos, each session gets its own worktree (`kira/<session id>`) and never pushes. Diffs skip secret files (`.env*`, keys); terminal output stays in R2 until archived.
 
 ## Integrations
 
