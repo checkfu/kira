@@ -365,6 +365,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					bot,
 					Schema.is(Schema.Json)(input) ? input : null,
 				),
+			bringsOutside: (connection) => connections.get(connection)?.bringsOutside !== false,
 			toolPolicy: (bot, connection, tool) => {
 				const found = connections.get(connection)
 				return found?.owner === bot
