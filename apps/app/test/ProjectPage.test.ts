@@ -117,7 +117,7 @@ describe("a project's page", () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		})
-		const priority = HtmlLocator.role("button", { name: "Priority: Priority" })
+		const priority = HtmlLocator.role("button", { name: "Priority: No priority" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(Locator.inside(priority, Locator.text("---"))).toBeAbsent()
@@ -141,7 +141,7 @@ describe("a project's page", () => {
 			yield* page.expect(repo).toBeFocused()
 			// what is being typed stays while the page is drawn again, as it is when anything changes
 			yield* page.type(repo, "https://github.com/acme/ap")
-			yield* page.click(HtmlLocator.role("button", { name: "Priority: Priority" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Priority: No priority" }))
 			yield* page.expect(repo).toHaveValue("https://github.com/acme/ap")
 			yield* page.change(repo, "acme/api")
 			yield* page.expect(Locator.text(NOT_A_REPO)).toExist()

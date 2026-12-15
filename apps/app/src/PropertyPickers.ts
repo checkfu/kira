@@ -182,6 +182,21 @@ export const PropertyFact = <M>(h: Html.H<M>, fact: Fact, look: "chips" | "rows"
  */
 export type PickersAccess = "changes" | "reads"
 
+/** A property with nothing set, said: the field's own words for none ("No assignee"), or "No" and its name. */
+export const unsetName = (field: { readonly label: string; readonly empty?: string | undefined }) =>
+	field.empty !== undefined && field.empty !== "" ? field.empty : `No ${field.label.toLowerCase()}`
+
+/**
+ * A trigger with nothing set, as a reader hears it. Its name starts with the words it shows, as
+ * voice control says what it sees: words that already say what is missing or what a press does
+ * ("Add label", "Assign", "No parent") are the whole name; the field's bare name ("Priority") goes
+ * on to say what is missing ("Priority: No priority"), not the name twice over.
+ */
+export const unsetHeard = (
+	field: { readonly label: string; readonly empty?: string | undefined },
+	shown: string,
+) => (shown === field.label ? `${shown}: ${unsetName(field)}` : shown)
+
 /** The look of one trigger, for a control that sits among them (a project's day pickers). */
 export const pickerTrigger = (look: "chips" | "rows") =>
 	sx(styles.button, look === "chips" ? styles.chip : styles.row)
@@ -232,8 +247,9 @@ export const dayPicker = <M>(
 			trigger: h.button
 				.attrs({
 					...datePickerTrigger(id),
-					// the words shown say an empty one already: "Due date", not "Due date: Due date"
-					"aria-label": day === null ? label : `${label}: ${dayLabel(day) ?? ""}`,
+					// an empty one is heard by its words and what is missing: "Due date: No due date"
+					"aria-label":
+						day === null ? unsetHeard({ label }, empty) : `${label}: ${dayLabel(day) ?? ""}`,
 					...pickerTrigger(look),
 				})
 				.children(mark, words),
@@ -380,7 +396,12 @@ export const PropertyPickers = <K extends string, M>(
 								words,
 							),
 				] as const
-				const named = `${row.lead ?? row.field.label}: ${words}`
+				// what a reader hears: with nothing set, the words shown, and what is missing where
+				// they are only the field's name ("Priority: No priority", not "Priority: Priority")
+				const named =
+					row.lead === undefined && option === undefined && several.length === 0 && row.set !== true
+						? unsetHeard(row.field, words)
+						: `${row.lead ?? row.field.label}: ${words}`
 				if (reads) {
 					// read, not changed: the same look, as a fact among the others
 					return h.div

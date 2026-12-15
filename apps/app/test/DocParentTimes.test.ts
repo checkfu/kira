@@ -64,7 +64,7 @@ describe("a doc's Parent picker", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Parent: No parent" }))
+			yield* page.click(HtmlLocator.role("button", { name: "No parent" }))
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Untitled\s*3d ago$/u })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Untitled\s*5h ago$/u })).toExist()
 			// every row, not only the untitled ones

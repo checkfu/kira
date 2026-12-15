@@ -199,7 +199,7 @@ describe("C, from any page", () => {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.press("c")
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			// an archived label is offered nowhere
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Old" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
@@ -257,7 +257,7 @@ describe("C, from any page", () => {
 			const page = yield* HtmlPlay.make(stage(null), {})
 			yield* page.press("c")
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
