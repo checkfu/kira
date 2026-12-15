@@ -1,7 +1,8 @@
-import { connectionAtOf, covers } from "@kira/board/AutomationTools"
+import { connectionAtOf, covers, toolProblem } from "@kira/board/AutomationTools"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import type { CheckfuError } from "./Checkfu.ts"
 
 type Node = Graph["nodes"][string]
@@ -69,8 +70,28 @@ export const withTools = (
 	board: Board,
 	host: Host,
 	graph: Graph,
+	/** the bot the automation runs as: a connection is its own, or it is not used */
+	bot: string,
 ): Effect.Effect<{ readonly graph: Graph } | { readonly why: string }, CheckfuError> =>
 	Effect.gen(function* () {
+		// asked again at each send: a connection that is no longer working, no longer the bot's own, or a
+		// tool no longer confirmed is not signed for, whatever was true when it was turned on
+		for (const [id, node] of Object.entries(graph.nodes)) {
+			const connection = connectionOf(node)
+			const target = node["target"]
+			if (connection !== undefined && isRecord(target)) {
+				const why = toolProblem(
+					board.connections.get(connection),
+					connection,
+					typeof target["name"] === "string" ? target["name"] : null,
+					bot,
+					Schema.is(Schema.Json)(node["arguments"]) ? node["arguments"] : null,
+				)
+				if (why !== null) {
+					return { why: `${id}: ${why}` }
+				}
+			}
+		}
 		const found = new Map<
 			string,
 			{ readonly server: string; readonly vault: string; readonly credential: string }
