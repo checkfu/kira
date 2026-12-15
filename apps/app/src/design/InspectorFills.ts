@@ -9,11 +9,13 @@ import {
 	carried,
 	FILL_KINDS,
 	fillKindOf,
+	fillOpen,
 	homeOf,
 	paintCss,
 	paintedAs,
 	readFills,
 	refilled,
+	repainted,
 	writeFills,
 } from "./Fills.ts"
 import type { Fill, Paint } from "./Fills.ts"
@@ -99,18 +101,12 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	const text = layer.kind === "text"
 	const fills = readFills(layer.styles, text)
 	const keep = (next: ReadonlyArray<Fill>) => to.dressed(writeFills(next, text))
-	/** One fill's paint as the property it is kept in holds it: only that one changes with a color. */
-	const painted = (index: number, paint: Paint) => {
-		const home = homeOf(fills, index, text)
-		const kept = writeFills(refilled(fills, index, { paint }), text)
-		return { home, value: kept.find(([prop]) => prop === home)?.[1] ?? "" }
-	}
 	const repaint = (index: number, paint: Paint) => {
-		const { home, value } = painted(index, paint)
+		const { home, value } = repainted(fills, index, paint, text)
 		return to.styled([home], value)
 	}
 	const tint = (index: number, paint: Paint, live: boolean) => {
-		const { home, value } = painted(index, paint)
+		const { home, value } = repainted(fills, index, paint, text)
 		return to.tinted([home], value, live)
 	}
 	const nameOf = (index: number): string => {
@@ -143,6 +139,20 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.children(KIND_WORDS[kind]),
 					),
 				),
+		)
+
+	/** A number in percent; what is typed that is not one writes the number kept again. */
+	const percentField = (label: string, caption: string, now: number, kept: (value: number) => M) =>
+		InputGroup(
+			h,
+			{ quiet: true, start: caption, end: "%", style: styles.frame },
+			Input(h, { size: "sm", style: styles.control })
+				.key(`${layer.id}:${label}:${now}`)
+				.attrs({ "aria-label": label, title: label, value: `${now}`, inputmode: "decimal" })
+				.on("change", ({ value }) => {
+					const typed = Number.parseFloat(value)
+					return kept(Number.isFinite(typed) ? typed : now)
+				}),
 		)
 
 	/** A gradient's own fields: its bar, its stops, how it lies and how its colors are mixed. */
@@ -212,6 +222,37 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.children(InspectorIcon(h, action.icon)),
 					),
 				),
+			// where its center is and how far it reaches, each across and down the layer
+			shape._tag !== "Linear" &&
+				h.div
+					.key("center")
+					.attrs(sx(styles.pair))
+					.children(
+						percentField(`${name} center across`, "X", shape.center.x, (x) =>
+							keepGradient({ ...gradient, shape: { ...shape, center: { ...shape.center, x } } }),
+						),
+						percentField(`${name} center down`, "Y", shape.center.y, (y) =>
+							keepGradient({ ...gradient, shape: { ...shape, center: { ...shape.center, y } } }),
+						),
+					),
+			shape._tag === "Radial" &&
+				h.div
+					.key("radius")
+					.attrs(sx(styles.pair))
+					.children(
+						percentField(`${name} reach across`, "Reach X", shape.radius.x, (x) =>
+							keepGradient({
+								...gradient,
+								shape: { ...shape, radius: { ...shape.radius, x: Math.max(1, x) } },
+							}),
+						),
+						percentField(`${name} reach down`, "Reach Y", shape.radius.y, (y) =>
+							keepGradient({
+								...gradient,
+								shape: { ...shape, radius: { ...shape.radius, y: Math.max(1, y) } },
+							}),
+						),
+					),
 			InputGroup(
 				h,
 				{ quiet: true, start: "Mix in", style: styles.frame },
@@ -396,7 +437,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	const row = (fill: Fill, index: number) => {
 		const name = nameOf(index)
 		const key = `fill:${index}`
-		const open = !locked && (picking === key || picking?.startsWith(`${key}:`) === true)
+		const open = !locked && fillOpen(picking) === index
 		return h.li
 			.key(key)
 			.attrs({ "data-item": String(index), ...sx(styles.stacked) })
