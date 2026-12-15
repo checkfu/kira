@@ -1,5 +1,5 @@
 import { Command, Query, UiRpc } from "effect/ui"
-import { Context, Data, Effect, Layer, Option, Ref, Schema, Stream } from "effect"
+import { Data, Effect, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -1072,19 +1072,6 @@ export const afterAsk = (read: FeedRead, asking: Asking, asked: "heard" | "ended
 	}
 }
 
-/** Follows a session's feed: see `feedAt`. */
-export class CodeFeed extends Context.Service<
-	CodeFeed,
-	{ readonly follow: (id: string, read: FeedRead) => Stream.Stream<CodeFeedNews> }
->()("kira/CodeFeed") {
-	static readonly layer = Layer.effect(
-		CodeFeed,
-		Effect.map(Effect.service(HttpClient.HttpClient), (client) => ({
-			follow: (id: string, read: FeedRead) => feedAt(client, `/api/code/sessions/${id}/feed`, read),
-		})),
-	)
-}
-
 /** The server's word, as a feed's last line, that the host would not give it. */
 class FeedBroke extends Data.TaggedError("FeedBroke")<{ readonly status: number }> {}
 
@@ -1101,15 +1088,17 @@ interface FeedSaid {
  * to a minute, for as long as the page is open: `afterAsk` is the whole rule. What arrived
  * together is told together, so a long conversation opens in a few steps and not one an event.
  */
-const feedSaid = (
+export const feedSaid = (
 	client: HttpClient.HttpClient,
 	path: string,
 	read: FeedRead,
+	/** the last event already heard of it: 0 for none */
+	heardTo: number,
 ): Stream.Stream<FeedSaid> => {
 	const http = client.pipe(HttpClient.filterStatusOk)
 	return Stream.unwrap(
 		Effect.gen(function* () {
-			const after = yield* Ref.make(0)
+			const after = yield* Ref.make(heardTo)
 			const asking = yield* Ref.make<Asking>({ _tag: "Opening" })
 			/** Where following stands after this, and what the screen is told of it. */
 			const said = (asked: "heard" | "ended" | "broke") =>
@@ -1169,17 +1158,6 @@ const feedSaid = (
 	)
 }
 
-/** The same feed, an item at a time. */
-export const feedAt = (
-	client: HttpClient.HttpClient,
-	path: string,
-	read: FeedRead,
-): Stream.Stream<CodeFeedNews> =>
-	feedSaid(client, path, read).pipe(
-		Stream.map(({ news }) => news),
-		Stream.flattenIterable,
-	)
-
 /** All a page has heard of a feed: what it draws is read from this, and nothing of it is the page's own. */
 export const FeedHeard = Schema.Struct({
 	/** what was said, oldest first, each once */
@@ -1235,25 +1213,67 @@ export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): F
 }
 
 /**
- * A feed as all that was heard of it, told again as it grows. One that is followed tells each
- * stretch as it comes. One that is over is told when it has been read to its end, so a page that
- * followed it until then goes on showing what it had; and when it breaks, which a page says.
+ * A feed as all that was heard of it, told again as it grows: what was heard of it already, and
+ * each stretch as it comes. One that is over is told at its end too, if only to say it was read.
  */
 export const feedHeard = (
 	client: HttpClient.HttpClient,
 	path: string,
 	read: FeedRead,
-): Stream.Stream<FeedHeard> =>
-	feedSaid(client, path, read).pipe(
+	already: FeedHeard = NOTHING_HEARD,
+): Stream.Stream<FeedHeard> => {
+	// whether it is broken is for this read to say
+	const start: FeedHeard = { ...already, lost: false }
+	const told = feedSaid(
+		client,
+		path,
+		read,
+		already.events.reduce((most, event) => Math.max(most, event.seq), 0),
+	).pipe(
 		Stream.mapAccum(
-			() => NOTHING_HEARD,
+			() => start,
 			(from, { news, over }) => {
 				const heard = heardAlso(from, news)
-				const tells = read === "live" ? heard !== from : over || heard.lost !== from.lost
-				return [heard, tells ? [heard] : []] as const
+				return [heard, heard !== from || over ? [heard] : []] as const
 			},
 		),
 	)
+	return start.events.length === 0 ? told : Stream.concat(Stream.succeed(start), told)
+}
+
+/**
+ * What a session's page has heard of its feed, read as its session stands (`feedPlan`): followed
+ * while its run goes, read to its end once that is over, and not asked for (`none`) where there is
+ * nothing more to hear. It goes from one to the other while its page is open, so each goes on from
+ * what the other heard: a conversation on the page stays there when its run ends, though the host
+ * can't be reached to read the rest. Kept out of history: it is read again, never brought back old.
+ */
+export class CodeFeedOf extends Query.StreamService<CodeFeedOf>()("kira/CodeFeedOf", {
+	args: { id: Schema.String, read: Schema.Literals(["live", "whole", "none"]) },
+	success: FeedHeard,
+	// a feed has no end to wait for: only an open page follows it
+	server: false,
+	// it stays open this long after its page is left, so going back and forth reads it once
+	idleTimeToLive: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(client) =>
+				({ id, read }) =>
+					read === "none"
+						? // what was heard before stays on the page: there is nothing to say over it
+							Stream.never
+						: Stream.unwrap(
+								Effect.map(
+									CodeFeedOf.peek({ id, read: read === "live" ? "whole" : "live" }),
+									(before) =>
+										feedHeard(client, `/api/code/sessions/${id}/feed`, read, heardIn(before)),
+								),
+							),
+		),
+	)
+}
 
 /** What the agent did with one message: its replies and its tool calls, in order. */
 export type TurnItem =

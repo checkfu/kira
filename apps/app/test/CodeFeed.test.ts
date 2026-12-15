@@ -1,8 +1,9 @@
 import { assert, describe, it } from "vitest"
-import { Clock, Effect, Fiber, Stream } from "effect"
+import { Clock, Effect, Fiber, Layer, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
-import { afterAsk, feedAt, feedHeard } from "../src/CodeRun.ts"
+import { Query } from "effect/ui"
+import { afterAsk, CodeFeedOf, feedHeard, feedSaid } from "../src/CodeRun.ts"
 import type { Asking, CodeFeedNews, FeedHeard } from "../src/CodeRun.ts"
 
 const event = (seq: number) => ({
@@ -48,8 +49,8 @@ const following = (
 		const { asks, client } = answering(bodies)
 		const news: Array<CodeFeedNews["_tag"]> = []
 		const fiber = yield* Effect.forkChild(
-			Stream.runForEach(feedAt(client, "/feed", read), (said) =>
-				Effect.sync(() => void news.push(said._tag)),
+			Stream.runForEach(feedSaid(client, "/feed", read, 0), (said) =>
+				Effect.sync(() => void news.push(...said.news.map(({ _tag }) => _tag))),
 			),
 		)
 		// a second at a time, so each wait is met as it falls due
@@ -179,9 +180,47 @@ describe("what a page has heard of a feed", () => {
 		assert.deepStrictEqual(first, { events: [], preview: null, lost: true })
 	})
 
-	it("gives one that is over once, at its end: never a part of it", async () => {
-		const values = await given([said(1) + said(2)], "whole", 2)
-		assert.deepStrictEqual(values.map(seqs), [[1, 2]])
+	it("says one that is over was read, though it held nothing", async () => {
+		assert.deepStrictEqual(await given([""], "whole", 2), [
+			{ events: [], preview: null, lost: false },
+		])
+	})
+
+	it("keeps what was heard live when the session ends and the rest can't be read yet", async () => {
+		const { asks, client } = answering([said(1) + said(2), 503, said(3)])
+		const told = await Effect.gen(function* () {
+			const live = yield* CodeFeedOf.get({ id: "code_one", read: "live" }).pipe(Effect.forkChild)
+			yield* TestClock.adjust("10 millis")
+			assert.deepStrictEqual(seqs(yield* Fiber.join(live)), [1, 2])
+			// its run ended: the page asks for the rest, and the host is away
+			const seen: Array<FeedHeard> = []
+			const page = yield* CodeFeedOf.changes({ id: "code_one", read: "whole" }).pipe(
+				Stream.runForEach((result) =>
+					Effect.sync(() => {
+						if (result._tag === "Success") {
+							seen.push(result.value)
+						}
+					}),
+				),
+				Effect.forkChild,
+			)
+			yield* TestClock.adjust("5 seconds")
+			yield* Fiber.interrupt(page)
+			return seen
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(
+					CodeFeedOf.layer.pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))),
+					Query.layer(),
+				).pipe(Layer.provideMerge(TestClock.layer())),
+			),
+			Effect.runPromise,
+		)
+		assert.isAbove(asks.length, 2)
+		for (const heard of told) {
+			assert.deepStrictEqual(seqs(heard)?.slice(0, 2), [1, 2])
+		}
+		assert.deepStrictEqual(seqs(told.at(-1)), [1, 2, 3])
 	})
 
 	it("shows the reply so far until the event that is it", async () => {

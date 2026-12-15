@@ -16,6 +16,7 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import { serverOf } from "./Hearing.ts"
 
 // Putting a hosted session's files back to before one of its turns (CODE-25), on its page: the real
 // commands, over a server that answers as Kira's does.
@@ -98,7 +99,7 @@ const server = (
 			return answer(Response.json({ waiting: [] }))
 		}),
 	).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
-	return { asked, layer: Layer.succeed(HttpClient.HttpClient, client) }
+	return { asked, layer: serverOf(Layer.succeed(HttpClient.HttpClient, client)) }
 }
 
 const stage = (id: string) =>

@@ -56,6 +56,7 @@ import type { Board } from "@kira/board/Board"
 import type { TurnCost } from "@kira/board/Costs"
 import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
 import { BEA, StageMessage, world } from "./world.ts"
+import { hearing, serverOf } from "./Hearing.ts"
 
 // A hosted session's page on a real board in memory. The host is not here, so no feed
 // arrives: what is read is how the page says a session is starting, or did not start.
@@ -236,7 +237,7 @@ describe("A session that could not be read", () => {
 			yield* page.expect(HtmlLocator.role("textbox")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([world().layer, FetchHttpClient.layer]),
+			Effect.provide([world().layer, serverOf(FetchHttpClient.layer)]),
 			Effect.runPromise,
 		)
 	})
@@ -303,7 +304,11 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toExist()
 			yield* page.expect(HtmlLocator.role("article", { name: "Your prompt" })).toExist()
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("in front of its person reads what the session told them, in the words the page itself says", async () => {
@@ -317,7 +322,11 @@ describe("A hosted session's page", () => {
 			// one function words it: the page and the notice say the same
 			yield* page.expect(Locator.text(why)).toExist()
 			assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "read"]])
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("names what it runs on in its header: its project, the repository and its own branch, and its model", async () => {
@@ -340,7 +349,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(Locator.text("Sonnet")).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -353,7 +362,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /Works in/u })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -442,7 +451,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -460,7 +469,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(Locator.text(" via Pi, working")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -480,7 +489,7 @@ describe("A hosted session's page", () => {
 			assert.isFalse(board.code.get("code_one")?.reviewed)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 		const theirs = hosted(ADA, false, "ended")
@@ -490,7 +499,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([theirs.layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([theirs.layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -510,7 +519,7 @@ describe("A hosted session's page", () => {
 				yield* page.expect(HtmlLocator.role("link", { name: /^Carries on from/u })).toBeAbsent()
 			}).pipe(
 				Effect.scoped,
-				Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 				Effect.runPromise,
 			)
 		}
@@ -548,7 +557,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(carry).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -599,7 +608,7 @@ describe("A hosted session's page", () => {
 			)
 		const chip = HtmlLocator.role("note", { name: /^Started from/u })
 		const looks = (made: ReturnType<typeof startedFrom>) =>
-			Effect.provide([made.layer, Layer.succeed(HttpClient.HttpClient, silent)])
+			Effect.provide([made.layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))])
 		it("is not said when it is its project's own base", async () => {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(Page, {})
@@ -639,7 +648,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("combobox", { name: "Message the agent" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -652,7 +661,11 @@ describe("A hosted session's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
 			// asked again, it is being tried again
 			yield* page.expect(HtmlLocator.role("status", { name: "Trying again" })).toExist()
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("links to the issue it works on, by its key", async () => {
@@ -672,7 +685,11 @@ describe("A hosted session's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Works on KIR-1 Login fails" }))
 				.toHaveAttribute("href", "/issue/KIR-1/login-fails")
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("says in its header that it asks first, and only when it does", async () => {
@@ -683,7 +700,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(chip).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([asking("commands_and_files"), FetchHttpClient.layer]),
+			Effect.provide([asking("commands_and_files"), serverOf(FetchHttpClient.layer)]),
 			Effect.runPromise,
 		)
 		await Effect.gen(function* () {
@@ -692,7 +709,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(chip).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([asking("never"), FetchHttpClient.layer]),
+			Effect.provide([asking("never"), serverOf(FetchHttpClient.layer)]),
 			Effect.runPromise,
 		)
 	})
@@ -719,7 +736,11 @@ describe("A hosted session's page", () => {
 				yield* plan
 					? page.expect(Locator.text("Planning")).toExist()
 					: page.expect(Locator.text("Planning")).toBeAbsent()
-			}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+				Effect.runPromise,
+			)
 		await seen(modeLayer({ askOnly: true }), true, false)
 		await seen(modeLayer({ planFirst: true }), false, true)
 		await seen(modeLayer({}), false, false)
@@ -750,7 +771,7 @@ describe("A hosted session's page", () => {
 					: page.expect(Locator.text(says, { exact: false })).toExist()
 			}).pipe(
 				Effect.scoped,
-				Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+				Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 				Effect.runPromise,
 			)
 		}
@@ -767,7 +788,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(Locator.text("Cost $0.42")).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -807,7 +828,11 @@ describe("A hosted session's page", () => {
 			yield* page
 				.expect(Locator.inside(header, HtmlLocator.role("button", { name: "End session" })))
 				.toExist()
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("offers someone else's failed session no try, and no way to message it", async () => {
@@ -816,7 +841,11 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("marks a session told words from outside, and only such a session", () => {
@@ -859,6 +888,7 @@ describe("A hosted session's page", () => {
 							.loaded("bots", [])
 							.loaded("named", [])
 							.loaded("people", [])
+							.keepPending("feed")
 							.keepPending("work")
 							.expectMount(DialogFrame({}))
 							.expect(mark)
@@ -905,6 +935,7 @@ describe("A hosted session's page", () => {
 						.loaded("bots", [])
 						.loaded("named", [])
 						.loaded("people", [])
+						.keepPending("feed")
 						.keepPending("work")
 						.keepPending("forkable")
 						.expectMount(DialogFrame({}))
@@ -964,6 +995,7 @@ describe("A hosted session's page", () => {
 						.loaded("bots", [])
 						.loaded("named", [])
 						.loaded("people", people)
+						.keepPending("feed")
 						.keepPending("work")
 						.expectMount(DialogFrame({}))
 						.expect(HtmlLocator.role("banner"))
@@ -1025,6 +1057,7 @@ describe("A hosted session's page", () => {
 						.loaded("bots", [])
 						.loaded("named", [])
 						.loaded("people", [])
+						.keepPending("feed")
 						.keepPending("work")
 						.expectMount(DialogFrame({}))
 						.expect(chip)
@@ -1056,7 +1089,7 @@ describe("A hosted session's page", () => {
 				}
 			}).pipe(
 				Effect.scoped,
-				Effect.provide([hosted(owner, false, run).layer, FetchHttpClient.layer]),
+				Effect.provide([hosted(owner, false, run).layer, serverOf(FetchHttpClient.layer)]),
 				Effect.runPromise,
 			)
 		}
@@ -1082,7 +1115,11 @@ describe("A hosted session's page", () => {
 				)
 				.toExist()
 			yield* page.expect(Locator.text("the secret plan")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 })
 
@@ -1180,7 +1217,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "I'm done" }))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, reads, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(sent, ["e3 true"])
@@ -1232,7 +1269,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(panel).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -1267,7 +1304,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(box).toHaveValue("Remove what is unused.\nThen run the tests.")
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -1343,7 +1380,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(option(/^lib\/session\.ts/u)).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, reads, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 		// one or two letters, and a path, are not searched for inside files
@@ -1384,7 +1421,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Shell" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, reads, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, reads, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -1427,7 +1464,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(panel).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -1479,7 +1516,7 @@ describe("which turns a bot asked for", () => {
 			])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client), saved, read]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client)), saved, read]),
 			Effect.runPromise,
 		)
 	})
@@ -1500,7 +1537,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(button).toHaveAttribute("aria-pressed", "false")
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -1551,7 +1588,7 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(checks).toHaveText(/Checks on #7, failing.*lint.*failed/su)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -1659,7 +1696,7 @@ describe("A hosted session with no branch for its work", () => {
 				.toHaveText(/Fixed it\..*no branch for this work to land on.*And the logout one/su)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS))]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1673,7 +1710,7 @@ describe("A hosted session with no branch for its work", () => {
 			yield* page.expect(Locator.text("has no repository")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS))]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1708,7 +1745,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			assert.deepStrictEqual(answers, [{ ask: "sevt_1", allow: true, why: null }])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.provide([layer, host, serverOf(Layer.succeed(HttpClient.HttpClient, serving(ASKED)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1723,7 +1760,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			yield* page.expect(Locator.text("Stopped after")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.provide([layer, host, serverOf(Layer.succeed(HttpClient.HttpClient, serving(ASKED)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1738,7 +1775,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			yield* page.expect(Locator.text("Stopped after")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.provide([layer, host, serverOf(Layer.succeed(HttpClient.HttpClient, serving(ASKED)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1763,7 +1800,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			assert.deepStrictEqual(answers, [])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.provide([layer, host, serverOf(Layer.succeed(HttpClient.HttpClient, serving(ASKED)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1782,7 +1819,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			assert.deepStrictEqual(answers, [{ ask: "sevt_1", allow: false, why: "Not the build dir" }])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.provide([layer, host, serverOf(Layer.succeed(HttpClient.HttpClient, serving(ASKED)))]),
 			Effect.runPromise,
 		)
 	})
@@ -1824,7 +1861,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			Effect.provide([
 				layer,
 				host,
-				Layer.succeed(HttpClient.HttpClient, serving(events)),
+				serverOf(Layer.succeed(HttpClient.HttpClient, serving(events))),
 				TestClock.layer(),
 			]),
 			Effect.runPromise,
@@ -1853,15 +1890,17 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			Effect.provide([
 				layer,
 				host,
-				Layer.succeed(
-					HttpClient.HttpClient,
-					serving([
-						raw(1, "user.message", "Fix the login bug", null),
-						raw(2, "session.status_running", "", null),
-						raw(3, "agent.message", "All done", null),
-						raw(4, "agent.message", "Filed KIR-7 for it. ISO-8601 stays words.", null),
-						raw(5, "session.status_idle", "end_turn", null),
-					]),
+				serverOf(
+					Layer.succeed(
+						HttpClient.HttpClient,
+						serving([
+							raw(1, "user.message", "Fix the login bug", null),
+							raw(2, "session.status_running", "", null),
+							raw(3, "agent.message", "All done", null),
+							raw(4, "agent.message", "Filed KIR-7 for it. ISO-8601 stays words.", null),
+							raw(5, "session.status_idle", "end_turn", null),
+						]),
+					),
 				),
 			]),
 			Effect.runPromise,
@@ -1890,18 +1929,20 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			Effect.provide([
 				layer,
 				host,
-				Layer.succeed(
-					HttpClient.HttpClient,
-					serving([
-						minutesIn(1, 0, "user.message", "Fix the login bug"),
-						minutesIn(2, 0, "session.status_running"),
-						minutesIn(3, 1, "agent.tool_use", "src/login.ts", "write"),
-						minutesIn(4, 1, "session.status_idle", "requires_action"),
-						// no yes came: the agent service stopped it an hour on, and ended it an hour after
-						minutesIn(5, 61, "user.interrupt"),
-						minutesIn(6, 61, "session.status_idle", "end_turn"),
-						minutesIn(7, 121, "session.status_terminated"),
-					]),
+				serverOf(
+					Layer.succeed(
+						HttpClient.HttpClient,
+						serving([
+							minutesIn(1, 0, "user.message", "Fix the login bug"),
+							minutesIn(2, 0, "session.status_running"),
+							minutesIn(3, 1, "agent.tool_use", "src/login.ts", "write"),
+							minutesIn(4, 1, "session.status_idle", "requires_action"),
+							// no yes came: the agent service stopped it an hour on, and ended it an hour after
+							minutesIn(5, 61, "user.interrupt"),
+							minutesIn(6, 61, "session.status_idle", "end_turn"),
+							minutesIn(7, 121, "session.status_terminated"),
+						]),
+					),
 				),
 			]),
 			Effect.runPromise,
@@ -2259,12 +2300,10 @@ describe("a turn's calls", () => {
 // What its person is doing with the session from its page, one thing at a time, and the feed's
 // own state beside it: driven as a person drives it.
 
-/** The feed the page follows once the session is read: keyed by the session. */
-const FEED = `code-feed:${JSON.stringify("code_one")}`
 const LOST = FEED_BROKEN
 
-/** The page of a session on a board of Bea's, read, with its end dialog closed. */
-const read = (seed: (board: Board) => void = () => undefined) => {
+/** A session on a board of Bea's, as its page reads it. */
+const detailAt = (seed: (board: Board) => void) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	board.code.host(
@@ -2277,31 +2316,57 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 	if (session === undefined) {
 		throw new Error("The session was not made.")
 	}
+	return {
+		session,
+		history: [],
+		asked: null,
+		discussed: [],
+		issue: null,
+		pullRequests: [],
+		work: null,
+		shown: null,
+		waitsForSlot: false,
+		cost: { _tag: "NotKnown" as const },
+		outside: [],
+	}
+}
+
+/** What was said in it, as its feed tells it. */
+const line = (seq: number, type: string, text: string) =>
+	({
+		_tag: "Event",
+		event: {
+			seq,
+			id: `e${seq}`,
+			type,
+			at: "2026-01-01T00:00:00Z",
+			text,
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+			change: null,
+		},
+	}) as const
+
+/** The page of a session on a board of Bea's, read, with its end dialog closed. */
+const read = (seed: (board: Board) => void = () => undefined) => {
+	const detail = detailAt(seed)
 	return Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
 		const page = s
 			.resolve(ReadEnter, "steer")
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-			.loaded("detail", {
-				session,
-				history: [],
-				asked: null,
-				discussed: [],
-				issue: null,
-				pullRequests: [],
-				work: null,
-				shown: null,
-				waitsForSlot: false,
-				cost: { _tag: "NotKnown" },
-				outside: [],
-			})
+			.loaded("detail", detail)
 			.loaded("projects", [])
 			.loaded("bots", [])
 			.loaded("named", [])
 			.loaded("people", [])
+			.keepPending("feed")
 			.keepPending("work")
 			.expectMount(DialogFrame({}))
 		// whether it may be forked is asked once it has a run, and not before
-		return runIn(session.life) === null ? page : page.keepPending("forkable")
+		return runIn(detail.session.life) === null ? page : page.keepPending("forkable")
 	})
 }
 const driven = (
@@ -2498,31 +2563,35 @@ describe("what its person is doing with a session", () => {
 
 	it("says its feed is lost in place of the wait, and stops once the feed speaks again", () => {
 		driven(running, (s) => {
+			const hears = hearing()
 			s.expect(Locator.text(LOST))
 				.toBeAbsent()
-				.subscription(FEED, { _tag: "LostFeed", reason: LOST })
+				.loaded("feed", hears({ _tag: "Broken" }))
 				.expect(Locator.text(LOST))
 				.toExist()
 				.expect(HtmlLocator.role("status", { name: "Reading the session" }))
 				.toBeAbsent()
 				.expect(startingNote)
 				.toBeAbsent()
-				.subscription(FEED, {
-					_tag: "GotEvent",
-					event: {
-						seq: 1,
-						id: "e1",
-						type: "user.message",
-						at: "2026-01-01T00:00:00Z",
-						text: "Fix the login bug",
-						tool: null,
-						toolId: null,
-						kind: null,
-						isError: false,
-						tokens: 0,
-						change: null,
-					},
-				})
+				.loaded(
+					"feed",
+					hears({
+						_tag: "Event",
+						event: {
+							seq: 1,
+							id: "e1",
+							type: "user.message",
+							at: "2026-01-01T00:00:00Z",
+							text: "Fix the login bug",
+							tool: null,
+							toolId: null,
+							kind: null,
+							isError: false,
+							tokens: 0,
+							change: null,
+						},
+					}),
+				)
 				.expect(Locator.text(LOST))
 				.toBeAbsent()
 		})
@@ -2603,30 +2672,35 @@ describe("a session the host cannot say more of", () => {
 		driven(
 			(board) => void board.code.attach("code_one", "cf_1", person(BEA, 3), "a1"),
 			(s) => {
-				s.subscription(FEED, { _tag: "LostFeed", reason: FEED_BROKEN })
+				const hears = hearing()
+				s.loaded("feed", hears({ _tag: "Broken" }))
 					.expect(Locator.text(FEED_BROKEN))
 					.toExist()
-					.subscription(FEED, { _tag: "MendedFeed" })
+					.loaded("feed", hears({ _tag: "Mended" }))
 					.expect(Locator.text(FEED_BROKEN))
 					.toBeAbsent()
 			},
 		)
 	})
 
-	it("asks for no feed of a session whose run went away, or that never started", () => {
-		for (const seed of [gone, unreachable]) {
-			driven(seed, (s) => {
-				assert.throws(
-					() => s.subscription(FEED, { _tag: "LostFeed", reason: FEED_BROKEN }),
-					/inactive/u,
-				)
-				assert.throws(
-					() =>
-						s.subscription(FEED.replace("code-feed", "code-feed-whole"), { _tag: "MendedFeed" }),
-					/inactive/u,
-				)
-			})
-		}
+	it("keeps the conversation on the page when its run goes away while it is open", () => {
+		driven(running, (s) => {
+			const hears = hearing()
+			s.loaded(
+				"feed",
+				hears(
+					line(1, "user.message", "Fix the login bug"),
+					line(2, "agent.message", "Found the bug."),
+				),
+			)
+				.expect(Locator.text("Found the bug."))
+				.toExist()
+				.loaded("detail", detailAt(gone))
+				// nothing more is asked for, and what was heard stays
+				.keepPending("feed")
+				.expect(Locator.text("Found the bug."))
+				.toExist()
+		})
 	})
 
 	it("still reads a session that finished", () => {
@@ -2717,7 +2791,11 @@ describe("a session the host cannot say more of", () => {
 				.expect(Locator.text("This session didn't start. Try again above, or start a new session."))
 				.toExist()
 			yield* page.expect(Locator.text("Wait for the agent to start.")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, serverOf(FetchHttpClient.layer)]),
+			Effect.runPromise,
+		)
 	})
 })
 
@@ -2805,7 +2883,7 @@ describe("what a session may spend", () => {
 				),
 			),
 			CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed(waiting))),
-			Layer.succeed(HttpClient.HttpClient, silent),
+			serverOf(Layer.succeed(HttpClient.HttpClient, silent)),
 		)
 		return { said, layer }
 	}
@@ -2928,7 +3006,7 @@ describe("a message that could not be sent", () => {
 			assert.strictEqual(asked, 2)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -2973,7 +3051,7 @@ describe("a message sent while the agent works", () => {
 			yield* page.keydown(field, "Enter", { ctrl: true })
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(posted, [
@@ -2995,7 +3073,7 @@ describe("a message sent while the agent works", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Queue" }))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(posted, [
@@ -3033,7 +3111,7 @@ describe("a message sent while the agent works", () => {
 				yield* page.keydown(field, "Enter")
 			}).pipe(
 				Effect.scoped,
-				Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+				Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 				Effect.runPromise,
 			)
 		} finally {
@@ -3069,7 +3147,7 @@ describe("a message sent while the agent works", () => {
 			yield* page.expect(Locator.text("shot.png", { exact: false })).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -3089,7 +3167,7 @@ describe("a message sent while the agent works", () => {
 				.toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -3149,7 +3227,7 @@ describe("what waits for the agent, above the box", () => {
 			yield* page.expect(field).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, waits.layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(waits.taken, ["wait_1"])
@@ -3170,7 +3248,7 @@ describe("what waits for the agent, above the box", () => {
 			yield* page.expect(Locator.text("It isn't waiting any more: the agent has it.")).toExist()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, waits.layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 	})
@@ -3196,7 +3274,7 @@ describe("what waits for the agent, above the box", () => {
 			yield* TestHost.settle
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, waits.layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual([waits.sent, waits.taken], [["wait_1"], ["wait_1"]])
@@ -3217,7 +3295,7 @@ describe("what waits for the agent, above the box", () => {
 				.toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, waits.layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.provide([layer, waits.layer, serverOf(Layer.succeed(HttpClient.HttpClient, silent))]),
 			Effect.runPromise,
 		)
 	})
@@ -3258,7 +3336,7 @@ describe("pictures with a message to its running agent", () => {
 			yield* page.keydown(field, "Enter")
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(posted, [
@@ -3284,7 +3362,7 @@ describe("pictures with a message to its running agent", () => {
 		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
 		// fresh: the world's own is built on its client, and a layer is otherwise built once
 		const sends = Layer.fresh(SendCode.layer).pipe(
-			Layer.provide(Layer.succeed(HttpClient.HttpClient, server)),
+			Layer.provide(serverOf(Layer.succeed(HttpClient.HttpClient, server))),
 			Layer.provide(layer),
 		)
 		await Effect.gen(function* () {
@@ -3296,7 +3374,7 @@ describe("pictures with a message to its running agent", () => {
 			yield* page.keydown(field, "Enter")
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, sends, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(bodies, [
@@ -3330,7 +3408,10 @@ describe("How a hosted session's work lands", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([
+				Layer.merge(layer, sends),
+				serverOf(Layer.succeed(HttpClient.HttpClient, client)),
+			]),
 			Effect.runPromise,
 		)
 	})
@@ -3356,7 +3437,10 @@ describe("How a hosted session's work lands", () => {
 					.toExist()
 			}).pipe(
 				Effect.scoped,
-				Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
+				Effect.provide([
+					Layer.merge(layer, sends),
+					serverOf(Layer.succeed(HttpClient.HttpClient, client)),
+				]),
 				Effect.runPromise,
 			)
 		}
@@ -3404,7 +3488,10 @@ describe("How a hosted session's work lands", () => {
 			)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([
+				Layer.merge(layer, sends),
+				serverOf(Layer.succeed(HttpClient.HttpClient, client)),
+			]),
 			Effect.runPromise,
 		)
 	})
@@ -3470,12 +3557,12 @@ describe("How a hosted session's work lands", () => {
 			}),
 		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
 		const merges = Layer.fresh(Layer.merge(MergePull.layer, LookAtPull.layer)).pipe(
-			Layer.provide(Layer.succeed(HttpClient.HttpClient, server)),
+			Layer.provide(serverOf(Layer.succeed(HttpClient.HttpClient, server))),
 			Layer.provide(layer),
 		)
 		return {
 			bodies,
-			layers: Layer.mergeAll(layer, merges, Layer.succeed(HttpClient.HttpClient, client)),
+			layers: Layer.mergeAll(layer, merges, serverOf(Layer.succeed(HttpClient.HttpClient, client))),
 		}
 	}
 	const press = (name: string) => HtmlLocator.role("button", { name })
@@ -3581,7 +3668,7 @@ describe("How a hosted session's work lands", () => {
 			yield* page.expect(press("Archive session")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, serverOf(Layer.succeed(HttpClient.HttpClient, client))]),
 			Effect.runPromise,
 		)
 		assert.deepInclude(board.code.get("code_one"), { reviewed: true, archived: true })

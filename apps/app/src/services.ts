@@ -30,7 +30,7 @@ import {
 	SetSecret,
 } from "./ProjectSecrets.ts"
 import { FilesBackLive } from "./CodeFilesBack.ts"
-import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import { CodeAsks, CodeCommands, CodeFeedOf, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { TurnLayers } from "./CodeTurns.ts"
 import { MachineSetupLayers } from "./MachineSetup.ts"
 import { OpenInEditor, ReadEditor } from "./OpenIn.ts"
@@ -151,6 +151,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 		RemoveConnectionKey.layer,
 		BotChatFiles.layer.pipe(Layer.provide(kira)),
 		ChatFeedOf.layer.pipe(Layer.provide(kira)),
+		CodeFeedOf.layer.pipe(Layer.provide(kira)),
 		// every file a bot saved for its person, over their conversations with it
 		BotLibraryOf.layer,
 		// a bot retired, its turns stopped first by the server
