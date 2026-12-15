@@ -346,6 +346,7 @@ export const EVENT_CATALOG: ReadonlyArray<NamedEvent> = [
 			"A comment is posted on a doc, a design or a whiteboard",
 			{ field: "home_type", is: "doc" },
 		],
+		["on_row", "A comment is posted on a table's row", { field: "home_type", is: "row" }],
 	]),
 	...eventsOf("message", [
 		{ id: "edited", does: " is edited", field: "body" },

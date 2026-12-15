@@ -67,7 +67,7 @@ import {
 } from "./RunList.ts"
 import { repoName } from "./Projects.ts"
 import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
-import { withMessageFacts } from "./ChatEvents.ts"
+import { withMessageFacts, withNewMentions } from "./ChatEvents.ts"
 import { fieldsOf } from "./DataTables.ts"
 import { cellFields, cellsMoved, cellsNamed, columnIn, columnsInWords } from "./RowEvents.ts"
 import type { ColumnWords } from "./RowEvents.ts"
@@ -1696,6 +1696,14 @@ export interface Whose {
 	readonly askWaiting?: (approval: Approval, person: string) => Happened
 }
 
+/** Whether a trigger is "a message mentions somebody": one a later edit that names them is too. */
+const waitsForMention = (trigger: Extract<Trigger, { readonly kind: "event" }>): boolean =>
+	trigger.on === "message" &&
+	trigger.when?.kind === "created" &&
+	conditionsOf(trigger).some(
+		(condition) => condition.field === "mentioned" && "is" in condition && condition.is === true,
+	)
+
 /** What is told of a bot's ask for a yes: what it made is of the moment it asked. */
 const ASKS: ReadonlySet<Happening> = new Set(["asked_approval", "approval_waiting"])
 
@@ -1895,6 +1903,21 @@ export const makeAutomations = (
 		)
 		return { title: found?.title ?? null, fields: fieldsOf(found?.fields) }
 	}
+	/** The people a message may name. */
+	const membersNow = () =>
+		rows(
+			sql,
+			Schema.Struct({ email: Schema.String, name: Schema.String }),
+			"SELECT email, name FROM people WHERE state = 'active'",
+		)
+	/** Every wording a message had before the one it has now. */
+	const earlierWords = (message: string): ReadonlyArray<string> =>
+		rows(
+			sql,
+			Schema.Struct({ was: Schema.fromJsonString(Schema.NullOr(Schema.String)) }),
+			"SELECT was FROM changes WHERE type = 'message' AND record = ? AND field = 'body'",
+			message,
+		).flatMap(({ was }) => (was === null ? [] : [was]))
 	/**
 	 * Records with what is worked out from each beside its own fields: a message's mentions, a row's
 	 * cells, each a field of its own.
@@ -1914,11 +1937,7 @@ export const makeAutomations = (
 		if (on !== "message" || found.length === 0) {
 			return found
 		}
-		const members = rows(
-			sql,
-			Schema.Struct({ email: Schema.String, name: Schema.String }),
-			"SELECT email, name FROM people WHERE state = 'active'",
-		)
+		const members = membersNow()
 		return found.map((record) => withMessageFacts(record, members))
 	}
 	/** A record's whole row, as its conditions and its run's body read it. */
@@ -3341,16 +3360,26 @@ export const makeAutomations = (
 					? cellsMoved(line.was, line.now, tableOf(record?.["table_id"]).fields)
 					: {}
 			const changed = [line.field, ...Object.keys(moved)]
+			// an edit that puts a mention in says it as posting one does, of those it newly names
+			const named =
+				line.type === "message" && line.field === "body" && record !== undefined
+					? withNewMentions(record, earlierWords(line.record), membersNow())
+					: undefined
 			const matched = listening.flatMap(({ id, trigger }) => {
+				const asPosted = named !== undefined && waitsForMention(trigger)
+				const seen = asPosted ? named : record
 				if (trigger.project !== undefined && trigger.project !== project) {
 					return []
 				}
-				if (!isOn(trigger.on, record) || !changed.some((field) => startsOn(trigger.when, field))) {
+				if (
+					!isOn(trigger.on, seen) ||
+					!(asPosted || changed.some((field) => startsOn(trigger.when, field)))
+				) {
 					return []
 				}
 				// the record as it is, with who made the change; and as it was, by rebuilding the one
 				// field the change line says it was
-				const facts = { ...record, by: line.actor.by, by_kind: line.actor.kind }
+				const facts = { ...seen, by: line.actor.by, by_kind: line.actor.kind }
 				const was = { ...facts, [line.field]: asKept(line.was), ...moved }
 				if (!holdsAll(trigger, facts, was)) {
 					return []
@@ -3369,7 +3398,7 @@ export const makeAutomations = (
 						return []
 					}
 				}
-				return [{ id, trigger }]
+				return [{ id, trigger, seen }]
 			})
 			// a new issue goes through Triage's rules in their order, and stops at the first that says so
 			const running =
@@ -3380,7 +3409,7 @@ export const makeAutomations = (
 			const outside =
 				line.actor.outside === true ||
 				(running.length > 0 && records.outsideAmong(line.type, [line.record]).has(line.record))
-			return running.map(({ id, trigger }) =>
+			return running.map(({ id, trigger, seen }) =>
 				admit(
 					id,
 					{
@@ -3390,7 +3419,7 @@ export const makeAutomations = (
 						// SEEN: a run on a new bug had no title or key to reply to
 						input: eventBody(
 							{ type: trigger.on, field: line.field, was: line.was, actor: line.actor },
-							record,
+							seen,
 						),
 						cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
 						outside,
