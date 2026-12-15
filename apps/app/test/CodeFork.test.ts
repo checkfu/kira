@@ -1,3 +1,4 @@
+import { CodeClient } from "../src/CodeClient.ts"
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
 import { Effect, Layer, Schema } from "effect"
@@ -127,9 +128,9 @@ const hosted =
 const layers = (made: ReturnType<typeof server>, more: (board: Board) => void) =>
 	Layer.mergeAll(
 		world(more, ["sonnet"]).layer,
-		Layer.fresh(Layer.mergeAll(ForkOffered.layer, ForkCode.layer)).pipe(
-			Layer.provide([made.layer, SecureRandom.layerWebCrypto]),
-		),
+		Layer.fresh(
+			Layer.mergeAll(ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)), ForkCode.layer),
+		).pipe(Layer.provide([made.layer, SecureRandom.layerWebCrypto])),
 		made.layer,
 	)
 
