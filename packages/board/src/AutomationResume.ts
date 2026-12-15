@@ -1,5 +1,6 @@
 import type { Schema } from "effect"
 import { BACK, ITEM, itemsKept, MORE } from "./AutomationBotLoop.ts"
+import { JUDGE, ofDecision } from "./AutomationDecide.ts"
 import type { Graph } from "./AutomationGraph.ts"
 import { GRAPH_MOST, reachedOnly, SCRIPT_MOST } from "./AutomationGraphRules.ts"
 import { isList, isRecord } from "./JsonValues.ts"
@@ -88,6 +89,18 @@ export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
 				: [],
 		),
 	)
+	// a decision with no answer is asked again from its beginning: what it was told first is no answer
+	for (const judge of Object.keys(graph.nodes).filter((name) => name.endsWith(JUDGE))) {
+		const name = judge.slice(0, -JUDGE.length)
+		const read = ran.findLast((step) => step.node === name)
+		const answered =
+			read?.error === undefined && isRecord(read?.output) && read.output["answer"] !== ""
+		if (!answered) {
+			for (const each of [...done.keys()].filter((node) => ofDecision(name, node))) {
+				done.delete(each)
+			}
+		}
+	}
 	const nodes = new Map(Object.entries(graph.nodes))
 	const live = new Set<string>()
 	for (const { loop, bot } of loopsGoing(graph, done)) {

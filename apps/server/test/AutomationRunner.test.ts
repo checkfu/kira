@@ -203,6 +203,8 @@ const setUp = () => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}${inBranch(at)}`)
 			}),
 		agentVersion: (_agent: string) => Effect.succeed(3),
+		decider: (model: string | null) =>
+			Effect.succeed({ agent: `agent_decides_${model ?? "first"}`, version: 2 }),
 		credentials: (vault: string) =>
 			Effect.succeed(
 				(credentials.get(vault) ?? []).map(({ id, auth }) => ({
@@ -555,6 +557,48 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			assert.strictEqual(sent.get("a3")?.nodes["go"]?.["url"], actAddressOf("https://door", "a3"))
 			assert.isTrue(board.automations.list().some((each) => each.id === "a3" && each.on))
+		}),
+	)
+
+	// SEEN on a real deployment: "Set TYPESAFE_API_KEY on the deployment to use decide nodes", which
+	// only the person who runs the host can do. A decision is asked of a bot's model instead.
+	it.effect("has a decision answered by its bot's model, by an agent with no tools", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, sent } = setUp()
+			const MAX = `agent_${"d".repeat(32)}`
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "", model: "model-9" },
+				person(ADA, 20),
+				"https://door",
+			)
+			board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+			board.automations.create({ id: "a3", title: "Sort" }, person(ADA, 22), "a3")
+			const sort: Definition = {
+				...morning,
+				bot: MAX,
+				start: "urgent",
+				steps: {
+					urgent: { kind: "decide", question: "Urgent?", paths: { Yes: "page", No: null } },
+					page: { kind: "agent", prompt: "Page them.", next: null },
+				},
+			}
+			const saved = board.automations.saveDraft("a3", 0, sort, person(ADA, 23), "d3")
+			assert.deepStrictEqual(saved.problems, [])
+			board.automations.turnOn("a3", 1, saved.digest, {}, person(ADA, 24), "on3")
+			yield* runner.pass
+			const nodes = Object.values(sent.get("a3")?.nodes ?? {})
+			assert.notInclude(
+				nodes.map((node) => node["type"]),
+				"decide",
+			)
+			const judge = sent.get("a3")?.nodes["urgent__judge"]
+			assert.deepStrictEqual(judge?.["agent"], {
+				type: "agent",
+				id: "agent_decides_model-9",
+				version: 2,
+			})
+			assert.deepStrictEqual(judge["vault_ids"], [])
 		}),
 	)
 

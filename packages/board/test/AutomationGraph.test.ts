@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
 import { graphOf, OUTPUT_MOST, SECRET_SHOWN, shownOutput } from "../src/AutomationGraph.ts"
 import type { Definition } from "../src/Automations.ts"
+import { isList } from "../src/JsonValues.ts"
 
 const definition = (
 	steps: Definition["steps"],
@@ -102,89 +103,83 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
-	it("asks yes or no, or chooses among named answers; unsure ends the run", () => {
-		const yesNo = graphOf(
-			definition({
-				d: { kind: "decide", question: "Is it urgent?", paths: { yes: "e", no: null } },
-				e: { kind: "end" },
-			}),
-			none,
-		)
-		assert.deepStrictEqual("graph" in yesNo && yesNo.graph.nodes["d"], {
-			type: "decide",
-			input: "{{trigger.body}}",
-			question: { type: "yes_no", ask: "Is it urgent?" },
-			then: { yes: "e", no: null, unsure: null },
-		})
-		const choose = graphOf(
-			definition({
-				d: {
-					kind: "decide",
-					question: "Which team?",
-					paths: { billing: "e", sign_in: null, other: null },
-				},
-				e: { kind: "end" },
-			}),
-			none,
-		)
-		assert.deepStrictEqual("graph" in choose && choose.graph.nodes["d"], {
-			type: "decide",
-			input: "{{trigger.body}}",
-			question: {
-				type: "choose",
-				ask: "Which team?",
-				options: { billing: "billing", sign_in: "sign in", other: "other" },
-			},
-			then: { billing: "e", sign_in: null, other: null, unsure: null },
-		})
-	})
-
-	it("asks a question that fills in what an earlier step wrote through the input, which the service fills", () => {
+	// SEEN on a real deployment: the agent service's own decide step runs only where that deployment
+	// holds a key of its own, so every automation with one turned itself off
+	it("asks a decision of a model with no tools, reads its answer, and asks once more", () => {
 		const made = graphOf(
 			definition({
-				a: { kind: "agent", prompt: "Look", bot: "agent_x", next: "d" },
-				d: {
-					kind: "decide",
-					question: "Is {{nodes.a.output}} urgent?",
-					paths: { yes: "e", no: null },
-				},
+				d: { kind: "decide", question: "Is it urgent?", paths: { Yes: "e", No: null } },
 				e: { kind: "end" },
 			}),
 			none,
 		)
-		assert.deepStrictEqual("graph" in made && made.graph.nodes["d"], {
-			type: "decide",
-			input: "Is {{nodes.a.output}} urgent?\n\n{{trigger.body}}",
-			question: {
-				type: "yes_no",
-				ask: "Answer the question at the start of the input, about what follows it.",
-			},
-			then: { yes: "e", no: null, unsure: null },
+		const graph = "graph" in made ? made.graph : assert.fail(JSON.stringify(made.problems))
+		assert.strictEqual(graph.start, "d__judge")
+		assert.deepStrictEqual(Object.keys(graph.nodes), ["d__judge", "d", "d__way", "e"])
+		const { prompt, ...judge } = graph.nodes["d__judge"] ?? {}
+		assert.deepStrictEqual(judge, {
+			type: "agent",
+			agent: { type: "agent", id: "kira-decider", version: 1 },
+			vault_ids: [],
+			then: { done: "d", needs_action: null, error: null },
+		})
+		assert.include(String(prompt), "Is it urgent?")
+		assert.include(String(prompt), "- Yes\n- No")
+		const when = (to: string) => ({
+			all: [{ value: "{{nodes.d.output.answer}}", op: "equals", to }],
+		})
+		assert.deepStrictEqual(graph.nodes["d__way"], {
+			type: "if",
+			cases: [
+				{ when: when(""), then: "d__judge" },
+				{ when: when("Yes"), then: "e" },
+				{ when: when("No"), then: null },
+			],
+			else: null,
+			repeat: { exit: "case_1", max_attempts: 2, exhausted: null },
 		})
 	})
 
-	it("sends answers in a person's own words under names the service takes, each with its words", () => {
-		const decided = (paths: Readonly<Record<string, null>>) => {
-			const made = graphOf(definition({ d: { kind: "decide", question: "?", paths } }), none)
-			return "graph" in made ? made.graph.nodes["d"] : made.problems
+	it("tests no more answers at one step than the service takes", () => {
+		const paths = Object.fromEntries(Array.from({ length: 32 }, (_, at) => [`Team ${at}`, null]))
+		const made = graphOf(definition({ d: { kind: "decide", question: "Who?", paths } }), none)
+		const nodes = "graph" in made ? made.graph.nodes : assert.fail(JSON.stringify(made.problems))
+		const tests = ["d__way", "d__wayx", "d__wayxx"].map((name) => nodes[name])
+		assert.deepStrictEqual(
+			tests.map((test) => [isList(test?.["cases"]) && test["cases"].length, test?.["else"]]),
+			[
+				[16, "d__wayx"],
+				[16, "d__wayxx"],
+				[1, null],
+			],
+		)
+	})
+
+	it.each([
+		["Yes", "Yes"],
+		["  **yes**. ", "Yes"],
+		['"No"', "No"],
+		["Yes, it is urgent", ""],
+		["Yes\nNo", ""],
+		["", ""],
+	])("reads the answer %j as %j, and guesses at nothing", (said, answer) => {
+		const made = graphOf(
+			definition({ d: { kind: "decide", question: "?", paths: { Yes: null, No: null } } }),
+			none,
+		)
+		const script = "graph" in made ? String(made.graph.nodes["d"]?.["script"]) : ""
+		const read = (before: object) =>
+			runInNewContext(`JSON.stringify((({ trigger, nodes }) => { ${script} })(given))`, {
+				given: { trigger: {}, nodes: { d__judge: { output: { text: said } }, ...before } },
+			})
+		assert.strictEqual(read({}), JSON.stringify({ answer }))
+		// asked a second time, an answer that is none of them is the end of it
+		const again = { d: { output: { answer: "" } } }
+		if (answer === "") {
+			assert.throws(() => read(again), /neither answer was one of its choices/u)
+		} else {
+			assert.strictEqual(read(again), JSON.stringify({ answer }))
 		}
-		// as the page writes a new one: SEEN, this was refused as it was turned on
-		assert.deepStrictEqual(decided({ Yes: null, No: null }), {
-			type: "decide",
-			input: "{{trigger.body}}",
-			question: { type: "yes_no", ask: "?" },
-			then: { yes: null, no: null, unsure: null },
-		})
-		assert.deepStrictEqual(decided({ "Not sure": null, unsure: null, "Ünter!": null, no: null }), {
-			type: "decide",
-			input: "{{trigger.body}}",
-			question: {
-				type: "choose",
-				ask: "?",
-				options: { not_sure: "Not sure", answer_2: "unsure", nter: "Ünter!", no: "no" },
-			},
-			then: { not_sure: null, answer_2: null, nter: null, no: null, unsure: null },
-		})
 	})
 
 	it("puts a loop's step inside it, and waits for another automation Kira runs as a step", () => {

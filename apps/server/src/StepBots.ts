@@ -1,4 +1,5 @@
 import { botAtOf } from "@kira/board/AutomationStepBots"
+import { DECIDER_AT } from "@kira/board/AutomationDecide"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
@@ -6,7 +7,17 @@ import type { CheckfuError } from "./Checkfu.ts"
 import { isRecord } from "@kira/board/JsonValues"
 
 type Node = Graph["nodes"][string]
-type Versions = { readonly agentVersion: (agent: string) => Effect.Effect<number, CheckfuError> }
+interface Agents {
+	readonly agentVersion: (agent: string) => Effect.Effect<number, CheckfuError>
+	/** the agent that answers decisions with this model, or the host's first for a bot with none */
+	readonly decider: (
+		model: string | null,
+	) => Effect.Effect<{ readonly agent: string; readonly version: number }, CheckfuError>
+}
+
+/** Whether a node asks a decision, by the placeholder that stands for who answers it. */
+const asksDecision = (node: Node): boolean =>
+	isRecord(node["agent"]) && node["agent"]["id"] === DECIDER_AT
 
 /** The bot a node's own agent names, when its agent is a placeholder. */
 const botOf = (node: Node): string | undefined => {
@@ -23,11 +34,13 @@ export const stepBotsIn = (graph: Graph): ReadonlyArray<string> => [
  * The graph with each agent node that names a bot given that bot's own agent (at the version the
  * host has now) and its own vault, so its session holds that bot's key and no other's. Words, when
  * a bot is not on the agent service yet: nothing is sent with a step that would run as another.
+ * A decision is answered by the model of `as`, the bot the automation runs as, with no tools.
  */
 export const withStepBots = (
 	board: Board,
-	host: Versions,
+	host: Agents,
 	graph: Graph,
+	as: string,
 ): Effect.Effect<{ readonly graph: Graph } | { readonly why: string }, CheckfuError> =>
 	Effect.gen(function* () {
 		const found = new Map<
@@ -50,11 +63,18 @@ export const withStepBots = (
 			}
 			found.set(bot, { ...on, version: yield* host.agentVersion(on.agent) })
 		}
+		const decider = Object.values(graph.nodes).some(asksDecision)
+			? yield* host.decider(board.hosted.get(as)?.model ?? null)
+			: undefined
 		return {
 			graph: {
 				...graph,
 				nodes: Object.fromEntries(
 					Object.entries(graph.nodes).map(([id, node]) => {
+						if (decider !== undefined && asksDecision(node)) {
+							const { agent, version } = decider
+							return [id, { ...node, agent: { type: "agent", id: agent, version } }]
+						}
 						const bot = botOf(node)
 						const on = bot === undefined ? undefined : found.get(bot)
 						return [

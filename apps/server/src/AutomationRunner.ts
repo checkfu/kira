@@ -196,6 +196,7 @@ type Calls = Pick<
 	| "runSessions"
 	| "stepOutput"
 	| "agentVersion"
+	| "decider"
 	| "credentials"
 	| "testTools"
 	| "cancelRun"
@@ -399,7 +400,7 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 				})
 			}
 			// a step done by another of the person's bots runs as that bot's own agent and vault
-			const stepped = yield* Effect.result(withStepBots(board, checkfu, graph))
+			const stepped = yield* Effect.result(withStepBots(board, checkfu, graph, each.bot))
 			if (stepped._tag === "Failure") {
 				yield* Effect.logWarning("automations: a run could not be sent", {
 					run: each.id,
@@ -491,7 +492,7 @@ const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | 
 			if (next === undefined) {
 				continue
 			}
-			const stepped = yield* Effect.result(withStepBots(board, checkfu, next))
+			const stepped = yield* Effect.result(withStepBots(board, checkfu, next, each.bot))
 			if (stepped._tag === "Failure") {
 				yield* Effect.logWarning("automations: a run's dry twin could not be sent", {
 					run: each.id,

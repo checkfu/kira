@@ -1,5 +1,6 @@
 import { actWords } from "./ActCatalog.ts"
 import { BACK, botLoopOf, ITEM, MORE } from "./AutomationBotLoop.ts"
+import { decisionsIn, JUDGE, ofDecision } from "./AutomationDecide.ts"
 import { filledIn } from "./AutomationFill.ts"
 import { stepsInOrder } from "./AutomationOrder.ts"
 import { heldIn } from "./AutomationParallel.ts"
@@ -180,6 +181,53 @@ const loopsAsWritten = (
 	}, ran)
 }
 
+/** What some steps took between them; null when none of them says. */
+const inAll = (steps: ReadonlyArray<TraceStep>, field: "tookMs" | "tokens" | "micros") =>
+	steps.reduce<number | null>(
+		(sum, step) => (step[field] === null ? sum : (sum ?? 0) + step[field]),
+		null,
+	)
+
+/** The answer a decision gave: none while it has none, or gave one that is not among its own. */
+const answerOf = (output: Json | null): string | null => {
+	const answer = isRecord(output ?? undefined) ? output["answer"] : undefined
+	return typeof answer === "string" && answer !== "" ? answer : null
+}
+
+/**
+ * A run's steps with each decision as the one step its version wrote: what asked, what read the
+ * answer and the tests that went its way (AutomationDecide.ts) are one, with all they took.
+ */
+const decisionsAsWritten = (
+	definition: Definition,
+	ran: ReadonlyArray<TraceStep>,
+): ReadonlyArray<TraceStep> =>
+	decisionsIn(definition).reduce<ReadonlyArray<TraceStep>>((steps, name) => {
+		const own = steps.filter(({ step }) => ofDecision(name, step))
+		const [first] = own
+		// a run from before a decision was asked so has the one step
+		if (first?.step !== `${name}${JUDGE}`) {
+			return steps
+		}
+		const output = own.findLast(({ step }) => step === name)?.output ?? null
+		const failed = own.find((step) => step.failed !== null)
+		const answer = answerOf(output)
+		const one = ranStep({
+			step: name,
+			output: failed === undefined && answer !== null ? output : null,
+			failed: failed?.failed ?? null,
+			failedAs: failed?.failedAs ?? null,
+			reached: answer !== null || failed !== undefined,
+			tookMs: inAll(own, "tookMs"),
+			tokens: inAll(own, "tokens"),
+			micros: inAll(own, "micros"),
+			went: failed === undefined ? answer : null,
+		})
+		return steps.flatMap((step) =>
+			step === first ? [one] : ofDecision(name, step.step) ? [] : [step],
+		)
+	}, ran)
+
 /** A step with what it gave back as a trace shows it. */
 const shown = (step: TraceStep): TraceStep =>
 	step.output === null ? step : { ...step, output: shownOutput(step.output) }
@@ -200,7 +248,7 @@ export const withWritten = (
 		return ran.map(shown)
 	}
 	const holders = heldIn(definition)
-	const all = loopsAsWritten(definition, ran).flatMap((step) => [
+	const all = loopsAsWritten(definition, decisionsAsWritten(definition, ran)).flatMap((step) => [
 		step,
 		...eachTime(step, definition),
 	])
@@ -213,6 +261,7 @@ export const withWritten = (
 			? { ...shown(step), within }
 			: {
 					...shown(step),
+					...(wrote.kind === "decide" ? { output: answerOf(step.output) ?? step.output } : {}),
 					within,
 					kind: wrote.kind,
 					written: writtenOf(wrote),

@@ -24,6 +24,7 @@ import {
 	MORE,
 } from "./AutomationBotLoop.ts"
 import { graphProblems, reachedOnly } from "./AutomationGraphRules.ts"
+import { decideNodes, decideProblem, JUDGE } from "./AutomationDecide.ts"
 import { stepBotAt } from "./AutomationStepBots.ts"
 import { TOOL_CREDENTIAL_AT, TOOL_VAULT_AT, toolServerAt } from "./AutomationTools.ts"
 import { isList, isRecord } from "./JsonValues.ts"
@@ -61,36 +62,6 @@ export interface Graph {
 }
 
 export type Translated = { readonly graph: Graph } | { readonly problems: ReadonlyArray<Problem> }
-
-/** A name the agent service takes for an answer, and the two it keeps for itself. */
-const ANSWER = /^[a-z][a-z0-9_]{0,39}$/u
-const ITS_ANSWERS: ReadonlySet<string> = new Set(["unsure", "error"])
-
-const takes = (answer: string) => ANSWER.test(answer) && !ITS_ANSWERS.has(answer)
-
-/**
- * What the agent service calls each of a decision's answers: the answer's own words where it takes
- * them, and otherwise a name made of them. The words themselves are what the model reads.
- */
-export const answerNames = (answers: ReadonlyArray<string>): ReadonlyMap<string, string> => {
-	const used = new Set(answers.filter(takes))
-	return new Map(
-		answers.map((answer, at) => {
-			if (takes(answer)) {
-				return [answer, answer]
-			}
-			const words = answer
-				.toLowerCase()
-				.replaceAll(/[^a-z0-9]+/gu, "_")
-				.replaceAll(/^[^a-z]+|_+$/gu, "")
-				.slice(0, 30)
-			const name = takes(words) && !used.has(words) ? words : `answer_${at + 1}`
-			const free = used.has(name) ? `answer_${at + 1}_of_${answers.length}` : name
-			used.add(free)
-			return [answer, free]
-		}),
-	)
-}
 
 /**
  * A version's graph, or every reason it can't be sent: what Kira can't write as one, and what the
@@ -142,9 +113,11 @@ export const graphOf = (
 		}
 		const looped = botLoopOf(definition, id)
 		const node =
-			looped === undefined
-				? nodeOf(id, step, definition, turnedOnOnce, secretOf)
-				: botLoopMade(id, looped, definition)
+			step.kind === "decide"
+				? decideMade(id, step)
+				: looped === undefined
+					? nodeOf(id, step, definition, turnedOnOnce, secretOf)
+					: botLoopMade(id, looped, definition)
 		if ("why" in node) {
 			problems.push({ step: id, why: node.why })
 		} else if ("nodes" in node) {
@@ -155,7 +128,7 @@ export const graphOf = (
 				problems.push({ step: id, why: `Rename ${own.join(", ")}: Kira puts its own there.` })
 			}
 			Object.assign(nodes, node.nodes)
-			entered.set(id, `${id}${ITEM}`)
+			entered.set(id, node.first)
 		} else {
 			nodes[id] = node.node
 		}
@@ -254,6 +227,12 @@ export const graphOf = (
 	return made(nodes)
 }
 
+/** A decision as the nodes it is asked and read by, or why it can't be. */
+const decideMade = (id: string, step: Extract<Step, { readonly kind: "decide" }>) => {
+	const why = decideProblem(step)
+	return why === null ? { first: `${id}${JUDGE}`, nodes: decideNodes(id, step) } : { why }
+}
+
 /** A loop with a bot's step as the nodes it goes round by, or why it can't. */
 const botLoopMade = (
 	id: string,
@@ -262,7 +241,7 @@ const botLoopMade = (
 ) => {
 	const why = botLoopProblem(looped.loop)
 	return why === null
-		? { nodes: botLoopNodes(id, looped, agentOf(looped.each, definition)) }
+		? { first: `${id}${ITEM}`, nodes: botLoopNodes(id, looped, agentOf(looped.each, definition)) }
 		: { why }
 }
 
@@ -331,7 +310,7 @@ export const ASK = "__ask"
 export const OFF = "__off"
 
 /** The steps Kira writes itself: where they go on to is said already. */
-const KIRAS = [GATE, ASK, OFF, MORE, BACK]
+const KIRAS = [GATE, ASK, OFF, MORE, BACK, JUDGE]
 
 /** What a person is shown before an outward step runs: its request as Checkfu will send it. */
 const askedOf = (step: Step, definition: Definition): string | undefined => {
@@ -422,7 +401,7 @@ type Made = { readonly node: Node } | { readonly why: string }
 
 const nodeOf = (
 	id: string,
-	step: Step,
+	step: Exclude<Step, { readonly kind: "decide" }>,
 	definition: Definition,
 	turnedOnOnce: (automation: string) => boolean,
 	secretOf: SecretOf | undefined,
@@ -473,8 +452,6 @@ const nodeOf = (
 					else: step.filter === true ? `${id}${FILTERED_NODE}` : step.otherwise,
 				},
 			}
-		case "decide":
-			return decideOf(step)
 		case "loop": {
 			const each = definition.steps[step.each]
 			if (each === undefined) {
@@ -741,49 +718,3 @@ const retryOf = (retries: Retries | undefined) =>
  */
 const keyOf = (step: Web, id: string): string | undefined =>
 	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
-
-/**
- * What a question that fills in what earlier steps wrote is asked by: the service fills in the input
- * of a decision and nothing else, and asks its question as it stands, so such a question goes in the
- * input, and what is asked of the model is to answer it.
- */
-const ASK_OF_THE_INPUT = "Answer the question at the start of the input, about what follows it."
-
-/** Yes and no as Checkfu's yes-or-no question; any other answers as a choice among them. */
-const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {
-	const answers = Object.keys(step.paths)
-	if (answers.length < 2) {
-		return { why: "A decision needs two answers at least." }
-	}
-	if (answers.some((each) => each.trim() === "")) {
-		return { why: "One of its answers has no words." }
-	}
-	const named = answerNames(answers)
-	const names = new Set(named.values())
-	const yesNo = names.size === 2 && names.has("yes") && names.has("no")
-	const filled = step.question.includes("{{")
-	const ask = filled ? ASK_OF_THE_INPUT : step.question
-	return {
-		node: {
-			type: "decide",
-			input: filled ? `${step.question}\n\n{{trigger.body}}` : "{{trigger.body}}",
-			question: yesNo
-				? { type: "yes_no", ask }
-				: {
-						type: "choose",
-						ask,
-						options: Object.fromEntries(
-							[...named].map(([words, name]) => [
-								name,
-								words === name ? words.replaceAll("_", " ") : words,
-							]),
-						),
-					},
-			// an answer the model is not sure of ends the run, as an answer with no step does
-			then: {
-				...Object.fromEntries([...named].map(([words, name]) => [name, step.paths[words] ?? null])),
-				unsure: null,
-			},
-		},
-	}
-}

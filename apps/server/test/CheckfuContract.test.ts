@@ -401,6 +401,7 @@ const calls = (host: Checkfu) =>
 		stepOutput: [host.stepOutput("arun_1", 1), host.stepOutput("arun_1", 2, "wfbranch_1")],
 		archiveAgent: [host.archiveAgent("agent_host_1")],
 		agentVersion: [host.agentVersion("agent_host_1")],
+		decider: [host.decider(null)],
 		credentials: [host.credentials("vlt_1")],
 		testTools: [host.testTools(everyStep())],
 		cancelRun: [host.cancelRun("arun_1")],
