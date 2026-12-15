@@ -25,7 +25,8 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
-import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
+import { botDoing, CHATS_SPEAKING, doingWords } from "./Doing.ts"
+import type { BotDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 
 // The Bots sidebar: a way to make a bot, then your bots, then the bots teammates share with you. Each bot is a row with its face, its name
@@ -34,7 +35,7 @@ import { BotFace } from "./Face.ts"
 // workspace: what they changed, which are connected, and, folded under Operator, what was refused.
 
 /** The most sessions shown under the open bot: the rest are on the bot's own page. */
-export const SESSIONS_SHOWN = 8
+export const SESSIONS_SHOWN = CHATS_SPEAKING
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, flexGrow: 1 },
@@ -151,43 +152,41 @@ export interface BotListed {
 	readonly sessions: ReadonlyArray<BotChat>
 	readonly preview: string
 	readonly tone: "plain" | "needs" | "bad"
-	/** what its face shows it doing */
-	readonly face: PersonaState
+	/** what it is doing, as its face shows it */
+	readonly doing: BotDoing
 	/** when it last moved, as epoch milliseconds; null with no session yet */
 	readonly at: number | null
 }
 
+const TONES: Readonly<Record<BotDoing["_tag"], BotListed["tone"]>> = {
+	Resting: "plain",
+	Working: "plain",
+	NeedsYou: "needs",
+	Paused: "plain",
+	Failed: "bad",
+}
+
 /**
  * Your bots as the sidebar lists them, in the order given. A bot says first what needs its person
- * (it could not be made, a session waits on them), then what it is doing, then what it last did.
+ * (it could not be made, a session waits on them), then what it is doing and for how long, then
+ * what it last did.
  */
 export const botsListed = (
 	bots: ReadonlyArray<HostedBot>,
 	chats: ReadonlyArray<BotChat>,
+	now: number | null = null,
 ): ReadonlyArray<BotListed> =>
 	bots.map((bot) => {
 		const sessions = chats.filter((chat) => chat.bot === bot.id)
-		// the sessions its list shows speak for it: an old one far down the bot's own page does not
-		const stands = sessions.slice(0, SESSIONS_SHOWN).map(sessionStanding)
-		const at = sessions[0]?.updatedAt ?? null
-		const say = (
-			preview: string,
-			tone: BotListed["tone"] = "plain",
-			face: PersonaState = "idle",
-		): BotListed => ({ bot, sessions, preview, tone, face, at })
-		if (bot.state === "failed") {
-			return say("Needs a look", "bad", "blocked")
+		const doing = botDoing(bot, sessions)
+		return {
+			bot,
+			sessions,
+			preview: doingWords(doing, now) ?? (sessions[0]?.title || "No chats yet"),
+			tone: TONES[doing._tag],
+			doing,
+			at: sessions[0]?.updatedAt ?? null,
 		}
-		if (stands.some((each) => each?.status === "waiting")) {
-			return say("Needs you", "needs", "waiting")
-		}
-		if (stands.some((each) => each?.status === "running" || each?.status === "setup")) {
-			return say("Working", "plain", "working")
-		}
-		if (bot.paused) {
-			return say("Paused")
-		}
-		return say(sessions[0]?.title || "No chats yet")
 	})
 
 const BotsSidebarMessage = UiSchema.TaggedEnum({
@@ -242,7 +241,7 @@ export const BotsSidebar = Html.component({
 		 * A bot's row, named as given: it opens the person's conversation with it, once there is one,
 		 * and its page, where the first message makes it, until then.
 		 */
-		const row = ({ bot, sessions, preview, tone, face, at }: BotListed, title: string) => {
+		const row = ({ bot, sessions, preview, tone, doing, at }: BotListed, title: string) => {
 			const conversation = sessions.find((chat) => chat.main === true)
 			const current =
 				h.props.bot === bot.id || (conversation !== undefined && h.props.chat === conversation.id)
@@ -258,7 +257,7 @@ export const BotsSidebar = Html.component({
 							...sx(styles.botRow, current && sidebar.current),
 						})
 						.children(
-							BotFace(h, { bot, state: face, style: styles.face }),
+							BotFace(h, { bot, doing, now, style: styles.face }),
 							h.span
 								.attrs(sx(styles.words))
 								.children(
@@ -293,7 +292,7 @@ export const BotsSidebar = Html.component({
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
 				h.ul
 					.attrs(sx(styles.list))
-					.children(botsListed(bots, chats).map((listed) => row(listed, listed.bot.name))),
+					.children(botsListed(bots, chats, now).map((listed) => row(listed, listed.bot.name))),
 				// a teammate's bot is theirs to change: here to chat with, named as whose it is ("Ben's
 				// Rex"), so it is not read as one of the reader's own of the same name
 				shared.length > 0 && h.h3.attrs(sx(sidebar.groupName)).children("Shared with you"),
@@ -301,7 +300,7 @@ export const BotsSidebar = Html.component({
 					h.ul
 						.attrs({ "aria-label": "Shared with you", ...sx(styles.list) })
 						.children(
-							botsListed(shared, chats).map((listed) =>
+							botsListed(shared, chats, now).map((listed) =>
 								row(
 									listed,
 									`${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s ${listed.bot.name}`,

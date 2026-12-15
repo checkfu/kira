@@ -70,6 +70,10 @@ const styles = stylex.create({
 		animationTimingFunction: motion.easeInOut,
 	},
 	blocked: { fill: color.danger },
+	// put aside by its person: faded and still
+	paused: { opacity: 0.45 },
+	// what says it's at work where motion is reduced, in place of the bob
+	atWork: { fill: personaColor.blue, display: { default: "none", [still]: "inline" } },
 	brown: { color: personaColor.brown },
 	red: { color: personaColor.red },
 	orange: { color: personaColor.orange },
@@ -124,13 +128,14 @@ export const PersonaAvatar = <M>(h: Html.H<M>, options: PersonaAvatarOptions) =>
 			viewBox: "0 0 48 48",
 			...(options.label === undefined ? { "aria-hidden": "true" } : { role: "img", "aria-label": options.label }),
 			"data-state": state,
-			...sx(styles.root, styles[options.size ?? "md"], styles[persona.color], options.style),
+			...sx(styles.root, styles[options.size ?? "md"], styles[persona.color], state === "paused" && styles.paused, options.style),
 		})
 		.children(
 			h.g.attrs(sx(styles.body, state === "working" && styles.working)).children(
 				Shape(h, persona.shape),
 				h.g.attrs(sx(styles.eyes, state === "idle" && styles.idle, state === "thinking" && styles.thinking)).children(eye(-5), eye(5)),
 			),
+			state === "working" && h.circle.attrs({ cx: "40", cy: "8", r: "7", "data-still-mark": "", ...sx(styles.dot, styles.atWork) }),
 			(state === "waiting" || state === "blocked") &&
 				h.circle.attrs({ cx: "40", cy: "8", r: "7", ...sx(styles.dot, state === "waiting" ? styles.waiting : styles.blocked) }),
 		)

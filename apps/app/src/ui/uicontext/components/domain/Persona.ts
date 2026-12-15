@@ -13,7 +13,7 @@ export const Persona = /* @__PURE__ */ Schema.Struct({ shape: PersonaShape, colo
 export type Persona = typeof Persona.Type
 
 /** What the agent is doing, as its face shows it. */
-export const PersonaState = /* @__PURE__ */ Schema.Literals(["idle", "thinking", "working", "waiting", "blocked", "done"])
+export const PersonaState = /* @__PURE__ */ Schema.Literals(["idle", "thinking", "working", "waiting", "blocked", "paused", "done"])
 export type PersonaState = typeof PersonaState.Type
 
 export const personaShapes: ReadonlyArray<PersonaShape> = PersonaShape.literals
