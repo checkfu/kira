@@ -27,6 +27,11 @@ const definition = (start: string, steps: Readonly<Record<string, Schema.Json>>)
 	})
 
 /** Reads a definition as a tree and writes it back: the steps that come out. */
+/** Steps as they are kept: JSON. */
+const readSteps = Schema.decodeSync(
+	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
+)
+
 const roundTrip = (input: Definition) => {
 	const read = flowOf(input)
 	assert.isTrue("flow" in read, "why" in read ? read.why : "")
@@ -307,12 +312,7 @@ describe("a flow through its text and back", () => {
 				return
 			}
 			const text = JSON.stringify(written.steps)
-			const read = flowOf(
-				definition(
-					written.start,
-					Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(JSON.parse(text)),
-				),
-			)
+			const read = flowOf(definition(written.start, readSteps(text)))
 			assert.isTrue("flow" in read, `seed ${seed}: ${"why" in read ? read.why : ""}\n${text}`)
 			if (!("flow" in read)) {
 				return
@@ -339,7 +339,10 @@ describe("a flow through its text and back", () => {
 		})
 		const trip = (flow: ReadonlyArray<FlowStep>) => {
 			const written = stepsOf(flow)
-			const read = "steps" in written ? flowOf(definition(written.start, written.steps)) : written
+			const read =
+				"steps" in written
+					? flowOf(definition(written.start, readSteps(JSON.stringify(written.steps))))
+					: written
 			return "flow" in read ? read.flow : read
 		}
 		assert.deepStrictEqual(trip([ask([], true), send]), [ask([], true), send])
