@@ -1,0 +1,80 @@
+import { CANVAS_WORDS, PROPERTIES, STYLE_LIMIT } from "./Canvas.ts"
+import { DEPTH_LIMIT, NODE_LIMIT } from "./CanvasHtml.ts"
+import { CANVAS_OPS, HTML_LIMIT } from "./Designs.ts"
+import { BROUGHT, BROUGHT_BYTES } from "./FromWeb.ts"
+
+/**
+ * How to design in Kira, for an agent that is about to: read with describe, before the first
+ * drawing. What it says of limits and of what is kept is taken from where each is enforced, so
+ * the two can't come apart, and a test draws its example.
+ */
+
+/** The shorthands a style may be written with; each is kept as the single properties it sets. */
+export const SHORTHANDS = [
+	"padding: 8px 16px",
+	"margin: 0 auto",
+	"inset: 0",
+	"border: 1px solid #d4d4d8",
+	"border-top: 1px solid #d4d4d8",
+	"border-radius: 8px",
+	"outline: 1px solid #18181b",
+	"gap: 8px",
+	"overflow: hidden",
+	"flex: 1",
+	"flex-flow: row wrap",
+	"place-content: center",
+	"background: #ffffff",
+	"text-decoration: underline",
+] as const
+
+/** A first group as it would be sent: named layers, tokens, flex and gap. */
+export const GUIDE_HTML = `<div data-name="Sign in" style="width: 390px; min-height: 844px; display: flex; flex-direction: column; gap: 24px; padding: 64px 24px; background-color: var(--surface)">
+  <div data-name="Heading" style="display: flex; flex-direction: column; gap: 8px">
+    <p data-name="Title" style="font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink)">Welcome back</p>
+    <p data-name="Subtitle" style="font-size: 15px; line-height: 1.5; color: var(--ink-muted)">Sign in to pick up where you left off.</p>
+  </div>
+</div>`
+
+const list = (words: ReadonlyArray<string>) => words.join(", ")
+const count = (value: number) => value.toLocaleString("en-US")
+const name = (shorthand: string) => shorthand.slice(0, shorthand.indexOf(":"))
+
+/** The guide, as describe answers it. */
+export const DESIGN_GUIDE = `# Designing in Kira
+
+People can have the design open while you work, and see each thing you draw as you draw it.
+
+## How to work
+
+1. Look first. get with doc and read: {"what": "overview"} lists the pages, frames, components, tokens, text styles and fonts; {"what": "selection"} says what a person has picked, which is often what they mean by "this".
+2. Say a short brief before you draw: the palette, the type and the spacing steps you will keep to. Follow what the design already has.
+3. Draw one visual group in a call: a header, then a card, then a list. A person can then watch, and stop you early. The first call makes the frame; the next ones go into it with into.
+4. Lay out with display: flex, gap and padding. Keep position: absolute for what lies over something else. Margins, tables and inline layout make a design hard to change: leave them out.
+5. Use the design's tokens, as var(--name), before a value of your own. Set a token with DesignSetToken for a color or a size you use more than twice, and DesignSetTextStyle for type you repeat. Use a component as an instance (DesignChange with instanceOf) instead of drawing it again.
+6. Check that a font is in the design before you name it: the overview lists those it carries. DesignSetFont adds one from a file you may share. A font it doesn't carry shows only to people who have it.
+7. Look at what you made. After each section, get with doc and picture: {"layer": id} shows it as it is drawn, while a person has the design open. Look for words cut off, uneven gaps, weak contrast and edges that don't line up, and fix them with DesignChange before you go on.
+8. Name the layers people will look for: data-name on an element, or name in DesignChange.
+9. When you are done, run DesignDone. People stop seeing you at work.
+
+To change what is there, change it: DesignChange takes many layers at once, DesignDraw with replace redraws what a frame holds, and DesignDuplicate copies a layer for a variant. Don't draw a second screen over the first. Every edit can be undone by a person.
+
+## What HTML is kept
+
+- An element holding only words is a text, an svg a drawing, an img a picture, anything else a frame. Only frames stand straight on a page, each with a width.
+- Only the style attribute is read, with data-name, alt, and an img's src, width and height. Classes, style sheets, scripts and events are dropped.
+- A style that isn't kept is left out, and the answer names it. Read the answer.
+- Pictures: an img's src, or a background-image, at an https address is read once and kept with the design: ${BROUGHT} in a call, ${BROUGHT_BYTES / 1024 / 1024} MB each, as PNG, JPEG, GIF, WebP or AVIF. Nothing else loads from another site.
+- Shorthands are written out as single properties: ${list(SHORTHANDS.map(name))}. The font shorthand is not read: write font-size, font-weight and line-height.
+- These take only these words: ${[...CANVAS_WORDS].map(([prop, words]) => `${prop} (${list(words)})`).join("; ")}.
+- The properties kept: ${list([...PROPERTIES].filter((prop) => !CANVAS_WORDS.has(prop)))}.
+
+## Limits
+
+${count(HTML_LIMIT)} characters of HTML and ${count(NODE_LIMIT)} elements in one drawing, nested ${DEPTH_LIMIT} deep at most. ${count(CANVAS_OPS)} layers or changes in one call. ${count(STYLE_LIMIT)} characters in one value.
+
+## A first call
+
+After DesignSetToken for surface, ink and ink-muted, sent with DesignDraw:
+
+${GUIDE_HTML}
+`
