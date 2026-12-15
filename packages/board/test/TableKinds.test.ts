@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { CHECKED, DataTable, TableField } from "../src/DataTables.ts"
+import { CHECKED, choicesIn, DataTable, TableField } from "../src/DataTables.ts"
 import type { CellValue } from "../src/DataTables.ts"
 import { isRefused } from "../src/Refused.ts"
 import { cellFields, columnsInWords } from "../src/RowEvents.ts"
@@ -100,5 +100,39 @@ describe("a checkbox column", () => {
 			"cells.f_name": null,
 			"cells.f_done": "Yes",
 		})
+	})
+})
+
+describe("a column of several choices", () => {
+	const tagged = () => {
+		const board = made()
+		board.tables.addField(
+			"t1",
+			{ id: "f_tags", name: "Tags", kind: "multi", choices: [{ name: "Web" }, { name: "Phone" }] },
+			ada(6),
+			"k-tags",
+		)
+		return board
+	}
+	const set = (board: ReturnType<typeof tagged>, was: CellValue, now: CellValue, key: string) =>
+		board.tables.setCells("r1", { f_tags: was }, { f_tags: now }, ada(7), key).cells["f_tags"]
+
+	it("holds its choices a line each, and refuses one it does not offer or one twice", () => {
+		const board = tagged()
+		assert.strictEqual(set(board, null, "Phone\nWeb", "k-1"), "Phone\nWeb")
+		assert.deepStrictEqual(choicesIn("Phone\nWeb"), ["Phone", "Web"])
+		for (const [at, bad] of ["Desk", "Web\nWeb", "Web, Phone"].entries()) {
+			assert.include(
+				why(() => set(board, "Phone\nWeb", bad, `k-bad${at}`)),
+				"Tags takes some of its choices",
+			)
+		}
+	})
+
+	it("keeps one the column no longer offers while the others change", () => {
+		const board = tagged()
+		set(board, null, "Web", "k-1")
+		board.tables.editField("t1", "f_tags", { choices: [{ name: "Phone" }] }, ada(8), "k-2")
+		assert.strictEqual(set(board, "Web", "Web\nPhone", "k-3"), "Web\nPhone")
 	})
 })

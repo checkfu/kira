@@ -1814,8 +1814,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				if (invalidValue(property, e.value) !== undefined) continue
 				const before = shownValue(model, props, item, e.key)
 				if (sameValue(before, e.value)) continue
-				// from what the person saw as the editor opened, when this is that cell; else from now
-				const opened = model.editing
+				// from what the person saw as the editor opened, when this is that cell; else from now. A menu
+				// of several choices stays open and shows the cell as it is, so each pick is from that: from
+				// the opening, the second pick would name a value the first already changed
+				const opened = picksMany(property) ? null : model.editing
 				const seen = opened !== null && opened.item === e.item && opened.key === e.key && "seen" in opened ? opened.seen : before
 				next.push({ request: `${model.nonce}.${seq}`, item: e.item, key: e.key, value: e.value, before: seen })
 				changes.push({ item: e.item, key: e.key, before, after: e.value })

@@ -1,3 +1,4 @@
+import { cellSaid } from "@kira/board/DataTables"
 import type { CellValue, DataRow, TableField } from "@kira/board/DataTables"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -85,7 +86,7 @@ const words = (
 			? `${value.type} ${value.id}`
 			: field.kind === "person" && typeof value === "string"
 				? (names.get(value) ?? value)
-				: String(value)
+				: cellSaid(value, field.kind)
 
 export const DocTable = Html.component({
 	name: "DocTable",

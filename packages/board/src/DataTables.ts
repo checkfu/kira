@@ -56,7 +56,7 @@ const FirstKind = Schema.Literals(["text", "number", "date", "choice", "status",
  * cells words too: a page open since before a kind came reads its column as text and shows the
  * words, where a kind it can't decode would have cost it the whole table.
  */
-const LaterKind = Schema.Literals(["checkbox"])
+const LaterKind = Schema.Literals(["checkbox", "multi"])
 export const FieldKind = Schema.Union([FirstKind, LaterKind])
 export type FieldKind = typeof FieldKind.Type
 /** Where a status choice stands in open work. */
@@ -68,6 +68,16 @@ export type Choice = typeof Choice.Type
 
 /** What a checked checkbox holds; one that isn't checked holds nothing. */
 export const CHECKED = "Yes"
+
+/** The choices a cell of several holds, in the order they were picked: kept a line each. */
+export const choicesIn = (value: CellValue | undefined): ReadonlyArray<string> =>
+	typeof value === "string" ? value.split("\n").filter((name) => name !== "") : []
+/** Several choices as their cell keeps them; nothing for none. */
+export const choicesCell = (names: ReadonlyArray<string>): string | null =>
+	names.length === 0 ? null : [...new Set(names)].join("\n")
+/** A cell's words on one line: several choices with commas between. */
+export const cellSaid = (value: string | number, kind: FieldKind | undefined): string =>
+	kind === "multi" ? choicesIn(String(value)).join(", ") : String(value)
 
 const FieldParts = {
 	id: FieldId,
@@ -349,7 +359,12 @@ const LINKED: Readonly<Record<typeof LinkType.Type, string>> = {
 }
 
 /** Why a value can't be a field's cell, or undefined when it can. */
-const misfit = (sql: Sql, field: TableField, value: CellValue): string | undefined => {
+const misfit = (
+	sql: Sql,
+	field: TableField,
+	value: CellValue,
+	before: CellValue | undefined,
+): string | undefined => {
 	if (value === null) {
 		return undefined
 	}
@@ -374,6 +389,16 @@ const misfit = (sql: Sql, field: TableField, value: CellValue): string | undefin
 			return typeof value === "string" && field.choices.some((choice) => choice.name === value)
 				? undefined
 				: `${field.name} takes one of its choices.`
+		case "multi": {
+			// one it already had stays, though the field no longer offers it
+			const held = new Set([...field.choices.map((choice) => choice.name), ...choicesIn(before)])
+			const names = choicesIn(value)
+			return typeof value === "string" &&
+				choicesCell(names) === value &&
+				names.every((name) => held.has(name))
+				? undefined
+				: `${field.name} takes some of its choices, each once, a line each.`
+		}
 		case "person":
 			return typeof value === "string" &&
 				any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", value)
@@ -405,7 +430,7 @@ const checkCells = (sql: Sql, fields: ReadonlyArray<TableField>, before: Cells, 
 		if (field.retired) {
 			throw refusal("BadInput", `${field.name} is retired: its values stay as they are.`)
 		}
-		const why = misfit(sql, field, value)
+		const why = misfit(sql, field, value, before[id])
 		if (why !== undefined) {
 			throw refusal("BadInput", why)
 		}
@@ -445,6 +470,9 @@ const checkFields = (
 				"BadInput",
 				`Each choice of ${field.name} says where it stands: to do, doing, done or dropped.`,
 			)
+		}
+		if (field.kind === "multi" && field.choices.some((choice) => choice.name.includes("\n"))) {
+			throw refusal("BadInput", `A choice of ${field.name} is one line.`)
 		}
 		if (new Set(field.choices.map((choice) => choice.name)).size !== field.choices.length) {
 			throw refusal("BadInput", `Two choices of ${field.name} can't share a name.`)
