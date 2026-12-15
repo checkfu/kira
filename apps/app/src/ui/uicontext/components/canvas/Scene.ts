@@ -802,12 +802,17 @@ export const runCommand = (
 		case "flip-x":
 		case "flip-y": {
 			const bounds = selectionBounds(index, ids)!
+			// a connector is drawn from its ends, so they turn over with its box
+			const over = (end: Shape["from"]) => end === undefined ? undefined : {
+				...end,
+				...(command === "flip-x" ? { x: 2 * bounds.x + bounds.w - end.x } : { y: 2 * bounds.y + bounds.h - end.y }),
+			}
 			return {
 				changes: [patch(ids.flatMap((id) => [index.byId.get(id)!, ...descendantsOf(index, id)]).map((s) => {
 					const x = command === "flip-x" ? bounds.x + (bounds.x + bounds.w - (s.x + s.w)) : s.x
 					const y = command === "flip-y" ? bounds.y + (bounds.y + bounds.h - (s.y + s.h)) : s.y
 					const points = s.points?.map(([px, py]) => [command === "flip-x" ? s.w - px : px, command === "flip-y" ? s.h - py : py] as const)
-					return { id: s.id, patch: { x, y, ...(points && { points }), ...(s.rotation !== undefined && { rotation: -s.rotation }) } }
+					return { id: s.id, patch: { x, y, ...(points && { points }), ...(s.from && { from: over(s.from) }), ...(s.to && { to: over(s.to) }), ...(s.rotation !== undefined && { rotation: -s.rotation }) } }
 				}))],
 				selection,
 			}

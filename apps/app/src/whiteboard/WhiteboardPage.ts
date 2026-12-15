@@ -113,7 +113,14 @@ const styles = stylex.create({
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	saving: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
-	notice: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12, maxWidth: 360 },
+	notice: {
+		position: "absolute",
+		insetBlockEnd: 12,
+		insetInlineEnd: 12,
+		display: "grid",
+		gap: 8,
+		maxWidth: 360,
+	},
 })
 
 /** What a shape is called in a comment about it: its words, or its name. */
@@ -309,6 +316,8 @@ export const WhiteboardPage = Html.component({
 		// what the page could not send, or what the board refused of what was sent
 		const error = model.error ?? refusalOf(h.reads.saves, h.props.id)
 		const shapes = (board?.shapes ?? []).flatMap((shape) => Option.toArray(drawable(shape)))
+		// said, so that nobody takes a board with shapes missing for the whole of it
+		const missing = (board?.shapes.length ?? 0) - shapes.length
 		// the others who have this whiteboard open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
@@ -519,8 +528,15 @@ export const WhiteboardPage = Html.component({
 										: undefined,
 						}),
 					),
-				error !== null &&
-					h.div.attrs(sx(styles.notice)).children(InlineNotice(h, { tone: "danger", text: error })),
+				(error !== null || missing > 0) &&
+					h.div.attrs(sx(styles.notice)).children(
+						error !== null && InlineNotice(h, { tone: "danger", text: error }),
+						missing > 0 &&
+							InlineNotice(h, {
+								tone: "warning",
+								text: `${missing === 1 ? "1 shape" : `${missing} shapes`} couldn't be shown.`,
+							}),
+					),
 			),
 		)
 	},
