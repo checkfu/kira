@@ -310,7 +310,7 @@ export class RejectHunk extends UiRpc.CommandService<RejectHunk>()("kira/RejectH
 	client: KiraClient,
 	tag: "HunkReject",
 	args: { doc: Id, suggestion: Schema.String, i: Schema.Int },
-	request: ({ suggestion, i }) => ({ suggestion, i }),
+	request: ({ suggestion, i }) => ({ payload: { suggestion, i } }),
 	invalidates: ({ doc }) => [DocSuggestions.entry({ doc })],
 }) {}
 

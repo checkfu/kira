@@ -62,7 +62,7 @@ export class DeclineAsked extends UiRpc.CommandService<DeclineAsked>()("kira/Dec
 	client: KiraClient,
 	tag: "SecretAskDecline",
 	args: { id: Schema.String, bot: Schema.String },
-	request: ({ id }) => ({ id }),
+	request: ({ id }) => ({ payload: { id } }),
 	invalidates: ({ bot }) => [SecretAsksOf.entry({ bot })],
 }) {}
 

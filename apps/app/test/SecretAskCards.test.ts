@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { SecretAskCards, savedWords, wherewords } from "../src/bots/SecretAsks.ts"
-import { DeclineAsked, GiveAsked } from "../src/Kira.ts"
+import { GiveAsked } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, world } from "./world.ts"
@@ -110,17 +110,14 @@ describe("a bot's ask for a secret", () => {
 	})
 
 	it("is declined without a value, and the bot is told", async () => {
-		const { layer, board } = setUp(false)
-		const declines = DeclineAsked.toLayer(
-			Effect.succeed(({ id }) => Effect.sync(() => board.secretAsks.declined(id, person(BEA, 9)))),
-		)
+		const { layer } = setUp(false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, {})
 			yield* page.click(button("Decline"))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("I said no to giving you GITHUB_KEY")).toExist()
 			yield* page.expect(Locator.text("Max asks for GITHUB_KEY")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(declines, layer)), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("refuses a value too short to be one, in words that don't repeat it", async () => {

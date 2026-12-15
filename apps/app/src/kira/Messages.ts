@@ -118,7 +118,7 @@ export class SetEmoji extends UiRpc.CommandService<SetEmoji>()("kira/SetEmoji", 
 	client: KiraClient,
 	tag: "EmojiSet",
 	args: { message: Id, homeType: HomeType, home: Id, emoji: Schema.String, on: Schema.Boolean },
-	request: ({ message, emoji, on }) => ({ message, emoji, on }),
+	request: ({ message, emoji, on }) => ({ payload: { message, emoji, on } }),
 	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
 }) {}
 
