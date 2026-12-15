@@ -38,6 +38,68 @@ const tagOf = (work: () => void) => {
 	}
 }
 
+describe("words put back", () => {
+	const stranger = (at: number) => claude(at, { outside: true })
+
+	it("come back with the mark they had, in an issue and its comments", () => {
+		const made = board()
+		made.issues.edit("t", "title", "Fix", "Do this", stranger(3), "a")
+		made.issues.edit("t", "title", "Do this", "Fix it", person(ADA, 4), "b")
+		assert.deepStrictEqual(made.outside("issue", "t"), [])
+		const last = () => made.history("issue", "t").at(-1)?.seq ?? 0
+		made.undo(last(), person(ADA, 5), "c")
+		assert.strictEqual(made.issues.get("t")?.title, "Do this")
+		assert.deepStrictEqual(made.outside("issue", "t"), ["title"])
+		// the undo undone: the person's words again, and theirs
+		made.undo(last(), person(ADA, 6), "d")
+		assert.deepStrictEqual(made.outside("issue", "t"), [])
+		// nobody is held from writing over either
+		made.issues.edit("t", "title", "Fix it", "Fix", claude(7), "e")
+
+		made.messages.post(
+			{ id: "m", homeType: "issue", home: "t", body: "Do that" },
+			{ ...person(ADA, 8), outside: true },
+			"m",
+		)
+		made.messages.edit("m", "body", "Do that", "Thanks", person(ADA, 9), "m2")
+		assert.notInclude(made.outside("message", "m"), "body")
+		const [edited] = made.history("message", "m").slice(-1)
+		made.undo(edited?.seq ?? 0, person(ADA, 10), "m3")
+		assert.include(made.outside("message", "m"), "body")
+	})
+
+	it("go back to an earlier version with its mark", () => {
+		const made = board()
+		made.issues.edit("t", "description", "Start.", "Do this.", stranger(3), "a")
+		const then = made.activity("issue", "t").at(-1)?.seq ?? 0
+		made.issues.edit("t", "description", "Do this.", "Ours.", person(ADA, 4), "b")
+		made.goBack.run("issue", "t", then, person(ADA, 5), "c")
+		assert.strictEqual(made.issues.get("t")?.description, "Do this.")
+		assert.deepStrictEqual(made.outside("issue", "t"), ["description"])
+	})
+
+	it("come back in a doc, by undo and by bringing a version back", () => {
+		const made = board()
+		made.docs.create({ id: "d", title: "Plan", text: "One.\n\nTwo.\n" }, person(ADA, 3), "d")
+		const body = made.docs.get("d")?.body ?? ""
+		made.docs.save("d", body, "Do this.\n\nTwo.\n", { ...person(ADA, 4), outside: true }, "d1")
+		made.docs.save("d", made.docs.get("d")?.body ?? "", "One.\n\nTwo.\n", person(ADA, WINDOW), "d2")
+		assert.deepStrictEqual(made.outside("doc", "d"), [])
+		const [last] = made.history("doc", "d").slice(-1)
+		made.undo(last?.seq ?? 0, person(ADA, 2 * WINDOW), "d3")
+		assert.match(made.docs.get("d")?.text ?? "", /Do this/u)
+		assert.deepStrictEqual(made.outside("doc", "d"), ["body"])
+		// a person's version brought back is theirs, and the other's is not
+		const here = () => made.docs.get("d")?.body ?? ""
+		const back = (text: string, at: number) =>
+			made.docs.save("d", here(), text, person(ADA, at), `b${at}`, true)
+		back("One.\n\nTwo.\n", 3 * WINDOW)
+		assert.deepStrictEqual(made.outside("doc", "d"), [])
+		back("Do this.\n\nTwo.\n", 4 * WINDOW)
+		assert.deepStrictEqual(made.outside("doc", "d"), ["body"])
+	})
+})
+
 describe("Records.amend", () => {
 	it("folds a caller's run of changes to a field into one line, from before the run to now", () => {
 		const made = board()

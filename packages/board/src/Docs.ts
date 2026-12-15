@@ -829,7 +829,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					if (back) {
 						// its own line, never folded into the sitting: folding a run that ends where it
 						// began leaves no line, and the text just replaced would be gone with it
-						records.edit("doc", id, "body", doc.body, digest, actor, key)
+						records.bringBack("doc", id, "body", doc.body, digest, actor, key)
 						mentioned(id, doc.text, text, actor)
 						return id
 					}
