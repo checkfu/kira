@@ -1,3 +1,4 @@
+import { Option, Schema } from "effect"
 import { DRAWN_APART } from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import type { Run } from "./Runs.ts"
@@ -38,23 +39,21 @@ export const drawnId = (instance: string, layer: string): string =>
 /** The layer kept on the canvas that a drawn id stands for: the outermost instance it is drawn in. */
 export const ownerOf = (id: string): string => id.split(DRAWN_APART)[0] ?? id
 
+const readWords = Schema.decodeOption(
+	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+)
+
 /** An instance's own words for its component's texts, by the text's id. Content that is not that is no words. */
 export const wordsOf = (content: string): ReadonlyMap<string, string> => {
 	if (!content.startsWith("{")) {
 		return new Map()
 	}
-	try {
-		const read: unknown = JSON.parse(content)
-		return typeof read === "object" && read !== null && !Array.isArray(read)
-			? new Map(
-					Object.entries(read).flatMap(([text, words]) =>
-						typeof words === "string" ? [[text, words] as const] : [],
-					),
-				)
-			: new Map()
-	} catch {
-		return new Map()
-	}
+	const read = Option.getOrElse(readWords(content), () => ({}))
+	return new Map(
+		Object.entries(read).flatMap(([text, words]) =>
+			typeof words === "string" ? [[text, words] as const] : [],
+		),
+	)
 }
 
 /** An instance's content with its own words for a text, or without them when `words` is null. */

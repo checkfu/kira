@@ -1,5 +1,6 @@
 import type { Schema } from "effect"
 import type { Connection } from "./Connections.ts"
+import { isRecord } from "./JsonValues.ts"
 
 // A tool step calls one tool of a connected app. The graph cannot name the credential that signs
 // the call: the host knows it, and Kira keeps no copy of its id. So the node carries placeholders
@@ -22,9 +23,6 @@ export const connectionAtOf = (text: unknown): string | undefined =>
 	typeof text === "string" && text.startsWith(TOOL_SERVER_AT)
 		? text.slice(TOOL_SERVER_AT.length)
 		: undefined
-
-const isObject = (value: Json): value is { readonly [key: string]: Json } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 /**
  * Why a tool step can't run, or null: it names a connection and a tool outright, the connection is
@@ -60,7 +58,7 @@ export const toolProblem = (
 	if (!found.tools.some((each) => each.name === tool)) {
 		return `${tool} is not a tool a person confirmed on this connection.`
 	}
-	return isObject(input) ? null : "Its input must be an object: the tool's arguments by name."
+	return isRecord(input) ? null : "Its input must be an object: the tool's arguments by name."
 }
 
 const parsed = (address: string): URL | undefined => {

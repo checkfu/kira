@@ -212,8 +212,15 @@ export const makeRecords = (
 		}
 		return found
 	}
+	/** What a field takes; nothing for one the type does not have, "constructor" among them. */
+	const schemaOf = (type: RecordType, field: string) =>
+		field === "archived"
+			? Schema.Boolean
+			: Object.hasOwn(type.fields, field)
+				? type.fields[field]
+				: undefined
 	const accepted = (type: RecordType, field: string, value: Value, back = false) => {
-		const schema = field === "archived" ? Schema.Boolean : type.fields[field]
+		const schema = schemaOf(type, field)
 		if (schema === undefined || !Schema.is(schema)(value)) {
 			throw refusal("BadInput", `That can't be the ${field} of a ${type.name}.`)
 		}
@@ -494,7 +501,7 @@ export const makeRecords = (
 				}
 				changeParts(type, line.record, line.field, back.full, back.was, back.now, actor, key, seq)
 			} else if (
-				(line.field === "archived" || line.field in type.fields) &&
+				(line.field === "archived" || Object.hasOwn(type.fields, line.field)) &&
 				Schema.is(Value)(line.was) &&
 				Schema.is(Value)(line.now) &&
 				line.field !== "purged"
@@ -582,7 +589,7 @@ export const makeRecords = (
 			key: string,
 		) => {
 			const type = typeOf(typeName)
-			if (field in type.fields || ["archived", "created", "purged"].includes(field)) {
+			if (Object.hasOwn(type.fields, field) || ["archived", "created", "purged"].includes(field)) {
 				throw new Error(`The ${field} of a ${type.name} is changed through edit, not noted.`)
 			}
 			existing(type, id)

@@ -1,3 +1,4 @@
+import { isRecord } from "./JsonValues.ts"
 import type { Shape } from "./Whiteboards.ts"
 
 /**
@@ -7,9 +8,6 @@ import type { Shape } from "./Whiteboards.ts"
  */
 
 const num = (value: Shape[string] | undefined) => (typeof value === "number" ? value : 0)
-
-const isFields = (value: Shape[string] | undefined): value is Shape =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** The shapes of an item that are inside none of its others. */
 const topOf = (shapes: ReadonlyArray<Shape>) => {
@@ -48,7 +46,7 @@ export const placedItem = (
 	const ids = new Map(shapes.map((shape, index) => [shape["id"], `${stem}${index}`]))
 	// an end on a shape that is not in the item stays where it is, on nothing
 	const end = (value: Shape[string] | undefined) => {
-		if (!isFields(value)) {
+		if (!isRecord(value)) {
 			return undefined
 		}
 		const { shape, ...point } = value
