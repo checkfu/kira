@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { apply, empty, TOKEN_NAME } from "../src/Canvas.ts"
-import { kindOf, renamedIn, resolved, TOKEN_KINDS } from "../src/TokenKinds.ts"
+import { kindOf, kindsFor, renamedIn, resolved, TOKEN_KINDS } from "../src/TokenKinds.ts"
 
 const token = (name: string, value = "8px") => ({ name, value })
 
@@ -28,6 +28,15 @@ describe("a token's kind", () => {
 			assert.strictEqual(apply(empty, op).outcome, "applied", kind)
 			assert.strictEqual(kindOf(token(`${prefix}-1`, first)), kind)
 		}
+	})
+})
+
+describe("the tokens a property takes", () => {
+	it("are of its own kinds, and none where no kind is of it", () => {
+		assert.deepStrictEqual(
+			["row-gap", "max-width", "border-top-left-radius", "font-weight", "z-index"].map(kindsFor),
+			[["spacing"], ["container", "breakpoint", "spacing"], ["radius"], ["weight"], []],
+		)
 	})
 })
 

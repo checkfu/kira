@@ -4267,6 +4267,79 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("puts a token on a field of its kind, shows it as a chip, and takes it off again", async () => {
+		const { board, layer } = seeded()
+		const styles = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "t1", _tag: "SetToken", token: "spacing-4", value: "20px" },
+				{ id: "t2", _tag: "SetToken", token: "radius-card", value: "12px" },
+				{ id: "t3", _tag: "SetStyle", layer: "card", prop: "display", value: "flex" },
+				{ id: "t4", _tag: "SetStyle", layer: "card", prop: "row-gap", value: "8px" },
+				{ id: "t5", _tag: "SetStyle", layer: "card", prop: "column-gap", value: "8px" },
+			],
+			person(BEA, 32),
+		)
+		const gap = HtmlLocator.role("button", { name: "Gap: spacing-4" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Tokens for gap" }))
+			// only those of the field's kind
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /radius-card/ })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: /spacing-4/ }))
+			yield* page.expect(gap).toExist()
+			yield* page.expect(HtmlLocator.label("Gap", { exact: true })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(styles(), {
+			"row-gap": "var(--spacing-4)",
+			"column-gap": "var(--spacing-4)",
+		})
+		assert.include(board.designs.html("f")[0]?.html ?? "", "var(--spacing-4)")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.keydown(gap, "Backspace")
+			yield* page.expect(gap).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Gap", { exact: true })).toHaveValue("20")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(styles(), { "row-gap": "20px", "column-gap": "20px" })
+	})
+
+	it("turns a color of what is picked into a token, everything picked that uses it naming it", async () => {
+		const { board, layer } = seeded()
+		const tokens = () =>
+			board.designs
+				.edit("f", 0, [], person(BEA, 9))
+				.tokens.map((token) => `${token.name}=${token.value}`)
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "c1", _tag: "SetStyle", layer: "title", prop: "color", value: "#ffffff" }],
+			person(BEA, 32),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Turn selection color 1 into a token" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Selection color 1: color-1" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Background: color-1" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(tokens(), ["color-1=#ffffff"])
+		assert.strictEqual(
+			read(board).find((each) => each.id === "card")?.styles["background-color"],
+			"var(--color-1)",
+		)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "title")?.styles["color"],
+			"var(--color-1)",
+		)
+	})
+
 	it("makes a text style of a text's type, changes it in place, and every text using it follows", async () => {
 		const { board, layer } = seeded()
 		const title = () => read(board).find((each) => each.id === "title")

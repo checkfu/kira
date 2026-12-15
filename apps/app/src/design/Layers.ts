@@ -480,7 +480,7 @@ export const sizingOf = (
 	if (/^\d+(?:\.\d+)?%$/u.test(value)) {
 		return "relative"
 	}
-	return /^\d+(?:\.\d+)?px$/u.test(value) ? "fixed" : null
+	return /^\d+(?:\.\d+)?px$/u.test(value) || tokenIn(value) !== undefined ? "fixed" : null
 }
 
 /** What filling its frame along an axis set on a layer, each to take off: "" clears it. */
