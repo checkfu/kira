@@ -18,6 +18,7 @@ import {
 import { runInput } from "@kira/board/AutomationFill"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
 import type { Graph } from "@kira/board/AutomationGraph"
+import { actAddressOf } from "../src/AutomationAct.ts"
 import * as Schema from "effect/Schema"
 import { CheckfuError, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
 import type { CheckfuRun } from "../src/Checkfu.ts"
@@ -183,9 +184,11 @@ const setUp = () => {
 				: Effect.succeed({ tokens: 1000, micros: cents * 10_000 })
 		})
 	let clock = 100
-	const runner = makeAutomationRunner(board, { ...checkfu, sessionSpend }, () => (clock += 1))
+	const host = { ...checkfu, sessionSpend }
+	const runner = makeAutomationRunner(board, host, () => (clock += 1))
 	return {
 		board,
+		host,
 		runner,
 		asked,
 		sent,
@@ -279,6 +282,43 @@ describe("running automations on Checkfu", () => {
 				// a bot that connects from outside has no agent on the host: its steps run as Kira's own
 				assert.include(asked, "twin a1 new")
 			}),
+	)
+
+	// An action step is a request to Kira's door, at the address the bot's own door has.
+	it.effect("sends an automation with an action step, its request at its bot's own door", () =>
+		Effect.gen(function* () {
+			const { board, host, sent } = setUp()
+			const runner = makeAutomationRunner(board, host, () => 1000, "the-act-key")
+			const MAX = `agent_${"d".repeat(32)}`
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 20),
+				"https://door",
+			)
+			board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+			board.automations.create({ id: "a3", title: "Starts Morning" }, person(ADA, 22), "a3")
+			const acting: Definition = {
+				...morning,
+				bot: MAX,
+				start: "go",
+				steps: {
+					go: { kind: "act", command: "AutomationRun", input: { automation: "a1" }, next: null },
+				},
+			}
+			const saved = board.automations.saveDraft("a3", 0, acting, person(ADA, 23), "d3")
+			assert.deepStrictEqual(saved.problems, [])
+			board.automations.turnOn(
+				"a3",
+				1,
+				saved.digest,
+				startingPolicies(acting),
+				person(ADA, 24),
+				"on3",
+			)
+			yield* runner.pass
+			assert.strictEqual(sent.get("a3")?.nodes["go"]?.["url"], actAddressOf("https://door", "a3"))
+			assert.isTrue(board.automations.list().some((each) => each.id === "a3" && each.on))
+		}),
 	)
 
 	// A step may be done by another of the person's bots: its node names that bot's own agent, at the

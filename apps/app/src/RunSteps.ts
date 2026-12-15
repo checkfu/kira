@@ -270,8 +270,8 @@ export const stepCost = (micros: number): string =>
 export const stepRows = (
 	steps: ReadonlyArray<TraceStep>,
 	going: boolean,
-): ReadonlyArray<ToolCall> => [
-	...steps.map((step, at): ToolCall => {
+): ReadonlyArray<ToolCall> =>
+	steps.map((step, at): ToolCall => {
 		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
 		const notes = [
 			kind,
@@ -308,8 +308,7 @@ export const stepRows = (
 								: `${plainWhy(step.failed) ?? STEP_FAILED} ${step.failed}`,
 					}),
 		}
-	}),
-]
+	})
 
 const RunStepsMessage = UiSchema.TaggedEnum({ Ticked: { run: Schema.String }, Refreshed: {} })
 
