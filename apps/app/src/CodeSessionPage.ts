@@ -1572,7 +1572,9 @@ export const CodeSessionPage = Html.component({
 									.disabled(onItsMachine !== null)
 									.on("click", CodeSessionMessage.ClickedPushToPull())
 									.children(
-										onItsMachine === null ? `Push to pull request #${toPull.number}` : "Pushing it…",
+										onItsMachine === null
+											? `Push to pull request #${toPull.number}`
+											: "Pushing it…",
 									),
 							step._tag === "Push" &&
 								toPull === null &&
