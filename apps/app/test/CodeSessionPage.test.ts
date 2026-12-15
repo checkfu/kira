@@ -751,7 +751,7 @@ describe("A hosted session's page", () => {
 		}
 	})
 
-	it("says nothing of what it cost to anyone but its own person", async () => {
+	it("says what it cost to everyone who can open it, not only its own person", async () => {
 		const { layer } = hosted(ADA, false, "running", (board) => {
 			board.code.stood("code_one", "idle", Date.now())
 			board.costs.keep("code_one", [{ turn: 1, micros: 420_000, unpriced: 0, at: 1 }])
@@ -759,7 +759,7 @@ describe("A hosted session's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
-			yield* page.expect(Locator.text("Cost ", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("Cost $0.42")).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),

@@ -625,7 +625,7 @@ export const handlers = (
 					history: board.history("code_session", id),
 					work: board.code.work(id),
 					shown: board.code.shown(id),
-					cost: session.owner === (actor.for ?? actor.by) ? board.costs.of(id) : null,
+					cost: board.costs.of(id),
 					terminals: board.codeTerminals.of(id),
 					asked: door.asked(session.askedIn),
 					discussed: board.messages.naming(`/code/${id}`, 20, board.readerOf(actor)),
