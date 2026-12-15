@@ -29,9 +29,12 @@ export const FILTERS_A_VIEW = 20
 
 const Words = Schema.String.check(Schema.isMaxLength(200))
 
-export const ViewFilter = Schema.Struct({
+const Shape = {
 	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]{1,60}$/u)),
 	field: Schema.String,
+}
+export const ViewFilter = Schema.Struct({
+	...Shape,
 	op: FilterOp,
 	/** words, a number, a day (2026-12-31), or the choices it may be; null for empty and not empty */
 	value: Schema.Union([
@@ -42,6 +45,15 @@ export const ViewFilter = Schema.Struct({
 	]),
 })
 export type ViewFilter = typeof ViewFilter.Type
+
+/**
+ * A filter as a view holds it, which may be one this build can't apply: asked in a way a newer one
+ * knows, or of a column retired since. It holds no row back, and is kept and shown as it is.
+ */
+export const KeptFilter = Schema.Struct({ ...Shape, op: Schema.String, value: Schema.Json })
+export type KeptFilter = typeof KeptFilter.Type
+
+const isViewFilter = Schema.is(ViewFilter)
 
 const EMPTY = ["isEmpty", "isNotEmpty"] as const
 const CHOICES = ["is", "isNot", ...EMPTY] as const
@@ -91,9 +103,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u
 
 /**
  * Whether a filter asks something a column of this kind can answer, and has what it compares with.
- * One that doesn't is never kept, and is left out when its column has since become another kind.
+ * Only one that does is taken; one kept that no longer does is not applied.
  */
-export const filterFits = (kind: FieldKind, { op, value }: ViewFilter): boolean => {
+export const filterFits = (kind: FieldKind, filter: KeptFilter): filter is ViewFilter => {
+	if (!isViewFilter(filter)) {
+		return false
+	}
+	const { op, value } = filter
 	if (!FILTER_OPS[kind].includes(op)) {
 		return false
 	}
