@@ -36,6 +36,7 @@ import type { RuntimeContext } from "alchemy/RuntimeContext"
 import { doorMcp } from "./DoorTools.ts"
 import { makeLooks } from "./Looks.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
+import { makeFileGate } from "./FileGate.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import { makeFontRoutes } from "./FontRoutes.ts"
 import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
@@ -72,7 +73,7 @@ import { makeRunTending } from "./RunTending.ts"
 import { makeWorkspaceClocks } from "./WorkspaceClocks.ts"
 import { recovering } from "./Recover.ts"
 
-/** Where files' bytes are kept. It has no public address: only the workspace reads it. */
+/** Where files' bytes are kept. It has no public address: only the server and its workspace read it. */
 export const Files = Cloudflare.R2.Bucket("Files")
 
 export const RPC_PATH = "/api/rpc"
@@ -132,10 +133,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					},
 					{ agentService: checkfu !== undefined },
 				)
-				const files = makeFileRoutes(board, {
+				const fileGate = makeFileGate(board, (keys) => Effect.asVoid(bucket.delete(keys)))
+				// the server's Worker carries files' bytes itself; a Worker from before it did still asks here
+				const files = makeFileRoutes(fileGate, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key, part) => bucket.get(key, part),
-					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
 				const gate = makeMachineRoutes(
 					board,
@@ -686,7 +688,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// last words were kept: they are deleted before the call is over
 							return yield* Effect.ensuring(
 								rpc,
-								Effect.andThen(settled, Effect.andThen(files.sweep, gate.sweepShown)),
+								Effect.andThen(settled, Effect.andThen(fileGate.sweep, gate.sweepShown)),
 							).pipe(
 								Effect.provideService(
 									HttpServerRequest,
@@ -719,6 +721,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					reach: (session: string, email: string, terminal: string | null) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at, terminal)),
+					/** What the server's Worker asks of a file before it carries its bytes: see FileGate.ts. */
+					fileReading: fileGate.reading,
+					fileWriting: fileGate.writing,
+					fileArrived: fileGate.arrived,
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */

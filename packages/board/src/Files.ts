@@ -296,7 +296,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 
 		/**
 		 * Where a file's bytes are, for the server to send them: attached and
-		 * not archived, or still its uploader's own upload. `digest` is their SHA-256.
+		 * not archived, or still its uploader's own upload.
 		 */
 		bytesOf: (id: string, actor: Actor) => {
 			const row = read(id)
@@ -316,7 +316,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 			) {
 				throw refusal("NotFound")
 			}
-			return { file: shown(row), blob: row.blob, digest: row.digest }
+			return { file: shown(row), blob: row.blob }
 		},
 
 		/**
