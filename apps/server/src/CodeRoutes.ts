@@ -9,6 +9,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpRouter from "effect/http/HttpRouter"
 import { HttpServerError, RouteNotFound } from "effect/http/HttpServerError"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
@@ -944,54 +945,52 @@ export const makeCodeRoutes = (
 		)
 
 	const SESSION = "/api/code/sessions/:id"
-	const routes = HttpRouter.use((router) =>
-		Effect.all([
-			router.add("GET", "/api/code/models", answering(models)),
-			router.add("GET", "/api/code/environments", answering(environments)),
-			router.add("GET", "/api/code/vaults", answering(vaults)),
-			router.add("POST", `${SESSION}/uploads`, ofSession(upload)),
-			router.add("GET", `${SESSION}/feed`, ofSession(feed)),
-			router.add("POST", `${SESSION}/browser`, ofSession(browser)),
-			router.add("POST", `${SESSION}/messages`, ofSession(message)),
-			router.add("POST", `${SESSION}/comments`, ofSession(comments)),
-			router.add("POST", `${SESSION}/reviews`, ofSession(reviews)),
-			router.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
-			router.add("POST", `${SESSION}/merge`, ofSession(merge)),
-			router.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
-			router.add("POST", `${SESSION}/end`, ofSession(end)),
-			router.add("GET", `${SESSION}/waiting`, ofSession(waitingList)),
-			router.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
-			router.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
-			router.add("GET", `${SESSION}/asks`, ofSession(asks)),
-			router.add("GET", `${SESSION}/work`, ofSession(work)),
-			router.add(
-				"GET",
-				`${SESSION}/review`,
-				ofSession((id) =>
-					Effect.flatMap(hostRunOf(id), (run) =>
-						Effect.map(reviewOffer(board, checkfu, id, run), unkept),
-					),
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", "/api/code/models", answering(models)),
+		HttpRouter.add("GET", "/api/code/environments", answering(environments)),
+		HttpRouter.add("GET", "/api/code/vaults", answering(vaults)),
+		HttpRouter.add("POST", `${SESSION}/uploads`, ofSession(upload)),
+		HttpRouter.add("GET", `${SESSION}/feed`, ofSession(feed)),
+		HttpRouter.add("POST", `${SESSION}/browser`, ofSession(browser)),
+		HttpRouter.add("POST", `${SESSION}/messages`, ofSession(message)),
+		HttpRouter.add("POST", `${SESSION}/comments`, ofSession(comments)),
+		HttpRouter.add("POST", `${SESSION}/reviews`, ofSession(reviews)),
+		HttpRouter.add("GET", `${SESSION}/merge`, ofSession(mergeLook)),
+		HttpRouter.add("POST", `${SESSION}/merge`, ofSession(merge)),
+		HttpRouter.add("POST", `${SESSION}/interrupt`, ofSession(interrupt)),
+		HttpRouter.add("POST", `${SESSION}/end`, ofSession(end)),
+		HttpRouter.add("GET", `${SESSION}/waiting`, ofSession(waitingList)),
+		HttpRouter.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
+		HttpRouter.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
+		HttpRouter.add("GET", `${SESSION}/asks`, ofSession(asks)),
+		HttpRouter.add("GET", `${SESSION}/work`, ofSession(work)),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/review`,
+			ofSession((id) =>
+				Effect.flatMap(hostRunOf(id), (run) =>
+					Effect.map(reviewOffer(board, checkfu, id, run), unkept),
 				),
 			),
-			router.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
-			router.add(
-				"GET",
-				`${SESSION}/files`,
-				ofSession((id) => savedOf(id, saved.folder)),
-			),
-			router.add(
-				"GET",
-				`${SESSION}/files/content`,
-				ofSession((id) => savedOf(id, saved.file)),
-			),
-			router.add(
-				"GET",
-				`${SESSION}/files/search`,
-				ofSession((id) => savedOf(id, saved.search)),
-			),
-			router.add("GET", `${SESSION}/work/file`, ofSession(workFile)),
-			router.add("POST", `${SESSION}/asks/:ask`, ofAsk(answer)),
-		]),
+		),
+		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/files`,
+			ofSession((id) => savedOf(id, saved.folder)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/files/content`,
+			ofSession((id) => savedOf(id, saved.file)),
+		),
+		HttpRouter.add(
+			"GET",
+			`${SESSION}/files/search`,
+			ofSession((id) => savedOf(id, saved.search)),
+		),
+		HttpRouter.add("GET", `${SESSION}/work/file`, ofSession(workFile)),
+		HttpRouter.add("POST", `${SESSION}/asks/:ask`, ofAsk(answer)),
 	)
 
 	/**
@@ -1008,6 +1007,7 @@ export const makeCodeRoutes = (
 			HttpServerRequest
 		> =>
 			calls.pipe(
+				Effect.scoped,
 				Effect.map(Option.some),
 				Effect.catchTag("HttpServerError", (failed) =>
 					failed.reason._tag === "RouteNotFound" ? Effect.succeedNone : Effect.die(failed),
