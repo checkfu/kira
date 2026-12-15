@@ -420,7 +420,7 @@ describe("search", () => {
 			yield* TestHost.settle
 			// nothing typed: the commands, the first lit
 			const empty = titles()
-			yield* page.expect(option("Go to Issues")).toHaveAttribute("aria-selected", "true")
+			yield* page.expect(option("New doc")).toHaveAttribute("aria-selected", "true")
 			// words naming a command: it first, the doc found below it, and Down reaches the doc
 			yield* page.type(box, "inbox")
 			yield* TestClock.adjust("200 millis")
@@ -443,6 +443,8 @@ describe("search", () => {
 			return { empty, typed, byEnter, byClick: router.location().url }
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		assert.deepStrictEqual(seen.empty, [
+			"New doc",
+			"New channel",
 			"Go to Issues",
 			"Go to My issues",
 			"Go to Inbox",
@@ -456,6 +458,45 @@ describe("search", () => {
 		assert.deepStrictEqual(seen.typed, ["Go to Inbox", "Inbox zero plan"])
 		assert.match(seen.byEnter, /\/inbox$/u)
 		assert.match(seen.byClick, /\/settings$/u)
+	})
+
+	// SEEN by a tester against the reference: nothing could be started from ⌘K. New doc makes one
+	// and opens it, as the Docs sidebar's does; New channel asks its name in the field, then makes
+	// it and opens it, as Chat's does.
+	it("starts a new doc and a new channel, each opened as it is made", async () => {
+		const { layer, board } = world()
+		const box = HtmlLocator.role("searchbox", { name: "Search" })
+		const naming = HtmlLocator.role("searchbox", { name: "New channel's name" })
+		const seen = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const router = yield* Effect.service(Router.Router)
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "new doc")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const doc = router.location().url
+			// the name first: Backspace with none typed goes back to the commands
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "new channel")
+			yield* page.submit(box)
+			yield* page.keydown(naming, "Backspace")
+			yield* page.expect(option("Go to Inbox")).toExist()
+			yield* page.type(box, "new channel")
+			yield* page.submit(box)
+			// Enter with no name makes nothing
+			yield* page.submit(naming)
+			yield* page.expect(naming).toExist()
+			yield* page.type(naming, "palette-room")
+			yield* page.submit(naming)
+			yield* TestHost.settle
+			yield* page.expect(naming).toBeAbsent()
+			return { doc, channel: router.location().url }
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+		const made = board.channels.list(BEA).find((each) => each.title === "palette-room")
+		assert.isDefined(made)
+		assert.match(seen.channel, new RegExp(`/chat/${made?.id}$`, "u"))
+		const docId = /\/doc\/([^/?#]+)$/u.exec(seen.doc)?.[1]
+		assert.strictEqual(board.docs.get(docId ?? "")?.title, "Untitled")
 	})
 
 	it("elsewhere, offers no issue's commands", async () => {
