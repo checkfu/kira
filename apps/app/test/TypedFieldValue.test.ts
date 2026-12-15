@@ -61,8 +61,8 @@ describe("a text field that shows a value from the page's state", () => {
 		assert.isFalse(setsTypedValue('type: "checkbox", value: "on"'))
 		assert.isFalse(setsTypedValue("name: id, value: more.starts"))
 		assert.isTrue(setsTypedValue("name: id, value: form.startsAt"))
-		// and it reads the real page: the table's form has its fields
-		const table = readFileSync(new URL("TablePage.ts", ROOT), "utf8")
-		assert.isAtLeast(fieldAttrs(table).length, 2)
+		// and it reads the real form: a column's name and its choices
+		const column = readFileSync(new URL("table/ColumnForm.ts", ROOT), "utf8")
+		assert.isAtLeast(fieldAttrs(column).length, 2)
 	})
 })

@@ -189,6 +189,8 @@ export const columnForm = <M>(
 										whileTyping: true,
 										message: pressedEnterOnKind,
 									},
+									// the form's own, which this handler would otherwise keep from it
+									{ key: "Enter", mod: true, whileTyping: true, message: submitted },
 								]),
 								{ preventDefault: true },
 							)
