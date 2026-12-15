@@ -8,7 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { BotChatFiles, ChatFeed, SendToBot } from "../src/bots/Chat.ts"
+import { BotChatFiles, ChatFeedOf, SendToBot } from "../src/bots/Chat.ts"
 import { AnswerBotAsk, BrowserLink } from "../src/BrowserPane.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { BotLibraryOf } from "../src/bots/Library.ts"
@@ -155,7 +155,7 @@ describe.each(PAGES)("a message waiting in $of", ({ kind, more, box, path }) => 
 				BotChatFiles.layer,
 				BotLibraryOf.layer,
 				CodeFilesReads,
-				Layer.succeed(ChatFeed, { follow: () => Stream.never }),
+				ChatFeedOf.toLayer(() => Stream.never),
 			).pipe(
 				Layer.provide(SecureRandom.layerWebCrypto),
 				Layer.provideMerge(layer),

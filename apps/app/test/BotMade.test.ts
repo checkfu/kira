@@ -12,6 +12,7 @@ import { assert, describe, it } from "vitest"
 import { askedOf, CARDS_SHOWN, cardOf, doorAnswers, MadeCards, madeBy } from "../src/bots/Made.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // What a bot makes or changes in Kira shows as a card under the calls that did it. The answers
 // here are the door's own, carried by a feed's events as the agent service sends them.
@@ -207,7 +208,6 @@ describe("what a bot makes in Kira, in its chat", () => {
 	it("stands in the conversation, under the group of calls that made it and nowhere else", () => {
 		const { board, act, events } = chatting()
 		board.hosted.attach(CHAT, "run_1", 5)
-		const feed = `bot-chat-feed:${JSON.stringify(CHAT)}`
 		events.push(event(1, "user.message", { text: "File the bug" }))
 		act("IssueFile", { title: "Fix the login" })
 		events.push(event(events.length + 1, "agent.message", { text: "Filed. Now its plan." }))
@@ -218,6 +218,7 @@ describe("what a bot makes in Kira, in its chat", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
@@ -225,7 +226,7 @@ describe("what a bot makes in Kira, in its chat", () => {
 						.loaded("files", [])
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 					for (const each of events) {
-						s.subscription(feed, { _tag: "GotEvent", event: each } as const)
+						s.loaded("feed", hears({ _tag: "Event", event: each } as const))
 						if (each.type === "agent.mcp_tool_result" && each.text !== "") {
 							// the act's answer is in: the board is asked what it made, and has yet to say
 							s.keepPending("made")

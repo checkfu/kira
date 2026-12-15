@@ -12,6 +12,8 @@ import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { RetryBotChat } from "../src/Kira.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
+import { NOTHING_HEARD } from "../src/CodeRun.ts"
+import { hearing } from "./Hearing.ts"
 
 // What a chat's page says when the host would not start it: why, in the host's words, and a way
 // to try again. What a stranger sees on a bad day, so it is said plainly and never left spinning.
@@ -116,6 +118,7 @@ describe("a message to a bot that could not be sent", () => {
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
+						.keepPending("feed")
 						.childEmit(Composer, composer, {
 							_tag: "Attached",
 							names: ["report.pdf"],
@@ -145,15 +148,14 @@ describe("a message to a bot that could not be sent", () => {
 
 // A chat's feed is the same feed a coding session's is, asked for the same way.
 describe("a chat's feed", () => {
-	const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
-	const broke = { _tag: "LostFeed", reason: CHAT_FEED_BROKEN } as const
+	const broke = { _tag: "Broken" } as const
 
 	it("is not asked for while its chat has no run: not one starting, nor one that never got one", () => {
 		for (const failed of [false, true]) {
 			Effect.runSync(
 				Effect.scoped(
 					Effect.map(page(failed), (s) => {
-						assert.throws(() => s.subscription(FEED, broke), /inactive/u)
+						assert.throws(() => s.loaded("feed", NOTHING_HEARD), /"feed" is disabled/u)
 					}),
 				),
 			)
@@ -171,16 +173,17 @@ describe("a chat's feed", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", chat)
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, broke)
+						.loaded("feed", hears(broke))
 						.expect(Locator.text(CHAT_FEED_BROKEN))
 						.toExist()
-						.subscription(FEED, { _tag: "MendedFeed" })
+						.loaded("feed", hears({ _tag: "Mended" }))
 						.expect(Locator.text(CHAT_FEED_BROKEN))
 						.toBeAbsent()
 				}),
