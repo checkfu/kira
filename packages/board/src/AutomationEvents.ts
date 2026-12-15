@@ -93,7 +93,7 @@ export type EventApp = keyof typeof EVENT_APPS
  * Each thing a trigger may be on. "doc" has no kind: it has always heard designs and whiteboards
  * too, and what was saved keeps doing so. The events named for docs say the kind as a condition.
  */
-export const EVENT_RECORDS: { readonly [On in EventOn]: EventRecord } = {
+export const EVENT_RECORDS: Readonly<Record<EventOn, EventRecord>> = {
 	issue: { type: "issue", table: "issues", noun: "issue", made: "filed", app: "issues" },
 	project: { type: "project", table: "projects", noun: "project", made: "made", app: "projects" },
 	update: {
@@ -166,7 +166,7 @@ export const heardOn = (type: string): ReadonlyArray<EventOn> =>
 /** Whether a record is one a trigger on this listens to, its type already being right. */
 export const isOn = (
 	on: EventOn,
-	record: Readonly<Record<string, unknown>> | undefined,
+	record: Readonly<Record<string, string | number | null>> | undefined,
 ): boolean => {
 	const { kind, unless } = EVENT_RECORDS[on]
 	return (
@@ -464,14 +464,14 @@ export const eventNamed = (
  * What a condition may ask of a thing that its row does not keep by itself, and how it reads: a
  * message's, worked out in ChatEvents.ts.
  */
-export const EVENT_FACTS: {
-	readonly [On in EventOn]?: Readonly<Record<string, "value" | "list">>
-} = {
+export const EVENT_FACTS: Readonly<
+	Partial<Record<EventOn, Readonly<Record<string, "value" | "list">>>>
+> = {
 	message: { reply: "value", mentioned: "value", mentions: "list" },
 }
 
 /** What a run is given of a record that is no field of its own (see `besides` in Automations.ts). */
-export const EVENT_BESIDES: { readonly [On in EventOn]?: ReadonlyArray<string> } = {
+export const EVENT_BESIDES: Readonly<Partial<Record<EventOn, ReadonlyArray<string>>>> = {
 	issue: ["key", "labels"],
 	design: ["pages"],
 	whiteboard: ["shapes"],

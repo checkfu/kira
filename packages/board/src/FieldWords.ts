@@ -170,7 +170,7 @@ const ITS_OWN: ReadonlyArray<FieldWords> = [
 const CANVAS = kept("canvas", "Drawing", NUMBER)
 
 /** Each type of record's fields, in the order a person is offered them. */
-export const FIELDS: { readonly [On in EventOn]: ReadonlyArray<FieldWords> } = {
+export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 	issue: [
 		offered("labels", "Labels", LABELS),
 		offered("status", "Status", choice(STATUS_WORDS)),

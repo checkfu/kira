@@ -74,7 +74,7 @@ const add = (made: Made, id: string, cells: Cells, at: number, table = "leads") 
 const set = (made: Made, id: string, was: Cells, now: Cells, at: number) =>
 	made.tables.setCells(id, was, now, ada(at), `${id}:${at}`)
 const runs = (made: Made) => made.automations.runs("a1").length
-const input = (made: Made): unknown =>
+const input = (made: Made): Schema.Json =>
 	Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(
 		made.automations.work().start[0]?.input,
 	)

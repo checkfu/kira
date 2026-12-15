@@ -58,7 +58,7 @@ const named = (id: string, project?: string): Definition["trigger"] => {
 
 const started = (made: ReturnType<typeof board>) => made.automations.runs("a1").length
 
-const input = (made: ReturnType<typeof board>): unknown => {
+const input = (made: ReturnType<typeof board>): Schema.Json => {
 	made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 	return Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(
 		made.automations.work().start[0]?.input,
@@ -127,7 +127,7 @@ describe("the events that start an automation", () => {
 	})
 
 	it("still hears designs and whiteboards for a trigger on docs saved before they had names", () => {
-		const saved = Schema.decodeUnknownSync(Trigger)({ kind: "event", on: "doc" })
+		const saved = Schema.decodeSync(Trigger)({ kind: "event", on: "doc" })
 		const made = listening(saved)
 		made.docs.create({ id: "d1", title: "Notes" }, ada(10), "k1")
 		made.docs.create({ id: "f1", title: "Cards", kind: "design" }, ada(11), "k2")

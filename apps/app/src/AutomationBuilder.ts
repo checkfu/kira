@@ -241,7 +241,7 @@ const onePart = <M>(
 		readonly gone: string
 		readonly names: ReadonlyArray<NamedThing> | undefined
 	},
-): View.Content<M> => {
+): View.Child<M> => {
 	const { picked } = asked
 	const names = asked.names ?? []
 	return (

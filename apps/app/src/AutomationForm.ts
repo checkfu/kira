@@ -1000,6 +1000,7 @@ export const FormEdit = Schema.Union([
 			"body",
 			"script",
 			"result",
+			"input",
 			"question",
 			"message",
 			"items",

@@ -13,10 +13,7 @@ type MessageRow = Readonly<Record<string, string | number | null>>
  * A message's row with what it says: `reply` and `mentioned`, kept as a yes or no is, and
  * `mentions`, the people by email and the bots by id, kept as a list is.
  */
-export const withMessageFacts = (
-	record: MessageRow,
-	members: ReadonlyArray<Member>,
-): MessageRow => {
+export const withMessageFacts = (record: MessageRow, members: ReadonlyArray<Member>) => {
 	const body = String(record["body"] ?? "")
 	const mentions = [...mentionsIn(body, members), ...botsIn(body)]
 	return {
