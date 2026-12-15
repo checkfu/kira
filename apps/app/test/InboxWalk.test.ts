@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -36,7 +36,7 @@ const TheInbox = (open: string | null) =>
 						view: () =>
 							ToastProvider(h, {
 								props: {},
-								view: () => InboxPage(h, { key: "inbox", props: { shows: "all", open } }),
+								view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open } }),
 							}),
 					}),
 			}),
@@ -109,5 +109,20 @@ describe("j and k with a notice open", () => {
 			return { before, after: router.location().url }
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 		assert.strictEqual(url.after, url.before)
+	})
+})
+
+describe("done with the open notice", () => {
+	it("closes it as its row leaves: its address gives way to the list's", async () => {
+		const { board, layer } = seeded()
+		const open = board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c2")
+		const url = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox(String(open?.id)), {})
+			yield* page.click(HtmlLocator.role("button", { name: "Done: launch" }))
+			yield* TestHost.settle
+			return at(yield* Effect.service(Router.Router))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(url, "/inbox")
+		assert.isFalse(board.notices.inbox(BEA).entries.some((entry) => entry.subject === "c2"))
 	})
 })

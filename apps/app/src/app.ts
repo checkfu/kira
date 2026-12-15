@@ -58,21 +58,21 @@ import { ForMembers } from "./Welcome.ts"
 import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
-import { InboxCount, InboxDot } from "./InboxCount.ts"
+import { InboxDot } from "./InboxCount.ts"
 import { BotHome } from "./bots/Bot.ts"
 import { BotChatPage } from "./bots/ChatPage.ts"
 import { Yours } from "./bots/Yours.ts"
 import { BotsPage } from "./BotsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
-import { InboxSubject } from "./InboxSubject.ts"
+import { InboxSidebar } from "./InboxSidebar.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
-import { AppRoute, inboxHref, numberOfKey } from "./routes.ts"
+import { AppRoute, numberOfKey } from "./routes.ts"
 import { RailMore } from "./RailMore.ts"
 import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
-import type { InboxList } from "./routes.ts"
+import type { InboxList, InboxOpen } from "./routes.ts"
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -182,7 +182,7 @@ const sheetOf = (tag: (typeof AppRoute.Type)["_tag"]) =>
 				? "design"
 				: ISSUE_PAGES.has(tag)
 					? "issues"
-					: tag === "Inbox" || tag === "InboxFilter" || tag === "InboxNotice"
+					: SECTION_OF[tag] === "inbox"
 						? "inbox"
 						: tag === "Table"
 							? "table"
@@ -209,6 +209,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Inbox: "inbox",
 	InboxFilter: "inbox",
 	InboxNotice: "inbox",
+	InboxApproval: "inbox",
 	Docs: "docs",
 	Doc: "docs",
 	Table: "docs",
@@ -292,13 +293,33 @@ export const app = createApp({
 					},
 				})
 			case "Inbox":
-				return InboxPage(h, { key: "inbox", props: { shows: "all", open: null } })
+				return InboxPage(h, {
+					key: "inbox",
+					// the shell is the one place that knows the browser's address
+					props: { shows: "all", open: { _tag: "None" }, site: location.origin },
+				})
 			case "InboxFilter":
-				return InboxPage(h, { key: "inbox", props: { shows: route.params.filter, open: null } })
+				return InboxPage(h, {
+					key: "inbox",
+					props: { shows: route.params.filter, open: { _tag: "None" }, site: location.origin },
+				})
 			case "InboxNotice":
 				return InboxPage(h, {
 					key: "inbox",
-					props: { shows: route.params.filter, open: route.params.notice },
+					props: {
+						shows: route.params.filter,
+						open: { _tag: "Notice", id: route.params.notice },
+						site: location.origin,
+					},
+				})
+			case "InboxApproval":
+				return InboxPage(h, {
+					key: "inbox",
+					props: {
+						shows: route.params.filter,
+						open: { _tag: "Approval", id: route.params.approval },
+						site: location.origin,
+					},
 				})
 			case "Triage":
 				return IssuesPage(h, {
@@ -496,20 +517,16 @@ export const app = createApp({
 	shell: (h, { page, route }) => {
 		const section = SECTION_OF[route._tag]
 		const label = SECTIONS.find(({ id }) => id === section)?.label ?? "Home"
-		const notice = route._tag === "InboxNotice" ? route.params.notice : null
+		const open: InboxOpen =
+			route._tag === "InboxNotice"
+				? { _tag: "Notice", id: route.params.notice }
+				: route._tag === "InboxApproval"
+					? { _tag: "Approval", id: route.params.approval }
+					: { _tag: "None" }
 		const shows: InboxList =
-			route._tag === "InboxFilter" || route._tag === "InboxNotice" ? route.params.filter : "all"
-		const inboxLink = (
-			to: InboxList,
-			name: string,
-			icon: Parameters<typeof FrameIcon>[1],
-			which: "all" | "mention" | "assigned" | "approvals",
-		) =>
-			sidebarLink(
-				h,
-				{ href: inboxHref(to), current: shows === to, icon, label: name },
-				InboxCount(h, { key: `inbox-count:${to}`, props: { which } }),
-			)
+			route._tag === "InboxFilter" || route._tag === "InboxNotice" || route._tag === "InboxApproval"
+				? route.params.filter
+				: "all"
 		/** The open section's sidebar: the shell's own for Home, Inbox and Bots, the section's for the rest. */
 		const sidebarOf = () => {
 			switch (section) {
@@ -607,13 +624,7 @@ export const app = createApp({
 						}),
 					]
 				case "inbox":
-					return [
-						sidebarHeading(h, label),
-						inboxLink("all", "All", "inbox", "all"),
-						inboxLink("mentions", "Mentions", "chat", "mention"),
-						inboxLink("assigned", "Assigned", "person", "assigned"),
-						inboxLink("approvals", "Approvals", "check", "approvals"),
-					]
+					return [InboxSidebar(h, { key: "inbox-sidebar", props: { shows, open } })]
 				case "home":
 					return [
 						sidebarHeading(h, label),
@@ -688,11 +699,6 @@ export const app = createApp({
 										...((route._tag === "Design" || route._tag === "Whiteboard") && {
 											wide: route.params.id,
 										}),
-										// an inbox row opens beside the list; the panel draws its own way back
-										panelOpen: notice !== null,
-										panelLabel: "Notice",
-										panelHeader: false,
-										panelWidth: 640,
 									},
 									onEmit: {},
 									slots: {
@@ -766,18 +772,6 @@ export const app = createApp({
 												children: page,
 											}),
 										),
-										panel:
-											notice === null
-												? null
-												: InboxSubject(h, {
-														key: `inbox-subject:${notice}`,
-														// a notice is only ever open beside one of the notice lists
-														props: {
-															notice,
-															shows: shows === "approvals" ? "all" : shows,
-															site: location.origin,
-														},
-													}),
 									},
 								}),
 							},

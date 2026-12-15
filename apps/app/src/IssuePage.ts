@@ -21,7 +21,8 @@ import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { BackOr } from "./ui/uicontext/components/app/FollowLink.ts"
+import { besideSource } from "./ui/uicontext/components/Beside.ts"
+import { BackOr, FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { PickerSearch } from "./PropertyPickers.ts"
 import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
@@ -294,7 +295,7 @@ const setLink = (link: NewLink, on: boolean) =>
 export const IssuePage = Html.component({
 	name: "IssuePage",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource, now: nowSource },
+	reads: { locale: localeSource, now: nowSource, beside: besideSource },
 	props: Schema.Struct({
 		number: Schema.NullOr(Schema.Int),
 		/** drawn beside a list with its own j and k (the inbox): it has no place in another */
@@ -479,7 +480,13 @@ export const IssuePage = Html.component({
 				PressedEscape: ({ focus }) => {
 					const does = escapeDoes(focus, $.model.picker !== null)
 					return does === "leave"
-						? $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left())))
+						? // beside a list, back to the list: the page before this may be another row's
+							$.run(
+								($.reads.beside === undefined
+									? leaveIssue
+									: FollowLink.make({ href: $.reads.beside.back.href })
+								).pipe(Command.as(IssuePageMessage.Left())),
+							)
 						: does === "blur"
 							? $.run(
 									HtmlCommand.focus(PageRoot, () => IssuePageMessage.LetGo(), {

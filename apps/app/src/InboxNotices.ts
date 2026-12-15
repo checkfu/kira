@@ -1,0 +1,542 @@
+import { nowOf, nowSource } from "./Now.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
+import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
+import type { InboxNotice } from "@kira/board/Notices"
+import type { Approval as HeldCommand } from "@kira/board/Approvals"
+import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
+import type { RowCard } from "@kira/board/DataTables"
+import { Option, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AsyncResult } from "effect/reactivity"
+import {
+	actorsOf,
+	ApprovalsOf,
+	Bots,
+	BotNames,
+	Channels,
+	CONTACTS_A_READ,
+	Contacts,
+	GetMe,
+	InboxOf,
+	MarkNotice,
+	People,
+	prefixShown,
+	nameOf,
+	RowCardsOf,
+	settledAs,
+} from "./Kira.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { channelTitle } from "./Chat.ts"
+import { askerOf, saidOf, theirsAlone } from "./ApprovalCards.ts"
+import {
+	approvalHref,
+	atMessage,
+	automationHref,
+	codeSessionHref,
+	inboxHref,
+	noticeHref,
+} from "./routes.ts"
+import type { InboxList, InboxOpen, InboxShows } from "./routes.ts"
+import { STATUSES, statusLabel } from "./Issue.ts"
+import { PROJECT_STATUSES, projectStatusLabel } from "./Project.ts"
+import type { Actor } from "./Issue.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
+import { Inbox } from "./ui/uicontext/components/Inbox.ts"
+import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
+
+import { saidIn } from "./Mentions.ts"
+import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
+import type { Actor as InboxActor } from "./ui/uicontext/components/domain/Actor.ts"
+
+/**
+ * What each tab says while it lists nothing: one shape for all four (the kit's EmptyState, its
+ * drawing, centred on the page), in words of its own.
+ */
+const EMPTY: Record<
+	"all" | "mentions" | "assigned" | "approvals",
+	{ readonly title: string; readonly hint: string }
+> = {
+	all: {
+		title: "Nothing needs you",
+		hint: "Mentions, assignments and replies on what you follow show here.",
+	},
+	mentions: {
+		title: "No mentions",
+		hint: "When someone names you with @ in an issue, a doc or a chat, it shows here.",
+	},
+	assigned: {
+		title: "Nothing assigned to you",
+		hint: "An issue someone gives you shows here.",
+	},
+	approvals: {
+		title: "Nothing waits for approval",
+		hint: "A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
+	},
+}
+
+/** What the inbox says where a list would be, or beside one that lists nothing. */
+export const emptyState = <M>(h: Html.H<M>, shows: keyof typeof EMPTY) =>
+	EmptyState(h, { ...EMPTY[shows], art: "tray", density: "comfortable", placement: "page" })
+
+/** Each list by name, in the filter menu's order: All is the inbox itself. */
+const LISTS: ReadonlyArray<{ readonly list: InboxList; readonly name: string }> = [
+	{ list: "all", name: "All" },
+	{ list: "mentions", name: "Mentions" },
+	{ list: "assigned", name: "Assigned" },
+	{ list: "approvals", name: "Approvals" },
+]
+
+/**
+ * How many are new, after a row's words: " · 2 new" while the notice is unread and more than one
+ * thing happened; nothing once it is read. The board keeps counting what happened there; "new"
+ * is what the person has not read.
+ */
+export const newCount = (notice: Pick<InboxNotice, "count" | "state">) =>
+	notice.state === "unread" && notice.count > 1 ? ` · ${notice.count} new` : ""
+
+/**
+ * Where a status change took an issue or a project, by the status's own name: the board says the status it was
+ * given as the change's words. Undefined for any other notice, and from a board before it.
+ */
+const movedTo = (notice: Pick<InboxNotice, "subjectType" | "reason" | "latest" | "excerpt">) => {
+	if ((notice.latest ?? notice.reason) !== "status") {
+		return undefined
+	}
+	const issue = STATUSES.find((each) => each === notice.excerpt)
+	const project = PROJECT_STATUSES.find((each) => each === notice.excerpt)
+	return notice.subjectType === "issue" && issue !== undefined
+		? statusLabel[issue]
+		: notice.subjectType === "project" && project !== undefined
+			? projectStatusLabel[project]
+			: undefined
+}
+
+/** What happened, in the words a row says it: "Ada mentioned you". */
+export const whatHappened = (notice: InboxNotice, who: string) => {
+	const more = newCount(notice)
+	const via = notice.via === null ? "" : ` via ${notice.via}`
+	const to = movedTo(notice)
+	const said = {
+		mention: `${who}${via} mentioned you`,
+		// said in a direct conversation: to the people in it, so to you
+		direct: `${who}${via} wrote to you`,
+		assigned: `${who}${via} assigned it to you`,
+		regressed: "It came back after it was resolved",
+		automation_off: "It turned itself off",
+		triggers_dropped: "It let triggers go",
+		bot_said: `${who} answered on its own`,
+		// a session says what happened in Kira's own words, not a person's: a browser notice may too
+		session: notice.excerpt ?? "It changed how it stands",
+		lead: `${who}${via} finished the last open issue`,
+		update: `${who}${via} posted an update`,
+		status: to === undefined ? `${who}${via} changed its status` : `${who}${via} moved it to ${to}`,
+		suggested: `${who}${via} suggested changes`,
+		unassigned:
+			notice.subjectType === "issue"
+				? `${who}${via} removed its assignee from the workspace`
+				: `${who}${via} removed its lead from the workspace`,
+		reply: `${who}${via} replied`,
+	}
+	// a reason added since this page was loaded: said in general words
+	// the words go with who did the latest; a server from before says only the strongest reason
+	const reason = notice.latest ?? notice.reason
+	return `${isNoticeReason(reason) ? said[reason] : `${who}${via} did something there`}${more}`
+}
+
+/**
+ * Whether a tab lists a notice: Everything lists all; Mentions and Assigned each list a notice
+ * any of whose reasons is theirs. A server from before names the strongest reason only.
+ */
+export const inTab = (
+	shows: "all" | "mentions" | "assigned" | "approvals",
+	notice: Pick<InboxNotice, "reason" | "reasons">,
+) => {
+	const reason = shows === "mentions" ? "mention" : "assigned"
+	return shows === "all" || notice.reasons.includes(reason) || notice.reason === reason
+}
+
+/**
+ * Who did what a row says, as the list draws them before it: a person by their face; an
+ * automation, a bot or a coding session telling in its own words by its mark.
+ */
+const actorOf = (notice: InboxNotice, actors: ReadonlyArray<Actor>): InboxActor => {
+	const kind =
+		notice.subjectType === "automation"
+			? "routine"
+			: notice.subjectType === "bot"
+				? "agent"
+				: notice.subjectType === "code_session"
+					? "system"
+					: "person"
+	return { id: notice.by, name: nameOf(actors, notice.by), kind }
+}
+
+/** A notice as an inbox row: its subject, what happened, and a link to it. */
+const rowOf = (
+	notice: InboxNotice,
+	prefix: string,
+	actors: ReadonlyArray<Actor>,
+	shows: InboxShows,
+	rows: ReadonlyArray<RowCard>,
+): InboxItem => {
+	const issue = notice.subjectType === "issue" && notice.number !== null
+	// a table's row is named by its row, its table beside it as an issue's key is; until its card
+	// is read, by its table
+	const row =
+		notice.subjectType === "row" ? rows.find((card) => card.id === notice.subject) : undefined
+	const via = notice.via === null ? null : nameOf(actors, notice.via)
+	// an automation, a bot doing what it does on its own, or a coding session tells in its own words
+	const told =
+		(notice.subjectType === "automation" ||
+			notice.subjectType === "bot" ||
+			notice.subjectType === "code_session") &&
+		notice.excerpt !== null
+	return {
+		id: String(notice.id),
+		title: row === undefined ? notice.title : row.name === "" ? "Untitled row" : row.name,
+		// an automation says why outright: "It turned itself off: 3 runs in a row failed."
+		...(told
+			? { summary: `${notice.excerpt}${newCount(notice)}` }
+			: {
+					summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
+					// a status's word is said in the summary, by its name
+					...(notice.excerpt === null || movedTo(notice) !== undefined
+						? {}
+						: { detail: saidIn(notice.excerpt, actors) }),
+				}),
+		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
+		actor: actorOf(notice, actors),
+		...(row === undefined ? {} : { prefix: row.tableTitle }),
+		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
+		// of subject added since this page was loaded opens where the server says.
+		href:
+			notice.subjectType === "automation"
+				? automationHref(notice.subject)
+				: notice.subjectType === "code_session"
+					? codeSessionHref(notice.subject)
+					: notice.subjectType === "bot" && notice.path !== null
+						? notice.path
+						: !isSubjectType(notice.subjectType) && notice.path !== null
+							? notice.path
+							: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
+		at: new Date(notice.at).toISOString(),
+		read: notice.state !== "unread",
+	}
+}
+
+/** The row a held command has in the list: no notice has such an id, which is a number. */
+const APPROVAL_ROW = "approval:"
+export const approvalRow = (id: string) => `${APPROVAL_ROW}${id}`
+
+/** The row of what is open beside the list, by the list's own ids. */
+export const openRow = (open: InboxOpen): string | null =>
+	open._tag === "None" ? null : open._tag === "Approval" ? approvalRow(open.id) : open.id
+
+/**
+ * A command a bot sent that waits for a yes, as an inbox row: what it wants, who asks, and a link to
+ * it in full, where it is answered. It leaves when it is answered, never by being read or done with.
+ */
+const heldRow = (
+	approval: HeldCommand,
+	actors: ReadonlyArray<Actor>,
+	me: string | null,
+	shows: "all" | "approvals",
+): InboxItem => {
+	const client = approval.client ?? nameOf(actors, approval.bot)
+	return {
+		id: approvalRow(approval.id),
+		title: saidOf(approval, client).sentence,
+		summary: `Asked by ${askerOf(approval, actors)}`,
+		actor: { id: approval.bot, name: client, kind: "agent" },
+		href: approvalHref(shows, approval.id),
+		at: new Date(approval.askedAt).toISOString(),
+		read: false,
+		fixed: true,
+		needsYou: !theirsAlone(approval) || approval.for === me,
+	}
+}
+
+const InboxNoticesMessage = UiSchema.TaggedEnum({
+	Opened: { item: Schema.String },
+	/**
+	 * walked to by j or k while a notice is open beside the list: it opens in that one's place at
+	 * `href`, and is read as a click on it reads it
+	 */
+	Walked: { item: Schema.String, href: Schema.String },
+	/** walked to by j or k, a held command: it opens, and stays until it is answered */
+	WalkedToApproval: { href: Schema.String },
+	Followed: {},
+	/** a list picked in the filter menu: its own address opens */
+	PickedList: { list: Schema.Literals(["all", "mentions", "assigned", "approvals"]) },
+	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
+	/** done, with what it was before and what it is called: what Undo needs and what its bar says */
+	Done: { item: Schema.String, was: Schema.Literals(["read", "unread"]), title: Schema.String },
+	/** the bar's Undo (or Z), for the notice the bar names */
+	Undone: { item: Schema.String },
+	Marked: { reason: Schema.NullOr(Schema.String) },
+})
+
+/**
+ * The last notice marked done on this visit, kept so it can be brought back as it was: one tap
+ * takes a notice out of the list, and nothing else in the app lists a done one.
+ */
+const LastDone = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Done", {
+		item: Schema.String,
+		was: Schema.Literals(["read", "unread"]),
+		title: Schema.String,
+	}),
+])
+
+/**
+ * What this app's inbox turns on, in one place: its page gives the list exactly this, and the keys
+ * sheet reads the same value, so a tool turned on here (choices to snooze until, say) shows its key
+ * in the sheet without anyone remembering to add it.
+ */
+export const INBOX_SETUP: Pick<
+	InboxProps,
+	"label" | "placement" | "arrange" | "tools" | "snoozeChoices"
+> & { readonly undoes?: boolean } = {
+	label: "Inbox",
+	placement: "side",
+	arrange: true,
+	undoes: true,
+}
+
+/**
+ * The signed-in person's inbox as a list: what needs them, newest first, under a heading with its
+ * filter. On a wide frame it is the sidebar, beside the page that shows the open notice
+ * (InboxPage.ts); on a phone it is the page. Opening a row shows its record and marks it read; done
+ * takes it out until something new happens there.
+ */
+export const InboxNotices = Html.component({
+	name: "InboxNotices",
+	// the shell's clock: this screen says how long ago things were
+	reads: { locale: localeSource, now: nowSource },
+	props: Schema.Struct({
+		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
+		open: Schema.NullOr(Schema.String),
+		/**
+		 * "beside": in the sidebar, where the page beside it says what an inbox with nothing in it has
+		 * to say. "alone", the default: the whole page, which says it here.
+		 */
+		stands: Schema.optional(Schema.Literals(["beside", "alone"])),
+	}),
+	model: Schema.Struct({ last: LastDone }),
+	message: InboxNoticesMessage,
+	queries: {
+		inbox: { query: InboxOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		// every member's bots, by name: someone else's bot is named like your own
+		named: { query: BotNames, args: () => ({}) },
+		// the people outside the team, by name: who wrote what an import brought in
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
+		// a direct conversation is named by who else is in it, never by its stored title
+		channels: { query: Channels, args: () => ({}) },
+		// the cards above the list: while any waits, the inbox is not empty
+		approvals: { query: ApprovalsOf, args: () => ({}) },
+		// the rows its notices are about, by their names: a notice says only its row's table
+		rows: {
+			query: RowCardsOf,
+			args: ({ queries }) => {
+				const ids = [
+					...new Set(
+						Option.getOrUndefined(AsyncResult.value(queries.inbox))
+							?.entries.filter((entry) => entry.subjectType === "row")
+							.map((entry) => entry.subject),
+					),
+				].toSorted()
+				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
+			},
+		},
+	},
+}).make({
+	init: () => ({ last: { _tag: "None" as const } }),
+	update: ($, message) => {
+		const marked = settledAs((reason) => InboxNoticesMessage.Marked({ reason }))
+		const mark = (item: string, state: "read" | "unread" | "done") =>
+			MarkNotice.make({ id: Number(item), state }).pipe(marked)
+		return InboxNoticesMessage.match(message, {
+			// the row is a link: the page it names opens on its own
+			Opened: ({ item }) => $.run(mark(item, "read")),
+			Walked: ({ item, href }) =>
+				$.run(
+					FollowLink.make({ href }).pipe(Command.as(InboxNoticesMessage.Followed())),
+					mark(item, "read"),
+				),
+			WalkedToApproval: ({ href }) =>
+				$.run(FollowLink.make({ href }).pipe(Command.as(InboxNoticesMessage.Followed()))),
+			Followed: () => $.model,
+			PickedList: ({ list }) =>
+				$.run(
+					FollowLink.make({ href: inboxHref(list) }).pipe(
+						Command.as(InboxNoticesMessage.Followed()),
+					),
+				),
+			Read: ({ items, read }) => {
+				const [first, ...rest] = items.map((item) => mark(item, read ? "read" : "unread"))
+				return first === undefined ? $.model : $.run(first, ...rest)
+			},
+			// a second done replaces the first: the bar offers back the last one only
+			Done: ({ item, was, title }) =>
+				// done with the one that is open: its page gives way to the list's own, as the row does
+				$.props.open === item
+					? $.set({ last: { _tag: "Done", item, was, title } }).run(
+							mark(item, "done"),
+							FollowLink.make({ href: inboxHref($.props.shows) }).pipe(
+								Command.as(InboxNoticesMessage.Followed()),
+							),
+						)
+					: $.set({ last: { _tag: "Done", item, was, title } }).run(mark(item, "done")),
+			// only the notice the bar names; asked for another (a bar that has since changed), nothing
+			Undone: ({ item }) => {
+				const { last } = $.model
+				return last._tag === "Done" && last.item === item
+					? $.set({ last: { _tag: "None" } }).run(mark(item, last.was))
+					: $.model
+			},
+			Marked: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(ToastProvider, showToast({ id: "inbox", title: reason, variant: "danger" })),
+		})
+	},
+	view: (h, model) => {
+		const now = nowOf(h)
+		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
+		const shown = (inbox?.entries ?? []).filter((notice) => inTab(h.props.shows, notice))
+		const { shows } = h.props
+		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
+		const prefix = prefixShown(h.queries.me)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
+		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+		const held = Option.getOrUndefined(AsyncResult.value(h.queries.approvals))
+		const waiting = (held ?? []).filter((approval) => approval.state === "asked")
+		const rowCards = Option.getOrElse(AsyncResult.value(h.queries.rows), () => [])
+		const titled = (notice: InboxNotice): InboxNotice =>
+			notice.subjectType === "channel"
+				? {
+						...notice,
+						title: channelTitle({ id: notice.subject, title: notice.title }, channels, me, actors),
+					}
+				: notice
+		// the held commands' list draws no notice rows: those are only ever of the three notice lists
+		const listed: InboxShows = shows === "approvals" ? "all" : shows
+		const items = [
+			// what waits for a yes first, the one that has waited longest on top
+			...(shows === "all" || shows === "approvals"
+				? waiting.map((approval) => heldRow(approval, actors, me, shows))
+				: []),
+			...(shows === "approvals"
+				? []
+				: shown.map((notice) => rowOf(titled(notice), prefix, actors, listed, rowCards))),
+		]
+		// how many of each the filter menu offers, as the list's own address counts them
+		const counts: Record<InboxList, number> = {
+			all: (inbox?.unread.all ?? 0) + waiting.length,
+			mentions: inbox?.unread.mention ?? 0,
+			assigned: inbox?.unread.assigned ?? 0,
+			approvals: waiting.length,
+		}
+		// beside the open page, that page has the empty words: the column leaves them to it
+		const silent = h.props.stands === "beside"
+		// the empty words wait for what the list holds to be read: until then something may yet come
+		const reading =
+			(shows !== "approvals" && inbox === undefined) ||
+			((shows === "all" || shows === "approvals") && AsyncResult.isInitial(h.queries.approvals))
+		if (failed && shows !== "approvals") {
+			return NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
+		}
+		return Inbox(h, {
+			key: "inbox",
+			props: {
+				...INBOX_SETUP,
+				...(shows === "all"
+					? {}
+					: { heading: LISTS.find(({ list }) => list === shows)?.name ?? "Inbox" }),
+				// the page's list: j and k reach it from anywhere on the page
+				pageKeys: true,
+				items,
+				current: h.props.open,
+				...(silent ? { empty: "" } : {}),
+				// the shell's shared time; before its first reading the list goes without
+				...(now === null ? {} : { now: new Date(now).toISOString() }),
+				loading: reading,
+				undo:
+					model.last._tag === "Done"
+						? { id: model.last.item, text: `Done: ${model.last.title}` }
+						: null,
+			},
+			onEmit: only({
+				// a held command is not read by being opened: its answer is what takes it away
+				RequestedOpen: ({ item }) =>
+					item.startsWith(APPROVAL_ROW) ? undefined : InboxNoticesMessage.Opened({ item }),
+				// only a notice that opens beside the list, in the open one's place: one that
+				// opens on a page of its own (an automation, a session) is not walked into
+				RequestedFollow: ({ item }) => {
+					const href = items.find((row) => row.id === item)?.href
+					return href === undefined
+						? undefined
+						: item.startsWith(APPROVAL_ROW)
+							? InboxNoticesMessage.WalkedToApproval({ href })
+							: href.startsWith(noticeHref(listed, item))
+								? InboxNoticesMessage.Walked({ item, href })
+								: undefined
+				},
+				RequestedRead: ({ items, read }) => InboxNoticesMessage.Read({ items, read }),
+				RequestedDone: ({ item }) => {
+					const notice = shown.find((entry) => String(entry.id) === item)
+					return InboxNoticesMessage.Done({
+						item,
+						was: notice?.state === "unread" ? "unread" : "read",
+						title: notice === undefined ? "a notice" : titled(notice).title,
+					})
+				},
+				RequestedUndo: ({ id }) => InboxNoticesMessage.Undone({ item: id }),
+			}),
+			slots: {
+				trailing: Menu(h, {
+					key: "lists",
+					props: {
+						label: "Filter",
+						iconOnly: true,
+						icon: "funnel",
+						emphasis: "ghost",
+						size: "sm",
+						quiet: true,
+						align: "end",
+						// a pick goes somewhere, as a link does
+						closeOnPick: true,
+						entries: [
+							{
+								_tag: "Radio",
+								group: "list",
+								value: shows,
+								options: LISTS.map(({ list, name }) => ({
+									value: list,
+									label: counts[list] === 0 ? name : `${name} (${counts[list]})`,
+								})),
+							},
+						],
+					},
+					onEmit: only({
+						RequestedPickRadio: ({ value }) => {
+							const to = LISTS.find(({ list }) => list === value)
+							return to && InboxNoticesMessage.PickedList({ list: to.list })
+						},
+					}),
+				}),
+				// the same empty state every section shows: what isn't here, what will be
+				...(silent ? {} : { empty: emptyState(h, shows) }),
+			},
+		})
+	},
+})

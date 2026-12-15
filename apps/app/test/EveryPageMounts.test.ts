@@ -93,6 +93,7 @@ type Tag = keyof typeof AppRoute.routes
 const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	InboxFilter: { filter: "mentions" },
 	InboxNotice: { filter: "all", notice: "unknown" },
+	InboxApproval: { filter: "all", approval: "unknown" },
 	Issue: { key: "KIR-1", slug: "ship-it" },
 	IssueByKey: { key: "KIR-1" },
 	OldIssue: { key: "KIR-1", slug: "ship-it" },

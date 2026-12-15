@@ -45,6 +45,8 @@ export const InboxItem = /* @__PURE__ */ Schema.Struct({
 	needsYou: Schema.optional(Schema.Boolean),
 	/** why it no longer needs anything: "Completed since", "Answered by Ben" */
 	closed: Schema.optional(Schema.String),
+	/** it leaves only when what it asks is answered: no read, done or snooze on it */
+	fixed: Schema.optional(Schema.Boolean),
 	/** answers on the row while it's open: Allow, Deny */
 	actions: Schema.optional(Schema.Array(InboxAction)),
 })
@@ -89,6 +91,14 @@ export const InboxProps = /* @__PURE__ */ Schema.Struct({
 	preview: Schema.optional(Schema.Literals(["one-line", "two-lines"])),
 	/** how tightly rows sit: `comfortable` (the default) or `compact`, with shorter rows */
 	density: Schema.optional(Schema.Literals(["comfortable", "compact"])),
+	/**
+	 * where the list stands: the whole page (the default), or "side", a column beside the open row's
+	 * page. There a heading row holds the list's name and its controls as small icon buttons, `trailing`
+	 * after them, and a row says its title on one line and what happened, with the time, on the next.
+	 */
+	placement: Schema.optional(Schema.Literals(["page", "side"])),
+	/** the heading row's words in a "side" list; the label by default */
+	heading: Schema.optional(Schema.String),
 	/** shows a Display menu: oldest first, and unread rows on top */
 	arrange: Schema.optional(Schema.Boolean),
 	/** what an empty inbox says: "You're all caught up" */
@@ -297,7 +307,7 @@ const InboxDefinition = /* @__PURE__ */ Component.define({
 	reads: { locale: localeSource, theme: themeSource },
 	// `empty`: the browser's inbox places it; the terminal's and the native one's leave it out.
 	// `trailing`: the caller's own tools (an AI menu, say) at the end of the native views row, where
-	// a phone has no room for a row of their own; the browser's caller has that room above the list
+	// a phone has no room for a row of their own; the browser draws it in a "side" list's heading
 	slots: ["empty", "trailing"],
 	restore: (model) => ({ ...model, snoozing: null }),
 })
@@ -314,6 +324,8 @@ export const InboxLogic = InboxDefinition.logic({
 		const model = $.model
 		const rows = shownRows(props, model)
 		const has = (id: string) => props.items.some((i) => i.id === id)
+		/** a row its person may mark, put off or be done with */
+		const free = (id: string) => props.items.some((i) => i.id === id && i.fixed !== true)
 		// a row leaving the view (done, snoozed) hands focus to its neighbour, or to none, so the
 		// person keeps going from the keyboard
 		const moveOn = (id: string) => {
@@ -345,6 +357,8 @@ export const InboxLogic = InboxDefinition.logic({
 							? $.evolve({ focus: to }).emit(InboxEvents.RequestedFollow({ item: to }))
 							: $.evolve({ focus: to })
 				}
+				// a row that only its answer takes away opens, and nothing else
+				if (row.fixed === true && key !== "Enter") return $.model
 				switch (key) {
 					case "Enter":
 						return $.evolve({ focus: row.id }).emit(InboxEvents.RequestedOpen({ item: row.id }))
@@ -364,13 +378,13 @@ export const InboxLogic = InboxDefinition.logic({
 			ClickedOpen: ({ item }) =>
 				has(item) ? $.evolve({ focus: item }).emit(InboxEvents.RequestedOpen({ item })) : $.model,
 			ClickedRead: ({ item, read }) =>
-				has(item) && canRead(props) ? $.emit(InboxEvents.RequestedRead({ items: [item], read })) : $.model,
+				free(item) && canRead(props) ? $.emit(InboxEvents.RequestedRead({ items: [item], read })) : $.model,
 			ClickedDone: ({ item }) =>
-				has(item) && canDone(props) ? moveOn(item).emit(InboxEvents.RequestedDone({ item })) : $.model,
+				free(item) && canDone(props) ? moveOn(item).emit(InboxEvents.RequestedDone({ item })) : $.model,
 			ClickedItemAction: ({ item, action }) =>
 				actionOf(props, item, action) === undefined ? $.model : $.emit(InboxEvents.RequestedAction({ item, action })),
 			ClickedSnooze: ({ item, until }) =>
-				has(item) && (props.snoozeChoices ?? []).some((c) => c.until === until)
+				free(item) && (props.snoozeChoices ?? []).some((c) => c.until === until)
 					? moveOn(item).emit(InboxEvents.RequestedSnooze({ item, until }))
 					: $.model,
 			ClickedUnsnooze: ({ item }) =>
@@ -378,7 +392,7 @@ export const InboxLogic = InboxDefinition.logic({
 			ClickedUndo: () => (props.undo == null ? $.model : $.emit(InboxEvents.RequestedUndo({ id: props.undo.id }))),
 			ClickedMarkAllRead: () => {
 				const unread = inboxRows(props.items, "all", props.now)
-					.filter((i) => !i.read)
+					.filter((i) => !i.read && i.fixed !== true)
 					.map((i) => i.id)
 				return unread.length === 0 || !canRead(props) ? $.model : $.emit(InboxEvents.RequestedRead({ items: unread, read: true }))
 			},

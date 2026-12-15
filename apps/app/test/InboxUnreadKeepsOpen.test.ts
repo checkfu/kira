@@ -5,7 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -35,7 +35,7 @@ const TheInbox = (open: string) =>
 						view: () =>
 							ToastProvider(h, {
 								props: {},
-								view: () => InboxPage(h, { key: "inbox", props: { shows: "all", open } }),
+								view: () => InboxNotices(h, { key: "inbox", props: { shows: "all", open } }),
 							}),
 					}),
 			}),
@@ -62,7 +62,7 @@ const seeded = () =>
 		board.notices.mark(opened?.id ?? 0, "read", person(BEA, 5))
 	})
 
-const views = HtmlLocator.role("radiogroup", { name: "Inbox views" })
+const unreadOnly = HtmlLocator.role("button", { name: "Unread only" })
 
 describe("the Unread view", () => {
 	it("keeps the open notice's row, read as it now is, beside the unread ones", async () => {
@@ -70,7 +70,7 @@ describe("the Unread view", () => {
 		const open = board.notices.inbox(BEA).entries.find((entry) => entry.subject === "c1")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox(String(open?.id)), {})
-			yield* page.click(Locator.inside(views, HtmlLocator.role("radio", { name: /^Unread/u })))
+			yield* page.click(unreadOnly)
 			yield* page.expect(HtmlLocator.role("link", { name: /launch/u })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: /general/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
@@ -86,7 +86,7 @@ describe("the Unread view", () => {
 		}
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox("none"), {})
-			yield* page.click(Locator.inside(views, HtmlLocator.role("radio", { name: /^Unread/u })))
+			yield* page.click(unreadOnly)
 			yield* page.expect(Locator.text("Nothing unread.")).toExist()
 			yield* page.expect(Locator.text("Nothing needs you")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

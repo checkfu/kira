@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { describe, it } from "vitest"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -34,7 +34,7 @@ const inboxShowing = (shows: "mentions" | "assigned") =>
 						view: () =>
 							ToastProvider(h, {
 								props: {},
-								view: () => InboxPage(h, { key: "inbox", props: { shows, open: null } }),
+								view: () => InboxNotices(h, { key: "inbox", props: { shows, open: null } }),
 							}),
 					}),
 			}),
