@@ -58,6 +58,8 @@ export default KiraServer.make(
 				board().deploysSeen(batch).pipe(Effect.orDie),
 			// an email to an automation, for the workspace to take or send back
 			mailed: (mail: Mail) => board().mailed(mail).pipe(Effect.orDie),
+			// whether an address is an automation's, before its message is read
+			knows: (to: string) => board().knows(to).pipe(Effect.orDie),
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
 				const path = pathOf(request.url)
