@@ -1053,8 +1053,8 @@ export const handlers = (
 			change("MachineRevoke", headers, (actor) => board.machines.revoke(id, actor)),
 		NotificationsGet: (_, { headers }) =>
 			read("NotificationsGet", headers, (actor) => board.notices.settings(actor.for ?? actor.by)),
-		NotificationsSet: ({ browser }, { headers }) =>
-			change("NotificationsSet", headers, (actor) => board.notices.setSettings({ browser }, actor)),
+		NotificationsSet: (settings, { headers }) =>
+			change("NotificationsSet", headers, (actor) => board.notices.setSettings(settings, actor)),
 		InboxRead: (_, { headers }) =>
 			read("InboxRead", headers, (actor) =>
 				board.notices.inbox(actor.for ?? actor.by, board.readerOf(actor)),

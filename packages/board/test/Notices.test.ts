@@ -52,10 +52,15 @@ describe("notices", () => {
 	it("are shown by the browser unless a person turns it off, for themselves only", () => {
 		const from = memory()
 		const made = board(from)
-		assert.deepStrictEqual(made.notices.settings(ADA), { browser: true })
-		assert.deepStrictEqual(made.notices.setSettings({ browser: false }, ada()), { browser: false })
-		assert.deepStrictEqual(made.notices.settings(ADA), { browser: false })
-		assert.deepStrictEqual(made.notices.settings(BEN), { browser: true })
+		assert.deepStrictEqual(made.notices.settings(ADA), { browser: true, sound: false })
+		assert.deepStrictEqual(made.notices.setSettings({ browser: false, sound: true }, ada()), {
+			browser: false,
+			sound: true,
+		})
+		// a page from before the sound names no sound: it stays on
+		made.notices.setSettings({ browser: false }, ada())
+		assert.deepStrictEqual(made.notices.settings(ADA), { browser: false, sound: true })
+		assert.deepStrictEqual(made.notices.settings(BEN), { browser: true, sound: false })
 		let refused = false
 		try {
 			made.notices.setSettings({ browser: true }, adasClaude)
@@ -67,7 +72,7 @@ describe("notices", () => {
 		const into = memory()
 		const copy = makeBoard(into)
 		restore(into, backup(from))
-		assert.deepStrictEqual(copy.notices.settings(ADA), { browser: false })
+		assert.deepStrictEqual(copy.notices.settings(ADA), { browser: false, sound: true })
 	})
 
 	it("reads mentions as member emails, or a name exactly one member has, each once", () => {

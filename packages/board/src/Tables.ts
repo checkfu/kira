@@ -2148,5 +2148,8 @@ CREATE TABLE code_terminals (
 	updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX code_terminals_of_session ON code_terminals (session, created_at);
+	// a short sound when a session of a person's comes to rest or asks: off until they turn it on
+	`
+ALTER TABLE person_settings ADD COLUMN notify_sound INTEGER NOT NULL DEFAULT 0;
 `,
 ]

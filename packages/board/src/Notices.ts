@@ -132,10 +132,19 @@ export type InboxNotice = typeof InboxNotice.Type
 export const NotifySettings = Schema.Struct({
 	/** a notice from the browser while Kira is open in a tab that isn't in front */
 	browser: Schema.Boolean,
+	/** a short sound when a session of theirs comes to rest or asks; false from a server before it */
+	sound: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type NotifySettings = typeof NotifySettings.Type
 
-const SettingsRow = Schema.Struct({ browser: Schema.Int })
+/** A change to it: a page from before the sound does not name it, and it stays as it is. */
+export const NotifyChange = Schema.Struct({
+	browser: Schema.Boolean,
+	sound: Schema.optional(Schema.Boolean),
+})
+export type NotifyChange = typeof NotifyChange.Type
+
+const SettingsRow = Schema.Struct({ browser: Schema.Int, sound: Schema.Int })
 
 /**
  * What an automation tells the person who turned it on. Kept apart from `entries`, so a page from
@@ -845,6 +854,17 @@ export const makeNotices = (sql: Sql) => {
 			at,
 		)
 
+	/** How the person hears of things: notices on unless they turned them off, the sound off until they turn it on. */
+	const settingsOf = (person: string): NotifySettings => {
+		const [row] = rows(
+			sql,
+			SettingsRow,
+			"SELECT notify_browser AS browser, notify_sound AS sound FROM person_settings WHERE person = ?",
+			person,
+		)
+		return { browser: row === undefined || row.browser === 1, sound: row?.sound === 1 }
+	}
+
 	return {
 		tell,
 
@@ -1237,27 +1257,21 @@ export const makeNotices = (sql: Sql) => {
 			}
 		},
 
-		/** How the person hears of things: on, unless they turned it off. */
-		settings: (person: string): NotifySettings => {
-			const [row] = rows(
-				sql,
-				SettingsRow,
-				"SELECT notify_browser AS browser FROM person_settings WHERE person = ?",
-				person,
-			)
-			return { browser: row === undefined || row.browser === 1 }
-		},
+		settings: settingsOf,
 
 		/** Changes the caller's own choice. Personal: no history. */
-		setSettings: (settings: NotifySettings, actor: Actor): NotifySettings => {
+		setSettings: (change: NotifyChange, actor: Actor): NotifySettings => {
 			personOnly("Notifications", actor)
+			const person = personOf(actor)
+			const sound = change.sound ?? settingsOf(person).sound
 			sql.run(
-				`INSERT INTO person_settings (person, notify_browser) VALUES (?, ?)
-				ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser`,
-				personOf(actor),
-				settings.browser ? 1 : 0,
+				`INSERT INTO person_settings (person, notify_browser, notify_sound) VALUES (?, ?, ?)
+				ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser, notify_sound = excluded.notify_sound`,
+				person,
+				change.browser ? 1 : 0,
+				sound ? 1 : 0,
 			)
-			return settings
+			return { browser: change.browser, sound }
 		},
 
 		/** Whether the person follows the thread. */
