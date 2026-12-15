@@ -238,7 +238,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	 */
 	Schema.TaggedStruct("Rotating", { ids: Schema.Array(Schema.String), origin: P, startAngle: Schema.Number, from: Schema.Number, angle: Schema.Number, bounds: B }),
 	Schema.TaggedStruct("Marquee", { start: P, current: P, base: Schema.Array(Schema.String), scope: Schema.NullOr(Schema.String) }),
-	Schema.TaggedStruct("Creating", { kind: Schema.String, start: P, current: P, from: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) }),
+	/** a shape on the draw: `centred` while Alt makes the pressed point its middle, not its corner */
+	Schema.TaggedStruct("Creating", { kind: Schema.String, start: P, current: P, centred: Schema.Boolean, from: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) }),
 	Schema.TaggedStruct("Drawing", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) }),
 	/** the pen tool's path so far, in world units: a press adds a node, a drag pulls out its curve */
 	Schema.TaggedStruct("Penning", { nodes: Schema.Array(PathNode), dragging: Schema.Boolean }),
@@ -518,6 +519,13 @@ export const endChange = (index: SceneIndex, g: Extract<Gesture, { readonly _tag
 	)
 	return patch([{ id: line.id, patch: { from, to, ...boxFromPoints(from, to) } }])
 }
+
+/** What Alt draws from its middle: everything with a box. A line's ends and a text's start stay where they were pressed. */
+const fromMiddle = (kind: string) => kind !== "line" && kind !== "arrow" && kind !== "text"
+
+/** The box of the shape on the draw: from corner to corner, or about the pressed point. */
+export const creatingBox = (g: Extract<Gesture, { readonly _tag: "Creating" }>): Box =>
+	boxFromPoints(g.centred ? { x: 2 * g.start.x - g.current.x, y: 2 * g.start.y - g.current.y } : g.start, g.current)
 
 type End = NonNullable<Shape["from"]>
 
@@ -891,7 +899,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			if (edit && editTools.has(tool)) {
 				const leaf = message.target === null ? null : pickTarget(index, message.target, null, false)
-				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), from: tool === "arrow" || tool === "line" ? (leaf ?? attachNear(index, p, m.camera.zoom)) : null, to: null } })
+				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), centred: false, from: tool === "arrow" || tool === "line" ? (leaf ?? attachNear(index, p, m.camera.zoom)) : null, to: null } })
 			}
 			// the select tool
 			if (message.handle !== null && message.handle !== "") {
@@ -1072,7 +1080,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const reached = g.kind === "arrow" || g.kind === "line" ? (pickTarget(index, message.target, null, false) ?? attachNear(index, current, base.camera.zoom)) : null
 					// not the shape it started on: an arrow from a shape to itself has no length
 					const to = reached === g.from ? null : reached
-					return { model: { ...base, gesture: { ...g, current, to: to === g.from ? null : to } }, events: presence }
+					return { model: { ...base, gesture: { ...g, current, centred: message.alt && fromMiddle(g.kind), to: to === g.from ? null : to } }, events: presence }
 				}
 				case "Drawing":
 					return { model: { ...base, gesture: { ...g, points: thinPoints([...g.points, [p.x, p.y]], 1.5 / m.camera.zoom) } }, events: presence }
@@ -1213,12 +1221,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 						// a click places the picture at its size, up to 480 wide; a drag sets the size
 						const scale = Math.min(1, 480 / Math.max(1, image.w))
 						const w = Math.round(image.w * scale), h = Math.round(image.h * scale)
-						const b = drag ? boxFromPoints(g.start, g.current) : box(g.start.x - w / 2, g.start.y - h / 2, w, h)
+						const b = drag ? creatingBox(g) : box(g.start.x - w / 2, g.start.y - h / 2, w, h)
 						shape = newShape(props, "image", id, { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(1, Math.round(b.w)), h: Math.max(1, Math.round(b.h)) }, { src: image.src, name: nextName(props.shapes, "image"), ...(image.uploading === true && { uploading: true }) })
 					} else {
 						const sizes: Partial<Record<ShapeKind, readonly [number, number]>> = { frame: [100, 100], rect: [100, 100], ellipse: [100, 100], diamond: [120, 100], text: [120, 24], sticky: [200, 200] }
 						const [w, h] = sizes[kind] ?? [100, 100]
-						const b = drag ? boxFromPoints(g.start, g.current) : kind === "text" ? box(g.start.x, g.start.y - 12, w, h) : box(g.start.x - w / 2, g.start.y - h / 2, w, h)
+						const b = drag ? creatingBox(g) : kind === "text" ? box(g.start.x, g.start.y - 12, w, h) : box(g.start.x - w / 2, g.start.y - h / 2, w, h)
 						shape = newShape(props, kind, id, { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(1, Math.round(b.w)), h: Math.max(1, Math.round(b.h)) })
 					}
 					const board = kind === "frame" ? null : boardAt(index, g.start, new Set())

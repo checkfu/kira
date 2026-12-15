@@ -21,7 +21,7 @@ import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type P
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -1404,7 +1404,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					)
 				})(),
 				gesture._tag === "Creating" && (() => {
-					const b = boxToScreen(camera, boxFromPoints(gesture.start, gesture.current))
+					const b = boxToScreen(camera, creatingBox(gesture))
 					const a = toScreen(camera, gesture.start), z = toScreen(camera, gesture.current)
 					// the shapes an arrow will attach to light up as it reaches them
 					const bound = [gesture.from, gesture.to].flatMap((id) => { const s = id === null ? undefined : live.byId.get(id); return s === undefined ? [] : [s] })
