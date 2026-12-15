@@ -776,6 +776,15 @@ const unplaced = <L extends { readonly styles: Readonly<Record<string, string>> 
 	return { ...layer, styles }
 }
 
+// Files carried over the canvas may be let go on it; without this the browser would leave the
+// design to show the file
+const onFilesOver = (event: DragEvent) => {
+	if (event.dataTransfer?.types.includes("Files") === true) {
+		event.preventDefault()
+		event.dataTransfer.dropEffect = "copy"
+	}
+}
+
 /** The stage's own gestures and readings: what it says as it is used and drawn. */
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
@@ -897,14 +906,6 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						}),
 				)
 				offer(StageMessage.Pasted({ html, near }))
-			}
-		}
-		// Files carried over the canvas may be let go on it; without this the browser would leave the
-		// design to show the file
-		const onFilesOver = (event: DragEvent) => {
-			if (event.dataTransfer?.types.includes("Files") === true) {
-				event.preventDefault()
-				event.dataTransfer.dropEffect = "copy"
 			}
 		}
 		const onFilesDropped = (event: DragEvent) => {

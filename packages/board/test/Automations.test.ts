@@ -2153,17 +2153,15 @@ describe("a run's steps", () => {
 	})
 })
 
+const issueTrigger = (conditions: ReadonlyArray<EventCondition>, when?: EventWhen): Definition => ({
+	...morning,
+	trigger: { kind: "event", on: "issue", ...(when === undefined ? {} : { when }), conditions },
+})
+
 // KIR-325: an event trigger's conditions with the wider set of operators, what it was before the
 // change (was.<field>) and who made it (by, by_kind): the engine reads them as the unit tests of
 // Conditions.ts do, and the save-time check names what can never match.
 describe("an event trigger's conditions, wider", () => {
-	const issueTrigger = (
-		conditions: ReadonlyArray<EventCondition>,
-		when?: EventWhen,
-	): Definition => ({
-		...morning,
-		trigger: { kind: "event", on: "issue", ...(when === undefined ? {} : { when }), conditions },
-	})
 	const problemsOfTrigger = (conditions: ReadonlyArray<EventCondition>) =>
 		board()
 			.automations.saveDraft("a1", 0, issueTrigger(conditions), ada(11), "d1")

@@ -122,6 +122,9 @@ export interface BroughtIn {
 /** Keeps a file's bytes in the bucket under a key; false when they could not be kept. */
 export type Keep = (key: string, bytes: Uint8Array, kind: string) => Effect.Effect<boolean>
 
+const refused = <A>(work: () => A) =>
+	Effect.mapError(asking(work), (why) => new NotBrought({ why: why.message }))
+
 export const makeFromWeb = (
 	board: Pick<Board, "files" | "designs">,
 	keep: Keep,
@@ -140,8 +143,6 @@ export const makeFromWeb = (
 				yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new Uint8Array(bytes))),
 			)
 			const blob = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
-			const refused = <A>(work: () => A) =>
-				Effect.mapError(asking(work), (why) => new NotBrought({ why: why.message }))
 			const key = yield* refused(() =>
 				board.files.begin(
 					{ id, name: nameOf(url, kind), kind, size: bytes.length, digest },

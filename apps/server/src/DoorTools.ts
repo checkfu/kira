@@ -449,6 +449,28 @@ export const DoorTools = Toolkit.make(
 /** How long one reading of a hosted session's turn is answered again, rather than asking the host. */
 export const READ_AGAIN_AFTER = 10_000
 
+/** An answer in words with a picture beside it, never in it: base64 would bury the words. */
+const besides = (said: unknown, fileName: string, bytes: Uint8Array) => [
+	Prompt.makePart("text", { text: JSON.stringify(said) }),
+	Prompt.makePart("file", { mediaType: "image/png", fileName, data: Base64.encode(bytes) }),
+]
+
+// no page to ask: what needs one is refused as a read that can't be made now
+const unseen = () => Effect.fail(refusal("Unavailable"))
+
+/** Work that may be refused, its refusal in the words any of the door's has. */
+const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
+	Effect.flatMap(Effect.result(work), (done) =>
+		Effect.fromResult(
+			answering((): A => {
+				if (Result.isFailure(done)) {
+					throw done.failure
+				}
+				return done.success
+			}),
+		),
+	)
+
 /**
  * The door's tools, answered from one board: what the MCP server serves.
  * `hosted`: whether this workspace has an agents' host; `host`, the host
@@ -465,8 +487,6 @@ export const doorHandlers = (
 	keep?: Keep,
 ) => {
 	const door = makeDoor(board, hosted)
-	// no page to ask: what needs one is refused as a read that can't be made now
-	const unseen = () => Effect.fail(refusal("Unavailable"))
 	const eyes = looks ?? { look: unseen, measure: unseen, selections: unseen }
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
 	const ended = (id: string, at: number) => {
@@ -637,19 +657,6 @@ export const doorHandlers = (
 			return yield* Effect.fromResult(done)
 		})
 
-	/** Work that may be refused, its refusal in the words any of the door's has. */
-	const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
-		Effect.flatMap(Effect.result(work), (done) =>
-			Effect.fromResult(
-				answering((): A => {
-					if (Result.isFailure(done)) {
-						throw done.failure
-					}
-					return done.success
-				}),
-			),
-		)
-
 	/** A design's layer as a picture a page drew, with its bytes as data; or why there is none. */
 	const lookAt = (design: string, asked: PictureAsked) =>
 		Effect.gen(function* () {
@@ -691,12 +698,6 @@ export const doorHandlers = (
 				}),
 			)
 		})
-
-	/** An answer in words with a picture beside it, never in it: base64 would bury the words. */
-	const besides = (said: unknown, fileName: string, bytes: Uint8Array) => [
-		Prompt.makePart("text", { text: JSON.stringify(said) }),
-		Prompt.makePart("file", { mediaType: "image/png", fileName, data: Base64.encode(bytes) }),
-	]
 
 	const handlers = DoorTools.toLayer({
 		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),

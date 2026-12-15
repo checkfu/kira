@@ -26,6 +26,8 @@ const flow = (rule: { when: string; test?: RuleTest }): Def => ({
 	budget: 100,
 })
 
+const ada = (at: number) => person("ada@example.com", at)
+
 describe("an If rule's comparison", () => {
 	it("is judged by the agent service as the comparison, in its own words", () => {
 		const made = graphOf(flow({ when: testWords(over100), test: over100 }), () => undefined)
@@ -104,7 +106,6 @@ describe("an If rule's comparison", () => {
 
 	it("is checked as the draft is saved: the problem names the step, and a good one saves clean", () => {
 		const made = makeBoard(memory())
-		const ada = (at: number) => person("ada@example.com", at)
 		made.people.join("ada@example.com", "Ada", ada(1))
 		const bot = `agent_${"a".repeat(32)}`
 		made.bots.connect(bot, "Claude", ada(2))

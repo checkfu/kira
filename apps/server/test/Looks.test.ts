@@ -245,30 +245,30 @@ describe("an agent's look at a design", () => {
 	)
 })
 
-describe("an agent's look at a whiteboard", () => {
-	/** The same board and agent, with a whiteboard of two shapes. */
-	const drawn = (seats: ReadonlyArray<string>) => {
-		const set = setUp(seats)
-		set.board.docs.create({ id: "w1", title: "Flow", kind: "whiteboard" }, person(ADA, 6), "w1")
-		const see = (picture: Record<string, unknown>) => set.get({ doc: "w1", picture })
-		const draw = () =>
-			set.board.whiteboards.change(
-				"w1",
-				[
-					{
-						_tag: "Create",
-						shapes: [
-							{ id: "a", kind: "rect", name: "A", x: 0, y: 0, w: 100, h: 100 },
-							{ id: "b", kind: "rect", name: "B", x: 200, y: 0, w: 100, h: 100 },
-						],
-					},
-				],
-				person(ADA, 7),
-				"w2",
-			)
-		return { ...set, see, draw }
-	}
+/** The same board and agent, with a whiteboard of two shapes. */
+const drawn = (seats: ReadonlyArray<string>) => {
+	const set = setUp(seats)
+	set.board.docs.create({ id: "w1", title: "Flow", kind: "whiteboard" }, person(ADA, 6), "w1")
+	const see = (picture: Record<string, unknown>) => set.get({ doc: "w1", picture })
+	const draw = () =>
+		set.board.whiteboards.change(
+			"w1",
+			[
+				{
+					_tag: "Create",
+					shapes: [
+						{ id: "a", kind: "rect", name: "A", x: 0, y: 0, w: 100, h: 100 },
+						{ id: "b", kind: "rect", name: "B", x: 200, y: 0, w: 100, h: 100 },
+					],
+				},
+			],
+			person(ADA, 7),
+			"w2",
+		)
+	return { ...set, see, draw }
+}
 
+describe("an agent's look at a whiteboard", () => {
 	it.effect("is drawn by a page that has it open, from the shapes as they are kept now", () =>
 		Effect.gen(function* () {
 			const { asked, send, see, draw } = drawn([ADA])

@@ -135,6 +135,12 @@ export const ruleDefinition = (
 	}
 }
 
+const ids = (of: ReadonlyArray<RulePlace>) =>
+	of
+		.map((place) => place.automation)
+		.toSorted()
+		.join(" ")
+
 export const makeTriageRules = (
 	sql: Sql,
 	records: Pick<Records, "once" | "beat">,
@@ -200,11 +206,6 @@ export const makeTriageRules = (
 		arrange: (places: ReadonlyArray<RulePlace>, actor: Actor, key: string): TriageRulesShown => {
 			records.once(key, () => {
 				personOnly("SetBuiltInRule", actor)
-				const ids = (of: ReadonlyArray<RulePlace>) =>
-					of
-						.map((place) => place.automation)
-						.toSorted()
-						.join(" ")
 				if (ids(places) !== ids(standing().map(({ place }) => place))) {
 					throw refusal("Changed")
 				}

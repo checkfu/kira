@@ -55,16 +55,16 @@ export const barred = (gradient: Gradient, said: BarSaid): Gradient | undefined 
 	}
 }
 
+const indexOf = (target: EventTarget | null) => {
+	const knob = target instanceof Element ? target.closest<HTMLElement>("[data-stop]") : null
+	return knob === null ? undefined : Number(knob.dataset["stop"])
+}
+
 export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node: HTMLElement) =>
 	Stream.callback<BarSaid>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
-				const offer = (said: BarSaid) => Queue.offerUnsafe(queue, said)
 				let held: { index: number; from: string; x: number; y: number; far: boolean } | null = null
-				const indexOf = (target: EventTarget | null) => {
-					const knob = target instanceof Element ? target.closest<HTMLElement>("[data-stop]") : null
-					return knob === null ? undefined : Number(knob.dataset["stop"])
-				}
 				const now = () => node.dataset["gradient"] ?? ""
 				const along = (event: PointerEvent) => {
 					const bar = node.getBoundingClientRect()
@@ -76,7 +76,7 @@ export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node
 				}
 				const carried = (event: PointerEvent, live: boolean) => {
 					if (held !== null) {
-						offer({
+						Queue.offerUnsafe(queue, {
 							_tag: "Carried",
 							from: held.from,
 							index: held.index,
@@ -92,7 +92,7 @@ export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node
 					}
 					const index = indexOf(event.target)
 					if (index === undefined) {
-						offer({ _tag: "Added", at: along(event) })
+						Queue.offerUnsafe(queue, { _tag: "Added", at: along(event) })
 						return
 					}
 					held = { index, from: now(), x: event.clientX, y: event.clientY, far: false }
@@ -111,7 +111,7 @@ export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node
 					if (held?.far === true) {
 						carried(event, false)
 					} else if (held !== null) {
-						offer({ _tag: "Picked", index: held.index })
+						Queue.offerUnsafe(queue, { _tag: "Picked", index: held.index })
 					}
 					held = null
 				}
@@ -119,7 +119,7 @@ export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node
 				const onCancel = () => {
 					const stop = held === null ? undefined : readGradient(held.from)?.stops[held.index]
 					if (held?.far === true && stop !== undefined) {
-						offer({
+						Queue.offerUnsafe(queue, {
 							_tag: "Carried",
 							from: held.from,
 							index: held.index,
@@ -146,12 +146,19 @@ export const GradientBarTrack = Mount.makeStream("Design.GradientBar", {}, (node
 					event.preventDefault()
 					event.stopPropagation()
 					if (gone) {
-						offer({ _tag: "Removed", index })
+						Queue.offerUnsafe(queue, { _tag: "Removed", index })
 					} else if (picked) {
-						offer({ _tag: "Picked", index })
+						Queue.offerUnsafe(queue, { _tag: "Picked", index })
 					} else {
 						const at = stop.at + way * (event.shiftKey ? 10 : 1)
-						offer({ _tag: "Carried", from: now(), index, at, off: false, live: false })
+						Queue.offerUnsafe(queue, {
+							_tag: "Carried",
+							from: now(),
+							index,
+							at,
+							off: false,
+							live: false,
+						})
 					}
 				}
 				node.addEventListener("pointerdown", onDown)

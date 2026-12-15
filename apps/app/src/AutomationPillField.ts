@@ -230,6 +230,11 @@ export const PillField = <M>(h: Html.H<M>, options: PillFieldOptions<M>): View.C
 export const onlyMovesCaret = (edit: FormEdit): boolean =>
 	edit._tag === "MovedCaret" || edit._tag === "SteppedCaret"
 
+const place = (key: string, run: number, at: number) => {
+	const ref = RunRef.at(`${key}:${run}`)
+	return [HtmlCommand.focus(ref, silent), HtmlCommand.select(ref, silent, { start: at })] as const
+}
+
 /**
  * The commands a page runs after an edit that moved the caret: the run that holds it takes focus, and
  * the caret goes where the edit put it.
@@ -237,10 +242,6 @@ export const onlyMovesCaret = (edit: FormEdit): boolean =>
 export const pillFocus = (form: Form, edit: FormEdit) => {
 	const said = saidBy(form)
 	const moved = caretOf(form, edit)
-	const place = (key: string, run: number, at: number) => {
-		const ref = RunRef.at(`${key}:${run}`)
-		return [HtmlCommand.focus(ref, silent), HtmlCommand.select(ref, silent, { start: at })] as const
-	}
 	if (edit._tag === "SteppedCaret") {
 		return place(edit.field, edit.run, edit.at)
 	}
