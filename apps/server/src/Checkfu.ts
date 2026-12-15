@@ -1077,7 +1077,10 @@ const doorTools = botTools.slice(0, 1)
  * The host cannot make an agent that stops to ask before commands or file changes: its release has
  * no such thing. A failure of its own, so what is done about it never rests on a sentence.
  */
-export class CantAsk extends Data.TaggedError("CantAsk") {}
+export class CantAsk extends Schema.TaggedError<CantAsk, { readonly brand: unique symbol }>()(
+	"CantAsk",
+	{},
+) {}
 
 /** A failed answer, with what Checkfu said about it. */
 const failed = (response: HttpClientResponse.HttpClientResponse) =>
@@ -1613,7 +1616,7 @@ export const makeCheckfu = (
 				)
 			const can = yield* hostCan
 			if (asks === "commands_and_files" && !can.asks) {
-				return yield* new CantAsk()
+				return yield* new CantAsk({})
 			}
 			// a release without tools of Kira's own makes it with its defaults; any other refusal is the
 			// host's own, and makes nothing

@@ -1,7 +1,7 @@
 import { DEPTH } from "@kira/board/Docs"
 import type { Paged, TrackerDocument } from "@kira/board/TrackerImport"
 import * as Clock from "effect/Clock"
-import * as Data from "effect/Data"
+import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
 import { SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
@@ -217,7 +217,10 @@ const stepFrom = <E>(all: ReadonlyArray<Placed<E>>, from: number) => {
 }
 
 /** The upload's bytes couldn't be read from where they are kept. */
-export class UploadUnread extends Data.TaggedError("UploadUnread")<Record<never, never>> {}
+export class UploadUnread extends Schema.TaggedError<
+	UploadUnread,
+	{ readonly brand: unique symbol }
+>()("UploadUnread", {}) {}
 
 /** What the source needs: where an open import's upload is kept, and its bytes from there. */
 export interface HeldUpload {

@@ -12,7 +12,6 @@ import {
 import type { Unread, Wanted } from "@kira/board/FromWeb"
 import { asking } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import * as Option from "effect/Option"
@@ -35,7 +34,10 @@ const READ_WITHIN = "10 seconds"
 const REDIRECTS = 3
 
 /** Why an address was not brought in, in words for the agent. */
-class NotBrought extends Data.TaggedError("NotBrought")<{ readonly why: string }> {}
+class NotBrought extends Schema.TaggedError<NotBrought, { readonly brand: unique symbol }>()(
+	"NotBrought",
+	{ why: Schema.String },
+) {}
 
 const MB = 1024 * 1024
 const TOO_BIG = new NotBrought({ why: `it is more than ${BROUGHT_BYTES / MB} MB` })

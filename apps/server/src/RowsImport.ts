@@ -2,7 +2,6 @@ import type { Board } from "@kira/board/Board"
 import { ROWS_A_BATCH } from "@kira/board/DataTables"
 import { isRefused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { JobStore, Next } from "./ImportJob.ts"
@@ -26,10 +25,10 @@ const NOT_ROWS = "That upload isn't a list of rows."
 const NO_TABLE = "The import names no table."
 
 /** The board's work threw: a refusal's own words, or a fault with none. */
-class BoardThrew extends Data.TaggedError("BoardThrew")<{
-	readonly refused: string | null
-	readonly cause: unknown
-}> {}
+class BoardThrew extends Schema.TaggedError<BoardThrew, { readonly brand: unique symbol }>()(
+	"BoardThrew",
+	{ refused: Schema.NullOr(Schema.String), cause: Schema.Unknown },
+) {}
 
 const UNCHECKED = "The rows couldn't be checked. Try again."
 const UNWRITTEN = "Some rows couldn't be written."
