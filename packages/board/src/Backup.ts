@@ -299,17 +299,19 @@ const renamed = (from: Backup): Backup["tables"] =>
 		}),
 	)
 
+/** Refuses when the workspace holds anything at all: a backup goes only into an empty one. */
+export const mustBeEmpty = (sql: Sql): void => {
+	for (const table of TABLES) {
+		if (any(sql, `SELECT 1 FROM ${table} LIMIT 1`)) {
+			throw refusal("IdTaken", "This workspace already holds something. Restore into an empty one.")
+		}
+	}
+}
+
 /** Puts a backup into a workspace that holds nothing yet. All of it goes in, or none. */
 export const restore = (sql: Sql, from: Backup): void =>
 	sql.atomically(() => {
-		for (const table of TABLES) {
-			if (any(sql, `SELECT 1 FROM ${table} LIMIT 1`)) {
-				throw refusal(
-					"IdTaken",
-					"This workspace already holds something. Restore into an empty one.",
-				)
-			}
-		}
+		mustBeEmpty(sql)
 		const tables = renamed(from)
 		for (const table of TABLES) {
 			const columns = columnsOf(sql, table)

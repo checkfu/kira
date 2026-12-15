@@ -52,8 +52,8 @@ describe("seeding an empty workspace from its bucket", () => {
 			assert.strictEqual((yield* seed).status, 200)
 			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
 			assert.isFalse(held.has(SEED_KEY))
-			// nothing is left to take
-			assert.strictEqual((yield* seed).status, 404)
+			// it holds something now, and is not seeded again
+			assert.strictEqual((yield* seed).status, 409)
 		}),
 	)
 
@@ -80,9 +80,19 @@ describe("seeding an empty workspace from its bucket", () => {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", person(ADA, 1))
 			board.issues.file({ id: "issue_9", title: "Already here" }, person(ADA, 2), "k9")
-			const held = new Map([[SEED_KEY, backupText()]])
+			const bucket = bucketOf(new Map([[SEED_KEY, backupText()]]))
+			let read = 0
+			const seed = makeSeedRoute(board, {
+				...bucket,
+				get: (key) => {
+					read += 1
+					return bucket.get(key)
+				},
+			})
 
-			assert.strictEqual((yield* makeSeedRoute(board, bucketOf(held))).status, 409)
+			assert.strictEqual((yield* seed).status, 409)
+			// and the backup left there was never read: anyone may ask, as often as they like
+			assert.strictEqual(read, 0)
 			const titles = board.issues.list({}, { take: 10 }).entries.map((issue) => issue.title)
 			assert.deepStrictEqual(titles, ["Already here"])
 		}),
