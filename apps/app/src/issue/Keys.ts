@@ -83,16 +83,16 @@ export const ISSUE_PAGE_KEYS: ReadonlyArray<{
 		act: { _tag: "Triage", move } as const,
 		edits: true,
 	})),
-	// only where it was opened from a list: anywhere else they are no keys of the page's
+	// only where it stands in a list: the one it was opened from, or its project's
 	{
 		key: "j",
-		does: "Next issue in the list you opened it from",
+		does: "Next issue in the list",
 		act: { _tag: "Step", by: 1 },
 		edits: false,
 	},
 	{
 		key: "k",
-		does: "Previous issue in the list you opened it from",
+		does: "Previous issue in the list",
 		act: { _tag: "Step", by: -1 },
 		edits: false,
 	},

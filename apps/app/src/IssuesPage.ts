@@ -26,6 +26,7 @@ import {
 	FilterField,
 	FilterMenu,
 	filterOf,
+	archivedChoice,
 	keptBy,
 	nothingChosen,
 	withoutField,
@@ -141,7 +142,7 @@ import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core
 import { PickerSearch } from "./PropertyPickers.ts"
 import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { ISSUE_LIST_KEYS } from "./issue/Keys.ts"
-import { KeepWalk, walkFrom } from "./issue/Walk.ts"
+import { countIn, KeepWalk, walkFrom } from "./issue/Walk.ts"
 import { statusesOf } from "./AutomateView.ts"
 import { onNewIssueAsked } from "./NewIssueAsked.ts"
 import { onNarrow } from "./Narrow.ts"
@@ -389,6 +390,38 @@ const listFilter = (
 	}
 }
 
+/** What the list is read by, its tab with it: undefined while "mine" waits to know who I am. */
+const readBy = (page: {
+	readonly props: Parameters<typeof listFilter>[0]
+	readonly model: {
+		readonly tab: "all" | "active" | "backlog"
+		readonly chosen: Chosen
+		readonly subIssues: boolean
+		readonly grouping: ViewGrouping | null
+		readonly ordering: ViewOrdering | null
+	}
+	readonly queries: { readonly me: Parameters<typeof listFilter>[1] }
+}) => {
+	const { props, model } = page
+	const filter = listFilter(props, page.queries.me, model.chosen, model.subIssues)
+	// triage is one status, oldest first; the other lists take the tab's statuses
+	const tab = props.list === "triage" || props.list === "mine" ? undefined : statusesOf(model.tab)
+	const statuses =
+		tab === undefined
+			? filter?.statuses
+			: filter?.statuses === undefined
+				? tab
+				: tab.filter((status) => filter.statuses?.includes(status))
+	return filter === undefined
+		? undefined
+		: {
+				...(props.list === "triage"
+					? { order: "oldest" as const }
+					: readOf(model.grouping, model.ordering)),
+				filter: { ...filter, ...(statuses === undefined ? {} : { statuses }) },
+			}
+}
+
 const styles = stylex.create({
 	/** Triage's one line on what it is, where the other lists keep their views */
 	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: font.base },
@@ -482,29 +515,12 @@ const IssuesPageShown = Html.component({
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		issues: {
 			query: Issues,
-			args: ({ props, model, queries }) => {
-				const filter = listFilter(props, queries.me, model.chosen, model.subIssues)
-				// triage is one status, oldest first; the other lists take the tab's statuses
-				const tab =
-					props.list === "triage" || props.list === "mine" ? undefined : statusesOf(model.tab)
-				const statuses =
-					tab === undefined
-						? filter?.statuses
-						: filter?.statuses === undefined
-							? tab
-							: tab.filter((status) => filter.statuses?.includes(status))
-				// the board reads its own columns
-				return filter === undefined ||
-					onBoard(props.list, props.layout) ||
-					onCalendar(props.list, props.layout)
+			// the board reads its own columns, the calendar its own month
+			args: (page) =>
+				onBoard(page.props.list, page.props.layout) ||
+				onCalendar(page.props.list, page.props.layout)
 					? undefined
-					: {
-							...(props.list === "triage"
-								? { order: "oldest" as const }
-								: readOf(model.grouping, model.ordering)),
-							filter: { ...filter, ...(statuses === undefined ? {} : { statuses }) },
-						}
-			},
+					: readBy(page),
 		},
 		// What each group's header says: the list holds only its first pages.
 		counts: {
@@ -911,12 +927,20 @@ const IssuesPageShown = Html.component({
 			},
 			RequestedMore: () =>
 				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,
-			OpenedIssue: ({ item, among }) =>
-				$.run(
+			OpenedIssue: ({ item, among }) => {
+				const read = readBy($)
+				return $.run(
 					KeepWalk.make({
-						walk: walkFrom(item, among, loaded(), hasMoreIssues($.queries.issues)),
+						walk: walkFrom(item, among, loaded(), {
+							more: hasMoreIssues($.queries.issues),
+							// "only archived" is narrowed here, not by the board: it can't count those
+							...(read === undefined || archivedChoice($.model.chosen.archived) === "only"
+								? {}
+								: { ...countIn($.queries.counts, read.filter.statuses), list: read }),
+						}),
 					}).pipe(Command.asNoop),
-				),
+				)
+			},
 			EditSettled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: (o) =>

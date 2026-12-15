@@ -117,6 +117,7 @@ const ROWS = {
 	BotNames: { none: "bots' names" },
 	Pulse: { none: "a number: a direct post moves it, and tells nothing else" },
 	IssueList: { none: "issues" },
+	IssuePlace: { none: "issues' titles and numbers" },
 	IssueCounts: { none: "counts of issues" },
 	IssueGet: { none: "an issue and its own thread" },
 	ProjectList: { none: "projects" },

@@ -43,6 +43,7 @@ export const REACH = {
 	BotNames: "read",
 	Pulse: "read",
 	IssueList: "read",
+	IssuePlace: "read",
 	IssueCounts: "read",
 	IssueGet: "read",
 	ProjectList: "read",

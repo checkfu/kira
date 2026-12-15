@@ -3,6 +3,8 @@ import { BotId } from "./Bots.ts"
 import { COPIED_STILL, wordsFromOutside } from "./CopiedWords.ts"
 import type { IssueGroup } from "./IssueGroups.ts"
 import type { IssueOrder } from "./IssueOrders.ts"
+import { PLACE_REACH } from "./IssuePlace.ts"
+import type { PlaceInList, PlaceRead } from "./IssuePlace.ts"
 import { namesPath } from "./DocLinks.ts"
 import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -270,6 +272,21 @@ const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	created: [{ expr: "strftime('%Y-%m', issues.created_at / 1000, 'unixepoch')", desc: true }],
 }
 
+/** The keys a list is read in: a group's first, then the order's. */
+const keysOf = (read: {
+	readonly order?: IssueOrder
+	readonly group?: IssueGroup
+}): ReadonlyArray<Key> => [
+	...(read.group === undefined ? [] : GROUP_KEYS[read.group]),
+	...ORDER_KEYS[read.order ?? "newest"],
+]
+const orderedBy = (keys: ReadonlyArray<Key>) =>
+	keys.map((key) => `${key.expr}${key.desc === true ? " DESC" : ""}`).join(", ")
+/** A board's columns as they stand, whatever rank their statuses have in a list. */
+const columnKey = (columns: ReadonlyArray<Status>): Key => ({
+	expr: `CASE issues.status ${columns.map((status, at) => `WHEN '${status}' THEN ${at}`).join(" ")} ELSE ${columns.length} END`,
+})
+
 /** Where a page starts: after the row whose keys are `at`, in the keys' own directions. */
 const afterKeys = (keys: ReadonlyArray<Key>) =>
 	`(${keys
@@ -315,6 +332,12 @@ const cursorAt = (
 	}
 	return old
 }
+const Placed = Schema.Struct({
+	number: Schema.Int,
+	title: Schema.String,
+	place: Schema.Int,
+	total: Schema.Int,
+})
 const LISTED =
 	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.labels, issues.sla_by AS slaBy, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
 
@@ -1075,11 +1098,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			},
 		): Page<IssueListed> => {
 			const { where, binds } = whereOf(filter, prefixHere(sql))
-			// the keys a page is read in: a group's first, then the order's
-			const keys = [
-				...(page.group === undefined ? [] : GROUP_KEYS[page.group]),
-				...ORDER_KEYS[page.order ?? "newest"],
-			]
+			const keys = keysOf(page)
 			if (page.after !== undefined) {
 				where.push(afterKeys(keys))
 				binds.push(...afterBinds(cursorAt(page.after, page.order, keys.length)))
@@ -1091,7 +1110,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					json_array(${keys.map((key) => key.expr).join(", ")}) AS cursorKeys
 				FROM issues LEFT JOIN projects ON projects.id = issues.project
 				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
-				ORDER BY ${keys.map((key) => `${key.expr}${key.desc === true ? " DESC" : ""}`).join(", ")} LIMIT ?`,
+				ORDER BY ${orderedBy(keys)} LIMIT ?`,
 				...binds,
 				page.take + 1,
 			)
@@ -1117,6 +1136,47 @@ export const makeIssues = (sql: Sql, records: Records) => {
 					}),
 				),
 				cursor: found.length > page.take && last !== undefined ? last.cursorKeys : null,
+			}
+		},
+
+		/**
+		 * Where an issue stands in a list, in the order `list` pages it or a board's columns show it,
+		 * with how many the list holds and the issues around it.
+		 */
+		place: (number: number, filter: IssueFilter, read: PlaceRead): PlaceInList => {
+			const { where, binds } = whereOf(filter, prefixHere(sql))
+			const keys =
+				read.columns === undefined || read.columns.length === 0
+					? keysOf(read)
+					: [columnKey(read.columns), ...ORDER_KEYS[read.order ?? "board"]]
+			const narrowed = where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`
+			const near = rows(
+				sql,
+				Placed,
+				`WITH listed AS (
+					SELECT number, issues.title AS title, ROW_NUMBER() OVER (ORDER BY ${orderedBy(keys)}) AS place, COUNT(*) OVER () AS total
+					FROM issues LEFT JOIN projects ON projects.id = issues.project ${narrowed}
+				)
+				SELECT listed.number, listed.title, listed.place, listed.total
+				FROM listed JOIN (SELECT place FROM listed WHERE number = ?) AS here
+				WHERE listed.place BETWEEN here.place - ${PLACE_REACH} AND here.place + ${PLACE_REACH}
+				ORDER BY listed.place`,
+				...binds,
+				number,
+			)
+			const here = near.find((row) => row.number === number)
+			// the list doesn't hold it: how many it does hold is still told
+			const total = () =>
+				rows(
+					sql,
+					Schema.Struct({ total: Schema.Int }),
+					`SELECT COUNT(*) AS total FROM issues ${narrowed}`,
+					...binds,
+				).at(0)?.total ?? 0
+			return {
+				place: here?.place ?? null,
+				of: here?.total ?? total(),
+				near: near.map((row) => ({ number: row.number, title: row.title })),
 			}
 		},
 
