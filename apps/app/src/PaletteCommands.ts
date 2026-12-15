@@ -1,5 +1,7 @@
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
+import { BOT_ACTS, CODE_ACTS } from "./PageActs.ts"
+import type { PageAct } from "./PageActs.ts"
 import { SECTIONS } from "./Sections.ts"
 import type { Section } from "./Sections.ts"
 import { AppRoute } from "./routes.ts"
@@ -20,6 +22,8 @@ export type ShellDoes =
 	| { readonly _tag: "NewChannel" }
 	/** opens the automations of the record the page is of (AutomationsOnAsked) */
 	| { readonly _tag: "RunAutomation" }
+	/** does one of the open section's own acts (PageActs) */
+	| { readonly _tag: "Act"; readonly act: PageAct }
 
 export interface ShellCommand {
 	readonly id: string
@@ -52,6 +56,12 @@ export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 	{ id: "new:issue", label: "New issue", icon: "issues", key: "c", does: { _tag: "NewIssue" } },
 	{ id: "new:doc", label: "New doc", icon: "doc", does: { _tag: "NewDoc" } },
 	{ id: "new:channel", label: "New channel", icon: "chat", does: { _tag: "NewChannel" } },
+	{
+		id: "new:session",
+		label: "New coding session",
+		icon: "branch",
+		does: { _tag: "Go", href: AppRoute.print(AppRoute.Code()) },
+	},
 	go("issues", "Issues", "issues", AppRoute.print(AppRoute.MyIssues())),
 	go("all-issues", "All issues", "issues", AppRoute.print(AppRoute.Issues())),
 	...GO_TO.flatMap(({ section, label }) => {
@@ -71,15 +81,52 @@ const ON_RECORD: ShellCommand = {
 	does: { _tag: "RunAutomation" },
 }
 
+/** The section with acts of its own that is open, and whether a session or a bot is open in it. */
+export interface ActsHere {
+	readonly section: "Code" | "Bots"
+	readonly open: boolean
+}
+
+/** The open section's acts, first: those on what is open only where something is. */
+const actsOf = (here: ActsHere | null): ReadonlyArray<ShellCommand> => {
+	if (here === null) {
+		return []
+	}
+	const acts =
+		here.section === "Code"
+			? CODE_ACTS.map((row) => ({ ...row, act: { _tag: "Code", act: row.id } as const }))
+			: BOT_ACTS.map((row) => ({ ...row, act: { _tag: "Bots", act: row.id } as const }))
+	return acts.flatMap(({ act, keys, offered, onOpen }) =>
+		offered === undefined || (onOpen && !here.open)
+			? []
+			: [
+					{
+						id: `act:${act.act}`,
+						label: offered.label,
+						icon: offered.icon,
+						// one press is shown as its key; Escape twice is in the keys sheet
+						...(keys.length === 1 ? { key: keys.join("") } : {}),
+						does: { _tag: "Act", act } as const,
+					},
+				],
+	)
+}
+
 /** The commands whose words hold every word typed; all of them for none. */
-export const commandsMatching = (query: string, onRecord = false): ReadonlyArray<ShellCommand> => {
+export const commandsMatching = (
+	query: string,
+	onRecord = false,
+	here: ActsHere | null = null,
+): ReadonlyArray<ShellCommand> => {
 	const words = query
 		.trim()
 		.toLowerCase()
 		.split(/\s+/u)
 		.filter((word) => word !== "")
-	return [...(onRecord ? [ON_RECORD] : []), ...SHELL_COMMANDS].filter((command) => {
-		const label = command.label.toLowerCase()
-		return words.every((word) => label.includes(word))
-	})
+	return [...(onRecord ? [ON_RECORD] : []), ...actsOf(here), ...SHELL_COMMANDS].filter(
+		(command) => {
+			const label = command.label.toLowerCase()
+			return words.every((word) => label.includes(word))
+		},
+	)
 }

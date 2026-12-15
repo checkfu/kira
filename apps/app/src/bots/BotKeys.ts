@@ -1,0 +1,140 @@
+import { Effect, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Router, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { nextWanted } from "../CodeKeys.ts"
+import { BotChatsMine, HostedBots, HostedBotsShared } from "../Kira.ts"
+import { BOT_ACTS, BOT_NUMBERS, BotAct, onPageActAsked } from "../PageActs.ts"
+import { AppRoute } from "../routes.ts"
+import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { SendToBot } from "./Chat.ts"
+import { botsListed, sessionStanding } from "./Sidebar.ts"
+import type { BotListed } from "./Sidebar.ts"
+
+// Bots' keys, on every page of Bots: a bot by its place in the list, the next that needs you, its
+// box, and Escape twice to stop it. The rows are PageActs.ts's. It draws nothing.
+
+/** Puts the caret in the box of the bot that is open, after what is written there. */
+const FocusComposer = Command.make("FocusBotComposer", { args: {} }, () =>
+	Effect.sync(() => {
+		document.querySelector<HTMLTextAreaElement>("main textarea")?.focus()
+	}),
+)
+
+/** Where a bot opens: the person's conversation with it, or its page until there is one. */
+export const botRoute = ({ bot, sessions }: Pick<BotListed, "bot" | "sessions">) => {
+	const conversation = sessions.find((chat) => chat.main === true)
+	return conversation === undefined
+		? AppRoute.HostedBot({ params: { id: bot.id } })
+		: AppRoute.BotChat({ params: { id: conversation.id } })
+}
+
+const BotKeysMessage = UiSchema.TaggedEnum({
+	Pressed: { act: BotAct },
+	/** chosen in Search, where an act that comes to nothing says so */
+	Asked: { act: BotAct },
+	/** a number: the bot at that place, counted from one */
+	Numbered: { place: Schema.Int },
+	Navigated: {},
+	Stopped: { reason: Schema.NullOr(Schema.String) },
+})
+
+export const BotKeys = Html.component({
+	name: "BotKeys",
+	model: Schema.Struct({}),
+	props: Schema.Struct({
+		/** the bot whose own page is open, if one is */
+		bot: Schema.NullOr(Schema.String),
+		/** the open conversation, if one is */
+		chat: Schema.NullOr(Schema.String),
+	}),
+	message: BotKeysMessage,
+	queries: {
+		bots: { query: HostedBots, args: () => ({}) },
+		shared: { query: HostedBotsShared, args: () => ({}) },
+		chats: { query: BotChatsMine, args: () => ({}) },
+	},
+}).make({
+	init: () => ({}),
+	subscriptions: ($) => {
+		const count =
+			Option.getOrElse(AsyncResult.value($.queries.bots), () => []).length +
+			Option.getOrElse(AsyncResult.value($.queries.shared), () => []).length
+		return [
+			pageKeys([
+				...BOT_ACTS.map(({ id, press }) => ({
+					...press,
+					message: BotKeysMessage.Pressed({ act: id }),
+				})),
+				// only as many as there are bots: the other numbers stay the browser's
+				...BOT_NUMBERS.slice(0, count).map((place) => ({
+					key: String(place),
+					mod: true,
+					whileTyping: true,
+					message: BotKeysMessage.Numbered({ place }),
+				})),
+			]),
+			onPageActAsked((asked) =>
+				asked._tag === "Bots" ? BotKeysMessage.Asked({ act: asked.act }) : undefined,
+			),
+		]
+	},
+	update: ($, message) => {
+		const chats = Option.getOrElse(AsyncResult.value($.queries.chats), () => [])
+		// the sidebar's order: the reader's own, then those shared with them
+		const listed = [
+			...botsListed(
+				Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
+				chats,
+			),
+			...botsListed(
+				Option.getOrElse(AsyncResult.value($.queries.shared), () => []),
+				chats,
+			),
+		].map((each) => ({ ...each, id: each.bot.id }))
+		const open = $.props.bot ?? chats.find((chat) => chat.id === $.props.chat)?.bot ?? null
+		const says = (title: string, variant: "neutral" | "danger" = "neutral") =>
+			$.send(ToastProvider, showToast({ id: "bots:key", title, variant }))
+		const opens = (bot: BotListed) =>
+			$.run(Router.push(AppRoute, botRoute(bot)).pipe(Command.as(BotKeysMessage.Navigated())))
+		const does = (act: BotAct, asked: boolean) => {
+			switch (act) {
+				case "needs": {
+					const bot = nextWanted(listed, open, (each) => each.tone !== "plain")
+					return bot === undefined ? says("No bot needs you.") : opens(bot)
+				}
+				case "write":
+					return open === null ? $.model : $.run(Command.asNoop(FocusComposer.make({})))
+				case "stop": {
+					const chat = chats.find((each) => each.id === $.props.chat)
+					const status = chat === undefined ? undefined : sessionStanding(chat)?.status
+					return chat !== undefined && (status === "running" || status === "waiting")
+						? $.run(
+								SendToBot.make({ id: chat.id, text: null }).pipe(
+									Command.match({
+										onSuccess: () => BotKeysMessage.Stopped({ reason: null }),
+										onFailure: (reason: string) => BotKeysMessage.Stopped({ reason }),
+									}),
+								),
+							)
+						: // Escape twice says nothing where there is nothing to stop: it is pressed for other things too
+							asked
+							? says("The bot isn't working.")
+							: $.model
+				}
+			}
+		}
+		return BotKeysMessage.match(message, {
+			Pressed: ({ act }) => does(act, false),
+			Asked: ({ act }) => does(act, true),
+			Numbered: ({ place }) => {
+				const bot = listed[place - 1]
+				return bot === undefined ? $.model : opens(bot)
+			},
+			Navigated: () => $.model,
+			Stopped: ({ reason }) => (reason === null ? $.model : says(reason, "danger")),
+		})
+	},
+	view: (h) => h.span.attrs({ hidden: "" }),
+})

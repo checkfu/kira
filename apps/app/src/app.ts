@@ -43,6 +43,8 @@ import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
+import { CodeKeys } from "./CodeKeys.ts"
+import { BotKeys } from "./bots/BotKeys.ts"
 import { AutomationsOnRecord } from "./AutomationsOnRecord.ts"
 import { RepeatDialog } from "./RepeatDialog.ts"
 import { recordOfRoute } from "./AutomationsOnAsked.ts"
@@ -194,7 +196,35 @@ const sheetOf = (tag: (typeof AppRoute.Type)["_tag"]) =>
 						? "inbox"
 						: tag === "Table"
 							? "table"
-							: tag
+							: SECTION_OF[tag] === "code"
+								? "code"
+								: SECTION_OF[tag] === "bots"
+									? "bots"
+									: tag
+
+/** The session whose page, or whose changes, is open. */
+const sessionOpen = (route: typeof AppRoute.Type): string | null =>
+	route._tag === "CodeSession" || route._tag === "CodeChanges" ? route.params.id : null
+
+/** The bot whose page is open, or the conversation with one. */
+const botOpen = (route: typeof AppRoute.Type) => ({
+	bot: route._tag === "HostedBot" ? route.params.id : null,
+	chat: route._tag === "BotChat" ? route.params.id : null,
+})
+
+/** The open section's own acts, as Search offers them: Code's and Bots'. */
+const actsHere = (route: typeof AppRoute.Type) => {
+	switch (SECTION_OF[route._tag]) {
+		case "code":
+			return { section: "Code", open: sessionOpen(route) !== null } as const
+		case "bots": {
+			const { bot, chat } = botOpen(route)
+			return { section: "Bots", open: bot !== null || chat !== null } as const
+		}
+		default:
+			return null
+	}
+}
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
@@ -773,7 +803,11 @@ export const app = createApp({
 											// on an issue's page, its commands come first
 											Search(h, {
 												key: "search",
-												props: { issue: openIssueNumber(route), record: recordOfRoute(route) },
+												props: {
+													issue: openIssueNumber(route),
+													record: recordOfRoute(route),
+													acts: actsHere(route),
+												},
 											}),
 											// a record's automations, asked for from its menu or from Search
 											AutomationsOnRecord(h, { key: "automations-on-record" }),
@@ -781,6 +815,10 @@ export const app = createApp({
 											RepeatDialog(h, { key: "repeat" }),
 											// ? lists the keys the open page takes
 											KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
+											// Code's keys and Bots', each on its own section's pages
+											section === "code" &&
+												CodeKeys(h, { key: "code-keys", props: { session: sessionOpen(route) } }),
+											section === "bots" && BotKeys(h, { key: "bot-keys", props: botOpen(route) }),
 											// a phone's bar: the sections it has no room for, Settings and the account
 											RailMore(h, { key: "more", props: { current: section } }),
 											LiveIssues(h, { key: "live-issues" }),
