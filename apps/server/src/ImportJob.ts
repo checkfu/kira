@@ -19,6 +19,8 @@ export class SourceError extends Data.TaggedError("SourceError")<{
 	readonly why: string
 	/** The source said no to the key itself: trying again won't help. */
 	readonly refused?: boolean
+	/** The person's own upload can't be brought in as it is: `why` is what they are told. */
+	readonly unusable?: boolean
 }> {}
 
 /** How long a source may take over one read, answer and all, before it counts as not answering. */
@@ -226,6 +228,9 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 					}
 					if (failure.refused === true) {
 						return yield* end(id, KEY_REFUSED, at)
+					}
+					if (failure.unusable === true) {
+						return yield* end(id, failure.why, at)
 					}
 					const state = yield* stateOf(id)
 					const failures = state.failures + 1

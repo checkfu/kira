@@ -1,3 +1,8 @@
+import type { Paged } from "@kira/board/TrackerImport"
+import * as Effect from "effect/Effect"
+import type { TrackerSource } from "../src/ImportJob.ts"
+import { inHand } from "../src/Zip.ts"
+
 // A zip written by hand for tests, entries deflated by CompressionStream unless stored.
 
 /** Bytes deflated as a zip entry holds them. */
@@ -68,3 +73,38 @@ export const zipOf = async (
 	}
 	return all
 }
+
+/** An upload kept in hand, as an import opens one, and the stretches of it that were read. */
+export const uploadOf = (bytes: Uint8Array) => {
+	const read: Array<number> = []
+	const kept = inHand(bytes)
+	return {
+		read,
+		held: {
+			blobOf: () => "blob",
+			open: () =>
+				Effect.succeed({
+					size: kept.size,
+					read: (at: number, length: number) => {
+						read.push(length)
+						return kept.read(at, length)
+					},
+				}),
+		},
+	}
+}
+
+/** Every page of a kind a source has, from its first. */
+export const everyPage = (source: TrackerSource | undefined, kind: Paged) =>
+	Effect.gen(function* () {
+		const pages: Array<ReadonlyArray<unknown>> = []
+		let after: string | null = null
+		do {
+			const page: Effect.Success<ReturnType<TrackerSource["page"]>> = yield* (
+				source?.page(kind, after) ?? Effect.die("that key opens no source")
+			)
+			pages.push(page.items)
+			after = page.next
+		} while (after !== null)
+		return pages
+	})

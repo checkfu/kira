@@ -12,7 +12,7 @@ import { CHAT, makeImportRoutes, WORKSPACE } from "./ImportRoutes.ts"
 import { workspaceSource } from "./WorkspaceExport.ts"
 import { makeRowsImport } from "./RowsImport.ts"
 import { TABLE_ROWS } from "@kira/board/Imports"
-import type { UploadUnread } from "./WorkspaceExport.ts"
+import type { Uploads } from "./UploadBytes.ts"
 import { githubApi } from "./GitHubApi.ts"
 import { trackerApi } from "./TrackerApi.ts"
 import { recovering } from "./Recover.ts"
@@ -69,8 +69,8 @@ export const makeImportScheduling = (
 	 * earliest of both (see Scheduler.ts).
 	 */
 	rearm: Effect.Effect<void>,
-	/** an upload's bytes, by where they are kept: for a docs export */
-	readUpload: (blob: string) => Effect.Effect<Uint8Array | null, UploadUnread, RuntimeContext>,
+	/** the files people upload to be imported */
+	uploads: Uploads,
 ) =>
 	Effect.gen(function* () {
 		// where imports from the tracker read; with no address, this workspace imports none
@@ -78,11 +78,7 @@ export const makeImportScheduling = (
 			URL.canParse(url) ? Option.some(trackerApi(new URL(url))) : Option.none(),
 		)
 		// a docs export: the person's own upload, which the import holds while it runs
-		const reading = yield* Effect.context<RuntimeContext>()
-		const held = {
-			blobOf: board.imports.heldBlob,
-			read: (blob: string) => Effect.provideContext(readUpload(blob), reading),
-		}
+		const held = { blobOf: board.imports.heldBlob, ...uploads }
 		const workspace = workspaceSource(held)
 		// a chat export: the same, and an email offered only when it is a member's already
 		const chat = chatSource({

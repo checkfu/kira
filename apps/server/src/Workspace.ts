@@ -42,7 +42,7 @@ import { makePageTitleRoutes } from "./PageTitleRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
-import { UploadUnread } from "./WorkspaceExport.ts"
+import { uploadBytes } from "./UploadBytes.ts"
 import { Machine } from "./Machine.ts"
 import type { PatchAsked, SayAsked, StopAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
@@ -357,11 +357,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					trackerUrl,
 					tell,
 					Effect.suspend(() => armed.wake ?? Effect.void),
-					// a docs export's bytes, read whole: an upload is at most 100 MB
-					(blob) =>
-						Effect.flatMap(bucket.get(blob), (found) =>
-							found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
-						).pipe(Effect.mapError(() => new UploadUnread())),
+					uploadBytes(bucket, runtime),
 				)
 				const tendMachines = makeMachineTending(board, machines)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
