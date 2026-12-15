@@ -135,17 +135,13 @@ describe("Google's fonts, read by the server", () => {
 			}
 			assert.deepStrictEqual(statuses, [404, 404, 404, 502])
 			assert.isFalse(asked.some((address) => address.includes("elsewhere")))
-			// a name written wrong is no font's: the server's next routes answer it
-			assert.isTrue(
-				Option.isNone(
-					yield* answeredBy(
-						routes,
-						new Request("http://kira/api/fonts/google/%E0%A4%A", {
-							headers: { [ACTOR_HEADER]: ADA },
-						}),
-					),
-				),
-			)
+			// a name written wrong (a bad escape) is no font: said so to a member, and 401 to anyone outside
+			for (const path of ["/api/fonts/google/%E0%A4%A", "/api/fonts/google-file/%E0%A4%A"]) {
+				assert.deepStrictEqual(
+					[(yield* get(path)).status, (yield* get(path, null)).status],
+					[404, 401],
+				)
+			}
 			const before = asked.length
 			assert.strictEqual((yield* get("/api/fonts/google", null)).status, 401)
 			assert.strictEqual(asked.length, before)
