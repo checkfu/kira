@@ -1804,7 +1804,7 @@ describe("an automation at a glance", () => {
 		)
 		// an answer from a server that does not know it yet reads as never tested
 		assert.strictEqual(
-			Schema.decodeUnknownSync(AutomationGlance)({
+			Schema.decodeSync(AutomationGlance)({
 				id: "a1",
 				bot: null,
 				lastRun: null,

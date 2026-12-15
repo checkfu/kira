@@ -935,10 +935,11 @@ describe("Enter on a column form's Type", () => {
 // header and values gone, until the table was opened again. The grid's columns were given their
 // widths by place: the add column's own was handed the new column's width, and a new one made
 // for it. Each column keeps its own, by its key, as its cells do
-describe("a table's columns, as one is added", () => {
-	const cols = (root: Parameters<typeof Locator.elements>[0]) =>
-		Locator.elements(root).filter((node) => node.tag === "col")
+/** The grid's columns, as its colgroup draws them. */
+const cols = (root: Parameters<typeof Locator.elements>[0]) =>
+	Locator.elements(root).filter((node) => node.tag === "col")
 
+describe("a table's columns, as one is added", () => {
 	it("keep each its own width, and the new one comes in with its own", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
