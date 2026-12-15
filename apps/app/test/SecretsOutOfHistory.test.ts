@@ -52,15 +52,17 @@ describe("a key typed in Import and not yet sent", () => {
 			yield* router.push(AppRoute.Projects())
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(appLayer(at, { history })), Effect.runPromise)
-		// what may be kept of the form was written, so a key kept beside it would be seen here
-		assert.isTrue(written.some((state) => state.includes("acme/app")))
+		// Settings itself was written, so a key kept in it would be seen here
+		assert.isTrue(written.some((state) => state.includes('"section":"import"')))
 		assert.isFalse(written.some((state) => state.includes(SECRET)))
 		// the tab again, on the entry that was left
 		history.go(-1)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.expect(HtmlLocator.label("Repositories")).toHaveValue("acme/app")
+			yield* page.expect(HtmlLocator.label("API key")).toHaveValue("")
+			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
 			yield* page.expect(token).toHaveValue("")
+			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
 			yield* page.click(HtmlLocator.role("button", { name: "Start" }))
 			yield* TestHost.settle
 			// it asks at once, and is answered: boardApp's server takes uploads alone, so it says no

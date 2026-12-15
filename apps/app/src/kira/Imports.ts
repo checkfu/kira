@@ -3,7 +3,7 @@ import { Api } from "@kira/board/Api"
 import { PeopleMatches } from "@kira/board/Imports"
 import type { Import } from "@kira/board/Imports"
 import { Id } from "@kira/board/Values"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Redacted, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
@@ -40,7 +40,7 @@ export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
  */
 export class StartImport extends Command.Service<StartImport>()("kira/StartImport", {
 	args: {
-		key: Schema.String,
+		key: Schema.Redacted(Schema.String),
 		/** where it reads from: another tracker (the default), or GitHub's issues */
 		source: Schema.optional(Schema.Literals(["tracker", "github"])),
 	},
@@ -59,7 +59,7 @@ export class StartImport extends Command.Service<StartImport>()("kira/StartImpor
 							HttpClientRequest.bodyJsonUnsafe({
 								id,
 								source: source ?? "tracker",
-								key: key.trim(),
+								key: Redacted.value(key).trim(),
 							}),
 						),
 					)

@@ -1,17 +1,8 @@
 import { Command, UiSchema } from "effect/ui"
-import {
-	Asked,
-	askedAtRest,
-	BUSY,
-	ended,
-	failureOf,
-	IDLE,
-	isBusy,
-	withoutFailure,
-} from "./Asked.ts"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Import } from "@kira/board/Imports"
 import { failedWhy, waitingOn } from "@kira/board/Imports"
@@ -47,13 +38,16 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 /** A person there, as a member here or kept as a contact (""). */
 const CONTACT = ""
 
+/** No key typed. */
+const NO_KEY = Redacted.make("")
+
 const Source = Schema.Literals(["tracker", "github", "workspace", "chat"])
 
 const ImportTrackerMessage = UiSchema.TaggedEnum({
 	ChoseSource: { source: Source },
 	TypedRepos: { repos: Schema.String },
 	PickedExport: { file: Schema.instanceOf(File) },
-	TypedKey: { key: Schema.String },
+	TypedKey: { key: Schema.Redacted(Schema.String) },
 	ClickedStart: {},
 	Started: { error: Schema.NullOr(Schema.String) },
 	PickedPerson: { id: Schema.String, email: Schema.String },
@@ -115,8 +109,11 @@ const reposIn = (typed: string) => typed.split(/[\s,]+/u).filter((repo) => repo 
 const startable = (model: {
 	readonly source: string
 	readonly repos: string
-	readonly key: string
-}) => (model.source === "github" ? reposIn(model.repos).length > 0 : model.key.trim() !== "")
+	readonly key: Redacted.Redacted<string>
+}) =>
+	model.source === "github"
+		? reposIn(model.repos).length > 0
+		: Redacted.value(model.key).trim() !== ""
 
 /** The Import section's part for another tracker, or GitHub's issues. */
 export const ImportTracker = Html.component({
@@ -126,7 +123,7 @@ export const ImportTracker = Html.component({
 		source: Source,
 		/** for GitHub: the repositories, owner/name, one or more */
 		repos: Schema.String,
-		key: Schema.String,
+		key: Schema.Redacted(Schema.String),
 		/** what was last asked about an import: on its way, or why it did not happen */
 		asked: Asked,
 		/** the person's picks over the defaults: who each person there is here */
@@ -134,8 +131,8 @@ export const ImportTracker = Html.component({
 		ticked: Schema.Array(Schema.String),
 	}),
 	message: ImportTrackerMessage,
-	// the key is never written to the browser's history; the rest of the form is there on Back
-	restore: (model) => ({ ...model, key: "", asked: askedAtRest(model.asked) }),
+	// a key being typed is never written to the browser's history: the form starts again empty
+	restore: false,
 	queries: {
 		imports: { query: ImportsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -144,7 +141,7 @@ export const ImportTracker = Html.component({
 	init: () => ({
 		source: "tracker" as const,
 		repos: "",
-		key: "",
+		key: NO_KEY,
 		asked: IDLE,
 		picks: {},
 		ticked: [],
@@ -156,7 +153,7 @@ export const ImportTracker = Html.component({
 				ImportTrackerMessage.Settled({ error: failureText(failure) }),
 		})
 		return ImportTrackerMessage.match(message, {
-			ChoseSource: ({ source }) => $.evolve({ source, key: "", asked: withoutFailure }),
+			ChoseSource: ({ source }) => $.evolve({ source, key: NO_KEY, asked: withoutFailure }),
 			TypedRepos: ({ repos }) => $.evolve({ repos, asked: withoutFailure }),
 			PickedExport: ({ file }) =>
 				isBusy($.model.asked)
@@ -176,7 +173,12 @@ export const ImportTracker = Html.component({
 				return $.evolve({ asked: BUSY }).run(
 					StartImport.make(
 						github
-							? { source: "github", key: githubKey(reposIn($.model.repos), $.model.key) }
+							? {
+									source: "github",
+									key: Redacted.make(
+										githubKey(reposIn($.model.repos), Redacted.value($.model.key)),
+									),
+								}
 							: { key: $.model.key },
 					).pipe(Command.map(({ error }) => ImportTrackerMessage.Started({ error }))),
 				)
@@ -184,8 +186,8 @@ export const ImportTracker = Html.component({
 			// the key leaves the page as soon as the workspace answers, whatever it says
 			Started: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, key: "", repos: "", picks: {}, ticked: [] })
-					: $.evolve({ asked: ended(error), key: "" }),
+					? $.evolve({ asked: IDLE, key: NO_KEY, repos: "", picks: {}, ticked: [] })
+					: $.evolve({ asked: ended(error), key: NO_KEY }),
 			PickedPerson: ({ id, email }) => $.evolve({ picks: { ...$.model.picks, [id]: email } }),
 			ToggledPrivate: ({ id, on }) =>
 				$.evolve({
@@ -318,8 +320,10 @@ export const ImportTracker = Html.component({
 										spellcheck: "false",
 										readonly: busy ? "" : undefined,
 									})
-									.value(model.key)
-									.on("input", ({ value }) => ImportTrackerMessage.TypedKey({ key: value })),
+									.value(Redacted.value(model.key))
+									.on("input", ({ value }) =>
+										ImportTrackerMessage.TypedKey({ key: Redacted.make(value) }),
+									),
 								Button(h, { size: "sm", emphasis: "outline", type: "submit" })
 									.attrs({ disabled: busy || !startable(model) ? "" : undefined })
 									.children(busy ? "Starting…" : "Start"),

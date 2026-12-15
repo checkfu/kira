@@ -1,16 +1,15 @@
+import { person } from "@kira/board/Values"
 import { readdirSync, readFileSync } from "node:fs"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer } from "effect"
 import { Router } from "effect/ui"
-import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { Naming } from "../src/design/FileTitle.ts"
 import { NO_STEPS, stepsAtRest } from "../src/design/Steps.ts"
 import { DocBody } from "../src/doc/Body.ts"
-import { ImportTracker } from "../src/ImportTracker.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
-import { StartImport } from "../src/Kira.ts"
+import { CreateMilestone } from "../src/Kira.ts"
 import { closedDraft, draftAtRest, MAY_BE_FILED, writing } from "../src/NewIssue.ts"
 import type { Draft } from "../src/NewIssue.ts"
 import {
@@ -20,16 +19,16 @@ import {
 	writingProject,
 } from "../src/NewProject.ts"
 import type { ProjectDraft } from "../src/NewProject.ts"
+import { ProjectMilestones } from "../src/ProjectMilestones.ts"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { AppRoute } from "../src/routes.ts"
 import { MAY_BE_PASTED, pasteAtRest, TablePage } from "../src/TablePage.ts"
-import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { Board } from "../src/whiteboard/Board.ts"
 import { Side } from "../src/whiteboard/PageState.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
-import { KIRA_WORDS } from "../src/words.ts"
-import { StageMessage, world } from "./world.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, world } from "./world.ts"
 
 // Back, forward and a reload bring a screen's Model back, and none of the calls that were out.
 // So a Model saved while it said "a call is on its way" would wait for ever on an answer that
@@ -203,49 +202,66 @@ describe("a component that says in its Model that a request is out", () => {
 	})
 
 	it("takes a new request when its person comes back to it while the first was still out", async () => {
-		const TheImport = Html.component({
-			name: "TheImport",
-			model: Schema.Struct({}),
-			message: StageMessage,
-		}).make({
-			init: () => ({}),
-			update: ($) => $.model,
-			view: (h) =>
-				LocaleProvider(h, {
-					props: { locale: "en", labels: KIRA_WORDS },
-					view: () => ImportTracker(h, { key: "import" }),
-				}),
-		})
 		const history = Router.memoryHistory("/")
-		const started: Array<string> = []
-		// each start is taken and never answered, as one whose page was left is
-		const starts = StartImport.toLayer(
-			Effect.succeed(({ key }) =>
+		const asked: Array<string> = []
+		// each is taken and never answered, as one whose page was left is
+		const makes = CreateMilestone.toLayer(
+			Effect.succeed(({ name }) =>
 				Effect.andThen(
-					Effect.sync(() => started.push(key)),
+					Effect.sync(() => asked.push(name)),
 					Effect.never,
 				),
 			),
 		)
 		const layer = () =>
-			Layer.mergeAll(world().layer, starts, Router.memory({ routes: AppRoute, history }))
-		const start = HtmlLocator.role("button", { name: "Start" })
+			withOutside(
+				Layer.mergeAll(
+					world((board) =>
+						board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1"),
+					).layer,
+					makes,
+					Router.memory({ routes: AppRoute, history }),
+				),
+			)
+		const name = HtmlLocator.label("New milestone's name")
+		const add = HtmlLocator.role("button", { name: "Add" })
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheImport, {})
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
 			const router = yield* Router.Router
-			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
-			yield* page.type(HtmlLocator.label("Repositories"), "acme/app")
-			yield* page.click(start)
-			yield* page.expect(HtmlLocator.role("button", { name: "Starting…" })).toExist()
+			yield* page.type(name, "Beta")
+			yield* page.click(add)
+			// on its way: there is nothing to press again
+			yield* page.expect(add).toHaveAttribute("disabled", "")
+			assert.deepStrictEqual(asked, ["Beta"])
 			yield* router.push(AppRoute.Projects())
 		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
 		history.go(-1)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheImport, {})
-			yield* page.expect(HtmlLocator.label("Repositories")).toHaveValue("acme/app")
-			yield* page.click(start)
-			yield* page.expect(HtmlLocator.role("button", { name: "Starting…" })).toExist()
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			// what was typed is there, and goes when asked for again
+			yield* page.expect(name).toHaveValue("Beta")
+			yield* page.click(add)
 		}).pipe(Effect.scoped, Effect.provide(layer()), Effect.runPromise)
-		assert.deepStrictEqual(started, ["acme/app", "acme/app"])
+		assert.deepStrictEqual(asked, ["Beta", "Beta"])
+	})
+})
+
+describe("a secret typed in a field", () => {
+	/** Each file that draws a field for one. */
+	const typing = files().flatMap((path) => {
+		const text = readFileSync(new URL(path, ROOT), "utf8")
+		return /type: "password"/u.test(text) ? [{ path, text }] : []
+	})
+
+	it("is kept out of history and out of the log of messages, in every file that draws the field", () => {
+		assert.isAbove(typing.length, 4)
+		const open = typing.flatMap(({ path, text }) =>
+			/\n\trestore: false,/u.test(text) && /: Schema\.Redacted\(/u.test(text) ? [] : [path],
+		)
+		assert.deepStrictEqual(
+			open,
+			[],
+			`${open.join(", ")}: a component that takes a secret says \`restore: false\`, and its messages carry what was typed as Schema.Redacted.`,
+		)
 	})
 })

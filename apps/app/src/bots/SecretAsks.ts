@@ -1,7 +1,7 @@
 import { SecretValue } from "@kira/board/SecretRefs"
 import type { SecretAskShown } from "@kira/board/SecretAsks"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -60,7 +60,10 @@ export const declinedWords = (name: string): string =>
 const SecretAsksMessage = UiSchema.TaggedEnum({
 	/** a value was typed in a card's form, which holds it: what was wrong with it is taken down */
 	Typed: {},
-	Submitted: { ask: Schema.String, fields: Schema.Record(Schema.String, Schema.String) },
+	Submitted: {
+		ask: Schema.String,
+		fields: Schema.Redacted(Schema.Record(Schema.String, Schema.String)),
+	},
 	Declined: { ask: Schema.String },
 	Settled: {
 		ask: Schema.String,
@@ -98,7 +101,7 @@ export const SecretAskCards = Html.component({
 				if (found === undefined || isBusy($.model.asked)) {
 					return $.model
 				}
-				const value = (fields["secret-value"] ?? "").trim()
+				const value = (Redacted.value(fields)["secret-value"] ?? "").trim()
 				if (!Schema.is(SecretValue)(value)) {
 					return $.evolve({
 						on: ask,
@@ -106,7 +109,7 @@ export const SecretAskCards = Html.component({
 					})
 				}
 				return $.evolve({ on: ask, asked: BUSY }).run(
-					GiveAsked.make({ id: ask, bot: $.props.bot, value }).pipe(
+					GiveAsked.make({ id: ask, bot: $.props.bot, value: Redacted.make(value) }).pipe(
 						Command.map(({ error }) =>
 							SecretAsksMessage.Settled({
 								ask,
@@ -172,7 +175,9 @@ export const SecretAskCards = Html.component({
 							}),
 						h.form
 							.attrs({ "aria-label": `Give ${ask.name}`, ...sx(styles.card) })
-							.on("submit", ({ fields }) => SecretAsksMessage.Submitted({ ask: ask.id, fields }))
+							.on("submit", ({ fields }) =>
+								SecretAsksMessage.Submitted({ ask: ask.id, fields: Redacted.make(fields) }),
+							)
 							.children(
 								FormField(
 									h,
