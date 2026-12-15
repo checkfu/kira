@@ -275,6 +275,20 @@ describe("an automation's bot never starts it again", () => {
 		assert.deepStrictEqual([runs(made, "a1"), runs(made, "a2")], [1, 2])
 	})
 
+	it("but hears a person's own session end, begun while its run was going", () => {
+		const made = board()
+		listen(made, "a1", MAX, "code_session.ended")
+		const session = (id: string, by: Parameters<Made["code"]["host"]>[1]) => {
+			made.code.host({ id, title: "Fix it", prompt: "Fix it", model: "sonnet" }, by, id)
+			made.code.attach(id, `run_${id}`, { ...by, at: by.at + 1 }, `${id}:run`)
+			made.code.finished(id, by.at + 10, "finished")
+		}
+		session("h1", ada(T0))
+		made.automations.started("a1.1", "run_1", T0 + 20)
+		session("h2", ada(T0 + 30))
+		assert.strictEqual(runs(made, "a1"), 2)
+	})
+
 	it("but hears it ask for a yes in a chat while its own run only waits", () => {
 		const made = board()
 		listen(made, "a1", MAX, "bot.asked_approval")

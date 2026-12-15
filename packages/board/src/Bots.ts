@@ -179,6 +179,13 @@ export const makeBots = (
 			bot,
 			dayOf(at),
 		)[0]?.why
+	/** Whether what a bot writes for a member is marked as from outside: see `actor` for each reason. */
+	const writesOutside = (bot: string, member: string, at: number): boolean => {
+		const found = get(bot)
+		return (
+			found?.trusted !== true || found.owner !== emailOf(member) || marked(bot, at) !== undefined
+		)
+	}
 	/** A bot its person may change: theirs, and only by them, on a screen. */
 	/**
 	 * A teammate who chats with a bot its person shares, on a door key of their own that the host
@@ -206,6 +213,7 @@ export const makeBots = (
 	}
 
 	return {
+		writesOutside,
 		/**
 		 * Connects an app for the person who allowed it. Only that person, on a
 		 * screen; connecting again changes nothing. An id is used once: a

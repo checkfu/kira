@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import { refusal } from "./Refused.ts"
+import { emailOf } from "./People.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import type { Actor } from "./Values.ts"
 
 /** How long a question waits for its answer. */
 export const APPROVAL_LASTS = 86_400_000
@@ -130,6 +132,21 @@ export const HOLDABLE = [
 ] as const
 export type Holdable = (typeof HOLDABLE)[number]
 
+/** The held commands only the person they are for may answer: their inbox alone shows them. */
+const PERSONS_OWN: ReadonlySet<string> = new Set([STEP_HELD, "CodeStart", "CodeSay"])
+
+/** Whether only the person an approval is for may answer it. */
+export const isTheirsAlone = (approval: Pick<Approval, "command">): boolean =>
+	PERSONS_OWN.has(approval.command)
+
+/**
+ * Whether a reader sees an approval, open or settled: one only its person can answer (a run's
+ * step, a coding session's start or word) is theirs and an agent's acting for them, as what it
+ * shows can be their input word for word; every other is every member's.
+ */
+export const personsOwn = (approval: Approval, actor: Pick<Actor, "by" | "for">): boolean =>
+	!isTheirsAlone(approval) || emailOf(approval.for) === emailOf(actor.for ?? actor.by)
+
 /** A held command, as the door runs it after the yes. */
 export interface Held {
 	readonly command: string
@@ -137,7 +154,8 @@ export interface Held {
 	readonly key: string
 }
 
-const COLUMNS = `id, bot, (SELECT client FROM bots WHERE bots.id = approvals.bot) AS client, "for", day, command, why, shown, asked_in AS askedIn, state, asked_at AS askedAt,
+/** An approval's columns, as `Approval` reads them. */
+export const APPROVAL_COLUMNS = `id, bot, (SELECT client FROM bots WHERE bots.id = approvals.bot) AS client, "for", day, command, why, shown, asked_in AS askedIn, state, asked_at AS askedAt,
 	answered_by AS answeredBy, answered_at AS answeredAt, result`
 
 /** Characters a reader can't see: written out, so the card shows exactly what will run. */
@@ -186,7 +204,7 @@ export const makeApprovals = (
 			at - APPROVAL_LASTS,
 		)
 	const read = (id: string): Approval | undefined =>
-		rows(sql, Approval, `SELECT ${COLUMNS} FROM approvals WHERE id = ?`, id)[0]
+		rows(sql, Approval, `SELECT ${APPROVAL_COLUMNS} FROM approvals WHERE id = ?`, id)[0]
 
 	return {
 		get: read,
@@ -229,7 +247,7 @@ export const makeApprovals = (
 			const [open] = rows(
 				sql,
 				Approval,
-				`SELECT ${COLUMNS} FROM approvals
+				`SELECT ${APPROVAL_COLUMNS} FROM approvals
 				WHERE bot = ? AND day = ? AND command = ? AND input = ? AND state = 'asked'`,
 				asked.bot,
 				asked.day,
@@ -271,7 +289,7 @@ export const makeApprovals = (
 			return rows(
 				sql,
 				Approval,
-				`SELECT ${COLUMNS} FROM approvals WHERE state = 'asked' ORDER BY asked_at, id`,
+				`SELECT ${APPROVAL_COLUMNS} FROM approvals WHERE state = 'asked' ORDER BY asked_at, id`,
 			)
 		},
 
@@ -281,7 +299,7 @@ export const makeApprovals = (
 			return rows(
 				sql,
 				Approval,
-				`SELECT ${COLUMNS} FROM approvals WHERE bot = ? AND day = ? ORDER BY asked_at, id`,
+				`SELECT ${APPROVAL_COLUMNS} FROM approvals WHERE bot = ? AND day = ? ORDER BY asked_at, id`,
 				bot,
 				day,
 			)
@@ -293,7 +311,7 @@ export const makeApprovals = (
 			return rows(
 				sql,
 				Approval,
-				`SELECT ${COLUMNS} FROM approvals ORDER BY asked_at DESC, id LIMIT ?`,
+				`SELECT ${APPROVAL_COLUMNS} FROM approvals ORDER BY asked_at DESC, id LIMIT ?`,
 				take,
 			)
 		},

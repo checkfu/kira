@@ -11,6 +11,7 @@ import {
 	eventChoices,
 	eventPicked,
 	fieldChoices,
+	isWaiting,
 } from "./AutomationEventPick.ts"
 import type { Form, FormEdit, FormKind, FormStep, Within } from "./AutomationForm.ts"
 import {
@@ -53,6 +54,7 @@ import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
 import { DatePart } from "./AutomationDatePart.ts"
+import { WaitedPart } from "./AutomationWaited.ts"
 import { QueuePart } from "./AutomationQueuePart.ts"
 import type { QueueNeeds } from "./AutomationQueuePart.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
@@ -329,6 +331,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					.attrs({ "aria-label": "Which event" })
 					.on("change", ({ value }) => set("event", value))
 					.children(options(h, eventChoices(trigger), eventPicked(trigger)?.id ?? "")),
+				isWaiting(trigger) &&
+					WaitedPart(h, trigger.waited, (waited) => options_.edit({ _tag: "SetWaited", waited })),
 				changed !== null &&
 					Select(h, { style: styles.fit })
 						.attrs({ "aria-label": "Which field changes" })
