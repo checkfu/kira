@@ -847,6 +847,7 @@ export const ThreadPanel = Html.component({
 			editing: model.editing,
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
+			homeArchived: h.props.archived,
 			offersCode:
 				inDoc || h.props.membersOnly === true
 					? null
