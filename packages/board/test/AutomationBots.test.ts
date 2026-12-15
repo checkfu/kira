@@ -75,7 +75,7 @@ const listen = (
 }
 
 const runs = (made: Made, id: string) => made.automations.runs(id).length
-const input = (made: Made): unknown =>
+const input = (made: Made): Schema.Json =>
 	Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(
 		made.automations.work().start[0]?.input,
 	)

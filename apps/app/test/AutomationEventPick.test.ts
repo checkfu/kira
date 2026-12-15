@@ -114,7 +114,7 @@ describe("what starts an automation, picked by name", () => {
 
 	it("offers a field only for a change no event is named for", () => {
 		const form = picked(formFrom({ kind: "event", on: "issue" }), ["event", "issue.field"])
-		const fields = fieldChoices(form.trigger)?.map(([field]) => field)
+		const fields = fieldChoices(form.trigger)?.map(([field]) => field) ?? []
 		assert.include(fields, "description")
 		assert.notInclude(fields, "status")
 		assert.isNull(fieldChoices(picked(form, ["event", "issue.status"]).trigger))

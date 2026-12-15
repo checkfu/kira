@@ -8,7 +8,6 @@ import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
 import { actorOf, cannotRun, makeBots } from "./Bots.ts"
 import type { Happening } from "./AutomationEvents.ts"
-import type { Happened } from "./Automations.ts"
 import type { TaskHappened } from "./BotTasks.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeBotWatches } from "./BotWatches.ts"
@@ -58,7 +57,7 @@ import {
 	makeAutomations,
 } from "./Automations.ts"
 import { makeDeliveries } from "./Deliveries.ts"
-import type { Automations } from "./Automations.ts"
+import type { Automations, Happened } from "./Automations.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
@@ -161,7 +160,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
 	/** What an automation makes of something that happened never stops the thing itself. */
-	const hear = (work: () => unknown): void => {
+	const hear = (work: () => void): void => {
 		try {
 			work()
 		} catch (error) {
