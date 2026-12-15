@@ -396,6 +396,8 @@ export const SessionTerminal = Html.component({
 		const others = detail.terminals ?? []
 		const other = others.find((each) => each.id === model.picked)
 		const mine = card.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		// more may be opened while it goes on and its machine is there to open them
+		const opens = mine && up && life._tag === "Terminal"
 		return h.div.attrs(sx(styles.body)).children(
 			// its machine gone: said over the terminal, which stays, and takes the line again when it is back
 			!up &&
@@ -405,7 +407,7 @@ export const SessionTerminal = Html.component({
 						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
 					),
 			where !== null && PlaceLine(h, where, true),
-			(others.length > 0 || (mine && up)) &&
+			(others.length > 0 || opens) &&
 				MachineTerminals(h, {
 					key: "terminals",
 					props: {
@@ -413,7 +415,7 @@ export const SessionTerminal = Html.component({
 						agent: tool,
 						terminals: others,
 						picked: other?.id ?? null,
-						opens: mine && up,
+						opens,
 						closes: mine,
 					},
 					onEmit: ({ terminal }) => SessionTerminalMessage.PickedTerminal({ terminal }),
