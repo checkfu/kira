@@ -7,6 +7,7 @@ import { Health } from "./Updates.ts"
 import { Definition, Problem } from "./Automations.ts"
 import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
 import { EDITS_LIMIT } from "./Body.ts"
+import { DueIn, FiledAgain } from "./FiledAgain.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
 import {
 	CodeHarness,
@@ -802,6 +803,14 @@ export const Acts = {
 			}),
 			due: Schema.optional(Schema.NullOr(DayText)).annotate({
 				description: "The day it is due, such as 2027-03-31.",
+			}),
+			dueIn: Schema.optional(DueIn).annotate({
+				description:
+					"Due this many days after it is filed, for a step of an automation, which cannot know the day. Left out where `due` is given.",
+			}),
+			again: Schema.optional(FiledAgain).annotate({
+				description:
+					"Only in a step of an automation that repeats an issue. `whileOpen` skip files nothing while the last one it filed is open; `apart` files nothing sooner than that many days after it.",
 			}),
 		}),
 	},

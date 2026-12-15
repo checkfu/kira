@@ -6,6 +6,7 @@ import { Trigger } from "@kira/board/Automations"
 import { SubjectType } from "@kira/board/Notices"
 import { AUTOMATE, openAutomate } from "./AutomateLink.ts"
 import { AskAutomationsOn, OnRecord, RUN_AUTOMATION } from "./AutomationsOnAsked.ts"
+import { AskRepeat, REPEAT, RepeatedIssue } from "./RepeatAsked.ts"
 import { FollowingOf, SetFollow, settledAs } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -22,12 +23,13 @@ export const MoreItem = Schema.Struct({
 	label: Schema.String,
 	/**
 	 * Where picking it goes without telling the page: a new automation begun from a trigger, or the
-	 * dialog of the record's automations.
+	 * dialog of the record's automations, or the one that makes an issue repeat.
 	 */
 	opens: Schema.optional(
 		Schema.Union([
 			Schema.TaggedStruct("Automate", { trigger: Trigger }),
 			Schema.TaggedStruct("RunOn", { of: OnRecord }),
+			Schema.TaggedStruct("Repeat", { issue: RepeatedIssue }),
 		]),
 	),
 })
@@ -77,6 +79,8 @@ export const RecordMore = Html.component({
 						return $.run(openAutomate(opens.trigger))
 					case "RunOn":
 						return $.run(Command.asNoop(AskAutomationsOn.make({ of: opens.of })))
+					case "Repeat":
+						return $.run(Command.asNoop(AskRepeat.make({ issue: opens.issue })))
 				}
 			},
 			ToggledFollow: ({ on }) => {
@@ -139,12 +143,14 @@ export const RecordMore = Html.component({
 
 /**
  * A pick of More as a page gives it: its value, its words, and what it tells the page; or the
- * trigger its "Automate…" begins a new automation from, or the record its "Run automation…" is of.
+ * trigger its "Automate…" begins a new automation from, the record its "Run automation…" is of, or
+ * the issue its "Repeat…" is for.
  */
 export type MorePick<M> =
 	| { readonly value: string; readonly label: string; readonly does: M }
 	| { readonly automates: Trigger }
 	| { readonly runsOn: OnRecord }
+	| { readonly repeats: RepeatedIssue }
 
 /** A record's More, its picks telling the page what each says it does. */
 export const recordMore = <M>(
@@ -165,7 +171,9 @@ export const recordMore = <M>(
 						? { ...AUTOMATE, opens: { _tag: "Automate" as const, trigger: pick.automates } }
 						: "runsOn" in pick
 							? { ...RUN_AUTOMATION, opens: { _tag: "RunOn" as const, of: pick.runsOn } }
-							: { value: pick.value, label: pick.label },
+							: "repeats" in pick
+								? { ...REPEAT, opens: { _tag: "Repeat" as const, issue: pick.repeats } }
+								: { value: pick.value, label: pick.label },
 				),
 			),
 		},

@@ -21,6 +21,7 @@ import type { Label } from "./Kira.ts"
 import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { onToastAction, showToast } from "./ui/uicontext/components/Toast.ts"
+import { AskRepeat } from "./RepeatAsked.ts"
 import { AppRoute } from "./routes.ts"
 import type { LabelToMake, PickerKey } from "./IssuePickers.ts"
 import {
@@ -35,6 +36,13 @@ import {
 	pickedChange,
 } from "./IssuePickers.ts"
 
+/**
+ * What filing is followed by: nothing; Create more, the dialog there again for the next one; or
+ * Repeat, the dialog that makes the one just filed repeat.
+ */
+export const Then = Schema.Literals(["close", "more", "repeat"])
+export type Then = typeof Then.Type
+
 const Form = {
 	title: Schema.String,
 	description: Schema.String,
@@ -44,8 +52,8 @@ const Form = {
 	project: Schema.NullOr(ProjectId),
 	/** the labels it is filed with, by id */
 	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
-	/** Create more: filing keeps the dialog open for the next one */
-	more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** what follows once it is filed */
+	then: Then.pipe(Schema.withDecodingDefaultKey(Effect.succeed("close" as const))),
 }
 
 export const DraftSchema = Schema.Union([
@@ -80,6 +88,14 @@ export const writingAgain = (draft: Saving, error: string): Writing => ({
 	making: noNewLabel,
 	error,
 })
+
+/** Whether filing was asked for with Repeat on: how it repeats is asked next (`askRepeat`). */
+export const repeatsNext = (draft: Draft): boolean =>
+	draft._tag === "Saving" && draft.then === "repeat"
+
+/** Opens the dialog that makes an issue repeat. */
+export const askRepeat = (id: string, title: string) =>
+	Command.asNoop(AskRepeat.make({ issue: { id, title } }))
 
 /** What is filed from a draft: what it holds, without its open picker, label on its way or error. */
 export const savingOf = (draft: Writing): Saving => {
@@ -136,7 +152,7 @@ export const discardDraft = (draft: Draft): Draft => (draft._tag === "Saving" ? 
 export const writing = (
 	status: Status = "backlog",
 	project: ProjectId | null = null,
-	more = false,
+	then: Then = "close",
 ): Writing => ({
 	_tag: "Writing",
 	title: "",
@@ -146,7 +162,7 @@ export const writing = (
 	assignee: null,
 	project,
 	labels: [],
-	more,
+	then,
 	picker: closedPicker,
 	making: noNewLabel,
 	error: null,
@@ -185,9 +201,9 @@ export const openFiled = (key: string) =>
  * and labels).
  */
 export const afterFiled = (draft: Draft): Draft =>
-	draft._tag === "Saving" && draft.more
+	draft._tag === "Saving" && draft.then === "more"
 		? {
-				...writing(draft.status, draft.project, true),
+				...writing(draft.status, draft.project, "more"),
 				priority: draft.priority,
 				assignee: draft.assignee,
 				labels: draft.labels,
@@ -263,7 +279,7 @@ export interface DraftMessages<M> {
 	readonly typedQuery: (query: string) => M
 	readonly picked: (value: string) => M
 	readonly submitted: M
-	readonly toggledMore: (on: boolean) => M
+	readonly pickedThen: (then: Then) => M
 	/** Discard, shown while the draft holds something written: it is let go */
 	readonly discarded: M
 }
@@ -375,7 +391,14 @@ const styles = stylex.create({
 	// the pills have a line of their own above Create, so one never falls to a second line alone
 	pills: { flexBasis: "100%", minWidth: 0 },
 	// at the start of Create's line, its words on one line; Discard and Create are at the end
-	create: { marginInlineEnd: "auto", flexShrink: 0, whiteSpace: "nowrap" },
+	create: {
+		marginInlineEnd: "auto",
+		display: "flex",
+		flexWrap: "wrap",
+		gap: space.md,
+		flexShrink: 0,
+		whiteSpace: "nowrap",
+	},
 	// Discard with nothing to let go: its place is kept, unseen, so the row never moves
 	held: { visibility: "hidden" },
 	title: {
@@ -561,11 +584,19 @@ export const NewIssueDialog = <M>(
 				h.span.attrs(sx(styles.create)).children(
 					Switch(h, {
 						key: "create-more",
-						checked: form.more,
+						checked: form.then === "more",
 						disabled: saving,
 						size: "sm",
 						label: "Create more",
-						onToggle: messages.toggledMore,
+						onToggle: (on) => messages.pickedThen(on ? "more" : "close"),
+					}),
+					Switch(h, {
+						key: "repeat",
+						checked: form.then === "repeat",
+						disabled: saving,
+						size: "sm",
+						label: "Repeat…",
+						onToggle: (on) => messages.pickedThen(on ? "repeat" : "close"),
 					}),
 				),
 				// what was written is kept when the dialog closes: Discard lets it go. With nothing

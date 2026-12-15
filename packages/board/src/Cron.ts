@@ -102,6 +102,13 @@ const formatterOf = (zone: string): Intl.DateTimeFormat | undefined => {
 /** Whether a time zone is one this can read. */
 export const isZone = (zone: string): boolean => formatterOf(zone) !== undefined
 
+/** The calendar day a moment falls on in a zone, as a number (20261211); UTC's for no such zone. */
+export const dayIn = (zone: string, at: number): number => {
+	const format = formatterOf(zone)
+	const local = new Date(format === undefined ? at : at + offsetAt(format, at))
+	return local.getUTCFullYear() * 10_000 + (local.getUTCMonth() + 1) * 100 + local.getUTCDate()
+}
+
 /** How far a zone is ahead of UTC at a moment, in milliseconds. */
 const offsetAt = (format: Intl.DateTimeFormat, at: number): number => {
 	const parts = Object.fromEntries(
