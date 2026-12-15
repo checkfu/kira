@@ -2384,4 +2384,17 @@ CREATE TABLE code_turn_costs (
 ) STRICT;
 CREATE INDEX code_turn_costs_at ON code_turn_costs (at);
 `,
+	// KIR-466. When a chat's bot last answered, and the newest answer its person has opened: unread
+	// is the first past the second. Both null for every chat from before, which reads as read. And
+	// the bots a person muted: their answers go to no inbox, what needs a yes still does.
+	`
+ALTER TABLE code_sessions ADD COLUMN answered_at INTEGER;
+ALTER TABLE code_sessions ADD COLUMN read_at INTEGER;
+CREATE TABLE bot_mutes (
+	person TEXT NOT NULL,
+	bot TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, bot)
+) STRICT, WITHOUT ROWID;
+`,
 ]

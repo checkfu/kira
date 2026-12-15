@@ -324,7 +324,7 @@ export const taskChatId = (task: string, slot: number) =>
 
 export const makeBotTasks = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get">,
+	hosted: Pick<HostedBots, "get" | "muted">,
 	notices: Pick<Notices, "fromBot" | "fromBotTask">,
 	conversationRuns: ConversationRuns,
 	beat: () => void = () => undefined,
@@ -845,8 +845,15 @@ export const makeBotTasks = (
 					return
 				}
 				sql.run(
-					"UPDATE code_sessions SET told = ?, woken_at = NULL, standing = 'idle' WHERE id = ?",
+					// unread from here, unless its open page saw it come to rest first, or it answered
+					// where it was named: that is not for this chat
+					`UPDATE code_sessions SET told = ?1, woken_at = NULL, standing = 'idle',
+					answered_at = CASE WHEN standing IS 'idle' OR ?2 = 0 THEN answered_at
+						ELSE MAX(COALESCE(answered_at, 0), ?3) END
+					WHERE id = ?4`,
 					stopped(heard) ? TOLD_STOPPED : TOLD_ANSWERED,
+					found.namedAt === null || stopped(heard) ? 1 : 0,
+					at,
 					chat,
 				)
 				// a run in the conversation ends with the answer that follows it: it did, or it did not
@@ -890,16 +897,21 @@ export const makeBotTasks = (
 						: text.length > NOTICE_MOST
 							? `${text.slice(0, NOTICE_MOST - 1)}…`
 							: text
-				notices.fromBot(
-					{
-						person: found.person,
-						bot: found.bot,
-						chat,
-						said,
-						key: `bot_chat:${chat}:${found.wokenAt}`,
-					},
-					at,
-				)
+				// a person who muted it hears no answer of it, and still hears that it needs them
+				const hears = (person: string) =>
+					stopped(heard) || !hosted.muted(person).includes(found.bot)
+				if (hears(found.person)) {
+					notices.fromBot(
+						{
+							person: found.person,
+							bot: found.bot,
+							chat,
+							said,
+							key: `bot_chat:${chat}:${found.wokenAt}`,
+						},
+						at,
+					)
+				}
 				// woken for an issue given to it by someone else: they hear the answer too
 				if (found.issue !== null) {
 					const [gave] = rows(
@@ -916,6 +928,7 @@ export const makeBotTasks = (
 					if (
 						by !== null &&
 						by !== found.person &&
+						hears(by) &&
 						any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", by)
 					) {
 						notices.fromBot(

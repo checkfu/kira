@@ -1381,6 +1381,8 @@ export const makeBoard = (
 				}
 				// nor uses a tool without asking
 				standing.revokeFor({ bot: id }, actor.at)
+				// nor is it muted by anyone: it is gone
+				hosted.unmuteAllOf({ bot: id })
 				return bot
 			}),
 
@@ -1420,9 +1422,12 @@ export const makeBoard = (
 				)
 				const ids = (query: string, ...binds: Array<string>) =>
 					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
+				// the bots they muted, and below, whoever muted theirs
+				hosted.unmuteAllOf({ person: gone })
 				for (const bot of theirs) {
 					// their bots use no tool without asking
 					standing.revokeFor({ bot: bot.id }, actor.at)
+					hosted.unmuteAllOf({ bot: bot.id })
 					for (const id of ids(
 						"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
 						bot.id,

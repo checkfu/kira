@@ -394,6 +394,12 @@ export const handlers = (
 			change("BotTaskRemove", headers, (actor) => board.tasks.remove(id, actor)),
 		BotChatEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("BotChatEdit", headers, (actor) => board.editChat(id, field, was, to, actor, key)),
+		BotChatSeen: ({ id, at }, { headers }) =>
+			change("BotChatSeen", headers, (actor) => board.hosted.seen(id, at, actor)),
+		BotsMuted: (_, { headers }) =>
+			read("BotsMuted", headers, (actor) => board.hosted.muted(actor.for ?? actor.by)),
+		BotMute: ({ id, on }, { headers }) =>
+			change("BotMute", headers, (actor) => board.hosted.mute(id, on, actor)),
 		BotChatRetry: ({ id }, { headers }) =>
 			change("BotChatRetry", headers, (actor) => board.hosted.retryChat(id, actor)),
 

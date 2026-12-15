@@ -1,6 +1,6 @@
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { chatLifeOf } from "@kira/board/HostedBots"
-import { UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -8,7 +8,8 @@ import { AsyncResult } from "effect/reactivity"
 import { ageOf } from "../Code.ts"
 import { SHOWN } from "../CodeRows.ts"
 import type { Standing } from "../CodeRows.ts"
-import { BotChatsMine, HostedBots, HostedBotsShared, People } from "../Kira.ts"
+import { mutedMark } from "../ChannelMark.ts"
+import { BotChatsMine, BotsMuted, HostedBots, HostedBotsShared, MuteBot, People } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import {
@@ -21,6 +22,8 @@ import {
 	sidebarShelf,
 	toggledShelf,
 } from "../Sidebar.ts"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -31,8 +34,8 @@ import { BotFace } from "./Face.ts"
 
 // The Bots sidebar: a way to make a bot, then the bots that need you, those at work, the rest of
 // yours, and the rest teammates share with you. Each bot is a row with its face, its name
-// and what it last did; a plus beside it starts a session with it. The bot that is open shows the
-// sessions you have had with it under its name. At the foot, the pages about every bot in the
+// and what it last did, a dot while it said something its reader has not opened, and a bell that
+// mutes it. At the foot, the pages about every bot in the
 // workspace: what they changed, which are connected, and, folded under Operator, what was refused.
 
 /** The most sessions shown under the open bot: the rest are on the bot's own page. */
@@ -95,6 +98,37 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	needs: { color: color.warning },
+	// the bell's room, beside the second line
+	second: { marginInlineEnd: 22 },
+	unread: { fontWeight: 650 },
+	dot: {
+		flexShrink: 0,
+		alignSelf: "center",
+		width: 7,
+		height: 7,
+		borderRadius: 999,
+		backgroundColor: color.accent,
+	},
+	// shown on the row it is for; always where nothing hovers, and while the bot is muted
+	bell: {
+		position: "absolute",
+		insetBlockStart: 20,
+		insetInlineEnd: 3,
+		width: 22,
+		height: 22,
+		minHeight: 0,
+		color: color.faint,
+		opacity: {
+			default: 1,
+			"@media (hover: hover) and (pointer: fine)": {
+				default: 0,
+				":focus-visible": 1,
+				[stylex.when.ancestor(":hover")]: 1,
+				[stylex.when.ancestor(":has(:focus-visible)")]: 1,
+			},
+		},
+	},
+	bellKept: { opacity: 1 },
 	// under the bot's name, past its face
 	asking: {
 		minWidth: 0,
@@ -172,6 +206,10 @@ export interface BotListed {
 	readonly doing: BotDoing
 	/** when it last moved, as epoch milliseconds; null with no session yet */
 	readonly at: number | null
+	/** its reader muted it: what it says is not shown as unread */
+	readonly muted: boolean
+	/** it said something its reader has not opened */
+	readonly unread: boolean
 }
 
 const TONES: Readonly<Record<BotDoing["_tag"], BotListed["tone"]>> = {
@@ -191,6 +229,7 @@ export const botsListed = (
 	bots: ReadonlyArray<HostedBot>,
 	chats: ReadonlyArray<BotChat>,
 	now: number | null = null,
+	muted: ReadonlyArray<string> = [],
 ): ReadonlyArray<BotListed> =>
 	bots.map((bot) => {
 		const sessions = chats.filter((chat) => chat.bot === bot.id)
@@ -202,8 +241,14 @@ export const botsListed = (
 			tone: TONES[doing._tag],
 			doing,
 			at: sessions[0]?.updatedAt ?? null,
+			muted: muted.includes(bot.id),
+			unread: !muted.includes(bot.id) && sessions.some(isUnread),
 		}
 	})
+
+/** A session that said something its reader has not opened: never one that is at work again. */
+const isUnread = (chat: BotChat) =>
+	typeof chat.unreadAt === "number" && chatLifeOf(chat)._tag === "Resting"
 
 /** A bot in the sidebar, by the name it is listed under. */
 export interface BotNamed {
@@ -241,9 +286,22 @@ export const askingElsewhere = ({ sessions, doing }: BotListed): BotChat | undef
 		? sessions.find((chat) => chatLifeOf(chat)._tag === "Waiting")
 		: undefined
 
+/**
+ * The session to show under a bot's row, when what its row tells of is not in the conversation the
+ * row opens: the one that waits on its person, or else the newest they have not read.
+ */
+export const elsewhere = (listed: BotListed): BotChat | undefined =>
+	askingElsewhere(listed) ??
+	(listed.unread && !listed.sessions.some((chat) => chat.main === true && isUnread(chat))
+		? listed.sessions.find(isUnread)
+		: undefined)
+
 const BotsSidebarMessage = UiSchema.TaggedEnum({
 	/** Operator's name pressed: its pages shown, or folded away */
 	ToggledOperator: {},
+	/** a bot's bell pressed: mute it, or stop */
+	PressedMute: { id: Schema.String, on: Schema.Boolean },
+	Muted: {},
 })
 
 export const BotsSidebar = Html.component({
@@ -271,6 +329,7 @@ export const BotsSidebar = Html.component({
 		shared: { query: HostedBotsShared, args: () => ({}) },
 		chats: { query: BotChatsMine, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		muted: { query: BotsMuted, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ operator: null }),
@@ -280,12 +339,24 @@ export const BotsSidebar = Html.component({
 				$.evolve({
 					operator: toggledShelf(shelfShown($.model.operator, $.props.page === "refused")),
 				}),
+			PressedMute: ({ id, on }) =>
+				$.set($.model).run(
+					// the bell shows what the server keeps: one that could not be kept is as it was
+					MuteBot.make({ id, on }).pipe(
+						Command.match({
+							onSuccess: () => BotsSidebarMessage.Muted(),
+							onFailure: () => BotsSidebarMessage.Muted(),
+						}),
+					),
+				),
+			Muted: () => $.model,
 		}),
 	view: (h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const shared = Option.getOrElse(AsyncResult.value(h.queries.shared), () => [])
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const muted = Option.getOrElse(AsyncResult.value(h.queries.muted), () => [])
 		const now = nowOf(h)
 		/**
 		 * A bot's row, named as given: it opens the person's conversation with it, once there is one,
@@ -293,13 +364,13 @@ export const BotsSidebar = Html.component({
 		 */
 		const row = (listed: BotListed, title: string) => {
 			const { bot, sessions, preview, tone, doing, at } = listed
-			const asking = askingElsewhere(listed)
+			const under = elsewhere(listed)
 			const conversation = sessions.find((chat) => chat.main === true)
 			const current =
 				h.props.bot === bot.id || (conversation !== undefined && h.props.chat === conversation.id)
 			return h.li
 				.key(bot.id)
-				.attrs(sx(styles.bot))
+				.attrs(sx(styles.bot, stylex.defaultMarker()))
 				.children(
 					h.a
 						.attrs({
@@ -316,13 +387,16 @@ export const BotsSidebar = Html.component({
 									h.span
 										.attrs(sx(styles.line))
 										.children(
-											h.span.attrs(sx(styles.name)).children(title),
+											h.span.attrs(sx(styles.name, listed.unread && styles.unread)).children(title),
+											listed.unread &&
+												h.span.attrs({ role: "img", "aria-label": "Unread", ...sx(styles.dot) }),
 											at !== null && h.span.attrs(sx(styles.age)).children(ageOf(at, now)),
 										),
 									h.span
 										.attrs(
 											sx(
 												styles.preview,
+												styles.second,
 												tone === "needs" && styles.needs,
 												tone === "bad" && styles.bad,
 											),
@@ -330,22 +404,35 @@ export const BotsSidebar = Html.component({
 										.children(preview),
 								),
 						),
-					// the row opens the conversation; what waits may be another session, a task's say
-					asking !== undefined &&
+					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+						.attrs({
+							"aria-label": `${listed.muted ? "Unmute" : "Mute"} ${title}`,
+							title: listed.muted
+								? "Muted: it tells you only when it needs you"
+								: "Mute: it tells you only when it needs you",
+							...sx(styles.bell, listed.muted && styles.bellKept),
+						})
+						.on("click", BotsSidebarMessage.PressedMute({ id: bot.id, on: !listed.muted }))
+						.children(listed.muted ? mutedMark(h) : FrameIcon(h, "bell", 13)),
+					// the row opens the conversation; what it tells of may be another session, a task's say
+					under !== undefined &&
 						h.a
 							.attrs({
-								href: botChatHref(asking.id),
-								"aria-current": h.props.chat === asking.id ? "page" : undefined,
-								...sx(styles.asking, h.props.chat === asking.id && sidebar.current),
+								href: botChatHref(under.id),
+								"aria-current": h.props.chat === under.id ? "page" : undefined,
+								...sx(styles.asking, h.props.chat === under.id && sidebar.current),
 							})
-							.children(asking.title || "The session that waits"),
+							.children(
+								under.title ||
+									(doing._tag === "NeedsYou" ? "The session that waits" : "The session to read"),
+							),
 				)
 		}
 		const groups = botGroups(
-			botsListed(bots, chats, now).map((listed) => ({ listed, title: listed.bot.name })),
+			botsListed(bots, chats, now, muted).map((listed) => ({ listed, title: listed.bot.name })),
 			// a teammate's bot is theirs to change: here to chat with, named as whose it is ("Ben's
 			// Rex"), so it is not read as one of the reader's own of the same name
-			botsListed(shared, chats, now).map((listed) => ({
+			botsListed(shared, chats, now, muted).map((listed) => ({
 				listed,
 				title: `${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s ${listed.bot.name}`,
 			})),

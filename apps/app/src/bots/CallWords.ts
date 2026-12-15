@@ -203,6 +203,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["HostedBotRemove", "Removing a bot"],
 	["HostedBotRetry", "Starting a bot again"],
 	["BotChatStart", "Starting a chat with a bot"],
+	["BotMute", "Muting a bot"],
 	["BotChatRetry", "Retrying a chat"],
 	["BotTaskAdd", "Adding a bot task"],
 	["BotTaskRun", "Running a bot task"],

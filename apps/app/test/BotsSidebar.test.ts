@@ -323,7 +323,7 @@ describe("the Bots sidebar's groups", () => {
 		}).make({
 			init: () => ({}),
 			update: ($) => $.model,
-			view: (h) => h.div.children(BotsNeedYou(h, { key: "count" })),
+			view: (h) => h.div.children(BotsNeedYou(h, { key: "count", props: { open: null } })),
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Rail, {})
