@@ -71,6 +71,7 @@ import {
 	Canvas,
 	CanvasVersions,
 	CopyLayerPng,
+	DrawLook,
 	ExportLayer,
 	GetMe,
 	GroupLayers,
@@ -564,6 +565,11 @@ const DesignPageMade = Html.component({
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.nudges($.props.id)),
 			).pipe(Stream.map(() => DesignPageMessage.Nudged())),
+		),
+		Subscription.make("looks", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.looks($.props.id)),
+			).pipe(Stream.map((look) => DesignPageMessage.AskedLook({ look }))),
 		),
 	],
 	init: ($) =>
@@ -1554,6 +1560,9 @@ const DesignPageMade = Html.component({
 					RereadCanvas.make({ id: $.props.id }).pipe(Command.as(DesignPageMessage.Reread())),
 				),
 			Reread: () => $.model,
+			AskedLook: ({ look }) =>
+				$.set($.model).run(DrawLook.make({ look }).pipe(Command.as(DesignPageMessage.LookDrawn()))),
+			LookDrawn: () => $.model,
 			PickedMint: ({ mint }) => $.evolve({ mint }),
 			Here: ({ people }) =>
 				$.evolve({

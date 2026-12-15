@@ -33,6 +33,7 @@ import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import { doorMcp } from "./DoorTools.ts"
+import { makeLooks } from "./Looks.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
@@ -210,6 +211,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					removed: (person) => board.people.get(person)?.state === "removed",
 					now: Date.now,
 				})
+				// an agent's look at a design is drawn by a page that has it open
+				const looks = makeLooks(board, room.ask)
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
@@ -444,14 +447,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					]),
 				)
 				const door = yield* HttpRouter.toHttpEffect(
-					doorMcp(board, names, checkfu !== undefined, checkfu, (blob) =>
-						Effect.flatMap(bucket.get(blob), (found) =>
-							found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
-						).pipe(
-							// a picture that can't be read is left out: the issue's words still answer
-							Effect.orElseSucceed(() => null),
-							Effect.provideContext(runtime),
-						),
+					doorMcp(
+						board,
+						names,
+						checkfu !== undefined,
+						checkfu,
+						(blob) =>
+							Effect.flatMap(bucket.get(blob), (found) =>
+								found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
+							).pipe(
+								// a picture that can't be read is left out: the issue's words still answer
+								Effect.orElseSucceed(() => null),
+								Effect.provideContext(runtime),
+							),
+						looks,
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
@@ -573,6 +582,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						// workspace that has no host from a host that could not be reached
 						if (code === undefined && path === "/api/code/models" && request.method === "GET") {
 							return HttpServerResponse.jsonUnsafe({ models: [] })
+						}
+						const seen = looks.route(path, request.method)
+						if (Option.isSome(seen)) {
+							return yield* seen.value
 						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {

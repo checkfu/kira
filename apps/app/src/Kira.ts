@@ -7,6 +7,7 @@ import { WorkspaceData } from "./kira/Workspace.ts"
 import { IssuesData } from "./kira/Issues.ts"
 import { DocsData } from "./kira/Docs.ts"
 import { DesignsData } from "./kira/Designs.ts"
+import { LooksData } from "./kira/Looks.ts"
 import { WhiteboardsData } from "./kira/Whiteboards.ts"
 import { CodeData } from "./kira/Code.ts"
 import { MessagesData } from "./kira/Messages.ts"
@@ -120,6 +121,7 @@ export {
 	PasteCanvas,
 	RestoreCanvas,
 } from "./kira/Designs.ts"
+export { DrawLook } from "./kira/Looks.ts"
 export {
 	CodeGet,
 	Machines,
@@ -356,6 +358,7 @@ const everything = pipe(
 	and(IssuesData),
 	and(DocsData),
 	and(DesignsData),
+	and(LooksData),
 	and(WhiteboardsData),
 	and(CodeData),
 	and(MessagesData),
