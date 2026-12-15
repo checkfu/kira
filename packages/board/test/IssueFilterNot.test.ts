@@ -119,4 +119,18 @@ describe("the issue filter, turned round and by date", () => {
 		assert.deepStrictEqual(titles(board, { title: { text: "100%" } }), [])
 		assert.deepStrictEqual(titles(board, { title: { text: "p_ge" } }), [])
 	})
+
+	it("takes any title text its 200 characters allow, past a deployed board's pattern and bind limits", () => {
+		for (const text of ["x".repeat(60), "é".repeat(30), "z ".repeat(100).trim(), "x".repeat(200)]) {
+			assert.deepStrictEqual(titles(board, { title: { text } }), [], text)
+			assert.deepStrictEqual(titles(board, { title: { text, not: true } }), ["a", "b", "c"], text)
+			assert.deepStrictEqual(board.issues.counts({ title: { text } }), {}, text)
+		}
+		// a hundred words that are all there still find it
+		assert.deepStrictEqual(titles(board, { title: { text: "N ".repeat(100).trim() } }), [
+			"a",
+			"b",
+			"c",
+		])
+	})
 })

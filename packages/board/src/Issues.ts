@@ -608,9 +608,12 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 	}
 	const typed = filter.title?.text.split(/\s+/u).filter((word) => word !== "") ?? []
 	if (filter.title !== undefined && typed.length > 0) {
-		const holds = typed.map(() => String.raw`issues.title LIKE ? ESCAPE '\'`).join(" AND ")
-		where.push(`${filter.title.not === true ? "NOT " : ""}(${holds})`)
-		binds.push(...typed.map((word) => `%${word.replaceAll(/[\\%_]/gu, (each) => `\\${each}`)}%`))
+		// Each word is looked for as itself, in any case, and all are bound as one value: a deployed
+		// board refuses a LIKE pattern past 50 bytes and more than 100 binds, and 200 letters pass both.
+		where.push(
+			`${filter.title.not === true ? "" : "NOT "}EXISTS (SELECT 1 FROM json_each(?) AS word WHERE instr(lower(issues.title), lower(word.value)) = 0)`,
+		)
+		binds.push(JSON.stringify(typed))
 	}
 	const text = filter.text ?? ""
 	// what holds the words: an issue's title and description
