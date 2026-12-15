@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import { ACCESS_TEAM } from "@kira/board/AccessToken"
 import { MAIL_ADDRESS } from "@kira/board/HookSecret"
 import { signInRules } from "@kira/board/ScreensDoor"
 import KiraCollector from "@kira/server/KiraCollector"
@@ -69,6 +70,12 @@ export default Alchemy.Stack(
 					policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
 					// A deployment made before this was its own resource keeps its application.
 				}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
+		// The account's Access team, so only its tokens are believed and only its keys are asked for.
+		// Unset, any team's token made for this application is. A malformed one fails the deploy.
+		const team = yield* Config.schema(
+			Schema.Union([Schema.Literal(""), Schema.String.check(Schema.isPattern(ACCESS_TEAM))]),
+			"KIRA_ACCESS_TEAM",
+		).pipe(Config.withDefault(""))
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
@@ -76,6 +83,7 @@ export default Alchemy.Stack(
 				KIRA: server,
 				OAUTH_KV: oauth,
 				...(signIn === undefined ? {} : { ACCESS_AUD: signIn.aud }),
+				...(team === "" ? {} : { ACCESS_TEAM: team }),
 				...(dev && doorUrl !== "" ? { DOOR_URL: doorUrl } : {}),
 				...(mailAddress === "" ? {} : { MAIL_ADDRESS: mailAddress.toLowerCase() }),
 			},
