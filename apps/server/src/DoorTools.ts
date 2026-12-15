@@ -33,6 +33,8 @@ import { DesignAsked } from "@kira/board/DesignReads"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
 import { answerDesign } from "./DesignAnswers.ts"
+import { makeFromWeb } from "./FromWeb.ts"
+import type { Keep } from "./FromWeb.ts"
 import type { Looks } from "./Looks.ts"
 import { stand, standingOf } from "./CodeRuns.ts"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -438,6 +440,8 @@ export const doorHandlers = (
 	host?: Pick<Checkfu, "latest" | "calls">,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
 	looks?: Pick<Looks, "look" | "measure" | "selections">,
+	/** keeps the bytes of what a command names by web address; without it, none is read */
+	keep?: Keep,
 ) => {
 	const door = makeDoor(board, hosted)
 	// no page to ask: what needs one is refused as a read that can't be made now
@@ -590,6 +594,31 @@ export const doorHandlers = (
 			return pictures
 		})
 
+	type OneAct = Parameters<typeof door.act>[0]
+	const web = keep === undefined ? undefined : makeFromWeb(board, keep, door.brings)
+	/**
+	 * Runs commands once the pictures and fonts they name by web address are files of the design's.
+	 * What was brought in and then not used is put away; a command held for a person's yes keeps
+	 * its files, for when it runs.
+	 */
+	const withBrought = <A>(
+		commands: ReadonlyArray<OneAct>,
+		work: (ready: ReadonlyArray<OneAct>, caller: DoorCall) => A,
+	) =>
+		Effect.gen(function* () {
+			const caller = yield* call
+			if (web === undefined) {
+				return yield* Effect.fromResult(answering(() => work(commands, caller)))
+			}
+			const brought = yield* web.bringIn(commands, caller)
+			const ready = commands.map((one, at) => ({ ...one, input: brought.inputs[at] }))
+			const done = answering(() => work(ready, { ...caller, unread: brought.unread }))
+			if (Result.isSuccess(done) || done.failure.refused !== "NeedsApproval") {
+				yield* web.putAway(brought.files, caller)
+			}
+			return yield* Effect.fromResult(done)
+		})
+
 	/** Work that may be refused, its refusal in the words any of the door's has. */
 	const worded = <A, R>(work: Effect.Effect<A, Refused, R>) =>
 		Effect.flatMap(Effect.result(work), (done) =>
@@ -657,8 +686,12 @@ export const doorHandlers = (
 				return answer
 			}),
 		describe: (given) => Effect.succeed(describeOf(door.describe(), given.command)),
-		act: (given) => answer((caller) => told(caller, door.act(given, caller))),
-		act_many: (given) => answer((caller) => ({ lines: door.actMany(given, caller) })),
+		act: (given) =>
+			withBrought([given], ([one], caller) => told(caller, door.act(one ?? given, caller))),
+		act_many: ({ commands }) =>
+			withBrought(commands, (ready, caller) => ({
+				lines: door.actMany({ commands: ready }, caller),
+			})),
 		approvals: () =>
 			answerRead("approvals", (caller) => told(caller, { approvals: door.approvals(caller) })),
 		activity: (given) =>
@@ -675,8 +708,10 @@ export const doorMcp = (
 	host?: Pick<Checkfu, "latest" | "calls">,
 	bytesOf?: (blob: string) => Effect.Effect<Uint8Array | null>,
 	looks?: Pick<Looks, "look" | "measure" | "selections">,
+	/** keeps the bytes of what a command names by web address; without it, none is read */
+	keep?: Keep,
 ) => {
-	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks)
+	const handlers = doorHandlers(board, names, hosted, host, bytesOf, looks, keep)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(

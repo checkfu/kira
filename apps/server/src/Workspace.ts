@@ -473,6 +473,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								Effect.provideContext(runtime),
 							),
 						looks,
+						(key, bytes, kind) =>
+							bucket.put(key, bytes, { httpMetadata: { contentType: kind } }).pipe(
+								Effect.as(true),
+								Effect.orElseSucceed(() => false),
+								Effect.provideContext(runtime),
+							),
 					),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
