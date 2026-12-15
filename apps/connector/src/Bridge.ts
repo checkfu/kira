@@ -5,6 +5,7 @@ import type {
 	SessionState,
 	SessionWork,
 	SetupState,
+	SetupWanted,
 	StandingDetail,
 	StartFailed,
 } from "@kira/wire/MachineApi"
@@ -67,6 +68,8 @@ export interface MachineSession {
 	readonly ending?: boolean
 	/** The terminals wanted besides its agent's. Left out by a Kira that knows of none. */
 	readonly terminals?: ReadonlyArray<ExtraTerminal> | undefined
+	/** What readies its folder before its agent starts. Left out by a Kira that knows of none. */
+	readonly setup?: SetupWanted | undefined
 }
 
 /** What the bridge asks of Kira. */

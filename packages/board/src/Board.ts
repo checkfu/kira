@@ -1419,7 +1419,7 @@ export const makeBoard = (
 			actor: Actor,
 			since: number,
 			key: string,
-			inside?: Inside | undefined,
+			inside?: Inside,
 		): ReturnType<typeof undo> => {
 			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
