@@ -935,6 +935,24 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-332: where paths come together again is said above the step they all go on to
+	it("says 'then' over the step its paths continue to, and not when nothing follows", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			const then = HtmlLocator.role("listitem", { name: "After Approve's paths, then" })
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Flow", "Approval")
+			// the approval is last: its paths end the run or the automation, with nothing after
+			yield* page.expect(then).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* pickStep(page, "Flow", "Wait")
+			yield* page.expect(then).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes nothing for a draft that can't be written, nor for one left", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
