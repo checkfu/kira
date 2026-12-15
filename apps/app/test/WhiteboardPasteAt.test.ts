@@ -126,7 +126,7 @@ describe("the eraser", () => {
 					board.gesture(),
 				).values(),
 			].map((each) => [each.id, each.opacity])
-		const over = (x: number, target: string, alt = false) =>
+		const over = (x: number, target: string | null, alt = false) =>
 			board.send({ _tag: "MovedPointer", x, y: 150, target, pressed: true, ...keys, alt })
 		board.send({ _tag: "PressedPointer", ...press("a") })
 		assert.deepStrictEqual(faint(), [["a", 0.2]])
@@ -136,6 +136,8 @@ describe("the eraser", () => {
 			["a", 0.2],
 			["b", 0.1],
 		])
+		// off it first: with Alt held, the way back over it would give it back as well
+		over(150, null)
 		over(50, "a", true)
 		assert.deepStrictEqual(faint(), [["b", 0.1]])
 		board.send({ _tag: "ReleasedPointer", x: 50, y: 150, target: "a", ...keys, alt: true })
@@ -143,5 +145,18 @@ describe("the eraser", () => {
 			board.shapes().map((each) => each.id),
 			["a"],
 		)
+	})
+
+	it("takes what a quick stroke went over between two places it was seen at", () => {
+		// SEEN in a browser: a quick stroke went through a box's two sides and left it
+		const shapes = [box("a", 0), box("b", 300, filled), box("c", 600)]
+		const board = worked(shapes, "eraser", [])
+		board.pull(null, [-40, 150], [580, 150])
+		assert.deepStrictEqual(
+			board.shapes().map((each) => each.id),
+			["c"],
+		)
+		board.undo()
+		assert.strictEqual(board.shapes().length, 3)
 	})
 })
