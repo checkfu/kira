@@ -146,3 +146,5 @@ bun run look issues /inbox           # another page of the same workspace
 `bun run look` starts a local stage of its own, fills it with a scene from `apps/app/scenes`, and writes the page at desktop and phone size with its console; it fails if the page meets an error. It needs no account. `--list` names the scenes and pages, and `--do <file>` runs a script on the page first. The `look` workflow does the same on GitHub.
 
 CI runs the app's tests twice, the second time with `EFFECT_UI_TEST_FLUSH=last`, which renders as late as it can. A test that fails only there depends on when a render ran. To repeat it, run the file with the same variable; `queued`, `first`, `last` or a number (a seed for a random order) are its values.
+
+`bun run goldens` compares the design canvas with the pictures in `apps/app/scenes/goldens`. They are taken on GitHub's runner, where the `goldens` workflow compares them, so run elsewhere it finds differences in how letters are drawn. When a change to them is meant, keep what its run took: `gh run download <run> -n goldens -D apps/app/scenes/goldens`.
