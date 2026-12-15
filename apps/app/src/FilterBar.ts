@@ -6,8 +6,15 @@ import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { FilterButton, FilterChipRow } from "./FilterParts.ts"
 import type { FilterButtonMessages } from "./FilterParts.ts"
-import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
-import type { BotChoice, Label } from "./Kira.ts"
+import {
+	assigneeField,
+	delegateField,
+	labelsField,
+	milestonesField,
+	projectField,
+	issueFields,
+} from "./fields.ts"
+import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import { canBeNot, FILTER_LABELS, FILTER_TAKES, FilterField } from "@kira/board/IssueFilters"
 import type { DUE_PRESETS, WHEN_PRESETS } from "@kira/board/IssueFilters"
 import { Status } from "@kira/board/Issues"
@@ -31,6 +38,8 @@ export const Chosen = Schema.Struct({
 	assignee: Schema.Array(Schema.String),
 	delegate: Schema.Array(Schema.String),
 	project: Schema.Array(Schema.String),
+	/** a milestone's id, or "none": the milestone of the issue's own project */
+	milestone: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** what the list does with archived issues: read with `archivedChoice` */
 	archived: Schema.Array(Schema.String),
 	parent: Schema.Array(Schema.String),
@@ -57,6 +66,7 @@ export const nothingChosen: Chosen = {
 	assignee: [],
 	delegate: [],
 	project: [],
+	milestone: [],
 	archived: [],
 	parent: [],
 	outside: [],
@@ -237,6 +247,9 @@ export const filterOf = (chosen: Chosen, now: Date = new Date()) => {
 		...(chosen.project.length > 0 && not("project")
 			? { projects: [one(chosen.project) ?? null] }
 			: {}),
+		...(chosen.milestone.length > 0 && not("milestone")
+			? { milestones: [one(chosen.milestone) ?? null] }
+			: {}),
 		...(chosen.parent.length > 0 && not("parent") ? { parents: [one(chosen.parent) ?? null] } : {}),
 		...(chosen.labels.length > 0 && not("labels") ? { labels: chosen.labels } : {}),
 		...(chosen.creator.length > 0 && not("creator") && one(chosen.creator) !== null
@@ -258,6 +271,9 @@ export const filterOf = (chosen: Chosen, now: Date = new Date()) => {
 			: {}),
 		...(chosen.project.length > 0 && !not("project")
 			? { project: one(chosen.project) ?? null }
+			: {}),
+		...(chosen.milestone.length > 0 && !not("milestone")
+			? { milestone: one(chosen.milestone) ?? null }
 			: {}),
 		...(chosen.creator.length > 0 && !not("creator") && one(chosen.creator) !== null
 			? { createdBy: one(chosen.creator) ?? "" }
@@ -299,6 +315,7 @@ const FIELD_MARKS: Readonly<Record<FilterField, IconName>> = {
 	assignee: "person",
 	delegate: "bot",
 	project: "cube",
+	milestone: "target",
 	archived: "archive",
 	parent: "branch",
 	outside: "plug",
@@ -365,6 +382,8 @@ export interface FilterData {
 	readonly chosen: Chosen
 	readonly people: ReadonlyArray<Person>
 	readonly projects: ReadonlyArray<Project>
+	/** every project's milestones: a list can be narrowed to one */
+	readonly milestones?: ReadonlyArray<MilestoneListed>
 	readonly bots: ReadonlyArray<BotChoice>
 	/** the workspace's labels, archived ones too: a list can still be narrowed to one */
 	readonly labels: ReadonlyArray<Label>
@@ -381,6 +400,9 @@ const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
 	// the issue's own field says Delegate; asked of a list, it reads as what it means
 	{ ...delegateField(options.bots, "all"), label: LABELS.delegate },
 	projectField(options.projects),
+	(({ readOnly: _, ...field }) => field)(
+		milestonesField(options.milestones ?? [], options.projects),
+	),
 	// every label, archived too, in the filter: none is made from here
 	(({ create: _, ...field }) => field)(
 		labelsField(options.labels.map((label) => ({ ...label, archived: false }))),

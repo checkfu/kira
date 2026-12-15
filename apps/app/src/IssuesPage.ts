@@ -1045,6 +1045,7 @@ const IssuesPageShown = Html.component({
 			projects: projectsOf(h.queries.projects),
 			bots: botsOf(h.queries.bots),
 			labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+			milestones: AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 			parents: issues
 				.filter((issue) => issue.subIssues > 0)
 				.map((issue) => ({

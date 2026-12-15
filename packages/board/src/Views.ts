@@ -35,6 +35,7 @@ export const ViewChosen = Schema.Struct({
 	labels: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** and none of these, saved before they were: who filed it, its due day, when filed and changed, words of its title */
 	creator: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	milestone: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	due: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	created: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	updated: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
@@ -66,8 +67,8 @@ export const chosenText = (chosen: ViewChosen): string =>
 	JSON.stringify({
 		...Object.fromEntries(OLD_FIELDS.map((field) => [field, chosen[field]])),
 		...Object.fromEntries(
-			(["creator", "due", "created", "updated", "title", "not"] as const).flatMap((field) =>
-				chosen[field].length === 0 ? [] : [[field, chosen[field]]],
+			(["creator", "milestone", "due", "created", "updated", "title", "not"] as const).flatMap(
+				(field) => (chosen[field].length === 0 ? [] : [[field, chosen[field]]]),
 			),
 		),
 	})

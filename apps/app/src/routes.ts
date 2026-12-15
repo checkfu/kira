@@ -16,6 +16,7 @@ export const ListSearch = {
 	assignee: Schema.optional(Schema.String),
 	delegate: Schema.optional(Schema.String),
 	project: Schema.optional(Schema.String),
+	milestone: Schema.optional(Schema.String),
 	archived: Schema.optional(Schema.String),
 	parent: Schema.optional(Schema.String),
 	outside: Schema.optional(Schema.String),

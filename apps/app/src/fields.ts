@@ -267,7 +267,7 @@ export const milestoneField = (milestones: ReadonlyArray<MilestoneListed>): Prop
  * order of their names and each project's in the order it keeps them, named with its project's
  * where more than one project has milestones. Not a column, and set on the issue's page.
  */
-const milestoneGroupField = (
+export const milestonesField = (
 	milestones: ReadonlyArray<MilestoneListed>,
 	projects: ReadonlyArray<Project>,
 ): Property => {
@@ -442,7 +442,7 @@ export const groupFields = (
 			readOnly: "Set on the issue's page",
 			options: days.map((day) => ({ value: day, label: dayLabel(dayFromIso(day)) ?? day })),
 		},
-		milestoneGroupField(milestones, projects),
+		milestonesField(milestones, projects),
 		{
 			key: "createdMonth",
 			label: "Created",

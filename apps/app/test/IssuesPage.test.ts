@@ -710,6 +710,28 @@ describe("the issue list grouped by milestone", () => {
 	})
 })
 
+describe("the issue list narrowed to a milestone", () => {
+	it("keeps the issues in the milestone picked from the Filter menu", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "pk")
+			board.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, person(BEA, 1), "m1")
+			board.issues.file({ id: "a", title: "In alpha", project: "p1" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "In nothing", project: "p1" }, person(BEA, 2), "k2")
+			board.issues.edit("a", "milestone", null, "m1", person(BEA, 3), "e1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("In nothing")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.type(HtmlLocator.label("Filter by…"), "Alpha")
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^Milestone › Alpha/ }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("In nothing")).toBeAbsent()
+			yield* page.expect(Locator.text("In alpha")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the issue list grouped by due day and by month filed", () => {
 	const groups = Locator.make("the groups, in order", (root) =>
 		Locator.elements(root).filter(
