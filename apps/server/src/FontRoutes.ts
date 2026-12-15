@@ -103,12 +103,6 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 					})
 		})
 
-	/** What follows a path in the request's own address, as written. */
-	const after = (start: string) =>
-		Effect.map(HttpServerRequest, (request) =>
-			new URL(request.url, "http://kira").pathname.slice(start.length + 1),
-		)
-
 	const routes = Layer.mergeAll(
 		HttpRouter.add("GET", GOOGLE_FONTS_PATH, answering(list)),
 		HttpRouter.add(
@@ -126,6 +120,12 @@ export const makeFontRoutes = (board: Pick<Board, "bots">) => {
 	/** Answers a font's route, or None when the path is not one. */
 	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
+
+/** What follows a path in the request's own address, as written. */
+const after = (start: string) =>
+	Effect.map(HttpServerRequest, (request) =>
+		new URL(request.url, "http://kira").pathname.slice(start.length + 1),
+	)
 
 /** What a route answers with: a refusal in its words, any other fault plainly. */
 const answering = <R>(answer: Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, R>) =>
