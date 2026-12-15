@@ -33,6 +33,7 @@ import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
 import { FormField, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -44,7 +45,17 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
-	link: { color: color.fg },
+	link: {
+		color: color.fg,
+		// a finger gets 44px around its words
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
+	},
 	// a control fills its line by default; in the submit row it is only as wide as its words
 	picker: { inlineSize: "auto", maxInlineSize: "100%" },
 	face: { flexShrink: 0 },
