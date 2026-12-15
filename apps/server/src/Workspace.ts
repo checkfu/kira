@@ -60,6 +60,7 @@ import { traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
+import { makeChatAppRoutes } from "./ChatAppRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
 import { makeBotGroupRoutes } from "./BotGroupRoutes.ts"
 import { makeCatalogRoutes } from "./CatalogRoutes.ts"
@@ -252,6 +253,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const secretRoutes = makeAutomationSecretRoutes(board, checkfu)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = makeConnectionKeyRoutes(board, checkfu)
+				// where a member links their private conversation in the team's chat app to a bot
+				const chatAppRoutes = makeChatAppRoutes(board, checkfu)
 				// where a person gives a project its repository's access and its secrets, which go on to its vault
 				const projectSecretRoutes = makeProjectSecretRoutes(board, checkfu)
 				// a person's press to hear from the agent service as sessions move, and its signed calls
@@ -651,6 +654,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const keyed = keyRoutes(path, request.method)
 						if (Option.isSome(keyed)) {
 							return yield* keyed.value
+						}
+						const chatApp = chatAppRoutes(path, request.method)
+						if (Option.isSome(chatApp)) {
+							return yield* chatApp.value
 						}
 						const grouped = groupRoutes(path, request.method)
 						if (Option.isSome(grouped)) {

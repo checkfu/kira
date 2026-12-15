@@ -9,6 +9,7 @@ import { makeCodeReviews } from "./CodeReviews.ts"
 import { makeCodeWaiting } from "./CodeWaiting.ts"
 import { makeCosts } from "./Costs.ts"
 import { makeMilestones, milestoneType } from "./Milestones.ts"
+import { makeBotChatChannels } from "./BotChatChannels.ts"
 import { makeBotHandoffs } from "./BotHandoffs.ts"
 import { makeBotNotes } from "./BotNotes.ts"
 import { makeNoteProposals } from "./BotNoteProposals.ts"
@@ -277,6 +278,8 @@ export const makeBoard = (
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
 	// notes a shared bot proposes from a teammate's conversation, for its person to add
 	const noteProposals = makeNoteProposals(sql, (bot) => bots.get(bot)?.owner, botNotes)
+	// a member's private conversation in a team chat app, linked to a bot: a channel of their own
+	const chatChannels = makeBotChatChannels(sql)
 	/**
 	 * What a copy of a bot a teammate offers starts with, besides the bot: its tasks and its
 	 * watches. Left out, and said: a task set for a single time, which has passed, and a watch that
@@ -1248,6 +1251,7 @@ export const makeBoard = (
 		watches,
 		botNotes,
 		noteProposals,
+		chatChannels,
 		handoffs,
 		botGroups,
 		timeline,

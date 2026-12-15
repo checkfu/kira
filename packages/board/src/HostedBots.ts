@@ -1396,6 +1396,36 @@ export const makeHostedBots = (
 				"SELECT agent, vault FROM hosted_bots WHERE bot = ? AND agent IS NOT NULL AND vault IS NOT NULL",
 				bot,
 			)[0] ?? null,
+		/**
+		 * The vault a person's chats with a bot run under, with the bot's agent: the bot's own for its person,
+		 * a teammate's own for a teammate, never the owner's. Null while there is none yet.
+		 */
+		vaultFor: (
+			bot: string,
+			person: string,
+		): { readonly agent: string; readonly vault: string } | null => {
+			const owner = row(bot)
+			const agent = rows(
+				sql,
+				Schema.Struct({ agent: Schema.String }),
+				"SELECT agent FROM hosted_bots WHERE bot = ? AND agent IS NOT NULL",
+				bot,
+			)[0]?.agent
+			if (owner === undefined || agent === undefined) {
+				return null
+			}
+			if (owner.owner === emailOf(person)) {
+				return owner.vault === null ? null : { agent, vault: owner.vault }
+			}
+			const vault = rows(
+				sql,
+				Schema.Struct({ vault: Schema.String }),
+				"SELECT vault FROM hosted_bot_keys WHERE bot = ? AND person = ? AND vault IS NOT NULL",
+				bot,
+				emailOf(person),
+			)[0]?.vault
+			return vault === undefined ? null : { agent, vault }
+		},
 		/** Where the door is, as the screens knew when the bot was made; null where they couldn't tell. */
 		doorOf: (bot: string): string | null => live(bot)?.door ?? null,
 		/** Its person said something more: the chat moves to the top. */

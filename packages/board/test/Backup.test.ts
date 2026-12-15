@@ -57,6 +57,22 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 		},
 	],
 	["standing_uses", { standing: "s1", at: 3, digest: "abc", summary: "query" }],
+	// a member's private conversation in a chat app, linked to a bot (BotChatChannels.ts)
+	[
+		"bot_chat_channels",
+		{
+			id: "inc_000000000000000000000001",
+			bot: "agent_1",
+			person: "ada@example.com",
+			type: "slack",
+			space: "D0ADA",
+			path: "/v1/incoming/inc_000000000000000000000001",
+			application: "A0APP",
+			team: "T0TEAM",
+			created_at: 1,
+			revoked_at: null,
+		},
+	],
 	// a run of a task or a watch in its person's conversation with the bot (ConversationRuns.ts)
 	[
 		"bot_conversation_runs",
@@ -236,6 +252,8 @@ describe("a backup", () => {
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_conversation_runs:
 				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside, kind",
+			bot_chat_channels:
+				"id, bot, person, type, space, path, application, team, created_at, revoked_at",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
 			bot_notes: "bot, person, path, text, by, created_at, updated_at",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",
