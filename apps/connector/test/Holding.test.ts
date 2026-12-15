@@ -1,14 +1,17 @@
 import { NodeServices } from "@effect/platform-node"
 import { afterAll, assert, describe, it } from "@effect/vitest"
+import * as Clock from "effect/Clock"
 import * as Deferred from "effect/Deferred"
+import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Queue from "effect/Queue"
 import * as Schedule from "effect/Schedule"
+import * as TestClock from "effect/testing/TestClock"
 import { execFileSync } from "node:child_process"
 import { connectCore, CoreError } from "../src/Core.ts"
 import type { Core } from "../src/Core.ts"
-import { holding, SignedOut } from "../src/Holding.ts"
+import { holding, REDIAL, SignedOut } from "../src/Holding.ts"
 import { installed, ownCore } from "./ownCore.ts"
 
 // What ends one try and what ends them all.
@@ -81,6 +84,50 @@ describe("holding the line", () => {
 				say: silent,
 			}).pipe(Effect.flip)
 			assert.strictEqual(end.message, "is it installed?")
+		}),
+	)
+})
+
+describe("when a line is dialed again", () => {
+	/** When each try was made, in seconds, where a line holds for `up` before it goes. */
+	const triesOver = (up: Duration.Input, time: Duration.Input) =>
+		Effect.gen(function* () {
+			const tries: Array<number> = []
+			const held = yield* Effect.forkChild(
+				holding({
+					core: Effect.succeed({ lost: Effect.never }),
+					start: () =>
+						Effect.map(Clock.currentTimeMillis, (at) => {
+							tries.push(at / 1000)
+							return { ended: Effect.as(Effect.sleep(up), { code: 1006, reason: "" }) }
+						}),
+					again: REDIAL,
+					say: silent,
+				}),
+			)
+			yield* TestClock.adjust(time)
+			yield* Fiber.interrupt(held)
+			return tries.slice(1).map((at, index) => at - (tries[index] ?? 0))
+		})
+
+	it.effect("waits longer after each try that fails, up to a minute, and never by the beat", () =>
+		Effect.gen(function* () {
+			const waits = yield* triesOver(0, "20 minutes")
+			for (const [index, wait] of waits.entries()) {
+				const base = Math.min(2 ** index, 60)
+				assert.isAtLeast(wait, base * 0.79)
+				assert.isAtMost(wait, base * 1.21)
+			}
+			assert.isAbove(waits.length, 20)
+			assert.isAbove(new Set(waits.slice(8)).size, 1)
+		}),
+	)
+
+	it.effect("starts from the shortest wait again after a line that held", () =>
+		Effect.gen(function* () {
+			const waits = yield* triesOver("10 minutes", "2 hours")
+			assert.isAbove(waits.length, 8)
+			assert.isTrue(waits.every((wait) => wait < 603))
 		}),
 	)
 })
