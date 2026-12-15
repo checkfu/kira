@@ -1,7 +1,10 @@
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
@@ -20,7 +23,11 @@ const THEIRS = "sesn_theirs"
 /** Ada's bot Max, made on the host, with a chat of Ada's and one of Ben's on host sessions. */
 const setUp = (
 	options: {
-		readonly sync?: (session: string) => Effect.Effect<"synced" | "busy", CheckfuError>
+		readonly sync?: (session: string) => Effect.Effect<"synced" | "busy" | "gone", CheckfuError>
+		/** whether the host's release has the route that changes a session (by default it has) */
+		readonly route?: boolean
+		/** how the host answers being told an agent changed (by default, at once) */
+		readonly update?: Effect.Effect<void, CheckfuError>
 	} = {},
 ) => {
 	const board = makeBoard(memory())
@@ -36,8 +43,13 @@ const setUp = (
 	board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(BEN, now))
 	board.hosted.attach("chat_00000002", THEIRS, now)
 	const log: Array<string> = []
-	const host: Pick<Checkfu, "updateBot" | "message" | "syncSession"> = {
-		updateBot: () => Effect.sync(() => void log.push("update")),
+	const host: Pick<Checkfu, "updateBot" | "message" | "syncSession" | "hasRoute"> = {
+		hasRoute: () => Effect.succeed(options.route ?? true),
+		updateBot: () =>
+			Effect.andThen(
+				options.update ?? Effect.void,
+				Effect.sync(() => void log.push("update")),
+			),
 		message: (session: string) =>
 			Effect.sync(() => {
 				log.push(`message ${session}`)
@@ -94,7 +106,10 @@ describe("a bot's conversations and a change to its agent", () => {
 			const { log, guarded } = setUp({
 				sync: () => Effect.fail(new CheckfuError({ status: 502, message: "no answer" })),
 			})
-			const error = yield* Effect.flip(guarded.message(OWN, "Hi"))
+			// the host's own failure is tried once more, a moment later
+			const trying = yield* Effect.forkChild(Effect.flip(guarded.message(OWN, "Hi")))
+			yield* TestClock.adjust("1 second")
+			const error = yield* Fiber.join(trying)
 			assert.include(error.message, NOT_LEVEL)
 			assert.deepStrictEqual(log, [])
 		}),
@@ -142,6 +157,74 @@ describe("a bot's conversations and a change to its agent", () => {
 				yield* ended(OWN)
 				assert.strictEqual(log.length, 3)
 			}),
+	)
+
+	it.effect("sends the message as it is where the host's release can't change a session", () =>
+		Effect.gen(function* () {
+			const { log, guarded } = setUp({ route: false })
+			yield* guarded.message(OWN, "Hi")
+			assert.deepStrictEqual(log, [`message ${OWN}`])
+		}),
+	)
+
+	it.effect(
+		"tries once more at a failure of the host's own or a lost connection, then stops the message",
+		() =>
+			Effect.gen(function* () {
+				let tries = 0
+				const flaky = setUp({
+					sync: () =>
+						Effect.suspend(() =>
+							++tries === 1
+								? Effect.fail(new CheckfuError({ status: 503, message: "busy host" }))
+								: Effect.succeed("synced"),
+						),
+				})
+				const again = yield* Effect.forkChild(flaky.guarded.message(OWN, "Hi"))
+				yield* TestClock.adjust("1 second")
+				yield* Fiber.join(again)
+				assert.strictEqual(tries, 2)
+				assert.include(flaky.log, `message ${OWN}`)
+				// a refusal that is not the host's own fault is not tried again
+				let refused = 0
+				const stern = setUp({
+					sync: () =>
+						Effect.suspend(() => {
+							refused += 1
+							return Effect.fail(new CheckfuError({ status: 400, message: "no" }))
+						}),
+				})
+				const error = yield* Effect.flip(stern.guarded.message(OWN, "Hi"))
+				assert.include(error.message, NOT_LEVEL)
+				assert.strictEqual(refused, 1)
+			}),
+	)
+
+	it.effect("leaves a session the host no longer has to its own answer", () =>
+		Effect.gen(function* () {
+			const { log, guarded } = setUp({ sync: () => Effect.succeed("gone") })
+			yield* guarded.message(OWN, "Hi")
+			assert.deepStrictEqual(log, [`sync ${OWN}`, `message ${OWN}`])
+		}),
+	)
+
+	it.effect("checks a message sent while the agent is being changed, not only after", () =>
+		Effect.gen(function* () {
+			const gate = yield* Deferred.make<void>()
+			const { log, guarded, bot } = setUp({ update: Deferred.await(gate) })
+			// level with the agent as it is
+			yield* guarded.message(OWN, "First")
+			log.length = 0
+			const changing = yield* Effect.forkChild(guarded.updateBot(AGENT, bot))
+			yield* Effect.yieldNow
+			// in the gap, while the host takes the change: a message is checked, not let by as level
+			yield* guarded.message(OWN, "Hi")
+			assert.deepStrictEqual(log, [`sync ${OWN}`, `message ${OWN}`])
+			yield* Deferred.succeed(gate, undefined)
+			yield* Fiber.join(changing)
+			// and given again after, for what the change brought
+			assert.deepStrictEqual(log.slice(2), ["update", `sync ${OWN}`])
+		}),
 	)
 
 	it.effect("holds nothing of a credential: only what the agent holds is passed on", () =>

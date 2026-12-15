@@ -4017,18 +4017,29 @@ export const makeCheckfu = (
 			syncSession: (session: string, agent: string) =>
 				Effect.gen(function* () {
 					const held = yield* json(AgentHeld, HttpClientRequest.get(`/v1/agents/${agent}`))
+					// what the host did not say is left as the session has it: an agent read without its
+					// tools never empties a session's
+					const body = {
+						...(held.mcp_servers === undefined ? {} : { mcp_servers: held.mcp_servers }),
+						...(held.tools === undefined ? {} : { tools: held.tools }),
+					}
+					if (Object.keys(body).length === 0) {
+						return "synced"
+					}
 					return yield* send(
 						HttpClientRequest.post(`/v1/sessions/${session}`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({
-								mcp_servers: held.mcp_servers ?? [],
-								tools: held.tools ?? [],
-							}),
+							HttpClientRequest.bodyJsonUnsafe(body),
 						),
 					).pipe(
-						Effect.as("synced" as "synced" | "busy"),
+						Effect.as("synced" as "synced" | "busy" | "gone"),
 						Effect.catchIf(
 							(error) => error.status === 409,
 							() => Effect.succeed("busy" as const),
+						),
+						// a session the host no longer has: its own answer to a message says so
+						Effect.catchIf(
+							(error) => error.status === 404,
+							() => Effect.succeed("gone" as const),
 						),
 					)
 				}),

@@ -515,7 +515,7 @@ export const Connections = Html.component({
 								h.p
 									.attrs(sx(styles.warn))
 									.children(
-										"A change to a tool, or a new one, holds from the bot's next turn, in its conversations too: a turn already running finishes under the rules it started with.",
+										"A change to a tool, or a new one, holds from the bot's next turn, in your conversations with it too: a turn already running finishes under the rules it started with. Where the agent service can't change a conversation already begun, it holds in the ones begun after.",
 									),
 							),
 					connection.tools.length === 0
