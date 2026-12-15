@@ -1,3 +1,4 @@
+import { isColourText } from "@kira/board/ColourText"
 import { resolved } from "@kira/board/TokenKinds"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -19,6 +20,8 @@ import { tokensFor } from "./TokensFor.ts"
 export interface Palette {
 	readonly colors: ReadonlyArray<string>
 	readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+	/** how many typed colors were turned away: a field is made anew by each, so it shows what is kept */
+	readonly refusals?: number
 }
 
 /** What a picker offers where the color may also be made one of the design's tokens. */
@@ -29,6 +32,13 @@ export interface Offered<M> extends Palette {
 
 /** A value with each token it names read as what the token is, for a swatch to show. */
 export const unnamed = (css: string, tokens: Palette["tokens"]): string => resolved(css, tokens)
+
+/** What a field says of what it holds that is no color: nothing is drawn with it. */
+export const NOT_COLOUR_DRAWN = "Not a color: drawn as nothing."
+
+/** What a color field holding this says of it: nothing for a color or for no text at all. */
+export const colourFault = (value: string): string | undefined =>
+	value === "" || isColourText(value) ? undefined : NOT_COLOUR_DRAWN
 
 /** The picker itself, on a color as it is written. */
 export const PickerOn = <M>(
@@ -123,10 +133,12 @@ export const ColorCells = <M>(
 					}),
 				})
 			: Input(h, { size: "sm", style: styles.control })
-					.key(`${options.key}:${options.value}`)
+					.key(`${options.key}:${options.value}:${options.palette.refusals ?? 0}`)
 					.attrs({
 						"aria-label": options.label,
 						value: options.value,
+						"aria-invalid": colourFault(options.value) === undefined ? undefined : "true",
+						title: colourFault(options.value),
 						placeholder: options.hint || undefined,
 						disabled: options.locked ? "" : undefined,
 						spellcheck: "false",

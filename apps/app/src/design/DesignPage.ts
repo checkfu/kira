@@ -70,6 +70,7 @@ import {
 import type { Kind } from "./DesignPageMessages.ts"
 import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
+import { NOT_A_COLOUR, notAColour } from "@kira/board/ColourText"
 import { copiedHtml } from "@kira/board/CopiedWords"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
@@ -764,6 +765,8 @@ const DesignPageMade = Html.component({
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		error: Schema.NullOr(Schema.String),
+		/** how many typed colors were turned away: the color fields are made anew by each */
+		refusals: Schema.optional(Schema.Finite),
 		/**
 		 * How a stacking frame places its layers, said on the canvas: being said until the next
 		 * press, or said already on this visit. Absent until it is first said. A layer added says
@@ -1386,6 +1389,18 @@ const DesignPageMade = Html.component({
 		const typedNow = () => typedIn($.model.mode, layers.map(writtenBy($.model.written ?? null)))
 		// type and color go on the words picked, while some are; on a whole text, over its parts' own
 		const edit = (changes: ReadonlyArray<Change>) => {
+			// SEEN: a gradient typed where a color goes was kept as the color's text and drew nothing.
+			// What is no color is not sent: the field keeps what it had, and says why
+			if (
+				changes.some(
+					(change) =>
+						change._tag === "SetStyle" &&
+						change.value !== null &&
+						notAColour(change.prop, change.value),
+				)
+			) {
+				return $.evolve({ error: NOT_A_COLOUR, refusals: ($.model.refusals ?? 0) + 1 })
+			}
 			const typing = typedNow()
 			const { sent, rich } = divided(changes, layers, typing)
 			const next =
@@ -5583,6 +5598,7 @@ const DesignPageMade = Html.component({
 										frames: selected === undefined ? [] : framesFor(selected, layers),
 										targets: linkTargets(pages, layers),
 										colors: colorsIn(layers),
+										refusals: model.refusals ?? 0,
 										used: usedColors(within, tokensOf(canvas)),
 										recolor,
 										tokens: tokensOf(canvas),

@@ -465,11 +465,11 @@ describe("the canvas engine", () => {
 		assert.strictEqual(colored(painted.canvas, "b", "var(--paper)").outcome, "applied")
 		// what would end the declaration, or is no color's shape, is refused and changes nothing
 		const refused = colored(painted.canvas, "c", "red; position: fixed")
-		assert.strictEqual(refused.outcome, "BadValue")
+		assert.strictEqual(refused.outcome, "NotAColour")
 		assert.strictEqual(refused.canvas.pages.get("p")?.background, "#112233")
 		assert.strictEqual(
 			colored(painted.canvas, "d", 'url("https://elsewhere.example/x.png")').outcome,
-			"BadValue",
+			"NotAColour",
 		)
 		// nothing clears it: the page is drawn as it was before
 		const cleared = colored(painted.canvas, "e", "")
