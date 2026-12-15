@@ -169,7 +169,9 @@ const directoryOf = <E>(from: KeptBytes<E>) =>
 			const path = names.decode(bytes.subarray(at + 46, at + 46 + nameLength))
 			// folders, links and anything else that isn't a plain file stay behind, and so does a
 			// name that could reach outside the export: up a level, from the root, or on a drive
-			const plain = madeOn !== 3 || mode === 0 || (mode & 0o17_0000) === 0o10_0000
+			// (some tools write a file's permissions and leave out its kind: that is a plain file)
+			const type = mode & 0o17_0000
+			const plain = madeOn !== 3 || type === 0 || type === 0o10_0000
 			// what one system keeps beside each file, under the same name, is no file of the export
 			const beside = path.split(/[\\/]/u).some((part) => part.startsWith("__MACOSX"))
 			if (!path.endsWith("/") && plain && safePath(path) && !beside) {

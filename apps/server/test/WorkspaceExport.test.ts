@@ -73,6 +73,8 @@ describe("reading a zip", () => {
 				file("ok.md", "kept"),
 				{ ...file("link.md", "/etc/passwd"), mode: 0o12_0777 },
 				{ ...file("plain.md", "kept too"), mode: 0o10_0644 },
+				// permissions with no word of what kind of file it is, as some tools write them
+				{ ...file("untold.md", "kept as well"), mode: 0o600 },
 				file("../up.md", "no"),
 				file("a/../../up.md", "no"),
 				file("/root.md", "no"),
@@ -82,6 +84,7 @@ describe("reading a zip", () => {
 			assert.deepStrictEqual(yield* everyFile(zip), [
 				["ok.md", "kept"],
 				["plain.md", "kept too"],
+				["untold.md", "kept as well"],
 			])
 		}),
 	)
