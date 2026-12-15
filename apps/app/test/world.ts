@@ -105,6 +105,10 @@ export const world = (
 	const sent: Array<{ readonly here: string; readonly at: unknown }> = []
 	// a thread's nudge, as the workspace would send it to the pages on its home: when the test says
 	const nudged = Effect.runSync(PubSub.unbounded<string>())
+	// a look an agent asks of this page, as the workspace would ask: when the test says
+	const looked = Effect.runSync(
+		PubSub.unbounded<{ readonly here: string; readonly look: string }>(),
+	)
 	const seated: Array<string> = []
 	const presence = Layer.succeed(Presence, {
 		point: (id: string, at: unknown) =>
@@ -121,6 +125,11 @@ export const world = (
 				Stream.filter((each) => each.here === id),
 				Stream.map((each) => each.people),
 				Stream.onStart(Effect.sync(() => seated.push(id))),
+			),
+		looks: (id: string) =>
+			Stream.fromPubSub(looked).pipe(
+				Stream.filter((each) => each.here === id),
+				Stream.map(({ look }) => look),
 			),
 		nudges: (id: string) =>
 			Stream.fromPubSub(nudged).pipe(

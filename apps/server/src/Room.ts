@@ -223,6 +223,28 @@ export const makeRoom = (io: {
 				announce(now)
 			}
 		},
+		/**
+		 * Asks one page on a record for something only a page can do: sends it `said`, and answers
+		 * its seat. A page in `passed` was asked already. None there to ask answers undefined.
+		 */
+		ask: (here: string, said: string, passed: ReadonlySet<number>): Seat | undefined => {
+			for (const each of io.sitters()) {
+				if (
+					each.seat.here !== here ||
+					passed.has(each.seat.tab) ||
+					!io.mayRead(each.seat.person, here)
+				) {
+					continue
+				}
+				try {
+					each.send(said)
+					return each.seat
+				} catch {
+					// a page that has gone is not asked: the next one is
+				}
+			}
+			return undefined
+		},
 		/** A page's socket closed: the others on its record are told it is gone. */
 		left: (sitter: Sitter): void => leave(sitter),
 		/**

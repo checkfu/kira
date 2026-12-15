@@ -50,6 +50,14 @@ const nudgeIn = (data: unknown): string | undefined =>
 				found._tag === "Some" ? found.value.thread : undefined,
 			)
 		: undefined
+/** An agent asked to see a layer of a record open here: the look to read and draw (kira/Looks.ts). */
+const Look = Schema.Struct({ here: Schema.String, look: Schema.String })
+const lookIn = (data: unknown): typeof Look.Type | undefined =>
+	typeof data === "string" && data.startsWith("{") && data.includes('"look"')
+		? Schema.decodeOption(Schema.fromJsonString(Look))(data).pipe((found) =>
+				found._tag === "Some" ? found.value : undefined,
+			)
+		: undefined
 const toldIn = (data: unknown): Told | undefined =>
 	typeof data === "string" && data.startsWith("{")
 		? Schema.decodeOption(Schema.fromJsonString(Told))(data).pipe((found) =>
@@ -70,6 +78,8 @@ interface Line {
 	readonly paced: Paced
 	/** the homes whose threads the workspace says changed, as it says so */
 	readonly threads: PubSub.PubSub<string>
+	/** the looks this page is asked to draw, as the workspace asks */
+	readonly looks: PubSub.PubSub<typeof Look.Type>
 }
 
 /** A page's points, paced: when the last went, and the latest held back to go after it. */
@@ -165,6 +175,11 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 						Effect.runFork(PubSub.publish(line.threads, nudged))
 						return
 					}
+					const look = lookIn(event.data)
+					if (look !== undefined) {
+						Effect.runFork(PubSub.publish(line.looks, look))
+						return
+					}
 					const told = toldIn(event.data)
 					if (told !== undefined) {
 						Effect.runFork(PubSub.publish(line.told, told))
@@ -239,13 +254,15 @@ class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
 				PubSub.unbounded<Told>(),
 				PubSub.sliding<typeof Point.Type>(256),
 				PubSub.sliding<string>(64),
+				PubSub.sliding<typeof Look.Type>(16),
 			]),
-			([told, points, threads]): Line => ({
+			([told, points, threads, looks]): Line => ({
 				socket: null,
 				here: null,
 				told,
 				points,
 				threads,
+				looks,
 				paced: { last: 0, held: null, timer: null },
 			}),
 		),
@@ -286,6 +303,8 @@ export class Presence extends Context.Service<
 		 * read the thread again, never the message itself.
 		 */
 		readonly nudges: (id: string) => Stream.Stream<void>
+		/** Each look an agent asks of this page while it is on the record: the id to draw it by. */
+		readonly looks: (id: string) => Stream.Stream<string>
 	}
 >()("kira/Presence") {
 	static readonly layer = Layer.effect(
@@ -303,6 +322,11 @@ export class Presence extends Context.Service<
 				Stream.fromPubSub(line.threads).pipe(
 					Stream.filter((thread) => thread === id),
 					Stream.map(() => undefined),
+				),
+			looks: (id: string) =>
+				Stream.fromPubSub(line.looks).pipe(
+					Stream.filter((look) => look.here === id),
+					Stream.map(({ look }) => look),
 				),
 			points: (id: string) =>
 				Stream.fromPubSub(line.points).pipe(
