@@ -43,7 +43,12 @@ export const NoticeReason = Schema.Literals([
 	"regressed",
 	// an automation turned itself off, or let triggers go: it says why in words
 	"automation_off",
+	// one of its runs waits on a yes for long, failed, went over its budget, or is done
+	"run_waiting_long",
+	"run_failed",
+	"run_over_budget",
 	"triggers_dropped",
+	"run_done",
 	// a bot answered a task it does on its own: its first lines are the excerpt
 	"bot_said",
 	// a coding session came to stand a way its person should hear of: said in the list's words
@@ -136,13 +141,22 @@ const SettingsRow = Schema.Struct({ browser: Schema.Int })
  * What an automation tells the person who turned it on. Kept apart from `entries`, so a page from
  * before reads its inbox as it did.
  */
-export const AutomationNoticeReason = Schema.Literals(["automation_off", "triggers_dropped"])
+export const AutomationNoticeReason = Schema.Literals([
+	"automation_off",
+	"triggers_dropped",
+	"run_failed",
+	"run_over_budget",
+	"run_waiting_long",
+	"run_done",
+])
+export type AutomationNoticeReason = typeof AutomationNoticeReason.Type
 export const AutomationNotice = Schema.Struct({
 	id: Schema.Int,
 	automation: Schema.String,
 	/** The automation's title. */
 	title: Schema.String,
-	reason: AutomationNoticeReason,
+	/** Only the two a page from before can read: every one is among `entries`, whose reason is open. */
+	reason: Schema.Literals(["automation_off", "triggers_dropped"]),
 	/** Why, in a sentence. */
 	why: Schema.String,
 	state: NoticeState,
@@ -1035,7 +1049,7 @@ export const makeNotices = (sql: Sql) => {
 			notice: {
 				readonly person: string
 				readonly automation: string
-				readonly reason: typeof AutomationNoticeReason.Type
+				readonly reason: AutomationNoticeReason
 				readonly why: string
 				readonly key: string
 			},

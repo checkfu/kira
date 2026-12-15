@@ -268,6 +268,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				return name === "" ? email : name
 			},
 		},
+		messages,
 	)
 	hearing.automations = automations
 	const errors = makeErrors(

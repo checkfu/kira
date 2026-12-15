@@ -594,7 +594,7 @@ describe("running automations on Checkfu", () => {
 				yield* runner.pass
 				assert.strictEqual(
 					board.automations.run("a1.1")?.why,
-					"Recovery strike budget exhausted (3 strikes in 15 minutes).",
+					"summarize: Recovery strike budget exhausted (3 strikes in 15 minutes).",
 				)
 				board.automations.runNow("a1", person(ADA, 11), "k2")
 				yield* runner.pass

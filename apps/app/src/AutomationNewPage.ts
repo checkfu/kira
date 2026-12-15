@@ -1,7 +1,15 @@
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { HostedBots, Bots, CreateAutomation, failureText, SaveAutomationDraft } from "./Kira.ts"
+import { openChannels } from "./AutomationTells.ts"
+import {
+	HostedBots,
+	Bots,
+	Channels,
+	CreateAutomation,
+	failureText,
+	SaveAutomationDraft,
+} from "./Kira.ts"
 import { Definition } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -159,6 +167,7 @@ export const AutomationNewPage = Html.component({
 	queries: {
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
+		channels: { query: Channels, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
@@ -426,6 +435,9 @@ export const AutomationNewPage = Html.component({
 									form: shown,
 									labels,
 									bots: choices,
+									channels: openChannels(
+										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+									),
 									botsHref: botsYoursHref(),
 									readingBots:
 										AsyncResult.isInitial(h.queries.bots) ||

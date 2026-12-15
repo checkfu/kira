@@ -1,0 +1,147 @@
+import * as stylex from "@stylexjs/stylex"
+import { NOTIFY_USUAL, ToldEnd } from "@kira/board/AutomationTells"
+import type { Notify } from "@kira/board/AutomationTells"
+import type { Channel } from "@kira/board/Channels"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { listed } from "./ScheduleWords.ts"
+import { field as kit, Select } from "./ui/uicontext/components/FormControls.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+
+// Who hears how a run ends, as the builder asks it: which ends, and where. The form keeps the ends
+// by name with commas between, in one order, so the same choice is the same words.
+
+interface Told {
+	/** the ends told, by name with commas between; left out, the usual ones */
+	readonly tells?: string | undefined
+	/** a channel's id; empty or left out, the inbox */
+	readonly tellsIn?: string | undefined
+}
+
+const ENDS = ToldEnd.literals
+const written = (on: ReadonlyArray<ToldEnd>): string =>
+	ENDS.filter((end) => on.includes(end)).join(",")
+const USUAL = written(NOTIFY_USUAL.on)
+
+/** What a definition says of it, as the form keeps it. One that says nothing is left saying nothing. */
+export const tellsOf = (notify: Notify | undefined): Told =>
+	notify === undefined
+		? {}
+		: {
+				tells: written(notify.on),
+				tellsIn: notify.to.kind === "channel" ? notify.to.channel : "",
+			}
+
+/** What the form says of it, for the definition: left out while it is the usual. */
+export const notifyOf = (form: Told): { readonly notify?: Notify } => {
+	const tells = form.tells ?? USUAL
+	const channel = form.tellsIn ?? ""
+	if (tells === USUAL && channel === "") {
+		return {}
+	}
+	const names = tells.split(",")
+	return {
+		notify: {
+			on: ENDS.filter((end) => names.includes(end)),
+			to: channel === "" ? { kind: "inbox" } : { kind: "channel", channel },
+		},
+	}
+}
+
+/** The channels a run's end can be told in: those everyone reads, by name. */
+export const openChannels = (
+	channels: ReadonlyArray<Channel>,
+): ReadonlyArray<{ readonly id: string; readonly name: string }> =>
+	channels
+		.filter((each) => !each.direct && !each.archived)
+		.map((each) => ({ id: each.id, name: each.title }))
+
+const END_WORDS = {
+	failed: "it fails",
+	over_budget: "it goes over its budget",
+	done: "it is done",
+} as const satisfies Record<ToldEnd, string>
+
+const OFFERED = [USUAL, written(ENDS), "done", ""]
+
+/** A choice of ends in words: "When it fails or goes over its budget". */
+const wordsOf = (tells: string): string => {
+	const names = tells.split(",")
+	const ends = ENDS.filter((end) => names.includes(end))
+	return tells === USUAL
+		? "When it fails"
+		: ends.length === ENDS.length
+			? "Every time one ends"
+			: ends.length === 0
+				? "Never"
+				: `When ${listed(ends.map((end) => END_WORDS[end]))}`
+}
+
+const styles = stylex.create({ cell: { minInlineSize: 0 } })
+
+const options = <M>(
+	h: Html.H<M>,
+	all: ReadonlyArray<readonly [string, string]>,
+	picked: string,
+): ReadonlyArray<View.Content<M>> =>
+	all.map(([value, words]) =>
+		h.option
+			.key(value)
+			.attrs({ value, selected: value === picked ? "" : undefined })
+			.children(words),
+	)
+
+/** The two fields: when to tell, and where. Never told, there is nowhere to pick. */
+export const TellsFields = <M>(
+	h: Html.H<M>,
+	given: {
+		readonly form: Told
+		readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		readonly set: (field: "tells" | "tellsIn", value: string) => M
+	},
+): View.Content<M> => {
+	const tells = given.form.tells ?? USUAL
+	const where = given.form.tellsIn ?? ""
+	const offered = OFFERED.includes(tells) ? OFFERED : [tells, ...OFFERED]
+	const named = given.channels.map((each) => [each.id, `#${each.name}`] as const)
+	return [
+		h.label
+			.key("tells")
+			.attrs(sx(kit.label, styles.cell))
+			.children(
+				"Tell about a run",
+				Select(h)
+					.on("change", ({ value }) => given.set("tells", value))
+					.children(
+						options(
+							h,
+							offered.map((each) => [each, wordsOf(each)] as const),
+							tells,
+						),
+					),
+			),
+		tells !== "" &&
+			h.label
+				.key("tells-in")
+				.attrs(sx(kit.label, styles.cell))
+				.children(
+					"Tell it in",
+					Select(h)
+						.on("change", ({ value }) => given.set("tellsIn", value))
+						.children(
+							options(
+								h,
+								[
+									["", "The inbox of who it runs as"],
+									// one put away since stays listed: another shown in its place would say what isn't saved
+									...(where !== "" && !given.channels.some((each) => each.id === where)
+										? [[where, "A channel that is gone"] as const]
+										: []),
+									...named,
+								],
+								where,
+							),
+						),
+				),
+	]
+}
