@@ -28,6 +28,10 @@ const below = stylex.positionTry({
 	marginInlineStart: 0,
 })
 
+// wider than the room on either side of its trigger, as a picker opened mid-row on a phone: held to
+// the page's edge, above or below as it was
+const pinned = stylex.positionTry({ insetInlineStart: "auto", insetInlineEnd: space.sm })
+
 const styles = stylex.create({
 	popover: {
 		boxSizing: "border-box",
@@ -44,7 +48,7 @@ const styles = stylex.create({
 		backgroundColor: color.overlay,
 		color: color.fg,
 		boxShadow: elevation.modal,
-		positionTryFallbacks: "flip-block, flip-inline",
+		positionTryFallbacks: `flip-block, flip-inline, ${pinned}, flip-block ${pinned}`,
 		// grows from its trigger's corner and leaves faster than it came
 		opacity: { default: 0, ":popover-open": { default: 1, "@starting-style": 0 } },
 		transform: {

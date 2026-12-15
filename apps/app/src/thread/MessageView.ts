@@ -47,14 +47,19 @@ const MORE = {
 	retract: "retract",
 } as const
 
-/** A pointer that can hover: a message's actions may wait to be wanted. */
-const HOVERS = "@media (hover: hover) and (pointer: fine)"
 /** A thread with room for a toolbar over a message's top end; narrower, it stays a row. */
-const FLOAT = "@container thread (min-width: 360px)"
+const FLOAT = "@container thread (min-width: 320px)"
 
 const styles = stylex.create({
 	// the toolbar floats over its top edge where a pointer can hover
-	message: { position: "relative", display: "flex", gap: 8, alignItems: "flex-start" },
+	message: {
+		position: "relative",
+		display: "flex",
+		gap: 8,
+		alignItems: "flex-start",
+		// it takes the focus of a press, not of Tab: what shows it is its toolbar
+		outline: "none",
+	},
 	reply: { marginInlineStart: 24 },
 	// a message that follows its author's last one sits close under it
 	follows: { marginBlockStart: -8 },
@@ -97,55 +102,44 @@ const styles = stylex.create({
 	},
 	actions: { display: "flex", gap: 4 },
 	/**
-	 * What its reader may do with a message: a row under it. `floating` lifts it, with a pointer that
-	 * hovers and a thread wide enough, to the message's own top end, shown while the message is
-	 * hovered or holds the focus, so a thread reads as words; on a touch screen or in a narrow thread
-	 * (a side panel, a drawer) it stays a row, always there.
+	 * What its reader may do with a message: a row under it. `floating` lifts it, in a thread wide
+	 * enough, to the message's own top end, shown while the message is hovered or holds the focus, so
+	 * a thread reads as words. A finger's press on a message gives it the focus. SEEN at 390: the row
+	 * under every message took a third of the screen. In a narrow thread (a side panel, a drawer) it
+	 * stays a row, always there.
 	 */
 	toolbar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xxs },
 	floating: {
-		position: { default: "static", [FLOAT]: { default: "static", [HOVERS]: "absolute" } },
+		position: { default: "static", [FLOAT]: "absolute" },
 		// inside the message's own box, never up over the one before it (its reactions, its last
 		// line): there the bar read as that message's, and Retract sat beside the wrong words
 		insetBlockStart: 0,
 		insetInlineEnd: 0,
 		zIndex: 1,
-		padding: { default: 0, [FLOAT]: { default: 0, [HOVERS]: space.xxs } },
-		borderWidth: { default: 0, [FLOAT]: { default: 0, [HOVERS]: 1 } },
+		padding: { default: 0, [FLOAT]: space.xxs },
+		borderWidth: { default: 0, [FLOAT]: 1 },
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: corner.control,
-		backgroundColor: {
-			default: "transparent",
-			[FLOAT]: { default: "transparent", [HOVERS]: color.panel },
-		},
-		boxShadow: { default: "none", [FLOAT]: { default: "none", [HOVERS]: elevation.raised } },
+		backgroundColor: { default: "transparent", [FLOAT]: color.panel },
+		boxShadow: { default: "none", [FLOAT]: elevation.raised },
 		opacity: {
 			default: 1,
-			[FLOAT]: { default: 1, [HOVERS]: 0 },
-			[stylex.when.ancestor(":hover")]: { default: null, [FLOAT]: { default: null, [HOVERS]: 1 } },
-			[stylex.when.ancestor(":focus-within")]: {
-				default: null,
-				[FLOAT]: { default: null, [HOVERS]: 1 },
-			},
+			[FLOAT]: 0,
+			[stylex.when.ancestor(":hover")]: { default: null, [FLOAT]: 1 },
+			[stylex.when.ancestor(":focus-within")]: { default: null, [FLOAT]: 1 },
 			// a popup of its own is open (the emoji picker, More): it stays while the pointer leaves
 			// the message on its way there, as focus in the popup is not focus within the bar
-			":has(:popover-open)": { default: null, [FLOAT]: { default: null, [HOVERS]: 1 } },
+			":has(:popover-open)": { default: null, [FLOAT]: 1 },
 		},
 		// hidden, it takes no pointer: an unseen bar over the next message's words does not hover
 		// its own message instead of the one pointed at
 		pointerEvents: {
 			default: "auto",
-			[FLOAT]: { default: "auto", [HOVERS]: "none" },
-			[stylex.when.ancestor(":hover")]: {
-				default: null,
-				[FLOAT]: { default: null, [HOVERS]: "auto" },
-			},
-			[stylex.when.ancestor(":focus-within")]: {
-				default: null,
-				[FLOAT]: { default: null, [HOVERS]: "auto" },
-			},
-			":has(:popover-open)": { default: null, [FLOAT]: { default: null, [HOVERS]: "auto" } },
+			[FLOAT]: "none",
+			[stylex.when.ancestor(":hover")]: { default: null, [FLOAT]: "auto" },
+			[stylex.when.ancestor(":focus-within")]: { default: null, [FLOAT]: "auto" },
+			":has(:popover-open)": { default: null, [FLOAT]: "auto" },
 		},
 	},
 
@@ -434,6 +428,8 @@ export const messageView = (
 			"data-anchor": "",
 			// a link to a thread lands on it
 			id: messageAnchor(message.id),
+			// a finger has no hover: its press focuses the message, which shows what it may do with it
+			tabindex: "-1",
 			"aria-label": `${author}'s message`,
 			...sx(
 				stylex.defaultMarker(),

@@ -140,10 +140,10 @@ describe("a message's actions", () => {
 		// the bar's style: with a popup open in it, drawn and pressable whatever the pointer hovers
 		const source = readFileSync(new URL("../src/thread/MessageView.ts", import.meta.url), "utf8")
 		const floating = /^\tfloating: \{([\s\S]*?)^\t\},$/mu.exec(source)?.[1] ?? ""
-		assert.match(floating, /opacity: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: 1/u)
+		assert.match(floating, /opacity: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[FLOAT\]: 1/u)
 		assert.match(
 			floating,
-			/pointerEvents: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[HOVERS\]: "auto"/u,
+			/pointerEvents: \{[\s\S]*?":has\(:popover-open\)": \{[^}]*\[FLOAT\]: "auto"/u,
 		)
 	})
 

@@ -60,4 +60,14 @@ describe("a style given to a popover", () => {
 			),
 		)
 	})
+
+	// SEEN at 390: the emoji picker, opened from a button mid-row, ran off the page's edge. It was
+	// wider than the room on either side of its button, and those were the only places it tried
+	it("is held to the page's edge when neither side of its button has room", () => {
+		const kit = readFileSync(new URL("ui/uicontext/components/Popover.ts", ROOT), "utf8")
+		assert.match(
+			kit,
+			/^\t\tpositionTryFallbacks: `flip-block, flip-inline, \$\{pinned\}, flip-block \$\{pinned\}`,$/mu,
+		)
+	})
 })

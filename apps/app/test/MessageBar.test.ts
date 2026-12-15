@@ -65,8 +65,30 @@ describe("a message's bar of actions", () => {
 	it("takes no pointer while hidden, so an unseen bar never hovers its message", () => {
 		assert.match(
 			style("floating"),
-			/pointerEvents: \{\n\t\t\tdefault: "auto",\n\t\t\t\[FLOAT\]: \{ default: "auto", \[HOVERS\]: "none" \}/u,
+			/pointerEvents: \{\n\t\t\tdefault: "auto",\n\t\t\t\[FLOAT\]: "none",/u,
 		)
+	})
+
+	// SEEN at 390: the row of actions under every message took a third of the screen. The bar is not
+	// left out for a finger: a press focuses the message, and the focus shows its bar
+	it("waits to be wanted under a finger too, and a press on the message shows it", async () => {
+		assert.notMatch(style("floating"), /\((?:hover|pointer): /u)
+		assert.match(
+			style("floating"),
+			/opacity: \{[\s\S]*ancestor\(":focus-within"\)\]: \{ default: null, \[FLOAT\]: 1 \}/u,
+		)
+		const { layer } = world((board) => {
+			board.channels.create({ id: OPEN, title: "general" }, person(BEA, 2), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: OPEN, body: "The refund" },
+				person(BEA, 3),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(message("m1")).toHaveAttribute("tabindex", "-1")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("is inside its own message, under one with reactions; Start a session is behind More", async () => {
