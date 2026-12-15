@@ -1,4 +1,4 @@
-import { CONSENT_PATH, readWaiting, RETURN_PATH, writeWaiting } from "@kira/door/Waiting"
+import { CONSENT_PATH, readWaitingWhen, RETURN_PATH, writeWaiting } from "@kira/door/Waiting"
 import type { Waiting, WaitingStore } from "@kira/door/Waiting"
 
 /**
@@ -126,7 +126,7 @@ export const handleConsent = async (
 	}
 	if (request.method === "GET") {
 		const id = new URL(request.url).searchParams.get("sign-in") ?? ""
-		const waiting = await readWaiting(kv, id)
+		const waiting = await readWaitingWhen(kv, id, () => true)
 		return waiting === null || waiting.answer !== undefined
 			? expired()
 			: consent(id, waiting, person)
@@ -139,7 +139,7 @@ export const handleConsent = async (
 	}
 	const form = await request.formData()
 	const id = String(form.get("sign-in") ?? "")
-	const waiting = await readWaiting(kv, id)
+	const waiting = await readWaitingWhen(kv, id, () => true)
 	if (waiting === null || waiting.answer !== undefined) {
 		return expired()
 	}

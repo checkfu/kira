@@ -25,7 +25,7 @@ import type { Limiters } from "./Limits.ts"
 import {
 	CONSENT_PATH,
 	newWaitingId,
-	readWaiting,
+	readWaitingWhen,
 	RETURN_PATH,
 	waitingKey,
 	writeWaiting,
@@ -286,7 +286,7 @@ const authorize = async (request: Request, env: Env, auth: OAuthAuthorizationSer
 const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServer<Env>) => {
 	const oauth = auth.getOAuthApi(env)
 	const id = new URL(request.url).searchParams.get("sign-in") ?? ""
-	const waiting = await readWaiting(env.OAUTH_KV, id)
+	const waiting = await readWaitingWhen(env.OAUTH_KV, id, ({ answer }) => answer !== undefined)
 	if (waiting?.answer === undefined) {
 		return page(400, "This sign-in has expired or was already used. Start again from your app.")
 	}

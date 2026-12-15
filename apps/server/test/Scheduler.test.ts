@@ -1,5 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
+import * as Logger from "effect/Logger"
 import { TestClock } from "effect/testing"
 import { DUE_AFTER, makeScheduler, OTHER_AFTER, RETRY_AFTER } from "../src/Scheduler.ts"
 import type { Alarm, Clock } from "../src/Scheduler.ts"
@@ -244,6 +247,73 @@ describe("the scheduler", () => {
 				yield* one.ring
 				assert.strictEqual(single.at(), NOW + 30_000)
 				assert.deepStrictEqual(alone, [`follow@${NOW}`, `follow@${NOW + 15_000}`])
+			}),
+	)
+
+	it.effect("counts from when the work ended, however long a clock took", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const store = memoryAlarm()
+			// a host that never answers: the clock waits two minutes for it, then fails and is due still
+			const slow: Clock = {
+				name: "slow",
+				nextDue: () => Effect.succeed(NOW),
+				tend: () => Effect.andThen(Effect.sleep("2 minutes"), Effect.die("no answer")),
+			}
+			const ring = yield* Effect.forkChild(makeScheduler(store.alarm, [slow]).ring)
+			yield* TestClock.adjust("2 minutes")
+			yield* Fiber.join(ring)
+			assert.strictEqual(store.at(), NOW + 120_000 + RETRY_AFTER)
+		}),
+	)
+
+	it.effect(
+		"gives a clock that came due while another worked its turn at once, not as one that failed",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const ran: Array<string> = []
+				const store = memoryAlarm()
+				let slowDue: number | null = NOW
+				const slow: Clock = {
+					name: "slow",
+					nextDue: () => Effect.succeed(slowDue),
+					tend: () =>
+						Effect.andThen(
+							Effect.sleep("2 minutes"),
+							Effect.sync(() => {
+								slowDue = null
+							}),
+						),
+				}
+				const patient = everyClock("patient", NOW + 30_000, 600_000, ran)
+				// the one that waits comes first, so this ring has passed it by when its moment comes
+				const ring = yield* Effect.forkChild(makeScheduler(store.alarm, [patient.clock, slow]).ring)
+				yield* TestClock.adjust("2 minutes")
+				yield* Fiber.join(ring)
+				assert.deepStrictEqual(ran, [])
+				assert.strictEqual(store.at(), NOW + 120_000 + DUE_AFTER)
+			}),
+	)
+
+	it.effect(
+		"fails a ring whose alarm could not be set, so the runtime rings again, and says why",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const logged: Array<string> = []
+				const good = everyClock("good", NOW, 60_000, [])
+				const alarm: Alarm = {
+					...memoryAlarm().alarm,
+					set: () => Effect.die(new Error("no storage")),
+				}
+				const ended = yield* Effect.exit(makeScheduler(alarm, [good.clock]).ring).pipe(
+					Effect.provide(
+						Logger.layer([Logger.make(({ message }) => void logged.push(JSON.stringify(message)))]),
+					),
+				)
+				assert.isTrue(Exit.isFailure(ended))
+				assert.isTrue(logged.some((line) => line.includes("could not be set after a ring")))
 			}),
 	)
 

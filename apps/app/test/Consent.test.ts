@@ -46,6 +46,41 @@ const setUp = async () => {
 }
 
 describe("the page that lets an app use Kira as a person", () => {
+	it("waits a moment for a sign-in the store doesn't show here yet", async () => {
+		const kept = new Map<string, string>()
+		let looks = 0
+		const kv: WaitingStore = {
+			// written elsewhere a moment ago: the first look finds nothing
+			get: async (key) => {
+				looks += 1
+				return looks === 1 ? null : (kept.get(key) ?? null)
+			},
+			put: async (key, value) => void kept.set(key, value),
+			delete: async (key) => void kept.delete(key),
+		}
+		await writeWaiting(kv, ID, {
+			handle: "handle",
+			door: "https://door.test",
+			client: { name: "Some app", domain: null, redirectHost: "localhost", loopback: true },
+			scope: ["kira"],
+		})
+		const shown = await handleConsent(
+			new Request(`${APP}${CONSENT_PATH}?sign-in=${ID}`),
+			kv,
+			"bea@example.com",
+		)
+		assert.strictEqual(shown.status, 200)
+		assert.strictEqual(looks, 2)
+		// one that names no sign-in at all is refused at once
+		const none = await handleConsent(
+			new Request(`${APP}${CONSENT_PATH}?sign-in=nothing`),
+			kv,
+			"bea@example.com",
+		)
+		assert.strictEqual(none.status, 400)
+		assert.strictEqual(looks, 2)
+	})
+
 	// the board trusts one its person connects, but the page sent "don't" for the box left as it was
 	it("trusts the app, and lets it change things, when its boxes are left as they were", async () => {
 		const { ticked, allow } = await setUp()
