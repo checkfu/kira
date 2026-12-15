@@ -50,7 +50,9 @@ describe("a form's own submit", () => {
 				Locator.inside(Locator.tag("header"), HtmlLocator.role("button", { name: "New bot" })),
 			)
 			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
-			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "More" })))
+			yield* page.click(
+				Locator.inside(dialog, HtmlLocator.role("button", { name: "Say what it should do" })),
+			)
 			// typed and not saved: a move away would ask
 			yield* page.type(
 				HtmlLocator.role("textbox", { name: "What it should do" }),
