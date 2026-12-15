@@ -77,7 +77,7 @@ export const vector = drawing(
 	"vector",
 	`
 	<div data-name="Icons" style="display:flex;column-gap:32px;padding:32px;background-color:#ffffff">
-		<svg data-name="Tick" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M7 12l4 4 6-8"/></svg>
+		<svg data-name="Tick" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M7 12l4 4 6-8"/></svg>
 		<svg data-name="Star" width="96" height="96" viewBox="0 0 24 24" fill="#facc15" stroke="#a16207" stroke-width="1"><path d="M12 2l3 7h7l-5.500 4.500 2 7.500-6.500-4.500-6.500 4.500 2-7.500L2 9h7z"/></svg>
 	</div>`,
 )
