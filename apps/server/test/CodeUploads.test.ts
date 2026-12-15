@@ -17,6 +17,8 @@ import { makeCodeRoutes } from "../src/CodeRoutes.ts"
 import { answeredBy, builtOf } from "./Calls.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER } from "../src/UploadedFiles.ts"
+import { makeAutomationRunner } from "../src/AutomationRunner.ts"
+import { Board } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
 
@@ -253,11 +255,12 @@ describe("files given to a session before it begins", () => {
 				},
 				delete: () => Promise.resolve(true),
 			}
+			const runner = yield* makeAutomationRunner().pipe(Effect.provideService(Board, board))
 			const { scheduler } = makeWorkspaceClocks({
 				board,
 				storage,
 				checkfu,
-				actKey: undefined,
+				runner,
 				tell: Effect.void,
 				settle: Effect.void,
 				other: Effect.succeed(null),

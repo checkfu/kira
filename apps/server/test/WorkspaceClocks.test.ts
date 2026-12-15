@@ -4,6 +4,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeAutomationRunner } from "../src/AutomationRunner.ts"
+import { Board } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
 
@@ -59,7 +61,7 @@ const workspace = () => {
 		board,
 		storage,
 		checkfu: undefined,
-		actKey: undefined,
+		runner: Effect.runSync(makeAutomationRunner().pipe(Effect.provideService(Board, board))),
 		tell: Effect.void,
 		settle: Effect.void,
 		other: Effect.succeed(null),

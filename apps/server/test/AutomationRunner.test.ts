@@ -23,7 +23,9 @@ import type { Graph } from "@kira/board/AutomationGraph"
 import { actAddressOf } from "../src/AutomationAct.ts"
 import * as Schema from "effect/Schema"
 import { CheckfuError, failureOf, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
-import type { CheckfuRun, OfRun, WaitAt } from "../src/Checkfu.ts"
+import type { Checkfu, CheckfuRun, OfRun, WaitAt } from "../src/Checkfu.ts"
+import { Board, Host } from "../src/Services.ts"
+import * as Layer from "effect/Layer"
 import { wholeRun } from "../src/AutomationBranches.ts"
 
 // Automations run on Checkfu: the runner sends the live version, starts runs with their own id as
@@ -71,6 +73,18 @@ const notFound = (what: string, id: string) =>
 	)
 
 const inBranch = (at: WaitAt) => (at.branch === undefined ? "" : ` in ${at.branch}`)
+
+/** A runner made as the workspace makes it: from the services it reads, the host a partial one. */
+const runnerOf = (
+	board: ReturnType<typeof makeBoard>,
+	host: Layer.PartialEffectful<Checkfu>,
+	actKey?: string,
+) =>
+	Effect.runSync(
+		makeAutomationRunner(actKey).pipe(
+			Effect.provide([Layer.succeed(Board, board), Layer.mock(Host)(host)]),
+		),
+	)
 
 const setUp = () => {
 	const board = makeBoard(memory())
@@ -260,7 +274,7 @@ const setUp = () => {
 	const answers = new Map<string, ReadonlyArray<string>>()
 	const actAnswers = (session: string) => Effect.sync(() => answers.get(session) ?? [])
 	const host = { ...checkfu, sessionSpend, limitSpend, actAnswers }
-	const runner = makeAutomationRunner(board, host)
+	const runner = runnerOf(board, host)
 	return {
 		board,
 		host,
@@ -444,7 +458,7 @@ describe("running automations on Checkfu", () => {
 		Effect.gen(function* () {
 			yield* TestClock.setTime(100)
 			const { board, host, sent } = setUp()
-			const runner = makeAutomationRunner(board, host, "the-act-key")
+			const runner = runnerOf(board, host, "the-act-key")
 			const MAX = `agent_${"d".repeat(32)}`
 			board.hosted.make(
 				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
