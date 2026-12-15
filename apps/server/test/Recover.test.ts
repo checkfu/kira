@@ -80,7 +80,7 @@ describe("a route's last resort", () => {
 				runs: () => Effect.succeed([]),
 				runDiff: () =>
 					Effect.succeed({ files: [], file_count: 0, patch: "", patch_truncated: false }),
-				workspaceFile: () => Effect.succeed(Option.none()),
+				workspaceFile: () => Effect.succeedNone,
 			})
 			const answer = Option.getOrThrow(routes("/api/code/models", "GET"))
 			const { status, body, logged } = yield* sentAndLogged(

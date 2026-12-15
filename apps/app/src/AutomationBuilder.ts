@@ -232,6 +232,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	const said = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
 	// a schedule picked by name, at its time, or one written as a cron line
 	const often = oftenOf(trigger.cron)
+	// the days of a schedule picked by name with a time: the time input writes them with its time
+	const days = often._tag === "Picked" && often.choice._tag === "At" ? often.choice.days : null
 	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(flow.card) }).children(
 		FlowHead(h, {
 			icon: triggerIcon(trigger.kind),
@@ -308,16 +310,13 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						),
 				),
 				// some days at a time: the time picked here, as the reader's clock shows times
-				often._tag === "Picked" &&
-					often.choice._tag === "At" &&
+				days !== null &&
 					h.label.attrs(sx(kit.label)).children(
 						"At",
 						Input(h)
 							.attrs({ type: "time", "aria-label": "At" })
-							.value(often.at ?? "")
-							.on("input", ({ value }) =>
-								set("cron", cronAt(often.choice.days, value) ?? trigger.cron),
-							),
+							.value(often._tag === "Picked" ? (often.at ?? "") : "")
+							.on("input", ({ value }) => set("cron", cronAt(days, value) ?? trigger.cron)),
 					),
 				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"Time zone",

@@ -56,12 +56,12 @@ describe("a bot's session on Bots › Sessions", () => {
 
 	// two of one bot's UTC days can both be today here: each says when it last changed
 	it("says the time of its last change when that was today or yesterday", () => {
-		assert.deepStrictEqual(dayAndHref(session(TRI, "Tri", "2026-12-15", at(14, 16) + 1560000)), [
-			`today, ${timeOf(at(14, 16) + 1560000)}`,
+		assert.deepStrictEqual(dayAndHref(session(TRI, "Tri", "2026-12-15", at(14, 16) + 1_560_000)), [
+			`today, ${timeOf(at(14, 16) + 1_560_000)}`,
 			botSessionHref(TRI, "2026-12-15"),
 		])
-		assert.deepStrictEqual(dayAndHref(session(TRI, "Tri", "2026-12-14", at(14, 9) + 600000)), [
-			`today, ${timeOf(at(14, 9) + 600000)}`,
+		assert.deepStrictEqual(dayAndHref(session(TRI, "Tri", "2026-12-14", at(14, 9) + 600_000)), [
+			`today, ${timeOf(at(14, 9) + 600_000)}`,
 			botSessionHref(TRI, "2026-12-14"),
 		])
 	})

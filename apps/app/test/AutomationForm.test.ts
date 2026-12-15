@@ -159,6 +159,12 @@ const definitionFrom = (form: Form): Definition => {
 
 const after = (form: Form, ...edits: ReadonlyArray<FormEdit>) => edits.reduce(edited, form)
 
+/** A cron line read back as the builder shows it: its schedule's id and time, or "written". */
+const readOften = (cron: string) => {
+	const often = oftenOf(cron)
+	return often._tag === "Picked" ? [often.choice.id, often.at] : "written"
+}
+
 describe("an automation as a form", () => {
 	for (const [name, definition] of HELD) {
 		it(`holds, and gives back as it was: ${name}`, () => {
@@ -523,18 +529,14 @@ describe("a schedule picked by name", () => {
 	})
 
 	it("reads a cron line that matches back as its schedule and time", () => {
-		const read = (cron: string) => {
-			const often = oftenOf(cron)
-			return often._tag === "Picked" ? [often.choice.id, often.at] : "written"
-		}
-		assert.deepStrictEqual(read("52 16 * * *"), ["day", "16:52"])
-		assert.deepStrictEqual(read(" 0 9 * * 1-5 "), ["weekday", "09:00"])
-		assert.deepStrictEqual(read("30 7 * * 1"), ["monday", "07:30"])
-		assert.deepStrictEqual(read("0 * * * *"), ["hour", null])
-		assert.deepStrictEqual(read("*/15 * * * *"), ["quarter", null])
-		assert.strictEqual(read("30 7 * * 2"), "written")
-		assert.strictEqual(read("0 9 1 * *"), "written")
-		assert.strictEqual(read("0 25 * * *"), "written")
+		assert.deepStrictEqual(readOften("52 16 * * *"), ["day", "16:52"])
+		assert.deepStrictEqual(readOften(" 0 9 * * 1-5 "), ["weekday", "09:00"])
+		assert.deepStrictEqual(readOften("30 7 * * 1"), ["monday", "07:30"])
+		assert.deepStrictEqual(readOften("0 * * * *"), ["hour", null])
+		assert.deepStrictEqual(readOften("*/15 * * * *"), ["quarter", null])
+		assert.strictEqual(readOften("30 7 * * 2"), "written")
+		assert.strictEqual(readOften("0 9 1 * *"), "written")
+		assert.strictEqual(readOften("0 25 * * *"), "written")
 	})
 
 	it("keeps its time when its days change, and starts at 9:00 from one without a time", () => {

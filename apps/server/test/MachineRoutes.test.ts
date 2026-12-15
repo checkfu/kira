@@ -90,6 +90,9 @@ const setUp = () => {
 	}
 }
 
+/** An answer that went through. */
+const ok = (answer: { readonly status: number }) => assert.strictEqual(answer.status, 200)
+
 describe("the gates in front of a machine", () => {
 	it("connects a machine the first time its sign-in is used, and marks it seen", () => {
 		const { board, gate } = setUp()
@@ -292,16 +295,15 @@ describe("a connector built before the calls were declared", () => {
 					read((yield* send("GET", "/machine/sessions")).text).sessions[0]?.prompt,
 					"Fix it",
 				)
-				const ok = (answer: { readonly status: number }) => assert.strictEqual(answer.status, 200)
 				ok(yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" }))
 				const place = {
-					_tag: "Worktree",
+					_tag: "Worktree" as const,
 					path: "/Users/ada/.config/kira/worktrees/shop-s1",
 					branch: "kira/s1",
 					base: "0123456789abcdef0123456789abcdef01234567",
 				}
 				ok(yield* send("POST", "/machine/housed", { session: "s1", place }))
-				const first = { path: "first.txt", kind: "added", lines: { added: 1, removed: 0 } }
+				const first = { path: "first.txt", kind: "added" as const, lines: { added: 1, removed: 0 } }
 				ok(
 					yield* send("POST", "/machine/worked", {
 						session: "s1",
@@ -316,7 +318,7 @@ describe("a connector built before the calls were declared", () => {
 					read((yield* send("GET", "/machine/sessions")).text).sessions[0]?.state,
 					"ended",
 				)
-				const said = { path: "said.txt", kind: "added", lines: { added: 1, removed: 0 } }
+				const said = { path: "said.txt", kind: "added" as const, lines: { added: 1, removed: 0 } }
 				const left = { files: [first, said], more: 0 }
 				ok(yield* send("POST", "/machine/worked", { session: "s1", work: left }))
 				const last = "stand-in heard: and the logout one\nstand-in done\n"

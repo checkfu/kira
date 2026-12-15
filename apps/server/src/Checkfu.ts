@@ -1719,10 +1719,10 @@ export const makeCheckfu = (
 						HttpClientRequest.setUrlParam("path", path),
 					),
 				).pipe(
-					Effect.map(Option.some),
+					Effect.asSome,
 					Effect.catchIf(
 						(error) => error.status === 404,
-						() => Effect.succeed(Option.none<HostFile>()),
+						() => Effect.succeedNone,
 					),
 				),
 			/**
