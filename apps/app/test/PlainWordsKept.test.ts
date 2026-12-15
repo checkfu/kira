@@ -3,6 +3,7 @@ import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handl
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
+import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
@@ -68,16 +69,8 @@ const hostedApp = (at: string, board: Board) =>
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
 
-/** Longer than words rest before they are kept (KeptDraft), on the clock the whole app runs on. */
-const rested = Effect.andThen(
-	Effect.promise(
-		() =>
-			new Promise((done) => {
-				setTimeout(done, 400)
-			}),
-	),
-	TestHost.settle,
-)
+/** Longer than words rest before they are kept (KeptDraft). */
+const rested = Effect.andThen(TestClock.adjust("400 millis"), TestHost.settle)
 
 const WORDS = "post yesterday's new issues at 9."
 const box = HtmlLocator.label("Write it in plain words")
@@ -105,7 +98,11 @@ describe("New automation's plain words", () => {
 			yield* rested
 			yield* page.expect(box).toHaveValue("")
 			return landed
-		}).pipe(Effect.scoped, Effect.provide(hostedApp("/automations/new", board)), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(hostedApp("/automations/new", board), TestClock.layer())),
+			Effect.runPromise,
+		)
 		// made, and opened on its page, where the bot is at work on it
 		assert.lengthOf(board.automations.list(), before + 1)
 		assert.match(at, /^\/automation\/[^?]+\?drafting=/u)
@@ -127,6 +124,10 @@ describe("New automation's plain words", () => {
 			yield* router.push(AppRoute.AutomationNew())
 			yield* TestHost.settle
 			yield* page.expect(box).toHaveValue(WORDS)
-		}).pipe(Effect.scoped, Effect.provide(appLayer("/automations/new")), Effect.runPromise)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(appLayer("/automations/new"), TestClock.layer())),
+			Effect.runPromise,
+		)
 	})
 })

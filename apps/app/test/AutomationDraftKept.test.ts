@@ -1,6 +1,7 @@
 import type { Definition } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -80,15 +81,7 @@ const withOneVersion = () =>
 	})
 
 /** Longer than words rest before they are kept (KeptDraft). */
-const rested = Effect.andThen(
-	Effect.promise(
-		() =>
-			new Promise((done) => {
-				setTimeout(done, 400)
-			}),
-	),
-	TestHost.settle,
-)
+const rested = Effect.andThen(TestClock.adjust("400 millis"), TestHost.settle)
 
 const KEPT_AT = `composer-draft:${BEA}:unsaved:automation-draft:a1`
 const stepName = HtmlLocator.label("Step 1's name")
@@ -112,7 +105,7 @@ describe("an automation's open draft", () => {
 			yield* page.type(stepName, " tidy")
 			yield* rested
 			assert.isTrue(kept.has(KEPT_AT), "changed and rested: kept for a reload")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		// the reload: a page with nothing in it but the tab's storage
 		await Effect.gen(function* () {
 			const page = yield* reopened
@@ -120,7 +113,7 @@ describe("an automation's open draft", () => {
 			yield* page.click(stepCard("Tidy"))
 			yield* page.expect(stepName).toHaveValue("Tidy")
 			yield* page.expect(saveDraft).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("is let go once it is saved: a reload after it opens on the saved version", async () => {
@@ -138,12 +131,12 @@ describe("an automation's open draft", () => {
 			yield* page.expect(saveDraft).toBeAbsent()
 			yield* TestHost.settle
 			assert.isFalse(kept.has(KEPT_AT), "saved: let go")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		assert.isDefined(board.automations.version("a1", 2))
 		await Effect.gen(function* () {
 			const page = yield* reopened
 			yield* page.expect(saveDraft).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("is let go by Discard: a reload after it opens with no draft", async () => {
@@ -160,11 +153,11 @@ describe("an automation's open draft", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
 			yield* TestHost.settle
 			assert.isFalse(kept.has(KEPT_AT), "discarded: let go")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 		await Effect.gen(function* () {
 			const page = yield* reopened
 			yield* page.expect(saveDraft).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("is not kept while nothing in it was changed", async () => {
@@ -175,6 +168,6 @@ describe("an automation's open draft", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* rested
 			assert.isFalse(kept.has(KEPT_AT), "opened and not changed: nothing to keep")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })
