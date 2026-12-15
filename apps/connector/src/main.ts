@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import type { HttpClient } from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
@@ -139,7 +140,7 @@ const hold = (signed: Kept, { dir, models: usual }: Going) =>
 		yield* Effect.repeat(once, { while: (again) => again, schedule: Schedule.spaced("5 seconds") })
 	}).pipe(Effect.scoped)
 
-const cli = runCli({
+const cli = runCli<CliError.UserError, BunServices.BunServices | HttpClient>({
 	connect: (address, name, going) =>
 		Effect.gen(function* () {
 			const kept = yield* signIn(address, {
