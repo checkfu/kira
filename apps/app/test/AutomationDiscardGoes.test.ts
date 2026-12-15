@@ -1,4 +1,5 @@
 import type { Definition } from "@kira/board/Automations"
+import { closeStep, stepCard, stepSettings } from "./stepPanel.ts"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -61,7 +62,9 @@ const discarded = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg
 	Effect.gen(function* () {
 		yield* page.click(HtmlLocator.role("button", { name: "More" }))
 		yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+		yield* page.click(stepCard("Summarize"))
 		yield* page.type(HtmlLocator.label("Step 1's name"), "Read up")
+		yield* page.click(Locator.inside(stepSettings(1, "Read up"), closeStep))
 		yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
 		yield* page.expect(Locator.text(DISCARDED)).toExist()
 		yield* page.expect(undo).toExist()
@@ -102,6 +105,7 @@ describe("Discarded. Undo, after the editor's Discard", () => {
 			yield* TestHost.settle
 			yield* page.expect(undo).toExist()
 			yield* page.click(undo)
+			yield* page.click(stepCard("Read up"))
 			yield* page.expect(HtmlLocator.label("Step 1's name")).toHaveValue("Read up")
 			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

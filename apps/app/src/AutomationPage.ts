@@ -57,12 +57,13 @@ import { whenHidden } from "./WhenHidden.ts"
 import { ENDED, runsAsWords, standing, standingWords, ringOf } from "./AutomationWords.ts"
 import { RunFailure, runFailed, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
-import { Builder, StepName } from "./AutomationBuilder.ts"
+import { Builder, StepCard } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
 	Building,
 	definitionOf,
 	edited,
+	stepAfter,
 	Form,
 	FormEdit,
 	formOf,
@@ -473,6 +474,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	TypedDefinition: { text: Schema.String },
 	/** with the step it was opened at, whose name it starts in */
 	OpenedBuilder: { form: Form, from: Schema.Int, step: Schema.optional(Schema.String) },
+	/** a step's settings opened beside the path, or (null) closed */
+	OpenedStep: { step: Schema.NullOr(Schema.String) },
 	EditedForm: { edit: FormEdit },
 	ClickedAsText: {},
 	ClickedAsForm: {},
@@ -814,6 +817,8 @@ export const AutomationPage = Html.component({
 		draft: Schema.Union([Schema.TaggedStruct("Closed", {}), Building, Writing]),
 		/** whether the open draft was changed since it opened: it is only here until it is saved */
 		changed: Schema.Boolean,
+		/** the step whose settings are open beside the path, by its id; none when null */
+		step: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** a move away held while the open draft holds changes, until the person says to leave or stay */
 		leaving: Schema.NullOr(Router.Attempt),
 		/**
@@ -895,6 +900,7 @@ export const AutomationPage = Html.component({
 			draft: CLOSED,
 			letGo: KEPT,
 			changed: false,
+			step: null,
 			leaving: null,
 			address: null,
 			askingHook: false,
@@ -1211,22 +1217,33 @@ export const AutomationPage = Html.component({
 					$.model.draft._tag === "Writing"
 						? $.evolve({ draft: { _tag: "Writing", text }, changed: true })
 						: $.model,
-				OpenedBuilder: ({ form, from, step }) => {
-					const open = $.evolve({
+				// opened at a step: its settings are open beside the path
+				OpenedBuilder: ({ form, from, step }) =>
+					$.evolve({
 						draft: { _tag: "Building", form },
 						from,
 						changed: false,
+						step: step ?? null,
 						letGo: KEPT,
 						asked: withoutFailure($.model.asked),
-					})
-					return step === undefined
-						? open
-						: open.run(HtmlCommand.Focus.make({ ref: StepName.at(step) }).pipe(Command.asNoop))
-				},
+					}),
+				// closed: focus goes back to the step's card
+				OpenedStep: ({ step }) =>
+					step === null && $.model.step !== null
+						? $.evolve({ step: null }).run(
+								HtmlCommand.Focus.make({ ref: StepCard.at($.model.step) }).pipe(Command.asNoop),
+							)
+						: $.evolve({ step }),
 				EditedForm: ({ edit }) =>
 					$.model.draft._tag === "Building"
 						? $.evolve({
 								draft: { _tag: "Building", form: edited($.model.draft.form, edit) },
+								step: stepAfter(
+									edit,
+									$.model.draft.form,
+									edited($.model.draft.form, edit),
+									$.model.step,
+								),
 								changed: true,
 								asked: withoutFailure($.model.asked),
 							})
@@ -1844,6 +1861,8 @@ export const AutomationPage = Html.component({
 											botsHref: botsYoursHref(),
 											problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 											edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
+											open: model.step,
+											onOpen: (step) => AutomationPageMessage.OpenedStep({ step }),
 										}),
 										h.div.attrs(sx(styles.actions)).children(
 											Button(h, { size: "sm", tone: "primary" })
