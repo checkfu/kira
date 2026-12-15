@@ -32,7 +32,13 @@ import type { Message } from "./Messages.ts"
 /** The name of a message's More menu, apart from its page's own More. */
 export const MESSAGE_MORE = "More actions"
 /** The values of a message's More menu's items. */
-const MORE = { session: "session", link: "link", pin: "pin", unpin: "unpin" } as const
+const MORE = {
+	session: "session",
+	link: "link",
+	pin: "pin",
+	unpin: "unpin",
+	unseen: "unseen",
+} as const
 
 /** A pointer that can hover: a message's actions may wait to be wanted. */
 const HOVERS = "@media (hover: hover) and (pointer: fine)"
@@ -211,7 +217,7 @@ export interface Shown {
 	 */
 	readonly homeArchived: boolean
 	/** the messages are a channel's: each may be pinned to it, or have its pin taken off */
-	readonly pinnable: boolean
+	readonly inChannel: boolean
 }
 
 /**
@@ -289,7 +295,7 @@ const FocusEdit = /* @__PURE__ */ Mount.make(
 export const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, people, me, editing, prefix, picking, now, offersCode, homeArchived, pinnable }: Shown,
+	{ actors, people, me, editing, prefix, picking, now, offersCode, homeArchived, inChannel }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
@@ -478,7 +484,7 @@ export const messageView = (
 										size: "sm",
 										align: "end",
 										entries: [
-											...(pinnable
+											...(inChannel
 												? [
 														{
 															_tag: "Item" as const,
@@ -487,6 +493,16 @@ export const messageView = (
 															description: message.pinned
 																? "Takes it off the channel's pinned messages"
 																: "Keeps it in view at the top of the channel",
+														},
+													]
+												: []),
+											...(inChannel
+												? [
+														{
+															_tag: "Item" as const,
+															value: MORE.unseen,
+															label: "Mark unread from here",
+															description: "This message and what follows read as new again",
 														},
 													]
 												: []),
@@ -515,9 +531,11 @@ export const messageView = (
 												? ThreadMessage.PickedStartSession({ id: message.id })
 												: value === MORE.link
 													? ThreadMessage.PickedCopyLink({ id: message.id })
-													: value === MORE.pin || value === MORE.unpin
-														? ThreadMessage.PickedPin({ id: message.id, on: value === MORE.pin })
-														: undefined,
+													: value === MORE.unseen
+														? ThreadMessage.PickedUnseen({ id: message.id })
+														: value === MORE.pin || value === MORE.unpin
+															? ThreadMessage.PickedPin({ id: message.id, on: value === MORE.pin })
+															: undefined,
 									}),
 								}),
 						),

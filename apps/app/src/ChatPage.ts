@@ -17,6 +17,7 @@ import {
 	SeeReplies,
 	SeeThread,
 	openingOf,
+	watched,
 } from "./Chat.ts"
 import {
 	BotNames,
@@ -463,7 +464,15 @@ export const ChatPage = Html.component({
 		 * where the reader had last looked in this channel when they opened it, kept while they stay:
 		 * marking it seen moves the board's mark, and the line over what was new stays put
 		 */
-		since: Schema.NullOr(Schema.Struct({ channel: Schema.String, at: Schema.NullOr(Schema.Int) })),
+		since: Schema.NullOr(
+			Schema.Struct({
+				channel: Schema.String,
+				at: Schema.NullOr(Schema.Int),
+				/** the furthest the board's mark has been in this visit, and whether the reader moved it back */
+				peak: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+				held: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+			}),
+		),
 		/**
 		 * whether the page is showing: the watch that marks things seen runs only while it is. A
 		 * page kept in the browser's history by an earlier build has none, and was showing.
@@ -677,21 +686,19 @@ export const ChatPage = Html.component({
 						.map((thread) =>
 							SeeReplies.make({ top: thread.top }).pipe(Command.as(ChatPageMessage.Seen())),
 						)
-					const seen =
-						channel.unread > 0
-							? [
-									SeeThread.make({ type: "channel", id: channel.id }).pipe(
-										Command.as(ChatPageMessage.Seen()),
-									),
-									...replies,
-								]
-							: replies
+					// a mark the reader moved back (mark unread from a message) is kept while this stays open
+					const looked = watched($.model.since, channel)
+					const seen = looked.mark
+						? [
+								SeeThread.make({ type: "channel", id: channel.id }).pipe(
+									Command.as(ChatPageMessage.Seen()),
+								),
+								...replies,
+							]
+						: replies
 					const [first, ...rest] = seen
 					// where they had looked, kept before the mark moves: once a visit
-					const kept =
-						$.model.since?.channel === channel.id
-							? $.model
-							: { ...$.model, since: { channel: channel.id, at: channel.seenAt } }
+					const kept = { ...$.model, since: looked.visit }
 					return first === undefined ? kept : $.set(kept).run(first, ...rest)
 				},
 				Seen: () => $.model,

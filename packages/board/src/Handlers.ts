@@ -1068,6 +1068,10 @@ export const handlers = (
 			change("UpdatePost", headers, (actor) => board.updates.post(update, actor, key)),
 		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("UpdateEdit", headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
+		ChannelUnseen: ({ id, message }, { headers }) =>
+			change("ChannelUnseen", headers, (actor) => ({
+				unread: board.channels.unseenFrom(id, message, actor),
+			})),
 		ChannelPins: ({ id }, { headers }) =>
 			read("ChannelPins", headers, (actor) =>
 				board.pins.list(id, board.readerOf(actor)).flatMap((pin) => {

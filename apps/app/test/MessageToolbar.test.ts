@@ -225,6 +225,38 @@ describe("a message's actions", () => {
 	})
 })
 
+describe("marking a channel unread from a message", () => {
+	it("is in a channel message's More, and the channel reads as new from that message", async () => {
+		const { board, layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.people.invite("ada@example.com", bea)
+			made.people.join("ada@example.com", "Ada", person("ada@example.com", 2))
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" },
+				person("ada@example.com", 5),
+				"m1",
+			)
+			// Bea has read it all
+			made.notices.seen("channel", "c1", person(BEA, 100))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			assert.strictEqual(board.channels.list(BEA).find((c) => c.id === "c1")?.unread, 0)
+			yield* page.click(more("Ada"))
+			yield* page.click(
+				Locator.inside(
+					toolbar("Ada"),
+					HtmlLocator.role("menuitem", { name: /Mark unread from here/u }),
+				),
+			)
+			yield* TestHost.settle
+			assert.strictEqual(board.channels.list(BEA).find((c) => c.id === "c1")?.unread, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("pinning a message", () => {
 	it("is in a channel message's More, and not in a comment's, and pins it to the channel", async () => {
 		const { board, layer } = world((made) => {
