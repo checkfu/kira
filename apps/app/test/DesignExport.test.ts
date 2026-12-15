@@ -1,5 +1,14 @@
 import { assert, describe, it } from "vitest"
-import { heldWithin, pageOf, pictureOf, storedIn } from "../src/design/Export.ts"
+import {
+	appFacesIn,
+	DRAWN_RULES,
+	DRAWN_WORDS,
+	heldWithin,
+	pageOf,
+	pictureOf,
+	storedIn,
+} from "../src/design/Export.ts"
+import { presented } from "../src/design/Present.ts"
 import { fontsIn } from "../src/design/Fonts.ts"
 import { standing } from "../src/design/Drawing.ts"
 import { picturesPdf } from "../src/design/ExportPdf.ts"
@@ -88,6 +97,48 @@ describe("a layer as a picture", () => {
 		)
 		assert.notInclude(picture, "Bad")
 		assert.notInclude(picture, "/api/files/")
+	})
+})
+
+// SEEN: a saved picture wrote words that name no font in the browser's serif, and the presentation
+// drew a frame with padding wider than the canvas did.
+describe("a layer drawn away from the canvas", () => {
+	const face = (family: string, range: string) => ({
+		family,
+		style: "normal",
+		weight: "100 900",
+		range,
+		url: `/${family}.woff2`,
+	})
+	const latin = face("Inter Variable", "U+0000-00FF")
+	const greek = face("Inter Variable", "U+0370-03FF")
+	const other = face("Comic Mono", "")
+
+	it("has the stage's boxes and words in a picture, a page and the presentation", () => {
+		const drawn = [
+			pictureOf(HTML, { width: 10, height: 10 }, new Map()),
+			pageOf(HTML, "Card", new Map(), [], "https://kira.example"),
+			presented(HTML),
+		]
+		for (const each of drawn) {
+			assert.include(each, DRAWN_RULES)
+			assert.include(each, DRAWN_WORDS)
+		}
+	})
+
+	it("carries the app's fonts its words are in, with the letters each has", () => {
+		const faces = [latin, greek, other]
+		assert.deepStrictEqual(appFacesIn("<p>Words</p>", faces), [latin])
+		assert.deepStrictEqual(appFacesIn("<p>\u03b1</p>", faces), [greek])
+		assert.deepStrictEqual(appFacesIn('<p title="Words"></p>', faces), [])
+		assert.deepStrictEqual(
+			appFacesIn('<p style="font-family: &quot;Comic Mono&quot;">Words</p>', faces),
+			[latin, other],
+		)
+		const picture = pictureOf(HTML, { width: 10, height: 10 }, new Map(), [
+			{ family: "Inter Variable", range: "U+0000-00FF", data: "data:font/woff2;base64,AAAA" },
+		])
+		assert.include(picture, "unicode-range: U+0000-00FF; }")
 	})
 })
 

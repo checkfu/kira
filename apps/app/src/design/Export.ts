@@ -1,5 +1,7 @@
 import { fontRule } from "@kira/board/FontFile"
 import type { FontSource } from "@kira/board/FontFile"
+import { covers } from "../PageFaces.ts"
+import type { Face } from "../PageFaces.ts"
 import { isFamily } from "./Fonts.ts"
 
 /** A stored file's address in a layer's HTML: an image's, or a fill's in its style. */
@@ -16,6 +18,8 @@ export const storedIn = (html: string): ReadonlyArray<string> => [
 /** A font the design carries, as the picture is given it: its family, and its bytes as data. */
 export interface HeldFont extends Omit<FontSource, "file"> {
 	readonly data: string
+	/** the letters it has, as a `unicode-range`: left out, every letter */
+	readonly range?: string
 }
 
 /**
@@ -25,6 +29,40 @@ export interface HeldFont extends Omit<FontSource, "file"> {
  */
 export const DRAWN_RULES =
 	"*, *::before, *::after { box-sizing: border-box; } [hidden] { display: none !important; }"
+
+/**
+ * How the words of a layer that says nothing of them are written, once for the stage and for
+ * every place a layer is drawn away from it: a picture, a file, the presentation. The same in a
+ * light theme and a dark one: a design is its own, not its reader's.
+ */
+export const DRAWN_STYLE = {
+	"font-family": "Inter Variable, Inter, system-ui, sans-serif",
+	"font-size": "14px",
+	"line-height": "1.5",
+	color: "#111111",
+	"text-align": "left",
+} as const
+
+/** The same, as a style's text. */
+export const DRAWN_WORDS = Object.entries(DRAWN_STYLE)
+	.map(([name, value]) => `${name}: ${value}`)
+	.join("; ")
+
+/**
+ * The app's own fonts that a layer's HTML is written in: those with a letter it uses, of the
+ * family words are in when they name none, or one it names.
+ */
+export const appFacesIn = (html: string, faces: ReadonlyArray<Face>): ReadonlyArray<Face> => {
+	const letters = new Set(
+		Array.from(html.replaceAll(/<[^>]*>/gu, "").trim(), (letter) => letter.codePointAt(0) ?? 0),
+	)
+	return faces.filter(
+		({ family, range }) =>
+			letters.size > 0 &&
+			(DRAWN_WORDS.includes(family) || html.includes(family)) &&
+			covers(range, letters),
+	)
+}
 
 /**
  * A layer's HTML as one picture: an SVG of its size that holds the HTML as it is drawn. A
@@ -44,7 +82,7 @@ export const pictureOf = (
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
 		`<foreignObject width="100%" height="100%">` +
-		`<div xmlns="http://www.w3.org/1999/xhtml" style="width: ${width}px; height: ${height}px; display: flex; align-items: flex-start"><style>${DRAWN_RULES}</style>${facesOf(fonts)}${filled(html, held)}</div>` +
+		`<div xmlns="http://www.w3.org/1999/xhtml" style="width: ${width}px; height: ${height}px; display: flex; align-items: flex-start; ${DRAWN_WORDS}"><style>${DRAWN_RULES}</style>${facesOf(fonts)}${filled(html, held)}</div>` +
 		`</foreignObject></svg>`
 	)
 }
@@ -111,10 +149,16 @@ export const pageOf = (
 	return (
 		`<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
-		`<title>${escaped(name)}</title>\n<style>${DRAWN_RULES} body { margin: 0; display: flex; align-items: flex-start; }</style>\n` +
+		`<title>${escaped(name)}</title>\n<style>${DRAWN_RULES} body { margin: 0; display: flex; align-items: flex-start; ${DRAWN_WORDS}; }</style>\n` +
 		`${facesOf(fonts)}\n</head>\n<body>\n${note}${withHeld(html, held, from)}\n</body>\n</html>\n`
 	)
 }
+
+/** A font's rule, for these letters only. */
+const ranged = (rule: string, range: string | undefined) =>
+	range !== undefined && /^[\dA-F?U+,\s-]+$/iu.test(range)
+		? rule.replace(/\}$/u, `unicode-range: ${range}; }`)
+		: rule
 
 /**
  * The rules that give a picture its fonts. A family is a plain name (the board's checkFamily),
@@ -126,7 +170,7 @@ export const facesOf = (fonts: ReadonlyArray<HeldFont>): string =>
 		: `<style>${fonts
 				.flatMap((font) =>
 					isFamily(font.family) && /^data:[\w/+.-]+;base64,[\w+/=]*$/u.test(font.data)
-						? [fontRule(font, font.data)]
+						? [ranged(fontRule(font, font.data), font.range)]
 						: [],
 				)
 				.join(" ")}</style>`

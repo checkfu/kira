@@ -5,6 +5,8 @@ import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { faceRules, facesHere } from "../PageFaces.ts"
+import { DRAWN_RULES, DRAWN_WORDS } from "./Export.ts"
 
 // Present: a page's top frames over the whole window, one at a time.
 
@@ -60,10 +62,10 @@ export const presented = (html: string, faces = "", page: PresentedPage = {}) =>
 			? ""
 			: `:root{${tokens.map((token) => `--${token.name}:${token.value}`).join(";")}}`) +
 		`html,body{margin:0}body{background:${own === "" ? "#0b0b0c" : own};display:flex;justify-content:center;` +
-		`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
-		// what the canvas draws on: words with no font of their own read as they do there
-		`font-family:Inter,system-ui,sans-serif;color:#111111}` +
-		`[hidden]{display:none!important}[data-link]{cursor:pointer}${faces}` +
+		`align-items:flex-start;padding:40px 16px;min-height:100vh;` +
+		// words with no font of their own read as they do on the canvas
+		`${DRAWN_WORDS}}` +
+		`${DRAWN_RULES}[data-link]{cursor:pointer}${faces}` +
 		`</style></head><body>${html}</body></html>`
 	)
 }
@@ -110,6 +112,12 @@ const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFr
 					inside?.removeEventListener("click", onClick)
 					inside?.removeEventListener("keydown", onKey)
 					inside = node.contentDocument
+					// the app's own fonts, which the frame's page knows nothing of
+					if (inside !== null) {
+						const rules = inside.createElement("style")
+						rules.textContent = faceRules(facesHere())
+						inside.head.append(rules)
+					}
 					inside?.addEventListener("click", onClick)
 					inside?.addEventListener("keydown", onKey)
 				}
