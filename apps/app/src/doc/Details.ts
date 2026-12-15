@@ -35,6 +35,7 @@ import { nowOf, nowSource } from "../Now.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { DocsOn } from "../DocsOn.ts"
+import { withinOf } from "./Within.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 
@@ -269,29 +270,6 @@ const revertedText = (left: number): string =>
 		: `Reverted. ${blocksText(left)} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`
 /** A new ask takes down the last failure; what a revert said stays until something else is said. */
 const withoutFailure = (flash: Flash): Flash => (flash._tag === "Failed" ? QUIET : flash)
-
-/** The ids of a doc and of every doc inside it, however deep: none of them can hold it. */
-export const withinOf = (docs: ReadonlyArray<DocListed>, id: string): ReadonlySet<string> => {
-	const inside = new Map<string, Array<string>>()
-	for (const doc of docs) {
-		if (doc.home !== null && doc.home.startsWith("doc:")) {
-			const above = doc.home.slice(4)
-			inside.set(above, [...(inside.get(above) ?? []), doc.id])
-		}
-	}
-	const within = new Set<string>()
-	const visit = (at: string): void => {
-		if (within.has(at)) {
-			return
-		}
-		within.add(at)
-		for (const below of inside.get(at) ?? []) {
-			visit(below)
-		}
-	}
-	visit(id)
-	return within
-}
 
 /**
  * Where a doc can be moved: under any doc of words outside it, or to the top. Where it sits now

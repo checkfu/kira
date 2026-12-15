@@ -234,6 +234,9 @@ const styles = stylex.create({
  * dialog, a compose window's footer. Anything marked `data-toast-avoid` that reaches the bottom
  * under the stack lifts it above its top edge; a full-height panel doesn't. It measures as the page
  * changes, at most once a frame.
+ *
+ * A toast that arrives while another popover is open, such as a phone's sidebar drawer, is shown
+ * over it: the stack joins the top layer again, as its newest. The provider does so for dialogs.
  */
 const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream("Toast.LiftOverBottomLayers", {}, (node: HTMLElement) =>
 	Stream.callback<never>(() =>
@@ -241,6 +244,7 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream("Toast.LiftOverBot
 			Effect.sync(() => {
 				let frame = 0
 				let lift = -1
+				let shown = 0
 				const sizes = new ResizeObserver(() => schedule())
 				// each element is observed once: observing it again calls back, which would measure every frame
 				const observed = new Set<Element>()
@@ -248,6 +252,12 @@ const LiftOverBottomLayers = /* @__PURE__ */ Mount.makeStream("Toast.LiftOverBot
 					frame = 0
 					const viewport = node.querySelector<HTMLElement>(":scope > [data-toast-viewport]")
 					if (viewport === null) return
+					const count = viewport.childElementCount
+					if (count > shown && viewport.matches(":popover-open") && !viewport.contains(node.ownerDocument.activeElement) && node.ownerDocument.querySelector("[popover=auto]:popover-open") !== null) {
+						viewport.hidePopover()
+						viewport.showPopover()
+					}
+					shown = count
 					// with no toast showing there is nothing to lift, and nothing to measure
 					const avoid = viewport.childElementCount === 0 ? [] : [...node.ownerDocument.querySelectorAll<HTMLElement>("[data-toast-avoid]")]
 					for (const element of observed) {

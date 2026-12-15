@@ -58,6 +58,8 @@ const THRESHOLD = 4
 /** the band at a scroller's edge that scrolls it, and the fastest it goes per frame */
 const EDGE = 48
 const SPEED = 18
+/** how far under the pointer the copy of an item that drops onto targets hangs */
+const HANG = 10
 /** how far the copy follows the pointer past the edge of the area */
 const ELASTIC = 0.2
 
@@ -401,7 +403,8 @@ export const dragSort = <M>(name: string, toMessage: (event: DragSortEvent) => M
 							clone,
 							box,
 							origin: { x: at.left, y: at.top },
-							grab: { x: p.x - box.left, y: p.y - box.top },
+							// one that drops onto targets hangs under the pointer, so the target's mark is seen
+							grab: { x: p.x - box.left, y: zoneOf(source) === null ? -HANG : p.y - box.top },
 							x,
 							y,
 							target: null,

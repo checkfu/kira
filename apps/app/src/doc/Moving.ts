@@ -1,0 +1,152 @@
+import { DEPTH } from "@kira/board/Docs"
+import type { DocListed } from "@kira/board/Docs"
+import { Option, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { MoveDoc, settledAs } from "../Kira.ts"
+import { onToastAction, showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { docsAbove } from "./Above.ts"
+import { withinOf } from "./Within.ts"
+
+// Moving a doc by dragging its row: where a drop would put it, why it can't go there, what is
+// said once it has moved, and the Undo on that.
+//
+// Docs keep no order of their own: each level lists them oldest first. So a drop between two rows
+// says which level the doc moves to and never a place among them, and what is drawn while
+// dragging is that level.
+
+/** Where a doc sits: under what, and the project it names itself, which only one at the top does. */
+export const Place = Schema.Struct({
+	home: Schema.NullOr(Schema.String),
+	project: Schema.NullOr(Schema.String),
+})
+export type Place = typeof Place.Type
+
+/** A listed doc's own place. Under something, the project it is listed with is that thing's. */
+export const placeOf = (doc: Pick<DocListed, "home" | "project">): Place => ({
+	home: doc.home,
+	project: doc.home === null ? doc.project : null,
+})
+
+export const samePlace = (a: Place, b: Place): boolean =>
+	a.home === b.home && a.project === b.project
+
+/** What letting go of the dragged doc here does. */
+export const Aim = Schema.Union([
+	/** nothing: it is over no row, or it is already there */
+	Schema.TaggedStruct("Nowhere", {}),
+	Schema.TaggedStruct("To", { place: Place }),
+	/** it can't go there: said when it is let go, and nothing is sent */
+	Schema.TaggedStruct("Refused", { why: Schema.String }),
+])
+export type Aim = typeof Aim.Type
+export const NOWHERE: Aim = { _tag: "Nowhere" }
+
+/** Whether a doc's row is being dragged, and what letting go now would do. */
+export const RowDrag = Schema.Union([
+	Schema.TaggedStruct("Still", {}),
+	Schema.TaggedStruct("Dragging", { doc: Schema.String, aim: Aim }),
+])
+export type RowDrag = typeof RowDrag.Type
+export const STILL: RowDrag = { _tag: "Still" }
+
+/** The part of a row's height at its top, and at its bottom, that means beside it, not inside. */
+const EDGE = 0.25
+
+/** The place a drop on a row means: its level near the row's top and bottom edge, else inside it. */
+const pointedAt = (row: DocListed, y: number, height: number): Place =>
+	y < height * EDGE || y > height * (1 - EDGE)
+		? placeOf(row)
+		: { home: `doc:${row.id}`, project: null }
+
+/** What dropping doc `id` on the row of `into`, `y` down its `height`, does. */
+export const aimedAt = (
+	docs: ReadonlyArray<DocListed>,
+	id: string,
+	over: { readonly into: string; readonly y: number; readonly height: number },
+): Aim => {
+	const doc = docs.find((each) => each.id === id)
+	const row = docs.find((each) => each.id === over.into)
+	// let go where it was picked up: the way to change one's mind
+	if (doc === undefined || row === undefined || row.id === id) {
+		return NOWHERE
+	}
+	const within = withinOf(docs, id)
+	const place = pointedAt(row, over.y, over.height)
+	if (place.home !== null && within.has(place.home.slice("doc:".length))) {
+		return { _tag: "Refused", why: "A doc can't go inside itself or a doc inside it." }
+	}
+	if (samePlace(placeOf(doc), place)) {
+		return NOWHERE
+	}
+	// the levels it holds, itself among them, under the levels above where it goes
+	const levels = (each: string) => docsAbove(docs, each).length
+	const deepest = Math.max(...[...within].map(levels)) - levels(id) + 1
+	const above = place.home === null ? 0 : levels(place.home.slice("doc:".length)) + 1
+	return above + deepest > DEPTH
+		? { _tag: "Refused", why: `Docs nest ${DEPTH} levels at most.` }
+		: { _tag: "To", place }
+}
+
+/** One move: a doc, where it was and where it went. Turned round, it is its own undo. */
+export const Move = Schema.Struct({ id: Schema.String, from: Place, to: Place })
+export type Move = typeof Move.Type
+const writeMove = Schema.encodeSync(Schema.fromJsonString(Move))
+const readMove = Schema.decodeUnknownOption(Schema.fromJsonString(Move))
+
+/** What a press of Undo on a move's toast sends. */
+const UNDO_MOVE = "doc-move-undo"
+
+/** The toast once a doc has moved, with Undo: `to` names where it went, "into Handbook" say. */
+export const movedToast = (move: Move, title: string, to: string) =>
+	showToast({
+		id: "doc:moved",
+		title: `Moved ${title} ${to}`,
+		variant: "success",
+		action: { label: "Undo", event: UNDO_MOVE, detail: [writeMove(move)] },
+	})
+
+/** The toast when a doc could not move, or could not be put back. */
+export const notMovedToast = (reason: string) =>
+	showToast({
+		id: "doc:moved",
+		title: "Couldn't move the doc",
+		description: reason,
+		variant: "danger",
+	})
+
+const UndoDocMoveMessage = UiSchema.TaggedEnum({
+	Pressed: { move: Move },
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+/**
+ * Hears Undo on a move's toast, wherever the person has gone since: the toast outlives the list
+ * the doc was dragged in, as a phone's drawer closes. It shows nothing.
+ */
+export const UndoDocMove = Html.component({
+	name: "UndoDocMove",
+	model: Schema.Struct({}),
+	message: UndoDocMoveMessage,
+}).make({
+	init: () => ({}),
+	subscriptions: () => [
+		onToastAction(UNDO_MOVE, ([written]) =>
+			Option.getOrUndefined(
+				Option.map(readMove(written), (move) => UndoDocMoveMessage.Pressed({ move })),
+			),
+		),
+	],
+	update: ($, message) =>
+		UndoDocMoveMessage.match(message, {
+			Pressed: ({ move }) =>
+				$.set($.model).run(
+					MoveDoc.make({ id: move.id, from: move.to, to: move.from }).pipe(
+						settledAs((reason) => UndoDocMoveMessage.Settled({ reason })),
+					),
+				),
+			Settled: ({ reason }) =>
+				reason === null ? $.model : $.set($.model).send(ToastProvider, notMovedToast(reason)),
+		}),
+	view: (h) => h.span.attrs({ hidden: "" }),
+})
