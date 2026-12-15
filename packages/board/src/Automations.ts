@@ -89,6 +89,18 @@ const Next = Schema.NullOr(StepId)
 /** A tool in a connected app: both named outright, so the yes is for something known. */
 const ToolRef = Schema.Struct({ connection: Schema.String, tool: Schema.String })
 
+/**
+ * How a request is tried again when it fails, before the step's failed path is taken: `times`
+ * more tries after the first, a pause of `backoffSeconds` between them. The agent service takes at
+ * most three attempts of a request, so at most two more. A retry sends the same request with the
+ * same change key, so one that went already is not done twice by a receiver that honours it.
+ */
+export const Retries = Schema.Struct({
+	times: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2 })),
+	backoffSeconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 })),
+})
+export type Retries = typeof Retries.Type
+
 export const Step = Schema.Union([
 	/** A session of the automation's bot: it works, then the run goes on with its summary. */
 	Schema.Struct({ kind: Schema.Literal("agent"), prompt: Text, next: Next }),
@@ -113,6 +125,7 @@ export const Step = Schema.Union([
 		kind: Schema.Literal("act"),
 		command: Schema.String,
 		input: Schema.Json,
+		retries: Schema.optional(Retries),
 		next: Next,
 		failed: Schema.optional(Next),
 	}),
@@ -123,6 +136,7 @@ export const Step = Schema.Union([
 		url: Text,
 		headers: Schema.optional(WebHeaders),
 		body: Schema.optional(Text),
+		retries: Schema.optional(Retries),
 		next: Next,
 		failed: Schema.optional(Next),
 	}),
