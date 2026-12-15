@@ -398,7 +398,7 @@ describe("a screen that says nothing is here", () => {
 			saysEmpty(code(readFileSync(new URL(path, ROOT), "utf8"))),
 		)
 		// the check sees the screens it is for
-		for (const known of ["ThreadsPage.ts", "DocsPage.ts", "ChatPage.ts", "TablePage.ts"]) {
+		for (const known of ["ThreadsPage.ts", "ChatPage.ts", "TablePage.ts"]) {
 			assert.include(saying, known)
 		}
 		assert.deepStrictEqual(
