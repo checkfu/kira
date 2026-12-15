@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DashboardPage } from "../src/DashboardPage.ts"
 import { DashboardsPage } from "../src/DashboardsPage.ts"
@@ -59,6 +59,18 @@ const TheDashboard = Html.component({
 		}),
 })
 
+const NOTHING = {
+	status: [],
+	priority: [],
+	assignee: [],
+	delegate: [],
+	project: [],
+	archived: [],
+	parent: [],
+	outside: [],
+	labels: [],
+}
+
 describe("dashboards", () => {
 	it("lists each with how many charts it holds", async () => {
 		const { layer } = world((board) => {
@@ -66,9 +78,47 @@ describe("dashboards", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
+			// the page opens on its Views pill: the dashboards are the other
+			yield* page
+				.expect(HtmlLocator.role("radio", { name: "Views" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* page.expect(HtmlLocator.role("button", { name: "New dashboard" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("radio", { name: "Dashboards" }))
 			yield* page.expect(Locator.text("Work")).toExist()
 			yield* page.expect(Locator.text("0 charts")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New dashboard" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// KIR-265: "Dashboards" in the sidebar is Views: the saved views of the issue lists, and the
+	// dashboards, two pills of one page. Opening a view goes to it; with none, the page says how to save one.
+	it("lists the saved views, each opening its own page, and says how to save one when there are none", async () => {
+		const empty = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No saved views yet")).toExist()
+			yield* page.expect(Locator.text("Save view", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(empty.layer), Effect.runPromise)
+		const { layer } = world((board) => {
+			board.views.save(
+				{
+					id: "view_1",
+					name: "Urgent bugs",
+					home: "all",
+					tab: "all",
+					chosen: NOTHING,
+					layout: "list",
+				},
+				person(BEA, 2),
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Urgent bugs")).toExist()
+			yield* page.expect(Locator.attr("href", "/view/view_1")).toExist()
+			yield* page.expect(Locator.text("No saved views yet")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
