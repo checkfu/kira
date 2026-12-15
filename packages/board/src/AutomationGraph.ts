@@ -592,6 +592,35 @@ const agentOf = (step: Extract<Step, { readonly kind: "agent" }>, definition: De
 
 type Web = Extract<Step, { readonly kind: "web" }>
 
+/** How a change key begins: with the run, as the agent service fills it in. */
+const RUN_KEY = "kira-{{trigger.body.run}}-"
+
+/** The graph asking under another run's change keys: a retry's, so what that run did is done once. */
+export const keyedAs = (graph: Graph, run: string): Graph => {
+	const keyed = (node: Node): Node => {
+		const { headers, do: each } = node
+		const key = isRecord(headers) ? headers["Idempotency-Key"] : undefined
+		return {
+			...node,
+			...(isRecord(headers) && typeof key === "string" && key.startsWith(RUN_KEY)
+				? {
+						headers: {
+							...headers,
+							"Idempotency-Key": `kira-${run}-${key.slice(RUN_KEY.length)}`,
+						},
+					}
+				: {}),
+			...(isRecord(each) ? { do: keyed(each) } : {}),
+		}
+	}
+	return {
+		...graph,
+		nodes: Object.fromEntries(
+			Object.entries(graph.nodes).map(([name, node]) => [name, keyed(node)]),
+		),
+	}
+}
+
 /**
  * A Kira action as a request to Kira's own door: the run and the step in headers, a secret in
  * another, and a body of nothing but the values filled in at run time (AutomationActs.ts). Where
@@ -620,9 +649,7 @@ const actRequestOf = (
 				[ACT_SECRET_HEADER]: ACT_SECRET_AT,
 				[ACT_RUN_HEADER]: "{{trigger.body.run}}",
 				[ACT_STEP_HEADER]: id,
-				"Idempotency-Key": forEachItem
-					? `kira-{{trigger.body.run}}-${id}-{{trigger.index}}`
-					: `kira-{{trigger.body.run}}-${id}`,
+				"Idempotency-Key": forEachItem ? `${RUN_KEY}${id}-{{trigger.index}}` : `${RUN_KEY}${id}`,
 			},
 			body: bodyOf(ACT_BOUNDARY_AT, templated),
 		},
@@ -715,7 +742,7 @@ const retryOf = (retries: Retries | undefined) =>
  * request that went already is not sent twice by a receiver that honours it.
  */
 const keyOf = (step: Web, id: string): string | undefined =>
-	step.method === "GET" ? undefined : `kira-{{trigger.body.run}}-${id}`
+	step.method === "GET" ? undefined : `${RUN_KEY}${id}`
 
 /** Yes and no as Checkfu's yes-or-no question; any other answers as a choice among them. */
 const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {

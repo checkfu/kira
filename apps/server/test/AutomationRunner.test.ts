@@ -3,6 +3,8 @@ import { startingPolicies, TRY_KEPT } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Sql } from "@kira/board/Sql"
 import { makeDoor } from "@kira/board/Door"
+import { ACT_RUN_HEADER } from "@kira/board/AutomationActWire"
+import { isRecord } from "@kira/board/JsonValues"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Clock from "effect/Clock"
@@ -1379,6 +1381,91 @@ describe("running automations on Checkfu", () => {
 			)
 			assert.strictEqual(board.automations.run(retry)?.state, "running")
 		}),
+	)
+
+	// KIR-337: a retry after item 6 of a loop of Kira's actions repeats none of 1 to 5. The door does
+	// a change key once, so each retry of a run asks under the keys that run asked under
+	it.effect(
+		"retries a loop of actions under the first run's keys, and a changed one under its own",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(100)
+				const { board, host, runs, sent } = setUp()
+				const runner = runnerOf(board, host, "the-act-key")
+				const MAX = `agent_${"d".repeat(32)}`
+				board.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(ADA, 5),
+					"https://door",
+				)
+				board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 5)
+				const posting: Definition = {
+					...morning,
+					bot: MAX,
+					start: "each",
+					steps: {
+						each: {
+							kind: "loop",
+							items: "{{trigger.body.names}}",
+							max: 5,
+							each: "post",
+							next: null,
+						},
+						post: {
+							kind: "act",
+							command: "IssueFile",
+							input: { title: "Hi {{trigger.item}}" },
+							next: null,
+						},
+					},
+				}
+				const turnOn = (was: number) => {
+					const saved = board.automations.saveDraft(
+						"a1",
+						was,
+						posting,
+						person(ADA, 6),
+						`post:d${was}`,
+					)
+					assert.deepStrictEqual(saved.problems, [])
+					board.automations.turnOn("a1", was + 1, saved.digest, {}, person(ADA, 7), `post:on${was}`)
+				}
+				const keys = () => {
+					const inner = sent.get("a1")?.nodes["each"]?.["do"]
+					const headers = isRecord(inner) ? inner["headers"] : undefined
+					return isRecord(headers) ? [headers["Idempotency-Key"], headers[ACT_RUN_HEADER]] : []
+				}
+				const fails = (run: string) =>
+					runs.set(`cr_${run}`, {
+						id: `cr_${run}`,
+						status: "failed",
+						steps: [{ node: "each", exit: "error", error: { message: "item 2" } }],
+					})
+				turnOn(1)
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				const own = ["kira-{{trigger.body.run}}-post-{{trigger.index}}", "{{trigger.body.run}}"]
+				assert.deepStrictEqual(keys(), own)
+				fails("a1.1")
+				yield* runner.pass
+				const first = board.automations.retry("a1.1", person(ADA, 20), "r1")
+				yield* runner.pass
+				const kept = ["kira-a1.1-post-{{trigger.index}}", "{{trigger.body.run}}"]
+				assert.deepStrictEqual(keys(), kept)
+				// a retry of that retry is still the first run's work
+				fails(first)
+				yield* runner.pass
+				const second = board.automations.retry(first, person(ADA, 30), "r2")
+				yield* runner.pass
+				assert.deepStrictEqual(keys(), kept)
+				// changed since: the step may be another action now, so what it asks is new
+				fails(second)
+				yield* runner.pass
+				turnOn(2)
+				board.automations.retry(second, person(ADA, 40), "r3")
+				yield* runner.pass
+				assert.deepStrictEqual(keys(), own)
+			}),
 	)
 
 	it.effect("sends a retry what the steps before had answered, and its copy as it was after", () =>
