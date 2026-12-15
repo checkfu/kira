@@ -3300,6 +3300,82 @@ const styleMarks = (node: HtmlNodeLike): ReadonlyArray<Mark> => {
 	return out
 }
 
+/** The names pages give a language that a code block knows by another. */
+const LANGUAGE_NAMES: ReadonlyMap<string, string> = new Map([
+	["javascript", "js"],
+	["jsx", "js"],
+	["mjs", "js"],
+	["typescript", "ts"],
+	["tsx", "ts"],
+	["sh", "bash"],
+	["shell", "bash"],
+	["zsh", "bash"],
+	["console", "bash"],
+	["py", "python"],
+	["rb", "ruby"],
+	["rs", "rust"],
+	["yml", "yaml"],
+	["golang", "go"],
+	["md", "markdown"],
+	["c++", "cpp"],
+	["cs", "csharp"],
+	["c#", "csharp"],
+])
+
+/** The language an element says its code is in, by the classes pages give it; undefined for none. */
+const languageOn = (node: HtmlNodeLike): string | undefined => {
+	const named =
+		/(?:^|\s)(?:language-|lang-|highlight-source-)([\w+#-]+)/u.exec(
+			attr(node, "class") ?? "",
+		)?.[1] ??
+		attr(node, "data-language") ??
+		attr(node, "data-lang")
+	const name = named?.trim().toLowerCase() ?? ""
+	return !/^[\w+#-]+$/u.test(name) || /^(?:plain|text|plaintext|none|txt)$/u.test(name)
+		? undefined
+		: (LANGUAGE_NAMES.get(name) ?? name)
+}
+
+/** The language named on an element or on the only elements inside it, as `<pre><code class>` does. */
+const languageIn = (node: HtmlNodeLike): string | undefined => {
+	const inner = children(node).filter((child) => child.nodeType === 1)
+	return languageOn(node) ?? (inner.length === 1 ? languageIn(inner[0]!) : undefined)
+}
+
+/** An element's text with its spaces as they are: a `<br>` and each box on it begin a line. */
+const codeText = (node: HtmlNodeLike): string => {
+	let text = ""
+	const walk = (at: HtmlNodeLike) => {
+		const tag = at.nodeName.toUpperCase()
+		if (at.nodeType === 3) {
+			text += at.textContent ?? ""
+		} else if (tag === "BR") {
+			text += "\n"
+		} else if (at.nodeType === 1 && !SKIP.has(tag)) {
+			const boxed = at !== node && BLOCK_TAGS.has(tag)
+			if (boxed && text !== "" && !text.endsWith("\n")) {
+				text += "\n"
+			}
+			const from = text.length
+			children(at).forEach(walk)
+			if (boxed && text.length > from && !text.endsWith("\n")) {
+				text += "\n"
+			}
+		}
+	}
+	walk(node)
+	return text.replaceAll("\r\n", "\n").replace(/\n$/u, "")
+}
+
+/** Whether an element is a code editor's copy: its lines in a fixed-width font, every space kept. */
+const isEditorCopy = (node: HtmlNodeLike) => {
+	const style = (attr(node, "style") ?? "").toLowerCase()
+	return (
+		/white-space\s*:\s*pre\s*(?:;|$)/u.test(style) &&
+		/font-family[^;]*(?:mono|menlo|consolas|courier)/u.test(style)
+	)
+}
+
 /**
  * Reads pasted HTML (already parsed into an inert document, as DOMParser does) into blocks. Only
  * text, a fixed set of marks, links with safe URLs, and block structure come through; scripts,
@@ -3309,14 +3385,36 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 	const out: Array<Block> = []
 	let line: Array<Inline> = []
 	let lineBlock: Omit<Block, "id" | "content"> = { type: "paragraph" }
+	// the link around the boxes being read: a whole card in one `<a>`
+	let around: string | undefined
+	// the language named on a box around the code being read
+	let spoken: string | undefined
+	/** Ends the line being read and begins another in the same block, when it has words. */
+	const breakLine = () => {
+		while (line.length > 0 && line.at(-1)!.text.trim() === "") {
+			line.pop()
+		}
+		const last = line.at(-1)
+		if (last !== undefined) {
+			line = [...line.slice(0, -1), { ...last, text: last.text.trimEnd() }, { text: "\n" }]
+		}
+	}
+	const code = (text: string, language: string | undefined) =>
+		out.push({
+			id: makeId(),
+			type: "code",
+			...(language === undefined ? {} : { language }),
+			content: normalize([{ text }]),
+		})
 	const flush = () => {
 		const content = normalize(line)
 		const text = plainText(content)
 		if (text.trim() !== "" || lineBlock.type === "todo") {
 			const trimmed = normalize(
-				content.map((inline, i) =>
-					i === 0 ? { ...inline, text: inline.text.replace(/^\s+/u, "") } : inline,
-				),
+				content.map((inline, i) => {
+					const start = i === 0 ? inline.text.trimStart() : inline.text
+					return { ...inline, text: i === content.length - 1 ? start.trimEnd() : start }
+				}),
 			)
 			out.push({ id: makeId(), ...lineBlock, content: trimmed })
 		}
@@ -3386,15 +3484,20 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 		// a `<b style="font-weight:normal">` wrapper, as some apps put around everything they copy, isn't bold
 		const next = unbolded(node) ? styled.filter((m) => m !== "bold") : styled
 		const link = tag === "A" ? safeHref(attr(node, "href") ?? "") : href
+		const outer = around
+		around = link
 		for (const child of children(node)) {
 			walkInline(child, next, link, pre)
 		}
+		around = outer
 	}
 	const walkBlock = (
 		node: HtmlNodeLike,
 		marks: ReadonlyArray<Mark>,
 		depth: number,
 		listType?: BlockType,
+		/** what a paragraph in this element is: a quote's are the quote */
+		words: "paragraph" | "quote" = "paragraph",
 	) => {
 		const tag = node.nodeName.toUpperCase()
 		if (SKIP.has(tag)) {
@@ -3413,7 +3516,12 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 					if (child.nodeName.toUpperCase() === "LI") {
 						walkBlock(child, marks, depth, tag === "OL" ? "numbered" : "bulleted")
 					} else if (child.nodeType === 1) {
-						walkBlock(child, marks, depth)
+						// a list straight inside a list is how some pages, and a doc's own copy, nest one
+						walkBlock(
+							child,
+							marks,
+							/^[UO]L$/u.test(child.nodeName.toUpperCase()) ? depth + 1 : depth,
+						)
 					}
 				}
 				return
@@ -3423,29 +3531,28 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 					depth > 0
 						? { type: listType ?? "bulleted", indent: Math.min(MAX_INDENT, depth) }
 						: { type: listType ?? "bulleted" }
-				for (const child of children(node)) {
-					const childTag = child.nodeName.toUpperCase()
-					if (childTag === "UL" || childTag === "OL") {
-						flush()
-						walkBlock(child, marks, depth + 1)
-					} else if (childTag === "P" || childTag === "DIV") {
-						for (const inner of children(child)) {
-							walkInline(inner, marks, undefined, false)
+				const walkItem = (box: HtmlNodeLike) => {
+					for (const child of children(box)) {
+						const childTag = child.nodeName.toUpperCase()
+						if (childTag === "UL" || childTag === "OL") {
+							flush()
+							walkBlock(child, marks, depth + 1)
+						} else if (childTag === "P" || childTag === "DIV") {
+							// an item is one block: its paragraphs are lines of it
+							breakLine()
+							walkItem(child)
+						} else {
+							walkInline(child, marks, around, false)
 						}
-					} else {
-						walkInline(child, marks, undefined, false)
 					}
 				}
+				walkItem(node)
 				flush()
 				return
 			}
 			case "PRE":
 				flush()
-				out.push({
-					id: makeId(),
-					type: "code",
-					content: normalize([{ text: (node.textContent ?? "").replace(/\n$/u, "") }]),
-				})
+				code(codeText(node), languageIn(node) ?? spoken)
 				return
 			case "TABLE": {
 				// a table (a spreadsheet's copy, a page's table) stays a table; one cell is just its text
@@ -3456,7 +3563,7 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 					for (const child of children(cell)) {
 						const childTag = child.nodeName.toUpperCase()
 						if (child.nodeType !== 1 || !BLOCK_TAGS.has(childTag)) {
-							walkInline(child, marks, undefined, false)
+							walkInline(child, marks, around, false)
 						} else if (childTag === "TABLE") {
 							line.push({ text: (child.textContent ?? "").replaceAll(/\s+/gu, " ") })
 						} else {
@@ -3540,24 +3647,35 @@ export const fromHtml = (root: HtmlNodeLike, makeId: MakeId = newBlockId): Reado
 				return
 			default: {
 				flush()
+				if (isEditorCopy(node)) {
+					const text = codeText(node)
+					// one line is most often a name or a word, to land in the line it is pasted in
+					if (text.includes("\n")) {
+						code(text, languageOn(node))
+						return
+					}
+				}
 				const heading = /^H([1-6])$/u.exec(tag)
+				const inside = tag === "BLOCKQUOTE" ? "quote" : words
+				const outer = spoken
+				spoken = languageOn(node) ?? spoken
 				if (heading !== null) {
 					lineBlock = { type: `heading${Math.min(3, Number(heading[1]))}` as BlockType }
-				} else if (tag === "BLOCKQUOTE") {
-					lineBlock = { type: "quote" }
+				} else {
+					lineBlock = { type: inside }
 				}
 				for (const child of children(node)) {
 					const childTag = child.nodeName.toUpperCase()
 					if (child.nodeType === 1 && BLOCK_TAGS.has(childTag)) {
-						const keep = lineBlock
 						flush()
-						walkBlock(child, marks, depth, listType)
-						lineBlock = keep.type === "quote" ? keep : { type: "paragraph" }
+						walkBlock(child, marks, depth, listType, inside)
+						lineBlock = { type: inside }
 					} else {
-						walkInline(child, marks, undefined, false)
+						walkInline(child, marks, around, false)
 					}
 				}
 				flush()
+				spoken = outer
 			}
 		}
 	}
