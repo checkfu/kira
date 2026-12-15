@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { facing, gapFor, Hold, placeOf, wayOut } from "./Binding.ts"
-import { elbowWay, sideOf } from "./Elbow.ts"
+import { elbowWay, sideOf, sideToward, turnsBetween } from "./Elbow.ts"
 import type { ElbowEnd } from "./Elbow.ts"
 import { box, boxFromPoints, center, rotatedBounds, union } from "./Geometry.ts"
 import type { Box, Point } from "./Geometry.ts"
@@ -483,6 +483,7 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 		on: Shape | undefined,
 		place: Point | undefined,
 		toward: Point,
+		turns: ReadonlyArray<Point>,
 	): Point => {
 		if (place !== undefined) {
 			return place
@@ -494,16 +495,24 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 			return facing(on, toward, gap)
 		}
 		// an elbow given its own turns leaves and enters at the middle of a side, so its corners land square
-		const side = sideOf({ x: toward.x - (on.x + on.w / 2), y: toward.y - (on.y + on.h / 2) })
+		const side =
+			sideToward(on, turns) ??
+			sideOf({ x: toward.x - (on.x + on.w / 2), y: toward.y - (on.y + on.h / 2) })
 		return elbowEnd(end, on, undefined, gap).meet(side, Infinity)
 	}
 	const middle = (end: Point, on: Shape | undefined, place: Point | undefined) =>
 		place ?? (on === undefined ? end : center(on))
-	return {
-		a: meets(from, fromShape, fromPlace, via?.[0] ?? middle(to, toShape, toPlace)),
-		b: meets(to, toShape, toPlace, via?.at(-1) ?? middle(from, fromShape, fromPlace)),
-		via,
-	}
+	const turns = via ?? []
+	const a = meets(from, fromShape, fromPlace, turns[0] ?? middle(to, toShape, toPlace), turns)
+	const b = meets(
+		to,
+		toShape,
+		toPlace,
+		turns.at(-1) ?? middle(from, fromShape, fromPlace),
+		turns.toReversed(),
+	)
+	// an elbow's own turns reach to wherever its ends are now
+	return { a, b, via: shape.route === "elbow" && via !== undefined ? turnsBetween(a, via, b) : via }
 }
 
 /** A connector's two ends, following the shapes it's attached to. */
