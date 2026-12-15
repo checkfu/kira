@@ -9,7 +9,7 @@ import { Command, Component, Router } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { Refused } from "@kira/board/Refused"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { EditHostedBot, RemoveHostedBot, StartBotChat } from "../src/Kira.ts"
+import { EditHostedBot, StartBotChat } from "../src/Kira.ts"
 import { Composer, FocusDraft } from "../src/ui/uicontext/components/Composer.ts"
 import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
@@ -17,6 +17,7 @@ import { assert, describe, it } from "vitest"
 import { BotHome, chatState, usedWords } from "../src/bots/Bot.ts"
 import { CHOICE_HINTS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
+import { RetireBot } from "../src/bots/Retired.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -267,7 +268,7 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof home>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(home(), work)))
 
 const button = (name: string) => HtmlLocator.role("button", { name })
-const question = HtmlLocator.role("dialog", { name: "Remove Max?" })
+const question = HtmlLocator.role("dialog", { name: "Retire Max?" })
 const field = HtmlLocator.role("textbox", { name: "Instructions" })
 const send = { _tag: "Sent", text: "What is stuck?", mode: null, queued: false } as const
 
@@ -570,7 +571,7 @@ describe("a bot shared with teammates", () => {
 						// its instructions to read, and nothing of its person's to change or remove
 						.expect(Locator.text("Keep the board tidy."))
 						.toExist()
-						.expect(button("Remove"))
+						.expect(button("Retire"))
 						.toBeAbsent()
 						.expect(button("Change"))
 						.toBeAbsent()
@@ -732,17 +733,15 @@ describe("a chat started with files", () => {
 })
 
 describe("what the page is doing with its bot", () => {
-	it("asks before removing, and a cancel leaves the page as it was, asking nothing", () => {
+	it("asks before retiring, and a cancel leaves the page as it was, asking nothing", () => {
 		scene((s) => {
 			s.expect(question)
 				.toBeAbsent()
-				.click(button("Remove"))
+				.click(button("Retire"))
 				.expect(question)
-				.toHaveText(/disconnected and can't act in Kira again/u)
-				// its chats can't be read once it is gone (the board gives a chat only of a bot
-				// that is there): the question says so, and promises nothing it can't keep
+				.toHaveText(/can't act in Kira/u)
 				.expect(question)
-				.toHaveText(/Its chats go with it and can't be read again/u)
+				.toHaveText(/Every conversation with it stays to read/u)
 				.click(button("Cancel"))
 				.expectNone()
 				.expect(question)
@@ -787,12 +786,12 @@ describe("what the page is doing with its bot", () => {
 		})
 	})
 
-	it("keeps an unsaved change open under the question about removing it", () => {
+	it("keeps an unsaved change open under the question about retiring it", () => {
 		scene((s) => {
 			s.click(button("Change"))
 				.resolve(HtmlCommand.Focus, { found: true })
 				.type(field, "Close what is done.")
-				.click(button("Remove"))
+				.click(button("Retire"))
 				.expect(question)
 				.toExist()
 				.click(Locator.inside(question, button("Cancel")))
@@ -803,17 +802,17 @@ describe("what the page is doing with its bot", () => {
 		})
 	})
 
-	it("says why a removal failed, and the next thing asked clears it", () => {
+	it("says why it was not retired, and the next thing asked clears it", () => {
 		scene((s) => {
-			s.click(button("Remove"))
-				.click(Locator.inside(question, button("Remove")))
-				.expectExact(RemoveHostedBot.make({ id: MAX }).pipe(asked))
-				.fail(RemoveHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
+			s.click(button("Retire"))
+				.click(Locator.inside(question, button("Retire")))
+				.expectExact(RetireBot.make({ id: MAX }).pipe(asked))
+				.fail(RetireBot, "Not now.")
 				.expect(question)
 				.toBeAbsent()
 				.expect(Locator.text("Not now."))
 				.toExist()
-				// a chat is started: one at a time, and what the removal said is gone
+				// a chat is started: one at a time, and what that said is gone
 				.childEmit(Composer, `new-chat:${MAX}`, send)
 				.expectExact(
 					StartBotChat.make({ bot: MAX, text: "What is stuck?", main: true }).pipe(asked),
@@ -826,13 +825,13 @@ describe("what the page is doing with its bot", () => {
 				.expectExact(
 					StartBotChat.make({ bot: MAX, text: "What is stuck?", main: true }).pipe(asked),
 				)
-				// while it starts, the question about removing waits
-				.click(button("Remove"))
+				// while it starts, the question about retiring waits
+				.click(button("Retire"))
 				.expect(question)
 				.toBeAbsent()
 				// why it did not start is the composer's to say, beside the words it kept
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "The host is away." }))
-				.click(button("Remove"))
+				.click(button("Retire"))
 				.expect(question)
 				.toExist()
 		})

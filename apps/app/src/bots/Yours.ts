@@ -42,6 +42,7 @@ import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, FacePicker, faceMark } from "./Face.ts"
 import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Browse } from "./Browse.ts"
+import { RetiredBots } from "./Retired.ts"
 import { Templates } from "./Templates.ts"
 
 // The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
@@ -482,6 +483,7 @@ const YoursShown = Html.component({
 				canMake && Templates(h, { key: "templates", props: {} }),
 				// the bots teammates share, each with what it is for
 				Browse(h, { key: "browse", props: {} }),
+				RetiredBots(h, { key: "retired", props: {} }),
 			),
 		)
 	},

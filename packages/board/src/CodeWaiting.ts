@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { CodeSession } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -157,6 +157,16 @@ export const makeCodeWaiting = (
 		 * behind it: what was written first is read first.
 		 */
 		next: (session: string): WaitingMessage | undefined => {
+			// a bot that is retired or gone is told nothing more
+			if (
+				any(
+					sql,
+					"SELECT 1 FROM code_sessions c JOIN bots b ON b.id = c.bot WHERE c.id = ? AND b.connected = 0",
+					session,
+				)
+			) {
+				return undefined
+			}
 			const [oldest] = queued(session)
 			return oldest !== undefined && oldest.state === "Waiting" ? oldest : undefined
 		},

@@ -297,6 +297,13 @@ export const makeBots = (
 			return get(id) ?? bot
 		},
 
+		/** Gives a bot back the access `disconnect` ended, with its choices as they were. Only its person. */
+		reconnect: (id: string, actor: Actor): void => {
+			personOnly("DisconnectBot", actor)
+			own(id, actor)
+			sql.run("UPDATE bots SET connected = 1, disconnected_at = NULL WHERE id = ?", id)
+		},
+
 		/**
 		 * Changes one of its person's choices: pause or resume it, let it write
 		 * or only read, trust it or not. Only its person; it applies from the

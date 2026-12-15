@@ -70,7 +70,13 @@ export const makeBotTending = (
 	checkfu:
 		| Pick<
 				Checkfu,
-				"makeBot" | "updateBot" | "startChat" | "makeTeammateKey" | "dropVault" | "credentials"
+				| "makeBot"
+				| "updateBot"
+				| "startChat"
+				| "makeTeammateKey"
+				| "dropVault"
+				| "archiveAgent"
+				| "credentials"
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
@@ -183,6 +189,18 @@ export const makeBotTending = (
 					Effect.logWarning("bots: a vault could not be dropped", { vault, why: failureOf(error) }),
 					false,
 				),
+			),
+		)
+
+	/** The agent of a bot deleted for good: archived on the host, then let go here. */
+	const archiveAgent = (agent: string): Effect.Effect<boolean> =>
+		Effect.suspend(() => checkfu.archiveAgent(agent)).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.hosted.agentArchived(agent))),
+			Effect.as(true),
+			// the host down: the agent stays queued, as a vault does
+			Effect.catch((error) =>
+				Effect.as(Effect.logWarning(`bots: archiving an agent: ${failureOf(error)}`), false),
 			),
 		)
 
@@ -331,6 +349,9 @@ export const makeBotTending = (
 			...board.hosted
 				.vaultsGone(BOTS_A_TEND)
 				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
+			...board.hosted
+				.agentsGone(BOTS_A_TEND)
+				.map((agent) => [`agent:${agent}`, archiveAgent(agent)] as const),
 			// bots with connections, or that had some pushed: the rest have nothing to keep in step
 			...board.hosted
 				.onTheHost()

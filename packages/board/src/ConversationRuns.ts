@@ -274,7 +274,9 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 						archived: Schema.Int,
 					}),
 					`SELECT id, checkfu AS host, standing, woken_at AS wokenAt, failure, archived FROM code_sessions
-					WHERE bot = ? AND owner = ? AND main = 1`,
+					WHERE bot = ? AND owner = ? AND main = 1
+						-- a bot that is retired or gone has nowhere to run
+						AND EXISTS (SELECT 1 FROM bots b WHERE b.id = code_sessions.bot AND b.connected = 1)`,
 					run.bot,
 					run.person,
 				)

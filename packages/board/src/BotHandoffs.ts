@@ -66,7 +66,7 @@ export type HandoffCard = typeof HandoffCard.Type
 
 export const makeBotHandoffs = (
 	sql: Sql,
-	hosted: Pick<HostedBots, "get" | "of">,
+	hosted: Pick<HostedBots, "get" | "of" | "nameOf">,
 	/** tells the first bot, when the chat stops (Board.ts: the same follow a coding session has) */
 	follow: (chat: string, bot: string, person: string, at: number) => void,
 	beat: () => void = () => undefined,
@@ -177,7 +177,7 @@ export const makeBotHandoffs = (
 				}
 				const before = one(chat)
 				if (before !== undefined) {
-					return { chat, to: before.to, name: hosted.get(before.to)?.name ?? before.to }
+					return { chat, to: before.to, name: hosted.nameOf(before.to) ?? before.to }
 				}
 				const { to, depth } = plan(from, person, named, at)
 				const owner = emailOf(person)
