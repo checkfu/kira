@@ -14,6 +14,7 @@ import {
 	AttachEditor,
 	caretAtChange,
 	historyOnArrival,
+	placedOnly,
 	sameWords,
 	stepOnArrival,
 } from "../src/ui/uicontext/components/EditorMount.ts"
@@ -308,5 +309,42 @@ describe("Cmd+Z after a table or a doc is picked from the / menu", () => {
 		const start: Seen = { page: before, caret: null }
 		const gone = replay(start, [...picked("replace"), { _tag: "Undo" }])
 		assert.deepStrictEqual(gone.page, linked)
+	})
+})
+
+// An arrival holding the reader's link and someone else's new words together is not the reader's own
+// step: Cmd+Z would go back past those words. The link must be the whole change.
+describe("when a placed link is the whole change", () => {
+	const made: Block = {
+		id: "made",
+		type: "paragraph",
+		content: [{ text: "Untitled table", href: "/table/t1" }],
+	}
+	const before = [line("one", "Before."), line("two")]
+
+	it("is, wherever the link line went in", () => {
+		assert.isTrue(placedOnly(before, [line("one", "Before."), made, line("two")]))
+		assert.isTrue(placedOnly(before, [made, line("one", "Before."), line("two")]))
+		assert.isTrue(placedOnly(before, [line("one", "Before."), line("two"), made]))
+		// the board's own ids for the same words do not make it another change
+		assert.isTrue(placedOnly(before, [line("a", "Before."), made, line("b")]))
+	})
+
+	it("is not, with another person's words in the same arrival", () => {
+		assert.isFalse(placedOnly(before, [line("one", "Before. And theirs."), made, line("two")]))
+		assert.isFalse(
+			placedOnly(before, [line("one", "Before."), made, line("two"), line("three", "Theirs.")]),
+		)
+		assert.isFalse(placedOnly(before, [line("one", "Before."), made, line("two", "Theirs.")]))
+	})
+
+	it("is not, when what came is no one link line, or none", () => {
+		assert.isFalse(placedOnly(before, before))
+		assert.isFalse(
+			placedOnly(before, [line("one", "Before."), line("three", "Not a link."), line("two")]),
+		)
+		assert.isFalse(
+			placedOnly(before, [line("one", "Before."), made, { ...made, id: "again" }, line("two")]),
+		)
 	})
 })
