@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { InboxSubject } from "../src/InboxSubject.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -106,7 +106,9 @@ describe("what an inbox row opens", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("a mention in a channel opens the channel at the message", async () => {
+	// SEEN in a bug bash: a mention in a channel opened a panel holding only "Open general", one more
+	// press away from the words. The panel shows the message in its thread, to read and answer there
+	it("a mention in a channel opens the message in its thread beside the inbox, to answer there", async () => {
 		const { board, layer } = world((board) => {
 			board.people.invite(ADA, person(BEA, 1))
 			board.people.join(ADA, "Ada", person(ADA, 1))
@@ -124,9 +126,18 @@ describe("what an inbox row opens", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(stage(String(notice?.id)), {})
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Open general" }))
-				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
+			yield* page.expect(Locator.text("can you look?", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.label("Write a reply")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open general" })).toBeAbsent()
+			// the inbox keeps its keys: nothing in the panel takes the caret on its own
+			const { host } = yield* TestHost.TestHost
+			assert.deepStrictEqual(
+				host
+					.mounts()
+					.filter((m) => m.mount.name === "Composer.FocusDraft")
+					.map((m) => m.mount.args),
+				[{ focus: false }],
+			)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open on its own" }))
 				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
