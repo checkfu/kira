@@ -25,6 +25,7 @@ import type {
 	DoorCall,
 	CodeInFull,
 	PullRequestLine,
+	LibraryRead,
 	ReviewsRead,
 	PictureAsked,
 } from "./DoorSchemas.ts"
@@ -33,6 +34,7 @@ import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSch
 import { linksWhole } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import { shapesForDoor } from "./WhiteboardDoor.ts"
+import { itemBox } from "./WhiteboardPlace.ts"
 
 /**
  * A line's words as an agent reads them: what it did, that another change took it along, and what
@@ -63,7 +65,7 @@ const ISSUES_IN_A_PROJECT = 100
 const UPDATES_SHOWN = 5
 /** What get reads by, each field with what it names: said whenever a call names none of them. */
 export const GET_TAKES =
-	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you) or reviews: true (the pull requests waiting on a review)"
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you), library: true (the whiteboard library) or reviews: true (the pull requests waiting on a review)"
 
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -515,6 +517,20 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 	}
 
+	/** The whiteboard library, as the door lists it. */
+	const libraryOf = (): LibraryRead =>
+		board.whiteboardItems.list().map((item) => {
+			const { w, h } = itemBox(item.shapes)
+			return {
+				id: item.id,
+				name: item.name,
+				w,
+				h,
+				shapes: item.shapes.length,
+				...(board.whiteboardItems.outside(item) ? { outside: true as const } : {}),
+			}
+		})
+
 	/** The open pull requests waiting on a person, as the door hands them over. */
 	const reviewsOf = (): ReviewsRead => {
 		const open = board.pullRequests.open()
@@ -535,6 +551,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		given: {
 			readonly mentions?: boolean | undefined
 			readonly reviews?: boolean | undefined
+			readonly library?: boolean | undefined
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
@@ -625,6 +642,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		if (given.reviews === true) {
 			return { reviews: reviewsOf() }
+		}
+		if (given.library === true) {
+			return { library: libraryOf() }
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)

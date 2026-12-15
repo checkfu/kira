@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { wordsFromOutside } from "./CopiedWords.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -66,6 +67,29 @@ export const makeWhiteboardItems = (sql: Sql, told: () => void) => {
 				`SELECT id, name, shapes, created_by AS createdBy, created_at AS createdAt
 				FROM whiteboard_items WHERE archived = 0 ORDER BY created_at DESC, rowid DESC`,
 			),
+
+		/** One item in the library. */
+		get: (id: string): WhiteboardItem => {
+			const found = rows(
+				sql,
+				Row,
+				`SELECT id, name, shapes, created_by AS createdBy, created_at AS createdAt
+				FROM whiteboard_items WHERE id = ? AND archived = 0`,
+				id,
+			)[0]
+			if (found === undefined) {
+				throw refusal("NotFound", "There is no such item in the library.")
+			}
+			return found
+		},
+
+		/** Whether an item was made of a whiteboard with something from outside drawn on it. */
+		outside: ({ shapes }: WhiteboardItem): boolean =>
+			[
+				...new Set(
+					shapes.flatMap(({ copiedFrom }) => (typeof copiedFrom === "string" ? [copiedFrom] : [])),
+				),
+			].some((board) => wordsFromOutside(sql, "doc", board, ["canvas"]).length > 0),
 
 		/** Adds an item. Sent again with the same id it does nothing. */
 		add: (item: NewWhiteboardItem, actor: Actor): void => {

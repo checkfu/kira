@@ -61,7 +61,8 @@ const READ_FIELD = 2000
 /** How far out a shape may sit, either way: far past any screen. */
 const REACH = 1_000_000
 
-const Place = Schema.Finite.check(Schema.isBetween({ minimum: -REACH, maximum: REACH }))
+/** Where something is on a whiteboard, along one side. */
+export const Place = Schema.Finite.check(Schema.isBetween({ minimum: -REACH, maximum: REACH }))
 const Size = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: REACH }))
 const Color = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/u)).annotate({
 	description: 'A color as #RRGGBB, such as "#1F6FEB"',

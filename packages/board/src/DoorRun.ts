@@ -22,6 +22,7 @@ import {
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
 import type { DoorShapeEdit } from "./WhiteboardDoor.ts"
+import { placedItem } from "./WhiteboardPlace.ts"
 import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
 import type { Issue } from "./Issues.ts"
 import { labelIdsText } from "./Labels.ts"
@@ -986,6 +987,21 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], call.actor, key)
 				return {
 					done: `Drew ${drawn.length} ${drawn.length === 1 ? "shape" : "shapes"} on ${whiteboard.title}: ${drawn.join(", ")}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardPlace": {
+				const given = decode(Acts.WhiteboardPlace.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				const item = board.whiteboardItems.get(given.item)
+				const { shapes, top } = placedItem(item.shapes, stemOf(key), given)
+				// what an item holds from outside is marked where it is put, read or not
+				const by = board.whiteboardItems.outside(item)
+					? { ...call.actor, outside: true }
+					: call.actor
+				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], by, key)
+				return {
+					done: `Put ${item.name} on ${whiteboard.title}: ${top.join(", ")}`,
 					doc: whiteboard.id,
 				}
 			}

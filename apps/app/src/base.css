@@ -8,6 +8,16 @@
 	color-scheme: dark;
 }
 
+/* A picture of a whiteboard's ink turns over in the dark as the board does: `inDark` in canvas/Color.ts. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-scheme="light"]) img[data-board-ink] {
+		filter: invert(93%) hue-rotate(180deg);
+	}
+}
+:root[data-scheme="dark"] img[data-board-ink] {
+	filter: invert(93%) hue-rotate(180deg);
+}
+
 :root[data-scheme-changing] *,
 :root[data-scheme-changing] *::before,
 :root[data-scheme-changing] *::after {
