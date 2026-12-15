@@ -73,9 +73,21 @@ const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | num
 			state: "sent",
 			why: null,
 			chat: "chat_1",
+			outside: 1,
 			created_at: 1,
 			sent_at: 2,
 			ended_at: null,
+		},
+	],
+	// what a bot's watch is to start on: an event, or what was delivered to it (BotWatches.ts)
+	[
+		"bot_watch_hits",
+		{
+			id: "watch_1:line:issue:i1:created:5",
+			watch: "watch_1",
+			at: 5,
+			words: "An issue was filed",
+			outside: 0,
 		},
 	],
 	// a bot's notes and what changed in them, for its person alone (BotNotes.ts)
@@ -195,7 +207,7 @@ describe("a backup", () => {
 				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 			bot_conversation_runs:
-				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at",
+				"id, source, source_id, bot, person, slot, patience, title, text, state, why, chat, created_at, sent_at, ended_at, outside",
 			// a bot's notes: their words are its person's alone, and a backup of anyone else's leaves them out
 			bot_notes: "bot, person, path, text, by, created_at, updated_at",
 			bot_note_history: "seq, bot, person, path, was, now, by, kind, at, undoes",

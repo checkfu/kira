@@ -90,12 +90,14 @@ const Row = Schema.Struct({
 	state: RunState,
 	why: Schema.NullOr(Schema.String),
 	chat: Schema.NullOr(Schema.String),
+	/** what it holds was written from outside: 1; sending it marks the bot's day as having read it */
+	outside: Schema.Int,
 	sentAt: Schema.NullOr(Schema.Int),
 	endedAt: Schema.NullOr(Schema.Int),
 })
 export type ConversationRun = typeof Row.Type
 const COLUMNS = `id, source, source_id AS sourceId, bot, person, slot, patience, title, text, state, why,
-	chat, sent_at AS sentAt, ended_at AS endedAt`
+	chat, outside, sent_at AS sentAt, ended_at AS endedAt`
 
 /** A run to send now: its message, and where. */
 export interface RunToSend {
@@ -123,6 +125,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				readonly patience: number
 				readonly title: string
 				readonly text: string
+				/** whether what it holds was written from outside: words in a channel, a webhook, an email */
+				readonly outside: boolean
 			},
 			at: number,
 		): boolean => {
@@ -131,8 +135,8 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 			}
 			sql.run(
 				`INSERT INTO bot_conversation_runs
-					(id, source, source_id, bot, person, slot, patience, title, text, state, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', ?)`,
+					(id, source, source_id, bot, person, slot, patience, title, text, outside, state, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'due', ?)`,
 				run.id,
 				run.source,
 				run.sourceId,
@@ -142,6 +146,7 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				run.patience,
 				run.title,
 				run.text,
+				run.outside ? 1 : 0,
 				at,
 			)
 			beat()
@@ -220,13 +225,13 @@ export const makeConversationRuns = (sql: Sql, beat: () => void = () => undefine
 				)
 				// words others wrote are handed to the bot there: its day in Kira is marked as outside, as
 				// reading them at the door marks it
-				if (run.source === "watch") {
+				if (run.source === "watch" && run.outside === 1) {
 					sql.run(
 						"INSERT OR IGNORE INTO session_marks (bot, day, at, why) VALUES (?, ?, ?, ?)",
 						run.bot,
 						dayOf(at),
 						at,
-						`words in a channel, for the watch "${run.title.slice(0, 60)}"`,
+						`words from outside, for the watch "${run.title.slice(0, 60)}"`,
 					)
 				}
 				// the conversation's answer is awaited as a chat Kira woke its bot in is

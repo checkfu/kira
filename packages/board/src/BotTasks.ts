@@ -675,6 +675,8 @@ export const makeBotTasks = (
 									timeOf(slot, each.timezone),
 									each.prompt,
 								),
+								// a task's words are its person's own
+								outside: false,
 							},
 							now,
 						)

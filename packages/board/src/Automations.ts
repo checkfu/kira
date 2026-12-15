@@ -2965,7 +2965,11 @@ export const makeAutomations = (
 	 * it now stands. Makes no run: `heard` admits them, and a bot's watch (BotWatches.ts) listens
 	 * with the same matching.
 	 */
-	const matchLine = (line: Line, listening: ReturnType<typeof listeningTo>, heardAs: EventOn) => {
+	const matchLine = (
+		line: Line,
+		listening: ReadonlyArray<ReturnType<typeof listeningTo>[number]>,
+		heardAs: EventOn,
+	) => {
 		const record = rowOf(heardAs, line.record)
 		const project = projectOf(line.type, line.record)
 		// a write of a row's cells is one line, and a change of each column it moved
@@ -3021,7 +3025,10 @@ export const makeAutomations = (
 	 * outside. Makes no run: `admitHappened` admits them, and a bot's watch listens with the same
 	 * matching.
 	 */
-	const matchHappened = (it: Happened, listening: ReturnType<typeof listeningTo>) => {
+	const matchHappened = (
+		it: Happened,
+		listening: ReadonlyArray<ReturnType<typeof listeningTo>[number]>,
+	) => {
 		if (
 			listening.length === 0 ||
 			it.actor.by === AUTOMATIONS ||
@@ -3053,7 +3060,7 @@ export const makeAutomations = (
 	/** A trigger for each of these automations that a happening is one for (see `happened`). */
 	const admitHappened = (
 		it: Happened,
-		listening: ReturnType<typeof listeningTo>,
+		listening: ReadonlyArray<ReturnType<typeof listeningTo>[number]>,
 		at: number,
 	): ReadonlyArray<Admitted> => {
 		const { matched, record, outside } = matchHappened(it, listening)
@@ -3555,7 +3562,7 @@ export const makeAutomations = (
 		 */
 		matching: (
 			line: Line,
-			listening: ReturnType<typeof listeningTo>,
+			listening: ReadonlyArray<ReturnType<typeof listeningTo>[number]>,
 		): ReadonlyArray<{
 			readonly id: string
 			readonly words: string
@@ -3585,7 +3592,7 @@ export const makeAutomations = (
 		/** The same for something that happened to a thing and is no line of its history. */
 		matchingHappened: (
 			it: Happened,
-			listening: ReturnType<typeof listeningTo>,
+			listening: ReadonlyArray<ReturnType<typeof listeningTo>[number]>,
 		): ReadonlyArray<{
 			readonly id: string
 			readonly words: string

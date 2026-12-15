@@ -218,7 +218,11 @@ export const makeBoard = (
 	})
 	/** Tells automations of something that happened to a bot. */
 	const toBot = (...told: Parameters<typeof ofBot>): void =>
-		hear(() => hearing.automations?.happened(ofBot(...told)))
+		hear(() => {
+			const it = ofBot(...told)
+			hearing.automations?.happened(it)
+			watches.happened(it)
+		})
 	const bots = makeBots(sql, people, (bot, event, actor) =>
 		toBot(bot, event, String(actor.at), actor),
 	)
@@ -236,7 +240,14 @@ export const makeBoard = (
 		() => records.beat(),
 		taskHappened,
 	)
-	const watches = makeBotWatches(sql, hosted, conversationRuns, () => records.beat())
+	const watches = makeBotWatches(
+		sql,
+		hosted,
+		conversationRuns,
+		// event watches match with the automations' own matching
+		() => hearing.automations,
+		() => records.beat(),
+	)
 	// what a bot keeps between conversations: its person's alone
 	const botNotes = makeBotNotes(sql, (bot) => bots.get(bot)?.owner)
 	const delegations = makeBotDelegations(
@@ -312,6 +323,7 @@ export const makeBoard = (
 				nudged.add(line.record)
 			}
 			hear(() => hearing.automations?.heard(line))
+			hear(() => watches.heard(line))
 			if (line.type === "issue") {
 				hear(() => hearing.slas?.changed(line.record, line.field))
 			}
@@ -467,6 +479,11 @@ export const makeBoard = (
 		messages,
 	)
 	hearing.automations = automations
+	/** Something that happened, told to automations and to bots' watches alike. */
+	const happenedBoth = (it: Happened): void => {
+		automations.happened(it)
+		watches.happened(it)
+	}
 	const errors = makeErrors(
 		sql,
 		records,
@@ -835,7 +852,7 @@ export const makeBoard = (
 		const after = standOf(now.life, now.endedWhy)
 		for (const event of happensOf(before, after)) {
 			hear(() =>
-				automations.happened({
+				happenedBoth({
 					on: "code_session",
 					record: now.id,
 					event,
@@ -889,7 +906,7 @@ export const makeBoard = (
 	})
 	const slas = makeSlas(sql, records, {
 		paused: () => automations.pausing().paused,
-		happened: (it) => hear(() => automations.happened(it)),
+		happened: (it) => hear(() => happenedBoth(it)),
 	})
 	hearing.slas = slas
 	const pullRequests = makePullRequests(sql, {
@@ -911,7 +928,7 @@ export const makeBoard = (
 		sessionExists: (id) => code.get(id) !== undefined,
 		ruleDoes: rules.does,
 		beat: () => records.beat(),
-		happened: (it) => hear(() => automations.happened(it)),
+		happened: (it) => hear(() => happenedBoth(it)),
 		checked: (change, at) => pullComments.checked(change, at),
 	})
 	const pullComments = makePullComments(sql, {

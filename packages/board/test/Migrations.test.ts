@@ -150,6 +150,7 @@ const MERGED: ReadonlyArray<string> = [
 	"7a9ce4de9da0eb98",
 	"8f98f6b1d048f560",
 	"508561aed22f4729",
+	"a503825a77eaf5c7",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -477,5 +478,12 @@ describe("migrations", () => {
 				`SELECT runs_in AS runsIn FROM ${table}`,
 			).map((row) => row.runsIn)
 		assert.deepStrictEqual([kept("bot_tasks"), kept("bot_watches")], [["chat"], ["chat"]])
+		// and every watch set before starts on a phrase said in a channel, as it always did
+		assert.deepStrictEqual(
+			rows(sql, Schema.Struct({ kind: Schema.String }), "SELECT kind FROM bot_watches").map(
+				(row) => row.kind,
+			),
+			["phrase"],
+		)
 	})
 })

@@ -1770,11 +1770,21 @@ export const makeDoorRun = (board: Board, finders: DoorFinders, tables: DoorTabl
 						id: call.newId("watch"),
 						bot: call.actor.by,
 						prompt: given.prompt,
-						phrase: given.phrase,
+						kind: given.when === "event" ? "event" : given.when === "webhook" ? "hook" : "phrase",
+						...(given.phrase === undefined ? {} : { phrase: given.phrase }),
+						...(given.event === undefined ? {} : { event: given.event }),
+						...(given.filters === undefined ? {} : { filters: given.filters }),
 					},
 					call.actor,
 				)
-				return { done: `Set the watch ${watch.id}: when a message says "${watch.phrase}"` }
+				return {
+					done:
+						watch.kind === "hook"
+							? `Set the watch ${watch.id} for a webhook. Ask your person to make its address on your page: it is never given to you.`
+							: watch.kind === "event"
+								? `Set the watch ${watch.id}: when ${watch.phrase.toLowerCase()}`
+								: `Set the watch ${watch.id}: when a message says "${watch.phrase}"`,
+				}
 			}
 			case "SecretAsk": {
 				const given = decode(Acts.SecretAsk.input, input)

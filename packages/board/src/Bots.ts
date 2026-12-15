@@ -287,6 +287,11 @@ export const makeBots = (
 					actor.at,
 					id,
 				)
+				// what its watches were waiting to start on goes: nothing is left of it to start
+				sql.run(
+					"DELETE FROM bot_watch_hits WHERE watch IN (SELECT id FROM bot_watches WHERE bot = ?)",
+					id,
+				)
 				happened(id, "disconnected", actor)
 			}
 			return get(id) ?? bot

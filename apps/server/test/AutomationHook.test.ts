@@ -20,6 +20,7 @@ import {
 
 const ADA = "ada@example.com"
 const BOT = `agent_${"c".repeat(32)}`
+const MAX = `agent_${"d".repeat(32)}`
 const OLD = "a".repeat(64)
 const NEW = "b".repeat(64)
 
@@ -44,7 +45,8 @@ const hooked: Definition = {
 
 const setUp = () =>
 	Effect.gen(function* () {
-		const board = makeBoard(memory())
+		const sql = memory()
+		const board = makeBoard(sql)
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		board.bots.connect(BOT, "Claude", person(ADA, 2))
 		board.automations.create({ id: "a1", title: "Triage" }, person(ADA, 3), "a1")
@@ -61,7 +63,7 @@ const setUp = () =>
 					),
 				),
 			)
-		return { board, send }
+		return { board, send, sql }
 	})
 
 describe("an automation's webhook", () => {
@@ -168,5 +170,56 @@ describe("an automation's webhook", () => {
 			assert.strictEqual((yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, big)).status, 413)
 			assert.deepStrictEqual(board.automations.runs("a1"), [])
 		}),
+	)
+
+	// a bot's watch has an address of the same shape: only the digest of its secret is kept, and what is
+	// delivered is kept as words from outside, however often it is sent
+	it.effect(
+		"starts a bot's watch with a delivery, and answers a wrong address as it answers none",
+		() =>
+			Effect.gen(function* () {
+				const { board, send, sql } = yield* setUp()
+				const WATCH = `watch_${"1".repeat(12)}`
+				board.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(ADA, 3),
+					null,
+				)
+				board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 4)
+				board.watches.add(
+					{ id: WATCH, bot: MAX, prompt: "See what came.", kind: "hook" },
+					person(ADA, 7),
+				)
+				// no address made yet: nothing to find
+				assert.strictEqual(
+					(yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, "{}")).status,
+					404,
+				)
+				board.watches.makeAddress(WATCH, yield* digestOf(OLD), person(ADA, 8))
+				const body = JSON.stringify({ alert: "disk full" })
+				assert.strictEqual(
+					(yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${NEW}`, body)).status,
+					404,
+				)
+				assert.strictEqual(
+					(yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, body)).status,
+					202,
+				)
+				// the same body again is the same delivery; a sender's own key names it too
+				assert.strictEqual(
+					(yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, body)).status,
+					202,
+				)
+				yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, "{}", { "idempotency-key": "x1" })
+				yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, "{}", { "idempotency-key": "x1" })
+				// two deliveries: the repeated body is one, and the repeated key is one
+				assert.strictEqual(sql.all("SELECT id FROM bot_watch_hits").length, 2)
+				// a new address ends the old at once
+				board.watches.makeAddress(WATCH, yield* digestOf(NEW), person(ADA, 9))
+				assert.strictEqual(
+					(yield* send(`${AUTOMATION_HOOK_PATH}${WATCH}/${OLD}`, body)).status,
+					404,
+				)
+			}),
 	)
 })

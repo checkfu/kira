@@ -5,6 +5,7 @@ import {
 	AUTOMATION_HOOK_PATH,
 	digestOf,
 	sameDigest,
+	WATCH_DELIVERY_MOST,
 } from "@kira/board/HookSecret"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -48,6 +49,25 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		}
 		const at = yield* Clock.currentTimeMillis
 		const given = yield* digestOf(secret)
+		// a bot's watch has an address of this shape, with its own id: its delivery is small, kept as
+		// words from outside, and starts the bot in its person's conversation
+		if (id.startsWith("watch_")) {
+			const kept = board.watches.hookDigest(id)
+			if (kept === null || !sameDigest(kept, given)) {
+				return notFound()
+			}
+			const read = yield* readDelivery(WATCH_DELIVERY_MOST)
+			if ("refused" in read) {
+				return read.refused
+			}
+			const text = new TextDecoder().decode(read.body)
+			const named = headerOf(read.request, "idempotency-key")?.trim()
+			const key =
+				named !== undefined && named !== "" && named.length <= 200
+					? `named:${named}`
+					: `body:${yield* digestOf(text)}`
+			return board.watches.delivered(id, key, text, at) ? answer(202, "Accepted") : notFound()
+		}
 		// every kept digest is compared, so how long it takes says nothing of which one matched
 		const matches = board.automations
 			.hookDigests(id, at)

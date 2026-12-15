@@ -377,6 +377,13 @@ export const handlers = (
 			read("BotWatches", headers, (actor) => board.watches.of(bot, actor.for ?? actor.by)),
 		BotWatchAdd: ({ watch }, { headers }) =>
 			change("BotWatchAdd", headers, (actor) => board.watches.add(watch, actor)),
+		BotWatchAddress: ({ id }, { headers }) =>
+			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
+				change("BotWatchAddress", headers, (actor) => {
+					board.watches.makeAddress(id, digest, actor)
+					return { path: automationHookPath(id, secret) }
+				}),
+			),
 		BotWatchRunsIn: ({ id, runsIn }, { headers }) =>
 			change("BotWatchRunsIn", headers, (actor) => board.watches.runsIn(id, runsIn, actor)),
 		BotWatchPause: ({ id, paused }, { headers }) =>

@@ -1,11 +1,12 @@
 import { Api, BotTemplateWhole } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
-import { BotWatch } from "@kira/board/BotWatches"
+import { BotWatch, WatchKind } from "@kira/board/BotWatches"
 import { RunsIn } from "@kira/board/ConversationRuns"
 import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
+import { hookAddress } from "./Automations.ts"
 import { Failure, KiraClient, together, held, refreshed, withClient } from "./Client.ts"
 import { BotNames, Bots } from "./Workspace.ts"
 
@@ -322,8 +323,11 @@ export class AddBotWatch extends Command.Service<AddBotWatch>()("kira/AddBotWatc
 	args: {
 		bot: Schema.String,
 		prompt: Schema.String,
-		phrase: Schema.String,
+		phrase: Schema.optional(Schema.String),
 		runsIn: Schema.optional(RunsIn),
+		kind: Schema.optional(WatchKind),
+		event: Schema.optional(Schema.String),
+		filters: Schema.optional(Schema.Array(Schema.String)),
 	},
 	success: BotWatch,
 	error: Failure,
@@ -332,11 +336,20 @@ export class AddBotWatch extends Command.Service<AddBotWatch>()("kira/AddBotWatc
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, prompt, phrase, runsIn }) =>
+				({ bot, prompt, phrase, runsIn, kind, event, filters }) =>
 					UiRpc.wrap(
 						Effect.flatMap(newId("watch"), (id) =>
 							client.BotWatchAdd({
-								watch: { id, bot, prompt, phrase, ...(runsIn === undefined ? {} : { runsIn }) },
+								watch: {
+									id,
+									bot,
+									prompt,
+									...(phrase === undefined ? {} : { phrase }),
+									...(runsIn === undefined ? {} : { runsIn }),
+									...(kind === undefined ? {} : { kind }),
+									...(event === undefined ? {} : { event }),
+									...(filters === undefined ? {} : { filters }),
+								},
 							}),
 						),
 					),
@@ -351,6 +364,29 @@ export class PauseBotWatch extends UiRpc.CommandService<PauseBotWatch>()("kira/P
 	tag: "BotWatchPause",
 	invalidates: () => [BotWatches],
 }) {}
+
+/**
+ * Makes the address of a webhook watch anew, and answers it whole, to be shown once: on the public
+ * door where the app knows it (`door`), else the app's own.
+ */
+export class MakeWatchAddress extends Command.Service<MakeWatchAddress>()("kira/MakeWatchAddress", {
+	args: { id: Schema.String, door: Schema.NullOr(Schema.String) },
+	success: Schema.String,
+	error: Failure,
+	invalidates: () => [BotWatches],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, door }) =>
+					UiRpc.wrap(
+						Effect.map(client.BotWatchAddress({ id }), ({ path }) =>
+							hookAddress(door, globalThis.location?.origin ?? "", path),
+						),
+					),
+		),
+	)
+}
 
 /** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
 export class SetWatchRunsIn extends UiRpc.CommandService<SetWatchRunsIn>()("kira/SetWatchRunsIn", {
@@ -461,6 +497,7 @@ export const HostedBotsData = together(
 	held(AddBotWatch),
 	held(PauseBotWatch),
 	held(SetWatchRunsIn),
+	held(MakeWatchAddress),
 	held(SetHostedBot),
 	held(RemoveBotWatch),
 	refreshed(BotChatsMine),
