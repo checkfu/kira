@@ -26,10 +26,13 @@ const groundFor = (
 		// the words are measured in the fonts they are drawn in
 		yield* Effect.forEach(
 			fontsIn(asked.html, asked.fonts),
-			({ family }) =>
+			({ family, weight = "400", style = "normal" }) =>
 				// one that can't be loaded leaves the next in its stack
 				Effect.ignore(
-					Effect.tryPromise({ try: () => document.fonts.load(`16px "${family}"`), catch: undrawn }),
+					Effect.tryPromise({
+						try: () => document.fonts.load(`${style} ${weight.split(" ").at(0)} 16px "${family}"`),
+						catch: undrawn,
+					}),
 				),
 			{ concurrency: "unbounded", discard: true },
 		)

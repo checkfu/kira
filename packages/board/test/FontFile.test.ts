@@ -131,6 +131,17 @@ describe("a font file", () => {
 		})
 	})
 
+	it("says thin and extra light as CSS does, however old Windows had them written", async () => {
+		for (const [written, meant] of [
+			[250, "100"],
+			[275, "200"],
+			[300, "300"],
+		] as const) {
+			const said = await read(ttf([["OS/2", lookTable(written, 0)]]))
+			assert.strictEqual(said?.weight, meant)
+		}
+	})
+
 	it("says what it varies along and what can be switched, but not what nobody sets", async () => {
 		assert.deepStrictEqual(await read(ttf(VARIABLE)), VARIABLE_READ)
 	})

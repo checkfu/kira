@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { layersIn, fontsOf } from "./Canvas.ts"
 import type { Canvas, Layer } from "./Canvas.ts"
 import { layerHtml } from "./CanvasHtml.ts"
+import { FontSource, fontSources } from "./FontFile.ts"
 import { drawnCanvas } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
@@ -36,7 +37,7 @@ export type LookRegion = typeof LookRegion.Type
 /** How many times its drawn size a look is. */
 export const LookScale = Schema.Finite.check(Schema.isBetween({ minimum: 0.5, maximum: 2 }))
 
-const Fonts = Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String }))
+const Fonts = Schema.Array(FontSource)
 
 /** What a page is asked. `html` is whole top frames: a layer's size comes from what holds it. */
 export const LookAsked = Schema.Union([
@@ -88,7 +89,7 @@ export const LookTold = Schema.Union([
 export type LookTold = typeof LookTold.Type
 
 /** The fonts a design carries, as a look gives them. */
-const carried = (canvas: Canvas) => fontsOf(canvas).map(({ family, file }) => ({ family, file }))
+const carried = (canvas: Canvas) => fontSources(fontsOf(canvas))
 
 /** The whole top frames these layers of a drawn design are in, each once, and the design's fonts. */
 export const framesOf = (

@@ -29,6 +29,7 @@ import type { Alignment, Spread } from "./Align.ts"
 import { Blend, Filters, Shadows } from "./InspectorEffects.ts"
 import { Fills } from "./InspectorFills.ts"
 import { Other } from "./InspectorOther.ts"
+import { featuresOpen, FontSettings } from "./InspectorFont.ts"
 import { IconButton, Section } from "./InspectorSection.ts"
 import { SelectionColors } from "./InspectorSelectionColors.ts"
 import type { Recolor, UsedColor } from "./SelectionColors.ts"
@@ -48,7 +49,8 @@ import type { ShadowProp } from "./Shadow.ts"
 import { labelOf, sizedAs, sizingOf } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { gathered } from "./Units.ts"
-import { FONT_FILES, fontStack } from "./Fonts.ts"
+import { FONT_FILES, carriedIn, fontStack, weightsOf } from "./Fonts.ts"
+import type { Carried } from "./Fonts.ts"
 import type { Layer } from "./Stage.ts"
 
 // What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
@@ -277,12 +279,10 @@ export interface InspectorTo<M> {
 	readonly detached: () => M
 	/** the instance's own words for one of its component's texts; "" gives back the component's */
 	readonly worded: (text: string, words: string) => M
-	/** a font file was picked to carry in the design */
-	readonly fontPicked: (file: {
-		readonly name: string
-		readonly type: string
-		readonly uri: string
-	}) => M
+	/** font files were picked to carry in the design */
+	readonly fontsPicked: (
+		files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly uri: string }>,
+	) => M
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
 	/** the selected text uses a text style, by name; "" none, keeping its type */
@@ -335,7 +335,7 @@ export const Inspector = <M, R>(
 		/** the file's tokens, by name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** the fonts the file carries, by family */
-		readonly fonts: ReadonlyArray<{ readonly family: string }>
+		readonly fonts: ReadonlyArray<Carried>
 		/** the file's text styles, by name */
 		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
 		/** the frame the selected layer is in, which decides what filling means */
@@ -499,21 +499,23 @@ export const Inspector = <M, R>(
 										.key("font")
 										.attrs({
 											type: "file",
+											multiple: "",
 											accept: FONT_FILES,
 											"aria-label": "Add a font",
 											...sx(visuallyHidden),
 										})
 										.value("")
-										.on("change", ({ files }) => {
-											const [file] = files
-											return file === undefined
+										.on("change", ({ files }) =>
+											files.length === 0
 												? undefined
-												: to.fontPicked({
-														name: file.name,
-														type: file.type,
-														uri: URL.createObjectURL(file),
-													})
-										}),
+												: to.fontsPicked(
+														[...files].map((file) => ({
+															name: file.name,
+															type: file.type,
+															uri: URL.createObjectURL(file),
+														})),
+													),
+										),
 									FrameIcon(h, "plus"),
 								),
 					),
@@ -882,6 +884,7 @@ export const Inspector = <M, R>(
 			),
 		)
 	}
+	const font = carriedIn(layer.styles["font-family"] ?? "", options.fonts)
 	const flex = isFlex(layer)
 	const grid = isGrid(layer)
 	const placed = isAbsolute(layer.styles)
@@ -1336,8 +1339,15 @@ export const Inspector = <M, R>(
 						...FONTS,
 					]),
 					field("Font size", ["font-size"]),
-					choice("Weight", "font-weight", ["300", "400", "500", "600", "700", "800"]),
+					choice("Weight", "font-weight", weightsOf(font)),
 					choice("Slant", "font-style", ["normal", "italic"]),
+					...FontSettings(h, {
+						layer,
+						font,
+						locked,
+						open: featuresOpen(options.eachSide),
+						to,
+					}),
 					field("Line height", ["line-height"]),
 					field("Spacing", ["letter-spacing"]),
 					choice("Align", "text-align", ["left", "center", "right", "justify"]),
@@ -1428,6 +1438,7 @@ export const Inspector = <M, R>(
 			Other(h, {
 				layer,
 				parent: options.parent,
+				font,
 				locked,
 				styled: to.styled,
 				dressed: to.dressed,

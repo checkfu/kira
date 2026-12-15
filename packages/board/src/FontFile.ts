@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { FONT_FAMILY } from "./Canvas.ts"
 
 /**
  * What a font file says of itself, read from its own tables: the family it is one of, how heavy
@@ -9,10 +8,23 @@ import { FONT_FAMILY } from "./Canvas.ts"
  * known of one but that it is a font.
  */
 
+/** The longest name kept for an axis or a feature; a font may say more. */
+const NAME_MOST = 80
+/** What CSS calls an axis or a feature by: four plain letters, safe in quotes. */
+const TAG = /^[A-Za-z0-9]{4}$/u
+const Tag = Schema.String.check(Schema.isPattern(TAG))
+const Name = Schema.String.check(Schema.isMaxLength(NAME_MOST))
+
+/**
+ * A font's family name: letters, digits, spaces and hyphens, as `font-family` names it in
+ * quotes. Never a generic family or a keyword (checkFamily), so a font carried never stands for one.
+ */
+export const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u
+
 /** Something a variable font changes along: its weight (wght), its width (wdth), or its own. */
 export const FontAxis = Schema.Struct({
-	tag: Schema.String,
-	name: Schema.String,
+	tag: Tag,
+	name: Name,
 	min: Schema.Finite,
 	start: Schema.Finite,
 	max: Schema.Finite,
@@ -20,18 +32,111 @@ export const FontAxis = Schema.Struct({
 export type FontAxis = typeof FontAxis.Type
 
 /** Something of a font's letters that can be switched on or off; named where the font names it. */
-export const FontFeature = Schema.Struct({ tag: Schema.String, name: Schema.String })
+export const FontFeature = Schema.Struct({ tag: Tag, name: Name })
 export type FontFeature = typeof FontFeature.Type
 
-export const FontRead = Schema.Struct({
-	family: Schema.String,
+const DRAWS = {
 	/** one weight, 400, or for a variable font the two it goes between, "100 900", as CSS has it */
-	weight: Schema.String,
+	weight: Schema.String.check(Schema.isPattern(/^\d{1,4}(?: \d{1,4})?$/u)),
 	style: Schema.Literals(["normal", "italic"]),
-	axes: Schema.Array(FontAxis),
-	features: Schema.Array(FontFeature),
-})
+} as const
+const MADE = {
+	axes: Schema.Array(FontAxis).check(Schema.isMaxLength(32)),
+	features: Schema.Array(FontFeature).check(Schema.isMaxLength(200)),
+} as const
+
+/** What one file says of itself. */
+export const FontRead = Schema.Struct({ family: Schema.String, ...DRAWS, ...MADE })
 export type FontRead = typeof FontRead.Type
+
+/** The files of one family, each with the weights and the slant it draws, and what they can do. */
+export const FontFaces = Schema.Struct({
+	files: Schema.Array(
+		/** the file's address, /api/files/ and its id */
+		Schema.Struct({ file: Schema.String.check(Schema.isMaxLength(200)), ...DRAWS }),
+	).check(Schema.isMinLength(1), Schema.isMaxLength(60)),
+	...MADE,
+})
+export type FontFaces = typeof FontFaces.Type
+
+/** One file a family is drawn from, and, where it is known, what it draws of the family. */
+export const FontSource = Schema.Struct({
+	family: Schema.String,
+	file: Schema.String,
+	weight: Schema.optional(DRAWS.weight),
+	style: Schema.optional(DRAWS.style),
+})
+export type FontSource = typeof FontSource.Type
+
+/** Every file a design's fonts are drawn from: one for each family, or for each of its weights. */
+export const fontSources = (
+	fonts: ReadonlyArray<{
+		readonly family: string
+		readonly file: string
+		readonly faces?: FontFaces | undefined
+	}>,
+): ReadonlyArray<FontSource> =>
+	fonts.flatMap(({ family, file, faces }) =>
+		faces === undefined
+			? [{ family, file }]
+			: faces.files.map((each) => ({
+					family,
+					file: each.file,
+					weight: each.weight,
+					style: each.style,
+				})),
+	)
+
+/** The rule that loads one of them, from `src`: its address, or its bytes. */
+export const fontRule = (
+	{ family, weight, style }: Omit<FontSource, "file">,
+	src: string,
+): string =>
+	`@font-face { font-family: "${family}"; src: url("${src}");${weight === undefined ? "" : ` font-weight: ${weight};`}${style === undefined ? "" : ` font-style: ${style};`} }`
+
+/** Whether two families are drawn from the same files in the same way. */
+export const sameFaces = (one: FontFaces | undefined, other: FontFaces | undefined): boolean =>
+	JSON.stringify(one ?? null) === JSON.stringify(other ?? null)
+
+/**
+ * A family with one more file in it: in place of the one that drew the same weight and slant.
+ * A file it was drawn from before its files were read counts as its regular weight.
+ */
+export const withFace = (
+	held: { readonly file: string; readonly faces?: FontFaces | undefined } | undefined,
+	file: string,
+	read: FontRead,
+): FontFaces => {
+	const before: FontFaces | undefined =
+		held === undefined
+			? undefined
+			: (held.faces ?? {
+					files: [{ file: held.file, weight: "400", style: "normal" }],
+					axes: [],
+					features: [],
+				})
+	const files = [
+		...(before?.files ?? []).filter(
+			(each) => each.weight !== read.weight || each.style !== read.style,
+		),
+		{ file, weight: read.weight, style: read.style },
+	].toSorted(
+		(one, other) =>
+			Number.parseInt(one.weight, 10) - Number.parseInt(other.weight, 10) ||
+			(one.style < other.style ? 1 : one.style > other.style ? -1 : 0),
+	)
+	const merged = <A extends { readonly tag: string }>(
+		had: ReadonlyArray<A>,
+		more: ReadonlyArray<A>,
+	): ReadonlyArray<A> => [...new Map([...had, ...more].map((each) => [each.tag, each])).values()]
+	return {
+		files,
+		axes: merged(before?.axes ?? [], read.axes),
+		features: merged(before?.features ?? [], read.features).toSorted((one, other) =>
+			one.tag < other.tag ? -1 : 1,
+		),
+	}
+}
 
 /** The tables read here; the letters' own shapes are never looked at. */
 const READ = new Set(["name", "OS/2", "fvar", "GSUB", "GPOS"])
@@ -48,9 +153,6 @@ const NOT_OFFERED = new Set(
 		" ",
 	),
 )
-
-/** What CSS calls a tag: four plain characters. */
-const TAG = /^[\x20-\x7e]{4}$/u
 
 type Tables = ReadonlyMap<string, DataView>
 
@@ -156,7 +258,7 @@ const axesOf = (
 			: [
 					{
 						tag,
-						name: names.get(view.getUint16(at + 18)) || tag,
+						name: (names.get(view.getUint16(at + 18)) || tag).slice(0, NAME_MOST),
 						min: fixedAt(view, at + 4),
 						start: fixedAt(view, at + 8),
 						max: fixedAt(view, at + 12),
@@ -186,7 +288,7 @@ const featuresOf = (
 			said !== 0 && /^(?:ss|cv)\d\d$/u.test(tag)
 				? names.get(view.getUint16(feature + said + 2))
 				: ""
-		return [{ tag, name: name ?? "" }]
+		return [{ tag, name: (name ?? "").slice(0, NAME_MOST) }]
 	})
 }
 
@@ -201,11 +303,23 @@ const familyFrom = (name: string): string => {
 	return FONT_FAMILY.test(plain) ? plain : ""
 }
 
+/**
+ * Thin and extra light as many files say them: old Windows thickened what was under 250, so
+ * they are written as 250 and 275 and mean 100 and 200.
+ */
+const MEANT = new Map([
+	[250, 100],
+	[275, 200],
+])
+
 const told = (tables: Tables): FontRead => {
 	const names = namesOf(tables.get("name"))
 	const look = tables.get("OS/2")
 	const axes = axesOf(tables.get("fvar"), names)
 	const weight = axes.find((axis) => axis.tag === "wght")
+	const said = look?.getUint16(4) || 400
+	// CSS has weights from 1 to 1000
+	const within = (value: number) => Math.min(1000, Math.max(1, Math.round(value)))
 	const features = new Map<string, FontFeature>()
 	for (const feature of [
 		...featuresOf(tables.get("GSUB"), names),
@@ -220,8 +334,8 @@ const told = (tables: Tables): FontRead => {
 		family: familyFrom(names.get(16) ?? names.get(1) ?? ""),
 		weight:
 			weight === undefined
-				? String(look?.getUint16(4) || 400)
-				: `${Math.round(weight.min)} ${Math.round(weight.max)}`,
+				? String(within(MEANT.get(said) ?? said))
+				: `${within(weight.min)} ${within(weight.max)}`,
 		// italic, or slanted: CSS asks for either by the first
 		style: ((look?.getUint16(62) ?? 0) & 0b10_0000_0001) === 0 ? "normal" : "italic",
 		axes,

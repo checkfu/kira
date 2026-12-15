@@ -15,6 +15,7 @@ import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/desi
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
+import { BringFonts, BroughtFont } from "../src/kira/DesignFonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
@@ -3968,6 +3969,70 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Delete text style text-1" }))
 			yield* page.expect(HtmlLocator.label("text-1 size")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("carries the files of a family together, and shows what a text in it can do", async () => {
+		const { board, layer } = seeded()
+		for (const id of ["fnt-0", "fnt-1"]) {
+			board.files.begin(
+				{ id, name: `${id}.ttf`, kind: "font/ttf", size: 100, digest: "b".repeat(64) },
+				`blob-${id}`,
+				person(BEA, 30),
+			)
+			board.files.attach(id, "doc", "f", person(BEA, 31), `a-${id}`)
+		}
+		const brings = BringFonts.toLayer(
+			Effect.succeed(({ files }) =>
+				Effect.succeed(
+					files.map(({ name }, nth) =>
+						name.startsWith("Gone")
+							? BroughtFont.Missed({ name, reason: "It couldn't be read." })
+							: BroughtFont.Stored({
+									name,
+									file: `fnt-${nth}`,
+									read: {
+										family: "Brand",
+										weight: nth === 0 ? "200 600" : "900",
+										style: "normal",
+										axes: [{ tag: "wdth", name: "Width", min: 75, start: 100, max: 125 }],
+										features: [{ tag: "tnum", name: "" }],
+									},
+								}),
+					),
+				),
+			),
+		)
+		const title = () => read(board).find((each) => each.id === "title")?.styles
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.change(HtmlLocator.label("Add a font"), {
+				files: ["Brand.ttf", "Brand-Black.ttf", "Gone.ttf"].map(
+					(name) => new globalThis.File(["ttf"], name, { type: "font/ttf" }),
+				),
+			})
+			yield* page.expect(HtmlLocator.role("button", { name: "Stop carrying Brand" })).toExist()
+			yield* page.expect(Locator.text("Gone.ttf: It couldn't be read.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(HtmlLocator.role("slider", { name: "Width" })).toBeAbsent()
+			yield* page.change(
+				HtmlLocator.label("Font", { exact: true }),
+				'"Brand", system-ui, sans-serif',
+			)
+			yield* page.expect(HtmlLocator.role("slider", { name: "Width" })).toExist()
+			yield* page.change(HtmlLocator.label("Weight", { exact: true }), "900")
+			yield* page.click(HtmlLocator.role("button", { name: "Letter features" }))
+			yield* page.click(HtmlLocator.role("switch", { name: "Digits of one width" }))
+		}).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(layer, brings)), Effect.runPromise)
+		assert.deepInclude(title(), { "font-weight": "900", "font-feature-settings": '"tnum" 1' })
+		assert.deepStrictEqual(
+			board.designs
+				.edit("f", 0, [], person(BEA, 40))
+				.fonts[0]?.faces?.files.map((each) => [each.file, each.weight]),
+			[
+				["/api/files/fnt-0", "200 600"],
+				["/api/files/fnt-1", "900"],
+			],
+		)
 	})
 
 	it("presents a frame in the fonts the design carries", async () => {

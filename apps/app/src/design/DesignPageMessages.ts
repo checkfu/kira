@@ -12,6 +12,7 @@ import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
 import { stageMessages } from "./Stage.ts"
 import { Brought } from "../kira/DesignPictures.ts"
+import { BroughtFont } from "../kira/DesignFonts.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { PictureSpot } from "./Pictures.ts"
 import { ScreenColorPicked } from "./ScreenColor.ts"
@@ -226,14 +227,10 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	WentToComponent: {},
 	Detached: {},
 	Worded: { text: Schema.String, words: Schema.String },
-	/** a font file was picked, to be stored and carried */
-	PickedFont: HeldFile.fields,
-	/** the font file was stored, or why not */
-	StoredFont: {
-		family: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
+	/** font files were picked, to be read, stored and carried */
+	PickedFonts: { files: Schema.Array(HeldFile) },
+	/** what came of each */
+	BroughtFonts: { brought: Schema.Array(BroughtFont) },
 	RemovedFont: { family: Schema.String },
 	/** a picture was picked to fill the selected layer, to be stored first */
 	PickedFill: HeldFile.fields,

@@ -2,6 +2,8 @@ import { BORDER_SIDES, borderProps } from "./InspectorBorder.ts"
 import { linesOf } from "./Clamp.ts"
 import { FILL_PROPS } from "./Fills.ts"
 import { isAbsolute } from "./Flow.ts"
+import { axesOf, featuresOf } from "./Fonts.ts"
+import type { Carried } from "./Fonts.ts"
 import type { Layer } from "./Stage.ts"
 
 // Which of a layer's styles a control of the inspector shows, and when: a gap is shown while the
@@ -41,7 +43,12 @@ const isCut = (layer: Layer) => isText(layer) && linesOf(layer.styles) !== null
 interface Owner {
 	readonly props: ReadonlyArray<string>
 	/** when its control is shown; always, when not said */
-	readonly when?: (layer: Layer, parent: Layer | undefined) => boolean
+	readonly when?: (
+		layer: Layer,
+		parent: Layer | undefined,
+		/** the font its words are drawn in, when the design carries it */
+		font: Carried | undefined,
+	) => boolean
 }
 
 export const OWNERS: ReadonlyArray<Owner> = [
@@ -89,6 +96,14 @@ export const OWNERS: ReadonlyArray<Owner> = [
 		],
 		when: isText,
 	},
+	{
+		props: ["font-variation-settings"],
+		when: (layer, _, font) => isText(layer) && axesOf(font).length > 0,
+	},
+	{
+		props: ["font-feature-settings"],
+		when: (layer, _, font) => isText(layer) && featuresOf(font).length > 0,
+	},
 	{ props: [...UNDERLINE, ...TEXT_STROKE, ...OUTLINE] },
 	{
 		props: BORDER_SIDES.flatMap((side) => [
@@ -103,9 +118,12 @@ export const OWNERS: ReadonlyArray<Owner> = [
 export const otherStyles = (
 	layer: Layer,
 	parent: Layer | undefined,
+	font?: Carried | undefined,
 ): ReadonlyArray<readonly [prop: string, value: string]> => {
 	const owned = new Set(
-		OWNERS.flatMap(({ props, when }) => (when === undefined || when(layer, parent) ? props : [])),
+		OWNERS.flatMap(({ props, when }) =>
+			when === undefined || when(layer, parent, font) ? props : [],
+		),
 	)
 	return Object.entries(layer.styles)
 		.filter(([prop, value]) => value !== "" && !owned.has(prop))

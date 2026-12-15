@@ -1901,4 +1901,9 @@ CREATE INDEX issues_sla ON issues (sla_by) WHERE sla_by IS NOT NULL;
 	`
 ALTER TABLE views ADD COLUMN display TEXT NOT NULL DEFAULT '{}';
 `,
+	// the files a design's font is drawn from, once they have been read: each one's weight and slant,
+	// and what the family can do (FontFile.ts). Null for a font of one file nobody has read.
+	`
+ALTER TABLE design_fonts ADD COLUMN faces TEXT;
+`,
 ]
