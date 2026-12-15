@@ -368,17 +368,14 @@ const styles = stylex.create({
 		display: "flex",
 		flexWrap: "wrap",
 		alignItems: "center",
-		gap: space.sm,
+		columnGap: space.sm,
+		rowGap: space.md,
 		paddingBlockStart: space.md,
 	},
-	// the pills take the room there is; on a phone, a line of their own above Create
-	pills: {
-		flexGrow: 1,
-		flexBasis: { default: 0, "@media (max-width: 640px)": "100%" },
-		minWidth: 0,
-	},
-	// its words stay on one line beside however many pills
-	create: { marginInlineStart: "auto", flexShrink: 0, whiteSpace: "nowrap" },
+	// the pills have a line of their own above Create, so one never falls to a second line alone
+	pills: { flexBasis: "100%", minWidth: 0 },
+	// at the start of Create's line, its words on one line; Discard and Create are at the end
+	create: { marginInlineEnd: "auto", flexShrink: 0, whiteSpace: "nowrap" },
 	// Discard with nothing to let go: its place is kept, unseen, so the row never moves
 	held: { visibility: "hidden" },
 	title: {
