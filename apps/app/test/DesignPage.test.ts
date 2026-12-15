@@ -5889,6 +5889,58 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN (KIR-637): a text made with a click was a box 48 px wide, and "Check words here" wrapped
+	// to three lines. A click, even one that wandered a few pixels, is a box that grows with its
+	// words on one line; a box dragged out keeps its width and wraps
+	it("makes a text clicked as wide as its words, and a text dragged as wide as it was dragged", async () => {
+		const { board, layer } = seeded()
+		const texts = () =>
+			read(board).filter((each) => each.kind === "text" && each.id !== "title" && !each.deleted)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			const before = texts().length
+			// a plain click, and one that wandered a few pixels: both grow with their words
+			for (const [y, wobble] of [
+				[300, 0],
+				[360, 9],
+			] as const) {
+				yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+				yield* page.mounted(Track, {
+					_tag: "Drew",
+					box: { x: 500, y, width: wobble, height: wobble },
+					over: null,
+				})
+				yield* TestHost.settle
+			}
+			const clicked = texts().slice(before)
+			assert.lengthOf(clicked, 2)
+			for (const text of clicked) {
+				assert.strictEqual(text.styles["width"], "max-content")
+			}
+			// dragged out 240 wide: that width, which wraps its words
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 500, y: 500, width: 240, height: 30 },
+				over: null,
+			})
+			yield* TestHost.settle
+			const dragged = texts().find((each) => each.styles["width"] === "240px")
+			assert.isDefined(dragged)
+			assert.notStrictEqual(dragged?.styles["white-space"], "nowrap")
+			// a drag as wide as a word is still a box of its own: its height is its words'
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 500, y: 560, width: 60, height: 0 },
+				over: null,
+			})
+			yield* TestHost.settle
+			assert.isDefined(texts().find((each) => each.styles["width"] === "60px"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN by a new person: a shape dragged out over a frame joined the end of its stack
 	it("places a shape drawn over a frame where it was dragged, inside that frame", async () => {
 		const { board, layer } = seeded()
