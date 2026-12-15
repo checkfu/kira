@@ -1,7 +1,7 @@
 import { STEP_HELD } from "./Approvals.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
-import { OutwardPolicy, startingPolicy } from "./Outward.ts"
+import { OutwardPolicy, startingPolicy, strictest } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import {
 	canHappen,
@@ -548,6 +548,13 @@ export interface Checking {
 	readonly labelStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
 	readonly actProblem?: (command: string, input: unknown) => string | null
+	/** Why a tool step can't run, or null; absent, a tool step is a problem. */
+	readonly toolProblem?: (
+		bot: string,
+		connection: string | null,
+		tool: string | null,
+		input: unknown,
+	) => string | null
 	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
 	readonly channelOpen?: (id: string) => boolean
 }
@@ -750,7 +757,13 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		}
 		// SEEN: a draft with a tool step was offered to turn on and failed its every run
 		if (step.kind === "tool") {
-			problems.push({ step: name, why: `A tool step calls a connected app: ${NO_APPS}` })
+			const why =
+				checking.toolProblem === undefined
+					? `A tool step calls a connected app: ${NO_APPS}`
+					: checking.toolProblem(definition.bot, step.connection, step.tool, step.input)
+			if (why !== null) {
+				problems.push({ step: name, why })
+			}
 		}
 		if (step.kind === "code" && step.tools.length > 0) {
 			problems.push({ step: name, why: `Its code calls tools in connected apps: ${NO_APPS}` })
@@ -1628,6 +1641,17 @@ export interface Whose {
 	readonly nameOf: (person: string) => string
 	/** why an act step's input does not fit its command, or null (AutomationActs.ts); absent, not asked */
 	readonly actProblem?: (command: string, input: unknown) => string | null
+	/**
+	 * why a tool step can't run (AutomationTools.ts), or null; the policy the tool's own is, when
+	 * it is one a person confirmed. Absent, not asked, and a tool step is a problem.
+	 */
+	readonly toolProblem?: (
+		bot: string,
+		connection: string | null,
+		tool: string | null,
+		input: unknown,
+	) => string | null
+	readonly toolPolicy?: (bot: string, connection: string, tool: string) => OutwardPolicy | undefined
 }
 
 /** Why someone else is refused acting on an automation: it runs as the person named. */
@@ -1676,6 +1700,22 @@ export const makeAutomations = (
 	 * says "Runs as". Before its first version, or with a bot this workspace doesn't have, the
 	 * person who saved that version, or who made it.
 	 */
+	/**
+	 * A tool step answers to the strictest of what was picked for it and its tool's own policy, as
+	 * it stands now: a person's pick is never looser than the tool's.
+	 */
+	const tooled = (definition: Definition, picked: Policies): Policies => ({
+		...picked,
+		...Object.fromEntries(
+			Object.entries(definition.steps).flatMap(([id, step]) => {
+				const own =
+					step.kind === "tool" && step.connection !== null && step.tool !== null
+						? whose.toolPolicy?.(definition.bot, step.connection, step.tool)
+						: undefined
+				return own === undefined ? [] : [[id, strictest([picked[id] ?? own, own])] as const]
+			}),
+		),
+	})
 	const runsAsPerson = (automation: Automation): string => {
 		const newest = automation.latest === 0 ? undefined : version(automation.id, automation.latest)
 		const owner = newest === undefined ? undefined : whose.ownerOf(newest.definition.bot)
@@ -2233,6 +2273,7 @@ export const makeAutomations = (
 			},
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
+			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),
 			channelOpen,
 		})
 		const number = automation.latest + 1
@@ -3028,7 +3069,10 @@ export const makeAutomations = (
 					}
 					// a policy for each outward step, and none for anything else
 					const outward = new Set(outwardOf(shown.definition).map((each) => each.step))
-					const picked = { ...startingPolicies(shown.definition), ...policies }
+					const picked = tooled(shown.definition, {
+						...startingPolicies(shown.definition),
+						...policies,
+					})
 					if (Object.keys(picked).some((step) => !outward.has(step))) {
 						throw refusal("BadInput", "A policy names a step that doesn't reach outside.")
 					}
@@ -4097,7 +4141,7 @@ export const makeAutomations = (
 				.map(({ definition, policies, ...twin }) => ({
 					...twin,
 					bot: definition.bot,
-					translated: graphOf(definition, checkfuOf, policies),
+					translated: graphOf(definition, checkfuOf, tooled(definition, policies)),
 				}))
 			// the dry twin takes the dry graph of the version its next run tries, when it holds another
 			const drySend = rows(

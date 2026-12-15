@@ -1,4 +1,5 @@
 import { FILTERED_NODE, hiddenOutput } from "@kira/board/AutomationGraph"
+import { hasTools, withTools } from "./ToolCredentials.ts"
 import { withStepBots } from "./StepBots.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./AutomationAct.ts"
@@ -84,6 +85,8 @@ type Calls = Pick<
 	| "signal"
 	| "automationRun"
 	| "agentVersion"
+	| "credentials"
+	| "testTools"
 	| "cancelRun"
 	| "resolveApproval"
 	| "sessionSpend"
@@ -199,6 +202,22 @@ export const makeAutomationRunner = (
 				continue
 			}
 			graph = stepped.success.graph
+			// a tool step is signed by the credential the host holds for its connection's server, found
+			// now; and the host is asked whether it can reach the tool
+			if (hasTools(graph)) {
+				const toolled = yield* Effect.result(withTools(board, checkfu, graph))
+				if (toolled._tag === "Failure") {
+					yield* Effect.logWarning(
+						`automations: ${each.id} could not be sent: ${toolled.failure.message}`,
+					)
+					continue
+				}
+				if ("why" in toolled.success) {
+					board.automations.unsendable(each.id, [{ step: null, why: toolled.success.why }], now())
+					continue
+				}
+				graph = toolled.success.graph
+			}
 			const sent = yield* Effect.result(
 				checkfu.twin({
 					kiraId: each.id,

@@ -96,6 +96,22 @@ const setUp = () => {
 				? Effect.fail(new CheckfuError({ status: 404, message: "no such run" }))
 				: Effect.void
 	const sent = new Map<string, Graph>()
+	/** what each vault holds, and what the host says of the tools it is asked about */
+	const credentials = new Map<
+		string,
+		ReadonlyArray<{
+			readonly id: string
+			readonly auth: {
+				readonly mcp_server_url?: string
+				readonly scope?: {
+					readonly match: "exact" | "prefix"
+					readonly targets: ReadonlyArray<string>
+				}
+			}
+		}>
+	>()
+	const toolsAsked: Array<Graph> = []
+	let toolProblems: ReadonlyArray<{ readonly node: string; readonly problem: string }> = []
 	const checkfu = {
 		twin: (options: {
 			readonly kiraId: string
@@ -144,6 +160,12 @@ const setUp = () => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
 			}),
 		agentVersion: (_agent: string) => Effect.succeed(3),
+		credentials: (vault: string) => Effect.succeed(credentials.get(vault) ?? []),
+		testTools: (graph: Graph) =>
+			Effect.sync(() => {
+				toolsAsked.push(graph)
+				return { checked: Object.keys(graph.nodes).length, problems: toolProblems }
+			}),
 		automationRun: (checkfuRun: string) =>
 			Effect.andThen(
 				unless(checkfuRun),
@@ -192,6 +214,9 @@ const setUp = () => {
 		runner,
 		asked,
 		sent,
+		credentials,
+		toolsAsked,
+		toolsSay: (problems: typeof toolProblems) => void (toolProblems = problems),
 		runs,
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
@@ -389,6 +414,127 @@ describe("running automations on Checkfu", () => {
 			assert.strictEqual(sentTimes(), before + 1)
 		}),
 	)
+
+	// A tool step is signed by a credential the host holds for its connection's server: found when it
+	// is sent, by the server's address, with exactly one to choose; the host is then asked whether it
+	// can reach the tool. Nothing of the credential is kept.
+	describe("a tool step", () => {
+		const SERVER = "https://tools.example.com/mcp"
+		const tooled = () => {
+			const made = setUp()
+			const { board } = made
+			const MAX = `agent_${"d".repeat(32)}`
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 20),
+				"https://door",
+			)
+			board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+			board.connections.start({ id: "c1", owner: MAX, server: SERVER }, person(ADA, 22), "k-c")
+			board.connections.checked(
+				"c1",
+				{
+					attempt: 1,
+					ok: true,
+					tools: [{ name: "search", description: "Finds.", readOnly: true }],
+				},
+				23,
+			)
+			board.connections.confirm(
+				"c1",
+				board.connections.get("c1")?.foundDigest ?? "",
+				["search"],
+				person(ADA, 24),
+				"k-confirm",
+			)
+			board.automations.create({ id: "a3", title: "Searches" }, person(ADA, 25), "a3")
+			const calling: Definition = {
+				...morning,
+				bot: MAX,
+				start: "call",
+				steps: {
+					call: {
+						kind: "tool",
+						connection: "c1",
+						tool: "search",
+						input: { query: "{{trigger.body.q}}" },
+						next: null,
+					},
+				},
+			}
+			const saved = board.automations.saveDraft("a3", 0, calling, person(ADA, 26), "d3")
+			assert.deepStrictEqual(saved.problems, [])
+			board.automations.turnOn(
+				"a3",
+				1,
+				saved.digest,
+				startingPolicies(calling),
+				person(ADA, 27),
+				"on3",
+			)
+			return { ...made, MAX }
+		}
+		const on = (board: ReturnType<typeof setUp>["board"]) =>
+			board.automations.list().find((each) => each.id === "a3")?.on
+
+		it.effect("is given the one credential for its server's address, and the host is asked", () =>
+			Effect.gen(function* () {
+				const { board, runner, sent, credentials, toolsAsked } = tooled()
+				credentials.set("vlt_max", [
+					{
+						id: "cred_other",
+						auth: { scope: { match: "prefix", targets: ["https://tools.example.com.other.net"] } },
+					},
+					{
+						id: "cred_right",
+						auth: { scope: { match: "prefix", targets: ["https://tools.example.com"] } },
+					},
+				])
+				yield* runner.pass
+				const node = sent.get("a3")?.nodes["call"]
+				assert.strictEqual(node?.["credential_id"], "cred_right")
+				assert.strictEqual(node?.["vault_id"], "vlt_max")
+				assert.deepStrictEqual(node?.["target"], { type: "mcp", url: SERVER, name: "search" })
+				// the host was asked of the tool alone, with the credential in it
+				assert.deepStrictEqual(Object.keys(toolsAsked.at(0)?.nodes ?? {}), ["call"])
+				assert.isTrue(on(board))
+			}),
+		)
+
+		it.effect("is not sent, and says so in words, with no credential for its server or two", () =>
+			Effect.gen(function* () {
+				const none = tooled()
+				none.credentials.set("vlt_max", [
+					{ id: "cred_other", auth: { mcp_server_url: "https://tools.example.com.other.net" } },
+				])
+				yield* none.runner.pass
+				assert.isUndefined(none.sent.get("a3"))
+				assert.isFalse(on(none.board))
+				const two = tooled()
+				two.credentials.set("vlt_max", [
+					{ id: "cred_1", auth: { mcp_server_url: SERVER } },
+					{
+						id: "cred_2",
+						auth: { scope: { match: "prefix", targets: ["https://tools.example.com"] } },
+					},
+				])
+				yield* two.runner.pass
+				assert.isUndefined(two.sent.get("a3"))
+				assert.isFalse(on(two.board))
+			}),
+		)
+
+		it.effect("is not sent when the host cannot reach the tool, and says which", () =>
+			Effect.gen(function* () {
+				const bad = tooled()
+				bad.credentials.set("vlt_max", [{ id: "cred_1", auth: { mcp_server_url: SERVER } }])
+				bad.toolsSay([{ node: "call", problem: "the credential was refused" }])
+				yield* bad.runner.pass
+				assert.isUndefined(bad.sent.get("a3"))
+				assert.isFalse(on(bad.board))
+			}),
+		)
+	})
 
 	// A twin sent before its bot had an agent on the host, or before steps ran as their bot, ran as
 	// Kira's own coding agent. The agent a twin runs as is part of what was sent: once the bot has
