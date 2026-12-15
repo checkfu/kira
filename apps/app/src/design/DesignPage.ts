@@ -5237,8 +5237,9 @@ const DesignPageMade = Html.component({
 										instead:
 											armedOf(model.mode) === "frame" &&
 											FramePresets(h, {
-												current: model.preset,
-												picked: (name) => DesignPageMessage.PickedPreset({ name }),
+												key: "frame-sizes",
+												props: { current: model.preset },
+												onEmit: ({ name }) => DesignPageMessage.PickedPreset({ name }),
 											}),
 										picked: 1 + alsoOf(model).length,
 										...(model.eachSide !== undefined && { eachSide: model.eachSide }),

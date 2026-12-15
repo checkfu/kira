@@ -1,8 +1,9 @@
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { styles } from "./InspectorStyles.ts"
@@ -160,40 +161,103 @@ const list = stylex.create({
 	size: { color: color.muted, fontSize: font.base, fontVariantNumeric: "tabular-nums" },
 })
 
+/** A size typed: "1280", or "1280x720" with the height begun or whole. */
+const SIZE = /^(\d+)\s*(?:[x×*]\s*(\d*))?$/u
+
+/** Whether a preset is what was typed: some of its name, or its width or height, or both as a size. */
+const found = (typed: string) => {
+	const words = typed.trim().toLowerCase()
+	const [, one, other] = SIZE.exec(words) ?? []
+	return ({ name, width, height }: FramePreset) =>
+		name.toLowerCase().includes(words) ||
+		(one !== undefined &&
+			(other === undefined
+				? `${width}`.startsWith(one) || `${height}`.startsWith(one)
+				: `${width}` === one && `${height}`.startsWith(other)))
+}
+
+/** The presets that are what was typed, under what they are for; a group's own name finds all of it. */
+export const presetsFound = (
+	typed: string,
+): ReadonlyArray<{ readonly group: string; readonly presets: ReadonlyArray<FramePreset> }> =>
+	FRAME_PRESETS.flatMap(({ group, presets }) => {
+		const all: ReadonlyArray<FramePreset> = presets
+		const words = typed.trim().toLowerCase()
+		const shown = group.toLowerCase().includes(words) ? all : all.filter(found(typed))
+		return shown.length === 0 ? [] : [{ group, presets: shown }]
+	})
+
+const FramePresetsMessage = UiSchema.TaggedEnum({
+	Typed: { query: Schema.String },
+	Picked: { name: Schema.String },
+})
+
+const FramePresetsEvents = UiSchema.TaggedEnum({ Picked: { name: Schema.String } })
+
 /** Beside the canvas while the frame tool is in hand: pressing one makes a frame of that size. */
-export const FramePresets = <M>(
-	h: Html.H<M>,
-	options: {
+export const FramePresets = Html.component({
+	name: "FramePresets",
+	props: Schema.Struct({
 		/** the one a click on the canvas makes */
-		readonly current: string | undefined
-		readonly picked: (name: string) => M
-	},
-) => {
-	const current = presetNamed(options.current)
-	return h.aside.attrs({ "aria-label": "Frame sizes", ...sx(styles.root) }).children(
-		FRAME_PRESETS.map(({ group, presets }) =>
-			h.section
-				.key(group)
-				.attrs({ "aria-label": group, ...sx(styles.group) })
+		current: Schema.optional(Schema.String),
+	}),
+	model: Schema.Struct({ query: Schema.String }),
+	message: FramePresetsMessage,
+	events: FramePresetsEvents,
+}).make({
+	init: () => ({ query: "" }),
+	update: ($, message) =>
+		FramePresetsMessage.match(message, {
+			Typed: ({ query }) => $.evolve({ query }),
+			Picked: ({ name }) => $.emit(FramePresetsEvents.Picked({ name })),
+		}),
+	view: (h, model) => {
+		const current = presetNamed(h.props.current)
+		const groups = presetsFound(model.query)
+		return h.aside.attrs({ "aria-label": "Frame sizes", ...sx(styles.root) }).children(
+			h.div
+				.key("search")
+				.attrs(sx(styles.group))
 				.children(
-					h.h3.attrs(sx(styles.heading)).children(group),
-					h.ul.attrs(sx(list.rows)).children(
-						presets.map((each) =>
-							h.li.key(each.name).children(
-								Button(h, { size: "sm", emphasis: "ghost", style: list.row })
-									.attrs({ "aria-current": each.name === current.name ? "true" : undefined })
-									.on("click", options.picked(each.name))
-									.children(
-										h.span.children(each.name),
-										h.span.attrs(sx(list.size)).children(sizeWords(each)),
-									),
+					Input(h, { size: "sm" })
+						.attrs({
+							type: "search",
+							"aria-label": "Search frame sizes",
+							placeholder: "Search a name or size",
+							autocomplete: "off",
+						})
+						.value(model.query)
+						.on("input", ({ value }) => FramePresetsMessage.Typed({ query: value })),
+				),
+			groups.length === 0 &&
+				h.p
+					.key("none")
+					.attrs({ role: "status", ...sx(styles.group, styles.none) })
+					.children("No size is called that. Drag on the canvas for one of your own."),
+			groups.map(({ group, presets }) =>
+				h.section
+					.key(group)
+					.attrs({ "aria-label": group, ...sx(styles.group) })
+					.children(
+						h.h3.attrs(sx(styles.heading)).children(group),
+						h.ul.attrs(sx(list.rows)).children(
+							presets.map((each) =>
+								h.li.key(each.name).children(
+									Button(h, { size: "sm", emphasis: "ghost", style: list.row })
+										.attrs({ "aria-current": each.name === current.name ? "true" : undefined })
+										.on("click", FramePresetsMessage.Picked({ name: each.name }))
+										.children(
+											h.span.children(each.name),
+											h.span.attrs(sx(list.size)).children(sizeWords(each)),
+										),
+								),
 							),
 						),
 					),
-				),
-		),
-	)
-}
+			),
+		)
+	},
+})
 
 // ---- Kept in this browser ---------------------------------------------------------------------
 
