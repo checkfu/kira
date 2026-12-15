@@ -57,6 +57,8 @@ const INSTALL_CORE = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 const CONNECTOR_HOME = "~/.kira/connector"
 const GET_CONNECTOR = `git clone --depth 1 https://github.com/checkfu/kira ${CONNECTOR_HOME} && (cd ${CONNECTOR_HOME} && bun install)`
 const CONNECTOR = `bun ${CONNECTOR_HOME}/apps/connector/src/main.ts`
+/** Run on a machine to read what a project's setup would run there, and allow it. */
+export const ALLOW_SETUP = `${CONNECTOR} setup`
 
 /** The step that connects: the one the others lead to. */
 const CONNECT_STEP =

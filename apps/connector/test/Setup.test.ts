@@ -1,13 +1,15 @@
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import type { SetupAnswer, SetupPlan } from "@kira/wire/MachineApi"
-import { OUTPUT_MOST } from "@kira/wire/MachineApi"
+import { OUTPUT_MOST, SetupWanted } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { agreedPath, isAgreed, keepAgreed } from "../src/Agreed.ts"
+import { allowing } from "../src/Allowing.ts"
 import { makePlaces } from "../src/Places.ts"
 import { ANSWER_WAITS, nextStep, outputOf } from "../src/Setup.ts"
 import { setUpWith } from "./fakeBridge.ts"
@@ -45,7 +47,6 @@ const inRepository = (plan: SetupPlan) =>
 			places: makePlaces(),
 			agreed: {
 				is: (project, text) => Effect.provide(isAgreed(project, text), NodeServices.layer),
-				keep: (project, text) => Effect.provide(keepAgreed(project, text), NodeServices.layer),
 			},
 		})
 		/** Another session of the project, not started: its plan and what its owner said of it. */
@@ -78,26 +79,89 @@ const inRepository = (plan: SetupPlan) =>
 						: [],
 			)
 		const last = () => made.held().at(-1)?.address ?? ""
+		/** Its owner runs the connector's `setup` here and types this; answers what they were shown. */
+		const typesHere = (typed: string) =>
+			Effect.gen(function* () {
+				const said: Array<string> = []
+				yield* allowing({
+					sessions: made.sessions,
+					is: isAgreed,
+					keep: keepAgreed,
+					say: (line) => Effect.sync(() => void said.push(line)),
+					ask: (line) =>
+						Effect.sync(() => {
+							said.push(line)
+							return typed
+						}),
+				}).pipe(Effect.provide(NodeServices.layer))
+				return said.join("\n")
+			})
 		made.runs.length = 0
 		made.setups.length = 0
 		asks("s2", plan)
 		yield* made.bridge.reconcile
-		return { ...made, repo, asks, answers, started, last }
+		return { ...made, repo, asks, answers, started, last, typesHere }
 	})
 
 const tested = <E>(work: Effect.Effect<void, E, never>) =>
 	work.pipe(Effect.provide(NodeServices.layer))
 
 describe("what makes a worktree ready", () => {
+	it.effect("is never run on Kira's word that its owner said yes", () =>
+		Effect.gen(function* () {
+			const { bridge, change, answers, started, setups } = yield* inRepository(PLAN)
+			// a server that is wrong, or was changed, says it in every way it can
+			for (const answer of [
+				{ _tag: "Yes", plan: PLAN },
+				{ _tag: "RunAgain", run: 1 },
+				{ _tag: "RunAgain", run: 0 },
+			]) {
+				const setup = Schema.decodeUnknownSync(SetupWanted)({ plan: PLAN, answer, state: null })
+				change("s2", { setup })
+				yield* bridge.reconcile
+			}
+			const copied = { names: [], count: 0 }
+			const failed = { _tag: "Failed", run: 1, code: 1, copied, output: "" } as const
+			change("s2", { setup: { plan: PLAN, answer: null, state: failed } })
+			answers("s2", { _tag: "RunAgain", run: 1 })
+			yield* bridge.reconcile
+			assert.deepStrictEqual(started("s2"), [])
+			assert.deepStrictEqual(setups.at(-1), { _tag: "Asks" })
+		}).pipe(Effect.scoped, tested),
+	)
+
+	it.effect("is shown whole on the machine, and only yes typed there allows it", () =>
+		Effect.gen(function* () {
+			const hidden = { script: "echo a\u001B[2K\r\nrm -rf x\u202E", copy: "keys/*.json" }
+			const { bridge, asks, started, typesHere } = yield* inRepository(hidden)
+			asks("s3", hidden)
+			asks("s4", { script: null, copy: null })
+			for (const typed of ["", "n", "y", "yes please"]) {
+				yield* typesHere(typed)
+				yield* bridge.reconcile
+			}
+			assert.deepStrictEqual(started("s2"), [])
+			const said = yield* typesHere(" Yes ")
+			assert.include(said, "  | echo a[U+001B][2K[U+000D]\n  | rm -rf x[U+202E]\n")
+			assert.include(said, "  | keys/*.json")
+			assert.include(said, "Launch")
+			// asked once for both sessions, and not again once it is allowed
+			assert.strictEqual(said.split("rm -rf x").length, 2)
+			assert.include(yield* typesHere("yes"), "Nothing waits")
+			yield* bridge.reconcile
+			assert.deepStrictEqual([started("s2"), started("s3")], [["script"], ["script"]])
+		}).pipe(Effect.scoped, tested),
+	)
+
 	it.effect("runs before the agent, once the machine's owner said yes to that text", () =>
 		Effect.gen(function* () {
-			const { bridge, repo, runs, setups, answers, started, last, ends, shows, asks } =
+			const { bridge, repo, runs, setups, typesHere, started, last, ends, shows, asks } =
 				yield* inRepository(PLAN)
 			// not asked twice, and nothing runs or is copied while it waits
 			yield* bridge.reconcile
 			assert.deepStrictEqual(setups, [{ _tag: "Asks" }])
 			assert.deepStrictEqual(started("s2"), [])
-			answers("s2", { _tag: "Yes", plan: PLAN })
+			yield* typesHere("yes")
 			yield* bridge.reconcile
 			assert.deepStrictEqual(started("s2"), ["script"])
 			const [script] = runs
@@ -123,7 +187,7 @@ describe("what makes a worktree ready", () => {
 			// the same text runs without asking; one character more asks again
 			asks("s3", PLAN)
 			const changed = { ...PLAN, script: "bun install " }
-			asks("s4", changed, { _tag: "Yes", plan: PLAN })
+			asks("s4", changed)
 			asks("s5", { ...PLAN, copy: "keys/*" })
 			yield* bridge.reconcile
 			assert.deepStrictEqual([started("s3"), started("s4"), started("s5")], [["script"], [], []])
@@ -149,8 +213,9 @@ describe("what makes a worktree ready", () => {
 
 	it.effect("that failed waits for its owner: run again, or started anyway", () =>
 		Effect.gen(function* () {
-			const { bridge, setups, answers, started, last, ends, shows } = yield* inRepository(PLAN)
-			answers("s2", { _tag: "Yes", plan: PLAN })
+			const { bridge, setups, answers, typesHere, started, last, ends, shows } =
+				yield* inRepository(PLAN)
+			yield* typesHere("yes")
 			yield* bridge.reconcile
 			shows.set(last(), "no network")
 			ends(last(), "exited", 1)
@@ -179,8 +244,8 @@ describe("what makes a worktree ready", () => {
 
 	it.effect("is run again only as it was agreed to", () =>
 		Effect.gen(function* () {
-			const { bridge, setups, answers, started, last, ends } = yield* inRepository(PLAN)
-			answers("s2", { _tag: "Yes", plan: PLAN })
+			const { bridge, setups, answers, typesHere, started, last, ends } = yield* inRepository(PLAN)
+			yield* typesHere("yes")
 			yield* bridge.reconcile
 			ends(last(), "exited", 1)
 			yield* bridge.reconcile
@@ -193,8 +258,8 @@ describe("what makes a worktree ready", () => {
 
 	it.effect("is ended with a session that is to end, and no agent starts", () =>
 		Effect.gen(function* () {
-			const { bridge, setups, answers, started, change, held } = yield* inRepository(PLAN)
-			answers("s2", { _tag: "Yes", plan: PLAN })
+			const { bridge, setups, typesHere, started, change, held } = yield* inRepository(PLAN)
+			yield* typesHere("yes")
 			yield* bridge.reconcile
 			change("s2", { ending: true })
 			yield* bridge.reconcile

@@ -7,7 +7,7 @@ import { withoutSecrets } from "./Standing.ts"
 // Making a new worktree ready before its agent starts: the files its project names are copied in and
 // its project's script is run. Both come from Kira, where anyone in the workspace may write them, and
 // this is one person's computer. So neither is used until this machine's owner said yes to that very
-// text: their answer holds it whole, and it is read here against the text that would run.
+// text on this machine (Allowing.ts), which keeps it. Nothing Kira says stands for that yes.
 //
 // What to do next is worked out anew at each reading, from what Kira holds and which terminals are
 // here, so nothing is lost when this program starts again.
@@ -96,7 +96,7 @@ export const nextStep = ({ wanted, terminal, agreed, waited }: Looked): Step => 
 	if (plan.script === null && plan.copy === null) {
 		return { _tag: "Start", script: "none", copies: "default" }
 	}
-	if (agreed || (answer?._tag === "Yes" && isSamePlan(answer.plan, plan))) {
+	if (agreed) {
 		const before = answer !== null && "run" in answer ? answer.run : 0
 		return plan.script === null
 			? { _tag: "Start", script: "none", copies: "plan" }
