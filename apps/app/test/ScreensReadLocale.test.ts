@@ -308,7 +308,7 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		const said = await ignoredBy("BotSessions", () =>
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheBotSessions, {})
-				yield* page.expect(Locator.text("No bot has changed anything yet.")).toExist()
+				yield* page.expect(Locator.text("No bot has changed anything yet")).toExist()
 			}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise),
 		)
 		assert.deepStrictEqual(said, [])
