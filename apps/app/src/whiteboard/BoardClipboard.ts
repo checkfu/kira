@@ -31,7 +31,7 @@ export const KeepCopy = Command.make(
 )
 
 /** How far a copy steps aside from the shape it would cover, across and down. */
-export const COPY_STEP = 16
+export const COPY_STEP = 10
 
 /** The most steps a copy takes: a board with that many twins in a row is left as it lands. */
 const MOST_STEPS = 50

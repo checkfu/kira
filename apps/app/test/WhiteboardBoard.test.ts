@@ -301,13 +301,13 @@ describe("a whiteboard's canvas", () => {
 			yield* page.press("ç", COPY_LOOK)
 			yield* page.click(HtmlLocator.role("button", { name: "Pick b" }))
 			yield* page.press("√", PASTE_LOOK)
-			for (const name of ["Red", "Bold", "Dashed"]) {
+			for (const name of ["Red", "Extra bold", "Dashed"]) {
 				yield* page.expect(checked(name)).toExist()
 			}
 			// one undo takes all of it back
 			yield* page.click(undo)
 			yield* page.expect(checked("Black")).toExist()
-			yield* page.expect(checked("Thin")).toExist()
+			yield* page.expect(checked("Bold")).toExist()
 			yield* page.expect(checked("Solid")).toExist()
 			yield* page.expect(undo).toHaveAttribute("disabled", "")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

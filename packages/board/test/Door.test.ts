@@ -1973,7 +1973,7 @@ describe("the door", () => {
 			strokes: [{ id: "start-s", color: "#1E1E1E" }],
 			strokeWidth: 2,
 			dash: "solid",
-			radius: 8,
+			radius: 32,
 		})
 		// kept, its words are the label inside it, as the screen makes one when a person types into a box
 		assert.deepInclude(board.whiteboards.shape(id, "start-label"), {

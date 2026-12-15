@@ -6,7 +6,7 @@ import { boundsOf, connectorEnds, connectorVia, indexScene, isConnector, isHidde
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
 import { textLines } from "./TextBox.ts"
-import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
+import { dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchFonts, sketchRoute, stickyHeight } from "./Sketch.ts"
 
 // A scene as an SVG file: the shapes the canvas draws, written out as text, so an export looks like
 // the canvas. A board's hand-drawn or clean paths, or a design's frames and boxes with their stacked
@@ -118,7 +118,8 @@ const designBox = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context, kid
 	}).join("")
 	const ink = (s.strokes ?? []).filter((p) => p.visible !== false)[0]
 	const width = s.strokeWidth ?? 1
-	const dash = s.dash === "dashed" ? ` stroke-dasharray="${n(width * 3)} ${n(width * 2.5)}"` : s.dash === "dotted" ? ` stroke-dasharray="0 ${n(width * 2.2)}"` : ""
+	const dashes = dashArray(s.dash, width)
+	const dash = dashes === undefined ? "" : ` stroke-dasharray="${dashes}"`
 	const stroke = ink === undefined || width <= 0 ? "" : shape(width / 2, `fill="none" stroke="${toCss(ink.color, ink.opacity ?? 1)}" stroke-width="${n(width)}"${dash}`)
 	const effects = (s.effects ?? []).filter((e) => e.visible !== false)
 	// inner shadows have no plain SVG filter; they're left out of the file
@@ -146,7 +147,8 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 	const ink = paint(s.strokes)
 	const fill = paint(s.fills)
 	const width = s.strokeWidth ?? 2
-	const dash = s.dash === "dashed" ? ` stroke-dasharray="${n(width * 3)} ${n(width * 2.5)}"` : s.dash === "dotted" ? ` stroke-dasharray="0 ${n(width * 2.2)}"` : ""
+	const dashes = dashArray(s.dash, width)
+	const dash = dashes === undefined ? "" : ` stroke-dasharray="${dashes}"`
 	if (isConnector(s)) {
 		const [a, b] = connectorEnds(index, s)
 		const via = connectorVia(s)

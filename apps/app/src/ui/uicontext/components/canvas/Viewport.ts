@@ -20,7 +20,7 @@ import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } fro
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
-import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
+import { dashArray, headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
 	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
@@ -883,7 +883,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		const ink = css(stroke === undefined ? defaultInk : stroke.color, stroke?.opacity ?? 1)
 		const via = connectorVia(s)?.map((p) => ({ x: p.x - ox, y: p.y - oy }))
 		const path = routePath(a, b, s.route, via)
-		const dash = s.dash === "dashed" ? `${width * 3} ${width * 2}` : s.dash === "dotted" ? `0 ${width * 2}` : undefined
+		const dash = dashArray(s.dash, width)
 		const heads = [
 			headPath(s.startHead ?? "none", path.after, a, width),
 			headPath(s.endHead ?? (s.kind === "arrow" ? "arrow" : "none"), path.before, b, width),
@@ -940,7 +940,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		const width = s.strokeWidth ?? (ink === undefined ? 0 : 1)
 		const fillCss = fill === undefined ? null : css(fill.color, fill.opacity ?? 1)
 		const hatch = paths.hatch !== "" && fillCss !== null
-		const dash = s.dash === "dashed" ? `${width * 3} ${width * 2.5}` : s.dash === "dotted" ? `0 ${width * 2.2}` : undefined
+		const dash = dashArray(s.dash, width)
 		const clip = `clip-${s.id}`
 		return h.div.key(s.id).attrs({ ...attrs, ...sx(styles.shape, place, turn, s.opacity !== undefined && dyn.fade(String(s.opacity))) }).children(
 			h.svg.attrs({ "aria-hidden": "true", viewBox: `0 0 ${round(Math.max(1, s.w))} ${round(Math.max(1, s.h))}`, ...sx(styles.shapeSvg) }).children(

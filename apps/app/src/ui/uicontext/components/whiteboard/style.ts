@@ -1,6 +1,6 @@
 import { heldBy, holdsLabel as outlined } from "../canvas/Labels.ts"
 import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch, type VerticalAlign } from "../canvas/Scene.ts"
-import { SKETCH_LEADING, sketchFonts } from "../canvas/Sketch.ts"
+import { ROUND, SKETCH_LEADING, sketchFonts } from "../canvas/Sketch.ts"
 import type { DrawStyle } from "../canvas/Viewport.core.ts"
 
 // The board's style: what the next shape takes, and what a pick in the Style panel changes on the
@@ -8,8 +8,11 @@ import type { DrawStyle } from "../canvas/Viewport.core.ts"
 // people set it once and keep drawing. The panel shows the selection's own style while something is
 // selected.
 
-export const strokeWidths = [{ value: 2, label: "Thin" }, { value: 4, label: "Bold" }, { value: 7, label: "Extra bold" }] as const
-export const fontSizes = [{ value: 16, label: "S" }, { value: 20, label: "M" }, { value: 28, label: "L" }, { value: 40, label: "XL" }] as const
+export const strokeWidths = [{ value: 1, label: "Thin" }, { value: 2, label: "Bold" }, { value: 4, label: "Extra bold" }] as const
+export const fontSizes = [{ value: 16, label: "S" }, { value: 20, label: "M" }, { value: 28, label: "L" }, { value: 36, label: "XL" }] as const
+/** The option nearest a value: a shape kept with a width or a size no longer offered still shows one picked. */
+export const nearest = (options: ReadonlyArray<{ readonly value: number }>, value: number) =>
+	options.reduce((best, each) => (Math.abs(each.value - value) < Math.abs(best - value) ? each.value : best), options[0]?.value ?? value)
 export const fonts = [
 	{ value: sketchFonts.hand, label: "Hand-drawn" },
 	{ value: sketchFonts.sans, label: "Normal" },
@@ -18,7 +21,7 @@ export const fonts = [
 
 export const boardStyle: DrawStyle = {
 	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "straight",
-	fillStyle: "hachure", opacity: 1, font: sketchFonts.hand, startHead: "none", endHead: "arrow",
+	fillStyle: "solid", opacity: 1, font: sketchFonts.hand, startHead: "none", endHead: "arrow",
 }
 
 export type StylePick =
@@ -60,6 +63,7 @@ export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 	}
 }
 
+const cornered = (s: Shape) => s.kind === "rect" || s.kind === "diamond"
 const textual = (s: Shape) => s.kind === "text" || s.kind === "sticky"
 const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: SKETCH_LEADING, letterSpacing: 0, align: "left" as const }
 
@@ -108,7 +112,7 @@ const patchFor = (s: Shape, pick: StylePick, held: boolean): ShapePatch | null =
 		case "roughness":
 			return outlined(s) || isConnector(s) ? { roughness: pick.roughness } : null
 		case "edges":
-			return s.kind === "rect" ? { radius: pick.edges === "round" ? 8 : 0 } : null
+			return cornered(s) ? { radius: pick.edges === "round" ? ROUND : 0 } : null
 		case "align":
 			return textual(s) ? { font: { ...(s.font ?? defaultFont), align: pick.align } } : null
 		case "valign":
@@ -152,7 +156,7 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 		sticky: s.kind === "sticky" ? s.fills?.[0]?.color ?? style.sticky : style.sticky,
 		opacity: s.opacity ?? 1,
 		roughness: outlined(s) || isConnector(s) ? s.roughness ?? 1 : style.roughness,
-		edges: s.kind === "rect" ? ((s.radius ?? 0) > 0 ? "round" : "sharp") : style.edges,
+		edges: cornered(s) ? ((s.radius ?? 0) > 0 ? "round" : "sharp") : style.edges,
 		align: words === undefined ? style.align : words.font?.align === "center" || words.font?.align === "right" ? words.font.align : "left",
 		valign: words?.font?.valign ?? "middle",
 	}
@@ -165,7 +169,7 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected) => {
 	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
 	if (selected.length === 0) {
-		if (["rect", "ellipse", "diamond"].includes(tool)) kinds.add("rect")
+		if (["rect", "ellipse", "diamond"].includes(tool)) kinds.add(tool)
 		if (tool === "arrow" || tool === "line") kinds.add(tool)
 		if (tool === "pen") kinds.add("draw")
 		if (tool === "text") kinds.add("text")
@@ -183,7 +187,8 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 		heads: has("arrow"),
 		sticky: has("sticky"),
 		roughness: has("rect", "ellipse", "diamond", "arrow", "line"),
-		edges: has("rect"),
+		// an ellipse has no corners
+		edges: has("rect", "diamond"),
 		// a note's words are always drawn centred: offering to align them would be a control that does nothing
 		align: has("text") || reached.some((s) => s.kind === "text"),
 		// only words inside a shape have room above and below them to move in
