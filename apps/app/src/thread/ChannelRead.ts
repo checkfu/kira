@@ -1,0 +1,55 @@
+import type { PageFrom } from "@kira/board/Messages"
+import { Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import type { Component } from "effect/ui"
+import type { ChannelPages } from "../Kira.ts"
+import type { Message } from "./Messages.ts"
+
+// What a channel's screen has read of it: the pages going out both ways from where the visit
+// starts, as one list in time order.
+
+/**
+ * Where a visit starts reading: at the message its address names, else after what the reader had
+ * seen while there is more than that, else at the newest.
+ */
+export const startOf = (at: {
+	readonly thread: string | null | undefined
+	readonly seenAt: number | null
+	readonly unread: number
+}): PageFrom => {
+	if (typeof at.thread === "string") {
+		return { _tag: "At", message: at.thread }
+	}
+	return at.seenAt !== null && at.unread > 0 ? { _tag: "Seen", at: at.seenAt } : { _tag: "Newest" }
+}
+
+/** What is left to read one way: nothing, a page not asked for yet, one on its way, or one that failed. */
+export type Left = "End" | "Available" | "Loading" | "Failed"
+
+type Pages = AsyncResult.AsyncResult<Component.InfiniteData<typeof ChannelPages>, unknown>
+
+export interface ChannelRead {
+	/** both ways have an answer: until then there is nothing to show, not an empty channel */
+	readonly settled: boolean
+	/** the messages held, oldest first; no replies */
+	readonly messages: ReadonlyArray<Message>
+	readonly older: Left
+	readonly newer: Left
+}
+
+/** The pages of both ways as one list. From the newest there is no newer way, and it is not asked. */
+export const channelRead = (from: PageFrom, older: Pages, newer: Pages): ChannelRead => {
+	const before = Option.getOrUndefined(AsyncResult.value(older))
+	const after = Option.getOrUndefined(AsyncResult.value(newer))
+	const settled = before !== undefined && (after !== undefined || from._tag === "Newest")
+	return {
+		settled,
+		messages: settled ? [...before.items.toReversed(), ...(after?.items ?? [])] : [],
+		// nothing more is asked for either way until what there is can be shown
+		older: settled ? before.more._tag : "Loading",
+		newer: from._tag === "Newest" ? "End" : settled ? (after?.more._tag ?? "End") : "Loading",
+	}
+}
+
+/** A page is asked for when there is one and it is not on its way; one that failed is asked again. */
+export const asksFor = (left: Left): boolean => left === "Available" || left === "Failed"

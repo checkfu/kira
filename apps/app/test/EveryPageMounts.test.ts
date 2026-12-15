@@ -925,7 +925,7 @@ describe("a page is read as its link is pointed at", () => {
 		["Project", "kira/ProjectGet"],
 		["ProjectIssues", "kira/MilestonesOf"],
 		["Doc", "kira/DocGet"],
-		["Channel", "kira/Thread"],
+		["Channel", "kira/ChannelPages"],
 	]
 	for (const [tag, query] of OPENED) {
 		it(`reads ${query} for ${tag} before the press, and not again at it`, async () => {

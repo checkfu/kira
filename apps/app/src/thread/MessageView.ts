@@ -427,7 +427,10 @@ export const messageView = (
 			: (actors.find((actor) => actor.email === message.by)?.via ?? "a bot")
 	const ghost = { size: "sm", emphasis: "ghost" } as const
 	return h.article
+		.key(`message:${message.id}`)
 		.attrs({
+			// a scrolling list keeps its place by it, whatever is read in above
+			"data-anchor": "",
 			// a link to a thread lands on it
 			id: messageAnchor(message.id),
 			"aria-label": `${author}'s message`,

@@ -1,5 +1,6 @@
 import type { File as StoredFile } from "@kira/board/Files"
-import type { Message as Stored } from "@kira/board/Messages"
+import type { Message as Stored, Replies } from "@kira/board/Messages"
+import { PageWay } from "@kira/board/Messages"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Showing } from "./Finding.ts"
@@ -10,6 +11,8 @@ export type Message = Stored & {
 	readonly files?: ReadonlyArray<StoredFile>
 	/** It is pinned to its channel now. */
 	readonly pinned?: boolean
+	/** In a channel, whose replies are read apart: what its thread holds, or null for none. */
+	readonly replies?: Replies | null
 	/** The Code sessions asked for in it. */
 	readonly sessions?: ReadonlyArray<string>
 	readonly emoji?: ReadonlyArray<{
@@ -51,6 +54,12 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	CanceledReply: {},
 	/** Escape on the page while a thread is open beside its channel, and nothing in it took the key */
 	PressedLeaveThread: {},
+	/** the open thread was read: a channel not showing its message goes to it */
+	ReadThread: { first: Schema.NullOr(Schema.String) },
+	/** the reader neared an end of what a channel shows: the page after it, that way */
+	NearedEnd: { way: PageWay },
+	/** Jump to latest, where the newest messages are not here */
+	AskedLatest: {},
 	ClickedEdit: { id: Schema.String, body: Schema.String },
 	/** ↑ in an empty box: edit the last message I said there, at the top or in the thread open */
 	PressedEditLast: { parent: Schema.NullOr(Schema.String) },
