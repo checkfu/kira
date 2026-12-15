@@ -4,9 +4,14 @@
  * serves the screens applies them and a test checks them.
  */
 
-/** No page of Kira's is shown inside another site's page: a yes is never clicked through a frame. */
+/**
+ * No page of Kira's is shown inside another site's page: a yes is never clicked through a frame.
+ * And a frame in Kira's page loads only Kira's own address or an https one (the agents' live view, a
+ * doc's embedded page, its PDF): never http, data: or blob:. A design's present mode is a document of
+ * its own text (srcdoc), which no frame rule applies to.
+ */
 export const FRAME_HEADERS = {
-	"Content-Security-Policy": "frame-ancestors 'none'",
+	"Content-Security-Policy": "frame-ancestors 'none'; frame-src 'self' https:",
 	"X-Frame-Options": "DENY",
 } as const
 
