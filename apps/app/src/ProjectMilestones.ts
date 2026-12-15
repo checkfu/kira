@@ -1,22 +1,24 @@
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import * as stylex from "@stylexjs/stylex"
-import { MilestoneName } from "@kira/board/Milestones"
+import { MilestoneName, placeBefore } from "@kira/board/Milestones"
 import { CreateMilestone, EditMilestone, MilestonesOf, settledAs } from "./Kira.ts"
 import type { MilestoneListed } from "./Kira.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { DateField } from "./ui/uicontext/components/DateField.ts"
+import { dragSort, dragSortAttrs } from "./ui/uicontext/components/DragSort.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { Grip } from "./ui/uicontext/components/Grip.ts"
+import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
+import { color, corner, font, stroke } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A project's milestones, a short list on its page: each with how far along it is (its issues
 // done, of all in it), a name to rename, the day it is meant to be done by, and Delete. A new one
-// goes last. Deleting only takes it off the project and its issues; Undo brings it back whole.
+// goes last; its handle, dragged or with the up and down arrow keys, moves it among them. Deleting only takes it off the project and its issues; Undo brings it back whole.
 
 const MilestonesMessage = UiSchema.TaggedEnum({
 	TypedNew: { name: Schema.String },
@@ -26,11 +28,22 @@ const MilestonesMessage = UiSchema.TaggedEnum({
 	TypedName: { id: Schema.String, name: Schema.String },
 	LeftName: { id: Schema.String },
 	ChangedTarget: { id: Schema.String, value: Schema.NullOr(Schema.String) },
+	/** put before another of them, or last (null): a drop, or an arrow key on its handle */
+	Moved: { id: Schema.String, before: Schema.NullOr(Schema.String) },
 	ClickedDelete: { id: Schema.String },
 	Saved: { reason: Schema.NullOr(Schema.String) },
 })
 
 const isName = Schema.is(MilestoneName)
+
+/** Each milestone's handle, by its id: a move puts the focus back on it. */
+const Handle = Html.ref("ProjectMilestones.handle", "button")
+
+const MilestoneDrag = dragSort("ProjectMilestones.Drag", (event) =>
+	event.phase === "drop"
+		? MilestonesMessage.Moved({ id: event.item, before: event.before })
+		: undefined,
+)
 
 const fillWidth = stylex.create({
 	at: (percent: number) => ({ width: `${percent}%` }),
@@ -76,6 +89,23 @@ const styles = stylex.create({
 		minHeight: 32,
 		paddingBlockEnd: { default: 0, [NARROW]: 8 },
 	},
+	handle: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: { default: 20, "@media (pointer: coarse)": 32 },
+		height: { default: 28, "@media (pointer: coarse)": 44 },
+		marginInlineStart: -4,
+		marginInlineEnd: -4,
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: corner.control,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.faint,
+		cursor: "grab",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+	},
+	grip: { width: 14, height: 14 },
 	mark: {
 		display: "flex",
 		flexShrink: 0,
@@ -92,7 +122,7 @@ const styles = stylex.create({
 		display: "flex",
 		flexGrow: 1,
 		// wide enough on a narrow line that only Delete fits beside it
-		flexBasis: { default: "auto", [NARROW]: "calc(100% - 110px)" },
+		flexBasis: { default: "auto", [NARROW]: "calc(100% - 140px)" },
 		flexShrink: 1,
 		minWidth: 0,
 	},
@@ -124,13 +154,15 @@ export const ProjectMilestones = Html.component({
 		/** names typed over milestones', by id, until they are sent */
 		names: Schema.Record(Schema.String, Schema.String),
 		error: Schema.NullOr(Schema.String),
+		/** where the last one moved now stands, said to a screen reader; "" before any is */
+		said: Schema.String,
 	}),
 	message: MilestonesMessage,
 	queries: {
 		milestones: { query: MilestonesOf, args: ({ props }) => ({ project: props.project }) },
 	},
 }).make({
-	init: () => ({ draft: "", sending: false, names: {}, error: null }),
+	init: () => ({ draft: "", sending: false, names: {}, error: null, said: "" }),
 	update: ($, message) => {
 		const milestones = Option.getOrElse(
 			AsyncResult.value($.queries.milestones),
@@ -181,11 +213,29 @@ export const ProjectMilestones = Html.component({
 							EditMilestone.make({ id, field: "target", was: milestone.target, to }).pipe(saved),
 						)
 			},
+			Moved: ({ id, before }) => {
+				const milestone = milestones.find((each) => each.id === id)
+				const to = placeBefore(milestones, id, before)
+				if (milestone === undefined || to === undefined) {
+					return $.model
+				}
+				const others = milestones.filter((each) => each.id !== id)
+				const at = before === null ? others.length : others.findIndex((each) => each.id === before)
+				return $.evolve({
+					error: null,
+					said: `${milestone.name} is now ${at + 1} of ${milestones.length}`,
+				}).run(
+					EditMilestone.make({ id, field: "position", was: milestone.position, to }).pipe(saved),
+					HtmlCommand.Focus.make({ ref: Handle.at(id) }).pipe(Command.asNoop),
+				)
+			},
 			ClickedDelete: ({ id }) =>
 				$.evolve({ error: null }).run(
 					EditMilestone.make({ id, field: "archived", was: false, to: true }).pipe(saved),
 				),
-			Saved: ({ reason }) => $.evolve({ error: reason }),
+			// one that could not be kept is back where it was: nothing to say of its place
+			Saved: ({ reason }) =>
+				reason === null ? $.evolve({ error: null }) : $.evolve({ error: reason, said: "" }),
 		})
 	},
 	view: (h, model) => {
@@ -193,87 +243,124 @@ export const ProjectMilestones = Html.component({
 			AsyncResult.value(h.queries.milestones),
 			(): ReadonlyArray<MilestoneListed> => [],
 		)
-		return h.section.attrs({ "aria-labelledby": "milestones-heading", ...sx(styles.box) }).children(
-			h.div
-				.attrs(sx(styles.head))
-				.children(
-					h.h2.attrs({ id: "milestones-heading", ...sx(styles.title) }).children("Milestones"),
-				),
-			AsyncResult.isFailure(h.queries.milestones)
-				? NotLoaded(h, { key: "not-loaded", props: { what: "the milestones" } })
-				: milestones.length === 0
-					? h.p.attrs(sx(styles.empty)).children("No milestones yet.")
-					: h.ul.attrs(sx(styles.list)).children(
-							...milestones.map((milestone) =>
-								h.li
-									.key(milestone.id)
-									.attrs({ role: "group", "aria-label": milestone.name, ...sx(styles.row) })
-									.children(
-										h.span
-											.attrs({
-												role: "progressbar",
-												"aria-label": `${milestone.name}: ${milestone.done} of ${milestone.issues} done`,
-												"aria-valuemin": "0",
-												"aria-valuemax": "100",
-												"aria-valuenow": String(percentOf(milestone)),
-												...sx(styles.mark),
-											})
-											.children(
-												h.span.attrs(sx(styles.filled, fillWidth.at(percentOf(milestone)))),
-											),
-										h.span.attrs(sx(styles.name)).children(
-											Input(h, { size: "sm" })
-												.attrs({ "aria-label": `Rename ${milestone.name}`, maxlength: "80" })
-												.value(model.names[milestone.id] ?? milestone.name)
-												.on("input", ({ value }) =>
-													MilestonesMessage.TypedName({ id: milestone.id, name: value }),
+		return h.section
+			.attrs({ "aria-labelledby": "milestones-heading", ...sx(styles.box) })
+			.onMount(MilestoneDrag({}))
+			.children(
+				h.div
+					.attrs(sx(styles.head))
+					.children(
+						h.h2.attrs({ id: "milestones-heading", ...sx(styles.title) }).children("Milestones"),
+					),
+				AsyncResult.isFailure(h.queries.milestones)
+					? NotLoaded(h, { key: "not-loaded", props: { what: "the milestones" } })
+					: milestones.length === 0
+						? h.p.attrs(sx(styles.empty)).children("No milestones yet.")
+						: h.ul.attrs({ ...dragSortAttrs.zone("milestones"), ...sx(styles.list) }).children(
+								...milestones.map((milestone, at) =>
+									h.li
+										.key(milestone.id)
+										.attrs({
+											role: "group",
+											"aria-label": milestone.name,
+											...dragSortAttrs.item(milestone.id),
+											...sx(styles.row),
+										})
+										.children(
+											h.button
+												.ref(Handle.at(milestone.id))
+												.attrs({
+													type: "button",
+													"aria-label": `Move ${milestone.name}`,
+													title: "Drag to move, or press the up and down arrow keys",
+													"data-drag-grip": "",
+													...sx(styles.handle),
+												})
+												.on(
+													"keydown",
+													({ key, shift, ctrl, meta }) => {
+														const by = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0
+														return by === 0 ||
+															shift ||
+															ctrl ||
+															meta ||
+															milestones[at + by] === undefined
+															? undefined
+															: MilestonesMessage.Moved({
+																	id: milestone.id,
+																	// before the one above, or before the one after the one below
+																	before: milestones[by < 0 ? at - 1 : at + 2]?.id ?? null,
+																})
+													},
+													{ preventDefault: true },
 												)
-												.on("change", () => MilestonesMessage.LeftName({ id: milestone.id })),
+												.children(Grip(h, styles.grip)),
+											h.span
+												.attrs({
+													role: "progressbar",
+													"aria-label": `${milestone.name}: ${milestone.done} of ${milestone.issues} done`,
+													"aria-valuemin": "0",
+													"aria-valuemax": "100",
+													"aria-valuenow": String(percentOf(milestone)),
+													...sx(styles.mark),
+												})
+												.children(
+													h.span.attrs(sx(styles.filled, fillWidth.at(percentOf(milestone)))),
+												),
+											h.span.attrs(sx(styles.name)).children(
+												Input(h, { size: "sm" })
+													.attrs({ "aria-label": `Rename ${milestone.name}`, maxlength: "80" })
+													.value(model.names[milestone.id] ?? milestone.name)
+													.on("input", ({ value }) =>
+														MilestonesMessage.TypedName({ id: milestone.id, name: value }),
+													)
+													.on("change", () => MilestonesMessage.LeftName({ id: milestone.id })),
+											),
+											h.span
+												.attrs(sx(styles.count))
+												.children(`${milestone.done} of ${milestone.issues}`),
+											h.span.attrs(sx(styles.day)).children(
+												DateField(h, {
+													key: `day:${milestone.id}`,
+													props: {
+														label: `Day ${milestone.name} is due`,
+														hideLabel: true,
+														value: dayToIso(milestone.target),
+													},
+													onEmit: {
+														Committed: ({ value }) =>
+															MilestonesMessage.ChangedTarget({ id: milestone.id, value }),
+														RequestedOpen: () => undefined,
+													},
+												}),
+											),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attr("aria-label", `Delete ${milestone.name}`)
+												.on("click", MilestonesMessage.ClickedDelete({ id: milestone.id }))
+												.children("Delete"),
 										),
-										h.span
-											.attrs(sx(styles.count))
-											.children(`${milestone.done} of ${milestone.issues}`),
-										h.span.attrs(sx(styles.day)).children(
-											DateField(h, {
-												key: `day:${milestone.id}`,
-												props: {
-													label: `Day ${milestone.name} is due`,
-													hideLabel: true,
-													value: dayToIso(milestone.target),
-												},
-												onEmit: {
-													Committed: ({ value }) =>
-														MilestonesMessage.ChangedTarget({ id: milestone.id, value }),
-													RequestedOpen: () => undefined,
-												},
-											}),
-										),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attr("aria-label", `Delete ${milestone.name}`)
-											.on("click", MilestonesMessage.ClickedDelete({ id: milestone.id }))
-											.children("Delete"),
-									),
+								),
 							),
-						),
-			h.form
-				.attrs(sx(styles.form))
-				.on("submit", MilestonesMessage.SubmittedNew(), { preventDefault: true })
-				.children(
-					Input(h, { size: "sm" })
-						.attrs({
-							"aria-label": "New milestone's name",
-							placeholder: "New milestone",
-							maxlength: "80",
-						})
-						.value(model.draft)
-						.on("input", ({ value }) => MilestonesMessage.TypedNew({ name: value })),
-					Button(h, { size: "sm", tone: "accent", type: "submit" })
-						.disabled(model.sending || model.draft.trim() === "")
-						.children("Add"),
-				),
-			model.error === null
-				? null
-				: h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-		)
+				h.form
+					.attrs(sx(styles.form))
+					.on("submit", MilestonesMessage.SubmittedNew(), { preventDefault: true })
+					.children(
+						Input(h, { size: "sm" })
+							.attrs({
+								"aria-label": "New milestone's name",
+								placeholder: "New milestone",
+								maxlength: "80",
+							})
+							.value(model.draft)
+							.on("input", ({ value }) => MilestonesMessage.TypedNew({ name: value })),
+						Button(h, { size: "sm", tone: "accent", type: "submit" })
+							.disabled(model.sending || model.draft.trim() === "")
+							.children("Add"),
+					),
+				h.p.attrs({ role: "status", ...sx(visuallyHidden) }).children(model.said),
+				model.error === null
+					? null
+					: h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+			)
 	},
 })

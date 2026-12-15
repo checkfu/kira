@@ -5,6 +5,7 @@ import { buttonStyle } from "./Button.ts"
 import { mirrorInRtl } from "./Direction.ts"
 import { formatKeys } from "./Kbd.ts"
 import { type Glyph, GlyphView } from "./Glyph.ts"
+import { Grip } from "./Grip.ts"
 import { sx } from "./Sx.ts"
 import { iconPaths, slidersMark } from "./icons/paths.ts"
 import { motionStyles } from "./Motion.ts"
@@ -438,10 +439,7 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 								? [props.icon === "chevron"
 									? h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevronIcon) }).children(h.path.attrs({ d: "M3 4.75l3 3 3-3", ...sx(styles.stroke) }))
 									: props.icon === "grip"
-										? h.svg.attrs({ viewBox: "0 0 14 14", "aria-hidden": "true", fill: "currentColor", ...sx(styles.chevronIcon) }).children(
-												// two columns of three dots, as tall and as dark as a 14px plus beside it
-												...[3.3, 7, 10.7].flatMap((y) => [5, 9].map((x) => h.circle.attrs({ cx: String(x), cy: String(y), r: "1.3" }))),
-											)
+										? Grip(h, styles.chevronIcon)
 										: props.icon === "sliders"
 											? h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.markIcon) }).children(h.path.attrs({ d: slidersMark }))
 											: props.icon !== undefined && props.icon in iconPaths

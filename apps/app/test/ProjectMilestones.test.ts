@@ -49,6 +49,31 @@ describe("a project's milestones", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("move with the arrow keys on their handles, and the page says where one now stands", async () => {
+		const { board, layer } = seeded()
+		for (const name of ["Beta", "Gamma"]) {
+			board.milestones.create({ id: name, project: "p1", name }, person(BEA, 5), name)
+		}
+		const names = () => board.milestones.of("p1").map((each) => each.name)
+		const handle = (name: string) => HtmlLocator.role("button", { name: `Move ${name}` })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ProjectMilestones, { project: "p1" })
+			yield* page.keydown(handle("Alpha"), "ArrowDown")
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(), ["Beta", "Alpha", "Gamma"])
+			yield* page.expect(Locator.text("Alpha is now 2 of 3")).toExist()
+			yield* page.keydown(handle("Alpha"), "ArrowDown")
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(), ["Beta", "Gamma", "Alpha"])
+			// the last has nowhere further down to go
+			yield* page.keydown(handle("Alpha"), "ArrowDown")
+			yield* page.expectIgnored()
+			yield* page.keydown(handle("Gamma"), "ArrowUp")
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(), ["Gamma", "Beta", "Alpha"])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("say why when a name is taken", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
