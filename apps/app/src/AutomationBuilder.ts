@@ -32,6 +32,7 @@ import {
 	picksOf,
 	withItem,
 } from "./AutomationActForm.ts"
+import { insertedAt, sampleFields } from "./AutomationSample.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
@@ -414,6 +415,25 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 			h.p
 				.attrs(sx(styles.note))
 				.children("Once it's turned on, make its address on its page: it is shown once."),
+		(trigger.kind === "webhook" || trigger.kind === "email") &&
+			h.div.attrs(sx(kit.label)).children(
+				h.label
+					.attrs({ for: "trigger-sample" })
+					.children("A sample of what it receives (optional)"),
+				Textarea(h, { style: styles.code })
+					.attrs({
+						id: "trigger-sample",
+						spellcheck: "false",
+						placeholder: '{ "customer": { "email": "…" } }',
+					})
+					.value(options_.form.sample ?? "")
+					.on("input", ({ value }) => options_.edit({ _tag: "Set", field: "sample", value })),
+				h.span
+					.attrs(sx(styles.note))
+					.children(
+						"Paste one delivery as JSON, and each of its fields can be picked in a step. It is kept with the draft, not saved with the steps.",
+					),
+			),
 		trigger.kind === "email" &&
 			h.p
 				.attrs(sx(styles.note))
@@ -453,6 +473,18 @@ type TextField =
 	| "message"
 	| "items"
 
+/** What a step can take from what started its run: its fields, and a sample's when one is given. */
+const startedFrom = (form: Form) => [
+	...startedFields(form.trigger),
+	...(form.trigger.kind === "webhook" || form.trigger.kind === "email"
+		? sampleFields(form.sample)
+		: []),
+]
+
+/** Where the caret is in a text field, by its name, when it is the one last used. */
+const caretIn = (form: Form, field: string): number | null =>
+	form.caret?.field === field ? form.caret.at : null
+
 /** The list a change is to, when it is not the path: spread into an edit. */
 const where = (within: Within | undefined) => (within === undefined ? {} : { within })
 
@@ -490,7 +522,7 @@ const fillRow = <M>(
 	put: (text: string) => M,
 ): View.Content<M> | false => {
 	const before = stepsBefore(options_.form, at, within)
-	const started = startedFields(options_.form.trigger)
+	const started = startedFrom(options_.form)
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
 	const just = before.length === 1 ? before[0] : undefined
@@ -557,9 +589,11 @@ const stepText = <M>(
 ): View.Content<M> => {
 	const set = (value: string) =>
 		options_.edit({ _tag: "SetStep", index: at, ...where(within), field, value })
-	const put = (text: string) =>
-		options_.edit({ _tag: "AppendToStep", index: at, ...where(within), field, text })
 	const text = step[field] ?? ""
+	const where_ = `${step.id}:${field}`
+	const put = (added: string) => set(insertedAt(text, caretIn(options_.form, where_), added))
+	const moved = ({ selectionStart }: { readonly selectionStart: number | null }) =>
+		options_.edit({ _tag: "MovedCaret", field: where_, at: selectionStart ?? text.length })
 	const id = `step-${step.id}-${field}`
 	// what it fills in when it runs, read in words under it: the field keeps the {{…}} as written
 	const reads = pathsIn(text).map((path) =>
@@ -573,6 +607,7 @@ const stepText = <M>(
 					.attrs({ id, spellcheck: "false", "aria-describedby": described })
 					.value(text)
 					.on("input", ({ value }) => set(value))
+					.on("selectionchange", moved)
 			: Textarea(h, { style: shape === "code" ? styles.code : styles.prose })
 					.attrs({
 						id,
@@ -580,7 +615,8 @@ const stepText = <M>(
 						"aria-describedby": described,
 					})
 					.value(text)
-					.on("input", ({ value }) => set(value)),
+					.on("input", ({ value }) => set(value))
+					.on("selectionchange", moved),
 		described !== undefined &&
 			h.p
 				.attrs({ id: described, ...sx(styles.note) })
@@ -706,6 +742,13 @@ const actFields = <M>(
 												.attrs({ id })
 												.value(held)
 												.on("input", ({ value }) => set(field.name, value))
+												.on("selectionchange", ({ selectionStart }) =>
+													options_.edit({
+														_tag: "MovedCaret",
+														field: `${step.id}:${field.name}`,
+														at: selectionStart ?? held.length,
+													}),
+												)
 										: Input(h)
 												.attrs({
 													id,
@@ -714,7 +757,14 @@ const actFields = <M>(
 													...(kind._tag === "List" ? { placeholder: "Separated by commas" } : {}),
 												})
 												.value(held)
-												.on("input", ({ value }) => set(field.name, value)),
+												.on("input", ({ value }) => set(field.name, value))
+												.on("selectionchange", ({ selectionStart }) =>
+													options_.edit({
+														_tag: "MovedCaret",
+														field: `${step.id}:${field.name}`,
+														at: selectionStart ?? held.length,
+													}),
+												),
 							picks !== undefined &&
 								kind._tag === "List" &&
 								Select(h)
@@ -736,7 +786,7 @@ const actFields = <M>(
 								? fillRow(h, options_, step, at, within, field.name, (text) =>
 										set(
 											field.name,
-											`${held}${held === "" || held.endsWith(" ") ? "" : " "}${text}`,
+											insertedAt(held, caretIn(options_.form, `${step.id}:${field.name}`), text),
 										),
 									)
 								: false,
@@ -801,10 +851,7 @@ const stepFields = <M>(
 				WebHeadersFields(h, {
 					rows: step.headers,
 					of: nameWords(step.id),
-					fills: [
-						...stepsBefore(options_.form, at, within),
-						...startedFields(options_.form.trigger),
-					],
+					fills: [...stepsBefore(options_.form, at, within), ...startedFrom(options_.form)],
 					edit: (edit) => options_.edit({ _tag: "SetHeaders", index: at, ...where(within), edit }),
 				}),
 				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose", within),
@@ -1112,10 +1159,7 @@ const listPart = <M>(
 			...BranchColumns(h, {
 				form: options_.form,
 				step,
-				fills: [
-					...stepsBefore(options_.form, place, within),
-					...startedFields(options_.form.trigger),
-				],
+				fills: [...stepsBefore(options_.form, place, within), ...startedFrom(options_.form)],
 				edit: options_.edit,
 				list: (inside) =>
 					h.ol

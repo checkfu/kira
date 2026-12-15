@@ -213,6 +213,10 @@ export const Form = Schema.Struct({
 	steps: Schema.Array(FormStep),
 	/** the branches of every step, those of steps inside branches too; left out, none */
 	branches: Schema.optional(Schema.Array(FormBranch)),
+	/** a sample of what a webhook or an email delivers, to pick its fields from; it is not saved with the steps */
+	sample: Schema.optional(Schema.String),
+	/** where the caret is in the text field a person last used: what fills in goes there */
+	caret: Schema.optional(Schema.Struct({ field: Schema.String, at: Schema.Int })),
 	bot: Schema.String,
 	/** dollars, as typed */
 	budget: Schema.String,
@@ -913,7 +917,7 @@ const TRIGGER_FIELDS = [
 	"whenField",
 ] as const
 const CONDITION_FIELDS = ["field", "op", "value"] as const
-const PLAIN_FIELDS = ["bot", "budget", "errorLimit", "tells", "tellsIn"] as const
+const PLAIN_FIELDS = ["bot", "budget", "errorLimit", "tells", "tellsIn", "sample"] as const
 
 /** One change a person makes to the form. */
 export const FormEdit = Schema.Union([
@@ -1019,6 +1023,8 @@ export const FormEdit = Schema.Union([
 		branch: Schema.Int,
 		test: Schema.NullOr(RuleTest),
 	}),
+	/** the caret moved in a text field, named by its step and field */
+	Schema.TaggedStruct("MovedCaret", { field: Schema.String, at: Schema.Int }),
 	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
 ])
 export type FormEdit = typeof FormEdit.Type
@@ -1425,6 +1431,8 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				? form
 				: withoutBranch(form, edit.owner, edit.branch)
 		}
+		case "MovedCaret":
+			return { ...form, caret: { field: edit.field, at: edit.at } }
 		case "Set":
 			return { ...form, [edit.field]: edit.value }
 	}
