@@ -8,6 +8,7 @@ import { PLACE_REACH } from "./IssuePlace.ts"
 import type { PlaceInList, PlaceRead } from "./IssuePlace.ts"
 import { namesPath } from "./DocLinks.ts"
 import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
+import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -1176,6 +1177,29 @@ export const makeIssues = (sql: Sql, records: Records) => {
 							actor,
 							`${key}:assignee`,
 						)
+					}
+					// A sub-issue shows its top issue's project: one put under an issue of another project
+					// moves there, as a change of its own first, so history says so and undo puts it back.
+					// (An archived project takes no issue in by itself: `follow` shows it, with no line.)
+					const before = existing(id)
+					if (field === "parent" && typeof to === "string" && before.parent === null) {
+						checkParent(sql, id, to)
+						const project = projectUnder(sql, to)
+						if (
+							project !== before.project &&
+							(project === null ||
+								any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", project))
+						) {
+							records.edit(
+								"issue",
+								id,
+								"project",
+								before.project,
+								project,
+								actor,
+								`${key}${TAKEN_ALONG}parent`,
+							)
+						}
 					}
 					records.edit("issue", id, field, was, to, actor, key)
 					return id
