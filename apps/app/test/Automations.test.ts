@@ -26,7 +26,7 @@ import {
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
 import { GetDoor } from "../src/settings/Door.ts"
-import { AutomationsPage, lastWords, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { AutomationsPage, lastWords } from "../src/AutomationsPage.ts"
 import { COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
@@ -214,54 +214,120 @@ const TheAutomationDrafting = Html.component({
 /** The runs a page has read: one, standing as told. */
 const oneRun = (state: string) => [{ id: "a1.1", state }]
 
+/** A flow of steps Kira runs itself, and one with a step that needs the agent service. */
+const inKira: Definition = {
+	trigger: { kind: "manual" },
+	start: "pause",
+	steps: { pause: { kind: "wait", seconds: 5, next: null } },
+	bot: BOT,
+	budget: 0,
+}
+const needingHost: Definition = {
+	...inKira,
+	start: "pause",
+	steps: {
+		pause: { kind: "wait", seconds: 5, next: "ask" },
+		ask: { kind: "agent", prompt: "Say hi.", next: null },
+	},
+}
+
+/** An automation `a1` with a saved version, turned on or not. */
+const made = (board: Board, definition: Definition, on: boolean) => {
+	board.bots.connect(BOT, "Claude", person(BEA, 2))
+	board.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+	const saved = board.automations.saveDraft("a1", 0, definition, person(BEA, 4), "d1")
+	if (on) {
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+	}
+}
+
+const NEEDS = "needs the agent service"
+
 describe("automations on a workspace with no agents' host", () => {
-	it("says on the list that runs will not start, and what to set", async () => {
+	it("says nothing on the list while none that is on needs the agent service", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text(RUNS_WAIT)).toExist()
+			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
 			// a definition is still worth keeping before there is a host
 			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// one that is on and runs in Kira itself, and one that needs the service but is not on
+		const kept = world((board) => made(board, inKira, true))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
+		const drafted = world((board) => made(board, needingHost, false))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(drafted.layer), Effect.runPromise)
 	})
 
-	it("says it on an automation's own page too, where Run now is", async () => {
-		const { layer } = world((made) => {
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-		})
+	it("says on the list that an automation that is on needs it", async () => {
+		const { layer } = world((board) => made(board, needingHost, true))
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(Locator.text(RUNS_WAIT)).toExist()
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("An automation that is on needs the agent service", { exact: false }))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("names the step that needs it on the automation's own page, and says nothing of one that runs in Kira", async () => {
+		const { layer } = world((board) => made(board, needingHost, false))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Step 2, Bot, needs the agent service, and this workspace has none."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const here = world((board) => made(board, inKira, false))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(here.layer), Effect.runPromise)
+	})
+
 	it("says nothing of it where there is a host", async () => {
-		const { layer } = world(() => {}, ["anthropic/model-1"])
+		const { layer } = world((board) => made(board, needingHost, true), ["anthropic/model-1"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text("No automations yet")).toExist()
-			yield* page.expect(Locator.text(RUNS_WAIT)).toBeAbsent()
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(NEEDS, { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
 
 describe("automations on a workspace whose agents' host does not answer", () => {
-	it("says on the list that the host could not be reached and runs will not start, not that none is set up", async () => {
-		const { layer } = world(() => {}, UNREACHED)
+	it("says on the list that one that is on needs it and it did not answer, not that none is set up", async () => {
+		const { layer } = world((board) => made(board, needingHost, true), UNREACHED)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheList, {})
-			yield* page.expect(Locator.text(RUNS_UNREACHED)).toExist()
-			yield* page.expect(Locator.text(RUNS_WAIT)).toBeAbsent()
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("didn't answer", { exact: false })).toExist()
+			yield* page.expect(Locator.text("has none", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("says it on an automation's own page too", async () => {
-		const { layer } = world((made) => {
-			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
-		}, UNREACHED)
+	it("names the step on an automation's own page too", async () => {
+		const { layer } = world((board) => made(board, needingHost, false), UNREACHED)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(Locator.text(RUNS_UNREACHED)).toExist()
+			yield* TestHost.settle
+			yield* page
+				.expect(
+					Locator.text("Step 2, Bot, needs the agent service, which didn't answer", {
+						exact: false,
+					}),
+				)
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

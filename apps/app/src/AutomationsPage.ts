@@ -1,10 +1,9 @@
-import { NO_HOST } from "@kira/board/CodeSessions"
 import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
-import { HOST_UNREACHED } from "./CodeStart.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import type { Automation, AutomationGlance } from "@kira/board/Automations"
+import type { Automation, AutomationGlance, Step } from "@kira/board/Automations"
+import { STEP_WORDS } from "./AutomationSteps.ts"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -73,15 +72,6 @@ const NONE_YET = {
 } as const
 
 /**
- * What an automations screen says on a workspace with no agents' host: nothing there sends or
- * starts a run, so one that is triggered would wait with no word. A definition still saves.
- */
-export const RUNS_WAIT = `Runs will not start here yet. ${NO_HOST}`
-
-/** What an automations screen says when a host is set up and its read failed: nothing starts a run until it answers. */
-export const RUNS_UNREACHED = `${HOST_UNREACHED}, so runs will not start until it can. Reload to try again.`
-
-/**
  * What an automations screen says about the agents' host, if anything: none set up (the read
  * answers no models), or one set up that did not answer (the read failed). A host that answers
  * says nothing.
@@ -89,18 +79,48 @@ export const RUNS_UNREACHED = `${HOST_UNREACHED}, so runs will not start until i
 export const hostNotice = (
 	models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
 	/**
-	 * false when everything shown runs in Kira itself, with no agent service: then a host that is
-	 * missing or down is no news. Left out, the host is needed.
+	 * The first step that needs the agent service, by its place and kind (`needsHostAt`, the check
+	 * that sends a run to Kira's own runner); none when every step runs in Kira itself: then a host
+	 * that is missing or down is no news.
 	 */
-	needsHost = true,
-): string | null =>
-	!needsHost
-		? null
-		: AsyncResult.isFailure(models)
-			? RUNS_UNREACHED
-			: AsyncResult.isSuccess(models) && models.value.length === 0
-				? RUNS_WAIT
-				: null
+	needs: { readonly number: number; readonly kind: Step["kind"] } | null,
+): string | null => {
+	if (needs === null) {
+		return null
+	}
+	const step = `Step ${needs.number}, ${stepWord(needs.kind)}, needs the agent service`
+	return AsyncResult.isFailure(models)
+		? `${step}, which didn't answer, so it will not start until it can. Reload to try again.`
+		: AsyncResult.isSuccess(models) && models.value.length === 0
+			? `${step}, and this workspace has none.`
+			: null
+}
+
+/** A step's kind as a word that starts a sentence: "Bot", "Web request". */
+const stepWord = (kind: Step["kind"]): string => {
+	const word = STEP_WORDS[kind]
+	return `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`
+}
+
+/**
+ * What the list says of the agent service: only of automations that are on and need it, since their
+ * runs would wait with no word. Each says which step on its own page.
+ */
+export const listHostNotice = (
+	models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+	/** how many automations that are on need the agent service */
+	count: number,
+): string | null => {
+	if (count === 0) {
+		return null
+	}
+	const who = count === 1 ? "An automation that is on needs" : `${count} automations that are on need`
+	return AsyncResult.isFailure(models)
+		? `${who} the agent service, which didn't answer, so ${count === 1 ? "its" : "their"} runs will not start until it can. Reload to try again.`
+		: AsyncResult.isSuccess(models) && models.value.length === 0
+			? `${who} the agent service, and this workspace has none, so ${count === 1 ? "its" : "their"} runs will not start. Open ${count === 1 ? "it" : "each"} to see which step.`
+			: null
+}
 
 /** What starts each kind of automation, as its row says it: a mark and a word. */
 const STARTS: ReadonlyArray<{
@@ -317,8 +337,6 @@ export const AutomationsPage = Html.component({
 		const glances = new Map(
 			AsyncResult.getOrElse(h.queries.glances, () => []).map((glance) => [glance.id, glance]),
 		)
-		// everything listed runs in Kira itself: a missing agent service is no news
-		const needsHost = glances.size === 0 || [...glances.values()].some((glance) => !glance.local)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
@@ -337,6 +355,8 @@ export const AutomationsPage = Html.component({
 		const on = h.props.on === true
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
+		// only what is on and needs the agent service would wait with no word: said on the list
+		const needing = all.filter((one) => one.on && glances.get(one.id)?.local === false).length
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
 		// the rules Kira comes with, after the ones people made; with none made, the list says how to
 		// make one, and the sidebar still names these
@@ -365,8 +385,8 @@ export const AutomationsPage = Html.component({
 					.children(FrameIcon(h, "plus"), "New automation"),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-			hostNotice(h.queries.models, needsHost) !== null &&
-				InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models, needsHost) ?? "" }),
+			listHostNotice(h.queries.models, needing) !== null &&
+				InlineNotice(h, { tone: "info", text: listHostNotice(h.queries.models, needing) ?? "" }),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {

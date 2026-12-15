@@ -1,24 +1,79 @@
 import { AsyncResult } from "effect/reactivity"
 import { assert, describe, it } from "vitest"
-import { hostNotice, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { needsHostAt } from "@kira/board/AutomationLocal"
+import type { Definition } from "@kira/board/Automations"
+import { hostNotice, listHostNotice } from "../src/AutomationsPage.ts"
 
-// The word about the agent service is for flows that need it: one whose steps Kira runs itself is
-// no worse for a host that is missing or down.
+// The word about the agent service is for flows that need it, said on the automation's own page with
+// the step that needs it; the list says it only of automations that are on. What needs it is what
+// Kira's own runner cannot run (`needsHostAt`, the same check that sends a run to Kira's runner).
 
 describe("the notice about the agent service", () => {
 	const none = AsyncResult.success<ReadonlyArray<string>>([])
 	const down = AsyncResult.fail("down")
 	const up = AsyncResult.success<ReadonlyArray<string>>(["a model"])
+	const third = { number: 3, kind: "agent" } as const
 
-	it("says a host is missing or unreached, where it is needed", () => {
-		assert.strictEqual(hostNotice(none), RUNS_WAIT)
-		assert.strictEqual(hostNotice(none, true), RUNS_WAIT)
-		assert.strictEqual(hostNotice(down), RUNS_UNREACHED)
-		assert.isNull(hostNotice(up))
+	it("names the step that needs it, where there is no service", () => {
+		assert.strictEqual(
+			hostNotice(none, third),
+			"Step 3, Bot, needs the agent service, and this workspace has none.",
+		)
+		assert.include(hostNotice(none, { number: 1, kind: "web" }) ?? "", "Step 1, Web request,")
 	})
 
-	it("says nothing of it for what runs in Kira itself", () => {
-		assert.isNull(hostNotice(none, false))
-		assert.isNull(hostNotice(down, false))
+	it("names it too where the service did not answer, and says nothing where it does", () => {
+		assert.match(hostNotice(down, third) ?? "", /^Step 3, Bot, needs the agent service, which /u)
+		assert.isNull(hostNotice(up, third))
+	})
+
+	it("says nothing for what runs in Kira itself", () => {
+		assert.isNull(hostNotice(none, null))
+		assert.isNull(hostNotice(down, null))
+	})
+
+	it("says on the list only that automations that are on need it, and how many", () => {
+		assert.isNull(listHostNotice(none, 0))
+		assert.isNull(listHostNotice(up, 2))
+		assert.match(
+			listHostNotice(none, 1) ?? "",
+			/^An automation that is on needs the agent service/u,
+		)
+		assert.match(
+			listHostNotice(none, 3) ?? "",
+			/^3 automations that are on need the agent service/u,
+		)
+		assert.include(listHostNotice(down, 1) ?? "", "didn't answer")
+	})
+})
+
+describe("which step needs the agent service", () => {
+	const flow = (steps: Definition["steps"]): Definition => ({
+		trigger: { kind: "manual" },
+		start: Object.keys(steps)[0] ?? "",
+		steps,
+		bot: "bot",
+		budget: 0,
+	})
+
+	it("is the first one Kira's own runner can't run, by its place", () => {
+		assert.isUndefined(
+			needsHostAt(
+				flow({
+					a: { kind: "act", command: "IssueFile", input: {}, next: "b" },
+					b: { kind: "end" },
+				}),
+			),
+		)
+		assert.deepStrictEqual(
+			needsHostAt(
+				flow({
+					a: { kind: "wait", seconds: 5, next: "b" },
+					b: { kind: "end" },
+					c: { kind: "agent", prompt: "Hi", next: null },
+				}),
+			),
+			{ step: "c", kind: "agent", number: 3 },
+		)
 	})
 })
