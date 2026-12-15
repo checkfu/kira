@@ -39,6 +39,9 @@ import { ConversationViewport } from "../ui/uicontext/components/ConversationVie
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import { botDoing, doingWords, stepOf } from "./Doing.ts"
+import type { BotDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 import type { Faced } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -313,10 +316,17 @@ const sent = Command.match({
 	onFailure: (error: string) => ChatMessage.Sent({ error }),
 })
 
+/** An event's time in milliseconds; null where there is none to read. */
+const timeOf = (at: string | undefined): number | null => {
+	const time = at === undefined ? Number.NaN : Date.parse(at)
+	return Number.isNaN(time) ? null : time
+}
+
 /** One chat with a bot, by id. */
 export const BotChatPage = Html.component({
 	name: "BotChat",
 	props: Schema.Struct({ id: Schema.String }),
+	reads: { now: nowSource },
 	model: Schema.Struct({
 		events: Schema.Array(CodeEvent),
 		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
@@ -573,7 +583,20 @@ export const BotChatPage = Html.component({
 			)
 			const starting = life._tag === "Starting"
 			const working = life._tag === "Working" || starting
-			const state = chatWord(life)
+			const latest = turns.at(-1)
+			const step = stepOf(latest, tools)
+			const now = nowOf(h)
+			// its face and the fact beside it say one thing: the step it is on, as its feed tells it
+			const doing: BotDoing = working
+				? {
+						_tag: "Working",
+						step,
+						since: timeOf(step === null ? latest?.startedAt : latest?.lastAt),
+					}
+				: bot === undefined
+					? { _tag: "Resting" }
+					: botDoing(bot, [chat])
+			const state = step === null ? chatWord(life) : (doingWords(doing, now) ?? chatWord(life))
 			const made = Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
 			return h.div.attrs(sx(styles.chat)).children(
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
@@ -581,7 +604,7 @@ export const BotChatPage = Html.component({
 					ShowSidebarButton(h),
 					h.a
 						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
-						.children(bot !== undefined && BotFace(h, { bot, size: "sm" }), name),
+						.children(bot !== undefined && BotFace(h, { bot, size: "sm", doing, now }), name),
 					// the conversation is the bot's one with this person: it has no title of its own
 					chat.main === true
 						? h.span.attrs(sx(styles.title)).children("Your conversation")

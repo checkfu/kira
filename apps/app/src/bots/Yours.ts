@@ -38,6 +38,8 @@ import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { PersonaAvatar } from "../ui/uicontext/components/Persona.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import { botDoing } from "./Doing.ts"
 import { BotFace, FACES, faceMark, faceWords } from "./Face.ts"
 import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Templates } from "./Templates.ts"
@@ -174,7 +176,7 @@ const conversationLink = (conversation: string | undefined, bot: string) =>
 
 const YoursShown = Html.component({
 	name: "BotsYours",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	model: Schema.Struct({
 		/** the Make a bot dialog is open */
 		open: Schema.Boolean,
@@ -446,7 +448,15 @@ const YoursShown = Html.component({
 											...sx(part.row, part.listRow),
 										})
 										.children(
-											BotFace(h, { bot, style: styles.avatar }),
+											BotFace(h, {
+												bot,
+												doing: botDoing(
+													bot,
+													chats.filter((chat) => chat.bot === bot.id),
+												),
+												now: nowOf(h),
+												style: styles.avatar,
+											}),
 											h.span.attrs(sx(part.listName)).children(bot.name),
 											h.span.attrs(sx(part.listNote)).children(noteOf(bot)),
 										),

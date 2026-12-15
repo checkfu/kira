@@ -56,6 +56,7 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
+import { botDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
@@ -582,23 +583,27 @@ const BotHomeShown = Html.component({
 			PageColumn(
 				h,
 				{ style: part.body },
-				h.div
-					.attrs(sx(styles.head))
-					.children(
-						BotFace(h, { bot, size: "lg", style: styles.avatar }),
-						h.div
-							.attrs(sx(styles.words))
-							.children(
-								h.h1.attrs(sx(styles.title)).children(bot.name),
-								h.span
-									.attrs(sx(part.hint))
-									.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
-							),
-						!teammate &&
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", BotMessage.ClickedRemove())
-								.children("Remove"),
-					),
+				h.div.attrs(sx(styles.head)).children(
+					BotFace(h, {
+						bot,
+						size: "lg",
+						doing: botDoing(bot, chats),
+						now: nowOf(h),
+						style: styles.avatar,
+					}),
+					h.div
+						.attrs(sx(styles.words))
+						.children(
+							h.h1.attrs(sx(styles.title)).children(bot.name),
+							h.span
+								.attrs(sx(part.hint))
+								.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
+						),
+					!teammate &&
+						Button(h, { size: "sm", emphasis: "outline" })
+							.on("click", BotMessage.ClickedRemove())
+							.children("Remove"),
+				),
 				// whose it is and what a teammate can do with it, before anything they might try
 				teammate &&
 					InlineNotice(h, {
@@ -631,19 +636,17 @@ const BotHomeShown = Html.component({
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				// the person's conversation with this bot goes on where it is; a first message makes it
 				conversation !== undefined
-					? h.div
-							.attrs(sx(styles.composer))
-							.children(
-								h.p
-									.attrs(sx(part.hint))
-									.children(
-										`Your conversation with ${bot.name} goes on from message to message, and its files stay.`,
-									),
-								ButtonLink(h, botChatHref(conversation.id), {
-									size: "sm",
-									tone: "primary",
-								}).children("Open your conversation"),
-							)
+					? h.div.attrs(sx(styles.composer)).children(
+							h.p
+								.attrs(sx(part.hint))
+								.children(
+									`Your conversation with ${bot.name} goes on from message to message, and its files stay.`,
+								),
+							ButtonLink(h, botChatHref(conversation.id), {
+								size: "sm",
+								tone: "primary",
+							}).children("Open your conversation"),
+						)
 					: h.div.attrs(sx(styles.composer)).children(
 							Composer(h, {
 								key: `new-chat:${bot.id}`,

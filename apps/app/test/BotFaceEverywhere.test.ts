@@ -112,6 +112,38 @@ describe("a bot's face", () => {
 		)
 	})
 
+	it("heads the conversation with the step it is on, from the feed, and rests when the turn ends", () => {
+		const board = boardOf()
+		const header = Locator.tag("header")
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("approvals", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", { text: "What is stuck?" })))
+						.subscription(
+							FEED,
+							got(event(2, "agent.tool_use", { tool: "browser", toolId: "t1", kind: "other" })),
+						)
+						.expect(Locator.inside(header, face("working")))
+						.toExist()
+						.expect(Locator.inside(header, Locator.attr("title", "Using the browser")))
+						.toExist()
+						.expect(Locator.inside(header, Locator.text("Using the browser")))
+						.toExist()
+						.subscription(FEED, got(event(3, "session.status_idle", { text: "end_turn" })))
+						.loaded("files", [])
+						.expect(Locator.inside(header, Locator.attr("title", "Using the browser")))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
 	// on Bots › Sessions it leads each of its days: BotSessionsList.test.ts, where the list draws its rows
 	it("heads the page of one of its days", () => {
 		const board = boardOf()
