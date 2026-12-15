@@ -1,4 +1,4 @@
-import type { Item } from "./ui/uicontext/components/RecordList.core.ts"
+import type { Item } from "./ui/uicontext/components/domain/Record.ts"
 
 /**
  * The columns that say something: one named in `whenFilled` is left out while no row has a value for
