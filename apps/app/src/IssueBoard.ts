@@ -4,12 +4,23 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { changeOf, ISSUE_KEYS, listFields, priorityField, statusField, today } from "./fields.ts"
+import {
+	changeOf,
+	ISSUE_KEYS,
+	labelsField,
+	listFields,
+	priorityField,
+	statusField,
+	today,
+} from "./fields.ts"
+import { labelsOf } from "./ActionsPalette.ts"
 import { dayLabel } from "./Dates.ts"
 import {
+	ALL_LABELS,
 	EditIssue,
 	GetMe,
 	hasMoreIssues,
+	LabelsOf,
 	loadedIssues,
 	People,
 	peopleOf,
@@ -22,12 +33,14 @@ import {
 } from "./Kira.ts"
 import { issueHref } from "./routes.ts"
 import { KeepWalk, walkFrom } from "./issue/Walk.ts"
+import type { Label } from "./Kira.ts"
 import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
 import { dueStanding, Status, statusLabel, issueKey } from "./Issue.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
 import { Value } from "./ui/uicontext/components/Property.ts"
+import type { Property } from "./ui/uicontext/components/Property.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -77,10 +90,32 @@ const column = (status: Column) => ({
 
 const settled = settledAs((reason) => IssueBoardMessage.Settled({ reason }))
 
-const cardOf =
-	(prefix: string, people: ReadonlyArray<Person>, projects: ReadonlyArray<Project>, on = today()) =>
-	(issue: IssueListed): BoardCard => {
-		const priority = priorityField.options?.find((o) => o.value === issue.priority)?.glyph
+/** The mark a field draws for a value. */
+const glyphIn = (field: Property, value: string) =>
+	field.options?.find((option) => option.value === value)?.glyph
+
+const cardOf = (
+	prefix: string,
+	{
+		people,
+		projects,
+		labels,
+		hidden,
+	}: {
+		readonly people: ReadonlyArray<Person>
+		readonly projects: ReadonlyArray<Project>
+		readonly labels: ReadonlyArray<Label>
+		/** the properties Display leaves out, as the list leaves out their columns */
+		readonly hidden: ReadonlyArray<string>
+	},
+	on = today(),
+) => {
+	const shows = (key: string) => !hidden.includes(key)
+	return (issue: IssueListed): BoardCard => {
+		const status = glyphIn(statusField, issue.status)
+		const priority = glyphIn(priorityField, issue.priority)
+		// the chips a list's row draws, the project's with its own mark
+		const named = labelsField(labels).options?.filter((each) => issue.labels.includes(each.value))
 		const person = people.find((p) => p.email === issue.assignee)
 		const project = projects.find((p) => p.id === issue.project)
 		const due = dayLabel(issue.due)
@@ -96,10 +131,29 @@ const cardOf =
 				assignee: issue.assignee,
 				project: issue.project,
 			},
-			...(priority === undefined ? {} : { marks: [priority] }),
-			...(project === undefined ? {} : { note: project.title }),
-			...(person === undefined ? {} : { person: { id: person.email, name: person.name } }),
-			...(due === null
+			...(status === undefined || !shows("status") ? {} : { mark: status }),
+			...(priority === undefined || !shows("priority") ? {} : { level: priority }),
+			chips: [
+				...(shows("labels") ? (named ?? []) : []),
+				...(project === undefined || !shows("project")
+					? []
+					: [
+							{
+								value: project.id,
+								label: project.title,
+								glyph: { _tag: "Text" as const, text: "", icon: "cube" as const },
+							},
+						]),
+			],
+			...(shows("assignee")
+				? {
+						person:
+							person === undefined
+								? { _tag: "NoOne" as const, label: "No assignee" }
+								: { _tag: "One" as const, id: person.email, name: person.name },
+					}
+				: {}),
+			...(due === null || !shows("due")
 				? {}
 				: {
 						day: {
@@ -109,6 +163,7 @@ const cardOf =
 					}),
 		}
 	}
+}
 
 const IssueBoardShown = Html.component({
 	name: "IssueBoard",
@@ -117,6 +172,8 @@ const IssueBoardShown = Html.component({
 		statuses: Schema.Array(Status),
 		/** the order each column reads in, from Display: its own (by priority) when absent */
 		order: Schema.optional(IssueOrder),
+		/** the properties Display leaves out of a card */
+		hidden: Schema.Array(Schema.String),
 	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: IssueBoardMessage,
@@ -131,6 +188,7 @@ const IssueBoardShown = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		labels: { query: LabelsOf, args: () => ALL_LABELS },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -194,6 +252,7 @@ const IssueBoardShown = Html.component({
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
 		const projects = projectsOf(h.queries.projects)
+		const labels = labelsOf(h.queries.labels)
 		const counts = h.queries.counts
 		const countOf = (status: Column) =>
 			counts._tag === "Success" ? counts.value[status] : undefined
@@ -224,9 +283,8 @@ const IssueBoardShown = Html.component({
 								// a card dropped elsewhere leaves at once: its status changed before the read
 								cards: loadedIssues(h.queries[status])
 									.filter((issue) => issue.status === status)
-									.map(cardOf(prefix, people, projects)),
+									.map(cardOf(prefix, { people, projects, labels, hidden: h.props.hidden })),
 								more: hasMoreIssues(h.queries[status]),
-								loading: h.queries[status]._tag === "Initial",
 							},
 						]
 					}),
