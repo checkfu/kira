@@ -1160,7 +1160,12 @@ const styles = stylex.create({
 	kind: { flexShrink: 0, width: 14, color: color.faint, fontSize: font.xs, textAlign: "center" },
 	sortMark: { flexShrink: 0, color: color.fg, fontSize: font.xs },
 	locked: { flexShrink: 0, color: color.faint, fontSize: font.xs },
-	frozenLead: { position: "sticky", insetInlineStart: 0, zIndex: 1 },
+	/**
+	 * The row numbers and the title stick on a wide grid. On a phone they scroll with the rest, as a
+	 * frozen field does: together they are wider than the screen holds beside them, and nothing else
+	 * would show. Still sticky, so the header row keeps to the top
+	 */
+	frozenLead: { position: "sticky", insetInlineStart: { default: 0, "@container (max-width: 559px)": "auto" }, zIndex: 1 },
 	// the grid's root is its container: 100cqi is the width in view, whatever the columns add up to
 	emptyInView: { position: "sticky", insetInlineStart: 0, width: "100cqi", maxWidth: "100%" },
 	/** a frozen field: it sticks on a wide grid and scrolls with the rest on a phone */
@@ -1197,13 +1202,16 @@ const styles = stylex.create({
 	},
 	frozenTitle: {
 		position: "sticky",
-		insetInlineStart: tableLead.width,
+		insetInlineStart: { default: tableLead.width, "@container (max-width: 559px)": "auto" },
 		zIndex: 1,
 		[gridEdge.line]: stylex.firstThatWorks(gridVars.line, color.line),
 		// fixed shape: a line and a soft shadow, so what scrolls beneath reads as beneath
-		boxShadow: `1px 0 0 ${gridEdge.line}, 6px 0 8px -6px ${tint.fgStrong}`,
+		boxShadow: {
+			default: `1px 0 0 ${gridEdge.line}, 6px 0 8px -6px ${tint.fgStrong}`,
+			"@container (max-width: 559px)": "none",
+		},
 	},
-	frozenTitleOpenable: { insetInlineStart: tableLead.openable },
+	frozenTitleOpenable: { insetInlineStart: { default: tableLead.openable, "@container (max-width: 559px)": "auto" } },
 	thFrozen: { zIndex: 3 },
 	resizer: {
 		position: "absolute",
