@@ -7,6 +7,7 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Schema from "effect/Schema"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
+import * as Queue from "effect/Queue"
 import * as Redacted from "effect/Redacted"
 import * as Stream from "effect/Stream"
 import * as UrlParams from "effect/http/UrlParams"
@@ -19,6 +20,7 @@ import {
 	changeOf,
 	CheckfuError,
 	failureOf,
+	feedBody,
 	covers,
 	hostSaid,
 	passedOn,
@@ -1676,6 +1678,64 @@ describe("a host that does not answer", () => {
 			}
 			const result = yield* Fiber.join(reading)
 			assert.strictEqual(result._tag, "Success")
+		}),
+	)
+
+	it.effect(
+		"names an error's kind, by which a turn at the host's limit is told from a failure",
+		() =>
+			Effect.gen(function* () {
+				const error = { type: "tool_limit", message: "The harness reached its tool call limit." }
+				const text = `data: ${JSON.stringify({ id: "e1", seq: 1, type: "session.error", error })}\n\n`
+				const checkfu = yield* client(
+					slow(() =>
+						Effect.succeed(
+							new Response(text, { headers: { "content-type": "text/event-stream" } }),
+						),
+					),
+				)
+				const [item] = yield* Stream.runCollect(checkfu.follow("sesn_1", 0))
+				assert.deepStrictEqual(item?._tag === "Event" ? [item.event.kind, item.event.text] : [], [
+					error.type,
+					error.message,
+				])
+			}),
+	)
+
+	it.effect("gives each tool call as the host says it, with the turn still going", () =>
+		Effect.gen(function* () {
+			const call = (seq: number) =>
+				new TextEncoder().encode(
+					`id: ${seq}\nevent: agent.tool_use\ndata: ${JSON.stringify({
+						seq,
+						id: `sevt_${seq}`,
+						type: "agent.tool_use",
+						created_at: "2026-12-15T10:00:00Z",
+						tool_use_id: `call_${seq}`,
+						name: "bash",
+						input: { command: `echo ${seq}` },
+					})}\n\n`,
+				)
+			const held: Array<ReadableStreamDefaultController<Uint8Array>> = []
+			const body = new ReadableStream<Uint8Array>({ start: (it) => void held.push(it) })
+			const checkfu = yield* client(
+				slow(() =>
+					Effect.succeed(new Response(body, { headers: { "content-type": "text/event-stream" } })),
+				),
+			)
+			const heard = yield* Queue.unbounded<string>()
+			const reading = yield* Effect.forkChild(
+				Stream.runForEach(
+					feedBody("code: the feed", "code_1", checkfu.follow("sesn_1", 0)),
+					(bytes) => Queue.offer(heard, new TextDecoder().decode(bytes)),
+				),
+			)
+			for (const seq of [1, 2]) {
+				held[0]?.enqueue(call(seq))
+				// the stream is never closed: what is taken here came while it was open
+				assert.include(yield* Queue.take(heard), `echo ${seq}`)
+			}
+			yield* Fiber.interrupt(reading)
 		}),
 	)
 

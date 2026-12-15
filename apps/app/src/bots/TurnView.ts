@@ -8,6 +8,7 @@ import type { Turn } from "../CodeRun.ts"
 import { costOfTurn, costWords } from "../CostWords.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { KiraLine, openedBy, openedLabel } from "../KiraSaid.ts"
+import { turnNote } from "../TurnNotes.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -245,6 +246,7 @@ export const turnView = <M>(
 								madeCards(h, `made:${turn.id}:${part.item.id}`, part.made),
 							),
 			),
+			turnNote(h, turn, last),
 			(turn.state !== "running" || last) &&
 				TurnFooter(h, {
 					key: `${chat}:${turn.id}`,

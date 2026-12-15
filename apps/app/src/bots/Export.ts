@@ -56,6 +56,7 @@ export const conversationText = (title: string, bot: string, turns: ReadonlyArra
 				...(steps === 0
 					? []
 					: [`_It took ${steps} ${steps === 1 ? "step" : "steps"}, not included here._`]),
+				...(turn.capped === undefined ? [] : [`_${turn.capped}_`]),
 				...(ended === null ? [] : [`_${ended}_`]),
 			]
 		}),
