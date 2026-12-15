@@ -13,6 +13,7 @@ import { CodeChangesPage, fileByKey, fileShown, pathParts } from "../src/CodeCha
 import { layoutNamed } from "../src/CodeDiffLayout.ts"
 import { HostReview, HostWork, SendComments, SessionPatch } from "../src/CodeRun.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -32,7 +33,10 @@ const Stage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => CodeChangesPage(h, { key: "page", props: { id: "code_one" } }),
+			view: () =>
+				ToastProvider(h, {
+					view: () => CodeChangesPage(h, { key: "page", props: { id: "code_one" } }),
+				}),
 		}),
 })
 
