@@ -7,11 +7,15 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import { ChatAppApi } from "@kira/wire/ChatAppApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -149,7 +153,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 				)
 			: Effect.succeed(checkfu)
 
-	const read = (bot: string): Answer =>
+	const linkRead = (bot: string) =>
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			const state = linkOf(bot, actor.by)
@@ -162,7 +166,7 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 							Effect.map((all) => all.map((each) => ({ at: each.last_activity_at }))),
 							Effect.orElseSucceed(() => []),
 						)
-			return shown({ ...state, conversations: said })
+			return { ...state, conversations: said }
 		})
 
 	const give = (bot: string): Answer =>
@@ -266,16 +270,28 @@ export const makeChatAppRoutes = (board: Board, checkfu: Checkfu | undefined) =>
 		})
 
 	/** The chat apps the agent service can bind, as its catalogue lists them: by id and name. */
-	const apps: Answer = Effect.gen(function* () {
+	const appsRead = Effect.gen(function* () {
 		yield* actorOf
 		const service = yield* host
 		const page = yield* Effect.mapError(service.catalogEntries({ kind: "channel" }), unkept)
-		return shown({ apps: page.data.map((each) => ({ id: each.id, name: each.name })) })
+		return { apps: page.data.map((each) => ({ id: each.id, name: each.name })) }
 	})
 
+	const chatAppsGroup = HttpApiBuilder.group(ChatAppApi, "chatApps", (handlers) =>
+		handlers
+			.handle("list", () =>
+				Effect.andThen(unkeptAnswer, declared(appsRead, "chat app: linking failed")),
+			)
+			.handle("bot", ({ params }) =>
+				Effect.andThen(unkeptAnswer, declared(linkRead(params.bot), "chat app: linking failed")),
+			),
+	)
+
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", "/api/chat-apps", answering(apps)),
-		HttpRouter.add("GET", "/api/bots/:bot/chat-app", ofBot(read)),
+		HttpApiBuilder.layer(ChatAppApi).pipe(
+			Layer.provide(chatAppsGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("POST", "/api/bots/:bot/chat-app", ofBot(give)),
 		HttpRouter.add("DELETE", "/api/bots/:bot/chat-app", ofBot(remove)),
 	)
