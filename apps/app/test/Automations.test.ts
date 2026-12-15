@@ -827,6 +827,34 @@ describe("a new automation", () => {
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 
+	it("draws a step's paths side by side, and puts a step inside one", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Add a step at the end$/u }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Approval" }))
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Approve: Yes" })).toExist()
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Approve: No" })).toExist()
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Add a step at the end in Approve, path 1" }),
+			)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 3, Wait" })).toExist()
+			// an approval asks something of a person: said when it is saved with nothing
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("alert"),
+						Locator.text("Say what the person is asked", { exact: false }),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes nothing for a draft that can't be written, nor for one left", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -2160,7 +2188,7 @@ describe("an automation's page", () => {
 			const saved = board.automations.versions("a1").find((each) => each.number === 2)?.definition
 			assert.deepStrictEqual(saved?.steps["wait"], { kind: "wait", seconds: 30, next: null })
 			assert.strictEqual(saved?.start, "summarize")
-			// written to branch, the builder can't show it, and says so
+			// written to go back to a step it came from, the builder can't show it, and says so
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
@@ -2168,7 +2196,7 @@ describe("an automation's page", () => {
 				...morning,
 				steps: {
 					...morning.steps,
-					summarize: { kind: "approve", message: "Go?", yes: "post", no: null },
+					summarize: { kind: "agent", prompt: "Again", next: "summarize" },
 				},
 			})
 			yield* page.type(HtmlLocator.label("Draft from version 2"), branching)
