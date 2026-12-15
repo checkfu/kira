@@ -194,8 +194,12 @@ export const makeAutomationAct = (board: Board, actKey: string) => {
 				const seed = [...crypto.getRandomValues(new Uint8Array(10))]
 					.map((byte) => byte.toString(16).padStart(2, "0"))
 					.join("")
+				const admitted = board.bots.admit(acting.person, acting.bot, "mcp", at)
 				return {
-					actor: board.bots.admit(acting.person, acting.bot, "mcp", at),
+					// a run started from outside (a webhook, a form, a stranger's words) marks what it
+					// writes as from outside, as a bot that has read outside words does: only a mark,
+					// nothing is refused for it
+					actor: acting.outside ? { ...admitted, outside: true } : admitted,
 					inRun: run,
 					link: (where) => where,
 					newId: (type) => `${type}_${seed}`,
