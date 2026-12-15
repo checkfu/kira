@@ -1,6 +1,6 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
@@ -8,7 +8,16 @@ import { FilterButton, FilterChipRow } from "./FilterParts.ts"
 import type { FilterButtonMessages } from "./FilterParts.ts"
 import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
 import type { BotChoice, Label } from "./Kira.ts"
+import {
+	canBeNot,
+	DUE_PRESETS,
+	FILTER_LABELS,
+	FILTER_TAKES,
+	FilterField,
+	WHEN_PRESETS,
+} from "@kira/board/IssueFilters"
 import { Status } from "@kira/board/Issues"
+import { dueSpan, timeSpan } from "./FilterWhen.ts"
 import type { Person, Priority } from "./Issue.ts"
 import type { Project } from "./Project.ts"
 
@@ -18,18 +27,8 @@ import type { Project } from "./Project.ts"
 
 const NONE = ":none"
 
-export const FilterField = Schema.Literals([
-	"status",
-	"priority",
-	"assignee",
-	"delegate",
-	"project",
-	"archived",
-	"parent",
-	"outside",
-	"labels",
-])
-export type FilterField = typeof FilterField.Type
+// The fields, their words and what each takes are one table the address and saved views read too.
+export { FilterField } from "@kira/board/IssueFilters"
 
 /** What the filter keeps: each field's values, empty when the field doesn't narrow the list. */
 export const Chosen = Schema.Struct({
@@ -45,6 +44,17 @@ export const Chosen = Schema.Struct({
 	outside: Schema.Array(Schema.String),
 	/** label ids: issues carrying any of them */
 	labels: Schema.Array(Schema.String),
+	/** who filed it, by email */
+	creator: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** "overdue", "week" or "none" */
+	due: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** "today", "week" or "month": when it was filed, and when it last changed */
+	created: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	updated: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** words every one of which the title holds */
+	title: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** the fields turned round: "is not" */
+	not: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type Chosen = typeof Chosen.Type
 export const nothingChosen: Chosen = {
@@ -57,7 +67,23 @@ export const nothingChosen: Chosen = {
 	parent: [],
 	outside: [],
 	labels: [],
+	creator: [],
+	due: [],
+	created: [],
+	updated: [],
+	title: [],
+	not: [],
 }
+
+/** The filter with one field taken off, and its "is not" with it. */
+export const withoutField = (chosen: Chosen, field: FilterField): Chosen => ({
+	...chosen,
+	[field]: [],
+	not: chosen.not.filter((each) => each !== field),
+})
+
+/** Whether a field is turned round: "is not". */
+export const isNot = (chosen: Chosen, field: FilterField): boolean => chosen.not.includes(field)
 
 /** What a list does with archived issues: one choice of three, hiding them unless asked. */
 export const ArchivedChoice = Schema.Literals(["hide", "show", "only"])
@@ -108,7 +134,12 @@ export const FilterMenu = Schema.NullOr(
 )
 export type FilterMenu = typeof FilterMenu.Type
 
-const MANY: ReadonlySet<FilterField> = new Set(["status", "priority", "labels"])
+const MANY: ReadonlySet<FilterField> = new Set(
+	FilterField.literals.filter((field) => FILTER_TAKES[field] === "many"),
+)
+
+/** The menu item that turns a field round, "is not": picked, it leaves the menu where it is. */
+const NOT = ":not"
 
 /** The menu and what is chosen, after a pick. */
 interface Picked {
@@ -139,6 +170,19 @@ export const picked = (menu: FilterMenu, chosen: Chosen, value: string): Picked 
 			: { menu, chosen }
 	}
 	const field = menu.step
+	if (value === NOT) {
+		return canBeNot(field)
+			? {
+					menu,
+					chosen: {
+						...chosen,
+						not: chosen.not.includes(field)
+							? chosen.not.filter((each) => each !== field)
+							: [...chosen.not, field],
+					},
+				}
+			: { menu, chosen }
+	}
 	if (field === "archived") {
 		const choice = decodeArchived(value)
 		return {
@@ -168,28 +212,83 @@ const decodePriorities = Schema.decodeUnknownOption(
 /** A one-value field's choice: its value, or null for "no one" or "no project". */
 const one = (values: ReadonlyArray<string>) => (values[0] === NONE ? null : values[0])
 
-/** The board's filter for what is chosen: statuses and priorities, an assignee, a project. */
-export const filterOf = (chosen: Chosen) => {
+/**
+ * The board's filter for what is chosen: statuses and priorities, an assignee, a project, the dates
+ * and words. A field turned round ("is not") goes in `without`, or flips its span. `now` is the
+ * clock the ready-made date spans are worked from.
+ */
+export const filterOf = (chosen: Chosen, now: Date = new Date()) => {
 	const statuses = decodeStatuses(chosen.status)
 	const priorities = decodePriorities(chosen.priority)
-	return {
-		...(chosen.status.length > 0 && statuses._tag === "Some"
+	const not = (field: FilterField) => chosen.not.includes(field) && canBeNot(field)
+	const hasStatuses = chosen.status.length > 0 && statuses._tag === "Some"
+	const hasPriorities = chosen.priority.length > 0 && priorities._tag === "Some"
+	const due = chosen.due[0] === undefined ? undefined : dueSpan(chosen.due[0], now)
+	const created = chosen.created[0] === undefined ? undefined : timeSpan(chosen.created[0], now)
+	const updated = chosen.updated[0] === undefined ? undefined : timeSpan(chosen.updated[0], now)
+	const words = chosen.title[0]?.trim() ?? ""
+	const without = {
+		...(hasStatuses && not("status") && statuses._tag === "Some"
 			? { statuses: statuses.value satisfies ReadonlyArray<Status> }
 			: {}),
-		...(chosen.priority.length > 0 && priorities._tag === "Some"
+		...(hasPriorities && not("priority") && priorities._tag === "Some"
 			? { priorities: priorities.value satisfies ReadonlyArray<Priority> }
 			: {}),
-		...(chosen.assignee.length > 0 ? { assignee: one(chosen.assignee) ?? null } : {}),
-		...(chosen.delegate.length > 0 ? { delegate: one(chosen.delegate) ?? null } : {}),
-		...(chosen.project.length > 0 ? { project: one(chosen.project) ?? null } : {}),
+		...(chosen.assignee.length > 0 && not("assignee")
+			? { assignees: [one(chosen.assignee) ?? null] }
+			: {}),
+		...(chosen.delegate.length > 0 && not("delegate")
+			? { delegates: [one(chosen.delegate) ?? null] }
+			: {}),
+		...(chosen.project.length > 0 && not("project")
+			? { projects: [one(chosen.project) ?? null] }
+			: {}),
+		...(chosen.parent.length > 0 && not("parent") ? { parents: [one(chosen.parent) ?? null] } : {}),
+		...(chosen.labels.length > 0 && not("labels") ? { labels: chosen.labels } : {}),
+		...(chosen.creator.length > 0 && not("creator") && one(chosen.creator) !== null
+			? { creators: [one(chosen.creator) ?? ""] }
+			: {}),
+	}
+	return {
+		...(hasStatuses && !not("status") && statuses._tag === "Some"
+			? { statuses: statuses.value satisfies ReadonlyArray<Status> }
+			: {}),
+		...(hasPriorities && !not("priority") && priorities._tag === "Some"
+			? { priorities: priorities.value satisfies ReadonlyArray<Priority> }
+			: {}),
+		...(chosen.assignee.length > 0 && !not("assignee")
+			? { assignee: one(chosen.assignee) ?? null }
+			: {}),
+		...(chosen.delegate.length > 0 && !not("delegate")
+			? { delegate: one(chosen.delegate) ?? null }
+			: {}),
+		...(chosen.project.length > 0 && !not("project")
+			? { project: one(chosen.project) ?? null }
+			: {}),
+		...(chosen.creator.length > 0 && !not("creator") && one(chosen.creator) !== null
+			? { createdBy: one(chosen.creator) ?? "" }
+			: {}),
+		...(Object.keys(without).length > 0 ? { without } : {}),
+		...(due === undefined
+			? {}
+			: { due: { ...due, ...(not("due") ? { not: true as const } : {}) } }),
+		...(created === undefined
+			? {}
+			: { created: { ...created, ...(not("created") ? { not: true as const } : {}) } }),
+		...(updated === undefined
+			? {}
+			: { updated: { ...updated, ...(not("updated") ? { not: true as const } : {}) } }),
+		...(words === ""
+			? {}
+			: { title: { text: words, ...(not("title") ? { not: true as const } : {}) } }),
 		// the board answers archived ones too or not at all: "only" is narrowed by the list (`keptBy`)
 		...(archivedChoice(chosen.archived) === "hide" ? {} : { archived: true }),
-		...(chosen.parent.length > 0 ? { parent: one(chosen.parent) ?? null } : {}),
+		...(chosen.parent.length > 0 && !not("parent") ? { parent: one(chosen.parent) ?? null } : {}),
 		...(chosen.outside[0] === "yes" || chosen.outside[0] === "no"
 			? { outside: chosen.outside[0] === "yes" }
 			: {}),
 		// read by the board, so the filter holds past the first page
-		...(chosen.labels.length > 0 ? { labels: chosen.labels } : {}),
+		...(chosen.labels.length > 0 && !not("labels") ? { labels: chosen.labels } : {}),
 	}
 }
 
@@ -197,17 +296,7 @@ export interface FilterMessages<M> extends FilterButtonMessages<M> {
 	readonly removed: (field: FilterField) => M
 }
 
-const LABELS: Readonly<Record<FilterField, string>> = {
-	status: "Status",
-	priority: "Priority",
-	assignee: "Assignee",
-	delegate: "Handed to a bot",
-	project: "Project",
-	archived: "Archived",
-	parent: "Sub-issue of",
-	outside: "Written by a connected app",
-	labels: "Labels",
-}
+const LABELS = FILTER_LABELS
 
 /** The mark each field wears on its chip. */
 const FIELD_MARKS: Readonly<Record<FilterField, IconName>> = {
@@ -220,6 +309,11 @@ const FIELD_MARKS: Readonly<Record<FilterField, IconName>> = {
 	parent: "branch",
 	outside: "plug",
 	labels: "tag",
+	creator: "person",
+	due: "calendar",
+	created: "clock",
+	updated: "clock",
+	title: "type",
 }
 
 /** Words from a bot its person doesn't trust: any of them, or none. */
@@ -245,6 +339,32 @@ const archivedField: Property = {
 		label: ARCHIVED[choice].label,
 	})),
 }
+
+/** The ready-made choices of a due-date, filed or changed field, in the words a chip and menu use. */
+const DUE_WORDS: Readonly<Record<(typeof DUE_PRESETS)[number], string>> = {
+	overdue: "Overdue",
+	week: "This week",
+	none: "No due date",
+}
+const WHEN_WORDS: Readonly<Record<(typeof WHEN_PRESETS)[number], string>> = {
+	today: "Today",
+	week: "This week",
+	month: "This month",
+}
+const presetField = (
+	key: "due" | "created" | "updated",
+	words: Readonly<Record<string, string>>,
+): Property => ({
+	key,
+	label: LABELS[key],
+	kind: "select",
+	required: true,
+	options: Object.entries(words).map(([value, label]) => ({ value, label })),
+})
+
+/** The one menu item that turns a field round: ticked when it is. */
+const notItems = (chosen: Chosen, field: FilterField) =>
+	canBeNot(field) ? [{ value: NOT, label: "Is not", checked: isNot(chosen, field) }] : []
 
 /** What a list's filter reads its fields and their values from. */
 export interface FilterData {
@@ -273,6 +393,11 @@ const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
 	),
 	archivedField,
 	outsideField,
+	// who filed it: the people, as the assignee's are
+	{ ...assigneeField(options.people), key: "creator", label: LABELS.creator },
+	presetField("due", DUE_WORDS),
+	presetField("created", WHEN_WORDS),
+	presetField("updated", WHEN_WORDS),
 	{
 		key: "parent",
 		label: LABELS.parent,
@@ -299,7 +424,7 @@ const valuesFound = (
 	return typed === ""
 		? []
 		: FilterField.literals
-				.filter((key) => !fixed.has(key) && key !== "archived")
+				.filter((key) => !fixed.has(key) && key !== "archived" && FILTER_TAKES[key] !== "typed")
 				.flatMap((key) => {
 					const field = fields.find((f) => f.key === key)
 					return field === undefined
@@ -356,9 +481,13 @@ export const FilterChips = <M, R = never>(
 				words:
 					key === "archived"
 						? ARCHIVED[archivedChoice(chosen.archived)].label
-						: chosen[key].map((value) => valueLabel(fields, key, value)).join(", "),
-				// the only operator a filter has; an archived filter's value is its own sentence
-				is: key !== "archived",
+						: key === "title"
+							? `${isNot(chosen, key) ? "doesn't contain" : "contains"} “${chosen.title[0] ?? ""}”`
+							: chosen[key].map((value) => valueLabel(fields, key, value)).join(", "),
+				// "is" or "is not" between the field and what it keeps; an archived filter's value, and
+				// the words of a title, are a sentence of their own
+				is: key !== "archived" && key !== "title",
+				not: isNot(chosen, key) && canBeNot(key),
 			})),
 		removed: options.removed,
 		reopened: options.reopened,
@@ -386,14 +515,27 @@ export const FilterBar = <M>(
 			: menu.step === "fields"
 				? [
 						...FilterField.literals
-							.filter((key) => !fixed.has(key))
+							// the title is typed, not opened: its words are offered below once there are some
+							.filter((key) => !fixed.has(key) && FILTER_TAKES[key] !== "typed")
 							.map((key) => ({ value: key, label: LABELS[key], checked: chosen[key].length > 0 })),
+						...(menu.query.trim() === "" || fixed.has("title")
+							? []
+							: [
+									{
+										value: `title:${menu.query.trim()}`,
+										label: `Title contains “${menu.query.trim()}”`,
+										checked: false,
+									},
+								]),
 						// typing finds a value of any field at once: "Status › Todo"
 						...valuesFound(fields, fixed, chosen, menu.query),
 					]
 				: picking === undefined
-					? []
+					? // the title has no values to list: only whether its words are meant or ruled out
+						notItems(chosen, menu.step)
 					: [
+							// turned round, "is not": ticked, it keeps what the values do not
+							...notItems(chosen, menu.step),
 							// a field that is always something offers no "none"
 							...(MANY.has(menu.step) || picking.required === true
 								? []
@@ -419,7 +561,8 @@ export const FilterBar = <M>(
 		query: menu?.query ?? "",
 		items,
 		none: NONE,
-		field: picking?.label,
+		field:
+			picking?.label ?? (menu === null || menu.step === "fields" ? undefined : LABELS[menu.step]),
 		// the field list and the many-value fields stay open for the next pick
 		multi: menu !== null && (menu.step === "fields" || MANY.has(menu.step)),
 		shortcut: "F",

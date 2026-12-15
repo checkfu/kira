@@ -131,6 +131,8 @@ export interface FilterChip<K extends string> {
 	readonly words: string
 	/** "is" between the field and its words; without it they are a sentence of their own */
 	readonly is: boolean
+	/** turned round: "is not" */
+	readonly not?: boolean
 }
 
 /**
@@ -155,13 +157,16 @@ export const FilterChipRow = <M, K extends string, R = never>(
 	options.chips.length > 0 &&
 	h.div.attrs({ role: "group", "aria-label": "Filters", ...sx(styles.row) }).children(
 		h.div.attrs(sx(styles.chips)).children(
-			...options.chips.map(({ key, label, icon, words, is }) =>
+			...options.chips.map(({ key, label, icon, words, is, not }) =>
 				h.span
 					.key(key)
 					.attrs(sx(styles.chip))
 					.children(
 						h.span.attrs(sx(styles.part, styles.field)).children(FrameIcon(h, icon, 14), label),
-						is && h.span.attrs(sx(styles.part, styles.apart, styles.field)).children("is"),
+						is &&
+							h.span
+								.attrs(sx(styles.part, styles.apart, styles.field))
+								.children(not === true ? "is not" : "is"),
 						h.button
 							.attrs({
 								type: "button",

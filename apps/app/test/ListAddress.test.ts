@@ -5,6 +5,33 @@ import { chosenOf, narrows, searchOf } from "../src/ListAddress.ts"
 // An issue list's filter in its address.
 
 describe("a list's filter in its address", () => {
+	// KIR-364-era filters: who filed it, the dates, the title's words and "is not"
+	it("keeps who filed it, the dates, the title's words and what is turned round", () => {
+		const chosen = chosenOf({
+			creator: "ada@example.com",
+			due: "overdue,week", // one choice: the first
+			created: "month",
+			updated: "yesterday",
+			title: "  login page  ",
+			status: "todo",
+			not: "status,due,archived,nonsense",
+		})
+		assert.deepStrictEqual(chosen, {
+			...nothingChosen,
+			creator: ["ada@example.com"],
+			due: ["overdue"],
+			created: ["month"],
+			title: ["login page"],
+			status: ["todo"],
+			// the archived choice is a sentence, not turned round; and a field that is none is dropped
+			not: ["status", "due"],
+		})
+		assert.deepStrictEqual(chosenOf(searchOf(chosen)), chosen)
+		// "is not" on a field that keeps nothing says nothing
+		assert.deepStrictEqual(searchOf({ ...nothingChosen, not: ["status"] }), {})
+		assert.isFalse(narrows({ ...nothingChosen, not: ["status"] }))
+	})
+
 	it("reads what the filter bar could have chosen, and writes it back the same", () => {
 		const chosen = chosenOf({
 			status: "todo,in_progress",

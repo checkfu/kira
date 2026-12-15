@@ -102,6 +102,22 @@ export const IssueListed = Schema.Struct({
 })
 export type IssueListed = typeof IssueListed.Type
 
+/** A span of days an issue is due in, or none; `not` keeps what falls outside it. */
+const DueFilter = Schema.Struct({
+	from: Schema.optional(Day),
+	to: Schema.optional(Day),
+	none: Schema.optional(Schema.Boolean),
+	/** only issues still owed: not done, canceled or a duplicate */
+	open: Schema.optional(Schema.Boolean),
+	not: Schema.optional(Schema.Boolean),
+})
+/** A span of times, in milliseconds; `not` keeps what falls outside it. */
+const TimeFilter = Schema.Struct({
+	from: Schema.optional(Schema.Finite),
+	to: Schema.optional(Schema.Finite),
+	not: Schema.optional(Schema.Boolean),
+})
+
 export const IssueFilter = Schema.Struct({
 	statuses: Schema.optional(Schema.Array(Status)),
 	priorities: Schema.optional(Schema.Array(Priority)),
@@ -126,6 +142,32 @@ export const IssueFilter = Schema.Struct({
 	archived: Schema.optional(Schema.Boolean),
 	/** Words of the title, or a key like KIR-12. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	/** What an issue must not be: each field's values it may not hold, as "is not" on the filter bar. */
+	without: Schema.optional(
+		Schema.Struct({
+			statuses: Schema.optional(Schema.Array(Status)),
+			priorities: Schema.optional(Schema.Array(Priority)),
+			/** null stands for "no project", "no one", "no bot", "nobody's sub-issue" */
+			projects: Schema.optional(Schema.Array(Schema.NullOr(Id))),
+			assignees: Schema.optional(Schema.Array(Schema.NullOr(Email))),
+			delegates: Schema.optional(Schema.Array(Schema.NullOr(BotId))),
+			parents: Schema.optional(Schema.Array(Schema.NullOr(Id))),
+			labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
+			creators: Schema.optional(Schema.Array(Email)),
+		}),
+	),
+	/** Due on these days, inclusive; or with no due day; and, with `open`, only while it is owed. */
+	due: Schema.optional(DueFilter),
+	/** Filed, or last changed, within these times (milliseconds), inclusive. */
+	created: Schema.optional(TimeFilter),
+	updated: Schema.optional(TimeFilter),
+	/** Every one of these words in the title; with `not`, an issue that does not hold them all. */
+	title: Schema.optional(
+		Schema.Struct({
+			text: Schema.String.check(Schema.isMaxLength(200)),
+			not: Schema.optional(Schema.Boolean),
+		}),
+	),
 	/** Only the issues with these numbers: what a page that names issues reads them with, in one read. */
 	numbers: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(100))),
 })
@@ -357,6 +399,25 @@ export const containing = (text: string, words: string, title: string, rowid: st
 	return { where, binds }
 }
 
+/** `column` holds none of `values`; a null among them is "has one". Binds what it asks. */
+const notAmong = (
+	column: string,
+	values: ReadonlyArray<string | null>,
+	binds: Array<Bind>,
+): string => {
+	const real = values.filter((value): value is string => value !== null)
+	const none = values.includes(null)
+	if (real.length > 0) {
+		binds.push(JSON.stringify(real))
+	}
+	const outside = `${column} NOT IN (SELECT value FROM json_each(?))`
+	return none
+		? real.length > 0
+			? `(${column} IS NOT NULL AND ${outside})`
+			: `${column} IS NOT NULL`
+		: `(${column} IS NULL OR ${outside})`
+}
+
 const whereOf = (filter: IssueFilter, prefix: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
@@ -414,6 +475,83 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 				AND c.seq = (SELECT MAX(seq) FROM changes
 					WHERE type = c.type AND record = c.record AND field = c.field)
 			UNION ALL SELECT 1 ${COPIED_STILL} AND c.type = 'issue' AND c.record = issues.id)`)
+	}
+	const out = filter.without
+	if (out?.statuses !== undefined && out.statuses.length > 0) {
+		where.push("issues.status NOT IN (SELECT value FROM json_each(?))")
+		binds.push(JSON.stringify(out.statuses))
+	}
+	if (out?.priorities !== undefined && out.priorities.length > 0) {
+		where.push("issues.priority NOT IN (SELECT value FROM json_each(?))")
+		binds.push(JSON.stringify(out.priorities))
+	}
+	for (const [column, values] of [
+		["issues.project", out?.projects],
+		["issues.assignee", out?.assignees],
+		["issues.delegate", out?.delegates],
+		["issues.parent", out?.parents],
+	] as const) {
+		if (values !== undefined && values.length > 0) {
+			where.push(notAmong(column, values, binds))
+		}
+	}
+	if (out?.labels !== undefined && out.labels.length > 0) {
+		where.push(
+			"NOT EXISTS (SELECT 1 FROM json_each(issues.labels) WHERE value IN (SELECT value FROM json_each(?)))",
+		)
+		binds.push(JSON.stringify(out.labels))
+	}
+	if (out?.creators !== undefined && out.creators.length > 0) {
+		where.push(`NOT EXISTS (SELECT 1 FROM changes AS c
+			WHERE c.type = 'issue' AND c.record = issues.id AND c.field = 'created'
+				AND (c.by IN (SELECT value FROM json_each(?)) OR c.on_behalf IN (SELECT value FROM json_each(?))))`)
+		binds.push(JSON.stringify(out.creators), JSON.stringify(out.creators))
+	}
+	const due = filter.due
+	if (due !== undefined) {
+		const parts: Array<string> = []
+		if (due.none === true) {
+			parts.push("issues.due IS NULL")
+		}
+		if (due.from !== undefined) {
+			parts.push("issues.due >= ?")
+			binds.push(due.from)
+		}
+		if (due.to !== undefined) {
+			parts.push("issues.due <= ?")
+			binds.push(due.to)
+		}
+		if (due.open === true) {
+			parts.push("issues.status NOT IN ('done', 'canceled', 'duplicate')")
+		}
+		if (parts.length > 0) {
+			// a missing due day is not inside any span: the test is never null, so "not" keeps it
+			where.push(`${due.not === true ? "NOT " : ""}COALESCE(${parts.join(" AND ")}, 0)`)
+		}
+	}
+	for (const [column, span] of [
+		["issues.created_at", filter.created],
+		["issues.updated_at", filter.updated],
+	] as const) {
+		if (span?.from === undefined && span?.to === undefined) {
+			continue
+		}
+		const parts: Array<string> = []
+		if (span.from !== undefined) {
+			parts.push(`${column} >= ?`)
+			binds.push(span.from)
+		}
+		if (span.to !== undefined) {
+			parts.push(`${column} <= ?`)
+			binds.push(span.to)
+		}
+		where.push(`${span.not === true ? "NOT " : ""}(${parts.join(" AND ")})`)
+	}
+	const typed = filter.title?.text.split(/\s+/u).filter((word) => word !== "") ?? []
+	if (filter.title !== undefined && typed.length > 0) {
+		const holds = typed.map(() => "issues.title LIKE ? ESCAPE '\\'").join(" AND ")
+		where.push(`${filter.title.not === true ? "NOT " : ""}(${holds})`)
+		binds.push(...typed.map((word) => `%${word.replaceAll(/[\\%_]/gu, (each) => `\\${each}`)}%`))
 	}
 	const text = filter.text ?? ""
 	// what holds the words: an issue's title and description
