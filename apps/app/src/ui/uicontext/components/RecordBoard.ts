@@ -19,6 +19,7 @@ import { choiceValue, editorOf, picksMany, Pill, Property, PropertyOption, Value
 import { BOARD_MOVE_KEYS, BOARD_OPEN_KEY, boardBeside, boardMoveOf, boardShortcuts, boardStep } from "./RecordBoard.core.ts"
 import type { BoardDirection } from "./RecordBoard.core.ts"
 import { NONE, pickerItems } from "./RecordList.ts"
+import { MarkedValue, RecordKey } from "./RecordMarks.ts"
 import { sx } from "./Sx.ts"
 import { color, corner, font, space, stroke, weight } from "./tokens.stylex.ts"
 
@@ -50,6 +51,15 @@ export const BoardCard = /* @__PURE__ */ Schema.Struct({
 	level: Schema.optional(Glyph),
 	/** what the card carries, each the chip a list's row draws for it: its labels, its project */
 	chips: Schema.optional(Schema.Array(PropertyOption)),
+	/** a value with a mark before it, after its level: a clock and the time left ("3h left"); red once late */
+	marked: Schema.optional(
+		Schema.Struct({
+			icon: Schema.Literals(["clock", "calendar"]),
+			label: Schema.String,
+			note: Schema.String,
+			tone: Schema.Literals(["quiet", "danger"]),
+		}),
+	),
 	/** who the card is with, drawn at its corner: the words for no one when it has nobody; left out, nothing is drawn */
 	person: Schema.optional(
 		Schema.Union([
@@ -463,7 +473,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 														h.div
 															.attrs(sx(styles.top))
 															.children(
-																card.overline,
+																card.overline !== undefined && RecordKey(h, card.overline),
 																h.span.attrs(sx(styles.spacer)),
 																card.person?._tag === "One" && Avatar(h, card.person, 18),
 																card.person?._tag === "NoOne" && NoOne(h, card.person.label, 18),
@@ -474,11 +484,12 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 															card.mark !== undefined && h.span.attrs(sx(styles.mark)).children(GlyphView(h, card.mark, 14)),
 															h.span.attrs(sx(styles.title)).children(card.title),
 														),
-													(card.level !== undefined || (card.chips ?? []).length > 0 || card.day !== undefined) &&
+													(card.level !== undefined || card.marked !== undefined || (card.chips ?? []).length > 0 || card.day !== undefined) &&
 														h.div
 															.attrs(sx(styles.chips))
 															.children(
 																card.level !== undefined && h.span.attrs(sx(styles.level)).children(GlyphView(h, card.level, 14)),
+																card.marked !== undefined && MarkedValue(h, card.marked, card.marked.label),
 																...(card.chips ?? []).map((chip) => Pill(h, chip)),
 																card.day !== undefined &&
 																	h.span.attrs(sx(styles.day, card.day.tone === "danger" && styles.danger)).children(card.day.label),

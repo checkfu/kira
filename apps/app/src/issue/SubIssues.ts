@@ -14,6 +14,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { RecordKey } from "../ui/uicontext/components/RecordMarks.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // An issue's sub-issues, and the field that adds one. The part keeps what is being typed and
@@ -40,6 +41,7 @@ const styles = stylex.create({
 	row: { display: "flex", alignItems: "center", gap: 8 },
 	grow: { flexGrow: 1 },
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
+	title: { fontSize: font.sm, fontWeight: 500 },
 })
 
 const statusGlyph = (status: string) =>
@@ -141,7 +143,11 @@ export const SubIssues = Html.component({
 						glyph === undefined ? null : GlyphView(h, glyph, 14),
 						h.a
 							.attrs({ href: issueHref(prefix, sub), ...sx(styles.link) })
-							.children(`${issueKey(prefix, sub)} ${sub.title}`),
+							.children(
+								RecordKey(h, issueKey(prefix, sub)),
+								" ",
+								h.span.attrs(sx(styles.title)).children(sub.title),
+							),
 					)
 			}),
 			!archived &&

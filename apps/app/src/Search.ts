@@ -22,6 +22,7 @@ import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
+import { RecordKey } from "./ui/uicontext/components/RecordMarks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -68,7 +69,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { channelName, CreateChannel, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { saidIn } from "./Mentions.ts"
-import { projectRing } from "./Project.ts"
+import { projectStatusLabel } from "./Project.ts"
 import {
 	AppRoute,
 	atMessage,
@@ -137,8 +138,10 @@ interface Hit {
 	readonly href: string
 	/** An issue's key, which Enter opens when the words name it; empty for the rest. */
 	readonly key: string
-	/** What kind of thing it is, first on every row: an issue's status, a project's ring, an icon. */
-	readonly lead: { readonly glyph: Glyph } | { readonly icon: FrameIconName }
+	/** What kind of thing it is, first on every row: an issue's status, or an icon; `note` is said on hover. */
+	readonly lead:
+		| { readonly glyph: Glyph }
+		| { readonly icon: FrameIconName; readonly note?: string | undefined }
 	/** Its title; a message's words around the first one asked for. */
 	readonly title: string
 	/** Where it is, dim after the title: an issue's key, a file's kind, where a message was said. */
@@ -252,7 +255,7 @@ const groupsOf = (
 					{
 						id: project.id,
 						key: "",
-						lead: { glyph: projectRing(project.status) },
+						lead: { icon: "cube", note: projectStatusLabel[project.status] },
 						title: project.title,
 						context: undefined,
 						archived: project.archived,
@@ -590,15 +593,7 @@ const styles = stylex.create({
 	},
 	mark: { display: "grid", placeItems: "center", width: 16, flexShrink: 0, color: color.muted },
 	// an issue's key, at the row's end: never broken over two lines
-	key: {
-		flexShrink: 0,
-		minWidth: 64,
-		textAlign: "end",
-		whiteSpace: "nowrap",
-		color: color.muted,
-		fontWeight: 400,
-		fontVariantNumeric: "tabular-nums",
-	},
+	key: { minWidth: 64, textAlign: "end" },
 	title: {
 		flexGrow: 1,
 		minWidth: 0,
@@ -1265,7 +1260,11 @@ const SearchShown = Html.component({
 						.on("click", SearchMessage.ChangedOpen({ open: false }))
 						.children(
 							h.span
-								.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+								.attrs({
+									"aria-hidden": "true",
+									title: "note" in hit.lead ? hit.lead.note : undefined,
+									...sx(styles.mark),
+								})
 								.children(
 									"glyph" in hit.lead
 										? GlyphView(h, hit.lead.glyph, 14)
@@ -1274,9 +1273,9 @@ const SearchShown = Html.component({
 							h.span.attrs(sx(styles.title)).children(hit.title),
 							hit.context === undefined
 								? null
-								: h.span
-										.attrs(sx(hit.key === "" ? styles.context : styles.key))
-										.children(hit.context),
+								: hit.key === ""
+									? h.span.attrs(sx(styles.context)).children(hit.context)
+									: RecordKey(h, hit.context, styles.key),
 							hit.archived ? h.span.attrs(sx(styles.archived)).children("Archived") : null,
 						),
 				)
