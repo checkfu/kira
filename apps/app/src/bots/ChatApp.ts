@@ -29,6 +29,8 @@ const LinkState = Schema.Struct({
 			at: Schema.Int,
 		}),
 	),
+	/** when messages last came in by the app, newest first as the service gives them */
+	conversations: Schema.Array(Schema.Struct({ at: Schema.String })),
 	groups: Schema.Boolean,
 })
 export type LinkState = typeof LinkState.Type
@@ -117,11 +119,25 @@ const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: space.sm, maxInlineSize: "28rem" },
 })
 
-/** What the line says of a member's link: which conversation, or what linking does. */
-export const linkWords = (state: LinkState, name: string): string =>
-	state.link === null
-		? `Link your own private conversation with ${name}'s chat app: what you write there reaches ${name} under your own sign-ins, never a teammate's. A group conversation in the app can't be linked.`
-		: `Your private conversation ${state.link.space} is linked: what you write there reaches ${name} under your own sign-ins. The app's token and signing secret are never shown again.`
+/** What the line says of a member's link: which conversation, when it last heard, or what linking does. */
+export const linkWords = (state: LinkState, name: string): string => {
+	if (state.link === null) {
+		return `Link your own private conversation in your team's chat app to ${name}: what you write there reaches ${name} under your own sign-ins, never a teammate's. The app itself is made once by someone on your team, which is their own step; a group conversation in it can't be linked.`
+	}
+	const last = state.conversations
+		.map((each) => new Date(each.at))
+		.filter((when) => !Number.isNaN(when.getTime()))
+		.sort((a, b) => b.getTime() - a.getTime())
+		.at(0)
+	return [
+		`Your private conversation ${state.link.space} is linked: what you write there reaches ${name} under your own sign-ins. The app's token and signing secret are never shown again.`,
+		last === undefined
+			? null
+			: `Last message from the app: ${last.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`,
+	]
+		.filter((part) => part !== null)
+		.join(" ")
+}
 
 export const WRONG_SECRET = "A token and a signing secret are 8 characters or more, with no spaces."
 export const WRONG_ID =
