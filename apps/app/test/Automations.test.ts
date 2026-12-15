@@ -3433,6 +3433,30 @@ describe("an automation that runs as someone else", () => {
 
 describe("leaving a draft that isn't saved", () => {
 	const leave = HtmlLocator.role("dialog", { name: "Leave without saving?" })
+	it("on a new automation, a second press after its save opens that one and makes no other", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Summarize the week."),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			// its page is on the way, and this one still stands
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Opening…" }))
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const made = board.automations.list()
+		assert.strictEqual(made.length, 1)
+		assert.strictEqual(made[0]?.latest, 1)
+		assert.strictEqual(at, automationHref(made[0]?.id ?? ""))
+	})
+
 	const leaveDraft = HtmlLocator.role("dialog", { name: "Leave without saving this draft?" })
 
 	it("on a new automation, asks before a move away once it is written in, and goes on a yes", async () => {

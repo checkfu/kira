@@ -68,7 +68,8 @@ const asking = (on: EventOn, field: string, as?: Operator, column?: FieldKind): 
 
 /** A condition just added: the first field its record is asked about. */
 export const newCondition = (on: EventOn): FormCondition =>
-	asking(on, FIELDS[on].find((each) => each.offered)?.field ?? "")
+	// a row's table has its own picker
+	asking(on, FIELDS[on].find((each) => each.offered && each.field !== "table_id")?.field ?? "")
 
 /** A condition after one of its parts is changed. */
 export const conditionWith = (

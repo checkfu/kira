@@ -17,6 +17,10 @@ export const ITEM = "__item"
 export const MORE = "__more"
 export const BACK = "__back"
 
+/** Which item a run failed at, as its line says it after its step's name, and as the page reads it. */
+export const atItem = (at: number, of: number): string => `At item ${at} of ${of}.`
+export const AT_ITEM = /^[a-z][a-z0-9_]*: At item (\d+) of (\d+)\. /u
+
 /** A loop and the bot's step it runs for each item; undefined for any other step. */
 export const botLoopOf = (
 	definition: Definition,

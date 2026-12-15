@@ -14,6 +14,7 @@ import {
 	endedWith,
 	failedAt,
 	NO_STEP_FAILED,
+	runFailedWords,
 	runWhyWords,
 	STEP_FAILED,
 	stepRows,
@@ -327,6 +328,22 @@ describe("a run's steps as rows", () => {
 			"Ping failed. Trying again…",
 		)
 		assert.isUndefined(tryingAgain([ranStep({ step: "a" })]))
+	})
+
+	it("says which item of a loop the step failed at", () => {
+		const fourth = [
+			ranStep({ step: "ask", kind: "agent", item: { at: 3, of: 7 } }),
+			ranStep({ step: "ask", kind: "agent", item: { at: 4, of: 7 }, failed: "No." }),
+		]
+		assert.strictEqual(failedAt(fourth)?.words, "Failed at Ask, item 4 of 7.")
+		assert.strictEqual(tryingAgain(fourth), "Ask failed at item 4 of 7. Trying again…")
+		// from the run's own line, where its steps aren't read
+		assert.strictEqual(
+			runFailedWords("ask: At item 4 of 7. No.", {
+				ask: { kind: "agent", prompt: "Read it.", next: null },
+			}),
+			"Failed at Ask, item 4 of 7.",
+		)
 	})
 
 	it("names a step never named by its kind, as the page's step rows do", () => {
