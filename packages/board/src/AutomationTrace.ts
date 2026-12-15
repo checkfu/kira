@@ -125,6 +125,10 @@ const eachTime = (step: TraceStep, wrote: Step | undefined): ReadonlyArray<Trace
 		: [ranStep({ step: wrote.each, within: step.step })]
 }
 
+/** A step with what it gave back as a trace shows it. */
+const shown = (step: TraceStep): TraceStep =>
+	step.output === null ? step : { ...step, output: shownOutput(step.output) }
+
 /**
  * The steps Checkfu ran, each with what its version wrote, then the version's steps the run never
  * came to. A step inside a loop or an at-once step stands under it, run or not. With no version to
@@ -137,8 +141,6 @@ export const withWritten = (
 	ran: ReadonlyArray<TraceStep>,
 	trigger: Json | null = null,
 ): ReadonlyArray<TraceStep> => {
-	const shown = (step: TraceStep): TraceStep =>
-		step.output === null ? step : { ...step, output: shownOutput(step.output) }
 	if (definition === null) {
 		return ran.map(shown)
 	}

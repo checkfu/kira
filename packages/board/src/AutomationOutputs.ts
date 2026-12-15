@@ -78,6 +78,9 @@ export const localStep = (visit: StepOutput): TraceStep => {
 		tokens: null,
 		micros: null,
 		went: null,
+		failedAs: null,
+		within: null,
+		item: null,
 	}
 }
 

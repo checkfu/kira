@@ -17,16 +17,18 @@ import { listed } from "./ScheduleWords.ts"
 // An automation's steps as a person reads them: in the order a run takes them from its start, each
 // path, loop and branch set in under the step it leaves from, and what each step fills in at run time.
 
+/** The step a path goes to, by its number and name: "step 6, Done"; null where it goes to none. */
+const stepNumbered = ({ to, number }: Pick<Way, "to" | "number">): string | null =>
+	to === null || number === null ? null : `step ${number}, ${nameWords(to)}`
+
 /**
  * A way out that does not lead to the step set in right under it, as a line on the step: where the
  * path goes, by the number a person reads, or that it ends the run. "If it fails, goes to step 6, Done".
  * A path that stops inside a loop or a branch ends that item or that branch, and the run goes on.
  */
 export const wayWords = (definition: Definition, way: Way): string => {
-	const step = (to: { readonly to: string | null; readonly number: number | null }) =>
-		to.to === null || to.number === null ? null : `step ${to.number}, ${nameWords(to.to)}`
-	const next = step(way)
-	const after = way.inside === null ? null : step(way.inside)
+	const next = stepNumbered(way)
+	const after = way.inside === null ? null : stepNumbered(way.inside)
 	const where =
 		next !== null
 			? `goes to ${next}`
