@@ -306,7 +306,7 @@ export const FIELDS: Readonly<Record<EventOn, ReadonlyArray<FieldWords>>> = {
 		offered("command", "Action it asks for", TEXT),
 		offered("answer", "Answer", choice(ANSWER_WORDS)),
 		offered("why", "Reason", TEXT),
-		offered("asked", "What it asks for", TEXT),
+		offered("asked", "Request", TEXT),
 		kept("may_answer", "Who may answer", TEXT),
 		kept("name", "Name", TEXT),
 		kept("message", "Message", TEXT),
@@ -471,6 +471,10 @@ export const fieldValueWords = (holds: Holds, value: ConditionValue, nameOf: Nam
 /** A label inside a sentence: "its due date". */
 const inSentence = ({ label, own }: FieldWords): string =>
 	own === true ? label : `${label.charAt(0).toLowerCase()}${label.slice(1)}`
+
+/** What started a run, by its field, as it is called inside a sentence: "due date", never "due". */
+export const startedWords = (on: EventOn | undefined, field: string): string =>
+	on === undefined ? field : inSentence(fieldAsked(on, field).words)
 
 /** What a condition asks about, as its sentence starts: "its due date", "the one who changed it". */
 export const subjectWords = (
