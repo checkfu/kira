@@ -26,6 +26,7 @@ export type DesignAction =
 	| "toggleHidden"
 	| "toggleLocked"
 	| "toggleAbsolute"
+	| "toggleClip"
 	| "forward"
 	| "back"
 	| "delete"
@@ -460,6 +461,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Hide or show the selected layer",
 		action: "toggleHidden",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyH",
+	},
+	{
+		keys: "alt+c",
+		label: "Clip content: hide what runs over the selected frames' edges, or show it",
+		action: "toggleClip",
+		matches: (pressed) => held(false, false, true)(pressed) && pressed.code === "KeyC",
 	},
 	{
 		keys: "alt+p",
