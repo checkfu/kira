@@ -6,19 +6,21 @@ Issues, projects, chat, docs, tables, designs, whiteboards, coding sessions, and
 
 ## Requirements
 
-- Cloudflare account with Workers Paid, R2, and Zero Trust (free plan). Set `KIRA_COLLECTOR=off` to omit the Tail Worker (free Workers is untested).
-- [Bun](https://bun.sh) 1.4+ and [Node](https://nodejs.org) 24 (`.node-version`).
+- [Bun](https://bun.sh) 1.4+ and [Node](https://nodejs.org) 24 (`.node-version`). That is all `bun run dev` needs: no account, no key.
+- To deploy: a Cloudflare account with Workers Paid, R2, and Zero Trust (free plan). Set `KIRA_COLLECTOR=off` to omit the Tail Worker (free Workers is untested).
 
 ## Quick start
 
 ```sh
 bun install
-cp .env.example .env              # set KIRA_OWNER_EMAIL
-bun run dev                       # local dev (~1 min first start)
+cp .env.example .env              # set KIRA_OWNER_EMAIL (any address works locally)
+bun run dev                       # local dev (~1 min first start), nothing to sign up for
 bun run deploy --stage live_you   # deploy to Cloudflare behind Access
 ```
 
-`dev` and `deploy` print `{ app, door }`. Open the printed `app` address (its local port varies), sign in as `KIRA_OWNER_EMAIL`, and claim the workspace or restore a backup. Save the `door` URL for AI apps, machines, and webhooks.
+`dev` and `deploy` print `{ app, door }`, as the last line of the start's output. Open the printed `app` address (its local port varies: a port in use moves everything up by one). Locally you are signed in as `KIRA_OWNER_EMAIL` without a password; deployed, Cloudflare Access signs you in. Then claim the workspace or restore a backup. Save the `door` URL for AI apps, machines, and webhooks: it is `<door URL>` below.
+
+Locally, without an agent service (below), bots and hosted coding sessions are off, and so is an automation that runs as a bot: everything else works.
 
 Use one stage name per workspace. A different stage deploys a separate, empty workspace.
 
@@ -76,6 +78,8 @@ For built-in bots under `bun run dev`, also set `KIRA_DOOR_URL` to a tunnel poin
 ### Local machines
 
 Run Claude Code or Codex on your own machine or container using your local logins (no API keys in Kira). Copy the setup commands from **Code → Machines**, or run them yourself:
+
+The installer takes the newest released connector, or, until there is a release, builds it from this repository with Bun. It also installs herdr-core from releases.herdr.dev, which runs the terminals. Read it before you run it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/checkfu/kira/main/apps/connector/install.sh | sh
