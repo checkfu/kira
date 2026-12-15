@@ -2,7 +2,8 @@ import { Definition } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { definitionOf, edited, formOf, STARTER } from "../src/AutomationForm.ts"
-import type { Form, FormEdit } from "../src/AutomationForm.ts"
+import type { Form, FormEdit, Within } from "../src/AutomationForm.ts"
+import { afterPath, endsAt } from "../src/AutomationFormPaths.ts"
 
 // The builder's form holds an automation's steps as a tree: a path of steps, some of which branch.
 // What is read from a definition writes back as it was, and each change to a branch is one edit.
@@ -463,5 +464,118 @@ describe("the issue's sample, built by edits", () => {
 		const form = formFor(straight)
 		assert.strictEqual(form.branches, undefined)
 		assert.deepStrictEqual(written(form), straight)
+	})
+})
+
+// KIR-332, as built by hand on the page: what a trip to the text and back drew otherwise
+describe("a form through its text and back", () => {
+	const drawn = (form: Form) => ({
+		steps: form.steps.map((step) => step.id),
+		// a step's paths are drawn under it, so only the order of one step's own says anything
+		paths: (form.branches ?? [])
+			.toSorted((a, b) => a.owner.localeCompare(b.owner))
+			.map((branch) => [
+				branch.owner,
+				branch.label,
+				branch.steps.map((step) => step.id),
+				afterPath(form, branch),
+			]),
+	})
+	const add = (kind: "decide" | "approve" | "web" | "agent", at: number, within?: Within) =>
+		({ _tag: "AddStep", kind, at, ...(within === undefined ? {} : { within }) }) as const
+	const trip = (form: Form) => {
+		const saved = written(form)
+		assert.ok(saved !== null)
+		const text = JSON.stringify(saved)
+		return formFor(Schema.decodeSync(Schema.fromJsonString(Definition))(text))
+	}
+	const asked = (form: Form) => ({
+		...form,
+		steps: form.steps.map((step) => ({ ...step, ...FILLED_IN })),
+		branches: (form.branches ?? []).map((branch) => ({
+			...branch,
+			steps: branch.steps.map((step) => ({ ...step, ...FILLED_IN })),
+		})),
+	})
+	const FILLED_IN = {
+		prompt: "Do it",
+		question: "Which?",
+		message: "Go?",
+		url: "https://a.example.com",
+	}
+
+	it("keeps a request after an approval there, with the paths drawn as they were", () => {
+		const built = asked(
+			after(
+				formFor(STARTER("bot_1")),
+				add("decide", 1),
+				add("agent", 2),
+				add("approve", 3),
+				add("web", 4),
+				{ _tag: "AddBranch", owner: "web" },
+			),
+		)
+		assert.deepStrictEqual(drawn(trip(built)), drawn(built))
+		assert.deepStrictEqual(JSON.stringify(written(trip(built))), JSON.stringify(written(built)))
+		// the approval's Yes goes on to the request, and its No ends the run
+		assert.deepStrictEqual(
+			drawn(built).paths.filter(([owner]) => owner === "approve"),
+			[
+				["approve", "Yes", [], "goes on"],
+				["approve", "No", [], "ends"],
+			],
+		)
+	})
+
+	it("keeps an approval and its request inside a decision's answer inside it", () => {
+		const yes = { owner: "decide", branch: 0 }
+		const built = asked(
+			after(
+				formFor(STARTER("bot_1")),
+				add("decide", 1),
+				add("agent", 0, yes),
+				add("approve", 1, yes),
+				add("web", 0, { owner: "approve", branch: 0 }),
+			),
+		)
+		assert.deepStrictEqual(drawn(trip(built)), drawn(built))
+		assert.deepStrictEqual(JSON.stringify(written(trip(built))), JSON.stringify(written(built)))
+		// nothing follows any of it, so no path has a choice of going on
+		assert.isTrue(drawn(built).paths.every(([, , , comesTo]) => comesTo === "nothing to choose"))
+	})
+
+	it("says a path goes on again through a last step whose paths had all ended", () => {
+		const yes = { owner: "decide", branch: 0 }
+		const ends = (owner: string, branch: number, rejoins: boolean): FormEdit => ({
+			_tag: "SetBranchRejoins",
+			owner,
+			branch,
+			rejoins,
+		})
+		const built = after(
+			formFor(STARTER("bot_1")),
+			add("decide", 1),
+			add("agent", 2),
+			add("approve", 0, yes),
+			ends("approve", 0, false),
+		)
+		const comesTo = (form: Form, owner: string, at: number) => {
+			const branch = (form.branches ?? []).filter((each) => each.owner === owner)[at]
+			return branch === undefined ? null : afterPath(form, branch)
+		}
+		assert.strictEqual(comesTo(built, "decide", 0), "ends")
+		assert.strictEqual(comesTo(built, "approve", 0), "nothing to choose")
+		const on = after(built, ends("decide", 0, true))
+		assert.deepStrictEqual(
+			[comesTo(on, "decide", 0), comesTo(on, "approve", 0), comesTo(on, "approve", 1)],
+			["goes on", "goes on", "ends"],
+		)
+	})
+
+	it("says what ends where a path does: the run, a loop's item or an at-once branch", () => {
+		const forked = after(formFor(STARTER("bot_1")), { _tag: "AddStep", kind: "parallel", at: 1 })
+		const owner = forked.steps[1]?.id ?? ""
+		const form = after(forked, add("approve", 0, { owner, branch: 0 }), add("decide", 2))
+		assert.deepStrictEqual([endsAt(form, "approve"), endsAt(form, "decide")], ["branch", "run"])
 	})
 })

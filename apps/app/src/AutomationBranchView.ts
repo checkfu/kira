@@ -4,7 +4,8 @@ import type { Html } from "effect/ui/html"
 import type { Form, FormBranch, FormEdit, FormStep, Within } from "./AutomationForm.ts"
 import { nameWords } from "./AutomationForm.ts"
 import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
-import { branchesHeld } from "./AutomationFormPaths.ts"
+import { afterPath, branchesHeld, endsAt } from "./AutomationFormPaths.ts"
+import type { Ends } from "./AutomationFormPaths.ts"
 import { saidBy } from "./AutomationPillField.ts"
 import { spokenOf } from "./AutomationPills.ts"
 import type { Said } from "./AutomationPills.ts"
@@ -22,7 +23,10 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 // what it does after, and the steps it holds, drawn by the caller as it draws the path.
 
 const styles = stylex.create({
-	/** the paths of one step, as many side by side as fit; a narrow screen scrolls across them */
+	/**
+	 * the paths of one step, as many side by side as fit and the rest under them. SEEN: an approval
+	 * inside a decision's path had its No cut off at the edge, behind a scroll nothing showed
+	 */
 	paths: {
 		display: "flex",
 		alignItems: "flex-start",
@@ -30,12 +34,13 @@ const styles = stylex.create({
 		alignSelf: "stretch",
 		margin: 0,
 		padding: 0,
-		overflowX: "auto",
+		flexWrap: "wrap",
 		listStyle: "none",
 	},
 	path: {
 		flex: "1 1 18rem",
-		minInlineSize: "16rem",
+		minInlineSize: "min(16rem, 100%)",
+		boxSizing: "border-box",
 		display: "flex",
 		flexDirection: "column",
 		gap: space.sm,
@@ -56,8 +61,16 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	said: { margin: 0 },
 	add: { alignSelf: "center" },
 })
+
+/** What a path that stops does, by what it is inside of. */
+const ENDS = {
+	run: "ends the run",
+	item: "ends this item",
+	branch: "ends this branch",
+} as const satisfies Record<Ends, string>
 
 /** What a path is called when it has no words of its own to type. */
 const FIXED = new Set([AT_ONCE, FAILED, FOR_EACH, OTHERWISE, "Yes", "No"])
@@ -143,6 +156,7 @@ export const BranchColumns = <M>(
 	const name = nameWords(step.id)
 	const said = saidBy(options_.form)
 	const add = addWords(step, held)
+	const ends = ENDS[endsAt(options_.form, step.id)]
 	return [
 		held.length > 0 &&
 			h.ul.attrs({ "aria-label": `${name}'s paths`, ...sx(styles.paths) }).children(
@@ -233,31 +247,42 @@ export const BranchColumns = <M>(
 							step.kind !== "loop" &&
 								step.kind !== "filter" &&
 								step.kind !== "parallel" &&
-								h.label.attrs(sx(styles.after)).children(
-									"Then",
-									Select(h, { size: "sm", style: styles.words })
-										.attrs({
-											"aria-label": `What happens after ${wordsOf(step, branch, at, held, said)} in ${name}`,
-										})
-										.on("change", ({ value }) =>
-											options_.edit({
-												_tag: "SetBranchRejoins",
-												owner: step.id,
-												branch: at,
-												rejoins: value === "on",
-											}),
-										)
-										.children([
-											h.option
-												.key("on")
-												.attrs({ value: "on", selected: branch.rejoins ? "" : undefined })
-												.children("goes on after this step"),
-											h.option
-												.key("end")
-												.attrs({ value: "end", selected: branch.rejoins ? undefined : "" })
-												.children("ends the run"),
-										]),
-								),
+								// with no step to go on to there is nothing to choose: it says what happens
+								(afterPath(options_.form, branch) === "nothing to choose"
+									? h.p.attrs(sx(styles.after, styles.said)).children(`Then ${ends}`)
+									: h.label.attrs(sx(styles.after)).children(
+											"Then",
+											Select(h, { size: "sm", style: styles.words })
+												.attrs({
+													"aria-label": `What happens after ${wordsOf(step, branch, at, held, said)} in ${name}`,
+												})
+												.on("change", ({ value }) =>
+													options_.edit({
+														_tag: "SetBranchRejoins",
+														owner: step.id,
+														branch: at,
+														rejoins: value === "on",
+													}),
+												)
+												.children([
+													h.option
+														.key("on")
+														.attrs({
+															value: "on",
+															selected:
+																afterPath(options_.form, branch) === "goes on" ? "" : undefined,
+														})
+														.children("goes on after this step"),
+													h.option
+														.key("end")
+														.attrs({
+															value: "end",
+															selected:
+																afterPath(options_.form, branch) === "ends" ? "" : undefined,
+														})
+														.children(ends),
+												]),
+										)),
 							options_.list({ owner: step.id, branch: at }),
 						),
 				),
