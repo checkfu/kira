@@ -66,7 +66,7 @@ import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers } from "./Welcome.ts"
-import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
+import { UndoKey, undoInside, workspaceUndoOn } from "./UndoKey.ts"
 import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxDot } from "./InboxCount.ts"
@@ -841,7 +841,8 @@ export const app = createApp({
 																: null,
 													},
 												}),
-											workspaceUndoOn(route._tag) && UndoKey(h, { key: "undo-key" }),
+											workspaceUndoOn(route._tag) &&
+												UndoKey(h, { key: "undo-key", props: { inside: undoInside(route) } }),
 											UndoDocToast(h, { key: "undo-doc-toast" }),
 											Settings(h, {
 												key: "settings",

@@ -1,11 +1,14 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Schema } from "effect"
-import { undoLast, undoToast } from "./Kira.ts"
+import { UndoInside } from "@kira/board/Api"
+import type { AppRoute } from "./routes.ts"
+import { undoLast, undoLastIn, undoToast } from "./Kira.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // Ctrl+Z (⌘Z on a Mac) anywhere outside a text field puts back your own latest change, and a
-// toast says how it went. Pressed again, it walks further back. In a text field the key is the
+// toast says how it went. Pressed again, it walks further back. On a doc's page it keeps to the
+// changes made to that doc. In a text field the key is the
 // field's own undo.
 
 const UndoKeyMessage = UiSchema.TaggedEnum({
@@ -20,9 +23,14 @@ const UndoKeyMessage = UiSchema.TaggedEnum({
 export const workspaceUndoOn = (route: string): boolean =>
 	route !== "Whiteboard" && route !== "Design"
 
+/** What the undo key keeps to on a page: the doc it shows; null for the whole workspace. */
+export const undoInside = (route: typeof AppRoute.Type): typeof UndoInside.Type | null =>
+	route._tag === "Doc" ? { type: "doc", id: route.params.id } : null
+
 /** Listens for the undo key. It shows nothing. */
 export const UndoKey = Html.component({
 	name: "UndoKey",
+	props: Schema.Struct({ inside: Schema.NullOr(UndoInside) }),
 	model: Schema.Struct({ busy: Schema.Boolean }),
 	message: UndoKeyMessage,
 	// an undo on its way is not after Back, forward or a reload: the key starts ready
@@ -40,7 +48,7 @@ export const UndoKey = Html.component({
 				$.model.busy
 					? $.model
 					: $.evolve({ busy: true }).run(
-							undoLast().pipe(
+							($.props.inside === null ? undoLast() : undoLastIn($.props.inside)).pipe(
 								Command.map(({ reason, left }) =>
 									UndoKeyMessage.Settled({ reason, ...(left === undefined ? {} : { left }) }),
 								),

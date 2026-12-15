@@ -439,12 +439,15 @@ describe("a design file", () => {
 		made.issues.file({ id: "a", title: "A" }, ada(22), "file")
 		made.issues.edit("a", "status", made.issues.get("a")?.status ?? "", "done", ada(23), "status")
 		made.docs.create({ id: "g", kind: "design", title: "Other" }, ada(24), "other")
-		assert.strictEqual(made.undoLast(ada(30), 0, "u1", "f").record, "f")
+		assert.strictEqual(made.undoLast(ada(30), 0, "u1", { type: "doc", id: "f" }).record, "f")
 		assert.deepStrictEqual(shown(), ["card"])
-		made.undoLast(ada(31), 0, "u2", "f")
+		made.undoLast(ada(31), 0, "u2", { type: "doc", id: "f" })
 		assert.deepStrictEqual(shown(), [])
 		// nothing of theirs is left in it: refused, and the design itself stays
-		assert.throws(() => made.undoLast(ada(32), 0, "u3", "f"), "Nothing of yours to undo here.")
+		assert.throws(
+			() => made.undoLast(ada(32), 0, "u3", { type: "doc", id: "f" }),
+			"Nothing of yours to undo here.",
+		)
 		assert.strictEqual(made.docs.get("f")?.archived, false)
 		assert.strictEqual(made.issues.get("a")?.status, "done")
 		assert.strictEqual(made.docs.get("g")?.archived, false)

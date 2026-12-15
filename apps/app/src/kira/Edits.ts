@@ -1,5 +1,5 @@
 import { BotId } from "@kira/board/Bots"
-import type { Undone } from "@kira/board/Api"
+import type { Undone, UndoInside } from "@kira/board/Api"
 import type { IssueListed } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { Command } from "effect/ui"
@@ -51,8 +51,9 @@ export const undoChange = (seq: number) => UndoChange.make({ seq }).pipe(undone)
 /** Ctrl+Z: puts back your own latest change; the page says how it went in a toast. */
 export const undoLast = () => UndoLastChange.make({}).pipe(undone)
 
-/** ⌘Z inside a design: puts back your own latest change to it, never one made elsewhere. */
-export const undoLastIn = (doc: string) => UndoLastChange.make({ doc }).pipe(undone)
+/** ⌘Z inside one thing, as a design: puts back your own latest change to it, never one made elsewhere. */
+export const undoLastIn = (inside: typeof UndoInside.Type) =>
+	UndoLastChange.make({ inside }).pipe(undone)
 
 /** What an undo of a doc's line left alone, in words; nothing when it put everything back. */
 export const leftWords = (left: number | undefined, part = "block") => {

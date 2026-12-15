@@ -1,4 +1,4 @@
-import { Api, Undone } from "@kira/board/Api"
+import { Api, Undone, UndoInside } from "@kira/board/Api"
 import { BotId } from "@kira/board/Bots"
 import { GoBackLine } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
@@ -194,8 +194,8 @@ export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGrou
 }
 
 export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
-	/** `doc`: only the changes made to that doc, design or whiteboard */
-	args: { doc: Schema.optional(Id) },
+	/** `inside`: only the changes made to that one thing */
+	args: { inside: Schema.optional(UndoInside) },
 	success: Undone,
 	error: Failure,
 	invalidates: () => [
@@ -221,12 +221,12 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 			this.toLayer(
 				withClient(
 					(client, keyed) =>
-						({ doc }) =>
+						({ inside }) =>
 							UiRpc.wrap(
 								keyed((key) =>
 									client.UndoLast({
 										since: Math.floor(opened),
-										...(doc === undefined ? {} : { doc }),
+										...(inside === undefined ? {} : { inside }),
 										key,
 									}),
 								),

@@ -103,6 +103,7 @@ import { makeWhiteboards } from "./Whiteboards.ts"
 import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords, postedWith } from "./Records.ts"
+import type { Inside } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { any, migrate, rows } from "./Sql.ts"
@@ -1405,14 +1406,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * Ctrl+Z: puts back the person's own latest change made on a screen
 		 * since `since` (when their page opened) that nothing has put back.
 		 * Pressed again, it walks further back. If that change can't be put
-		 * back, the refusal names it, so they can look at it. With `doc` it walks
-		 * that doc's, design's or whiteboard's own changes only.
+		 * back, the refusal names it, so they can look at it. With `inside` it
+		 * walks that one thing's own changes only.
 		 */
 		undoLast: (
 			actor: Actor,
 			since: number,
 			key: string,
-			doc?: string | undefined,
+			inside?: Inside | undefined,
 		): ReturnType<typeof undo> => {
 			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
@@ -1420,7 +1421,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				if (before !== undefined) {
 					return withLine(before, key)
 				}
-				const line = records.lastOwn(actor.by, since, doc)
+				const line = records.lastOwn(actor.by, since, inside)
 				if (line === undefined) {
 					throw refusal("NotFound", "Nothing of yours to undo here.")
 				}
