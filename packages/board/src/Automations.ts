@@ -1,15 +1,24 @@
 import { STEP_HELD } from "./Approvals.ts"
-import { readable } from "./Channels.ts"
+import { mayReadHome, readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import { graphOf } from "./AutomationGraph.ts"
+import {
+	END_REASON,
+	endMessage,
+	endWords,
+	Notify,
+	NOTIFY_USUAL,
+	WAITING_LONG,
+} from "./AutomationTells.ts"
 import type { Translated } from "./AutomationGraph.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
 import { emailOf, personOnly } from "./People.ts"
-import type { Line, Notices } from "./Notices.ts"
+import type { AutomationNoticeReason, Line, Notices } from "./Notices.ts"
+import type { NewMessage } from "./Messages.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -317,6 +326,8 @@ export const Definition = Schema.Struct({
 	budget: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 	/** How many failed runs in a row turn it off. */
 	errorLimit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
+	/** Which ends of its runs are told, and where; left out, as NOTIFY_USUAL. */
+	notify: Schema.optional(Notify),
 })
 export type Definition = typeof Definition.Type
 
@@ -395,6 +406,8 @@ export interface Checking {
 	readonly labelStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
 	readonly actProblem?: (command: string, input: unknown) => string | null
+	/** Whether a channel of this id stands and is everyone's, to tell how runs end; absent, not asked. */
+	readonly channelOpen?: (id: string) => boolean
 }
 
 /** A record type with its article: "an issue", "a doc". */
@@ -483,6 +496,15 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	}
 	if (definition.trigger.kind === "event") {
 		problems.push(...eventProblems(definition.trigger, checking))
+	}
+	if (
+		definition.notify?.to.kind === "channel" &&
+		checking.channelOpen?.(definition.notify.to.channel) === false
+	) {
+		problems.push({
+			step: null,
+			why: "The channel it tells how its runs end isn't one everyone reads. Pick another, or the inbox.",
+		})
 	}
 	if (definition.bot === "") {
 		problems.push({ step: null, why: NO_BOT })
@@ -1283,6 +1305,9 @@ export const makeAutomations = (
 	notices: Pick<Notices, "fromAutomation">,
 	botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null,
 	whose: Whose,
+	messages: {
+		readonly post: (message: NewMessage, actor: Actor, key: string) => unknown
+	},
 ) => {
 	const read = (id: string): Automation | undefined =>
 		rows(sql, Row, `${SELECT} WHERE id = ?`, id).map(automationOf)[0]
@@ -1594,6 +1619,55 @@ export const makeAutomations = (
 			at,
 		)
 	}
+	/** Whether a channel stands and everyone reads it: never a direct conversation. */
+	const channelOpen = (id: string): boolean =>
+		any(sql, "SELECT 1 FROM channels WHERE id = ? AND archived = 0", id) &&
+		mayReadHome(sql, "channel", id, AUTOMATIONS)
+	/** Tells the person a run is for, in their inbox, once for each key. */
+	const toldOfRun = (
+		run: AutomationRun,
+		reason: AutomationNoticeReason,
+		why: string,
+		key: string,
+		at: number,
+	) =>
+		notices.fromAutomation(
+			{ person: emailOf(run.forPerson), automation: run.automation, reason, why, key },
+			at,
+		)
+	/**
+	 * How a run ended, told once where its version says: a message in a channel, or a notice to the
+	 * person it ran for. A channel put away since is no reason for a failure to go unheard: the
+	 * person is told, and told that too. A stop is nobody's news.
+	 */
+	const endTold = (run: AutomationRun, how: EndedHow, why: string | null, at: number): void => {
+		const definition = version(run.automation, run.version)?.definition
+		const notify = definition?.notify ?? NOTIFY_USUAL
+		if (how === "stopped" || !notify.on.includes(how)) {
+			return
+		}
+		const said = endWords({ number: run.number, how, why, budget: definition?.budget ?? 0 })
+		if (notify.to.kind === "channel" && channelOpen(notify.to.channel)) {
+			messages.post(
+				{
+					id: `msg_end_${digestOf(run.id)}`,
+					homeType: "channel",
+					home: notify.to.channel,
+					body: endMessage(existing(run.automation), said),
+				},
+				automationsActor(at),
+				`end:${run.id}:told`,
+			)
+			return
+		}
+		toldOfRun(
+			run,
+			END_REASON[how],
+			notify.to.kind === "channel" ? `${said} The channel it tells is gone.` : said,
+			`end:${run.id}:told`,
+			at,
+		)
+	}
 	const settingOf = (name: string): string | undefined =>
 		rows(
 			sql,
@@ -1657,6 +1731,7 @@ export const makeAutomations = (
 			},
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
+			channelOpen,
 		})
 		const number = automation.latest + 1
 		sql.run(
@@ -2882,6 +2957,17 @@ export const makeAutomations = (
 			const step = `${visit}:${input}`
 			if (asked?.approvalFor === step && asked.approval !== null) {
 				const state = approvals.stateAt(asked.approval, at)
+				const since = approvals.get(asked.approval)?.askedAt ?? at
+				// nobody has answered in a while: said once for each question, before its day is over
+				if (state === "asked" && at - since >= WAITING_LONG) {
+					toldOfRun(
+						known,
+						"run_waiting_long",
+						`Run ${known.number} still waits for your yes at ${wait.node.replace(/__ask$/u, "")}. With no answer within a day of asking, it fails.`,
+						`waiting:${asked.approval}`,
+						at,
+					)
+				}
 				return state === undefined || state === "asked"
 					? undefined
 					: state === "used"
@@ -3225,6 +3311,7 @@ export const makeAutomations = (
 				if (how === "stopped" || known.dry) {
 					return
 				}
+				endTold(known, how, why?.slice(0, 500) ?? null, at)
 				const failed = how === "failed" || how === "over_budget"
 				sql.run(
 					`UPDATE automations SET errors_in_row = ${failed ? "errors_in_row + 1" : "0"} WHERE id = ?`,

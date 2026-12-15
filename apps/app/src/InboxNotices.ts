@@ -128,6 +128,10 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		regressed: "It came back after it was resolved",
 		automation_off: "It turned itself off",
 		triggers_dropped: "It let triggers go",
+		run_failed: "One of its runs failed",
+		run_over_budget: "One of its runs went over its budget",
+		run_waiting_long: "One of its runs still waits for your yes",
+		run_done: "One of its runs is done",
 		bot_said: `${who} answered on its own`,
 		// a session says what happened in Kira's own words, not a person's: a browser notice may too
 		session: notice.excerpt ?? "It changed how it stands",

@@ -52,10 +52,12 @@ export const endedHowOf = (status: string): EndedHow | undefined => {
 /** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
 export const whyOf = (run: CheckfuRun): string | undefined => {
 	const step = run.steps.findLast((each) => each.error !== undefined)
-	return (
-		run.error?.message ??
-		(step?.error === undefined ? undefined : `${step.node}: ${step.error.message}`)
-	)
+	const said = run.error?.message ?? step?.error?.message
+	// the step is named when the host's words don't: which one failed is the first thing to know
+	const named = step?.node.replace(/__ask$/u, "")
+	return said === undefined || named === undefined || said.includes(named)
+		? said
+		: `${named}: ${said}`
 }
 
 /** A graph the host cannot run, in a sentence: what is wrong, step by step. */
@@ -396,7 +398,15 @@ export const makeAutomationRunner = (
 						sub.outcome !== "admitted" || (child?.state === "ended" && child.endedHow !== "done")
 					if (failed) {
 						if (yield* cancel(going)) {
-							board.automations.ended(going.run, "failed", spent, now())
+							board.automations.ended(
+								going.run,
+								"failed",
+								spent,
+								now(),
+								undefined,
+								undefined,
+								`${at.node}: the automation it runs ${sub.outcome === "admitted" ? "didn't finish" : "couldn't start"}.`,
+							)
 						}
 						continue
 					}
@@ -419,7 +429,15 @@ export const makeAutomationRunner = (
 					if (answer === "expired") {
 						// nobody answered in time: the run fails rather than waiting for ever
 						if (yield* cancel(going)) {
-							board.automations.ended(going.run, "failed", spent, now())
+							board.automations.ended(
+								going.run,
+								"failed",
+								spent,
+								now(),
+								undefined,
+								undefined,
+								`${at.node.replace(/__ask$/u, "")}: nobody answered in time.`,
+							)
 						}
 						continue
 					}

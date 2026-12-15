@@ -3,7 +3,9 @@ import { BotFace } from "./bots/Face.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
+import { openChannels } from "./AutomationTells.ts"
 import {
+	Channels,
 	HostedBots,
 	actorsOf,
 	AutomationOf,
@@ -890,6 +892,7 @@ export const AutomationPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
+		channels: { query: Channels, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		// the chat the address says a bot drafts it in: read only while it says so
 		chat: {
@@ -1872,6 +1875,9 @@ export const AutomationPage = Html.component({
 											form: written.form,
 											labels,
 											bots: choices,
+											channels: openChannels(
+												Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+											),
 											botsHref: botsYoursHref(),
 											problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 											edit: (edit) => AutomationPageMessage.EditedForm({ edit }),

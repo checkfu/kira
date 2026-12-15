@@ -1,0 +1,163 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import type { Definition } from "../src/Automations.ts"
+import { Definition as DefinitionSchema } from "../src/Automations.ts"
+import { WAITING_LONG } from "../src/AutomationTells.ts"
+import type { Notify } from "../src/AutomationTells.ts"
+import { makeBoard } from "../src/Board.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A run that fails is told once: to the person it ran for, or in the channel its version names.
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const BOT = `agent_${"c".repeat(32)}`
+const ada = (at = 10) => person(ADA, at)
+
+const definition = (notify?: Notify): Definition => ({
+	trigger: { kind: "manual" },
+	start: "draft",
+	steps: {
+		draft: { kind: "agent", prompt: "Draft it.", next: "post" },
+		post: { kind: "web", method: "POST", url: "https://hooks.example.com/kira", next: null },
+	},
+	bot: BOT,
+	budget: 200,
+	...(notify === undefined ? {} : { notify }),
+})
+
+/** An automation on, with as many runs going as asked. */
+const going = (notify?: Notify, runs = 1) => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BEN, ada(1))
+	made.people.join(BEN, "Ben", person(BEN, 1))
+	made.bots.connect(BOT, "Claude", ada(2))
+	made.channels.create({ id: "ops", title: "ops" }, ada(3), "ops")
+	made.automations.create({ id: "a1", title: "Nightly report" }, ada(3), "a1")
+	const saved = made.automations.saveDraft("a1", 0, definition(notify), ada(11), "d1")
+	assert.deepStrictEqual(saved.problems, [])
+	made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+	made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+	for (let n = 1; n <= runs; n += 1) {
+		made.automations.runNow("a1", ada(20 + n), `k${n}`)
+	}
+	made.automations.started("a1.1", "run_1", 30)
+	return made
+}
+const told = (made: ReturnType<typeof going>, who = ADA) =>
+	made.notices
+		.inbox(who)
+		.entries.filter((entry) => entry.subjectType === "automation")
+		.map((entry) => [entry.reason, entry.excerpt, entry.count])
+const said = (made: ReturnType<typeof going>) =>
+	made.messages.thread("channel", "ops").map((message) => message.body)
+const fail = (made: ReturnType<typeof going>, run: string, at: number, why: string) =>
+	made.automations.ended(run, "failed", 0, at, undefined, undefined, why)
+
+describe("how a run's end is told", () => {
+	it("tells the person it ran for, once, with the step that failed and why", () => {
+		const made = going()
+		fail(made, "a1.1", 40, "post: the address answered 500")
+		fail(made, "a1.1", 41, "post: the address answered 500")
+		assert.deepStrictEqual(told(made), [
+			["run_failed", "Run 1 failed. post: the address answered 500.", 1],
+		])
+		assert.deepStrictEqual(told(made, BEN), [])
+	})
+
+	it("keeps one automation's failures in a row on one notice", () => {
+		const made = going(undefined, 2)
+		fail(made, "a1.1", 40, "post: no")
+		made.automations.started("a1.2", "run_2", 41)
+		fail(made, "a1.2", 42, "post: still no")
+		assert.deepStrictEqual(told(made), [["run_failed", "Run 2 failed. post: still no.", 2]])
+	})
+
+	it("says a run over its budget, and says nothing of one done or stopped", () => {
+		const over = going()
+		over.automations.ended("a1.1", "over_budget", 300, 40)
+		assert.deepStrictEqual(told(over), [
+			["run_over_budget", "Run 1 was stopped: it went over its budget of $2.00.", 1],
+		])
+		for (const how of ["done", "stopped"] as const) {
+			const made = going()
+			made.automations.ended("a1.1", how, 0, 40)
+			assert.deepStrictEqual(told(made), [])
+		}
+	})
+
+	it("posts in the channel its version names instead, naming nobody a step's words name", () => {
+		const made = going({ on: ["failed"], to: { kind: "channel", channel: "ops" } })
+		fail(made, "a1.1", 40, "post: ask @ben@example.com")
+		const [body, ...more] = said(made)
+		assert.strictEqual(
+			body,
+			"[Nightly report](/automation/a1): Run 1 failed. post: ask ＠ben＠example.com.",
+		)
+		assert.deepStrictEqual(more, [])
+		assert.deepStrictEqual(told(made), [])
+		assert.isFalse(
+			made.notices.inbox(BEN).entries.some((entry) => entry.reasons.includes("mention")),
+		)
+	})
+
+	it("tells the person when the channel is gone, and says so", () => {
+		const made = going({ on: ["failed"], to: { kind: "channel", channel: "ops" } })
+		made.channels.edit("ops", "archived", false, true, ada(35), "gone")
+		fail(made, "a1.1", 40, "post: no")
+		assert.deepStrictEqual(told(made), [
+			["run_failed", "Run 1 failed. post: no. The channel it tells is gone.", 1],
+		])
+	})
+
+	it("tells one done when its version asks, and nothing when it asks for none", () => {
+		const asks = going({ on: ["done"], to: { kind: "inbox" } })
+		asks.automations.ended("a1.1", "done", 0, 40)
+		assert.deepStrictEqual(told(asks), [["run_done", "Run 1 is done.", 1]])
+		const silent = going({ on: [], to: { kind: "inbox" } })
+		fail(silent, "a1.1", 40, "post: no")
+		assert.deepStrictEqual(told(silent), [])
+	})
+
+	it("reminds its person once that a step waits for their yes, after a while", () => {
+		const made = going()
+		const wait = { node: "post__ask", visit: 1, message: "POST /x" }
+		made.automations.yesFor("a1.1", wait, 50)
+		made.automations.yesFor("a1.1", wait, 50 + WAITING_LONG - 1)
+		assert.deepStrictEqual(told(made), [])
+		made.automations.yesFor("a1.1", wait, 50 + WAITING_LONG)
+		made.automations.yesFor("a1.1", wait, 60 + WAITING_LONG)
+		assert.deepStrictEqual(told(made), [
+			[
+				"run_waiting_long",
+				"Run 1 still waits for your yes at post. With no answer within a day of asking, it fails.",
+				1,
+			],
+		])
+	})
+
+	it("is no draft to turn on while it names a channel that isn't there", () => {
+		const made = going()
+		const saved = made.automations.saveDraft(
+			"a1",
+			1,
+			definition({ on: ["failed"], to: { kind: "channel", channel: "nope" } }),
+			ada(50),
+			"d2",
+		)
+		assert.deepStrictEqual(
+			saved.problems.map((each) => each.why),
+			[
+				"The channel it tells how its runs end isn't one everyone reads. Pick another, or the inbox.",
+			],
+		)
+	})
+
+	it("reads a version saved before it could say who hears", () => {
+		const before = Schema.encodeSync(DefinitionSchema)(definition())
+		assert.isFalse("notify" in before)
+		assert.isUndefined(Schema.decodeUnknownSync(DefinitionSchema)(before).notify)
+	})
+})
