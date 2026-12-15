@@ -1,0 +1,58 @@
+name: goldens
+
+# The design canvas, dot for dot: five scenes drawn by the real app in a browser and compared with
+# the pictures kept in apps/app/scenes/goldens. Run where what draws a design has changed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "candidate/**", "try/goldens**"]
+    paths:
+      - "apps/app/src/design/**"
+      - "apps/app/scenes/**"
+      - "packages/board/src/Canvas*"
+      - "packages/board/src/Design*"
+      - "tools/**"
+      - "bun.lock"
+      - ".github/workflows/goldens.yml"
+
+# On main a run goes on to its end, and the newest push waits for it, as for `check`.
+concurrency:
+  group: goldens-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  goldens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # what differs is also the run's note, read without opening the log
+      - shell: bash
+        run: |
+          if ! bun run goldens 2>&1 | tee goldens.log; then
+            echo "::error::$(grep -v '■' goldens.log | tail -n 30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-diff
+          path: .look/goldens/diff
+          include-hidden-files: true
+      # every picture this run took, to keep when a change is meant (README, Tests)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens
+          path: .look/goldens/taken
+          include-hidden-files: true

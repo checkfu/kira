@@ -142,3 +142,5 @@ bun run look issues /inbox           # another page of the same workspace
 ```
 
 `bun run look` starts a local stage of its own, fills it with a scene from `apps/app/scenes`, and writes the page at desktop and phone size with its console; it fails if the page meets an error. It needs no account. `--list` names the scenes and pages, and `--do <file>` runs a script on the page first. The `look` workflow does the same on GitHub.
+
+`bun run goldens` compares the design canvas with the pictures in `apps/app/scenes/goldens`. They are taken on GitHub's runner, where the `goldens` workflow compares them, so run elsewhere it finds differences in how letters are drawn. When a change to them is meant, keep what its run took: `gh run download <run> -n goldens -D apps/app/scenes/goldens`.
