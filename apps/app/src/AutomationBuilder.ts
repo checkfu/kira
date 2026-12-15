@@ -18,6 +18,7 @@ import {
 	usersOf,
 } from "./AutomationForm.ts"
 import type { NamedStep } from "./AutomationSteps.ts"
+import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
@@ -135,6 +136,8 @@ export interface BuilderOptions<M> {
 	readonly botsHref: string
 	/** the person's bots are not read yet: none is said to be unable to run one until they are */
 	readonly readingBots?: boolean
+	/** the channels everyone reads, to tell how a run ends in */
+	readonly channels: ReadonlyArray<{ readonly id: string; readonly name: string }>
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
@@ -868,6 +871,11 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 					.value(form.errorLimit)
 					.on("input", ({ value }) => set("errorLimit", value)),
 			),
+			TellsFields(h, {
+				form,
+				channels: options_.channels,
+				set: (field, value) => options_.edit({ _tag: "Set", field, value }),
+			}),
 		),
 		// said before the save: a draft with no bot that can run it could never be tried
 		usable.length === 0 &&

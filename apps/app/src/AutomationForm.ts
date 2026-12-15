@@ -14,6 +14,7 @@ import {
 	unwrittenHeaders,
 	withHeaders,
 } from "./WebHeadersForm.ts"
+import { notifyOf, tellsOf } from "./AutomationTells.ts"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
 // other, its bot and what a run may spend. The form holds what the definition holds, as text where
@@ -101,6 +102,10 @@ export const Form = Schema.Struct({
 	budget: Schema.String,
 	/** failed runs in a row that turn it off, as typed; empty for the usual */
 	errorLimit: Schema.String,
+	/** the ends of a run that are told, as their names with commas between; left out, the usual */
+	tells: Schema.optional(Schema.String),
+	/** the channel they are told in, by its id; left out or empty, the inbox */
+	tellsIn: Schema.optional(Schema.String),
 })
 export type Form = typeof Form.Type
 
@@ -242,6 +247,7 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 			bot: definition.bot,
 			budget: (definition.budget / 100).toFixed(2),
 			errorLimit: definition.errorLimit === undefined ? "" : String(definition.errorLimit),
+			...tellsOf(definition.notify),
 		},
 	}
 }
@@ -375,6 +381,7 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 		bot: form.bot,
 		budget: Math.round(budget * 100),
 		...(errorLimit === undefined ? {} : { errorLimit }),
+		...notifyOf(form),
 	})
 	return Option.isSome(definition)
 		? { definition: definition.value }
@@ -455,7 +462,7 @@ const STEP_FIELDS = [
 ] as const
 const TRIGGER_FIELDS = ["kind", "cron", "timezone", "on", "when", "whenField"] as const
 const CONDITION_FIELDS = ["field", "op", "value"] as const
-const PLAIN_FIELDS = ["bot", "budget", "errorLimit"] as const
+const PLAIN_FIELDS = ["bot", "budget", "errorLimit", "tells", "tellsIn"] as const
 
 /** One change a person makes to the form. */
 export const FormEdit = Schema.Union([
