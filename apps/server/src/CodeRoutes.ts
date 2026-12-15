@@ -441,6 +441,11 @@ export const makeCodeRoutes = (
 	const sessionGroup = HttpApiBuilder.group(CodeApi, "session", (handlers) =>
 		handlers
 			.handle("work", ({ params }) => Effect.andThen(unkeptAnswer, declared(workRead(params.id))))
+			.handle("asks", ({ params }) => declared(asksRead(params.id)))
+			.handle("forkOffered", ({ params }) => declared(forkOffered(params.id)))
+			.handle("filesBack", ({ params, query }) =>
+				Effect.andThen(unkeptAnswer, declared(filesBackOffer(params.id, query.turn))),
+			)
 			.handle("review", ({ params }) =>
 				Effect.andThen(
 					unkeptAnswer,
@@ -810,7 +815,7 @@ export const makeCodeRoutes = (
 	 * What a session's turn waits on a yes for, as the host has it now: any member may read it, as
 	 * they read its feed; only its owner answers. Nothing while it has no run, or once it ended.
 	 */
-	const asks = (id: string): Answer =>
+	const asksRead = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* caller
 			const session = board.code.get(id)
@@ -819,11 +824,7 @@ export const makeCodeRoutes = (
 			}
 			const run = runIn(session.life)
 			const waiting = run === null || session.life._tag === "Ended" ? [] : yield* checkfu.asks(run)
-			return HttpServerResponse.jsonUnsafe({
-				asks: waiting,
-				owner: session.owner,
-				answerable: session.owner === actor.for,
-			})
+			return { asks: waiting, owner: session.owner, answerable: session.owner === actor.for }
 		})
 	/**
 	 * A session on the host, and its run there: any member may read what it changed, as they read
@@ -889,12 +890,10 @@ export const makeCodeRoutes = (
 		})
 	const stamp = Effect.map(DateTime.now, DateTime.formatIso)
 	/** What putting the session's files back to before one of its turns would change, for its owner. */
-	const filesBackOffer = (id: string): Answer =>
+	const filesBackOffer = (id: string, turn: number) =>
 		Effect.gen(function* () {
 			const run = yield* filesRunOf(id)
-			const request = yield* HttpServerRequest
-			const turn = Number(new URL(request.url, "http://kira").searchParams.get("turn") ?? "")
-			return unkept(offered(yield* putBackTo(checkfu, run, turn)))
+			return offered(yield* putBackTo(checkfu, run, turn))
 		})
 	const filesBack = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -1104,10 +1103,10 @@ export const makeCodeRoutes = (
 		})
 
 	/** Whether a session may be forked here: its owner's, on a host whose forks remember their turns. */
-	const forkOffered = (id: string): Answer =>
+	const forkOffered = (id: string) =>
 		Effect.gen(function* () {
 			yield* sessionOf(id)
-			return HttpServerResponse.jsonUnsafe({ offered: yield* checkfu.forks })
+			return yield* checkfu.forks
 		})
 	/** Records a fork of the caller's own session: the host makes it when it starts (CodeRuns). */
 	const fork = (id: string): Answer =>
@@ -1157,7 +1156,6 @@ export const makeCodeRoutes = (
 		HttpRouter.add("GET", `${SESSION}/waiting`, ofSession(waitingList)),
 		HttpRouter.add("DELETE", `${SESSION}/waiting/:waited`, ofWaiting(waitingRemove)),
 		HttpRouter.add("POST", `${SESSION}/waiting/:waited/send`, ofWaiting(waitingSend)),
-		HttpRouter.add("GET", `${SESSION}/asks`, ofSession(asks)),
 		HttpRouter.add("PUT", "/api/code/projects/:project/cloud", ofProject(cloud)),
 		HttpRouter.add(
 			"GET",
@@ -1174,9 +1172,7 @@ export const makeCodeRoutes = (
 			`${SESSION}/files/search`,
 			ofSession((id) => savedOf(id, saved.search)),
 		),
-		HttpRouter.add("GET", `${SESSION}/fork`, ofSession(forkOffered)),
 		HttpRouter.add("POST", `${SESSION}/fork`, ofSession(fork)),
-		HttpRouter.add("GET", `${SESSION}/files-back`, ofSession(filesBackOffer)),
 		HttpRouter.add("POST", `${SESSION}/files-back`, ofSession(filesBack)),
 		HttpRouter.add("POST", `${SESSION}/files-back/undo`, ofSession(filesBackUndo)),
 		HttpRouter.add("GET", `${SESSION}/work/file`, ofSession(workFile)),

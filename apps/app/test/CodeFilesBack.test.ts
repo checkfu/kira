@@ -1,3 +1,4 @@
+import { CodeClient } from "../src/CodeClient.ts"
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
 import type { FilesBackOffer } from "@kira/board/FilesBack"
@@ -141,8 +142,8 @@ const layers = (made: ReturnType<typeof server>, more: (board: Board) => void) =
 		world(more, ["sonnet"]).layer,
 		Layer.fresh(
 			Layer.mergeAll(
-				ForkOffered.layer,
-				FilesBackLook.layer,
+				ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),
+				FilesBackLook.layer.pipe(Layer.provide(CodeClient.layer)),
 				PutFilesBack.layer,
 				UndoFilesBack.layer,
 			),
