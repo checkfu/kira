@@ -13,6 +13,8 @@ import { GestureSchema } from "./Drag.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
+import { TOKEN_KINDS } from "@kira/board/TokenKinds"
+import { SIDE_TABS } from "./SidePanel.ts"
 import { stageMessages } from "./Stage.ts"
 import { Brought } from "../kira/DesignPictures.ts"
 import { BroughtFont, FontsFrom } from "../kira/DesignFonts.ts"
@@ -222,7 +224,14 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	FollowedLink: { frame: Schema.String },
 	Linked: { frame: Schema.String },
 	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
-	AddedToken: {},
+	AddedToken: { kind: Schema.Literals(TOKEN_KINDS.map((each) => each.kind)) },
+	/** a token given another name, everything that names it following */
+	RenamedToken: { from: Schema.String, to: Schema.String },
+	CopiedToken: { name: Schema.String },
+	/** what the side shows: the pages and layers, or the theme */
+	PickedSideTab: { tab: Schema.Literals(SIDE_TABS) },
+	SearchedTheme: { query: Schema.String },
+	PressedFindTheme: {},
 	UsedTextStyle: { style: Schema.String },
 	SetTextStyle: { name: Schema.String, value: Schema.NullOr(TextStyleValue) },
 	AddedTextStyle: {},

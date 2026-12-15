@@ -5,7 +5,6 @@ import type { Axis, Constraint } from "./Constraints.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
 import { Constraints } from "./InspectorConstraints.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
-import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
@@ -13,12 +12,11 @@ import { Border, borderProps } from "./InspectorBorder.ts"
 import type { BorderSide } from "./InspectorBorder.ts"
 import { clampedTo, linesOf } from "./Clamp.ts"
 import { ColorCells, PickerOn } from "./InspectorColor.ts"
-import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
-import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { Slider } from "../ui/uicontext/components/Slider.ts"
-import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
@@ -56,7 +54,7 @@ import type { Sizing } from "./Layers.ts"
 import { SizeField } from "./InspectorSizing.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { gathered } from "./Units.ts"
-import { FONT_FILES, carriedIn, fontStack, weightsOf } from "./Fonts.ts"
+import { carriedIn, weightsOf } from "./Fonts.ts"
 import type { Carried } from "./Fonts.ts"
 import type { Layer } from "./Stage.ts"
 
@@ -128,8 +126,6 @@ export const INSPECTOR_SAYS = {
 	gap: "The space between the layers inside it.",
 	padding: "The space between its edge and the layers inside it.",
 	outline: "A line around the layer, outside its edge: it takes no room and moves nothing.",
-	colorTokens: "Colors named once for this file: change one and everything using it changes too.",
-	newColorToken: "Name a color to use again across this file.",
 	makeComponent: "Turn it into a part you can copy, whose copies follow its changes.",
 	linkTo: "The frame that opens when this is clicked while you present the design.",
 } as const
@@ -207,23 +203,10 @@ const sharedOf = (
 }
 
 /** What a field says, greyed, while its properties hold values it can't show as one. */
-const mixedOf = (
-	layer: Layer,
-	mixed: ReadonlySet<string>,
-	props: ReadonlyArray<string>,
-): string =>
+const mixedOf = (layer: Layer, mixed: ReadonlySet<string>, props: ReadonlyArray<string>): string =>
 	(shared(layer, props) === "" && holds(layer, props)) || props.some((prop) => mixed.has(prop))
 		? "Mixed"
 		: ""
-
-/** What each part of a text style is called beside its field. */
-const TEXT_STYLE_WORDS = {
-	fontFamily: "Font",
-	fontSize: "Size",
-	fontWeight: "Weight",
-	lineHeight: "Line height",
-	letterSpacing: "Letter spacing",
-} as const satisfies Record<keyof TextStyleValue, string>
 
 export interface InspectorTo<M> {
 	readonly named: (name: string) => M
@@ -269,10 +252,6 @@ export interface InspectorTo<M> {
 	readonly pageRemoved: () => M
 	/** the frame takes a screen's size: its width, and the least it is tall */
 	readonly screened: (width: string, height: string) => M
-	/** a token takes a value; null deletes it */
-	readonly tokenSet: (name: string, value: string | null) => M
-	/** a new color token is made */
-	readonly tokenAdded: () => M
 	/** the frame becomes a component, or stops being one */
 	readonly componentToggled: () => M
 	/** a new instance of the component, beside it */
@@ -285,18 +264,8 @@ export interface InspectorTo<M> {
 	readonly worded: (text: string, words: string) => M
 	/** a font the design doesn't have was chosen for the picked texts */
 	readonly fontWanted: (from: FontsFrom) => M
-	/** font files were picked to carry in the design */
-	readonly fontsPicked: (
-		files: ReadonlyArray<{ readonly name: string; readonly type: string; readonly uri: string }>,
-	) => M
-	/** the design stops carrying a font */
-	readonly fontRemoved: (family: string) => M
 	/** the selected text uses a text style, by name; "" none, keeping its type */
 	readonly textStyleUsed: (style: string) => M
-	/** a text style takes these values; null deletes it, its texts keeping their type */
-	readonly textStyleSet: (name: string, value: TextStyleValue | null) => M
-	/** a new text style is made, with plain type */
-	readonly textStyleAdded: () => M
 	/** a new text style is made of the selected text's type, and the text uses it */
 	readonly textStyleMade: () => M
 
@@ -377,58 +346,12 @@ export const Inspector = <M, R>(
 	if (options.instead !== false) {
 		return options.instead
 	}
-	// the file's color tokens: made, changed and deleted here, with a layer selected or none, so a
-	// token can be made at the moment a layer wants one
-	const tokens = h.section.attrs({ "aria-label": "Color tokens", ...sx(styles.group) }).children(
-		h.div
-			.attrs(sx(styles.headed))
-			.children(
-				h.h3
-					.attrs({ title: INSPECTOR_SAYS.colorTokens, ...sx(styles.heading) })
-					.children("Color tokens"),
-				!locked &&
-					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-						.attrs({ "aria-label": "New color token", title: INSPECTOR_SAYS.newColorToken })
-						.on("click", to.tokenAdded())
-						.children(FrameIcon(h, "plus")),
-			),
-		options.tokens.map((token) =>
-			h.div
-				.key(token.name)
-				.attrs(sx(styles.field, styles.wide))
-				.children(
-					h.span.children(token.name),
-					h.div.attrs(sx(styles.tinted)).children(
-						h.span.attrs({
-							"aria-hidden": "true",
-							...sx(styles.swatch, styles.shade(token.value)),
-						}),
-						Input(h, { size: "sm", style: styles.control })
-							.key(`token:${token.name}:${token.value}`)
-							.attrs({
-								"aria-label": `Token ${token.name}`,
-								value: token.value,
-								disabled: locked ? "" : undefined,
-								spellcheck: "false",
-							})
-							.on("change", ({ value }) =>
-								to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
-							),
-						!locked &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-label": `Delete token ${token.name}` })
-								.on("click", to.tokenSet(token.name, null))
-								.children("×"),
-					),
-				),
-		),
-	)
 	if (layer === undefined) {
 		// what the page's color picker offers: the colors the design uses, and its tokens
 		const pageColors = { colors: options.colors, tokens: options.tokens }
+		// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 		return h.aside
-			// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
-		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
+			.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
 			.onMount(leaveOnEscape())
 			.children(
 				options.top ?? false,
@@ -475,108 +398,6 @@ export const Inspector = <M, R>(
 								.on("click", to.pageRemoved())
 								.children("Delete page"),
 					),
-				tokens,
-				h.section.attrs({ "aria-label": "Text styles", ...sx(styles.group) }).children(
-					h.div
-						.attrs(sx(styles.headed))
-						.children(
-							h.h3.attrs(sx(styles.heading)).children("Text styles"),
-							!locked &&
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-									.attrs({ "aria-label": "New text style", title: "New text style" })
-									.on("click", to.textStyleAdded())
-									.children(FrameIcon(h, "plus")),
-						),
-					options.textStyles.map((style) =>
-						h.div
-							.key(style.name)
-							.attrs(sx(styles.field, styles.wide))
-							.children(
-								h.div.attrs(sx(styles.actions)).children(
-									h.span.children(style.name),
-									!locked &&
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Delete text style ${style.name}` })
-											.on("click", to.textStyleSet(style.name, null))
-											.children("×"),
-								),
-								h.div.attrs(sx(styles.grid)).children(
-									TEXT_STYLE_PARTS.map((part) =>
-										h.label
-											.key(part)
-											.attrs(sx(styles.field, part === "fontFamily" && styles.wide))
-											.children(
-												TEXT_STYLE_WORDS[part],
-												Input(h, { size: "sm", style: styles.control })
-													.key(`text-style:${style.name}:${part}:${style[part]}`)
-													.attrs({
-														"aria-label": `${style.name} ${TEXT_STYLE_WORDS[part].toLowerCase()}`,
-														value: style[part],
-														disabled: locked ? "" : undefined,
-														spellcheck: "false",
-													})
-													.on("change", ({ value }) =>
-														value.trim() === "" || value.trim() === style[part]
-															? to.textStyleSet(style.name, style)
-															: to.textStyleSet(style.name, { ...style, [part]: value.trim() }),
-													),
-											),
-									),
-								),
-							),
-					),
-				),
-				h.section.attrs({ "aria-label": "Fonts", ...sx(styles.group) }).children(
-					h.div.attrs(sx(styles.headed)).children(
-						h.h3.attrs(sx(styles.heading)).children("Fonts"),
-						!locked &&
-							h.label
-								.attrs({
-									title: "Add a font",
-									...sx(
-										...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }),
-										styles.picker,
-									),
-								})
-								.children(
-									h.input
-										.key("font")
-										.attrs({
-											type: "file",
-											multiple: "",
-											accept: FONT_FILES,
-											"aria-label": "Add a font",
-											...sx(visuallyHidden),
-										})
-										.value("")
-										.on("change", ({ files }) =>
-											files.length === 0
-												? undefined
-												: to.fontsPicked(
-														[...files].map((file) => ({
-															name: file.name,
-															type: file.type,
-															uri: URL.createObjectURL(file),
-														})),
-													),
-										),
-									FrameIcon(h, "plus"),
-								),
-					),
-					options.fonts.map((font) =>
-						h.div
-							.key(font.family)
-							.attrs(sx(styles.field, styles.wide, styles.fontRow))
-							.children(
-								h.span.attrs(sx(styles.inFont(fontStack(font.family)))).children(font.family),
-								!locked &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-label": `Stop carrying ${font.family}` })
-										.on("click", to.fontRemoved(font.family))
-										.children("×"),
-							),
-					),
-				),
 				!locked && options.connect,
 				// an archived design is looked at: nothing in it is picked, and this says the way back
 				h.p
@@ -999,8 +820,8 @@ export const Inspector = <M, R>(
 			),
 		)
 	}
+	// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 	return h.aside
-		// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 		.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
 		.onMount(leaveOnEscape())
 		.children(
@@ -1480,7 +1301,6 @@ export const Inspector = <M, R>(
 				dressed: to.dressed,
 			}),
 			layer.kind === "frame" && Guides(h, { layer, locked, guided: to.guided }),
-			tokens,
 			options.saves,
 		)
 }

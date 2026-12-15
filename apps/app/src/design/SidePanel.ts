@@ -11,6 +11,7 @@ import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
 import type { ContextMenuArea } from "../ui/uicontext/components/ContextMenu.ts"
+import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { labelOf } from "./Layers.ts"
@@ -111,6 +112,8 @@ export const panel = stylex.create({
 		borderInlineEndStyle: "solid",
 		borderInlineEndColor: color.line,
 	},
+	// a token is a name and a value side by side: as wide as the inspector across from it
+	wide: { width: 280 },
 	versions: { marginBlockStart: "auto" },
 	versionsList: { minWidth: 240 },
 	count: { marginInlineStart: 6, color: color.muted, fontVariantNumeric: "tabular-nums" },
@@ -223,6 +226,8 @@ export const layerOfMenuRow = (id: string | null): string | null =>
 
 /** What the side says was asked of it. */
 interface SidePanelTo<M> {
+	/** the other tab was picked */
+	readonly tabbed: (tab: SideTab) => M
 	readonly picked: (layer: string, shift: boolean) => M
 	/** a layer's row is pointed at, or no longer (null) */
 	readonly hovered: (layer: string | null) => M
@@ -249,10 +254,18 @@ interface SidePanelTo<M> {
 	readonly pressed: (pressed: Pressed) => M | undefined
 }
 
+/** What the side can show, as its tabs name it. */
+export const SIDE_TABS = ["design", "theme"] as const
+export type SideTab = (typeof SIDE_TABS)[number]
+
 export const SidePanel = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly locked: boolean
+		/** what the side shows: the pages and layers, or the theme */
+		readonly tab: SideTab
+		/** the theme, while it is what is shown */
+		readonly theme: ReadonlyArray<View.Content<M>>
 		/** the list of pages, over the layers */
 		readonly pages: View.Content<M, R>
 		/** the shown page's top frames, and what is inside a frame, back to front */
@@ -439,7 +452,25 @@ export const SidePanel = <M, R = never>(
 		),
 	]
 
+	const tabs = SegmentedControl(h, {
+		label: "Beside the canvas",
+		value: options.tab,
+		size: "sm",
+		full: true,
+		options: [
+			{ value: "design", label: "Design", title: "Pages and layers (⌥1)" },
+			{ value: "theme", label: "Theme", title: "Tokens, text styles and fonts (⌥2)" },
+		],
+		onChange: (value) => to.tabbed(SIDE_TABS.find((each) => each === value) ?? "design"),
+	})
+	// one side with either in it, so the tab just pressed keeps the focus
+	if (options.tab === "theme") {
+		return h.aside
+			.attrs({ "aria-label": "Theme", ...sx(panel.side, panel.wide) })
+			.children(tabs, ...options.theme)
+	}
 	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(
+		tabs,
 		options.pages,
 		h.section
 			.attrs({ "aria-label": "Layers" })
