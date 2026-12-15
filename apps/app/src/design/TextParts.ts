@@ -55,6 +55,26 @@ export const wordsSet = (layer: string, { content, runs }: Rich): Change => ({
 	...(runs !== undefined && { runs }),
 })
 
+/** How a text draws the breaks in its words; one that says nothing draws them as spaces. */
+const BREAKING: ReadonlyMap<string, string> = new Map([
+	["", "pre-wrap"],
+	["normal", "pre-wrap"],
+	["nowrap", "pre"],
+])
+
+/** The edit that keeps the words typed in a text: with a line broken in them, it is drawn broken. */
+export const wordsTypedIn = (text: Layer, rich: Rich): ReadonlyArray<Change> => {
+	const value = rich.content.includes("\n")
+		? BREAKING.get(text.styles["white-space"] ?? "")
+		: undefined
+	return [
+		wordsSet(text.id, rich),
+		...(value === undefined
+			? []
+			: [{ _tag: "SetStyle" as const, layer: text.id, prop: "white-space", value }]),
+	]
+}
+
 /** What an edit comes to: what is sent, and the text being typed as it is then drawn, if it changes. */
 export interface Divided {
 	readonly sent: ReadonlyArray<Change>
