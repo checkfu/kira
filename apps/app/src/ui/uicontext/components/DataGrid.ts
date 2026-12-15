@@ -192,6 +192,8 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	freezable: Schema.optional(Schema.Boolean),
 	/** field headers can be dragged to a new place, or moved with Alt+Shift+Arrow keys; each asks for a new view */
 	movable: Schema.optional(Schema.Boolean),
+	/** how many rows there are, where `records` are only those read so far: the foot says "200 of 260 rows" */
+	total: Schema.optional(Schema.Int),
 	/** why nothing here can be edited: "You can view this table, not edit it" */
 	readOnly: Schema.optional(Schema.String),
 	/**
@@ -3632,7 +3634,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			h.div
 				.attrs(sx(styles.footer))
 				.children(
-					countLabel(h, layout.order.length, "row", localeOf(h, props.locale)),
+					props.total !== undefined && props.total > props.records.length
+						? t(h, "table.countOfTotal", {
+								count: new Intl.NumberFormat(localeOf(h, props.locale)).format(layout.order.length),
+								total: countLabel(h, props.total, "row", localeOf(h, props.locale)),
+							})
+						: countLabel(h, layout.order.length, "row", localeOf(h, props.locale)),
 					layout.order.length < props.records.length &&
 						h.span.children(t(h, "table.formatFilteredOut", { format: new Intl.NumberFormat(localeOf(h, props.locale)).format(props.records.length - layout.order.length) })),
 					props.readOnly !== undefined && h.span.children(`· ${props.readOnly}`),

@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { notFiltering, picked, TableFilterMenu } from "../src/table/Filters.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -301,6 +302,43 @@ describe("a sorted, filtered table acts on the rows it means", () => {
 			assert.lengthOf(made, 1, "one row made")
 			assert.lengthOf(shownRows(root), 2, "the post and the new row")
 			assert.include(shownRows(root), WRITE)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a new filter on a column of words or numbers", () => {
+	// SEEN: picking Size put the caret in the new pill, and the closing menu took it back to its
+	// button 10 ms later. This test page does not act that out: what is pinned is that the pick says
+	// where the caret went, which is what the menu is told by, and that the pill is given it.
+	it("says the caret went to its pill, where a day's says the menu only closed", () => {
+		const field = (id: string, kind: "number" | "text" | "date") => ({
+			id,
+			name: id,
+			kind,
+			choices: [],
+			retired: false,
+		})
+		const of = {
+			view: "first",
+			filters: [],
+			skipped: [],
+			fields: [field("size", "number"), field("notes", "text"), field("due", "date")],
+		}
+		const choosing = { ...notFiltering("first"), menu: TableFilterMenu.Fields({ query: "" }) }
+		const menuAfter = (id: string) => picked(of, choosing, id).filtering.menu._tag
+		assert.deepStrictEqual(["size", "notes", "due"].map(menuAfter), ["Typing", "Typing", "Closed"])
+	})
+
+	it("has the caret in its pill", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /Size/u }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Size is" })).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

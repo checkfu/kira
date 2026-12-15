@@ -259,6 +259,8 @@ export const FilterButton = <M>(
 	h: Html.H<M>,
 	options: {
 		readonly open: boolean
+		/** closed by a pick that put the caret elsewhere: it is left there, not brought back here */
+		readonly caretLeft?: boolean
 		/** a filter is set */
 		readonly lit: boolean
 		readonly query: string
@@ -280,6 +282,7 @@ export const FilterButton = <M>(
 		props: {
 			open,
 			triggerId: open ? triggerId : null,
+			finalFocus: options.caretLeft !== true,
 			items,
 			query: options.query,
 			autoHighlight: "always",

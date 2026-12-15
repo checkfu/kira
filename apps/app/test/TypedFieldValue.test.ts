@@ -23,11 +23,11 @@ const files = (dir = ""): ReadonlyArray<string> =>
 				: [],
 	)
 
-/** The attribute lists handed straight to a text field: `Input(h).attrs({…})`, `h.input.attrs({…})`, `h.textarea.attrs({…})`. */
+/** The attribute lists handed straight to a text field: `Input(h).attrs({…})`, `Textarea(h).attrs({…})`, `h.input.attrs({…})`, `h.textarea.attrs({…})`. */
 const fieldAttrs = (source: string): ReadonlyArray<string> =>
 	[
 		...source.matchAll(
-			/(?:\bInput\(h[^)]*\)|\bh\.input|\bh\.textarea)\s*\.attrs\(\{([\s\S]*?)\}\)/gu,
+			/(?:\b(?:Input|Textarea)\(h[^)]*\)|\bh\.input|\bh\.textarea)\s*\.attrs\(\{([\s\S]*?)\}\)/gu,
 		),
 	].map((match) => match[1]!)
 
@@ -54,6 +54,7 @@ describe("a text field that shows a value from the page's state", () => {
 		// a guard that reads nothing passes: the matcher is proven on the fault's own shape
 		const fault = 'Input(h)\n\t.attrs({\n\t\tname: "field-name",\n\t\tvalue: form.name,\n\t})'
 		assert.isTrue(fieldAttrs(fault).some(setsTypedValue))
+		assert.isTrue(fieldAttrs(fault.replace("Input", "Textarea")).some(setsTypedValue))
 		const right = 'Input(h)\n\t.attrs({ name: "field-name" })\n\t.value(form.name)'
 		assert.lengthOf(fieldAttrs(right), 1)
 		assert.isFalse(fieldAttrs(right).some(setsTypedValue))

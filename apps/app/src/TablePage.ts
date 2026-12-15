@@ -18,7 +18,7 @@ import {
 	linkedCell,
 } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
-import { FILTER_TAKES, FilterOp, ViewFilter } from "@kira/board/TableFilters"
+import { FilterOp, ViewFilter } from "@kira/board/TableFilters"
 import { ViewChange } from "@kira/board/TableViews"
 import {
 	AddField,
@@ -1406,17 +1406,14 @@ export const TablePage = Html.component({
 			ClosedFilter: () => $.evolve({ filtering: { ...filtering, menu: TableFilterMenu.Closed() } }),
 			TypedFilter: ({ query }) => {
 				const { menu } = filtering
-				return menu._tag === "Closed"
+				return menu._tag === "Closed" || menu._tag === "Typing"
 					? $.model
 					: $.evolve({ filtering: { ...filtering, menu: { ...menu, query } } })
 			},
 			PickedFilter: ({ value }) => {
 				const next = filterTo((of, held) => picked(of, held, value))
-				const kind = table?.fields.find((field) => field.id === value)?.kind
-				const takes = kind === undefined ? undefined : FILTER_TAKES[kind]
-				const takesTyping = takes === "words" || takes === "number"
 				// words or a number are typed in the new pill: the caret goes there
-				return filtering.menu._tag === "Fields" && takesTyping
+				return next.model.filtering.menu._tag === "Typing"
 					? next.run(focusOpened(FilterValue))
 					: next
 			},
@@ -1752,6 +1749,9 @@ export const TablePage = Html.component({
 			loaded !== undefined &&
 			(loaded.more._tag === "Available" || loaded.more._tag === "Failed") &&
 			reading?._tag !== "Going"
+		// rows read so far are not all there are: the grid's foot says of how many
+		const ofAll =
+			offersMore && !narrowed && archivedRows.length === 0 ? (loaded.pages[0]?.total ?? null) : null
 		// a quiet button, beside New row under the grid; a board has no New row, so it waits below it
 		const paste = Button(h, { size: "sm", emphasis: "ghost" })
 			.attrs({ title: "Paste rows copied from a spreadsheet" })
@@ -1975,6 +1975,7 @@ export const TablePage = Html.component({
 									focusAsks: model.focusAsks,
 									peek: "sheet",
 									openable: true,
+									...(ofAll === null ? {} : { total: ofAll }),
 									resizable: !table.archived,
 									movable: !table.archived,
 									hideable: !table.archived,
@@ -2068,7 +2069,9 @@ export const TablePage = Html.component({
 								"Copy rows from a spreadsheet and paste them here. A first line with the fields' names says which column is which; without one, the columns go in the fields' order.",
 							),
 						Textarea(h)
-							.attrs({ "aria-label": "Rows", rows: "10", value: written ?? "" })
+							.attrs({ "aria-label": "Rows", rows: "10" })
+							// the field's own value, as the form's name below: opened again it starts empty
+							.value(written ?? "")
 							.on("input", ({ value }) => TablePageMessage.TypedPaste({ value })),
 						pasted !== null &&
 							h.p
