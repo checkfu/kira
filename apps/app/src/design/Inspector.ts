@@ -18,7 +18,6 @@ import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { Slider } from "../ui/uicontext/components/Slider.ts"
-import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
 import { leaveOnEscape } from "./LeaveField.ts"
@@ -51,7 +50,9 @@ import {
 	UNDERLINE,
 } from "./Owned.ts"
 import type { ShadowProp } from "./Shadow.ts"
-import { labelOf, sizedAs, sizingOf } from "./Layers.ts"
+import { labelOf } from "./Layers.ts"
+import type { Sizing } from "./Layers.ts"
+import { SizeField } from "./InspectorSizing.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { gathered } from "./Units.ts"
 import { FONT_FILES, carriedIn, fontStack, weightsOf } from "./Fonts.ts"
@@ -61,9 +62,6 @@ import type { Layer } from "./Stage.ts"
 // What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
 // is written ("390px", "#ffffff", "1.4"): the board checks it, and one it refuses is said so.
 // A field over several properties (the four paddings) shows a value only when they agree.
-
-/** The ways a layer may be sized along an axis, as the segments offer them. */
-const SIZINGS = ["fixed", "hug", "fill"] as const
 
 /** Equal tracks, as a count writes them: none narrower than its content's own minimum is let grow. */
 const EQUAL_TRACKS = /^repeat\(\s*(\d+)\s*,\s*(?:minmax\(\s*0\s*,\s*1fr\s*\)|1fr)\s*\)$/u
@@ -110,9 +108,6 @@ const captionOf = (label: string): string =>
  * designer knows it, and someone who does not reads this.
  */
 export const INSPECTOR_SAYS = {
-	fixed: "Stays the size you set.",
-	hug: "As big as its content.",
-	fill: "Fills its frame.",
 	grow: "Takes a share of the room left over in its frame; 0 takes none.",
 	minWidth: "It never gets narrower than this.",
 	minHeight: "It never gets shorter than this.",
@@ -226,12 +221,13 @@ export interface InspectorTo<M> {
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
 	/** the selected frame holds its layers another way, each staying where it is */
 	readonly laidOut: (layout: Layout) => M
+	/** the picked layers are sized another way along an axis */
+	readonly sized: (axis: "width" | "height", as: Sizing) => M
 	/** the picked layers keep to something else of their frames along an axis, staying where they are */
 	readonly constrained: (axis: Axis, as: Constraint) => M
 	/** every picked layer leaves its frame's flow where it is, or joins it again */
 	readonly absoluted: () => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
-	readonly restyled: (styles: ReadonlyArray<readonly [string, string]>) => M
 	/** one color changed to another wherever what is picked uses it: shown (live), or kept */
 	readonly recolored: (from: string, to: string, live: boolean) => M
 	/** every picked layer takes each property's value, in one edit; "" clears one */
@@ -839,46 +835,17 @@ export const Inspector = <M, R>(
 		...fields: C
 	) => Section(h, name, action, ...fields)
 
-	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
-	// one row an axis: its letter, then the three ways it can be sized
-	const sizing = (axis: "width" | "height") =>
-		h.div
-			.attrs({
-				// pointed at, the row says what its three ways mean, for someone who has not met them
-				title:
-					axis === "width"
-						? "Fixed keeps the width set. Hug is as wide as what is in it. Fill is as wide as its frame lets it be."
-						: "Fixed keeps the height set. Hug is as tall as what is in it. Fill is as tall as its frame lets it be.",
-				...sx(styles.wide, styles.sizingRow),
-			})
-			.children(
-				h.span
-					.attrs({ "aria-hidden": "true", ...sx(styles.sizingCaption) })
-					.children(axis === "width" ? "W" : "H"),
-				SegmentedControl(h, {
-					key: `${layer.id}:sizing:${axis}`,
-					label: axis === "width" ? "Width sizing" : "Height sizing",
-					fullWidth: true,
-					style: styles.grow,
-					disabled: locked,
-					value: sizingOf(layer, options.parent, axis),
-					options: [
-						{ value: "fixed", label: "Fixed", title: INSPECTOR_SAYS.fixed },
-						{ value: "hug", label: "Hug", title: INSPECTOR_SAYS.hug },
-						{ value: "fill", label: "Fill", title: INSPECTOR_SAYS.fill },
-					],
-					onChange: (value) =>
-						to.restyled(
-							sizedAs(
-								layer,
-								options.parent,
-								axis,
-								SIZINGS.find((each) => each === value) ?? "fixed",
-								options.drawn === null ? null : options.drawn[axis],
-							),
-						),
-				}),
-			)
+	const size = (axis: "width" | "height") =>
+		SizeField(h, {
+			axis,
+			layer,
+			parent: options.parent,
+			locked,
+			drawn: options.drawn === null ? null : options.drawn[axis],
+			typed: (value) => to.styled([axis], value),
+			scrubbed: (value, live) => to.tinted([axis], value, live),
+			sized: (as) => to.sized(axis, as),
+		})
 	const choice = (
 		label: string,
 		over: string | ReadonlyArray<string>,
@@ -1181,10 +1148,8 @@ export const Inspector = <M, R>(
 									.children(InspectorIcon(h, ORIENT_PATHS[how])),
 							),
 						),
-				sizing("width"),
-				sizing("height"),
-				field("Width", ["width"]),
-				field("Height", ["height"]),
+				size("width"),
+				size("height"),
 				// the limits are rarely set: they take room only when one is, or when asked for
 				limitsShown
 					? [

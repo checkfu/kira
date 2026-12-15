@@ -44,6 +44,8 @@ export const Spot = Schema.Struct({
 	slot: Schema.NullOr(Slot),
 	/** how large the frame is inside its border: what its layers' offsets are from */
 	room: Schema.optional(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
+	/** the same within its padding: what a size in percent is a share of, for a layer in its flow */
+	inner: Schema.optional(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
 })
 export type Spot = typeof Spot.Type
 
@@ -133,6 +135,8 @@ export const slotMark = (frame: Element, slot: Slot, stage: DOMRect) => {
 const stretches = (own: string, frame: string) =>
 	["normal", "stretch"].includes(own === "auto" ? frame : own)
 
+const inPixels = (said: string) => Number.parseFloat(said) || 0
+
 /** How far an element is moved by its own `translate`, which its offsets leave out. */
 const translated = (style: CSSStyleDeclaration, width: number, height: number) => {
 	const [x = "0", y = "0"] = (style.translate ?? "").split(" ")
@@ -169,6 +173,10 @@ export const spotOf = (layer: HTMLElement, joins = true): Spot | null => {
 		left: layer.offsetLeft + by.x - within.x - (Number.parseFloat(own.marginLeft) || 0),
 		top: layer.offsetTop + by.y - within.y - (Number.parseFloat(own.marginTop) || 0),
 		room: { width: frame.clientWidth, height: frame.clientHeight },
+		inner: {
+			width: frame.clientWidth - inPixels(around.paddingLeft) - inPixels(around.paddingRight),
+			height: frame.clientHeight - inPixels(around.paddingTop) - inPixels(around.paddingBottom),
+		},
 		width: layer.offsetWidth,
 		height: layer.offsetHeight,
 		wide: grid ? across : row ? grows : column ? along : own.display !== "inline",

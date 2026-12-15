@@ -1,3 +1,4 @@
+import { SIZINGS } from "./Layers.ts"
 import { CONSTRAINTS } from "./Constraints.ts"
 import { SpacingPull } from "./SpacingHandles.ts"
 import { Clipped } from "./ReadClipboard.ts"
@@ -167,6 +168,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedCopyHtml: {},
 	/** what is picked leaves its frame's flow, staying where it is, or joins it again */
 	ToggledAbsolute: {},
+	/** the picked layers are sized another way along an axis */
+	PickedSizing: { axis: Schema.Literals(["width", "height"]), as: Schema.Literals(SIZINGS) },
 	/** the picked layers keep to something else of their frames along an axis */
 	PickedConstraint: { axis: Schema.Literals(["x", "y"]), as: Schema.Literals(CONSTRAINTS) },
 	/** a space in the selected flex frame was dragged on the canvas */
@@ -253,7 +256,6 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** the inspector's words for a text, as they are typed */
 	Typed: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
-	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
 	/** every picked layer takes these styles; "" clears one */
 	Dressed: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
 	/** every picked layer turns a quarter or flips: see Orient.ts */

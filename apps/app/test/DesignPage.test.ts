@@ -14,6 +14,7 @@ import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
+import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { ComputerFontsTold, ListComputerFonts } from "../src/kira/ComputerFonts.ts"
 import { BringFonts, BroughtFont, GoogleFonts } from "../src/kira/DesignFonts.ts"
@@ -747,15 +748,15 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.inside(size, Locator.text("px", { exact: true }))).toExist()
 			// each axis's sizing is one row, its letter before it, and still named in full
 			for (const name of ["Width sizing", "Height sizing"]) {
-				yield* page.expect(Locator.inside(size, HtmlLocator.role("radiogroup", { name }))).toExist()
+				yield* page.expect(Locator.inside(size, HtmlLocator.role("combobox", { name }))).toExist()
 			}
 			yield* page
 				.expect(Locator.inside(size, Locator.text("Width sizing", { exact: true })))
 				.toBeAbsent()
-			// pointed at, a row says what Fixed, Hug and Fill mean along its axis
+			// pointed at, a row says what each way to size it means along its axis
 			for (const said of [
-				"Fixed keeps the width set. Hug is as wide as what is in it. Fill is as wide as its frame lets it be.",
-				"Fixed keeps the height set. Hug is as tall as what is in it. Fill is as tall as its frame lets it be.",
+				"Fixed keeps the width set. Fit is as wide as what is in it. Fill is as wide as its frame lets it be. Relative is a share of its frame's width.",
+				"Fixed keeps the height set. Fit is as tall as what is in it. Fill is as tall as its frame lets it be. Relative is a share of its frame's height.",
 			]) {
 				yield* page.expect(Locator.inside(size, Locator.attr("title", said))).toExist()
 			}
@@ -794,13 +795,13 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			// the words on the controls stay; pointed at, each says plainly what it does
-			const width = HtmlLocator.role("radiogroup", { name: "Width sizing" })
+			const width = HtmlLocator.role("combobox", { name: "Width sizing" })
 			for (const [name, says] of [
-				["Hug", INSPECTOR_SAYS.hug],
-				["Fill", INSPECTOR_SAYS.fill],
+				["Fit", SIZING_SAYS.fit],
+				["Fill", SIZING_SAYS.fill],
 			] as const) {
 				yield* page
-					.expect(Locator.inside(width, HtmlLocator.role("radio", { name })))
+					.expect(Locator.inside(width, HtmlLocator.role("option", { name })))
 					.toHaveAttribute("title", says)
 			}
 			for (const says of [
@@ -1535,17 +1536,21 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(copy?.styles, { color: "red", "font-size": "20px" })
 	})
 
-	it("makes a layer fill its frame, then hug its words", async () => {
+	it("makes a layer fill its frame, then fit its words, then as wide as is typed", async () => {
 		const { board, layer } = seeded()
 		const title = () => read(board).find((each) => each.id === "title")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			const width = HtmlLocator.role("radiogroup", { name: "Width sizing" })
-			yield* page.click(Locator.inside(width, HtmlLocator.role("radio", { name: "Fill" })))
+			yield* page.change(HtmlLocator.label("Width sizing"), "fill")
 			yield* page
-				.expect(Locator.inside(width, HtmlLocator.role("radio", { name: "Fill" })))
-				.toHaveAttribute("aria-checked", "true")
+				.expect(
+					Locator.inside(
+						HtmlLocator.label("Width sizing"),
+						HtmlLocator.role("option", { name: "Fill" }),
+					),
+				)
+				.toHaveAttribute("selected", "")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// the card lays out in a row: filling its width is growing into the space left
 		assert.deepStrictEqual(title()?.styles, {
@@ -1557,14 +1562,52 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
-			const width = HtmlLocator.role("radiogroup", { name: "Width sizing" })
-			yield* page.click(Locator.inside(width, HtmlLocator.role("radio", { name: "Hug" })))
+			yield* page.change(HtmlLocator.label("Width sizing"), "fit")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(title()?.styles, {
 			color: "red",
 			"font-size": "20px",
 			width: "fit-content",
 		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const width = HtmlLocator.label("Width", { exact: true })
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 90.4, height: 24 },
+				lie: { width: 90.4, height: 24, turn: 0 },
+			})
+			// what it fits is greyed in the field: it is drawn so wide, and has no width of its own
+			yield* page.expect(width).toHaveValue("")
+			yield* page.expect(width).toHaveAttribute("placeholder", "90")
+			// the keys size it both ways at once
+			yield* page.keydown(canvas, "Ï", { code: "KeyF", meta: true, alt: true, shift: true })
+			yield* TestHost.settle
+			assert.deepInclude(title()?.styles, { "flex-grow": "1", "align-self": "stretch" })
+			// a percentage typed is a share of its frame, and it no longer fills it
+			yield* page.change(width, "50%")
+			yield* TestHost.settle
+			assert.strictEqual(title()?.styles["width"], "50%")
+			assert.isUndefined(title()?.styles["flex-grow"])
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.label("Width sizing"),
+						HtmlLocator.role("option", { name: "Relative" }),
+					),
+				)
+				.toHaveAttribute("selected", "")
+			yield* page.expect(width).toHaveValue("50")
+			yield* page.change(width, "40")
+			yield* TestHost.settle
+			assert.strictEqual(title()?.styles["width"], "40%")
+			yield* page.keydown(canvas, "‰", { code: "KeyR", meta: true, alt: true, shift: true })
+			yield* TestHost.settle
+			assert.deepInclude(title()?.styles, { width: "fit-content", height: "fit-content" })
+			assert.isUndefined(title()?.styles["align-self"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("adds a text into the selected frame, selects it, and deletes it with the key", async () => {
