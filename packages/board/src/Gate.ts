@@ -122,6 +122,7 @@ export const REACH = {
 			"DesignMove",
 			"DesignAddPage",
 			"DesignRenamePage",
+			"DesignSetPageBackground",
 			"DesignMovePage",
 			"DesignRemovePage",
 			"DesignSetToken",

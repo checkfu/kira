@@ -14,6 +14,7 @@ interface Page {
 	readonly id: string
 	readonly name: string
 	readonly place: string
+	readonly background?: string | undefined
 }
 
 const NAME_LIMIT = 256
@@ -79,6 +80,17 @@ export const pageCopied = (
 				name: `${page.name.slice(0, NAME_LIMIT - " copy".length)} copy`,
 				place: placeBetween(page.place, next?.place ?? null),
 			},
+			// the copy is the same color behind its layers
+			...(page.background === undefined || page.background === ""
+				? []
+				: [
+						{
+							_tag: "SetPage" as const,
+							page: id,
+							slot: "background" as const,
+							value: page.background,
+						},
+					]),
 			...changes.map((change) =>
 				change._tag === "SetLayer" && change.slot === "link"
 					? { ...change, value: ids.get(change.value) ?? change.value }

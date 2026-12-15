@@ -1355,6 +1355,32 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					doc: design.id,
 				}
 			}
+			case "DesignSetPageBackground": {
+				const given = decode(Acts.DesignSetPageBackground.input, input)
+				const design = findDesign(given.design)
+				const page = pageNamed(design.id, given.page)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}background`,
+							page: page.id,
+							slot: "background",
+							value: given.color ?? "",
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						given.color === undefined
+							? `Cleared the background of the page ${page.name} of ${design.title}`
+							: `Set the background of the page ${page.name} of ${design.title} to ${given.color}`,
+					doc: design.id,
+				}
+			}
 			case "DesignRenamePage": {
 				const given = decode(Acts.DesignRenamePage.input, input)
 				const design = findDesign(given.design)

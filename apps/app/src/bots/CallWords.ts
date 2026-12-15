@@ -67,6 +67,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	DesignMove: ["Moving things in a design", "Moved things in a design"],
 	DesignAddPage: ["Adding a page to a design", "Added a page to a design"],
 	DesignRenamePage: ["Renaming a design's page", "Renamed a design's page"],
+	DesignSetPageBackground: ["Coloring a design's page", "Colored a design's page"],
 	DesignMovePage: ["Moving a page of a design", "Moved a page of a design"],
 	DesignRemovePage: ["Removing a page of a design", "Removed a page of a design"],
 	DesignSetToken: ["Setting a design token", "Set a design token"],

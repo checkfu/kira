@@ -452,6 +452,37 @@ describe("the canvas engine", () => {
 		)
 		assert.strictEqual(pageOf(canvas, "sub"), "p")
 	})
+
+	it("keeps a page's background, clears it with nothing, and refuses what is not a color", () => {
+		const set = (canvas: Canvas, id: string, value: string) =>
+			apply(canvas, { id, _tag: "SetPage", page: "p", slot: "background", value })
+		assert.isUndefined(small.pages.get("p")?.background)
+		const painted = set(small, "a", "#112233")
+		assert.strictEqual(painted.outcome, "applied")
+		assert.strictEqual(painted.canvas.pages.get("p")?.background, "#112233")
+		// a color token follows the theme: it is kept as written
+		assert.strictEqual(set(painted.canvas, "b", "var(--paper)").outcome, "applied")
+		// what would end the declaration, or is no color's shape, is refused and changes nothing
+		const refused = set(painted.canvas, "c", "red; position: fixed")
+		assert.strictEqual(refused.outcome, "BadValue")
+		assert.strictEqual(refused.canvas.pages.get("p")?.background, "#112233")
+		assert.strictEqual(set(painted.canvas, "d", 'url("https://elsewhere.example/x.png")').outcome, "BadValue")
+		// nothing clears it: the page is drawn as it was before
+		const cleared = set(painted.canvas, "e", "")
+		assert.strictEqual(cleared.outcome, "applied")
+		assert.isUndefined(cleared.canvas.pages.get("p")?.background)
+		// a strict op over a newer value is Changed
+		const strict = apply(painted.canvas, {
+			id: "f",
+			_tag: "SetPage",
+			page: "p",
+			slot: "background",
+			value: "#445566",
+			strict: true,
+			before: "",
+		})
+		assert.strictEqual(strict.outcome, "Changed")
+	})
 })
 
 describe("a style's check", () => {

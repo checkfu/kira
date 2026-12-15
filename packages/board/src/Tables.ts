@@ -1906,4 +1906,9 @@ ALTER TABLE views ADD COLUMN display TEXT NOT NULL DEFAULT '{}';
 	`
 ALTER TABLE design_fonts ADD COLUMN faces TEXT;
 `,
+	// the color behind a design page's layers (Canvas.ts): a CSS color or a color token. Null draws
+	// the canvas's own.
+	`
+ALTER TABLE design_pages ADD COLUMN background TEXT;
+`,
 ]

@@ -84,16 +84,19 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	// without a layer to one with it, brings the layer back as an undo takes one away
 	for (const after of everyOf(now.pages, was.pages, gonePage)) {
 		const before = was.pages.get(after.id) ?? gonePage(after)
-		for (const slot of ["name", "place"] as const) {
-			if (before[slot] !== after[slot]) {
+		for (const slot of ["name", "place", "background"] as const) {
+			// a page with no background holds "", as the op that clears one says
+			const was = before[slot] ?? ""
+			const now = after[slot] ?? ""
+			if (was !== now) {
 				sets.push({
 					id: id("page"),
 					_tag: "SetPage",
 					page: after.id,
 					slot,
-					value: before[slot],
+					value: was,
 					strict: true,
-					before: after[slot],
+					before: now,
 				})
 			}
 		}
