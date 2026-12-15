@@ -92,6 +92,7 @@ const start = (
 		readonly plan?: boolean
 		readonly branch?: string
 		readonly bare?: true
+		readonly browser?: boolean
 	} = {},
 ) =>
 	Effect.flatMap(
