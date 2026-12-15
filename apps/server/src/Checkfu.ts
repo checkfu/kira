@@ -19,6 +19,7 @@ import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { NewSecret } from "@kira/board/SecretRefs"
 import * as Cause from "effect/Cause"
+import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -328,6 +329,10 @@ export interface HostAsk {
 	/** the server a connected tool belongs to, by the agent's name for it; none for the host's own tools */
 	readonly server?: string
 }
+
+/** How long what a host's OpenAPI document says is kept, and how soon one that could not be read is asked again. */
+const ROUTES_KEPT = 10 * 60_000
+const ROUTES_RETRY = 30_000
 
 /** The most of a no's reason the feed carries. */
 export const DENY_REASON_SHOWN = 2000
@@ -1109,6 +1114,40 @@ export const makeCheckfu = (
 		// names its own model), and one environment, made the first time they're needed.
 		const agents = new Map<string, string>()
 		let environment: string | undefined
+
+		/**
+		 * The routes this host's release has, from its own OpenAPI document (a public path on every
+		 * release), kept for a while: "get /v1/sessions/{session_id}/workspace/restore". Null while it
+		 * has not been read, or could not be.
+		 */
+		const routes: { known: ReadonlySet<string> | null; readAt: number | null } = {
+			known: null,
+			readAt: null,
+		}
+		const OpenApiPaths = Schema.Struct({
+			paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+		})
+		const routesOfHost = Effect.gen(function* () {
+			const now = yield* Clock.currentTimeMillis
+			// what was read stays for ROUTES_KEPT; what could not be read is asked again after ROUTES_RETRY
+			if (
+				routes.readAt !== null &&
+				now - routes.readAt < (routes.known === null ? ROUTES_RETRY : ROUTES_KEPT)
+			) {
+				return routes.known
+			}
+			const read = yield* Effect.result(json(OpenApiPaths, HttpClientRequest.get("/openapi.json")))
+			routes.readAt = now
+			routes.known =
+				read._tag === "Failure"
+					? null
+					: new Set(
+							Object.entries(read.success.paths).flatMap(([path, methods]) =>
+								Object.keys(methods).map((method) => `${method.toLowerCase()} ${path}`),
+							),
+						)
+			return routes.known
+		})
 
 		// A session that asks runs on a second agent of its provider's, made only when one first
 		// chooses to: a workspace that never does makes nothing new on the host.
@@ -2684,6 +2723,14 @@ export const makeCheckfu = (
 					}
 					return { file: stored.id, mount, path: `${UPLOADS}/${mount}` }
 				}),
+			/**
+			 * Whether this host's release has a route, by the method and the path as its OpenAPI
+			 * document writes it ("POST", "/v1/sessions/{session_id}/workspace/restore"): the one place
+			 * Kira asks what a host can do, so a screen offers only what it will answer. A document that
+			 * could not be read says no, and is read again soon.
+			 */
+			hasRoute: (method: string, path: string) =>
+				Effect.map(routesOfHost, (known) => known?.has(`${method.toLowerCase()} ${path}`) === true),
 			/** Removes a file from the host's storage; one it no longer has is already gone. */
 			dropFile: (file: string) =>
 				send(HttpClientRequest.delete(`/v1/files/${encodeURIComponent(file)}`)).pipe(

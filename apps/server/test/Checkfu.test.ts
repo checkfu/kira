@@ -260,6 +260,65 @@ describe("a repository's access a project's form made", () => {
 	)
 })
 
+describe("what a host's release can do", () => {
+	const RESTORE = "/v1/sessions/{session_id}/workspace/restore"
+	const document = {
+		paths: {
+			"/v1/sessions/{session_id}/workspace/restore": { post: {} },
+			"/v1/sessions/{session_id}": { get: {}, post: {} },
+		},
+	}
+
+	it.effect(
+		"says whether its OpenAPI document has a route, by method and path, reading it once for a while",
+		() =>
+			Effect.gen(function* () {
+				const asked: Array<string> = []
+				const checkfu = yield* client(
+					slow((path) =>
+						Effect.sync(() => {
+							asked.push(path)
+							return Response.json(document)
+						}),
+					),
+				)
+				assert.isTrue(yield* checkfu.hasRoute("POST", RESTORE))
+				assert.isFalse(yield* checkfu.hasRoute("GET", RESTORE))
+				assert.isFalse(yield* checkfu.hasRoute("POST", "/v1/nothing"))
+				assert.isTrue(yield* checkfu.hasRoute("get", "/v1/sessions/{session_id}"))
+				assert.deepStrictEqual(asked, ["/openapi.json"])
+			}),
+	)
+
+	it.effect(
+		"says no for a release without the route, and for a document it could not read, asked again soon",
+		() =>
+			Effect.gen(function* () {
+				let down = true
+				const asked: Array<string> = []
+				const checkfu = yield* client(
+					slow((path) =>
+						Effect.sync(() => {
+							asked.push(path)
+							return down
+								? new Response("down", { status: 502 })
+								: Response.json({ paths: { "/v1/sessions/{session_id}": { post: {} } } })
+						}),
+					),
+				)
+				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
+				// not asked again at once, but after a little while
+				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
+				assert.strictEqual(asked.length, 1)
+				down = false
+				yield* TestClock.adjust("31 seconds")
+				assert.isFalse(yield* checkfu.hasRoute("POST", RESTORE))
+				assert.isTrue(yield* checkfu.hasRoute("POST", "/v1/sessions/{session_id}"))
+				assert.strictEqual(asked.length, 2)
+			}),
+	)
+})
+
 describe("a coding session started to plan first", () => {
 	// CODE-24: only the four tools that read; every other of the host's tools is off, and the tools come back by Approve
 	const DANGEROUS = [
