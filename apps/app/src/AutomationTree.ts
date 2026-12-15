@@ -14,6 +14,10 @@ import type { RuleTest } from "@kira/board/RuleTests"
 //   filter    (an if with `filter`) one branch: the words and comparison for going on; it holds no steps
 //   a step that can fail ("If it fails"): that path, when it has one
 //
+// Two trees can say the same graph: a step inside an approval's Yes that then ends the run, or the
+// same step after the approval, which its Yes goes on to. The order the steps are written in tells
+// them apart: what is inside a step's branches is written before it, what comes after it, after.
+//
 // A definition whose steps don't fit that shape is not read: it is written as text, and says why.
 
 /** The pointers a step holds to the ones it goes on to; the tree holds them as its shape. */
@@ -133,6 +137,49 @@ export const payloadOf = (step: Step): Payload => {
 const entryOf = (branch: FlowBranch | undefined, cont: string | null): string | null =>
 	branch === undefined ? null : (branch.steps[0]?.id ?? (branch.rejoins ? cont : null))
 
+/** A step of a list, as far as where its paths go: those of a kind that only goes on by a path. */
+type Leaves<S> = (step: S) => {
+	/** `forks`: it goes on only by its paths; `ends`: nowhere; `on`: past it, whatever its paths do */
+	readonly way: "forks" | "ends" | "on"
+	readonly paths: ReadonlyArray<{ readonly steps: ReadonlyArray<S>; readonly rejoins: boolean }>
+}
+
+/**
+ * Where a list of steps comes out, told the same way of the tree and of the form. `goesPast`: a run
+ * can come to its end and go on to what follows. `mayGoPast`: it would, were each path at its end
+ * said to go on; not so where each comes to an end step.
+ */
+export const outOf = <S>(leaves: Leaves<S>) => {
+	const past =
+		(asSaid: boolean) =>
+		(list: ReadonlyArray<S>): boolean => {
+			const last = list.at(-1)
+			if (last === undefined) {
+				return true
+			}
+			const { way, paths } = leaves(last)
+			return (
+				way === "on" ||
+				(way === "forks" &&
+					paths.some((path) => (path.rejoins || !asSaid) && past(asSaid)(path.steps)))
+			)
+		}
+	return { goesPast: past(true), mayGoPast: past(false) }
+}
+
+/** How a step of a kind is left; a filter goes on to the step after it. */
+export const wayOf = (kind: string): "forks" | "ends" | "on" =>
+	kind === "end"
+		? "ends"
+		: kind === "if" || kind === "decide" || kind === "approve"
+			? "forks"
+			: "on"
+
+export const { goesPast, mayGoPast } = outOf((step: FlowStep) => ({
+	way: step.payload.kind === "if" && step.payload.filter === true ? "on" : wayOf(step.payload.kind),
+	paths: step.branches,
+}))
+
 /** The tree a definition's steps are, or why they are not one. */
 export const flowOf = (
 	definition: Definition,
@@ -176,6 +223,20 @@ export const flowOf = (
 		return shared.find((id) => shared.every((other) => reach(id).has(other)))
 	}
 
+	const places = new Map(Object.keys(steps).map((id, at) => [id, at]))
+	/**
+	 * Where a fork goes on when no two of its paths come together: the first step they reach that is
+	 * written after it. Text written by hand, each step before the ones it leads to, reads the same
+	 * way where one path goes on; where more do, each path keeps its own steps.
+	 */
+	const afterOf = (id: string, exits: ReadonlyArray<string | null>): string | null => {
+		const placeOf = (each: string) => places.get(each) ?? 0
+		const later = [...new Set(exits.flatMap((exit) => [...reach(exit)]))].filter(
+			(each) => placeOf(each) > placeOf(id),
+		)
+		return later.find((each) => later.every((other) => reach(each).has(other))) ?? null
+	}
+
 	interface Listed {
 		readonly steps: ReadonlyArray<FlowStep>
 		readonly end: string | null
@@ -216,16 +277,18 @@ export const flowOf = (
 
 	/** The branches of a step that goes on to different places, and where they come together. */
 	const readFork = (
+		id: string,
 		labels: ReadonlyArray<string>,
 		exits: ReadonlyArray<string | null>,
 		outer: ReadonlySet<string>,
 	): { readonly branches: ReadonlyArray<FlowBranch>; readonly next: string | null } | null => {
-		const join = joinOf(exits)
-		if (join === undefined) {
+		const shared = joinOf(exits)
+		if (shared === undefined) {
 			return refuse(
 				"Some of its paths come together in more than one place, so it is written as text.",
 			)
 		}
+		const join = shared ?? afterOf(id, exits)
 		const stop = join === null ? outer : new Set([join])
 		const branches: Array<FlowBranch> = []
 		for (const [at, label] of labels.entries()) {
@@ -233,7 +296,11 @@ export const flowOf = (
 			if (branch === null) {
 				return null
 			}
-			branches.push(branch)
+			// where every path ends, the list they are in does: each then reads as a new one is made, on
+			// to whatever is added after the step, but for an approval's No
+			const open = join === null && goesPast(branch.steps)
+			const declined = steps[id]?.kind === "approve" && at === 1
+			branches.push(open ? { ...branch, rejoins: !declined } : branch)
 		}
 		return { branches, next: join }
 	}
@@ -291,6 +358,7 @@ export const flowOf = (
 							}
 				}
 				const fork = readFork(
+					id,
 					[...step.rules.map((rule) => rule.when), OTHERWISE],
 					[...step.rules.map((rule) => rule.next), step.otherwise],
 					outer,
@@ -310,7 +378,7 @@ export const flowOf = (
 						}
 			}
 			case "decide": {
-				const fork = readFork(Object.keys(step.paths), Object.values(step.paths), outer)
+				const fork = readFork(id, Object.keys(step.paths), Object.values(step.paths), outer)
 				return fork === null
 					? null
 					: {
@@ -323,7 +391,7 @@ export const flowOf = (
 						}
 			}
 			case "approve": {
-				const fork = readFork(["Yes", "No"], [step.yes, step.no], outer)
+				const fork = readFork(id, ["Yes", "No"], [step.yes, step.no], outer)
 				return fork === null
 					? null
 					: {

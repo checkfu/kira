@@ -59,6 +59,7 @@ import {
 	withoutStep,
 	withSteps,
 	stepsRunBefore,
+	withPathAfter,
 } from "./AutomationFormPaths.ts"
 import { BRANCHES_MOST } from "@kira/board/AutomationParallel"
 import {
@@ -1727,10 +1728,7 @@ const applied = (form: Form, edit: FormEdit): Form => {
 				edit.test === null ? branch : { ...branch, test: edit.test, label: testWords(edit.test) },
 			)
 		case "SetBranchRejoins":
-			return withBranchEdit(form, edit.owner, edit.branch, (branch) => ({
-				...branch,
-				rejoins: edit.rejoins,
-			}))
+			return withPathAfter(form, { owner: edit.owner, branch: edit.branch }, edit.rejoins)
 		case "RemoveBranch": {
 			const owner = allSteps(form).find((step) => step.id === edit.owner)
 			const held = branchesHeld(form, edit.owner)

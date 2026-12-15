@@ -1,7 +1,18 @@
 import { Definition } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { flowOf, stepsOf, stepsOfFlow } from "../src/AutomationTree.ts"
+import {
+	AT_ONCE,
+	FAILED,
+	flowOf,
+	FOR_EACH,
+	goesPast,
+	mayGoPast,
+	OTHERWISE,
+	stepsOf,
+	stepsOfFlow,
+} from "../src/AutomationTree.ts"
+import type { FlowBranch, FlowStep } from "../src/AutomationTree.ts"
 
 // The steps as a tree a person builds, and back: what is read is written as it was, a path that
 // ends or rejoins stays what it was, and a shape that is not a tree says why.
@@ -184,5 +195,169 @@ describe("an automation's steps as a tree", () => {
 			},
 		])
 		assert.deepStrictEqual(empty, { step: "each", why: "A loop needs a step to do for each item." })
+	})
+})
+
+// KIR-332: the builder drew a flow one way, and after a trip to the text and back, another
+describe("a flow through its text and back", () => {
+	/** A fixed run of numbers from a seed, each under `most`: a failure names the seed to try again. */
+	const picksOf = (seed: number) => {
+		let state = seed
+		return (most: number): number => {
+			state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7f_ff_ff_ff
+			return (state >>> 8) % most
+		}
+	}
+
+	/** A flow a person could build: every step of it reached, each kind of path in it. */
+	const flowFrom = (seed: number): ReadonlyArray<FlowStep> => {
+		const pick = picksOf(seed)
+		let made = 0
+		const list = (least: number, deep: number): ReadonlyArray<FlowStep> => {
+			const out: Array<FlowStep> = []
+			const many = least + pick(3)
+			for (let at = 0; at < many && goesPast(out); at += 1) {
+				out.push(step(deep))
+			}
+			return out
+		}
+		const branch = (label: string, least: number, deep: number, rejoins: boolean): FlowBranch => ({
+			label,
+			steps: list(least, deep + 1),
+			rejoins,
+		})
+		const step = (deep: number): FlowStep => {
+			made += 1
+			const id = `s${made}`
+			const wait: FlowStep = { id, payload: { kind: "wait", seconds: made }, branches: [] }
+			const on = () => pick(2) === 0
+			switch (pick(deep > 2 ? 2 : 8)) {
+				case 0:
+					return wait
+				case 1:
+					return pick(3) === 0 ? { id, payload: { kind: "end" }, branches: [] } : wait
+				case 2:
+					return {
+						id,
+						payload: { kind: "approve", message: "Go?" },
+						branches: [branch("Yes", 0, deep, on()), branch("No", 0, deep, on())],
+					}
+				case 3:
+					return {
+						id,
+						payload: { kind: "decide", question: "Which?" },
+						branches: ["a", "b", "c"].map((label) => branch(label, 0, deep, on())),
+					}
+				case 4:
+					return {
+						id,
+						payload: { kind: "if" },
+						branches: [branch("{{x}}", 0, deep, on()), branch(OTHERWISE, 0, deep, on())],
+					}
+				case 5:
+					return {
+						id,
+						payload: { kind: "web", method: "GET", url: "https://a.example.com" },
+						branches: on() ? [] : [branch(FAILED, 0, deep, on())],
+					}
+				case 6:
+					return {
+						id,
+						payload: { kind: "loop", items: "{{x}}", max: 3 },
+						branches: [branch(FOR_EACH, 1, deep, false)],
+					}
+				default:
+					return {
+						id,
+						payload: { kind: "parallel" },
+						branches: [branch(AT_ONCE, 1, deep, false), branch(AT_ONCE, 1, deep, false)],
+					}
+			}
+		}
+		return list(1, 0)
+	}
+
+	/**
+	 * A flow as it is drawn: what each path comes to, said only where there is a choice. The page
+	 * draws the form, which is the same tree.
+	 */
+	const drawn = (flow: ReadonlyArray<FlowStep>, follows = false): Schema.Json =>
+		flow.map(({ id, payload, branches }, at) => ({
+			id,
+			kind: payload.kind,
+			branches: branches.map(({ label, steps, rejoins }) => {
+				// a loop's and an at-once step's are their own: nothing follows inside, and none goes on
+				const own = payload.kind === "loop" || payload.kind === "parallel"
+				const followed = !own && (follows || at < flow.length - 1)
+				const goes = followed && rejoins && goesPast(steps)
+				return {
+					label,
+					after: followed && mayGoPast(steps) ? (goes ? "goes on" : "ends") : "nothing to choose",
+					steps: drawn(steps, goes),
+				}
+			}),
+		}))
+
+	it("is the same graph, in the same order, drawn the same way", () => {
+		for (let seed = 1; seed <= 3000; seed += 1) {
+			const flow = flowFrom(seed)
+			const written = stepsOf(flow)
+			assert.isTrue("steps" in written, `seed ${seed}: ${"why" in written ? written.why : ""}`)
+			if (!("steps" in written)) {
+				return
+			}
+			const text = JSON.stringify(written.steps)
+			const read = flowOf(
+				definition(
+					written.start,
+					Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(JSON.parse(text)),
+				),
+			)
+			assert.isTrue("flow" in read, `seed ${seed}: ${"why" in read ? read.why : ""}\n${text}`)
+			if (!("flow" in read)) {
+				return
+			}
+			const again = stepsOf(read.flow)
+			assert.strictEqual("steps" in again ? JSON.stringify(again.steps) : "", text, `seed ${seed}`)
+			assert.deepStrictEqual(drawn(read.flow), drawn(flow), `seed ${seed}\n${text}`)
+		}
+	})
+
+	it("keeps a step after an approval after it, and one inside its Yes inside", () => {
+		const send: FlowStep = {
+			id: "send",
+			payload: { kind: "web", method: "GET", url: "https://a.example.com" },
+			branches: [{ label: FAILED, steps: [], rejoins: false }],
+		}
+		const ask = (steps: ReadonlyArray<FlowStep>, rejoins: boolean): FlowStep => ({
+			id: "ask",
+			payload: { kind: "approve", message: "Go?" },
+			branches: [
+				{ label: "Yes", steps, rejoins },
+				{ label: "No", steps: [], rejoins: false },
+			],
+		})
+		const trip = (flow: ReadonlyArray<FlowStep>) => {
+			const written = stepsOf(flow)
+			const read = "steps" in written ? flowOf(definition(written.start, written.steps)) : written
+			return "flow" in read ? read.flow : read
+		}
+		assert.deepStrictEqual(trip([ask([], true), send]), [ask([], true), send])
+		// the same graph, drawn the other way
+		const inside = trip([ask([send], false)])
+		assert.deepStrictEqual(Array.isArray(inside) ? inside.length : 0, 1)
+	})
+
+	it("reads text written by hand, parent first, with one path on as going on after it", () => {
+		const read = flowOf(
+			definition("ask", {
+				ask: { kind: "approve", message: "Go?", yes: "send", no: null },
+				send: { kind: "wait", seconds: 1, next: null },
+			}),
+		)
+		assert.deepStrictEqual("flow" in read ? read.flow.map(({ id }) => id) : read.why, [
+			"ask",
+			"send",
+		])
 	})
 })
