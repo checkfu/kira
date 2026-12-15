@@ -1,11 +1,12 @@
 name: goldens
 
 # The design canvas, dot for dot: five scenes drawn by the real app in a browser and compared with
-# the pictures kept in apps/app/scenes/goldens. Run where what draws a design has changed.
+# the pictures kept in apps/app/scenes/goldens. Run on main where what draws a design has changed, and
+# by hand on any branch. No part of `check`, and no deploy waits for it.
 on:
   workflow_dispatch:
   push:
-    branches: [main, "candidate/**", "try/goldens**"]
+    branches: [main]
     paths:
       - "apps/app/src/design/**"
       - "apps/app/scenes/**"
@@ -15,10 +16,10 @@ on:
       - "bun.lock"
       - ".github/workflows/goldens.yml"
 
-# On main a run goes on to its end, and the newest push waits for it, as for `check`.
+# A run goes on to its end, and the newest push waits for it, as for `check` on main.
 concurrency:
   group: goldens-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -28,11 +29,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
@@ -44,14 +45,14 @@ jobs:
             exit 1
           fi
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: goldens-diff
           path: .look/goldens/diff
           include-hidden-files: true
       # every picture this run took, to keep when a change is meant (README, Tests)
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: goldens
           path: .look/goldens/taken
