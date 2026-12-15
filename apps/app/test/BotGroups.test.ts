@@ -16,6 +16,7 @@ import {
 	SayToGroup,
 } from "../src/bots/Groups.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -63,7 +64,11 @@ const PageStage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => BotGroupPage(h, { key: "group", props: { id: GROUP } }),
+			view: () =>
+				ToastProvider(h, {
+					props: { label: "Notifications", dismissLabel: "Dismiss" },
+					view: () => BotGroupPage(h, { key: "group", props: { id: GROUP } }),
+				}),
 		}),
 })
 
@@ -77,7 +82,11 @@ const ListStage = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => BotGroups(h, { key: "groups" }),
+			view: () =>
+				ToastProvider(h, {
+					props: { label: "Notifications", dismissLabel: "Dismiss" },
+					view: () => BotGroups(h, { key: "groups" }),
+				}),
 		}),
 })
 

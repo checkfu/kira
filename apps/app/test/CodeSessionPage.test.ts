@@ -9,6 +9,7 @@ import { startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
 import { BrowserLink } from "../src/BrowserPane.ts"
 import { FileOf, FolderOf, FoundIn } from "../src/CodeFiles.ts"
+import { ReadEnter } from "../src/EnterKept.ts"
 import {
 	AnswerCodeAsk,
 	CodeAsks,
@@ -241,7 +242,8 @@ describe("A session that could not be read", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
-					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					s.resolve(ReadEnter, "steer")
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.expectMount(DialogFrame({}))
 						.keepPending("detail")
 						.loaded("projects", [])
@@ -261,7 +263,8 @@ describe("A session that could not be read", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
-					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					s.resolve(ReadEnter, "steer")
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						// while it is read, the page stands with its end dialog closed
 						.expectMount(DialogFrame({}))
 						.loadFailed("detail", new Refused({ tag: "Unavailable", message: "Not now." }))
@@ -835,6 +838,7 @@ describe("A hosted session's page", () => {
 				Effect.scoped(
 					Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
 						const page = s
+							.resolve(ReadEnter, "steer")
 							.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 							.loaded("detail", {
 								session,
@@ -880,7 +884,8 @@ describe("A hosted session's page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
-					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					s.resolve(ReadEnter, "steer")
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("detail", {
 							session,
 							history: [],
@@ -937,7 +942,8 @@ describe("A hosted session's page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
-					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					s.resolve(ReadEnter, "steer")
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("detail", {
 							session,
 							history: [],
@@ -982,7 +988,8 @@ describe("A hosted session's page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
-					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+					s.resolve(ReadEnter, "steer")
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("detail", {
 							session,
 							history: [],
@@ -2257,6 +2264,7 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 	}
 	return Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) =>
 		s
+			.resolve(ReadEnter, "steer")
 			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 			.loaded("detail", {
 				session,
