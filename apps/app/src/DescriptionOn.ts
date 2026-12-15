@@ -7,7 +7,6 @@ import { AsyncResult } from "effect/reactivity"
 import { descriptionChange, pictureMarkdown, withPictures } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { EditIssue, EditProject, FilesOf, People, peopleOf, settledAs } from "./Kira.ts"
-import type { Person } from "./Issue.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
@@ -18,7 +17,8 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
-import { insertMention, mentionMatches, mentionQuery } from "./ui/uicontext/components/Mention.ts"
+import { peopleFor } from "./MentionPeople.ts"
+import { insertMention } from "./ui/uicontext/components/Mention.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
@@ -232,21 +232,6 @@ const write = (home: DescribedRecord, was: string, to: string) => {
 				settled,
 			)
 		: EditProject.make({ id: home.id, field: "description", was, to }).pipe(settled)
-}
-
-/** The members an "@name" before the caret matches, as the kit's mention helpers read them. */
-const peopleFor = (found: ReadonlyArray<Person>, draft: string, caret: number | null) => {
-	const query = mentionQuery(draft, caret)
-	return query === null
-		? []
-		: mentionMatches(
-				found.flatMap((person) =>
-					person.state === "active"
-						? [{ id: person.email, name: person.name, kind: "person" as const }]
-						: [],
-				),
-				query,
-			)
 }
 
 /**
