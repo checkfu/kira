@@ -1060,6 +1060,28 @@ export const handlers = (
 			change("UpdatePost", headers, (actor) => board.updates.post(update, actor, key)),
 		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("UpdateEdit", headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
+		ChannelPins: ({ id }, { headers }) =>
+			read("ChannelPins", headers, (actor) =>
+				board.pins.list(id, board.readerOf(actor)).flatMap((pin) => {
+					const said = board.messages.get(pin.message)
+					return said === undefined
+						? []
+						: [
+								{
+									...pin,
+									author: said.author,
+									body: said.body,
+									said: said.createdAt,
+									archived: said.archived,
+								},
+							]
+				}),
+			),
+		PinSet: ({ message, on, key }, { headers }) =>
+			change("PinSet", headers, (actor) => {
+				board.pins.set(message, on, actor, key)
+				return { pinned: board.pins.pinned(message) }
+			}),
 		ChannelFiles: ({ id }, { headers }) =>
 			read("ChannelFiles", headers, (actor) => {
 				inReach("channel", id, actor)
@@ -1076,8 +1098,14 @@ export const handlers = (
 				const files = board.files.inThread(homeType, home)
 				const emoji = board.emoji.inThread(homeType, home)
 				const asked = board.code.askedInThread(homeType, home)
+				const pinned = new Set(
+					homeType === "channel"
+						? board.pins.list(home, board.readerOf(actor)).map((pin) => pin.message)
+						: [],
+				)
 				return thread.map((message) => ({
 					...message,
+					pinned: pinned.has(message.id),
 					sessions: asked.flatMap((each) => (each.message === message.id ? [each.session] : [])),
 					outside: outside.has(message.id),
 					files: files.filter((file) => file.home === message.id),

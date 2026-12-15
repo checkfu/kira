@@ -1,0 +1,64 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ChannelPins } from "../src/ChannelPins.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A channel's pinned messages, from its header: what was kept in view, each opening the channel at it.
+
+const Stage = Html.component({
+	name: "PinsStage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => ChannelPins(h, { key: "pins", props: { channel: "c1" } }),
+				}),
+		}),
+})
+
+describe("a channel's pins", () => {
+	it("lists what is pinned there, each a link to its message, and unpins one from the list", async () => {
+		const { board, layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Release is Friday" },
+				bea,
+				"m1",
+			)
+			made.messages.post({ id: "m2", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m2")
+			made.pins.set("m1", true, bea, "p1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Pinned messages" }))
+			yield* TestHost.settle
+			const list = HtmlLocator.role("list", { name: "Pinned" })
+			yield* page.expect(Locator.inside(list, Locator.text("Release is Friday"))).toExist()
+			yield* page.expect(Locator.text("Lunch?")).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(list, HtmlLocator.role("link")))
+				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
+			yield* page.click(HtmlLocator.role("button", { name: /^Unpin/u }))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Nothing is pinned here. Pin a message from its More menu."))
+				.toExist()
+			assert.deepStrictEqual(board.pins.list("c1", BEA), [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

@@ -74,6 +74,9 @@ export const REACH = {
 	Following: "read",
 	Thread: "read",
 	ChannelFiles: "read",
+	ChannelPins: "read",
+	// the door has no pin command yet: people only, until a bot's pin is asked for
+	PinSet: { notYet: "pins come through the door later" },
 	Attachments: "read",
 	Contacts: "read",
 	Files: "read",
