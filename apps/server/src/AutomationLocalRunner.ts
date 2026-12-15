@@ -60,6 +60,10 @@ const onwardOf = (
 		case "Sub":
 			return row.failed ? { fails: `${step}: ${reasonOf(row.output)}` } : { to: turn.to }
 		case "Ask": {
+			// nobody answered in time: the run fails rather than waiting for ever, as on the agent service
+			if (row.failed) {
+				return { fails: `${step}: ${reasonOf(row.output)}` }
+			}
 			const answer = outputOf(row.output)
 			return isRecord(answer) && answer["answer"] === "approved"
 				? { to: turn.yes }

@@ -4468,8 +4468,11 @@ export const makeAutomations = (
 			if (life === undefined || life._tag === "Settled") {
 				return at
 			}
+			// the time a long wait is told, while it is still ahead; after it, only the expiry, or the
+			// clock would be due at once, over and over, until the yes expires
 			const since = approvals.get(asked.approval)?.askedAt ?? at
-			return Math.min(life.until, since + WAITING_LONG)
+			const told = since + WAITING_LONG
+			return told > at ? Math.min(life.until, told) : life.until
 		},
 
 		/** The run another automation's step started for this one, if it has been admitted. */

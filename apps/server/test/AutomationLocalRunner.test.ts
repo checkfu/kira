@@ -341,4 +341,31 @@ describe("a flow Kira runs itself", () => {
 			assert.strictEqual(runner.nextDue(62_000), 62_000)
 		}),
 	)
+
+	it.effect(
+		"after the long wait is told it sleeps until the yes expires, and the pass then ends it",
+		() =>
+			Effect.gen(function* () {
+				const asking: Definition = {
+					...big,
+					start: "ask",
+					steps: { ask: { kind: "approve", message: "File it?", yes: null, no: null } },
+				}
+				const { runner, deliver, run, later } = setUp(asking)
+				const id = deliver({})
+				yield* runner.pass
+				const told = 1_000 + 4 * 60 * 60 * 1000
+				const expires = 1_000 + 24 * 60 * 60 * 1000
+				// a minute past the time it is told long, with no answer: the expiry, not "now"
+				later(told + 60_000 - 1_000)
+				yield* runner.pass
+				assert.strictEqual(runner.nextDue(told + 60_000), expires)
+				// after it expires one pass ends it, and nothing is due
+				later(expires + 1_000 - (told + 60_000))
+				assert.strictEqual(runner.nextDue(expires + 1_000), expires + 1_000)
+				yield* runner.pass
+				assert.strictEqual(run(id)?.endedHow, "failed")
+				assert.isNull(runner.nextDue(expires + 2_000))
+			}),
+	)
 })
