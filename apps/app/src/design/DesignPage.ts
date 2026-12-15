@@ -261,8 +261,8 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { Camera, fitBounds, stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
 import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
-import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { NoSuchPage } from "../NoSuchPage.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { unread } from "./FileUnread.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -4616,6 +4616,9 @@ const DesignPageMade = Html.component({
 		const file = readFile(h.queries)
 		const canvas = readCanvas(h.queries)
 		const missing = unread(h.queries.file, h.queries.canvas)
+		if (canvas === undefined && missing === "none") {
+			return NoSuchPage(h, { key: "no-such-design", props: { what: "design" } })
+		}
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
@@ -5011,40 +5014,45 @@ const DesignPageMade = Html.component({
 									? DesignPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
 									: exportOf(event.value),
 						}),
-					// the header's actions keep their places too: one that does not apply is off, and
-					// its title says what it waits for
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({
-							title:
-								tops.length > 0
-									? "Show the frames of this page one at a time"
-									: "Add a frame to present it",
-						})
-						.disabled(tops.length === 0)
-						.on("click", DesignPageMessage.ClickedPresent())
-						.children("Present"),
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
-						.on("click", DesignPageMessage.ClickedComments())
-						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
-					// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
-					h.span
-						.key("layer-tools")
-						.attrs(sx(styles.layerTools))
-						.children(
-							// one weight with File, Present and Comments beside it
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.key("copy-html")
-								.attrs({
-									title:
-										selected === undefined
-											? "Pick a layer to copy its HTML"
-											: "Copy the picked layer's HTML",
-								})
-								.disabled(selected === undefined)
-								.on("click", DesignPageMessage.ClickedCopyHtml())
-								.children("Copy HTML"),
-						),
+					// with no design read there is nothing to present, talk about or copy
+					...(canvas === undefined && missing !== "loading"
+						? []
+						: [
+								// the header's actions keep their places too: one that does not apply is off, and
+								// its title says what it waits for
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({
+										title:
+											tops.length > 0
+												? "Show the frames of this page one at a time"
+												: "Add a frame to present it",
+									})
+									.disabled(tops.length === 0)
+									.on("click", DesignPageMessage.ClickedPresent())
+									.children("Present"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
+									.on("click", DesignPageMessage.ClickedComments())
+									.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
+								// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
+								h.span
+									.key("layer-tools")
+									.attrs(sx(styles.layerTools))
+									.children(
+										// one weight with File, Present and Comments beside it
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.key("copy-html")
+											.attrs({
+												title:
+													selected === undefined
+														? "Pick a layer to copy its HTML"
+														: "Copy the picked layer's HTML",
+											})
+											.disabled(selected === undefined)
+											.on("click", DesignPageMessage.ClickedCopyHtml())
+											.children("Copy HTML"),
+									),
+							]),
 				],
 			},
 			file !== undefined &&
@@ -5056,15 +5064,11 @@ const DesignPageMade = Html.component({
 				}),
 			// no canvas to draw: said in words, in place of panels and a stage nobody could use
 			canvas === undefined && missing !== "loading"
-				? h.div.attrs(sx(styles.root)).children(
-						missing === "none"
-							? EmptyState(h, {
-									title: "There's no such design.",
-									density: "comfortable",
-									placement: "page",
-								})
-							: NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }),
-					)
+				? h.div
+						.attrs(sx(styles.root))
+						.children(
+							NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }),
+						)
 				: h.div.attrs(sx(styles.root)).children(
 						model.nudging === true &&
 							NudgeSettings(h, {
