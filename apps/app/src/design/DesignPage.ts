@@ -144,7 +144,16 @@ import {
 	ContextMenuState,
 } from "../ui/uicontext/components/ContextMenu.ts"
 import { choices, chosen } from "./LayerChoice.ts"
-import { intoFlow, isAbsolute, laysOut, outOfFlow, placeIn, Spot, movedAlong } from "./Flow.ts"
+import {
+	carriedInto,
+	intoFlow,
+	isAbsolute,
+	laysOut,
+	outOfFlow,
+	placeIn,
+	Spot,
+	movedAlong,
+} from "./Flow.ts"
 import type { Slot } from "./Flow.ts"
 import { layerEntries, layerPicked } from "./LayerMenu.ts"
 import { Clipped, ReadClipboard } from "./ReadClipboard.ts"
@@ -162,7 +171,7 @@ import {
 	sizeSaid,
 } from "./Resize.ts"
 import type { Found } from "./Resize.ts"
-import { beside, inView, nextFrame, others, within, sweptWith } from "./Walk.ts"
+import { canTake, beside, inView, nextFrame, others, within, sweptWith } from "./Walk.ts"
 import { KeepDeepPick, readDeepPick } from "./Reach.ts"
 import {
 	ACCEPTED_PICTURES,
@@ -3105,7 +3114,35 @@ const DesignPageMade = Html.component({
 			},
 			// given up: the layer is drawn where the board has it, and the others are told so
 			GaveUp: () => $.evolve({ drag: released, resizing: null, guides: [] }).run(...untold()),
-			MovedLayer: ({ layer, phase, dx, dy, from, copy }) => {
+			Freed: ({ frame, spot }) => {
+				const own = layers.find((each) => each.id === spot.layer)
+				if (
+					own === undefined ||
+					own.locked ||
+					readFile($.queries)?.archived === true ||
+					!canTake(layers, frame, own.id)
+				) {
+					return $.model
+				}
+				const last = arranged(layers, own.page ?? undefined)
+					.inside(frame)
+					.at(-1)
+				return edit([
+					...(own.parent === frame
+						? []
+						: [
+								{
+									_tag: "MoveLayer" as const,
+									layer: own.id,
+									home: { parent: frame },
+									place: placeBetween(last?.place ?? "", null),
+								},
+							]),
+					...outOfFlow([own], [spot]),
+					...anchors([...layers, { id: own.id, parent: frame, styles: {} }], [own.id]),
+				])
+			},
+			MovedLayer: ({ layer, phase, dx, dy, from, copy, into }) => {
 				const zoom = $.model.camera.zoom
 				const left = Math.round(from.x + dx / zoom)
 				const top = Math.round(from.y + dy / zoom)
@@ -3151,7 +3188,31 @@ const DesignPageMade = Html.component({
 						drag: dragging($.model.drag, Drag.Moving({ said: gesture, along: carried })),
 					}).run(tell(gesture, $.model.aim))
 				}
-				const was = layers.find((each) => each.id === layer)?.styles ?? {}
+				// carried alone into another frame, it goes there
+				const own = layers.find((each) => each.id === layer)
+				if (
+					into !== undefined &&
+					into !== null &&
+					own !== undefined &&
+					!own.locked &&
+					alsoOf($.model).length === 0 &&
+					canTake(layers, into.frame, layer)
+				) {
+					return edit([
+						...carriedInto(
+							own,
+							{ left, top },
+							into,
+							arranged(layers, own.page ?? undefined).inside(into.frame),
+						),
+						...(into.slot === null
+							? anchors([...layers, { id: layer, parent: into.frame, styles: {} }], [layer])
+							: []),
+					])
+						.evolve({ drag: released })
+						.run(...untold())
+				}
+				const was = own?.styles ?? {}
 				const placed = [
 					["left", `${left}px`],
 					["top", `${top}px`],

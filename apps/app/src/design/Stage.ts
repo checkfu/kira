@@ -19,7 +19,18 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
-import { Slot, slotIn, slotMark, Spot, spotOf } from "./Flow.ts"
+import {
+	frameUnder,
+	freedAt,
+	Into,
+	intoOf,
+	isFreeform,
+	Slot,
+	slotIn,
+	slotMark,
+	Spot,
+	spotOf,
+} from "./Flow.ts"
 import { encloses, holdsLayers, sweepable, sweepHome } from "./Sweep.ts"
 import type { SweepHome } from "./Sweep.ts"
 import { computedOf } from "./Computed.ts"
@@ -170,7 +181,14 @@ export const stageMessages = {
 		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
 		/** alt is held: it stays, and a copy of it is carried */
 		copy: Schema.optional(Schema.Boolean),
+		/** another frame is under the pointer: let go here, it goes into it */
+		into: Schema.optional(Schema.NullOr(Into)),
 	},
+	/**
+	 * a layer laid out by its frame was let go with ⌘ held, or over a frame that lays nothing out: it
+	 * is put there at an absolute position
+	 */
+	Freed: { frame: Schema.String, spot: Spot },
 	/**
 	 * A carry or a resize was given up: Escape was pressed, or the browser took the pointer away
 	 * (a touch that became a scroll, a call coming in). Nothing of it is kept.
@@ -1107,6 +1125,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 								layer === null || onCanvasAt(layer) !== null || placedAt(layer) === null
 									? null
 									: snapsOf(layer),
+							over: frameUnder(event, layer),
 						}
 					}
 				}
@@ -1122,6 +1141,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					far: boolean
 					from: { x: number; y: number } | null
 					snap: ReturnType<typeof snapsOf>
+					/** the frame under it as it was pressed */
+					over: HTMLElement | null
 				} | null = null
 				const snapsOf = (layer: Element) => snapsIn(node, layer)
 				let guided = "[]"
@@ -1153,6 +1174,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 									held.snap.frame,
 								)
 					guide(phase === "end" || snap === null ? [] : snap.guides)
+					const into = event.altKey ? null : entered(event, held)
+					showMark(phase === "end" ? null : (into?.mark ?? null))
 					offer(
 						StageMessage.MovedLayer({
 							layer: held.layer,
@@ -1161,8 +1184,44 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							dy: dy + (snap?.dy ?? 0),
 							from: held.from,
 							copy: event.altKey,
+							into: into?.into ?? null,
 						}),
 					)
+				}
+				const drawnAs = (layer: string) => {
+					const found = node.querySelector(
+						`[data-plane] [data-kind][data-layer="${CSS.escape(layer)}"]`,
+					)
+					return found !== null && isHtml(found) ? found : null
+				}
+				// The other frame a layer is carried over, and the mark of where it goes in it. The frame
+				// that was under it when it was pressed is not another: a badge over a card, moved a
+				// little, stays over it
+				const entered = (event: Pulled, held: NonNullable<typeof press>) => {
+					const layer = drawnAs(held.layer)
+					const home = layer?.parentElement?.closest<HTMLElement>("[data-kind][data-layer]") ?? null
+					const frame = home === null ? null : frameUnder(event, layer)
+					if (home === null || frame === null || frame === home || frame === held.over) {
+						return null
+					}
+					const slot = deepKey(event) ? null : slotIn(frame, { x: event.clientX, y: event.clientY })
+					return { into: intoOf(home, frame, slot), mark: markOf(frame, slot) }
+				}
+				const markOf = (frame: Element, slot: Slot | null) =>
+					slotMark(frame, slot ?? { beside: null, where: "after" }, node.getBoundingClientRect())
+				// The frame a layer in a flow is put in at an absolute position, let go here
+				const freeing = (event: Pulled, held: NonNullable<typeof press>) => {
+					if (event.altKey) {
+						return null
+					}
+					const layer = drawnAs(held.layer)
+					const frame = frameUnder(event, layer)
+					return layer === null ||
+						frame === null ||
+						layer.parentElement?.closest("[data-layer]") === null ||
+						!(deepKey(event) || isFreeform(frame))
+						? null
+						: { layer, frame }
 				}
 				/** where a layer is carried to now, for a key pressed or let go with the pointer still */
 				let carried: Pulled | null = null
@@ -1317,6 +1376,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						moved(event, starting ? "start" : "move", press)
 						return
 					}
+					const free = freeing(event, press)
+					if (free !== null) {
+						showMark(markOf(free.frame, null))
+						return
+					}
 					const aimed = aim(event, press.layer)
 					const over = aimed === null || aimed.over === press.layer ? null : aimed.mark
 					showMark(over)
@@ -1403,6 +1467,18 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						return
 					}
 					showMark(null)
+					const free = freeing(event, was)
+					const spot =
+						free === null
+							? null
+							: freedAt(free.layer, free.frame, {
+									x: event.clientX - was.x,
+									y: event.clientY - was.y,
+								})
+					if (free !== null && spot !== null) {
+						offer(StageMessage.Freed({ frame: free.frame.getAttribute("data-layer") ?? "", spot }))
+						return
+					}
 					const aimed = aim(event, was.layer)
 					const copy = event.altKey
 					if (!copy) {

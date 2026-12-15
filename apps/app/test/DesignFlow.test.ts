@@ -1,7 +1,15 @@
 import { assert, describe, it } from "vitest"
-import { intoFlow, outOfFlow, placeIn, slotAt, movedAlong } from "../src/design/Flow.ts"
+import {
+	carriedInto,
+	intoFlow,
+	outOfFlow,
+	placeIn,
+	slotAt,
+	movedAlong,
+} from "../src/design/Flow.ts"
 import type { Spot } from "../src/design/Flow.ts"
 import type { Layer } from "../src/design/Stage.ts"
+import { canTake } from "../src/design/Walk.ts"
 
 // A layer in its frame's flow, or out of it at an absolute position, and going from one to the other.
 
@@ -152,5 +160,48 @@ describe("an arrow key on a layer in a flow", () => {
 	it("leaves a locked one", () => {
 		const locked = held.map((each) => (each.id === "b" ? { ...each, locked: true } : each))
 		assert.deepStrictEqual(movedAlong(locked, ["b"], 1), [])
+	})
+})
+
+describe("a layer carried into another frame", () => {
+	const badge = layer("badge", "b", { position: "absolute", left: "5px", top: "5px", width: "9px" })
+	const held = [layer("a", "b"), layer("b", "d")]
+
+	it("joins the flow there at the slot, and lets go of its offsets", () => {
+		const into = {
+			frame: "other",
+			dx: -300,
+			dy: 0,
+			slot: { beside: "b", where: "before" },
+		} as const
+		const [move, ...rest] = carriedInto(badge, { left: 320, top: 30 }, into, held)
+		assert.deepInclude(move, { _tag: "MoveLayer", home: { parent: "other" } })
+		assert.isTrue(move?._tag === "MoveLayer" && move.place > "b" && move.place < "d")
+		assert.deepStrictEqual(
+			rest.map((each) => (each._tag === "SetStyle" ? [each.prop, each.value] : [])),
+			[
+				["position", null],
+				["left", null],
+				["top", null],
+			],
+		)
+	})
+
+	it("stays where it was let go when it does not join, from the new frame's corner", () => {
+		const into = { frame: "other", dx: -300, dy: 12.4, slot: null }
+		const [, left, top] = carriedInto(badge, { left: 320, top: 30 }, into, held)
+		assert.deepInclude(left, { prop: "left", value: "20px" })
+		assert.deepInclude(top, { prop: "top", value: "42px" })
+	})
+
+	it("goes into a frame that holds its own layers, and never into itself", () => {
+		const outer = { ...layer("outer", "a"), parent: null }
+		const inner = { ...layer("inner", "a"), parent: "outer" }
+		const all = [outer, inner, { ...layer("copy", "c"), parent: null, master: "outer" }]
+		assert.isTrue(canTake(all, "outer", "inner"))
+		assert.isFalse(canTake(all, "inner", "outer"))
+		assert.isFalse(canTake(all, "outer", "outer"))
+		assert.isFalse(canTake(all, "copy", "inner"))
+		assert.isFalse(canTake([{ ...outer, locked: true }], "outer", "inner"))
 	})
 })

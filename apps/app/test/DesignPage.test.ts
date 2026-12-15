@@ -4872,6 +4872,55 @@ describe("a design file's page", () => {
 		assert.isTrue((made()?.place ?? "") < (title?.place ?? ""))
 	})
 
+	it("puts a layer carried into another frame in it: at a place of its own, or in its flow", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o-other",
+					_tag: "AddLayer",
+					layer: "other",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "z",
+					name: "Other",
+					styles: { display: "flex" },
+				},
+			],
+			person(BEA, 9),
+		)
+		const find = (id: string) => read(board).find((each) => each.id === id)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			const spot = { layer: "title", left: 12, top: 8, width: 90, height: 20 }
+			yield* page.mounted(Track, {
+				_tag: "Freed",
+				frame: "other",
+				spot: { ...spot, wide: false, tall: false, slot: null },
+			})
+			yield* TestHost.settle
+			assert.strictEqual(find("title")?.parent, "other")
+			assert.deepInclude(find("title")?.styles, { position: "absolute", left: "12px", top: "8px" })
+			assert.strictEqual(find("other")?.styles["position"], "relative")
+			yield* page.mounted(Track, {
+				_tag: "MovedLayer",
+				layer: "title",
+				phase: "end",
+				dx: -200,
+				dy: 0,
+				from: { x: 12, y: 8 },
+				into: { frame: "card", dx: 300, dy: 0, slot: { beside: null, where: "after" } },
+			})
+			yield* TestHost.settle
+			assert.strictEqual(find("title")?.parent, "card")
+			assert.isUndefined(find("title")?.styles["position"])
+			assert.isUndefined(find("title")?.styles["left"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("moves a layer in its frame's flow a place earlier with an arrow", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(
