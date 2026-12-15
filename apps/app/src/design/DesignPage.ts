@@ -620,6 +620,13 @@ const DesignPageMade = Html.component({
 			},
 			// what else the page holds once it is added: the tool put down
 			also: { readonly mode?: Mode; readonly marquee?: null } = {},
+			// what is added, in place of the tool's own start: a picture stored for it
+			own?: {
+				readonly kind: string
+				readonly name: string
+				readonly content: string
+				readonly styles: Readonly<Record<string, string>>
+			},
 		) => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -678,7 +685,7 @@ const DesignPageMade = Html.component({
 				}
 			}
 			if (frame === undefined && kind !== "frame") {
-				const start = STARTS[kind]
+				const start = own ?? STARTS[kind]
 				const around = `around-${minted}`
 				const fresh = `${around}-${start.kind}`
 				return adding([
@@ -725,7 +732,7 @@ const DesignPageMade = Html.component({
 					},
 				]).evolve({ selected: fresh, made, ...also })
 			}
-			const start = STARTS[kind]
+			const start = own ?? STARTS[kind]
 			const fresh = `added-${minted}-${start.kind}`
 			// SEEN by a new person: a shape dragged out over a frame joined the end of its stack, not
 			// where it was dragged. The person said where: it is placed there by its offsets, from
@@ -1346,9 +1353,26 @@ const DesignPageMade = Html.component({
 						)
 					: $.evolve({ error: "Only a picture can be put on a canvas." }),
 			StoredImage: ({ name, file, reason }) => {
+				if (file === null) {
+					return $.evolve({ error: reason ?? "The picture could not be stored." })
+				}
 				const frame = frameOf()
-				if (file === null || frame === undefined) {
-					return $.evolve({ error: reason ?? "Select a frame to put the picture in." })
+				// SEEN in the bug bash: with nothing picked the picture tool was off, while every other
+				// tool works on empty canvas. There it is put in view in a frame of its own, as a shape is
+				if (frame === undefined) {
+					return addLayer(
+						"box",
+						undefined,
+						{},
+						{
+							kind: "image",
+							name: name.slice(0, 80),
+							content: `/api/files/${file}`,
+							// SEEN: "max-width: 100%" in a frame as wide as what it holds drew it 0 wide.
+							// It starts 320 wide, its height its own
+							styles: { width: "320px" },
+						},
+					)
 				}
 				const { inside } = arranged(layers, selected?.page ?? undefined)
 				return added({
@@ -2690,13 +2714,13 @@ const DesignPageMade = Html.component({
 				add("box", "Add rectangle", "rect", "r"),
 				add("ellipse", "Add ellipse", "ellipse", "o"),
 				// SEEN: the bar drew these two only with a layer picked, so every tool slid sideways
-				// under the pointer when one was. Each tool keeps its place: with nothing picked these
-				// are off, and say why
+				// under the pointer when one was. Each tool keeps its place; a picture goes in the frame
+				// picked, or on empty canvas in a frame of its own
 				h.label
 					.key("image")
 					.attrs({
-						title: selected === undefined ? "Pick a frame to add a picture to it" : "Add a picture",
-						...sx(chrome.icon, selected === undefined ? styles.pickerOff : styles.picker),
+						title: "Add a picture",
+						...sx(chrome.icon, styles.picker),
 					})
 					.children(
 						h.input
@@ -2707,7 +2731,6 @@ const DesignPageMade = Html.component({
 								"aria-label": "Add a picture",
 								...sx(visuallyHidden),
 							})
-							.disabled(selected === undefined)
 							.value("")
 							.on("change", ({ files }) => {
 								const [file] = files
