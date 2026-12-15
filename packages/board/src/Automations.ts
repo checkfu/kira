@@ -540,6 +540,47 @@ const hostOf = (url: string): string | null => {
 	return found === null || (port !== undefined && Number(port) > 65_535) ? null : (found[1] ?? null)
 }
 
+const RESERVED_V4: ReadonlyArray<readonly [number, number, number]> = [
+	// [first octet, first of the second octet's range, last of it]: the ranges the agent service never calls
+	[0, 0, 255],
+	[10, 0, 255],
+	[100, 64, 127],
+	[127, 0, 255],
+	[169, 254, 254],
+	[172, 16, 31],
+	[192, 168, 168],
+	[198, 18, 19],
+]
+
+/**
+ * Whether the agent service would call a host: a name with a dot that is not local, an address
+ * that is not private, loopback, carrier-grade, test or multicast. Its own rule (WebhookUrl.ts), as far as a
+ * host written outright can be told by its words; a host it refuses fails every run, with no word at save.
+ */
+const publicHost = (host: string): boolean => {
+	const name = (host.split(":")[0] ?? "").toLowerCase().replace(/\.+$/u, "")
+	if (
+		name === "" ||
+		name === "localhost" ||
+		!name.includes(".") ||
+		[".localhost", ".local", ".internal", ".arpa"].some((ending) => name.endsWith(ending))
+	) {
+		return false
+	}
+	const octets = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(name)
+	if (octets === null) {
+		return true
+	}
+	const [first = 0, second = 0, third = 0] = octets.slice(1).map(Number)
+	return !(
+		first >= 224 ||
+		RESERVED_V4.some(([one, from, to]) => first === one && second >= from && second <= to) ||
+		(first === 192 && second === 0 && (third === 0 || third === 2)) ||
+		(first === 198 && second === 51 && third === 100) ||
+		(first === 203 && second === 0 && third === 113)
+	)
+}
+
 /** What the board knows that a definition is checked against. */
 export interface Checking {
 	/** Whether this bot is connected and may act. */
@@ -718,6 +759,9 @@ const eventProblems = (
 	return problems
 }
 
+/** The most a decision's question may be: the agent service's own. */
+const QUESTION_MOST = 4096
+
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
 	const names = Object.keys(definition.steps)
@@ -817,6 +861,19 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				problems.push({ step: name, why })
 			}
 		}
+		// a step left blank saves and turns on, and then fails every run, or is refused when it is sent
+		if (step.kind === "agent" && step.prompt.trim() === "") {
+			problems.push({ step: name, why: "It has no words for the bot: write what it is to do." })
+		}
+		if (step.kind === "code" && step.script.trim() === "") {
+			problems.push({ step: name, why: "Its code is empty." })
+		}
+		if (step.kind === "decide" && step.question.length > QUESTION_MOST) {
+			problems.push({
+				step: name,
+				why: `Its question is over ${QUESTION_MOST} characters: the agent service reads no more.`,
+			})
+		}
 		if (step.kind === "code" && step.tools.length > 0) {
 			problems.push({ step: name, why: `Its code calls tools in connected apps: ${NO_APPS}` })
 		}
@@ -843,6 +900,19 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			problems.push({
 				step: name,
 				why: "Its host is left to be filled in at run time, or isn't https: name it.",
+			})
+		}
+		const named = step.kind === "web" ? hostOf(step.url) : null
+		if (named !== null && !publicHost(named)) {
+			problems.push({
+				step: name,
+				why: "Its host isn't a public one: the agent service calls only public https addresses, never localhost, a local name or a private address.",
+			})
+		}
+		if (step.kind === "web" && step.url.includes("#")) {
+			problems.push({
+				step: name,
+				why: "Its address has a # in it: the agent service refuses one with a fragment. Leave it out.",
 			})
 		}
 		// the agent service tries a request again only when it is a GET or HEAD (or a tool declared
