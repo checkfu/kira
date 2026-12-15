@@ -1,12 +1,16 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { ChangeScheme, currentScheme, SchemeChoice } from "../ui/uicontext/components/AppTheme.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { header, part, row } from "./parts.ts"
 
+/** Reads the theme the page has on. */
+const ReadScheme = Command.make("settings/ReadScheme", {}, () => Effect.sync(currentScheme))
+
 const AppearanceMessage = UiSchema.TaggedEnum({
+	ReadScheme: { scheme: SchemeChoice },
 	PickedScheme: { scheme: SchemeChoice },
 	Noop: {},
 })
@@ -17,9 +21,13 @@ export const Appearance = Html.component({
 	model: Schema.Struct({ scheme: SchemeChoice }),
 	message: AppearanceMessage,
 }).make({
-	init: () => ({ scheme: currentScheme() }),
+	init: ($) =>
+		$.set({ scheme: "system" }).run(
+			ReadScheme.make({}).pipe(Command.map((scheme) => AppearanceMessage.ReadScheme({ scheme }))),
+		),
 	update: ($, message) =>
 		AppearanceMessage.match(message, {
+			ReadScheme: ({ scheme }) => $.evolve({ scheme }),
 			PickedScheme: ({ scheme }) =>
 				$.evolve({ scheme }).run(
 					ChangeScheme.make({ scheme }).pipe(Command.as(AppearanceMessage.Noop())),

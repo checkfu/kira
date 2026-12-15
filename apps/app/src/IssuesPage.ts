@@ -3,7 +3,7 @@ import { docsNamed, issuesNamed } from "./Naming.ts"
 import { LIST_ROW } from "./Density.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -408,10 +408,29 @@ const listFilter = (
 	}
 }
 
-/** What the list is read by, its tab with it: undefined while "mine" waits to know who I am. */
+/** What the page shows, undefined until it is known: who I am for "mine", and the kept Display. */
+const filterShown = ({
+	props,
+	model,
+	queries,
+}: {
+	readonly props: Parameters<typeof listFilter>[0]
+	readonly model: {
+		readonly display: "unread" | "read"
+		readonly chosen: Chosen
+		readonly subIssues: boolean
+	}
+	readonly queries: { readonly me: Parameters<typeof listFilter>[1] }
+}) =>
+	model.display === "unread"
+		? undefined
+		: listFilter(props, queries.me, model.chosen, model.subIssues)
+
+/** What the list is read by, its tab with it: undefined while the page does not know what it shows. */
 const readBy = (page: {
 	readonly props: Parameters<typeof listFilter>[0]
 	readonly model: {
+		readonly display: "unread" | "read"
 		readonly tab: "all" | "active" | "backlog"
 		readonly chosen: Chosen
 		readonly subIssues: boolean
@@ -421,7 +440,7 @@ const readBy = (page: {
 	readonly queries: { readonly me: Parameters<typeof listFilter>[1] }
 }) => {
 	const { props, model } = page
-	const filter = listFilter(props, page.queries.me, model.chosen, model.subIssues)
+	const filter = filterShown(page)
 	// triage is one status, oldest first; the other lists take the tab's statuses
 	const tab = props.list === "triage" || props.list === "mine" ? undefined : statusesOf(model.tab)
 	const statuses =
@@ -507,6 +526,13 @@ const IssuesPageShown = Html.component({
 		menuFor: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		chosen: Chosen,
 		filterMenu: FilterMenu,
+		/**
+		 * Whether this browser's kept Display has been read: nothing is asked of the board before, or
+		 * the list would be read once as it starts and again as its person left it
+		 */
+		display: Schema.Literals(["unread", "read"]).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed("read" as const)),
+		),
 		/** how the rows show: null is the list's own (by status; by priority, then number) */
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
@@ -550,7 +576,7 @@ const IssuesPageShown = Html.component({
 		counts: {
 			query: IssueCounts,
 			args: ({ props, model, queries }) => {
-				const filter = listFilter(props, queries.me, model.chosen, model.subIssues)
+				const filter = filterShown({ props, model, queries })
 				return filter === undefined ? undefined : { filter }
 			},
 		},
@@ -565,23 +591,28 @@ const IssuesPageShown = Html.component({
 		stars: { query: StarsOf, args: () => ({}) },
 	},
 }).make({
-	init: ($) => ({
-		tab: $.props.view?.tab ?? ("all" as const),
-		draft: closedDraft,
-		fresh: [],
-		outcomes: [],
-		palette: null,
-		menuFor: [],
-		chosen: $.props.view?.chosen ?? $.props.chosen ?? nothingChosen,
-		filterMenu: null,
-		grouping: $.props.view?.grouping ?? null,
-		ordering: $.props.view?.ordering ?? null,
-		subGrouping: $.props.view?.display?.subGrouping ?? null,
-		subIssues: $.props.view?.display?.subIssues ?? true,
-		emptyGroups: $.props.view?.display?.emptyGroups ?? false,
-		hidden: $.props.view?.display?.hidden ?? [],
-		narrow: false,
-	}),
+	init: ($) =>
+		$.set({
+			tab: $.props.view?.tab ?? ("all" as const),
+			draft: closedDraft,
+			fresh: [],
+			outcomes: [],
+			palette: null,
+			menuFor: [],
+			chosen: $.props.view?.chosen ?? $.props.chosen ?? nothingChosen,
+			filterMenu: null,
+			// a saved view has its own
+			display: $.props.view === undefined ? "unread" : "read",
+			grouping: $.props.view?.grouping ?? null,
+			ordering: $.props.view?.ordering ?? null,
+			subGrouping: $.props.view?.display?.subGrouping ?? null,
+			subIssues: $.props.view?.display?.subIssues ?? true,
+			emptyGroups: $.props.view?.display?.emptyGroups ?? false,
+			hidden: $.props.view?.display?.hidden ?? [],
+			narrow: false,
+		}).run(
+			ReadDisplay.make({}).pipe(Command.map((kept) => IssuesPageMessage.ReadDisplay({ kept }))),
+		),
 	onPropsChange: (props, previous) =>
 		props.view !== undefined ||
 		props.chosen === undefined ||
@@ -783,8 +814,9 @@ const IssuesPageShown = Html.component({
 				}),
 			ReadDisplay: ({ kept }) =>
 				kept === null || $.props.view !== undefined
-					? $.model
+					? $.evolve({ display: "read" })
 					: $.evolve({
+							display: "read",
 							hidden: kept.hidden,
 							grouping: kept.grouping,
 							ordering: kept.ordering,
@@ -1036,7 +1068,7 @@ const IssuesPageShown = Html.component({
 				? undefined
 				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects)
-		const boardFilter = listFilter(h.props, h.queries.me, model.chosen, model.subIssues)
+		const boardFilter = filterShown({ props: h.props, model, queries: h.queries })
 		// the list's saved views: on a narrow frame its icon alone
 		const savedViews = (trigger: "menu" | "save" = "menu") =>
 			SavedViews(h, {
@@ -1084,9 +1116,6 @@ const IssuesPageShown = Html.component({
 		// tabs' row, so it has one row; any other list has its own under the title
 		const toolbarEnd = h.div
 			.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow))
-			.onMount(
-				ReadDisplay().pipe(Mount.map((read) => IssuesPageMessage.ReadDisplay({ kept: read }))),
-			)
 			.children(
 				FilterBar(h, {
 					...filterData,

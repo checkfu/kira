@@ -3,7 +3,7 @@ import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { ConfirmDialog, Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
-import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
+import { KeepEnter, ReadEnter, WhileRunning } from "./EnterKept.ts"
 import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
@@ -693,6 +693,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	},
 	/** the person chose the other of steering and waiting for Enter */
 	SwappedEnter: {},
+	/** what Enter does, as this browser kept it, read as the page opens */
+	ReadEnter: { enter: WhileRunning },
 	/** the letters after an "@" being typed in the composer; null once none are */
 	NamedFile: { query: Schema.NullOr(Schema.String) },
 	/** the pictures picked in the composer changed: `ids` is the list now, `added` the new ones */
@@ -980,24 +982,27 @@ export const CodeSessionPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({
-			events: [],
-			preview: null,
-			feed: LIVE,
-			error: null,
-			sending: null,
-			latest: "",
-			action: IDLE,
-			panel: "none",
-			holding: null,
-			narrow: false,
-			enter: enterKept(),
-			note: null,
-			naming: null,
-			given: null,
-			fromAnswer: null,
-			held: [],
-		}),
+		init: ($) =>
+			$.set({
+				events: [],
+				preview: null,
+				feed: LIVE,
+				error: null,
+				sending: null,
+				latest: "",
+				action: IDLE,
+				panel: "none",
+				holding: null,
+				narrow: false,
+				enter: "steer",
+				note: null,
+				naming: null,
+				given: null,
+				fromAnswer: null,
+				held: [],
+			}).run(
+				ReadEnter.make({}).pipe(Command.map((enter) => CodeSessionMessage.ReadEnter({ enter }))),
+			),
 		subscriptions: ($) => [
 			onNarrow((narrow) => CodeSessionMessage.ChangedWidth({ narrow })),
 			// a session on a machine has no feed: its terminal is its own line. Until the session
@@ -1044,6 +1049,7 @@ export const CodeSessionPage = Html.component({
 				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
 				MendedFeed: () => $.evolve({ feed: LIVE }),
 				NamedFile: ({ query }) => $.evolve({ naming: query }),
+				ReadEnter: ({ enter }) => $.evolve({ enter }),
 				SwappedEnter: () => {
 					const enter = $.model.enter === "steer" ? "queue" : "steer"
 					return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))

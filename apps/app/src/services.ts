@@ -28,7 +28,18 @@ import { kiraOver } from "./Kira.ts"
 import { ReloadPage } from "./PageStays.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
+import { KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
+import { KeepEnter, ReadEnter } from "./EnterKept.ts"
+import { Kept } from "./Kept.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
+
+/** What this browser keeps for its person, each read and kept through the one `Kept`. */
+const KeptLayers = Layer.mergeAll(
+	ReadDisplay.layer,
+	KeepDisplay.layer,
+	ReadEnter.layer,
+	KeepEnter.layer,
+).pipe(Layer.provide(Kept.layer))
 
 /**
  * The services that only answer when asked: all of them but the browser's live socket. A page's test
@@ -39,6 +50,7 @@ export const askedOver = <E, R>(client: Layer.Layer<KiraClient, E, R>) => {
 	return Layer.mergeAll(
 		kira,
 		GetDoor.layer,
+		KeptLayers,
 		// the one way on from a page a fault stopped
 		ReloadPage.layer,
 		// a browser has no system pickers: files come by a drop, a paste or the browser's own file
