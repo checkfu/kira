@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { apply, empty, fromMarkdown, settled, toMarkdown } from "./Body.ts"
+import { apply, empty, fromMarkdown, keepingNote, settled, toMarkdown } from "./Body.ts"
 import type { Applied, Body, Item, Op, Outcome } from "./Body.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -181,7 +181,11 @@ export const makeDocBody = (sql: Sql) => ({
 			if (since < head.began && !body.log.some((each) => each.op.id === op.id)) {
 				return "Changed"
 			}
-			const result = apply(body, op)
+			const had = op.slot === "content" ? body.items.get(op.item)?.content : undefined
+			const result = apply(
+				body,
+				had === undefined ? op : { ...op, after: keepingNote(had, op.after) },
+			)
 			body = result.body
 			return result.outcome
 		})

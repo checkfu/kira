@@ -534,3 +534,92 @@ describe("undoing a line of a doc that has moved on", () => {
 		)
 	})
 })
+
+describe("a toggle and a column", () => {
+	const TOGGLE = "- More <!-- block: toggle -->"
+	const INSIDE = "Ship it. <!-- block: indent=1 column=1 color=red -->"
+	const TEXT = `${TOGGLE}\n\n${INSIDE}\n\nAfter.\n`
+
+	it("keep their items and their notes through an edit, its undo and a whole save", () => {
+		const { made } = board(TEXT)
+		const items = made.docs.editBody("d", 0, [], ada(), "r").items
+		assert.deepStrictEqual(
+			items.map(({ kind, content }) => [kind, content]),
+			[
+				["listItem", TOGGLE],
+				["paragraph", INSIDE],
+				["paragraph", "After."],
+			],
+		)
+		const inside = items[1]?.id ?? ""
+		const reworded = INSIDE.replace("Ship it.", "Ship it now.")
+		const edited = made.docs.editBody(
+			"d",
+			1,
+			[set("o1", inside, INSIDE, reworded, true)],
+			ada(2000),
+			"k1",
+		)
+		assert.strictEqual(edited.doc.text, TEXT.replace("Ship it.", "Ship it now."))
+		made.undo(lines(made)[0]?.seq ?? 0, ada(3000), "undo")
+		const now = made.docs.editBody("d", 0, [], ada(4000), "r2")
+		assert.strictEqual(now.doc.text, TEXT)
+		assert.deepStrictEqual(
+			now.items.map((item) => item.id),
+			items.map((item) => item.id),
+		)
+	})
+
+	it("a page from before they were written can't lose them: its escaped note is the note again", () => {
+		const { made } = board(`${TEXT}\nA <u>fine</u> line.\n`)
+		made.docs.editBody("d", 0, [], ada(), "r")
+		// in the text's order, which is not the order a read's items come in
+		const items = made.docs.blocks("d")
+		const at = (index: number) => items[index]?.id ?? ""
+		const was = (index: number) => items[index]?.content ?? ""
+		const edited = made.docs.editBody(
+			"d",
+			1,
+			[
+				// what that page's editor writes of words it read the note as
+				set("o1", at(0), was(0), String.raw`- More! \<!-- block: toggle --\>`, true),
+				set(
+					"o2",
+					at(1),
+					was(1),
+					String.raw`Ship. \<!-- block: indent=1 column=1 color=red --\>`,
+					true,
+				),
+				// a note the block never had is words someone typed
+				set("o3", at(2), was(2), String.raw`After \<!-- block: toggle --\>`, true),
+				set("o4", at(3), was(3), String.raw`A \<u\>finer\</u\> line.`, true),
+			],
+			ada(2000),
+			"k1",
+		)
+		assert.strictEqual(
+			edited.doc.text,
+			[
+				"- More! <!-- block: toggle -->",
+				"Ship. <!-- block: indent=1 column=1 color=red -->",
+				String.raw`After \<!-- block: toggle --\>`,
+				"A <u>finer</u> line.\n",
+			].join("\n\n"),
+		)
+	})
+
+	it("a suggestion inside them finds its block, and taking it keeps the rest", () => {
+		const { made } = board(TEXT)
+		const block = made.docs.blocks("d")[1]?.id ?? ""
+		const bot: Actor = { by: "agent_a", kind: "agent", for: ADA, door: "mcp", at: 2000 }
+		const markdown = INSIDE.replace("Ship it.", "Ship it now.")
+		const { hunks } = made.suggestions.suggest(
+			{ id: "s", doc: "d", summary: "Sooner", edits: [{ _tag: "Replace", block, markdown }] },
+			bot,
+		)
+		assert.deepStrictEqual([hunks[0]?.was, hunks[0]?.markdown], [INSIDE, markdown])
+		made.suggestions.accept("s", 0, false, ada(3000), "a")
+		assert.strictEqual(made.docs.get("d")?.text, TEXT.replace("Ship it.", "Ship it now."))
+		assert.strictEqual(made.docs.blocks("d")[1]?.id, block)
+	})
+})

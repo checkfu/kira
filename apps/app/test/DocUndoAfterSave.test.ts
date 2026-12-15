@@ -22,9 +22,9 @@ import { BEA, world } from "./world.ts"
 // handed: they must say what the editor says (so they are no step to undo), and the undo that
 // follows is saved.
 
-const seeded = () =>
+const seeded = (text = "hello\n") =>
 	world((board) => {
-		board.docs.create({ id: "d", title: "Plan", text: "hello\n" }, person(BEA, 2), "k1")
+		board.docs.create({ id: "d", title: "Plan", text }, person(BEA, 2), "k1")
 	})
 
 /** The board as a fresh read of the doc has it: what a reload shows. */
@@ -77,6 +77,36 @@ describe("undo after a save, in a doc of one line", () => {
 			yield* pause
 			assert.include(JSON.stringify(sent.at(-1)), "hello")
 			assert.strictEqual(reread(board), "hello\n")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), recording(board, sent)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("a line inside a toggle and a column, deleted and saved, comes back there", async () => {
+		const text =
+			"- More <!-- block: toggle column=0 -->\n\n  hello <!-- block: indent=1 column=0 color=red -->\n\nBeside. <!-- block: column=1 -->\n"
+		const { board, layer } = seeded(text)
+		const held = heldOf(board)
+		const sent: Array<ReadonlyArray<Op>> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 1, "hello"))
+			const pause = Effect.gen(function* () {
+				yield* TestHost.settle
+				yield* TestClock.adjust("10 seconds")
+				yield* TestHost.settle
+			})
+			yield* pause
+			const typed = page.root.model()?.blocks ?? []
+			const left = typed.filter((_, index) => index !== 1)
+			page.root.send(DocBodyMessage.ChangedBlocks({ blocks: left }))
+			yield* pause
+			assert.notInclude(reread(board) ?? "", "hello")
+			assert.isTrue(sameWords(left, page.root.model()?.blocks ?? []))
+			page.root.send(DocBodyMessage.ChangedBlocks({ blocks: typed }))
+			yield* pause
+			assert.strictEqual(reread(board), text)
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([withOutside(layer), TestClock.layer(), recording(board, sent)]),
