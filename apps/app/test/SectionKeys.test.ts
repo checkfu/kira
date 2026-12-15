@@ -248,10 +248,10 @@ describe("Bots' keys", () => {
 		const { at, layer } = botsAt(null)
 		await Effect.gen(function* () {
 			const { page, url } = yield* opened(at)
-			// as the sidebar lists them: Owl waits on her and is first, then Max, at work
-			yield* page.press("1", { meta: true, editable: true })
+			// as the sidebar lists them: each in its own place, whatever it does
+			yield* page.press("2", { meta: true, editable: true })
 			assert.strictEqual(url(), `/bots/chats/${OWLS}`)
-			yield* page.press("2", { meta: true })
+			yield* page.press("1", { meta: true })
 			assert.strictEqual(url(), `/bots/chats/${MAXS}`)
 			yield* page.press("u")
 			assert.strictEqual(url(), `/bots/chats/${OWLS}`)
