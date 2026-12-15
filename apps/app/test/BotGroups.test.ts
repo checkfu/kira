@@ -66,7 +66,6 @@ const PageStage = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				ToastProvider(h, {
-					props: { label: "Notifications", dismissLabel: "Dismiss" },
 					view: () => BotGroupPage(h, { key: "group", props: { id: GROUP } }),
 				}),
 		}),
@@ -84,7 +83,6 @@ const ListStage = Html.component({
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				ToastProvider(h, {
-					props: { label: "Notifications", dismissLabel: "Dismiss" },
 					view: () => BotGroups(h, { key: "groups" }),
 				}),
 		}),
