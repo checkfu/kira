@@ -280,4 +280,38 @@ describe("a description's saves in its activity", () => {
 			[undefined, { words: "Triage urgent bugs, run 12", href: "/automation/auto_1/run/12" }],
 		)
 	})
+
+	// SEEN on live: each status and priority a connected agent set said "from outside", a mark for
+	// words someone outside the team wrote, where no words came in
+	it("marks words from outside, not a choice, a person or an archive", () => {
+		const outside = { outside: true }
+		const marked = activityLines({
+			activity: [
+				lineOf(1, 0, outside),
+				lineOf(2, 1000, { ...outside, field: "title", was: "One", now: "Two" }),
+				lineOf(3, 2000, { ...outside, field: "status", was: "todo", now: "done" }),
+				lineOf(4, 3000, { ...outside, field: "assignee", was: null, now: BEA }),
+				lineOf(5, 4000, { ...outside, field: "archived", was: false, now: true }),
+			],
+			actors: [],
+			record: {
+				what: "issue",
+				fields: [
+					{
+						key: "status",
+						label: "Status",
+						kind: "select",
+						options: [{ value: "done", label: "Done" }],
+					},
+					{ key: "assignee", label: "Assignee", kind: "person" },
+				],
+			},
+			undo: false,
+			goBack: false,
+		})
+		assert.deepStrictEqual(
+			marked.map((line) => line.outside),
+			[true, true, undefined, undefined, undefined],
+		)
+	})
 })
