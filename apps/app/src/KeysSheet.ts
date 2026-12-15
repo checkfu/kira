@@ -29,6 +29,7 @@ import {
 } from "./ui/uicontext/components/whiteboard/keys.ts"
 import { LOOK_KEYS } from "./whiteboard/Look.ts"
 import { onKeysAsked } from "./KeysAsked.ts"
+import { EXPORT_KEY } from "./whiteboard/ExportKey.ts"
 import { offeredByName } from "./whiteboard/Offered.ts"
 
 // ? or ⌘/ shows the keys, the app's one list of them: what works from anywhere and in Search; in an
@@ -122,7 +123,7 @@ const SHEETS = {
 		},
 		// the canvas's own keys, then the board's for a look: copied from one, pasted on others
 		{ heading: "Picked shapes", entries: [...WHITEBOARD_SHAPES, ...LOOK_KEYS] },
-		{ heading: "The board", entries: WHITEBOARD_VIEW },
+		{ heading: "The board", entries: [...WHITEBOARD_VIEW, EXPORT_KEY] },
 	],
 	design: () => [...anywhere(ON_A_CANVAS()), ...DESIGN_PARTS],
 	inbox: () => [

@@ -37,8 +37,6 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "../design/FileTitle.ts"
 import { Board } from "./Board.ts"
-import { PictureWay } from "./BoardMessages.ts"
-import { PICTURE_WAYS } from "./BoardPictures.ts"
 import {
 	holdsBack,
 	readsNow,
@@ -60,8 +58,8 @@ import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } f
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** the comments column was opened or closed */
 	ClickedComments: {},
-	/** a way to save the board picked in File: a picture of it, saved or copied (BoardPictures.ts) */
-	PickedExport: { value: Schema.String },
+	/** Export image picked in File: the board opens it (ExportDialog.ts) */
+	PickedExport: {},
 	/** a step in renaming the whiteboard where its name stands (FileTitle.ts) */
 	Naming: { step: NameStep },
 	/** the shapes picked on the canvas */
@@ -173,8 +171,8 @@ export const WhiteboardPage = Html.component({
 		following: Schema.optional(Schema.NullOr(Schema.String)),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
-		/** the picture last asked for from File, the way it was, and how many have been */
-		picture: Schema.optional(Schema.NullOr(Schema.Struct({ how: PictureWay, asked: Schema.Int }))),
+		/** how many times Export image was picked in File */
+		exporting: Schema.optional(Schema.Int),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
 		/** the whiteboard's name in the header: shown, or being typed in its place */
@@ -260,10 +258,7 @@ export const WhiteboardPage = Html.component({
 				$.evolve({ following: $.model.following === email ? null : email }),
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ side: toggled }),
-			PickedExport: ({ value }) =>
-				Schema.is(PictureWay)(value)
-					? $.evolve({ picture: { how: value, asked: ($.model.picture?.asked ?? 0) + 1 } })
-					: $.model,
+			PickedExport: () => $.evolve({ exporting: ($.model.exporting ?? 0) + 1 }),
 			Naming: ({ step }) => {
 				const next = stepNaming($.model.naming ?? NAME_SHOWN, step, $.props.id, (step) =>
 					WhiteboardPageMessage.Naming({ step }),
@@ -442,17 +437,14 @@ export const WhiteboardPage = Html.component({
 								// draws the banner over the board
 								archived: false,
 								list: "whiteboards",
-								// a picture of the board, each way there is: only here, so there is one way to each
-								exports: PictureWay.literals.map((way) => ({
-									value: way,
-									label: PICTURE_WAYS[way].label,
-									disabled: shapes.length === 0,
-								})),
+								exports: [
+									{ value: "export", label: "Export image…", disabled: shapes.length === 0 },
+								],
 							},
 							onEmit: (event) =>
 								event._tag === "PickedRename"
 									? WhiteboardPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
-									: WhiteboardPageMessage.PickedExport({ value: event.value }),
+									: WhiteboardPageMessage.PickedExport(),
 						}),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
@@ -538,10 +530,7 @@ export const WhiteboardPage = Html.component({
 							follow: followed(model.points, model.following ?? null),
 							locked: file?.archived === true,
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
-							picture:
-								model.picture === undefined || model.picture === null
-									? null
-									: `${model.picture.how}:${model.picture.asked}`,
+							exporting: model.exporting ?? 0,
 							prefix: model.prefix,
 						},
 						onEmit: (event) =>

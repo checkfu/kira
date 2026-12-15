@@ -5,7 +5,6 @@ import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { BoardMessage } from "./BoardMessages.ts"
-import type { PictureWay } from "./BoardMessages.ts"
 import { HeldFile } from "../kira/Messages.ts"
 import { carrying } from "./BoardFonts.ts"
 
@@ -58,47 +57,56 @@ export const MeasurePicture = Command.make(
 		}),
 )
 
-/** Where a picture goes: a PNG file, an SVG file, or the clipboard, as a PNG or as an SVG's text. */
-type PictureTo = "png" | "svg" | "clipboard" | "clipboard-svg"
+/** The longest side of a picture, in pixels: past it a browser draws none at all. */
+const SIDE = 16_000
+
+/** How a picture of the board is drawn. */
+export const PictureLook = Schema.Struct({
+	/** only what is picked, when something is */
+	only: Schema.Boolean,
+	/** the board behind the shapes, or nothing, so it lies on whatever it is put over */
+	background: Schema.Boolean,
+	dark: Schema.Boolean,
+	/** pixels to one of the board's own */
+	scale: Schema.Literals([1, 2, 3]),
+})
+export type PictureLook = typeof PictureLook.Type
+
+/** What a picture is until its person says otherwise: white behind it, as ink is drawn for. */
+export const PLAIN: PictureLook = { only: true, background: true, dark: false, scale: 2 }
 
 /**
- * Each way to ask for a picture of the board: its words, where it goes, and what is behind its
- * shapes: white, as ink is drawn for, or nothing, so it lies on whatever it is put over.
+ * A picture of the shapes picked, or of the whole board when none are: its drawing, its size, and
+ * the scale it is drawn at, which is less than asked where a side would pass what a browser draws.
+ * Null with nothing to draw. One frame picked is drawn to its edges, without its name or outline.
  */
-export const PICTURE_WAYS: Readonly<
-	Record<
-		PictureWay,
-		{ readonly label: string; readonly to: PictureTo; readonly background: string | null }
-	>
-> = {
-	saved: { label: "Save as picture", to: "png", background: "#FFFFFF" },
-	"saved-clear": { label: "Save as picture, no background", to: "png", background: null },
-	svg: { label: "Save as SVG", to: "svg", background: "#FFFFFF" },
-	copied: { label: "Copy as picture", to: "clipboard", background: "#FFFFFF" },
-	"copied-clear": { label: "Copy as picture, no background", to: "clipboard", background: null },
-	"copied-svg": { label: "Copy as SVG", to: "clipboard-svg", background: "#FFFFFF" },
-}
-
-/**
- * A picture of the shapes picked, or of the whole board when none are, the way asked: where it
- * goes, its drawing and its size. Null with nothing to draw.
- */
-export const pictureOf = (
-	way: PictureWay,
+export const drawingOf = (
 	shapes: ReadonlyArray<Shape>,
 	selection: ReadonlyArray<string>,
+	look: PictureLook,
 ) => {
-	const { to, background } = PICTURE_WAYS[way]
 	const out = sceneToSvg(
 		shapes,
-		{ sketch: true, background, padding: 24 },
-		selection.length === 0 ? undefined : selection,
+		{
+			sketch: true,
+			background: look.background ? "#FFFFFF" : null,
+			dark: look.dark,
+			padding: 24,
+		},
+		look.only && selection.length > 0 ? selection : undefined,
 	)
-	return out === null ? null : { to, svg: out.svg, w: out.w, h: out.h, scale: 2 }
+	return out === null
+		? null
+		: { ...out, scale: Math.min(look.scale, SIDE / Math.max(out.w, out.h)) }
 }
 
 /** A picture of the board to save or copy: its drawing and size. */
-const Snapshot = { svg: Schema.String, w: Schema.Finite, h: Schema.Finite, scale: Schema.Finite }
+export const Snapshot = {
+	svg: Schema.String,
+	w: Schema.Finite,
+	h: Schema.Finite,
+	scale: Schema.Finite,
+}
 
 /** Saves the picture as a PNG or an SVG file. */
 export const SavePicture = Command.make(

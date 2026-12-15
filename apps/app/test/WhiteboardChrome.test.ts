@@ -86,6 +86,26 @@ describe("what floats over a whiteboard", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("exports an image from its menu and by key, on an archived board too", async () => {
+		const dialog = HtmlLocator.role("dialog", { name: "Export image" })
+		for (const locked of [false, true]) {
+			const { layer } = world(() => {})
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Board, props(locked))
+				yield* TestHost.settle
+				yield* page.press("e", { ctrl: true, shift: true })
+				yield* TestHost.settle
+				yield* page.click(Locator.inside(dialog, button("Cancel")))
+				yield* TestHost.settle
+				yield* page.expect(dialog).toBeAbsent()
+				yield* page.click(menu)
+				yield* page.click(HtmlLocator.role("menuitem", { name: /^Export image/u }))
+				yield* TestHost.settle
+				yield* page.expect(dialog).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
+	})
+
 	it("keeps its menu on an archived board, without what draws", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
