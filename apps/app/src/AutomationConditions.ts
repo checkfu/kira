@@ -230,7 +230,10 @@ export const ConditionsPart = <M>(
 		columns.find((each) => each.field === field.replace(/^was\./u, ""))?.kind
 	const any = group.group === "any"
 	const offered = [
-		...[...columns, ...FIELDS[trigger.on]].flatMap((each) => (each.offered ? [each.field] : [])),
+		// a row's table is picked in its own picker, never on a line
+		...[...columns, ...FIELDS[trigger.on]].flatMap((each) =>
+			each.offered && each.field !== "table_id" ? [each.field] : [],
+		),
 		...askedOfChange(trigger, any),
 	]
 	const called = any ? "any-of condition" : "condition"

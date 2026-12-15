@@ -19,6 +19,7 @@ import {
 	archivedInTurn,
 	makeAutomationRunner,
 	traceOf,
+	whyOf,
 } from "../src/AutomationRunner.ts"
 import { runInput } from "@kira/board/AutomationFill"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
@@ -1841,6 +1842,28 @@ describe("a host run's steps as a trace gives them", () => {
 			"each__item",
 		)
 		assert.strictEqual(from([{ node: "read" }]), undefined)
+	})
+
+	it("says which item a loop's bot failed at, and none for a step in no loop", () => {
+		const failed = { type: "x", message: "No." }
+		const why = (steps: CheckfuRun["steps"]) => whyOf({ id: "cr_1", status: "failed", steps })
+		const item = (index: number) => ({ node: "each__item", output: { index, of: 7, going: true } })
+		assert.strictEqual(
+			why([
+				item(2),
+				{ node: "each__more" },
+				{ node: "ask" },
+				{ node: "each__back" },
+				item(3),
+				{ node: "each__more" },
+				{ node: "ask", error: failed },
+			]),
+			"ask: At item 4 of 7. No.",
+		)
+		assert.strictEqual(
+			why([item(6), { node: "each" }, { node: "file", error: failed }]),
+			"file: No.",
+		)
 	})
 
 	it("carries what the host says of each step, and no input, which the host does not keep", () => {

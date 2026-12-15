@@ -1,5 +1,6 @@
 import type { Definition, TraceStep } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
+import { AT_ITEM } from "@kira/board/AutomationBotLoop"
 import { Cause, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Subscription, UiSchema } from "effect/ui"
@@ -203,9 +204,10 @@ export const runFailedWords = (raw: string, steps: Definition["steps"] | undefin
 	const named = STEP_OPENING.exec(raw)?.[1]
 	const step = named === undefined ? undefined : steps?.[named]
 	const why = plainWhy(raw)
+	const item = AT_ITEM.exec(raw)
 	return named === undefined || step === undefined
 		? (why ?? NO_STEP_FAILED)
-		: `Failed at ${stepTitle(named, step.kind)}.${why === null ? "" : ` ${why}`}`
+		: `Failed at ${stepTitle(named, step.kind)}${item === null ? "" : `, item ${item[1]} of ${item[2]}`}.${why === null ? "" : ` ${why}`}`
 }
 
 /** What a failed run says, once: its words, and the raw lines behind Details (none: Kira's own). */
@@ -292,7 +294,7 @@ export const failedAt = (
 	}
 	const why = plainWhy(at.failed)
 	return {
-		words: `Failed at ${stepTitle(at.step, at.kind)}.${why === null ? "" : ` ${why}`}`,
+		words: `Failed at ${stepTitle(at.step, at.kind)}${at.item === null ? "" : `, item ${at.item.at} of ${at.item.of}`}.${why === null ? "" : ` ${why}`}`,
 		raw: at.failed,
 	}
 }
@@ -303,7 +305,9 @@ export const failedAt = (
  */
 export const tryingAgain = (steps: ReadonlyArray<TraceStep>): string | undefined => {
 	const at = steps.findLast((step) => step.failed !== null)
-	return at === undefined ? undefined : `${stepTitle(at.step, at.kind)} failed. Trying again…`
+	return at === undefined
+		? undefined
+		: `${stepTitle(at.step, at.kind)} failed${at.item === null ? "" : ` at item ${at.item.at} of ${at.item.of}`}. Trying again…`
 }
 
 /** When a run going began, as the reader's clock reads: "10:42 AM". */

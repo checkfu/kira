@@ -104,6 +104,7 @@ const withEvent = (trigger: FormTrigger, event: NamedEvent): FormTrigger => {
 				: event.when.kind === "changed"
 					? (event.when.field ?? "")
 					: "",
+		table: trigger.on === event.on ? trigger.table : "",
 		conditions: [...implied, ...kept],
 	}
 }
