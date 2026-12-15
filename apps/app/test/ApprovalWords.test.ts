@@ -9,7 +9,7 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ASKED_QUOTE, HELD_WORDS } from "@kira/board/ApprovalWords"
-import { ApprovalCards, detailsOf, saidOf } from "../src/ApprovalCards.ts"
+import { ApprovalCards, detailsOf, moreOf, saidOf } from "../src/ApprovalCards.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -192,6 +192,27 @@ describe("a card waiting for a yes", () => {
 		const one = asking("InstructionsSet", `\n${words}`)
 		assert.strictEqual(saidOf(one).title, "Change what it should do")
 		assert.include(detailsOf(one), words)
+	})
+
+	// SEEN: a run's page said the question, the run and the step twice each
+	it("says an automation's question, its run and its step once", () => {
+		const ask = (question: string, from = "") =>
+			asking(
+				"automation_step",
+				`Triage, run 4\nstep: file_issue\nfor: bea@example.test${from}\n\n${question}`,
+			)
+		const one = saidOf(ask("File it?"))
+		assert.include(one.title, "\u201cFile it?\u201d")
+		assert.deepStrictEqual(one.facts, [
+			{ label: "Automation", value: "Triage, run 4" },
+			{ label: "Step", value: "File issue" },
+		])
+		assert.deepStrictEqual(moreOf(ask("File it?")), {})
+		// a question the title can't hold is whole below it
+		const long = "File it?\nIt names a customer."
+		assert.deepStrictEqual(moreOf(ask(long)), { details: long })
+		assert.deepStrictEqual(one.warnings, [])
+		assert.lengthOf(saidOf(ask("File it?", " (marked outside)")).warnings, 1)
 	})
 
 	it("leaves the command's own name out of Details, and keeps its fields", () => {

@@ -95,6 +95,12 @@ const facts = (
 ): ReadonlyArray<Fact> =>
 	pairs.flatMap(([label, value]) => (value === undefined || value === "" ? [] : [{ label, value }]))
 
+/** A step's id as its name: "file_issue" is "File issue". */
+const inWords = (id: string | undefined) => {
+	const words = id?.replaceAll("_", " ")
+	return words === undefined ? undefined : words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 const decodePriority = Schema.decodeUnknownOption(Priority)
 const priorityOf = (value: string | undefined) =>
 	Option.getOrUndefined(Option.map(decodePriority(value), (priority) => priorityLabel[priority]))
@@ -160,7 +166,12 @@ export const saidOf = (approval: HeldCommand): Said => {
 		case "CodeSay":
 			return told(facts(["Session", fields.get("Session")]))
 		case "automation_step":
-			return told(facts(["Automation", head[0]], ["Step", fields.get("step")]))
+			return told(
+				facts(["Automation", head[0]], ["Step", inWords(fields.get("step"))]),
+				fields.get("for")?.endsWith("(marked outside)") === true
+					? ["Its run holds words from outside."]
+					: [],
+			)
 	}
 }
 
@@ -173,6 +184,21 @@ export const saidOf = (approval: HeldCommand): Said => {
 export const detailsOf = (approval: HeldCommand) => {
 	const [first, ...rest] = approval.shown.split("\n")
 	return first === approval.command ? rest.join("\n") : approval.shown
+}
+
+/**
+ * What a card shows beside its title and facts: why it waits and what will run, word for word. An
+ * automation's question is its title, and its facts say which run and step ask it, so it has more
+ * only when the title cut the question short. SEEN: the run's page said each of the three twice.
+ */
+export const moreOf = (approval: HeldCommand): { readonly details?: string } => {
+	if (approval.command !== "automation_step") {
+		return { details: `${approval.why}\n\n${detailsOf(approval)}` }
+	}
+	const { said } = linesOf(approval.shown)
+	return said.trim() === "" || askedFor(approval).includes(`\u201c${said.trim()}\u201d`)
+		? {}
+		: { details: said }
 }
 
 /** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
@@ -463,8 +489,7 @@ export const ApprovalCards = Html.component({
 								]),
 					],
 					warnings: saidOf(approval).warnings,
-					// why it waits and what will run, word for word, for whoever checks it
-					details: `${approval.why}\n\n${detailsOf(approval)}`,
+					...moreOf(approval),
 					digest: approval.id,
 					actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
 					askedAbove: inGroup,
