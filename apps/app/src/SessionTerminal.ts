@@ -187,6 +187,31 @@ export interface PlaceSaid {
 	readonly path: string | null
 }
 
+/** Why a worktree did not begin where its session was asked to, in plain words. */
+const fellBackWords = ({
+	why,
+	name,
+}: {
+	readonly why: string
+	readonly name?: string | undefined
+}) => {
+	switch (why) {
+		case "origin_unreachable":
+			return `Origin could not be reached, so this started from your local copy of ${name ?? "the branch"}.`
+		case "not_found":
+			return `${name ?? "The branch"} is not on origin or here, so this started from the folder's own HEAD.`
+		case "pull_unreachable":
+			return `Pull request #${name ?? "?"} could not be fetched from origin, so this started from the folder's own HEAD.`
+		case "bad_name":
+			return "The branch asked for is not a branch name, so this started from the folder's own HEAD."
+		case "bad_number":
+			return "The pull request asked for is not a pull request's number, so this started from the folder's own HEAD."
+		default:
+			// a reason from a machine newer than this page
+			return "It did not start where it was asked to, so its work may be on older code."
+	}
+}
+
 /**
  * Where on its machine a session works: while it goes, and once it is over. The path is
  * apart from the words, so the page can cut it short and offer it to copy.
@@ -211,6 +236,8 @@ export const placeSaid = (
 		}
 		case "Worktree": {
 			const { branch, path, stays } = place
+			// it did not begin where it was asked to: said first, since the work may be on old code
+			const fell = place.fellBack === undefined ? "" : `${fellBackWords(place.fellBack)} `
 			if (stays !== undefined && (stands.archived || stays === "not_all_back")) {
 				return {
 					words: stands.archived
@@ -220,9 +247,11 @@ export const placeSaid = (
 				}
 			}
 			return {
-				words: stands.over
-					? `Its work is kept on ${machine}, on branch ${branch}, in its worktree:`
-					: `It works on branch ${branch}, in a worktree of its own on ${machine}:`,
+				words: `${fell}${
+					stands.over
+						? `Its work is kept on ${machine}, on branch ${branch}, in its worktree:`
+						: `It works on branch ${branch}, in a worktree of its own on ${machine}:`
+				}`,
 				path,
 			}
 		}

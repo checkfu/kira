@@ -457,6 +457,22 @@ describe("a connector built before the calls were declared", () => {
 				text: JSON.stringify({ place }),
 			})
 			assert.deepStrictEqual(board.code.get("s1")?.place, place)
+			// a worktree that did not begin where it was asked to keeps why, and the page says it
+			const fellBack = { ...place, fellBack: { why: "origin_unreachable", name: "release/2" } }
+			assert.strictEqual(
+				(yield* send("POST", "/machine/housed", { session: "s1", place: fellBack })).status,
+				200,
+			)
+			assert.deepStrictEqual(board.code.get("s1")?.place, fellBack)
+			// a reason that is no word of this server's is not taken
+			assert.strictEqual(
+				(yield* send("POST", "/machine/housed", {
+					session: "s1",
+					place: { ...place, fellBack: { why: "because I felt like it" } },
+				})).status,
+				400,
+			)
+			yield* send("POST", "/machine/housed", { session: "s1", place })
 			// what the machine is told of its sessions is what it always was: nothing new to read
 			assert.deepStrictEqual(
 				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
