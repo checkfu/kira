@@ -92,6 +92,17 @@ const file = (id: string, title: string) => ({
 
 const press = (name: string) => HtmlLocator.role("button", { name })
 
+const piled = () => {
+	const made = seeded()
+	for (let n = 1; n <= 14; n += 1) {
+		made.board.approvals.ask(file(`appr_f${n}`, `Issue ${n}`), Date.now())
+	}
+	return made
+}
+
+const filesOpen = (board: ReturnType<typeof piled>["board"]) =>
+	board.approvals.open(Date.now()).filter((each) => each.command === "IssueFile")
+
 describe("a bot's chat, when it holds a change for its person's yes", () => {
 	it("shows only what its bot holds for the person signed in, in plain lines", async () => {
 		const { layer } = seeded()
@@ -180,16 +191,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 	// The same pile as the inbox's: a bot that files many sends them a few to a call, and each call
 	// waits on its own. In its chat they are one card too, with one answer, told to the bot once.
 	describe("when it asks for many of one kind at once", () => {
-		const piled = () => {
-			const made = seeded()
-			for (let n = 1; n <= 14; n += 1) {
-				made.board.approvals.ask(file(`appr_f${n}`, `Issue ${n}`), Date.now())
-			}
-			return made
-		}
 		const card = HtmlLocator.role("region", { name: /^Approval: File 14 issues/u })
-		const open = (board: ReturnType<typeof piled>["board"]) =>
-			board.approvals.open(Date.now()).filter((each) => each.command === "IssueFile")
 
 		it("shows them as one card beside the other, each named in its Details", async () => {
 			const { layer } = piled()
@@ -215,7 +217,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				yield* TestClock.adjust("2 seconds")
 				yield* TestHost.settle
 				yield* page.expect(card).toBeAbsent()
-				assert.lengthOf(open(board), 0)
+				assert.lengthOf(filesOpen(board), 0)
 				assert.deepStrictEqual(told, [
 					"I said no to all 14 requests (File 14 issues). 14 denied. Go another way, or ask me what I'd rather.",
 				])
@@ -234,7 +236,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				const page = yield* HtmlPlay.make(TheAsks, {})
 				yield* page.click(press("Approve all"))
 				yield* TestHost.settle
-				assert.lengthOf(open(board), 0)
+				assert.lengthOf(filesOpen(board), 0)
 				assert.lengthOf(told, 1)
 				assert.match(told[0] ?? "", /^I approved all 14 requests \(File 14 issues\)\. .*14 /u)
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -243,7 +245,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 		// SEEN: "78 denied." with a card for 24 of them under it, until the list was read again
 		it("knows which requests an answer settled, so a list read before it shows none of them", () => {
 			const { board } = piled()
-			const [first, second] = open(board)
+			const [first, second] = filesOpen(board)
 			assert.isDefined(first)
 			assert.isDefined(second)
 			const came = cameTogether(
@@ -268,7 +270,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 				const third = HtmlLocator.role("region", { name: /^Approval: .*Issue 3$/u })
 				yield* page.click(Locator.inside(third, press("Deny")))
 				yield* TestHost.settle
-				assert.lengthOf(open(board), 13)
+				assert.lengthOf(filesOpen(board), 13)
 				assert.lengthOf(told, 1)
 				yield* page
 					.expect(HtmlLocator.role("region", { name: /^Approval: File 13 issues/u }))
