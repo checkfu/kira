@@ -26,6 +26,7 @@
 		"typecheck": "bun tools/parts.ts types",
 		"look": "node tools/look.ts",
 		"goldens": "node tools/goldens.ts",
+		"lives": "node tools/lives.ts",
 		"lint": "bun tools/parts.ts lint",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",
