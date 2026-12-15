@@ -442,6 +442,25 @@ describe("notices", () => {
 		assert.strictEqual(inbox(CY).length, 2)
 	})
 
+	// SEEN: a doc that named Sam told him "first mentioned you" and nothing more, where a comment
+	// quotes what was said: he could not tell what it asked of him without reading the whole doc
+	it("a doc's notice quotes the line that names the person, as it reads after the sitting's last save", () => {
+		const made = board()
+		const said = (who: string) => made.notices.inbox(who).entries.map((entry) => entry.excerpt)
+		made.docs.create({ id: "d", title: "Plan", text: "Intro.\n" }, ada(1000), key())
+		const save = (text: string, at: number) =>
+			made.docs.save("d", made.docs.get("d")?.body ?? "", text, ada(at), key())
+		// saved half way through the sentence, then finished in the same sitting
+		save("Intro.\n\n- [ ] hey @ben@example.com\n", 2000)
+		assert.deepStrictEqual(said(BEN), ["hey @ben@example.com"])
+		save("Intro.\n\n- [ ] hey @ben@example.com, please read this\n", 3000)
+		assert.deepStrictEqual(said(BEN), ["hey @ben@example.com, please read this"])
+		// another named further down hears their own line
+		save("Intro.\n\n- [ ] hey @ben@example.com, please read this\n\n## Ask @Cy\n", 4000)
+		assert.deepStrictEqual(said(CY), ["Ask @Cy"])
+		assert.deepStrictEqual(said(BEN), ["hey @ben@example.com, please read this"])
+	})
+
 	it("a backup carries notices, follows and read marks", () => {
 		const from = memory()
 		const made = board(from)

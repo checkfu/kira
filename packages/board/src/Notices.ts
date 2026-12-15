@@ -255,6 +255,25 @@ export const mentionsIn = (body: string, members: ReadonlyArray<Member>): Readon
 	return [...new Set(found.toSorted((a, b) => a.at - b.at).map((each) => each.email))]
 }
 
+/** What starts a line of a doc's text as a list item, a to-do, a heading or a quote: not its words. */
+const LEAD = /^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/u
+
+/** Each person named in a record's text, with the first line that names them: what their notice quotes. */
+export const linesNaming = (
+	text: string,
+	members: ReadonlyArray<Member>,
+): ReadonlyMap<string, string> => {
+	const lines = new Map<string, string>()
+	for (const line of text.split("\n").map((each) => each.trim().replace(LEAD, ""))) {
+		for (const person of line.includes("@") ? mentionsIn(line, members) : []) {
+			if (!lines.has(person)) {
+				lines.set(person, line)
+			}
+		}
+	}
+	return lines
+}
+
 /**
  * Notices, follows and read marks: a person's own state about threads.
  * Plain rows beside history, never in it and never undone; only people have
@@ -686,8 +705,12 @@ export const makeNotices = (sql: Sql) => {
 		source: readonly [string, string],
 		heard: ReadonlyMap<string, NoticeReason>,
 		seq: number,
+		// the words each was told in, when the cause is no message of its own: a doc's line
+		whys: ReadonlyMap<string, string> = new Map(),
 	) => {
-		const hear = JSON.stringify([...heard].map(([person, reason]) => ({ person, reason })))
+		const hear = JSON.stringify(
+			[...heard].map(([person, reason]) => ({ person, reason, why: whys.get(person) ?? null })),
+		)
 		// only members hear: bots and strangers are not in people
 		sql.run(
 			`INSERT INTO notices (person, subject_type, subject, state)
@@ -699,8 +722,8 @@ export const makeNotices = (sql: Sql) => {
 			hear,
 		)
 		sql.run(
-			`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live)
-			SELECT notices.id, ?, j.value ->> 'reason', ?, ?, 1
+			`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why)
+			SELECT notices.id, ?, j.value ->> 'reason', ?, ?, 1, j.value ->> 'why'
 			FROM json_each(?) AS j
 			JOIN notices ON notices.person = j.value ->> 'person' AND notices.subject_type = ? AND notices.subject = ?`,
 			seq,
@@ -810,6 +833,8 @@ export const makeNotices = (sql: Sql) => {
 			id: string,
 			people: ReadonlyArray<string>,
 			actor: Actor,
+			// the text as saved: each notice quotes the line that names its person
+			text: string,
 		): void => {
 			const [last] = rows(
 				sql,
@@ -826,6 +851,19 @@ export const makeNotices = (sql: Sql) => {
 			const gone = "source_type = ? AND source = ? AND seq NOT IN (SELECT seq FROM changes)"
 			sql.run(`UPDATE OR IGNORE notice_causes SET seq = ? WHERE ${gone}`, last.seq, type, id)
 			sql.run(`DELETE FROM notice_causes WHERE ${gone}`, type, id)
+			// the line as it reads now: a name saved half way through a sentence is quoted whole later
+			const lines = linesNaming(text, members())
+			const said = JSON.stringify([...lines].map(([person, why]) => ({ person, why })))
+			const theirs = `FROM json_each(?2) AS line JOIN notices ON notices.person = line.value ->> 'person'`
+			sql.run(
+				`UPDATE notice_causes SET why = (SELECT line.value ->> 'why' ${theirs} WHERE notices.id = notice_causes.notice)
+				WHERE source_type = ?1 AND source = ?3 AND seq = ?4
+					AND notice IN (SELECT notices.id ${theirs} WHERE notices.subject_type = ?1 AND notices.subject = ?3)`,
+				type,
+				said,
+				id,
+				last.seq,
+			)
 			if (people.length === 0 || actor.door === "import" || actor.door === "system") {
 				return
 			}
@@ -846,7 +884,7 @@ export const makeNotices = (sql: Sql) => {
 				}
 			}
 			if (heard.size > 0) {
-				cause([type, id], [type, id], heard, last.seq)
+				cause([type, id], [type, id], heard, last.seq, lines)
 			}
 		},
 
