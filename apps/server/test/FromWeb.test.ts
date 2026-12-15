@@ -108,6 +108,42 @@ describe("pictures and fonts a bot names by a web address", () => {
 		}),
 	)
 
+	it.effect(
+		"an agent its person doesn't trust, or that read outside words today, reads no address",
+		() =>
+			Effect.gen(function* () {
+				const html = framed(`<img src="https://pics.example.com/cat.png"><p>Hi</p>`)
+				const WHY = "it has read words from outside, so a person adds the picture"
+				// not trusted: outside from its first call, in a design of its own
+				const untrusted = setUp("untrusted")
+				untrusted.board.docs.create(
+					{ id: "d2", title: "Mine", kind: "design" },
+					untrusted.board.bots.admit(ADA, AGENT, "mcp", Date.now()),
+					"d2",
+				)
+				const first = yield* untrusted.run("act", {
+					command: "DesignDraw",
+					input: { design: "d2", html },
+					key: "k2",
+				})
+				assert.isFalse(first.failed, first.said)
+				assert.include(first.said, WHY)
+				assert.deepStrictEqual(untrusted.read, [])
+				assert.strictEqual(untrusted.board.files.of("doc", "d2").length, 0)
+				// trusted, and handed something from outside today: the same
+				const marked = setUp()
+				marked.board.bots.mark(AGENT, 0, "an outside issue")
+				const second = yield* marked.draw(html)
+				assert.include(second.said, WHY)
+				assert.deepStrictEqual(marked.read, [])
+				// trusted and clean: read, as before
+				const clean = setUp()
+				const third = yield* clean.draw(html)
+				assert.notInclude(third.said, WHY)
+				assert.deepStrictEqual(clean.read, ["https://pics.example.com/cat.png"])
+			}),
+	)
+
 	it.effect("what can't be brought in is left out and named, and the rest is drawn", () =>
 		Effect.gen(function* () {
 			const { draw, layers, read } = setUp()

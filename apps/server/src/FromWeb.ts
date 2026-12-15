@@ -41,6 +41,11 @@ const MB = 1024 * 1024
 const TOO_BIG = new NotBrought({ why: `it is more than ${BROUGHT_BYTES / MB} MB` })
 const NOT_PUBLIC = new NotBrought({ why: "only an https address on the public web is read" })
 const UNREAD = new NotBrought({ why: "the site couldn't be read" })
+/**
+ * What an agent that has read words from outside is told. An address it writes may be one those words
+ * chose, with what it knows put in it: the site would be told it. A person adds the picture instead.
+ */
+const OUTSIDE = "it has read words from outside, so a person adds the picture"
 const WRONG_KIND: Readonly<Record<Wanted, NotBrought>> = {
 	picture: new NotBrought({ why: "it isn't a PNG, JPEG, GIF, WebP or AVIF picture" }),
 	font: new NotBrought({ why: "it isn't a WOFF2, WOFF, TTF or OTF font file" }),
@@ -178,6 +183,15 @@ export const makeFromWeb = (
 								? [from]
 								: []
 					if (design === undefined || wanted.length === 0) {
+						inputs.push(one.input)
+						continue
+					}
+					// an agent its person doesn't trust, or that read outside words, reads no address: left
+					// out and said, the rest drawn
+					if (call.actor.outside === true || call.actor.inOutsideRun === true) {
+						for (const address of wanted) {
+							unread.set(address, OUTSIDE)
+						}
 						inputs.push(one.input)
 						continue
 					}
