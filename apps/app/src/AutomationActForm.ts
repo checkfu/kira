@@ -153,3 +153,35 @@ export const inputForCommand = (input: string, command: string): string => {
 /** A step's input as the object it is: nothing for text that isn't one. */
 export const inputOf = (text: string): Readonly<Record<string, typeof Schema.Json.Type>> =>
 	objectOf(text) ?? {}
+
+/** What a field is picked from by name, when it names one of the workspace's things. */
+export type ActPicks = "person" | "project" | "channel" | "label"
+
+const PICKED: ReadonlyMap<string, ActPicks> = new Map([
+	["assignee", "person"],
+	["lead", "person"],
+	["project", "project"],
+	["channel", "channel"],
+	["labels", "label"],
+])
+
+/** What a field of an action is picked from, when it is one of the workspace's people, projects, channels or labels. */
+export const picksOf = (field: ActField): ActPicks | undefined => PICKED.get(field.name)
+
+/**
+ * The words that stand for a thing in a field: a person by the address they sign in with, the rest
+ * by their name, which is what the commands take.
+ */
+export const pickedValue = (
+	of: ActPicks,
+	thing: { readonly id: string; readonly name: string },
+): string => (of === "person" ? thing.id : thing.name)
+
+/** A list field's text with one more item put in it, unless it is there. */
+export const withItem = (held: string, item: string): string => {
+	const items = held
+		.split(",")
+		.map((each) => each.trim())
+		.filter((each) => each !== "")
+	return items.includes(item) ? held : [...items, item].join(", ")
+}

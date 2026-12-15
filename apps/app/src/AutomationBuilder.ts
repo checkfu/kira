@@ -24,7 +24,14 @@ import {
 } from "./AutomationForm.ts"
 import type { NamedStep } from "./AutomationSteps.ts"
 import { actionsOf, actWords, CATALOG, CATALOG_APPS, catalogAction } from "@kira/board/ActCatalog"
-import { actFieldsOf, fieldText, inputOf } from "./AutomationActForm.ts"
+import {
+	actFieldsOf,
+	fieldText,
+	inputOf,
+	pickedValue,
+	picksOf,
+	withItem,
+} from "./AutomationActForm.ts"
 import { BranchColumns } from "./AutomationBranchView.ts"
 import { APP_ICONS } from "./AutomationCatalog.ts"
 import { stepEntries, stepPicked } from "./AutomationStepPick.ts"
@@ -641,12 +648,18 @@ const actFields = <M>(
 					const id = `step-${step.id}-${field.name}`
 					const label = `${fieldWords(field.name)}${field.optional ? " (optional)" : ""}`
 					const kind = field.kind
+					const picks = picksOf(field)
+					const things = (picks === undefined ? [] : (options_.names[picks] ?? [])).filter(
+						(each) => each.stands,
+					)
+					const known = (value: string) =>
+						picks !== undefined && things.some((each) => pickedValue(picks, each) === value)
 					return h.div
 						.key(`field-${field.name}`)
 						.attrs(sx(kit.label))
 						.children(
 							h.label.attrs({ for: id }).children(label),
-							kind._tag === "Choice" || kind._tag === "Yes"
+							picks !== undefined && kind._tag !== "List"
 								? Select(h)
 										.attrs({ id })
 										.on("change", ({ value }) => set(field.name, value))
@@ -655,30 +668,70 @@ const actFields = <M>(
 												h,
 												[
 													["", field.optional ? "Not set" : "Pick one"] as const,
-													...(kind._tag === "Yes"
-														? ([
-																["yes", "Yes"],
-																["no", "No"],
-															] as const)
-														: kind.options.map((each) => [each, fieldWords(each)] as const)),
+													...things.map((each) => [pickedValue(picks, each), each.name] as const),
+													// one filled in from the run, or no longer there: kept until another is picked
+													...(held === "" || known(held)
+														? []
+														: [
+																[
+																	held,
+																	held.includes("{{") ? "Filled in from the run" : held,
+																] as const,
+															]),
 												],
 												held,
 											),
 										)
-								: kind._tag === "Long"
-									? Textarea(h, { style: styles.prose })
+								: kind._tag === "Choice" || kind._tag === "Yes"
+									? Select(h)
 											.attrs({ id })
-											.value(held)
-											.on("input", ({ value }) => set(field.name, value))
-									: Input(h)
-											.attrs({
-												id,
-												spellcheck: "false",
-												...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
-												...(kind._tag === "List" ? { placeholder: "Separated by commas" } : {}),
-											})
-											.value(held)
-											.on("input", ({ value }) => set(field.name, value)),
+											.on("change", ({ value }) => set(field.name, value))
+											.children(
+												options(
+													h,
+													[
+														["", field.optional ? "Not set" : "Pick one"] as const,
+														...(kind._tag === "Yes"
+															? ([
+																	["yes", "Yes"],
+																	["no", "No"],
+																] as const)
+															: kind.options.map((each) => [each, fieldWords(each)] as const)),
+													],
+													held,
+												),
+											)
+									: kind._tag === "Long"
+										? Textarea(h, { style: styles.prose })
+												.attrs({ id })
+												.value(held)
+												.on("input", ({ value }) => set(field.name, value))
+										: Input(h)
+												.attrs({
+													id,
+													spellcheck: "false",
+													...(kind._tag === "Number" ? { inputmode: "numeric" } : {}),
+													...(kind._tag === "List" ? { placeholder: "Separated by commas" } : {}),
+												})
+												.value(held)
+												.on("input", ({ value }) => set(field.name, value)),
+							picks !== undefined &&
+								kind._tag === "List" &&
+								Select(h)
+									.attrs({ "aria-label": `Add to ${fieldWords(field.name).toLowerCase()}` })
+									.on("change", ({ value }) =>
+										value === "" ? undefined : set(field.name, withItem(held, value)),
+									)
+									.children(
+										options(
+											h,
+											[
+												["", `Add ${picks === "label" ? "a label" : "one"}…`] as const,
+												...things.map((each) => [pickedValue(picks, each), each.name] as const),
+											],
+											"",
+										),
+									),
 							kind._tag === "Text" || kind._tag === "Long" || kind._tag === "List"
 								? fillRow(h, options_, step, at, within, field.name, (text) =>
 										set(

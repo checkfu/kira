@@ -83,4 +83,17 @@ describe("a step that does something in Kira, as a form", () => {
 		assert.isTrue("form" in back)
 		assert.deepStrictEqual("form" in back ? definitionOf(back.form) : null, written)
 	})
+
+	it("picks people, projects, channels and labels by name, and adds a label once", () => {
+		assert.strictEqual(picksOf(field("IssueAssign", "assignee")), "person")
+		assert.strictEqual(picksOf(field("MessagePost", "channel")), "channel")
+		assert.strictEqual(picksOf(field("IssueFile", "labels")), "label")
+		assert.isUndefined(picksOf(field("IssueFile", "title")))
+		const thing = { id: "ben@example.test", name: "Ben" }
+		assert.strictEqual(pickedValue("person", thing), "ben@example.test")
+		assert.strictEqual(pickedValue("project", { id: "p1", name: "Website" }), "Website")
+		assert.strictEqual(withItem("bug", "urgent"), "bug, urgent")
+		assert.strictEqual(withItem("bug, urgent", "bug"), "bug, urgent")
+		assert.strictEqual(withItem("", "bug"), "bug")
+	})
 })
