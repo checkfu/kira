@@ -14,7 +14,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
 import { SecureRandom } from "effect/crypto"
-import { sendComments } from "./CommentSending.ts"
+import { sendComments, sendPullComments, turnedAway } from "./CommentSending.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import { sendNext, sendOne } from "./CodeWaitingSend.ts"
 import { refusal } from "@kira/board/Refused"
@@ -45,6 +45,7 @@ import type {
  *   POST /api/code/sessions/:id/browser    a link to watch and use its agent's browser, its owner's alone → { url, expiresAt }
  *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
  *   POST /api/code/sessions/:id/comments   { ids, settle? }: sends those comments on its changes to its agent
+ *   POST /api/code/sessions/:id/reviews    { ids }: sends those comments on its pull request to its agent
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
@@ -90,7 +91,7 @@ const WAITING_ROUTE =
 export const PICTURES_CANT_WAIT =
 	"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|interrupt|end|asks|work|browser)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|reviews|interrupt|end|asks|work|browser)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
 /** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
@@ -109,13 +110,9 @@ const FILES_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/files(?:\/(content|search))?$/u
 /** The most lines a search of a session's files answers with. */
 const SEARCH_LINES = 50
-/**
- * The host answered that it did not take a message: nothing of it arrived. Any other failure (it did
- * not answer in time, it fell over, it was already taking the same one) leaves that unknown.
- */
+/** Nothing of a message arrived: the host turned it away, or it never got that far. */
 const notTaken = (failed: Answered | CheckfuError): boolean =>
-	failed instanceof Answered ||
-	(failed.status >= 400 && failed.status < 500 && ![408, 409].includes(failed.status))
+	failed instanceof Answered || turnedAway(failed)
 
 /** Setting a project's cloud environment: the host's environment is made first, then the field is set. */
 const CLOUD_ROUTE = /^\/api\/code\/projects\/([0-9A-Za-z_-]{1,100})\/cloud$/u
@@ -466,21 +463,30 @@ export const makeCodeRoutes = (
 				? HttpServerResponse.jsonUnsafe({ note: WAITED_ITS_TURN })
 				: HttpServerResponse.empty({ status: 204 })
 		})
+	/** Says a batch to a session's agent under its name, and what became of it. */
+	const saying =
+		(id: string, run: string, whileRunning?: "steer" | "queue") => (text: string, name: string) =>
+			Effect.match(say(id, run, text, [], name, whileRunning), {
+				onSuccess: () => ({ _tag: "Taken" as const }),
+				onFailure: (failed) => ({
+					_tag: notTaken(failed) ? ("TurnedAway" as const) : ("NotKnown" as const),
+					failed,
+				}),
+			})
 	/**
 	 * Its owner sends comments on its changes to its agent. Open pages are told whatever came of it.
 	 */
 	const comments = (id: string): Answer =>
 		Effect.gen(function* () {
 			const run = yield* Effect.flatMap(sessionOf(id), runOf)
-			return yield* sendComments(board, id, (text, name) =>
-				Effect.match(say(id, run, text, [], name), {
-					onSuccess: () => ({ _tag: "Taken" as const }),
-					onFailure: (failed) => ({
-						_tag: notTaken(failed) ? ("TurnedAway" as const) : ("NotKnown" as const),
-						failed,
-					}),
-				}),
-			)
+			return yield* sendComments(board, id, saying(id, run))
+		}).pipe(Effect.ensuring(told))
+	/** Its owner sends what was written on its pull request to its agent: it waits its turn there. */
+	const reviews = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			return yield* sendPullComments(board, id, actor, saying(id, run, "queue"))
 		}).pipe(Effect.ensuring(told))
 	/** What waits for a session's agent: its owner's to read, oldest first. */
 	const waitingList = (id: string): Answer =>
@@ -813,6 +819,9 @@ export const makeCodeRoutes = (
 		}
 		if (action === "comments" && method === "POST") {
 			return comments(id)
+		}
+		if (action === "reviews" && method === "POST") {
+			return reviews(id)
 		}
 		if (action === "interrupt" && method === "POST") {
 			return interrupt(id)

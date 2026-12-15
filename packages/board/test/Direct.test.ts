@@ -138,6 +138,7 @@ const ROWS = {
 	},
 	CodeReviews: { none: "code reviews" },
 	CodeNotes: { none: "comments on a session's lines: never a conversation's" },
+	CodePullComments: { none: "what was written on a pull request: never a conversation's" },
 	Search: { ask: (api, as) => api.Search({ text: SECRET, take: 50 }, as), bobSees: true },
 	Refusals: { none: "the door's refusals" },
 	Sessions: { none: "bots' sessions: no bot writes in a direct conversation" },

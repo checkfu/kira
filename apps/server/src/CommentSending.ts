@@ -1,10 +1,14 @@
 import type { Board } from "@kira/board/Board"
 import { COMMENTS_A_SESSION } from "@kira/board/CodeComments"
+import { PULL_COMMENTS_SHOWN } from "@kira/board/PullComments"
+import type { Actor } from "@kira/board/Values"
 import { Clock, Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, askBoard } from "./Answered.ts"
+import { hostSaid } from "./Checkfu.ts"
+import type { CheckfuError } from "./Checkfu.ts"
 
 // Comments on a session's changes, sent to its agent as a message: the same for a session on the
 // agents' host and one on a person's machine, which differ only in how something is said to them.
@@ -26,6 +30,14 @@ export type BatchSaid<E> =
 	| { readonly _tag: "Taken" }
 	| { readonly _tag: "TurnedAway"; readonly failed: E }
 	| { readonly _tag: "NotKnown"; readonly failed: E }
+
+/**
+ * The host answered that it did not take a message: nothing of it arrived. Any other failure (it did
+ * not answer in time, it fell over, it was already taking the same one) leaves that unknown.
+ */
+export const turnedAway = (failed: CheckfuError): boolean =>
+	hostSaid(failed)._tag === "AwaitsAction" ||
+	(failed.status >= 400 && failed.status < 500 && ![408, 409].includes(failed.status))
 
 /**
  * Sends comments as one message (as several, where they are longer than one may be). They are marked
@@ -74,3 +86,45 @@ export const sendComments = <E, R>(
 		}
 		return HttpServerResponse.empty({ status: 204 })
 	}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
+const PullCommentsRequest = Schema.Struct({
+	ids: Schema.Array(Schema.String.check(Schema.isMaxLength(400))).check(
+		Schema.isMinLength(1),
+		Schema.isMaxLength(PULL_COMMENTS_SHOWN),
+	),
+})
+
+/**
+ * Sends what was written on a session's pull request to its agent at its owner's press, as one
+ * message (as several, where it is longer than one may be), each under a name made from its first
+ * comment's: pressed again, the host takes one name once.
+ */
+export const sendPullComments = <E, R>(
+	board: Board,
+	session: string,
+	actor: Actor,
+	say: (text: string, name: string) => Effect.Effect<BatchSaid<E>, never, R>,
+) =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest
+		const { ids } = yield* Effect.mapError(
+			Effect.flatMap(request.json, Schema.decodeUnknownEffect(PullCommentsRequest)),
+			() => new Answered({ status: 400, message: "Say which comments to send" }),
+		)
+		const claim = askBoard(() => board.pullComments.claim(session, ids, actor))
+		let next = yield* claim
+		while (next !== undefined) {
+			const { batch, text } = next
+			const said = yield* say(text, batch)
+			if (said._tag !== "Taken") {
+				if (said._tag === "TurnedAway") {
+					yield* askBoard(() => board.pullComments.refused(batch))
+				}
+				return yield* Effect.fail(said.failed)
+			}
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() => board.pullComments.sent(batch, at))
+			next = yield* claim
+		}
+		return HttpServerResponse.empty({ status: 204 })
+	})
