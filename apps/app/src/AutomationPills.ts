@@ -117,11 +117,14 @@ export const pressed = (runs: Runs, run: number, key: string, at: number): Press
 }
 
 const BODY = /^\{\{trigger\.body((?:\.[^.{}\s]+)*)\}\}$/u
+/** A loop's item, whole or a field of it, and its place in the loop's list. */
+const ITEM = /^\{\{trigger\.item((?:\.[^.{}\s]+)*)\}\}$/u
+const PLACE = "{{trigger.index}}"
 const OUTPUT = /^\{\{nodes\.([^.{}\s]+)\.output((?:\.[^.{}\s]+)*)\}\}$/u
 
 /**
- * A token said in words: what started the run or a field of it, or what a step gave back or a field
- * of it; nothing for any other, and for a step the draft does not have. `named` says a step's id in
+ * A token said in words: what started the run or a field of it, what a step gave back or a field
+ * of it, or a loop's item or its place; nothing for any other, and for a step the draft does not have. `named` says a step's id in
  * words, nothing for a step that is not there.
  */
 export const tokenWords = (
@@ -139,6 +142,13 @@ export const tokenWords = (
 			: path.length === 1
 				? startedWords(on, field)
 				: cellPath(on, path).join(" › ")
+	}
+	const item = ITEM.exec(token)
+	if (item !== null) {
+		return ["The item", ...(item.at(1) ?? "").split(".").slice(1)].join(" › ")
+	}
+	if (token === PLACE) {
+		return "Its place in the list"
 	}
 	const output = OUTPUT.exec(token)
 	if (output !== null) {
