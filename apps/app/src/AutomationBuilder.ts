@@ -1,9 +1,16 @@
 import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
-import { EVENT_RECORDS, EventOn } from "@kira/board/AutomationEvents"
-import { an, EVENT_FIELDS } from "@kira/board/Automations"
+import type { EventOn } from "@kira/board/AutomationEvents"
+import { EVENT_FIELDS } from "@kira/board/Automations"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
+import {
+	APP_CHOICES,
+	appPicked,
+	eventChoices,
+	eventPicked,
+	fieldChoices,
+} from "./AutomationEventPick.ts"
 import type { Form, FormCondition, FormEdit, FormKind, FormStep } from "./AutomationForm.ts"
 import {
 	ADDABLE,
@@ -22,7 +29,7 @@ import { TellsFields } from "./AutomationTells.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { WebHeadersFields } from "./WebHeadersFields.ts"
 import { DatePart } from "./AutomationDatePart.ts"
-import { capitalized, cronWords, listed } from "./ScheduleWords.ts"
+import { cronWords, listed } from "./ScheduleWords.ts"
 import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -131,6 +138,12 @@ export interface BuilderOptions<M> {
 		readonly name: string
 		readonly archived: boolean
 	}>
+	/** the workspace's projects: an event may be one in a project, kept as its id */
+	readonly projects: ReadonlyArray<{
+		readonly id: string
+		readonly title: string
+		readonly archived: boolean
+	}>
 	/** the person's bots, each named for what it is, with whether it can run an automation now */
 	readonly bots: ReadonlyArray<RunsAsChoice>
 	/** where a person makes a bot, when none of theirs can run one */
@@ -155,17 +168,6 @@ const TRIGGER_WORDS = [
 	["date", "By a date it has"],
 	["webhook", "When its webhook is called"],
 	["email", "When its address gets an email"],
-] as const
-
-/** Each thing an event is of, as its choice says it: "An issue", "A project update". */
-const ON_WORDS = EventOn.literals.map(
-	(on) => [on, capitalized(an(EVENT_RECORDS[on].noun))] as const,
-)
-
-const WHEN_WORDS = [
-	["any", "is made or changes"],
-	["created", "is made"],
-	["changed", "changes"],
 ] as const
 
 const OP_WORDS = [
@@ -245,12 +247,38 @@ const conditionValue = <M>(
 /** The time zone of the person at the screen. */
 const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
+/** The project what starts it is in: any, until one is picked. */
+const inProject = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+	const { project: picked } = options_.form.trigger
+	return Select(h, { style: styles.fit })
+		.attrs({ "aria-label": "In which project" })
+		.on("change", ({ value }) => options_.edit({ _tag: "SetTrigger", field: "project", value }))
+		.children(
+			options(
+				h,
+				[
+					["", "in any project"],
+					...options_.projects
+						.filter((project) => !project.archived || project.id === picked)
+						.map((project) => [project.id, `in ${project.title}`] as const),
+					// one not read yet, or gone: the draft keeps it until another is picked
+					...(picked === "" || options_.projects.some((project) => project.id === picked)
+						? []
+						: [[picked, "in a project"] as const]),
+				],
+				picked,
+			),
+		)
+}
+
 const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
 	// the first card, as on its page: what starts it, by its icon, its kind and its words
 	const said = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
+	// the fields a change may be of, when the event picked is a change of any
+	const changed = trigger.kind === "event" ? fieldChoices(trigger) : null
 	// a schedule picked by name, at its time, or one written as a cron line
 	const often = oftenOf(trigger.cron)
 	// the days of a schedule picked by name with a time: the time input writes them with its time
@@ -279,27 +307,19 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				),
 			trigger.kind === "event" && [
 				Select(h, { style: styles.fit })
-					.attrs({ "aria-label": "Which records" })
-					.on("change", ({ value }) => set("on", value))
-					.children(options(h, ON_WORDS, trigger.on)),
+					.attrs({ "aria-label": "Which app" })
+					.on("change", ({ value }) => set("app", value))
+					.children(options(h, APP_CHOICES, appPicked(trigger))),
 				Select(h, { style: styles.fit })
-					.attrs({ "aria-label": "Which change" })
-					.on("change", ({ value }) => set("when", value))
-					.children(options(h, WHEN_WORDS, trigger.when)),
-				trigger.when === "changed" &&
+					.attrs({ "aria-label": "Which event" })
+					.on("change", ({ value }) => set("event", value))
+					.children(options(h, eventChoices(trigger), eventPicked(trigger)?.id ?? "")),
+				changed !== null &&
 					Select(h, { style: styles.fit })
 						.attrs({ "aria-label": "Which field changes" })
 						.on("change", ({ value }) => set("whenField", value))
-						.children(
-							options(
-								h,
-								[
-									["", "in any field"],
-									...fieldsOf(trigger.on).map((field) => [field, `its ${field}`] as const),
-								],
-								trigger.whenField,
-							),
-						),
+						.children(options(h, changed, trigger.whenField)),
+				inProject(h, options_),
 			],
 		),
 		trigger.kind === "schedule" &&
@@ -363,6 +383,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 					),
 				),
 		trigger.kind === "date" && DatePart(h, trigger, options_.edit),
+		trigger.kind === "date" && h.div.attrs(sx(styles.row)).children(inProject(h, options_)),
 		(trigger.kind === "event" || trigger.kind === "date") &&
 			trigger.conditions.length > 0 &&
 			h.p

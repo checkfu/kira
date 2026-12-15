@@ -101,6 +101,8 @@ export const isOn = (
 	return kind === undefined || record?.["kind"] === kind
 }
 
+type Implied = Extract<EventCondition, { readonly is: unknown }>
+
 /** An event a person picks by name, and the trigger it stands for. */
 export interface NamedEvent {
 	readonly id: string
@@ -108,15 +110,15 @@ export interface NamedEvent {
 	/** A whole sentence: "A whiteboard is drawn on". */
 	readonly words: string
 	readonly when: EventWhen
-	/** The conditions its name already says. */
-	readonly implied: ReadonlyArray<EventCondition>
+	/** The conditions its name already says, each that a field is a value. */
+	readonly implied: ReadonlyArray<Implied>
 	/** A change of any field, or of one the person names beside it. */
 	readonly field?: true
 }
 
-const ARCHIVED: ReadonlyArray<EventCondition> = [{ field: "archived", is: true }]
+const ARCHIVED: ReadonlyArray<Implied> = [{ field: "archived", is: true }]
 /** A doc that is neither a design nor a whiteboard. */
-const PLAIN_DOC: ReadonlyArray<EventCondition> = [{ field: "kind", is: "doc" }]
+const PLAIN_DOC: ReadonlyArray<Implied> = [{ field: "kind", is: "doc" }]
 
 const article = (noun: string) => (/^[aeiou]/u.test(noun) ? "An" : "A")
 
@@ -127,9 +129,9 @@ const eventsOf = (
 		readonly id: string
 		readonly does: string
 		readonly field: string
-		readonly implied?: ReadonlyArray<EventCondition>
+		readonly implied?: ReadonlyArray<Implied>
 	}>,
-	always: ReadonlyArray<EventCondition> = [],
+	always: ReadonlyArray<Implied> = [],
 ): ReadonlyArray<NamedEvent> => {
 	const { noun, made } = EVENT_RECORDS[on]
 	const one = `${article(noun)} ${noun}`
