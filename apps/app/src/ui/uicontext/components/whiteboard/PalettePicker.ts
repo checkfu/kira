@@ -8,7 +8,8 @@ import { Popover, PopoverTrigger } from "../Popover.ts"
 import { sx } from "../Sx.ts"
 import { space } from "../tokens.stylex.ts"
 import { chrome } from "./chrome.ts"
-import { gridFor, type PaletteColor, sameColor, shadesOf } from "./palette.ts"
+import { gridFor, sameColor, shadesOf } from "./palette.ts"
+import type { PaletteColor } from "./palette.ts"
 import { swatchStyles, swatchFill } from "./swatch.ts"
 
 // PalettePicker: the color a row is at now, and behind it every color it can take: the palette's

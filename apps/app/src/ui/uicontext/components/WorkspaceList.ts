@@ -7,7 +7,8 @@ import { Kbd } from "./Kbd.ts"
 import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { EmptyState } from "./EmptyState.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { workspaceRow } from "./workspaceList.stylex.ts"
 import {
 	color,
@@ -29,22 +30,24 @@ import { labels, localeSource } from "./Locale.ts"
 import { workspaceListLabels } from "./locale/en/workspaceList.ts"
 import {
 	actionsOf,
-	type DisplaySection,
-	type GroupingOffers,
 	displayEntries as entriesOf,
 	displayPicked as pickedOf,
 	foldWorking,
 	statusTone,
 	statusWords,
-	type StatusTone,
-	type WorkspaceAction,
-	type WorkspaceDisplay,
 	WorkspaceGroup,
 	WorkspaceListEvents,
 	WorkspaceListProps,
 	WorkspaceRow,
 	WorkspaceStatus,
-	type WorkspaceFact,
+} from "./WorkspaceList.core.ts"
+import type {
+	DisplaySection,
+	GroupingOffers,
+	StatusTone,
+	WorkspaceAction,
+	WorkspaceDisplay,
+	WorkspaceFact,
 } from "./WorkspaceList.core.ts"
 import { countLabel } from "./locale/labels.ts"
 
@@ -665,7 +668,9 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 			$.evolve({ unfolded: (u) => (u.includes(group) ? u : [...u, group]) }),
 		PressedJumpKey: ($, { key }) => {
 			const rows = $.props.groups.flatMap((g) => visibleRows(g, $.props, $.model.unfolded).rows)
-			if (rows.length === 0) return $.model
+			if (rows.length === 0) {
+				return $.model
+			}
 			const at = rows.findIndex((r) => r.id === $.props.current)
 			const next =
 				at < 0

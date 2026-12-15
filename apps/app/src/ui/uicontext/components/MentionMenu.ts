@@ -269,7 +269,9 @@ const UnderMark = /* @__PURE__ */ Mount.makeStream(
 			Effect.acquireRelease(
 				Effect.sync(() => {
 					const field = document.getElementById(args.field)
-					if (!(field instanceof HTMLTextAreaElement)) return () => {}
+					if (!(field instanceof HTMLTextAreaElement)) {
+						return () => {}
+					}
 					const place = () => {
 						const at = letterAt(field, args.from)
 						const size = menu.getBoundingClientRect()

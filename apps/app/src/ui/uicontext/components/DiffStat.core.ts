@@ -14,9 +14,15 @@ export const diffStatText = (
 	from: object = {},
 ) => {
 	const lines = (n: number) => countLabel(from, n, "line", locale)
-	if (additions === 0 && deletions === 0) return t(from, "diffStat.noChanges")
-	if (deletions === 0) return t(from, "diffStat.added", { lines: lines(additions) })
-	if (additions === 0) return t(from, "diffStat.removed", { lines: lines(deletions) })
+	if (additions === 0 && deletions === 0) {
+		return t(from, "diffStat.noChanges")
+	}
+	if (deletions === 0) {
+		return t(from, "diffStat.added", { lines: lines(additions) })
+	}
+	if (additions === 0) {
+		return t(from, "diffStat.removed", { lines: lines(deletions) })
+	}
 	return t(from, "diffStat.addedRemoved", {
 		lines: lines(additions),
 		removed: formatNumber(deletions, locale),

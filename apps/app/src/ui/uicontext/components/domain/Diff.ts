@@ -20,14 +20,17 @@ export const diff = <T>(
 	limit = 4000,
 ): ReadonlyArray<Change<T>> => {
 	let head = 0
-	while (head < a.length && head < b.length && a[head] === b[head]) head += 1
+	while (head < a.length && head < b.length && a[head] === b[head]) {
+		head += 1
+	}
 	let tail = 0
 	while (
 		tail < a.length - head &&
 		tail < b.length - head &&
 		a[a.length - 1 - tail] === b[b.length - 1 - tail]
-	)
+	) {
 		tail += 1
+	}
 	const prefix = a.slice(0, head).map((value) => ({ op: "equal" as const, value }))
 	const suffix = a.slice(a.length - tail).map((value) => ({ op: "equal" as const, value }))
 	const middle = myers(a.slice(head, a.length - tail), b.slice(head, b.length - tail), limit)
@@ -46,10 +49,14 @@ const myers = <T>(
 ): ReadonlyArray<Change<T>> => {
 	const n = a.length
 	const m = b.length
-	if (n === 0 || m === 0) return replaced(a, b)
+	if (n === 0 || m === 0) {
+		return replaced(a, b)
+	}
 	// nothing in common: every token changed, and the search would only prove it slowly
 	const seen = new Set(a)
-	if (!b.some((token) => seen.has(token))) return replaced(a, b)
+	if (!b.some((token) => seen.has(token))) {
+		return replaced(a, b)
+	}
 	const max = Math.min(n + m, limit)
 	const offset = max + 1
 	const v = new Int32Array(2 * max + 3)
@@ -75,7 +82,9 @@ const myers = <T>(
 			}
 		}
 	}
-	if (last < 0) return replaced(a, b)
+	if (last < 0) {
+		return replaced(a, b)
+	}
 	// walk back through the saved frontiers
 	const out: Array<Change<T>> = []
 	let x = n
@@ -92,7 +101,9 @@ const myers = <T>(
 			y -= 1
 			out.push({ op: "equal", value: a[x]! })
 		}
-		if (d === 0) break
+		if (d === 0) {
+			break
+		}
 		if (x === prevX) {
 			y -= 1
 			out.push({ op: "insert", value: b[y]! })
@@ -118,9 +129,11 @@ export const diffWords = (before: string, after: string): ReadonlyArray<Change<s
 	const out: Array<Change<string>> = []
 	for (const change of diff(words(before), words(after))) {
 		const last = out.at(-1)
-		if (last !== undefined && last.op === change.op)
+		if (last !== undefined && last.op === change.op) {
 			out[out.length - 1] = { op: last.op, value: last.value + change.value }
-		else out.push(change)
+		} else {
+			out.push(change)
+		}
 	}
 	return out
 }
@@ -158,9 +171,13 @@ const pairWords = (lines: Array<DiffLine>) => {
 			continue
 		}
 		let d = i
-		while (d < lines.length && lines[d]!.op === "delete") d += 1
+		while (d < lines.length && lines[d]!.op === "delete") {
+			d += 1
+		}
 		let e = d
-		while (e < lines.length && lines[e]!.op === "insert") e += 1
+		while (e < lines.length && lines[e]!.op === "insert") {
+			e += 1
+		}
 		const removed = d - i
 		const added = e - d
 		for (let j = 0; j < Math.min(removed, added); j += 1) {
@@ -220,11 +237,16 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 		// extend while another change is within reach
 		while (end < lines.length) {
 			let next = end
-			while (next < lines.length && lines[next]!.op !== "equal") next += 1
+			while (next < lines.length && lines[next]!.op !== "equal") {
+				next += 1
+			}
 			let gap = next
-			while (gap < lines.length && lines[gap]!.op === "equal") gap += 1
-			if (gap < lines.length && gap - next <= context * 2) end = gap
-			else {
+			while (gap < lines.length && lines[gap]!.op === "equal") {
+				gap += 1
+			}
+			if (gap < lines.length && gap - next <= context * 2) {
+				end = gap
+			} else {
 				end = Math.min(lines.length, next + context)
 				break
 			}
@@ -265,7 +287,11 @@ export const applyDecisions = (
 ) => {
 	const lines = diffLines(before, after)
 	const owner = new Map<DiffLine, string>()
-	for (const hunk of hunks(lines, context)) for (const line of hunk.lines) owner.set(line, hunk.key)
+	for (const hunk of hunks(lines, context)) {
+		for (const line of hunk.lines) {
+			owner.set(line, hunk.key)
+		}
+	}
 	const out: Array<string> = []
 	for (const line of lines) {
 		const text = line.text + (line.terminator ?? "")
@@ -275,7 +301,9 @@ export const applyDecisions = (
 		}
 		const key = owner.get(line)
 		const take = (key === undefined ? undefined : decisions[key]) ?? undecided
-		if ((line.op === "insert") === (take === "accepted")) out.push(text)
+		if ((line.op === "insert") === (take === "accepted")) {
+			out.push(text)
+		}
 	}
 	return out.join("")
 }
@@ -298,13 +326,19 @@ export const changeCount = (
 	after: string,
 ): { readonly additions: number; readonly deletions: number } => {
 	const known = counted.get(after)?.get(before)
-	if (known !== undefined) return known
+	if (known !== undefined) {
+		return known
+	}
 	let additions = 0
 	let deletions = 0
 	// lines only: the words inside a changed line don't change the count
 	for (const change of diff(splitLines(before), splitLines(after))) {
-		if (change.op === "insert") additions++
-		if (change.op === "delete") deletions++
+		if (change.op === "insert") {
+			additions++
+		}
+		if (change.op === "delete") {
+			deletions++
+		}
 	}
 	const result = { additions, deletions }
 	if (countedSize >= 1000) {
@@ -362,10 +396,10 @@ export type ViewedState = typeof ViewedState.Type
 
 /** A short fingerprint of a file's text, so a "viewed" mark knows what was seen. */
 export const textFingerprint = (text: string): string => {
-	let hash = 0x811c9dc5
+	let hash = 0x81_1c_9d_c5
 	for (let i = 0; i < text.length; i++) {
 		hash ^= text.charCodeAt(i)
-		hash = Math.imul(hash, 0x01000193)
+		hash = Math.imul(hash, 0x01_00_01_93)
 	}
 	return `${text.length.toString(36)}-${(hash >>> 0).toString(36)}`
 }
@@ -390,8 +424,12 @@ export const viewedStates = (
 export const firstChangedLine = (lines: ReadonlyArray<DiffLine>): number => {
 	let last = 0
 	for (const line of lines) {
-		if (line.op === "insert") return line.after ?? last + 1
-		if (line.op === "delete") return last + 1
+		if (line.op === "insert") {
+			return line.after ?? last + 1
+		}
+		if (line.op === "delete") {
+			return last + 1
+		}
 		last = line.after ?? last
 	}
 	return 1

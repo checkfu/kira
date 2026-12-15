@@ -11,13 +11,13 @@ import {
 	shortTarget,
 	ToolCallGroupLogic,
 	ToolCallGroupMessage,
-	type ToolCallGroupModel,
-	type ToolCallGroupProps,
 	toolCallSummary,
 } from "./ToolCallGroup.core.ts"
+import type { ToolCallGroupModel, ToolCallGroupProps } from "./ToolCallGroup.core.ts"
 import { formatElapsed } from "./domain/Time.ts"
 import { spinning } from "./Loop.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import {
 	color,
 	corner,

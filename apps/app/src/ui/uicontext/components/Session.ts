@@ -87,8 +87,12 @@ export const resolveAuthPaths = (
 	paths: string | AuthPathOverrides | undefined,
 	from: AuthPathsShape = defaultAuthPaths,
 ): AuthPathsShape => {
-	if (paths === undefined) return from
-	if (typeof paths === "string") return authPathsUnder(paths)
+	if (paths === undefined) {
+		return from
+	}
+	if (typeof paths === "string") {
+		return authPathsUnder(paths)
+	}
 	const start = paths.base === undefined ? from : authPathsUnder(paths.base)
 	return {
 		me: paths.me ?? start.me,
@@ -258,8 +262,9 @@ const ErrorBody = /* @__PURE__ */ Schema.Struct({ error: Schema.String })
 /** "Too many attempts. Try again in 5 minutes." from a 429's `Retry-After`, in seconds. */
 export const rateLimitReason = (retryAfter: string | undefined) => {
 	const seconds = Number(retryAfter)
-	if (!Number.isFinite(seconds) || seconds <= 0)
+	if (!Number.isFinite(seconds) || seconds <= 0) {
 		return "Too many attempts. Wait a few minutes, then try again."
+	}
 	const minutes = Math.ceil(seconds / 60)
 	return seconds < 60
 		? `Too many attempts. Try again in ${formatCount(Math.ceil(seconds), "second")}.`
@@ -276,9 +281,12 @@ const post = (
 		const response = yield* http.execute(
 			HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
 		)
-		if (response.status < 300) return ok
-		if (response.status === 429)
+		if (response.status < 300) {
+			return ok
+		}
+		if (response.status === 429) {
 			return AuthMessage.FailedAuth({ reason: rateLimitReason(response.headers["retry-after"]) })
+		}
 		const error = yield* HttpClientResponse.schemaBodyJson(ErrorBody)(response).pipe(
 			Effect.map((e) => e.error),
 			Effect.orElseSucceed(() => "Something went wrong. Try again."),
@@ -401,14 +409,16 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()(
 						})
 					}
 					const offered = yield* http.get(path)
-					if (offered.status === 429)
+					if (offered.status === 429) {
 						return AuthMessage.FailedAuth({
 							reason: rateLimitReason(offered.headers["retry-after"]),
 						})
-					if (offered.status >= 300)
+					}
+					if (offered.status >= 300) {
 						return AuthMessage.FailedAuth({
 							reason: "Passkeys aren’t set up for this account. Sign in with your email.",
 						})
+					}
 					const options = yield* HttpClientResponse.schemaBodyJson(PasskeyOptions)(offered)
 					const credential = yield* Effect.tryPromise(() =>
 						navigator.credentials.get({
@@ -424,8 +434,9 @@ export class SignInWithPasskey extends Command.Service<SignInWithPasskey>()(
 							},
 						}),
 					).pipe(Effect.mapError(() => "cancelled" as const))
-					if (!(credential instanceof PublicKeyCredential))
+					if (!(credential instanceof PublicKeyCredential)) {
 						return AuthMessage.FailedAuth({ reason: "No passkey was chosen." })
+					}
 					const response = credential.response as AuthenticatorAssertionResponse
 					return yield* post(path, {
 						id: credential.id,
@@ -625,7 +636,9 @@ export const AuthScreenNoDeps = /* @__PURE__ */ Html.component({
 		invitation: {
 			query: Invitation,
 			args: ({ props }) => {
-				if (props.arrival._tag !== "Join") return noInvitation
+				if (props.arrival._tag !== "Join") {
+					return noInvitation
+				}
 				const path = invitationPath(props.paths)
 				const { id, code } = props.arrival
 				return path === undefined ? { id, code } : { id, code, path }

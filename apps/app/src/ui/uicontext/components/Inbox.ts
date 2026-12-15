@@ -22,11 +22,8 @@ import {
 	canDone,
 	canRead,
 	InboxEvents,
-	type InboxItem,
 	InboxLogic,
 	InboxMessageFields,
-	type InboxModel,
-	type InboxProps,
 	InboxView,
 	inboxRows,
 	shownRows,
@@ -39,6 +36,7 @@ import {
 	SnoozeChoice,
 	snoozed,
 } from "./Inbox.core.ts"
+import type { InboxItem, InboxModel, InboxProps } from "./Inbox.core.ts"
 
 export {
 	InboxAction,
@@ -185,8 +183,12 @@ const InboxAgent = Agent.contract({
 			},
 			check: (_model, props, m: { readonly item: string; readonly action: string }) => {
 				const found = props.items.find((i) => i.id === m.item)
-				if (found === undefined) return `There's no row ${m.item}.`
-				if (found.closed !== undefined) return `That row is closed: ${found.closed}`
+				if (found === undefined) {
+					return `There's no row ${m.item}.`
+				}
+				if (found.closed !== undefined) {
+					return `That row is closed: ${found.closed}`
+				}
 				return actionOf(props, m.item, m.action) === undefined
 					? `That row has no action ${m.action}.`
 					: undefined
@@ -680,7 +682,9 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 		PressedKey: ($, { key }) => {
 			const { props, model } = $
 			const rows = shownRows(props, model)
-			if (key === "z" || rows.length === 0) return model
+			if (key === "z" || rows.length === 0) {
+				return model
+			}
 			if (MOVE_KEYS.has(key)) {
 				return model.focus !== null && rows.some((r) => r.id === model.focus)
 					? $.run(
@@ -691,11 +695,17 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, {
 					: model
 			}
 			// `free` in the core: such a row stays where it is, and so does focus
-			if (rows.find((r) => r.id === model.focus)?.fixed === true) return model
-			if (key === "e") return canDone(props) ? $.run(handOn($.model)) : model
+			if (rows.find((r) => r.id === model.focus)?.fixed === true) {
+				return model
+			}
+			if (key === "e") {
+				return canDone(props) ? $.run(handOn($.model)) : model
+			}
 			if (key === "s") {
 				// every row under Snoozed is snoozed, so s woke it; elsewhere it opened the choices
-				if (model.view === "snoozed") return $.run(handOn($.model))
+				if (model.view === "snoozed") {
+					return $.run(handOn($.model))
+				}
 				return model.snoozing !== null && (props.snoozeChoices ?? []).length > 0
 					? $.run(HtmlCommand.focus(Choice.at(`${model.snoozing}:0`), silent))
 					: model

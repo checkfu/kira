@@ -158,8 +158,9 @@ export const eventOf = (
 	for (const entry of entries) {
 		switch (entry._tag) {
 			case "Item":
-				if (entry.value === value && entry.disabled !== true)
+				if (entry.value === value && entry.disabled !== true) {
 					return MenuEvents.RequestedPick({ value })
+				}
 				break
 			case "Checkbox":
 				if (entry.value === value && entry.disabled !== true) {
@@ -177,7 +178,9 @@ export const eventOf = (
 			}
 			case "Submenu": {
 				const inner = eventOf(entry.entries, value, checked)
-				if (inner !== undefined) return inner
+				if (inner !== undefined) {
+					return inner
+				}
 				break
 			}
 		}
@@ -189,7 +192,7 @@ export const eventOf = (
 const searchable = (text: string) =>
 	text
 		.normalize("NFD")
-		.replace(/[^\p{L}\p{N}]/gu, "")
+		.replaceAll(/[^\p{L}\p{N}]/gu, "")
 		.toLowerCase()
 
 /** Whether `text` holds `query`, as a menu's search field matches: "dup" finds Duplicate. */
@@ -205,7 +208,7 @@ export const searchEntries = (
 	entries: ReadonlyArray<MenuEntry>,
 ): ReadonlyArray<{ readonly entry: FlatEntry; readonly label: (option?: string) => string }> =>
 	entries.flatMap((entry) => {
-		if (entry._tag === "Submenu")
+		if (entry._tag === "Submenu") {
 			return entry.disabled === true
 				? []
 				: entry.entries.flatMap((inner) =>
@@ -219,6 +222,7 @@ export const searchEntries = (
 									},
 								],
 					)
+		}
 		return entry._tag === "Separator" || entry._tag === "Label"
 			? []
 			: [{ entry, label: (option?: string) => option ?? entry.label ?? "" }]
@@ -230,7 +234,9 @@ export const searchFound = (
 	query: string,
 ): ReadonlyArray<FlatEntry> =>
 	searchEntries(entries).flatMap(({ entry, label }): ReadonlyArray<FlatEntry> => {
-		if (entry._tag !== "Radio") return searchMatches(label(), query) ? [entry] : []
+		if (entry._tag !== "Radio") {
+			return searchMatches(label(), query) ? [entry] : []
+		}
 		const options = entry.options.filter((o) => searchMatches(label(o.label), query))
 		return options.length === 0 ? [] : [{ ...entry, options }]
 	})
@@ -272,7 +278,9 @@ export const MenuLogic = MenuDefinition.logic({
 				$.model.submenu === value ? $.evolve({ submenu: null }) : $.model,
 			PickedMenuItem: ({ value, checked }) => {
 				const event = eventOf($.props.entries, value, checked)
-				if (event === undefined) return $.model
+				if (event === undefined) {
+					return $.model
+				}
 				// an action closes every menu; a checkbox or a radio item leaves them open to pick again
 				return event._tag === "RequestedPick" ||
 					$.model.query !== "" ||

@@ -72,14 +72,17 @@ export const toggleReaction = (
 	me?: string,
 ): ReadonlyArray<Reaction> => {
 	const found = reactions.find((r) => r.emoji === emoji)
-	if (found === undefined)
+	if (found === undefined) {
 		return on
 			? [
 					...reactions,
 					{ emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) },
 				]
 			: reactions
-	if (found.mine === on) return reactions
+	}
+	if (found.mine === on) {
+		return reactions
+	}
 	return reactions
 		.map((r) =>
 			r.emoji !== emoji

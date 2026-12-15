@@ -5,18 +5,12 @@ import { Schema } from "effect"
 import { sx } from "../Sx.ts"
 import type { Style } from "../Sx.ts"
 import { color, font, space, weight } from "../tokens.stylex.ts"
-import { type ChartSeries, ChartX } from "./Data.ts"
+import { ChartX } from "./Data.ts"
+import type { ChartSeries } from "./Data.ts"
 import { formatValue, formatX } from "./Format.ts"
 import { round } from "./Scale.ts"
-import {
-	ChartProps,
-	chartLayout,
-	formatOf,
-	indexAt,
-	type Layout,
-	readingAt,
-	shapeOf,
-} from "./ChartLayout.ts"
+import { ChartProps, chartLayout, formatOf, indexAt, readingAt, shapeOf } from "./ChartLayout.ts"
+import type { Layout } from "./ChartLayout.ts"
 import {
 	Announce,
 	ChartState,
@@ -25,16 +19,15 @@ import {
 	frameStyles,
 	keyHelp,
 	Legend,
-	type LegendEntry,
 	navigationKeys,
 	placeStyles,
 	slotOf,
 	stepFor,
-	type TableData,
 	tableLimit,
 	Tooltip,
 	TrackPlot,
 } from "./Frame.ts"
+import type { LegendEntry, TableData } from "./Frame.ts"
 import { labels, localeSource, withLocale } from "../Locale.ts"
 import { chartLabels } from "../locale/en/chart.ts"
 import { EnterNew } from "../EnterNew.ts"
@@ -171,7 +164,9 @@ export const Chart = /* @__PURE__ */ Html.component({
 		MovedPointer: ($, { x, y }) => {
 			// the browser reports a resting pointer again when the page moves under it; that isn't the
 			// reader taking over from the keyboard
-			if ($.model.keyboard && x === $.model.pointerX && y === $.model.pointerY) return $.model
+			if ($.model.keyboard && x === $.model.pointerX && y === $.model.pointerY) {
+				return $.model
+			}
 			const layout = chartLayout(
 				withLocale($, $.props),
 				$.model.width || fallbackWidth,
@@ -203,17 +198,20 @@ export const Chart = /* @__PURE__ */ Html.component({
 				hiddenOf($.props, $.model),
 			)
 			const n = layout.keys.length
-			if (key === "Escape")
+			if (key === "Escape") {
 				return $.model.active === null
 					? $.model
 					: $.evolve({ active: null, keyboard: false }).emit(ChartEvents.Highlighted({ x: null }))
+			}
 			if (key === "Enter" || key === " ") {
 				const x = $.model.active === null ? undefined : layout.keys[$.model.active]
 				return x === undefined ? $.model : $.emit(ChartEvents.RequestedSelect({ x }))
 			}
 			const sideways = $.props.horizontal === true && $.props.type === "bar"
 			const next = stepFor(key, $.model.active, n, sideways ? "y" : "x")
-			if (next === undefined) return $.model
+			if (next === undefined) {
+				return $.model
+			}
 			return $.evolve({ active: next, keyboard: true }).emit(
 				ChartEvents.Highlighted({ x: layout.keys[next] ?? null }),
 			)
@@ -231,7 +229,9 @@ export const Chart = /* @__PURE__ */ Html.component({
 			const hidden = hiddenOf($.props, $.model)
 			const hide = !hidden.includes(id)
 			const event = ChartEvents.RequestedToggle({ id, hidden: hide })
-			if ($.props.hidden !== undefined) return $.emit(event)
+			if ($.props.hidden !== undefined) {
+				return $.emit(event)
+			}
 			return $.evolve({
 				hidden: hide ? [...hidden, id] : hidden.filter((h) => h !== id),
 				active: null,

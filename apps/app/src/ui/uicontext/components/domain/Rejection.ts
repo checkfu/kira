@@ -44,8 +44,12 @@ const tagIn = (value: unknown): string | undefined =>
  * `{ reason: { _tag } }`. Undefined when there's none (a wrapper without its rejection).
  */
 export const rejectionTag = (failure: unknown): string | undefined => {
-	if (typeof failure === "string") return failure === "" ? undefined : failure
-	if (typeof failure !== "object" || failure === null) return undefined
+	if (typeof failure === "string") {
+		return failure === "" ? undefined : failure
+	}
+	if (typeof failure !== "object" || failure === null) {
+		return undefined
+	}
 	const f = failure as {
 		readonly rejection?: unknown
 		readonly error?: unknown

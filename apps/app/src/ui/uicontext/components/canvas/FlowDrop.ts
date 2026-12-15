@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import type { Point } from "./Geometry.ts"
-import { boundsOf, isHidden, reparent, type CanvasChange, type SceneIndex } from "./Scene.ts"
+import { boundsOf, isHidden, reparent } from "./Scene.ts"
+import type { CanvasChange, SceneIndex } from "./Scene.ts"
 
 // Dragging layers inside an auto-layout frame reorders them: the frame places its children itself,
 // so where they land is a place in its order, not a position. `flowSlot` finds that place from the
@@ -26,18 +27,23 @@ export const flowSlot = (
 	point: Point,
 ): FlowSlot | null => {
 	const parents = new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))
-	if (parents.size !== 1) return null
+	if (parents.size !== 1) {
+		return null
+	}
 	const parentId = [...parents][0]
 	const frame = parentId === null || parentId === undefined ? undefined : index.byId.get(parentId)
-	if (frame === undefined || frame.layout === undefined) return null
+	if (frame === undefined || frame.layout === undefined) {
+		return null
+	}
 	const outer = boundsOf(index, frame)
 	if (
 		point.x < outer.x ||
 		point.x > outer.x + outer.w ||
 		point.y < outer.y ||
 		point.y > outer.y + outer.h
-	)
+	) {
 		return null
+	}
 	const row = frame.layout.direction === "row"
 	const [top, right, bottom, left] = frame.layout.padding
 	const gap = frame.layout.gap
@@ -97,9 +103,13 @@ export const flowStep = (
 	const parents = new Set(ids.map((id) => index.byId.get(id)?.parent ?? null))
 	const parentId = parents.size === 1 ? [...parents][0] : null
 	const frame = parentId === null || parentId === undefined ? undefined : index.byId.get(parentId)
-	if (frame?.layout === undefined) return null
+	if (frame?.layout === undefined) {
+		return null
+	}
 	const along = frame.layout.direction === "row" ? dx : dy
-	if (along === 0) return []
+	if (along === 0) {
+		return []
+	}
 	const order = (index.children.get(frame.id) ?? []).map((s) => s.id)
 	const rest = order.filter((id) => !ids.includes(id))
 	const first = order.findIndex((id) => ids.includes(id))

@@ -8,20 +8,13 @@ import {
 	toCss,
 	toHex,
 } from "./Color.ts"
-import { type Box, mainCluster, union } from "./Geometry.ts"
+import { mainCluster, union } from "./Geometry.ts"
+import type { Box } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
 import { arrowLabel } from "./ArrowLabel.ts"
-import {
-	boundsOf,
-	connectorRoute,
-	indexScene,
-	isConnector,
-	isHidden,
-	type Paint,
-	type SceneIndex,
-	type Shape,
-} from "./Scene.ts"
+import { boundsOf, connectorRoute, indexScene, isConnector, isHidden } from "./Scene.ts"
+import type { Paint, SceneIndex, Shape } from "./Scene.ts"
 import { headedLine } from "./Heads.ts"
 import { heldBy, labelLines } from "./Labels.ts"
 import { wrapLines } from "./Measure.ts"
@@ -53,7 +46,7 @@ export interface SvgOptions {
 	 * How boxes draw: "board" (default) as a whiteboard's shapes, named frames included; "design" as
 	 * a design tool's layers: frames and boxes with every fill, strokes inside, effects, no names.
 	 */
-	// eslint-disable-next-line props/names -- an export format that saved files and the file library store as `look`
+	// an export format that saved files and the file library store as `look`
 	readonly look?: "board" | "design"
 	/** the page color behind the shapes, as it is in the light; null leaves it transparent */
 	readonly background: string | null
@@ -122,7 +115,9 @@ const opaque = (hex: string) => {
 
 /** A paint as an SVG fill: a color, or a gradient in the defs that runs across the box as CSS draws it. */
 const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
-	if (p.gradient === undefined) return toCss(p.color, p.opacity ?? 1)
+	if (p.gradient === undefined) {
+		return toCss(p.color, p.opacity ?? 1)
+	}
 	const id = `paint-${ctx.clips++}`
 	const kind = p.gradient.kind ?? "linear"
 	// SVG draws no conic gradient: an angular one is wedges of flat color, filling the shape as a pattern
@@ -155,8 +150,9 @@ const svgPaint = (p: Paint, w: number, h: number, ctx: Context) => {
 					.join("")}</mask>`,
 			)
 			body = `<g mask="url(#${id}-fade)">${wedges}</g>`
-		} else if (alphas[0]! * opacity < 1)
+		} else if (alphas[0]! * opacity < 1) {
 			body = `<g opacity="${n(alphas[0]! * opacity)}">${wedges}</g>`
+		}
 		ctx.defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" ${box}>${body}</pattern>`)
 		return `url(#${id})`
 	}
@@ -203,7 +199,9 @@ const designBox = (
 	const fills = (s.fills ?? [])
 		.filter((p) => p.visible !== false)
 		.map((p) => {
-			if (p.image === undefined) return shape(0, `fill="${svgPaint(p, w, h, ctx)}"`)
+			if (p.image === undefined) {
+				return shape(0, `fill="${svgPaint(p, w, h, ctx)}"`)
+			}
 			// a picture covers the box, cut to its shape
 			const clip = `fill-${ctx.clips++}`
 			ctx.defs.push(`<clipPath id="${clip}">${shape(0, "")}</clipPath>`)
@@ -231,15 +229,20 @@ const designBox = (
 				: `<feDropShadow dx="${n(e.x)}" dy="${n(e.y)}" stdDeviation="${n(e.blur / 2)}" flood-color="${toCss(e.color)}"/>`,
 		)
 	const filterId = filter.length === 0 ? null : `fx-${ctx.clips++}`
-	if (filterId !== null)
+	if (filterId !== null) {
 		ctx.defs.push(
 			`<filter id="${filterId}" x="-50%" y="-50%" width="200%" height="200%">${filter.join("")}</filter>`,
 		)
+	}
 	const opacity = s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ""
 	const turn = (s.rotation ?? 0) !== 0 ? ` rotate(${n(s.rotation!)} ${n(w / 2)} ${n(h / 2)})` : ""
 	const body = `<g transform="translate(${n(s.x)} ${n(s.y)})${turn}"${filterId === null ? "" : ` filter="url(#${filterId})"`}>${fills}${stroke}</g>`
-	if (kids === "") return `<g${opacity}>${body}</g>`
-	if (s.clip !== true) return `<g${opacity}>${body}${kids}</g>`
+	if (kids === "") {
+		return `<g${opacity}>${body}</g>`
+	}
+	if (s.clip !== true) {
+		return `<g${opacity}>${body}${kids}</g>`
+	}
 	const clip = `clip-${ctx.clips++}`
 	ctx.defs.push(
 		`<clipPath id="${clip}"><rect x="${n(s.x)}" y="${n(s.y)}" width="${n(w)}" height="${n(h)}"${r > 0 ? ` rx="${n(r)}"` : ""}/></clipPath>`,
@@ -248,7 +251,9 @@ const designBox = (
 }
 
 const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): string => {
-	if (isHidden(index, s)) return ""
+	if (isHidden(index, s)) {
+		return ""
+	}
 	const kids = (index.children.get(s.id) ?? []).map((k) => shapeSvg(index, k, o, ctx)).join("")
 	const opacity = s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ""
 	const turn =
@@ -288,21 +293,26 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 					)
 		// the line is left out where its words are
 		const cut = words === null ? null : `cut-${ctx.clips++}`
-		if (cut !== null && words !== null)
+		if (cut !== null && words !== null) {
 			ctx.defs.push(`<clipPath id="${cut}"><path d="${words.rest}"/></clipPath>`)
+		}
 		// a line that goes all the way round is filled inside, as on the canvas
 		const inside =
 			!isLoop(s) || fill === null
 				? ""
 				: (() => {
 						const hatch = loopHatch(s, o.sketch, s.roughness ?? 1)
-						if (hatch === "") return `<path d="${path.d}" fill="${fill}"/>`
+						if (hatch === "") {
+							return `<path d="${path.d}" fill="${fill}"/>`
+						}
 						const clip = `wb-clip-${ctx.clips++}`
 						return `<clipPath id="${clip}"><path d="${path.d}"/></clipPath><g clip-path="url(#${clip})"><path d="${hatch}" transform="translate(${n(s.x)} ${n(s.y)})" fill="none" stroke="${fill}" stroke-width="${n(Math.max(1, Math.min(2, width / 2 + 0.5)))}" stroke-linecap="round"/></g>`
 					})()
 		return `<g${opacity}>${inside}<path d="${o.sketch ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}${cut === null ? "" : ` clip-path="url(#${cut})"`}/>${heads}${label}</g>`
 	}
-	if (o.look === "design" && isBox(s)) return designBox(index, s, o, ctx, kids)
+	if (o.look === "design" && isBox(s)) {
+		return designBox(index, s, o, ctx, kids)
+	}
 	switch (s.kind) {
 		case "group":
 			return `<g${opacity}>${kids}</g>`
@@ -318,7 +328,9 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 							return `<g clip-path="url(#${clip})">${kids}</g>`
 						})()
 			// a picture of one frame is of what it holds
-			if (ctx.alone === s.id) return inside
+			if (ctx.alone === s.id) {
+				return inside
+			}
 			const label = textBlock(
 				[s.name],
 				0,
@@ -400,7 +412,9 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			return `<g ${at}${opacity}><path d="${inkOutline(s.points ?? [], inkSize(width), s.pressures)}" fill="${color}"/></g>`
 		}
 		case "path": {
-			if (s.path === undefined) return kids
+			if (s.path === undefined) {
+				return kids
+			}
 			const paint = outlinesOf(s).some((p) => p.closed)
 				? (s.fills ?? []).filter((f) => f.visible !== false).at(-1)
 				: undefined
@@ -509,7 +523,9 @@ export const sceneToSvg = (
 			? (all.children.get(null) ?? [])
 			: [...all.byId.values()].filter((s) => keep.has(s.id))
 	const bounds = exportBounds(shapes, ids, options.look)
-	if (bounds === null) return null
+	if (bounds === null) {
+		return null
+	}
 	const alone = aloneIn(all, ids, options.look)
 	const pad = alone === null ? (options.padding ?? 32) : 0
 	const view = {

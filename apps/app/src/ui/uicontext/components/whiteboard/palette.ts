@@ -87,10 +87,14 @@ export const sameColor = (a: string | null | undefined, b: string | null | undef
 export const shadeOf = (
 	color: string | null,
 ): { readonly hue: Hue; readonly shade: number } | null => {
-	if (color === null) return null
+	if (color === null) {
+		return null
+	}
 	for (const hue of Object.keys(HUES) as ReadonlyArray<Hue>) {
 		const shade = HUES[hue].findIndex((each) => sameColor(each, color))
-		if (shade >= 0) return { hue, shade }
+		if (shade >= 0) {
+			return { hue, shade }
+		}
 	}
 	return null
 }
@@ -148,7 +152,9 @@ export const customColors = (
 	const counts = new Map<string, number>()
 	for (const shape of shapes) {
 		const color = worn(shape, slot)?.toUpperCase()
-		if (color !== undefined && !inPalette(color)) counts.set(color, (counts.get(color) ?? 0) + 1)
+		if (color !== undefined && !inPalette(color)) {
+			counts.set(color, (counts.get(color) ?? 0) + 1)
+		}
 	}
 	return [...counts]
 		.toSorted((a, b) => b[1] - a[1])

@@ -398,16 +398,19 @@ export const InboxLogic = InboxDefinition.logic({
 			FocusedItem: ({ item }) => (model.focus === item ? $.model : $.evolve({ focus: item })),
 			PressedKey: ({ key }) => {
 				// undo works on an empty list too: the last row done is the one to bring back
-				if (key === "z")
+				if (key === "z") {
 					return props.undo == null
 						? $.model
 						: $.emit(InboxEvents.RequestedUndo({ id: props.undo.id }))
+				}
 				const at = Math.max(
 					0,
 					rows.findIndex((r) => r.id === model.focus),
 				)
 				const row = rows[at]
-				if (row === undefined) return $.model
+				if (row === undefined) {
+					return $.model
+				}
 				if (MOVE_KEYS.has(key)) {
 					const to = movedTo(rows, at, key)
 					return to === undefined
@@ -417,7 +420,9 @@ export const InboxLogic = InboxDefinition.logic({
 							: $.evolve({ focus: to })
 				}
 				// a row that only its answer takes away opens, and nothing else
-				if (row.fixed === true && key !== "Enter") return $.model
+				if (row.fixed === true && key !== "Enter") {
+					return $.model
+				}
 				switch (key) {
 					case "Enter":
 						return $.evolve({ focus: row.id }).emit(InboxEvents.RequestedOpen({ item: row.id }))
@@ -429,8 +434,9 @@ export const InboxLogic = InboxDefinition.logic({
 							: $.emit(InboxEvents.RequestedRead({ items: [row.id], read: !row.read }))
 					case "s":
 						// on a snoozed row the key wakes it, as its Wake button does
-						if (snoozed(row, props.now))
+						if (snoozed(row, props.now)) {
 							return moveOn(row.id).emit(InboxEvents.RequestedSnooze({ item: row.id, until: null }))
+						}
 						// the choices open; the host lets the person pick one
 						return (props.snoozeChoices ?? []).length === 0
 							? $.model

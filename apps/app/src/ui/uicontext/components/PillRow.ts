@@ -7,7 +7,8 @@ import { FrameIcon } from "./AppFrame.ts"
 import { formatNumber } from "./domain/Format.ts"
 import type { IconName } from "./icons/paths.ts"
 import { touchArea } from "./touch.stylex.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import {
 	color,

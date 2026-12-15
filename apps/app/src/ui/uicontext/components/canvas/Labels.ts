@@ -1,4 +1,5 @@
-import { type Box, box, center, rotatePoint } from "./Geometry.ts"
+import { box, center, rotatePoint } from "./Geometry.ts"
+import type { Box } from "./Geometry.ts"
 import { wrapLines } from "./Measure.ts"
 import type { SceneIndex, Shape, TextStyle } from "./Scene.ts"
 
@@ -25,7 +26,9 @@ export const holdsLabel = (shape: Shape) =>
 
 /** The one text of a shape's children, when the shape holds words: two texts are layers, not a label. */
 const onlyText = (shape: Shape, kids: ReadonlyArray<Shape>) => {
-	if (!holdsLabel(shape)) return undefined
+	if (!holdsLabel(shape)) {
+		return undefined
+	}
 	const texts = kids.filter((kid) => kid.kind === "text")
 	return texts.length === 1 ? texts[0] : undefined
 }
@@ -100,8 +103,9 @@ export const fitLabel = (shape: Shape, label: Shape): readonly [Shape, Shape] =>
 		label.w === w &&
 		label.h === h &&
 		label.rotation === undefined
-	)
+	) {
 		return [holder, label]
+	}
 	// the words turn with their shape: a turn of their own would turn them twice
 	const { rotation: _, ...words } = label
 	return [holder, { ...words, x, y, w, h }]
@@ -111,19 +115,32 @@ export const fitLabel = (shape: Shape, label: Shape): readonly [Shape, Shape] =>
 export const fitLabels = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const kids = new Map<string, Array<Shape>>()
 	for (const shape of shapes) {
-		if (shape.kind !== "text" || (shape.parent ?? null) === null) continue
+		if (shape.kind !== "text" || (shape.parent ?? null) === null) {
+			continue
+		}
 		const held = kids.get(shape.parent!)
-		if (held === undefined) kids.set(shape.parent!, [shape])
-		else held.push(shape)
+		if (held === undefined) {
+			kids.set(shape.parent!, [shape])
+		} else {
+			held.push(shape)
+		}
 	}
-	if (kids.size === 0) return shapes
+	if (kids.size === 0) {
+		return shapes
+	}
 	const fitted = new Map<string, Shape>()
 	for (const shape of shapes) {
 		const label = onlyText(shape, kids.get(shape.id) ?? [])
-		if (label === undefined) continue
+		if (label === undefined) {
+			continue
+		}
 		const [holder, words] = fitLabel(shape, label)
-		if (holder !== shape) fitted.set(shape.id, holder)
-		if (words !== label) fitted.set(label.id, words)
+		if (holder !== shape) {
+			fitted.set(shape.id, holder)
+		}
+		if (words !== label) {
+			fitted.set(label.id, words)
+		}
 	}
 	return fitted.size === 0 ? shapes : shapes.map((shape) => fitted.get(shape.id) ?? shape)
 }

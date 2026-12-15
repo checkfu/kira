@@ -1,10 +1,12 @@
-import { Mount, type Renderer } from "effect/ui"
+import { Mount } from "effect/ui"
+import type { Renderer } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Effect, Stream } from "effect"
 import type { Menu as KitMenu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import type { Glyph } from "./domain/Glyph.ts"
-import { type ChoicePickerItem, choiceDigits } from "./ChoicePicker.core.ts"
+import { choiceDigits } from "./ChoicePicker.core.ts"
+import type { ChoicePickerItem } from "./ChoicePicker.core.ts"
 import { GlyphView } from "./Glyph.ts"
 import { motionStyles } from "./Motion.ts"
 import { Kbd } from "./Kbd.ts"
@@ -185,7 +187,9 @@ export const rowEnterPresses = <Row>(
 	popup: { readonly querySelector: (selector: string) => Row | null },
 	typed: boolean,
 ): Row | null => {
-	if (popup.querySelector("[data-menu-item][data-highlighted]") !== null) return null
+	if (popup.querySelector("[data-menu-item][data-highlighted]") !== null) {
+		return null
+	}
 	return (
 		popup.querySelector("[data-new-choice]") ??
 		(typed ? popup.querySelector('[data-menu-item]:not([aria-disabled="true"])') : null)
@@ -208,15 +212,20 @@ export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream(
 							event.altKey ||
 							event.ctrlKey ||
 							event.metaKey
-						)
+						) {
 							return
+						}
 						const popup = node.parentElement
-						if (popup === null) return
+						if (popup === null) {
+							return
+						}
 						const row = rowEnterPresses<HTMLElement>(
 							popup,
 							(node.querySelector("input")?.value ?? "").trim() !== "",
 						)
-						if (row === null) return
+						if (row === null) {
+							return
+						}
 						event.preventDefault()
 						row.click()
 					}
@@ -246,17 +255,24 @@ export const LastTriggerTakesFocusBack = /* @__PURE__ */ Mount.makeStream(
 					const doc = node.ownerDocument
 					const view = doc.defaultView
 					const popup = node.closest<HTMLElement>("[data-menu-popup]")
-					if (view === null || popup === null || popup.id === "") return () => {}
+					if (view === null || popup === null || popup.id === "") {
+						return () => {}
+					}
 					const id = view.CSS.escape(popup.id)
 					// the menu's trigger now, if it has one, is the one mark; with none (the closing render), the last keeps it
 					const mark = () => {
 						const trigger = doc.querySelector<HTMLElement>(`[data-menu-trigger="${id}"]`)
-						if (trigger === null) return
-						for (const other of doc.querySelectorAll(`[data-final-focus="${id}"]`)) {
-							if (other !== trigger) other.removeAttribute("data-final-focus")
+						if (trigger === null) {
+							return
 						}
-						if (trigger.getAttribute("data-final-focus") !== popup.id)
+						for (const other of doc.querySelectorAll(`[data-final-focus="${id}"]`)) {
+							if (other !== trigger) {
+								other.removeAttribute("data-final-focus")
+							}
+						}
+						if (trigger.getAttribute("data-final-focus") !== popup.id) {
 							trigger.setAttribute("data-final-focus", popup.id)
+						}
 					}
 					mark()
 					const observer = new view.MutationObserver(mark)

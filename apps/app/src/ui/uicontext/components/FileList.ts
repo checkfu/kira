@@ -2,7 +2,8 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { formatBytes } from "./domain/Upload.ts"
 import { EmptyState } from "./EmptyState.ts"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import {
 	choice,
 	color,
@@ -60,17 +61,39 @@ export type FileKind = keyof typeof kinds
 /** A file's kind, from its extension. */
 export const fileKind = (name: string): FileKind => {
 	const ext = /\.([a-z0-9]+)$/iu.exec(name)?.[1]?.toLowerCase() ?? ""
-	if (ext === "pdf") return "pdf"
-	if (["doc", "docx", "rtf", "odt"].includes(ext)) return "doc"
-	if (["xls", "xlsx", "numbers", "ods"].includes(ext)) return "sheet"
-	if (["ppt", "pptx", "key", "odp"].includes(ext)) return "slides"
-	if (ext === "csv") return "csv"
-	if (["md", "markdown"].includes(ext)) return "md"
-	if (["png", "jpg", "jpeg", "gif", "webp", "heic", "svg"].includes(ext)) return "image"
-	if (["txt", "log", "json"].includes(ext)) return "text"
-	if (["zip", "gz", "tgz", "rar", "7z"].includes(ext)) return "zip"
-	if (["mp4", "mov", "webm", "mkv", "avi", "m4v"].includes(ext)) return "video"
-	if (["mp3", "wav", "m4a", "aac", "flac", "ogg"].includes(ext)) return "audio"
+	if (ext === "pdf") {
+		return "pdf"
+	}
+	if (["doc", "docx", "rtf", "odt"].includes(ext)) {
+		return "doc"
+	}
+	if (["xls", "xlsx", "numbers", "ods"].includes(ext)) {
+		return "sheet"
+	}
+	if (["ppt", "pptx", "key", "odp"].includes(ext)) {
+		return "slides"
+	}
+	if (ext === "csv") {
+		return "csv"
+	}
+	if (["md", "markdown"].includes(ext)) {
+		return "md"
+	}
+	if (["png", "jpg", "jpeg", "gif", "webp", "heic", "svg"].includes(ext)) {
+		return "image"
+	}
+	if (["txt", "log", "json"].includes(ext)) {
+		return "text"
+	}
+	if (["zip", "gz", "tgz", "rar", "7z"].includes(ext)) {
+		return "zip"
+	}
+	if (["mp4", "mov", "webm", "mkv", "avi", "m4v"].includes(ext)) {
+		return "video"
+	}
+	if (["mp3", "wav", "m4a", "aac", "flac", "ogg"].includes(ext)) {
+		return "audio"
+	}
 	return "file"
 }
 

@@ -38,7 +38,9 @@ const gathered = <A extends string>(
 	words: Readonly<Record<A, string>>,
 ): ReadonlyArray<KeymapEntry> => {
 	const keys = new Map<A, Array<string>>()
-	for (const [key, does] of Object.entries(table)) keys.set(does, [...(keys.get(does) ?? []), key])
+	for (const [key, does] of Object.entries(table)) {
+		keys.set(does, [...(keys.get(does) ?? []), key])
+	}
 	return [...keys].map(([does, all]) => ({ keys: all, does: words[does] }))
 }
 

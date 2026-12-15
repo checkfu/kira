@@ -265,35 +265,50 @@ const parse = (source: string): Tex => {
 	const peek = () => source[at]
 	const word = () => {
 		const m = /^[A-Za-z]+/u.exec(source.slice(at))
-		if (m === null) return undefined
+		if (m === null) {
+			return undefined
+		}
 		at += m[0].length
 		return m[0]
 	}
 
 	/** One argument: a `{group}` or a single token. */
 	const argument = (depth: number): Tex => {
-		while (peek() === " ") at++
-		if (at >= source.length) throw new Failure("missing argument")
+		while (peek() === " ") {
+			at++
+		}
+		if (at >= source.length) {
+			throw new Failure("missing argument")
+		}
 		if (peek() === "{") {
 			at++
 			const body = sequence(depth + 1, "}")
-			if (peek() !== "}") throw new Failure("unclosed group")
+			if (peek() !== "}") {
+				throw new Failure("unclosed group")
+			}
 			at++
 			return body
 		}
 		const atom = single(depth + 1)
-		if (atom === undefined) throw new Failure("missing argument")
+		if (atom === undefined) {
+			throw new Failure("missing argument")
+		}
 		return atom
 	}
 
 	const rawGroup = (): string => {
-		while (peek() === " ") at++
-		if (peek() !== "{") throw new Failure("missing text")
+		while (peek() === " ") {
+			at++
+		}
+		if (peek() !== "{") {
+			throw new Failure("missing text")
+		}
 		let level = 0
 		const start = at + 1
 		for (; at < source.length; at++) {
-			if (source[at] === "{") level++
-			else if (source[at] === "}" && --level === 0) {
+			if (source[at] === "{") {
+				level++
+			} else if (source[at] === "}" && --level === 0) {
 				at++
 				return source.slice(start, at - 1)
 			}
@@ -303,10 +318,14 @@ const parse = (source: string): Tex => {
 
 	const environment = (name: string, depth: number): Tex => {
 		const kind = MATRICES[name]
-		if (kind === undefined) throw new Failure(`unsupported environment ${name}`)
+		if (kind === undefined) {
+			throw new Failure(`unsupported environment ${name}`)
+		}
 		const end = `\\end{${name}}`
 		const stop = source.indexOf(end, at)
-		if (stop < 0) throw new Failure("unclosed environment")
+		if (stop < 0) {
+			throw new Failure("unclosed environment")
+		}
 		const body = source.slice(at, stop)
 		at = stop + end.length
 		const rows = body
@@ -321,17 +340,30 @@ const parse = (source: string): Tex => {
 	const command = (depth: number): Tex | undefined => {
 		at++ // the backslash
 		const next = peek()
-		if (next === undefined) throw new Failure("a lone backslash")
+		if (next === undefined) {
+			throw new Failure("a lone backslash")
+		}
 		const name = /^[A-Za-z]/u.test(next) ? (word() as string) : next
-		if (!/^[A-Za-z]/u.test(next)) at++
-		if (name === "\\") return undefined
-		if (name in SPACES) return { _tag: "space", em: SPACES[name] as number }
+		if (!/^[A-Za-z]/u.test(next)) {
+			at++
+		}
+		if (name === "\\") {
+			return undefined
+		}
+		if (name in SPACES) {
+			return { _tag: "space", em: SPACES[name] as number }
+		}
 		const greek = GREEK[name]
-		if (greek !== undefined) return text(greek, "var")
+		if (greek !== undefined) {
+			return text(greek, "var")
+		}
 		const symbol = SYMBOLS[name]
-		if (symbol !== undefined)
+		if (symbol !== undefined) {
 			return symbol[0] === "" ? { _tag: "space", em: 0.17 } : text(symbol[0], symbol[1])
-		if (FUNCTIONS.has(name)) return text(name === "Pr" ? "Pr" : name, "upright")
+		}
+		if (FUNCTIONS.has(name)) {
+			return text(name === "Pr" ? "Pr" : name, "upright")
+		}
 		switch (name) {
 			case "frac":
 			case "dfrac":
@@ -347,7 +379,9 @@ const parse = (source: string): Tex => {
 				let index: Tex | undefined
 				if (peek() === "[") {
 					const stop = source.indexOf("]", at)
-					if (stop < 0) throw new Failure("unclosed index")
+					if (stop < 0) {
+						throw new Failure("unclosed index")
+					}
 					index = parse(source.slice(at + 1, stop))
 					at = stop + 1
 				}
@@ -373,13 +407,17 @@ const parse = (source: string): Tex => {
 				return mathFont(name, flatten(argument(depth)))
 			case "left":
 			case "right": {
-				while (peek() === " ") at++
+				while (peek() === " ") {
+					at++
+				}
 				if (peek() === "\\") {
 					const c = command(depth)
 					return c === undefined ? undefined : c
 				}
 				const delim = peek()
-				if (delim === undefined) throw new Failure("missing delimiter")
+				if (delim === undefined) {
+					throw new Failure("missing delimiter")
+				}
 				at++
 				return delim === "." ? undefined : text(delim, name === "left" ? "open" : "close")
 			}
@@ -406,7 +444,9 @@ const parse = (source: string): Tex => {
 				return undefined
 			default: {
 				const accent = ACCENTS[name]
-				if (accent !== undefined) return { _tag: "over", body: argument(depth), mark: accent }
+				if (accent !== undefined) {
+					return { _tag: "over", body: argument(depth), mark: accent }
+				}
 				throw new Failure(`unsupported command \\${name}`)
 			}
 		}
@@ -414,22 +454,32 @@ const parse = (source: string): Tex => {
 
 	/** One token and its `^`/`_` scripts. */
 	const single = (depth: number): Tex | undefined => {
-		if (depth > DEPTH) throw new Failure("too deeply nested")
+		if (depth > DEPTH) {
+			throw new Failure("too deeply nested")
+		}
 		const c = peek()
-		if (c === undefined) return undefined
+		if (c === undefined) {
+			return undefined
+		}
 		if (c === "\\") {
 			const atom = command(depth)
-			if (atom === undefined) return undefined
+			if (atom === undefined) {
+				return undefined
+			}
 			return atom
 		}
 		if (c === "{") {
 			at++
 			const body = sequence(depth + 1, "}")
-			if (peek() !== "}") throw new Failure("unclosed group")
+			if (peek() !== "}") {
+				throw new Failure("unclosed group")
+			}
 			at++
 			return body
 		}
-		if (c === "}" || c === "^" || c === "_") throw new Failure(`unexpected ${c}`)
+		if (c === "}" || c === "^" || c === "_") {
+			throw new Failure(`unexpected ${c}`)
+		}
 		if (c === " " || c === "\n" || c === "\t") {
 			at++
 			return undefined
@@ -440,14 +490,30 @@ const parse = (source: string): Tex => {
 			return text(digits[0], "upright")
 		}
 		at++
-		if (c === "'") return text("′", "upright")
-		if (BIN.has(c)) return text(c === "-" ? "−" : c, "bin")
-		if (REL.has(c)) return text(c, "rel")
-		if (PUNCT.has(c)) return text(c, "punct")
-		if (c === "(" || c === "[") return text(c, "open")
-		if (c === ")" || c === "]") return text(c, "close")
-		if (c === "|" || c === ":" || c === "~") return text(c === "~" ? " " : c, "upright")
-		if (/\p{L}/u.test(c)) return text(c, "var")
+		if (c === "'") {
+			return text("′", "upright")
+		}
+		if (BIN.has(c)) {
+			return text(c === "-" ? "−" : c, "bin")
+		}
+		if (REL.has(c)) {
+			return text(c, "rel")
+		}
+		if (PUNCT.has(c)) {
+			return text(c, "punct")
+		}
+		if (c === "(" || c === "[") {
+			return text(c, "open")
+		}
+		if (c === ")" || c === "]") {
+			return text(c, "close")
+		}
+		if (c === "|" || c === ":" || c === "~") {
+			return text(c === "~" ? " " : c, "upright")
+		}
+		if (/\p{L}/u.test(c)) {
+			return text(c, "var")
+		}
 		return text(c, "upright")
 	}
 
@@ -455,7 +521,9 @@ const parse = (source: string): Tex => {
 		const out: Array<Tex> = []
 		for (;;) {
 			const c = peek()
-			if (c === undefined || (until !== undefined && c === until)) break
+			if (c === undefined || (until !== undefined && c === until)) {
+				break
+			}
 			if (c === "^" || c === "_") {
 				const base = out.pop() ?? text("", "upright")
 				at++
@@ -465,15 +533,21 @@ const parse = (source: string): Tex => {
 				while (marker !== undefined) {
 					const part = argument(depth)
 					if (marker === "^") {
-						if (sup !== undefined) throw new Failure("double superscript")
+						if (sup !== undefined) {
+							throw new Failure("double superscript")
+						}
 						sup = part
 					} else {
-						if (sub !== undefined) throw new Failure("double subscript")
+						if (sub !== undefined) {
+							throw new Failure("double subscript")
+						}
 						sub = part
 					}
 					const n = peek()
 					marker = n === "^" || n === "_" ? n : undefined
-					if (marker !== undefined) at++
+					if (marker !== undefined) {
+						at++
+					}
 				}
 				out.push({
 					_tag: "script",
@@ -499,15 +573,21 @@ const parse = (source: string): Tex => {
 							before.style === "rel" ||
 							before.style === "open" ||
 							before.style === "punct"))
-				if (unary) atom = text(atom.text, "upright")
+				if (unary) {
+					atom = text(atom.text, "upright")
+				}
 			}
-			if (atom !== undefined) out.push(atom)
+			if (atom !== undefined) {
+				out.push(atom)
+			}
 		}
 		return row(out)
 	}
 
 	const result = sequence(0, undefined)
-	if (at < source.length) throw new Failure(`unexpected ${source[at]}`)
+	if (at < source.length) {
+		throw new Failure(`unexpected ${source[at]}`)
+	}
 	return result
 }
 
@@ -525,8 +605,12 @@ const mathFont = (name: string, value: string): Tex => {
 		}
 		return text(Array.from(value, (ch) => doubled[ch] ?? ch).join(""), "upright")
 	}
-	if (name === "mathcal") return text(value, "var")
-	if (name === "mathsf") return text(value, "upright")
+	if (name === "mathcal") {
+		return text(value, "var")
+	}
+	if (name === "mathsf") {
+		return text(value, "upright")
+	}
 	return text(value, "var")
 }
 
@@ -555,11 +639,15 @@ export const flatten = (tex: Tex): string => {
 /** The formula, or `undefined` when the source holds something outside the subset (so the page shows the source). */
 export const parseTex = (source: string): Tex | undefined => {
 	const trimmed = source.trim()
-	if (trimmed === "" || trimmed.length > 4000) return undefined
+	if (trimmed === "" || trimmed.length > 4000) {
+		return undefined
+	}
 	try {
 		return parse(trimmed)
-	} catch (e) {
-		if (e instanceof Failure) return undefined
-		throw e
+	} catch (error) {
+		if (error instanceof Failure) {
+			return undefined
+		}
+		throw error
 	}
 }

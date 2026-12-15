@@ -1,11 +1,5 @@
-import {
-	type AgentChoice,
-	type Effort,
-	effortsOf,
-	hasFast,
-	type ModelTuning,
-	tuned,
-} from "./domain/AgentDefault.ts"
+import { effortsOf, hasFast, tuned } from "./domain/AgentDefault.ts"
+import type { AgentChoice, Effort, ModelTuning } from "./domain/AgentDefault.ts"
 import type { MenuEntry } from "./Menu.core.ts"
 import type { agentPickerLabels } from "./locale/en/agentPicker.ts"
 

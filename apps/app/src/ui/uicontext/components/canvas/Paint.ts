@@ -36,7 +36,9 @@ export const toLinear = (paint: Paint): Paint =>
 
 /** The paint as one color: a gradient keeps its first stop. */
 export const toSolid = (paint: Paint): Paint => {
-	if (paint.gradient === undefined) return paint
+	if (paint.gradient === undefined) {
+		return paint
+	}
 	const { gradient: _gradient, ...rest } = paint
 	return rest
 }
@@ -75,7 +77,9 @@ export const withStopColor = (paint: Paint, index: number, color: string): Paint
 
 /** One stop moved along the line, from 0 to 1. */
 export const withStopAt = (paint: Paint, index: number, at: number): Paint => {
-	if (paint.gradient === undefined) return paint
+	if (paint.gradient === undefined) {
+		return paint
+	}
 	// the stops keep their order here, so a stop being dragged keeps its index
 	const gradient = {
 		...paint.gradient,
@@ -88,7 +92,9 @@ export const withStopAt = (paint: Paint, index: number, at: number): Paint => {
 
 /** A stop added in the widest gap, colored as the gradient is there. */
 export const addStop = (paint: Paint): Paint => {
-	if (paint.gradient === undefined) return paint
+	if (paint.gradient === undefined) {
+		return paint
+	}
 	const stops = sortedStops(paint.gradient)
 	let gap = 0,
 		widest = -1
@@ -121,7 +127,9 @@ export const paintImage = (
 	css: (hex: string, opacity?: number) => string = toCss,
 ): string => {
 	const opacity = paint.opacity ?? 1
-	if (paint.image !== undefined) return `url("${paint.image.replaceAll('"', "%22")}")`
+	if (paint.image !== undefined) {
+		return `url("${paint.image.replaceAll('"', "%22")}")`
+	}
 	if (paint.gradient === undefined) {
 		const c = css(paint.color, opacity)
 		return `linear-gradient(${c}, ${c})`
@@ -146,7 +154,9 @@ export const gradientCss = (gradient: Gradient, css: (hex: string) => string = t
 const mix = (a: string, b: string, t: number) => {
 	const x = parseHex(a),
 		y = parseHex(b)
-	if (x === null || y === null) return t < 0.5 ? a : b
+	if (x === null || y === null) {
+		return t < 0.5 ? a : b
+	}
 	const at = (p: number, q: number) => p + (q - p) * t
 	return toHex({
 		r: Math.round(at(x.r, y.r)),
@@ -159,12 +169,18 @@ const mix = (a: string, b: string, t: number) => {
 /** The gradient's color at `t` from 0 to 1 along it, as hex with alpha. */
 export const colorAt = (gradient: Gradient, t: number): string => {
 	const stops = sortedStops(gradient)
-	if (stops.length === 0) return "#00000000"
-	if (t <= stops[0]!.at) return stops[0]!.color
+	if (stops.length === 0) {
+		return "#00000000"
+	}
+	if (t <= stops[0]!.at) {
+		return stops[0]!.color
+	}
 	for (let i = 1; i < stops.length; i++) {
 		const a = stops[i - 1]!,
 			b = stops[i]!
-		if (t <= b.at) return mix(a.color, b.color, b.at === a.at ? 1 : (t - a.at) / (b.at - a.at))
+		if (t <= b.at) {
+			return mix(a.color, b.color, b.at === a.at ? 1 : (t - a.at) / (b.at - a.at))
+		}
 	}
 	return stops.at(-1)!.color
 }

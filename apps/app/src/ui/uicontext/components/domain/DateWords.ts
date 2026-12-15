@@ -46,21 +46,25 @@ const timeIn = (
 	text: string,
 ): { readonly rest: string; readonly time?: { readonly h: number; readonly m: number } } => {
 	const word = /(?:^| )(?:at )?(noon|midnight)(?= |$)/u.exec(text)
-	if (word !== null)
+	if (word !== null) {
 		return { rest: text.replace(word[0], " "), time: { h: word[1] === "noon" ? 12 : 0, m: 0 } }
+	}
 	const twelve = /(?:^| )(?:at )?(\d{1,2})(?::(\d{2}))? ?([ap])\.?m?\.?(?= |$)/u.exec(text)
 	if (twelve !== null) {
 		const h = Number(twelve[1])
 		const m = Number(twelve[2] ?? 0)
-		if (h < 1 || h > 12 || m > 59) return { rest: text }
+		if (h < 1 || h > 12 || m > 59) {
+			return { rest: text }
+		}
 		return {
 			rest: text.replace(twelve[0], " "),
 			time: { h: (h % 12) + (twelve[3] === "p" ? 12 : 0), m },
 		}
 	}
 	const clock = /(?:^| )(?:at )?([01]?\d|2[0-3]):([0-5]\d)(?= |$)/u.exec(text)
-	if (clock !== null)
+	if (clock !== null) {
 		return { rest: text.replace(clock[0], " "), time: { h: Number(clock[1]), m: Number(clock[2]) } }
+	}
 	return { rest: text }
 }
 
@@ -97,7 +101,9 @@ const dayNamed = (phrase: string, today: Date): Date | null => {
 		return plusDays(today, ahead + (weekday[1] === "next " && thisWeek ? 7 : 0))
 	}
 	const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/u.exec(phrase)
-	if (iso !== null) return dayIn(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+	if (iso !== null) {
+		return dayIn(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+	}
 	// with no year, a day that has passed is next year's
 	const ahead = (month: number, date: number, year: string | undefined) => {
 		const y =
@@ -106,7 +112,9 @@ const dayNamed = (phrase: string, today: Date): Date | null => {
 		return d !== null && year === undefined && d < today ? dayIn(y + 1, month, date) : d
 	}
 	const slash = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/u.exec(phrase)
-	if (slash !== null) return ahead(Number(slash[1]) - 1, Number(slash[2]), slash[3])
+	if (slash !== null) {
+		return ahead(Number(slash[1]) - 1, Number(slash[2]), slash[3])
+	}
 	const monthFirst = /^(?:on )?([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?$/u.exec(
 		phrase,
 	)
@@ -131,8 +139,12 @@ const dayNamed = (phrase: string, today: Date): Date | null => {
  */
 export const readWhen = (input: string, now: Date): When | null => {
 	const text = input.trim().toLowerCase().replaceAll(/\s+/gu, " ")
-	if (text === "") return null
-	if (text === "now") return { at: now, hasTime: true }
+	if (text === "") {
+		return null
+	}
+	if (text === "now") {
+		return { at: now, hasTime: true }
+	}
 	const span =
 		/^(?:in )?(\d{1,3}|an?) ?(minutes?|mins?|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?)(?: from now)?$/u.exec(
 			text,
@@ -140,9 +152,15 @@ export const readWhen = (input: string, now: Date): When | null => {
 	if (span !== null && (text.startsWith("in ") || text.endsWith("from now") || /^\d/u.test(text))) {
 		const n = /^\d/u.test(span[1]!) ? Number(span[1]) : 1
 		const unit = span[2]!
-		if (n < 1) return null
-		if (unit.startsWith("mi")) return { at: new Date(now.getTime() + n * 60_000), hasTime: true }
-		if (unit.startsWith("h")) return { at: new Date(now.getTime() + n * 3_600_000), hasTime: true }
+		if (n < 1) {
+			return null
+		}
+		if (unit.startsWith("mi")) {
+			return { at: new Date(now.getTime() + n * 60_000), hasTime: true }
+		}
+		if (unit.startsWith("h")) {
+			return { at: new Date(now.getTime() + n * 3_600_000), hasTime: true }
+		}
 		const today = day(now)
 		const at = unit.startsWith("mo")
 			? new Date(today.getFullYear(), today.getMonth() + n, today.getDate())
@@ -157,7 +175,9 @@ export const readWhen = (input: string, now: Date): When | null => {
 		return { at: at > now ? at : plusDays(at, 1), hasTime: true }
 	}
 	const found = dayNamed(phrase, today)
-	if (found === null) return null
+	if (found === null) {
+		return null
+	}
 	return time === undefined
 		? { at: new Date(found.getFullYear(), found.getMonth(), found.getDate(), 9), hasTime: false }
 		: {
@@ -242,10 +262,13 @@ export const dateMentions = (
 	const typed = query.trim().toLowerCase().replaceAll(/\s+/gu, " ")
 	const reminders = options.reminders === true
 	const suggested = SUGGESTED.filter((phrase) => reminders || !phrase.startsWith("remind"))
-	if (typed === "")
+	if (typed === "") {
 		return suggested.flatMap((phrase) => optionsFor(phrase, now, reminders, options.locale))
+	}
 	const found = optionsFor(typed, now, reminders, options.locale)
-	if (found.length > 0) return found
+	if (found.length > 0) {
+		return found
+	}
 	return typed.length < 2
 		? []
 		: suggested
@@ -275,18 +298,24 @@ export const readReminder = (
 			.trim()
 	const found = (from: number, to: number) => {
 		const when = readWhen(words.slice(from, to).join(" "), now)
-		if (when === null || when.at <= now) return null
+		if (when === null || when.at <= now) {
+			return null
+		}
 		const rest = what([...words.slice(0, from), ...words.slice(to)])
 		return rest === "" ? null : { what: rest, when }
 	}
 	for (let start = 0; start < words.length; start++) {
 		const end = found(start, words.length)
-		if (end !== null) return end
+		if (end !== null) {
+			return end
+		}
 	}
 	const lead = words[0]?.toLowerCase() === "me" ? 1 : 0
 	for (let stop = words.length - 1; stop > lead; stop--) {
 		const begin = found(lead, stop)
-		if (begin !== null) return begin
+		if (begin !== null) {
+			return begin
+		}
 	}
 	return null
 }

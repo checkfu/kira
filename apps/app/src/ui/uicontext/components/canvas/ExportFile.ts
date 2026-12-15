@@ -42,7 +42,9 @@ export const rasterize = (options: {
 			canvas.width = Math.round(w * scale)
 			canvas.height = Math.round(h * scale)
 			const ctx = canvas.getContext("2d")
-			if (ctx === null) return resume(Effect.fail("no canvas"))
+			if (ctx === null) {
+				return resume(Effect.fail("no canvas"))
+			}
 			if (format === "jpeg") {
 				ctx.fillStyle = options.background ?? "#FFFFFF"
 				ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -82,7 +84,9 @@ const readPicture = (src: string): Effect.Effect<PdfImage | null, string> =>
 			canvas.width = Math.max(1, Math.round(image.naturalWidth * fit))
 			canvas.height = Math.max(1, Math.round(image.naturalHeight * fit))
 			const ctx = canvas.getContext("2d")
-			if (ctx === null) return resume(Effect.succeed(null))
+			if (ctx === null) {
+				return resume(Effect.succeed(null))
+			}
 			ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
 			try {
 				resume(Effect.succeed(ctx.getImageData(0, 0, canvas.width, canvas.height)))
@@ -98,7 +102,9 @@ const readPicture = (src: string): Effect.Effect<PdfImage | null, string> =>
 
 /** A canvas's pixels for a PDF: RGB, and alpha when any pixel shows through, each compressed. */
 const pixelsOf = (data: ImageData | null): Effect.Effect<PdfImage | null, string> => {
-	if (data === null) return Effect.succeed(null)
+	if (data === null) {
+		return Effect.succeed(null)
+	}
 	const px = data.width * data.height
 	const rgb = new Uint8Array(px * 3),
 		alpha = new Uint8Array(px)
@@ -108,7 +114,9 @@ const pixelsOf = (data: ImageData | null): Effect.Effect<PdfImage | null, string
 		rgb[i * 3 + 1] = data.data[i * 4 + 1]!
 		rgb[i * 3 + 2] = data.data[i * 4 + 2]!
 		alpha[i] = data.data[i * 4 + 3]!
-		if (alpha[i]! < 255) clear = true
+		if (alpha[i]! < 255) {
+			clear = true
+		}
 	}
 	return Effect.all([zlib(rgb), clear ? zlib(alpha) : Effect.succeed(undefined)]).pipe(
 		Effect.map(([r, a]) => ({ width: data.width, height: data.height, rgb: r, alpha: a })),
@@ -128,7 +136,9 @@ const blurredPictures = (
 	Effect.suspend(() => {
 		const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
 		const root = doc.documentElement
-		if (root.nodeName !== "svg") return Effect.succeed([])
+		if (root.nodeName !== "svg") {
+			return Effect.succeed([])
+		}
 		const filterOf = (g: Element) =>
 			/^url\(\s*#([^)\s]+)\s*\)$/u.exec(g.getAttribute("filter") ?? "")?.[1]
 		const groups = [...root.querySelectorAll("g[filter]")].filter(
@@ -137,14 +147,18 @@ const blurredPictures = (
 					.find((f) => f.id === filterOf(g))
 					?.querySelector("feGaussianBlur") ?? null) !== null,
 		)
-		if (groups.length === 0) return Effect.succeed([])
+		if (groups.length === 0) {
+			return Effect.succeed([])
+		}
 		const defs = [...root.querySelectorAll("defs")]
 		return Effect.forEach(
 			groups,
 			(g) => {
 				// the layer alone, without its place on the page, beside the definitions it uses
 				const alone = root.cloneNode(false) as SVGSVGElement
-				for (const d of defs) alone.append(d.cloneNode(true))
+				for (const d of defs) {
+					alone.append(d.cloneNode(true))
+				}
 				const layer = g.cloneNode(true) as SVGGElement
 				layer.removeAttribute("transform")
 				alone.append(layer)
@@ -158,7 +172,9 @@ const blurredPictures = (
 				document.body.append(host)
 				const bb = (host.firstChild as SVGGElement).getBBox()
 				host.remove()
-				if (!(bb.width > 0 && bb.height > 0)) return Effect.succeed(null)
+				if (!(bb.width > 0 && bb.height > 0)) {
+					return Effect.succeed(null)
+				}
 				const box = {
 					x: bb.x - bb.width / 2,
 					y: bb.y - bb.height / 2,
@@ -178,7 +194,9 @@ const blurredPictures = (
 						canvas.width = pw
 						canvas.height = ph
 						const ctx = canvas.getContext("2d")
-						if (ctx === null) return resume(Effect.succeed(null))
+						if (ctx === null) {
+							return resume(Effect.succeed(null))
+						}
 						ctx.drawImage(image, 0, 0, pw, ph)
 						try {
 							resume(Effect.succeed(ctx.getImageData(0, 0, pw, ph)))
@@ -210,7 +228,9 @@ const glyphPainter = (zlib: (data: Uint8Array) => Uint8Array): GlyphPainter | un
 		typeof document === "undefined"
 			? null
 			: document.createElement("canvas").getContext("2d", { willReadFrequently: true })
-	if (ctx === null) return undefined
+	if (ctx === null) {
+		return undefined
+	}
 	return (run) => {
 		const font = `${run.italic ? "italic " : ""}${run.weight} ${run.size * GLYPH_SCALE}px ${run.family === "" ? "sans-serif" : run.family}`
 		ctx.font = font
@@ -219,7 +239,9 @@ const glyphPainter = (zlib: (data: Uint8Array) => Uint8Array): GlyphPainter | un
 		const descent = Math.ceil(m.fontBoundingBoxDescent || run.size * GLYPH_SCALE * 0.25)
 		const w = Math.ceil(m.width),
 			h = ascent + descent
-		if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return null
+		if (w <= 0 || h <= 0 || w > 8192 || h > 8192) {
+			return null
+		}
 		ctx.canvas.width = w
 		ctx.canvas.height = h
 		ctx.font = font
@@ -265,7 +287,9 @@ export const pdfExport = (options: {
 			glyphPainter(zlibSync),
 			blurred,
 		)
-		if (out === null) return yield* Effect.fail("unreadable")
+		if (out === null) {
+			return yield* Effect.fail("unreadable")
+		}
 		return {
 			blob: new Blob([out.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }),
 			missing: out.missing,
@@ -322,8 +346,9 @@ export const copyExport = (options: {
 	readonly scale: number
 }): Effect.Effect<void, string> =>
 	Effect.gen(function* () {
-		if (typeof ClipboardItem === "undefined" || navigator.clipboard?.write === undefined)
+		if (typeof ClipboardItem === "undefined" || navigator.clipboard?.write === undefined) {
 			return yield* Effect.fail("no clipboard")
+		}
 		const blob = yield* rasterize({ ...options, format: "png" })
 		yield* Effect.tryPromise({
 			try: () => navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]),
@@ -340,7 +365,9 @@ export const copyLayers = (options: {
 	readonly json: string
 }): Effect.Effect<void, string> =>
 	Effect.gen(function* () {
-		if (navigator.clipboard === undefined) return yield* Effect.fail("no clipboard")
+		if (navigator.clipboard === undefined) {
+			return yield* Effect.fail("no clipboard")
+		}
 		const rich = typeof ClipboardItem !== "undefined" && navigator.clipboard.write !== undefined
 		yield* Effect.tryPromise({
 			try: () =>

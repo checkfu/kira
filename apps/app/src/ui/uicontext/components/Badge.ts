@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { labelCell } from "./Truncated.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, font, leading, space, stroke, tracking, weight } from "./tokens.stylex.ts"

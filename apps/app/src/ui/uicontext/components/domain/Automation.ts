@@ -49,10 +49,16 @@ const holds = (value: Value | undefined, to: string) =>
 
 /** Whether the change from `before` (null: just added) to `after` starts the automation. */
 export const starts = (automation: Automation, before: Item | null, after: Item): boolean => {
-	if (!automation.on) return false
+	if (!automation.on) {
+		return false
+	}
 	const when = automation.when
-	if (when.kind === "added") return before === null
-	if (before !== null && same(before.values[when.key], after.values[when.key])) return false
+	if (when.kind === "added") {
+		return before === null
+	}
+	if (before !== null && same(before.values[when.key], after.values[when.key])) {
+		return false
+	}
 	return when.to === undefined ? before !== null : holds(after.values[when.key], when.to)
 }
 
@@ -114,9 +120,13 @@ export const runAutomations = (
 	context: { readonly today: string; readonly me: string },
 ): { readonly item: Item; readonly ran: ReadonlyArray<string> } => {
 	const started = automations.filter((a) => starts(a, before, after))
-	if (started.length === 0) return { item: after, ran: [] }
+	if (started.length === 0) {
+		return { item: after, ran: [] }
+	}
 	const values = { ...after.values }
-	for (const a of started) Object.assign(values, setValues(fields, a.then, context))
+	for (const a of started) {
+		Object.assign(values, setValues(fields, a.then, context))
+	}
 	return { item: { ...after, values }, ran: started.map((a) => a.id) }
 }
 
@@ -153,7 +163,9 @@ export const fieldTargets = (
 	readonly label: string
 	readonly to: AutomationValue
 }> => {
-	if (field === undefined) return []
+	if (field === undefined) {
+		return []
+	}
 	const empty = { value: "empty", label: "Nothing", to: { kind: "empty" as const } }
 	const options = (field.options ?? []).map((o) => ({
 		value: `v:${o.value}`,
@@ -310,8 +322,9 @@ export const draftAutomation = (
 	id: string,
 ): Automation | null => {
 	const target = targetsIn(fields, draft.field).find((t) => t.value === draft.value)
-	if ((draft.field !== "" && target === undefined) || (draft.field === "" && draft.notify === ""))
+	if ((draft.field !== "" && target === undefined) || (draft.field === "" && draft.notify === "")) {
 		return null
+	}
 	return {
 		id,
 		on: true,

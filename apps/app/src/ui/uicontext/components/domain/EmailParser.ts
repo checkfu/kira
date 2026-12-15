@@ -31,8 +31,8 @@ export const pullName = (label: string) =>
 	label
 		.trim()
 		.toLowerCase()
-		.replace(/[^a-z0-9]+/gu, "_")
-		.replace(/^_+|_+$/gu, "")
+		.replaceAll(/[^a-z0-9]+/gu, "_")
+		.replaceAll(/^_+|_+$/gu, "")
 
 const flat = (text: string) => text.replaceAll("\r\n", "\n")
 const find = (text: string, needle: string, from: number) => {
@@ -46,7 +46,9 @@ export const extract = (text: string, mark: Pick<EmailPull, "before" | "after">)
 	let start = 0
 	if (mark.before !== "") {
 		const at = find(t, mark.before, 0)
-		if (at < 0) return ""
+		if (at < 0) {
+			return ""
+		}
 		start = at + mark.before.length
 	}
 	const end =
@@ -71,9 +73,15 @@ export const markAt = (
 	const t = flat(text)
 	let s = Math.max(0, Math.min(start, end))
 	let e = Math.min(t.length, Math.max(start, end))
-	while (s < e && /\s/u.test(t[s] ?? "")) s += 1
-	while (e > s && /\s/u.test(t[e - 1] ?? "")) e -= 1
-	if (s >= e) return null
+	while (s < e && /\s/u.test(t[s] ?? "")) {
+		s += 1
+	}
+	while (e > s && /\s/u.test(t[e - 1] ?? "")) {
+		e -= 1
+	}
+	if (s >= e) {
+		return null
+	}
 	const wanted = t.slice(s, e)
 	const lineStart = t.lastIndexOf("\n", s - 1) + 1
 	const own = t.slice(lineStart, s)
@@ -81,7 +89,9 @@ export const markAt = (
 	const above: Array<string> = []
 	for (let at = lineStart; at > 0 && above.length < 3;) {
 		const prev = t.lastIndexOf("\n", at - 2) + 1
-		if (t.slice(prev, at - 1).trim() !== "") above.push(t.slice(prev, s))
+		if (t.slice(prev, at - 1).trim() !== "") {
+			above.push(t.slice(prev, s))
+		}
 		at = prev
 	}
 	const befores = [
@@ -98,8 +108,9 @@ export const markAt = (
 				before.length <= MAX_MARK &&
 				after.length <= MAX_MARK &&
 				extract(t, { before, after }) === wanted
-			)
+			) {
 				return { before, after }
+			}
 		}
 	}
 	return null
@@ -154,29 +165,37 @@ export const pullsFrom = (
 		.split("\n")
 		.map((l) => l.trim())
 		.filter((l) => l !== "")
-	if (lines.length > MAX_PULLS) return { pulls, problem: `Pull out at most ${MAX_PULLS} fields.` }
+	if (lines.length > MAX_PULLS) {
+		return { pulls, problem: `Pull out at most ${MAX_PULLS} fields.` }
+	}
 	for (const line of lines) {
 		const at = line.indexOf("=")
 		const label = at < 0 ? "" : line.slice(0, at).trim()
 		const value = at < 0 ? "" : line.slice(at + 1).trim()
-		if (label === "" || value === "")
+		if (label === "" || value === "") {
 			return {
 				pulls,
 				problem: `Write "${line}" as a name, then = and the value as it reads in the sample.`,
 			}
+		}
 		const name = pullName(label)
-		if (name === "") return { pulls, problem: `Name "${label}" with letters or digits.` }
-		if ((EMAIL_FIELDS as ReadonlyArray<string>).includes(name))
+		if (name === "") {
+			return { pulls, problem: `Name "${label}" with letters or digits.` }
+		}
+		if ((EMAIL_FIELDS as ReadonlyArray<string>).includes(name)) {
 			return { pulls, problem: `Every email has "${name}" already. Pick another name.` }
-		if (pulls.some((p) => p.name === name))
+		}
+		if (pulls.some((p) => p.name === name)) {
 			return { pulls, problem: `Two fields are named "${name}".` }
+		}
 		const part: EmailPart = markOf(sample["subject"] ?? "", value) !== null ? "subject" : "body"
 		const mark = markOf(sample[part] ?? "", value)
-		if (mark === null)
+		if (mark === null) {
 			return {
 				pulls,
 				problem: `"${value}" isn't in the sample email, or it repeats with nothing to tell the copies apart.`,
 			}
+		}
 		pulls.push({ name, label, part, ...mark })
 	}
 	return { pulls }
@@ -244,18 +263,27 @@ export const pullAt = (
 
 /** Why a mailbox's templates can't be saved, or undefined when they can. */
 export const templatesProblem = (templates: ReadonlyArray<ParserTemplate>): string | undefined => {
-	if (templates.length > MAX_TEMPLATES) return `A mailbox takes up to ${MAX_TEMPLATES} templates.`
+	if (templates.length > MAX_TEMPLATES) {
+		return `A mailbox takes up to ${MAX_TEMPLATES} templates.`
+	}
 	for (const t of templates) {
-		if (t.name.trim() === "") return "Name every template."
-		if (t.pulls.length > MAX_PULLS) return `${t.name} pulls out more than ${MAX_PULLS} fields.`
+		if (t.name.trim() === "") {
+			return "Name every template."
+		}
+		if (t.pulls.length > MAX_PULLS) {
+			return `${t.name} pulls out more than ${MAX_PULLS} fields.`
+		}
 		const names = t.pulls.map((p) => p.name)
 		if (
 			names.some(
 				(n) => n === "" || (EMAIL_FIELDS as ReadonlyArray<string>).includes(n) || n === "template",
 			)
-		)
+		) {
 			return `${t.name} has a field named like one every email has.`
-		if (new Set(names).size < names.length) return `${t.name} has two fields with the same name.`
+		}
+		if (new Set(names).size < names.length) {
+			return `${t.name} has two fields with the same name.`
+		}
 	}
 	return undefined
 }

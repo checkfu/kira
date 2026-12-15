@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect"
 import { placeLine } from "./Line.ts"
-import { type ArrowHead, type Dash, type FillStyle, type Paint, Shape } from "./Scene.ts"
+import { Shape } from "./Scene.ts"
+import type { ArrowHead, Dash, FillStyle, Paint } from "./Scene.ts"
 import { ROUND, sketchFonts } from "./Sketch.ts"
 
 // Elements copied on another whiteboard, or saved from one as a file: JSON text of a `type` and a
@@ -67,17 +68,24 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** The board's elements, if `text` is a copy from another whiteboard or a file of one. */
 const elementsOf = (text: string): ReadonlyArray<Rec> | null => {
-	if (!/^\s*\{/u.test(text) || !text.includes('"elements"')) return null
+	if (!/^\s*\{/u.test(text) || !text.includes('"elements"')) {
+		return null
+	}
 	try {
 		const data = rec(JSON.parse(text))
-		if (data === undefined || !Array.isArray(data["elements"])) return null
-		// a copy says so; a file says which version of the layout it is in
-		if (!str(data["type"]).endsWith("/clipboard") && typeof data["version"] !== "number")
+		if (data === undefined || !Array.isArray(data["elements"])) {
 			return null
+		}
+		// a copy says so; a file says which version of the layout it is in
+		if (!str(data["type"]).endsWith("/clipboard") && typeof data["version"] !== "number") {
+			return null
+		}
 		const files = rec(data["files"]) ?? {}
 		return (data["elements"] as ReadonlyArray<unknown>).flatMap((e) => {
 			const el = rec(e)
-			if (el === undefined || el["isDeleted"] === true) return []
+			if (el === undefined || el["isDeleted"] === true) {
+				return []
+			}
 			// a picture comes as data and no other way: an address in a file is somebody else's server
 			const data = str(rec(files[str(el["fileId"])])?.["dataURL"])
 			return [{ ...el, src: data.startsWith("data:image/") ? data : "" }]
@@ -89,8 +97,12 @@ const elementsOf = (text: string): ReadonlyArray<Rec> | null => {
 
 const color = (v: unknown): string | null => {
 	const c = str(v).trim()
-	if (c === "" || c === "transparent") return null
-	if (/^#[\da-f]{3}$/iu.test(c)) return `#${c.slice(1).replace(/./gu, "$&$&")}`.toUpperCase()
+	if (c === "" || c === "transparent") {
+		return null
+	}
+	if (/^#[\da-f]{3}$/iu.test(c)) {
+		return `#${c.slice(1).replaceAll(/./gu, "$&$&")}`.toUpperCase()
+	}
 	return /^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(c) ? c.toUpperCase() : null
 }
 const heads: Readonly<Record<string, ArrowHead>> = {
@@ -159,7 +171,9 @@ export const readBoard = (
 	prefix = "board",
 ): { readonly shapes: ReadonlyArray<Shape>; readonly left: number } | null => {
 	const elements = elementsOf(text)
-	if (elements === null) return null
+	if (elements === null) {
+		return null
+	}
 	const ids = new Map(elements.map((e, i) => [str(e["id"], `${i}`), `${prefix}-${i + 1}`]))
 	const kinds = new Map(elements.map((e) => [str(e["id"]), str(e["type"])]))
 	const byId = new Map(elements.map((e) => [str(e["id"]), e]))
@@ -171,9 +185,11 @@ export const readBoard = (
 		e !== undefined &&
 		(e["type"] === "arrow" || e["type"] === "line" || extras.get(e)?.note === true)
 	const own = new Map<string, Rec>()
-	for (const e of elements)
-		if (e["type"] === "text" && ownsWords(byId.get(str(e["containerId"]))))
+	for (const e of elements) {
+		if (e["type"] === "text" && ownsWords(byId.get(str(e["containerId"])))) {
 			own.set(str(e["containerId"]), e)
+		}
+	}
 	const fontOf = (e: Rec) => {
 		const align = str(e["textAlign"]),
 			valign = str(e["verticalAlign"])
@@ -206,14 +222,21 @@ export const readBoard = (
 				)
 			: []
 	const groups = new Map<string, string>()
-	for (const e of elements)
-		for (const g of groupIds(e)) if (!groups.has(g)) groups.set(g, `${prefix}-g${groups.size + 1}`)
+	for (const e of elements) {
+		for (const g of groupIds(e)) {
+			if (!groups.has(g)) {
+				groups.set(g, `${prefix}-g${groups.size + 1}`)
+			}
+		}
+	}
 	const opened = new Set<string>()
 	const groupsOver = (e: Rec, frame: string | undefined): ReadonlyArray<Shape> => {
 		const over = groupIds(e)
 		return over
 			.flatMap((g, at): ReadonlyArray<Shape> => {
-				if (opened.has(g)) return []
+				if (opened.has(g)) {
+					return []
+				}
 				opened.add(g)
 				return [
 					{
@@ -290,7 +313,7 @@ export const readBoard = (
 			case "rectangle":
 			case "diamond":
 			case "ellipse":
-				if (extra.note === true)
+				if (extra.note === true) {
 					return [
 						{
 							...base,
@@ -301,6 +324,7 @@ export const readBoard = (
 							...ownWords(e),
 						},
 					]
+				}
 				return [
 					{
 						...base,
@@ -316,7 +340,9 @@ export const readBoard = (
 					},
 				]
 			case "text": {
-				if (own.get(str(e["containerId"])) === e) return []
+				if (own.get(str(e["containerId"])) === e) {
+					return []
+				}
 				return [
 					{
 						...base,
@@ -338,14 +364,18 @@ export const readBoard = (
 				).flatMap((p) =>
 					Array.isArray(p) && p.length >= 2 ? [[num(p[0]), num(p[1])] as const] : [],
 				)
-				if (points.length < 2) return []
+				if (points.length < 2) {
+					return []
+				}
 				const [first, last] = [points[0]!, points[points.length - 1]!]
 				const bound = (v: unknown, end: "from" | "to") => {
 					const on = str(rec(v)?.["elementId"])
 					const shape = ids.get(on)
 					const at = rec(v)?.["fixedPoint"],
 						mode = rec(v)?.["mode"]
-					if (shape === undefined) return undefined
+					if (shape === undefined) {
+						return undefined
+					}
 					// an end kept at a place inside its shape, or on its line, stays there; any other faces where the line goes
 					const stays =
 						Array.isArray(at) &&
@@ -393,7 +423,9 @@ export const readBoard = (
 						? [[r2(num(p[0])), r2(num(p[1]))] as [number, number]]
 						: [],
 				)
-				if (points.length < 2) return []
+				if (points.length < 2) {
+					return []
+				}
 				const xs = points.map((p) => p[0]),
 					ys = points.map((p) => p[1])
 				const [left, top] = [Math.min(...xs), Math.min(...ys)]
@@ -418,8 +450,9 @@ export const readBoard = (
 				]
 			}
 			case "image": {
-				if (extra.curves !== undefined)
+				if (extra.curves !== undefined) {
 					return [{ ...base, kind: "path", ...named("Path"), ...extra.curves }]
+				}
 				const crop = extra.crop ?? cropIn(e)
 				return str(e["src"]) === ""
 					? []

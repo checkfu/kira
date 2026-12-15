@@ -1,15 +1,9 @@
 import { Schema } from "effect"
 import { facing, gapFor, Hold, placeOf, wayOut } from "./Binding.ts"
-import { type ElbowEnd, elbowWay, sideOf } from "./Elbow.ts"
-import {
-	type Box,
-	box,
-	boxFromPoints,
-	center,
-	type Point,
-	rotatedBounds,
-	union,
-} from "./Geometry.ts"
+import { elbowWay, sideOf } from "./Elbow.ts"
+import type { ElbowEnd } from "./Elbow.ts"
+import { box, boxFromPoints, center, rotatedBounds, union } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
 import { fitLabels } from "./Labels.ts"
 import { boxAround, lineThrough } from "./Line.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
@@ -337,13 +331,18 @@ const parentOf = (shape: Shape) => shape.parent ?? null
 
 export const indexScene = (shapes: ReadonlyArray<Shape>): SceneIndex => {
 	const byId = new Map<string, Shape>()
-	for (const shape of shapes) byId.set(shape.id, shape)
+	for (const shape of shapes) {
+		byId.set(shape.id, shape)
+	}
 	const children = new Map<string | null, Array<Shape>>()
 	for (const shape of shapes) {
 		const parent = parentOf(shape) !== null && byId.has(parentOf(shape)!) ? parentOf(shape) : null
 		const list = children.get(parent)
-		if (list === undefined) children.set(parent, [shape])
-		else list.push(shape)
+		if (list === undefined) {
+			children.set(parent, [shape])
+		} else {
+			list.push(shape)
+		}
 	}
 	return { byId, children }
 }
@@ -354,7 +353,9 @@ export const ancestorsOf = (index: SceneIndex, id: string): ReadonlyArray<Shape>
 	let parent = index.byId.get(id)?.parent ?? null
 	while (parent !== null) {
 		const shape = index.byId.get(parent)
-		if (shape === undefined || out.includes(shape)) break
+		if (shape === undefined || out.includes(shape)) {
+			break
+		}
 		out.push(shape)
 		parent = shape.parent ?? null
 	}
@@ -421,18 +422,20 @@ const elbowEnd = (
 	place: Point | undefined,
 	gap: number,
 ): ElbowEnd => {
-	if (shape === undefined)
+	if (shape === undefined) {
 		return { body: box(end.x, end.y, 0, 0), meet: () => ({ x: end.x, y: end.y }) }
+	}
 	const body = rotatedBounds(box(shape.x, shape.y, shape.w, shape.h), shape.rotation ?? 0)
 	const c = center(body),
 		far = body.w + body.h + 1000
-	if (place !== undefined)
+	if (place !== undefined) {
 		return {
 			body,
 			meet: () => place,
 			...(end.fixed !== undefined &&
 				end.mode !== "inside" && { side: sideOf(wayOut(shape, end.fixed)) }),
 		}
+	}
 	return {
 		body,
 		meet: (side, most) =>
@@ -481,9 +484,15 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 		place: Point | undefined,
 		toward: Point,
 	): Point => {
-		if (place !== undefined) return place
-		if (on === undefined) return { x: end.x, y: end.y }
-		if (shape.route !== "elbow") return facing(on, toward, gap)
+		if (place !== undefined) {
+			return place
+		}
+		if (on === undefined) {
+			return { x: end.x, y: end.y }
+		}
+		if (shape.route !== "elbow") {
+			return facing(on, toward, gap)
+		}
 		// an elbow given its own turns leaves and enters at the middle of a side, so its corners land square
 		const side = sideOf({ x: toward.x - (on.x + on.w / 2), y: toward.y - (on.y + on.h / 2) })
 		return elbowEnd(end, on, undefined, gap).meet(side, Infinity)
@@ -530,7 +539,9 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 		}
 		case "Patch": {
 			const patches = new Map<string, ShapePatch>()
-			for (const p of change.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
+			for (const p of change.patches) {
+				patches.set(p.id, { ...patches.get(p.id), ...p.patch })
+			}
 			return shapes.map((s) => {
 				const p = patches.get(s.id)
 				return p === undefined ? s : { ...s, ...p }
@@ -545,10 +556,14 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 				.filter((s) => !gone.has(s.id))
 				.map((s) => {
 					// a connector attached to a removed shape keeps its last end, unattached
-					if (!isConnector(s)) return s
+					if (!isConnector(s)) {
+						return s
+					}
 					const fromGone = s.from?.shape !== undefined && gone.has(s.from.shape)
 					const toGone = s.to?.shape !== undefined && gone.has(s.to.shape)
-					if (!fromGone && !toGone) return s
+					if (!fromGone && !toGone) {
+						return s
+					}
 					const [a, b] = connectorEnds(index, s)
 					return {
 						...s,
@@ -571,7 +586,9 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 			})
 			const rest = shapes.filter((s) => !moving.has(s.id))
 			const at = change.before === null ? -1 : rest.findIndex((s) => s.id === change.before)
-			if (at >= 0) return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
+			if (at >= 0) {
+				return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
+			}
 			// on top: after the last shape of the new parent's subtree
 			const after = rest.reduce(
 				(last, s, i) =>
@@ -607,7 +624,9 @@ export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> =>
 
 const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const groups = shapes.filter((s) => s.kind === "group")
-	if (groups.length === 0) return shapes
+	if (groups.length === 0) {
+		return shapes
+	}
 	// one index, with each fitted group written back into it: every change to a page with hundreds
 	// of groups runs this, so it never indexes the page again per group
 	const index = indexScene(shapes)
@@ -622,11 +641,16 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 			return shape === undefined ? [] : [shape]
 		})
 		const bounds = union(kids.map((k) => boundsOf(live, k)))
-		if (bounds === null) now.delete(group.id)
-		else now.set(group.id, { ...now.get(group.id)!, ...bounds })
+		if (bounds === null) {
+			now.delete(group.id)
+		} else {
+			now.set(group.id, { ...now.get(group.id)!, ...bounds })
+		}
 	}
 	return shapes.flatMap((s) => {
-		if (s.kind !== "group") return [s]
+		if (s.kind !== "group") {
+			return [s]
+		}
 		const fitted = now.get(s.id)
 		return fitted === undefined ? [] : [fitted]
 	})
@@ -637,14 +661,18 @@ const alignOffset = (align: LayoutAlign, free: number) =>
 
 /** Places the children of every auto-layout frame, innermost first, and sizes hugging frames. */
 const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
-	if (!shapes.some((s) => s.layout !== undefined)) return shapes
+	if (!shapes.some((s) => s.layout !== undefined)) {
+		return shapes
+	}
 	const index = indexScene(shapes)
 	const frames = shapes
 		.filter((s) => s.layout !== undefined)
 		.sort((a, b) => ancestorsOf(index, b.id).length - ancestorsOf(index, a.id).length)
 	const moved = new Map<string, Shape>(shapes.map((s) => [s.id, s]))
 	const shift = (id: string, dx: number, dy: number) => {
-		if (dx === 0 && dy === 0) return
+		if (dx === 0 && dy === 0) {
+			return
+		}
 		for (const d of [moved.get(id)!, ...descendantsOf(index, id).map((s) => moved.get(s.id)!)]) {
 			moved.set(d.id, {
 				...d,
@@ -827,7 +855,9 @@ export const resizeChanges = (
 			place(c)
 		}
 	}
-	for (const id of roots) place(index.byId.get(id)!)
+	for (const id of roots) {
+		place(index.byId.get(id)!)
+	}
 	return patch(
 		[...all].map((id) => {
 			const s = index.byId.get(id)!
@@ -883,15 +913,31 @@ export const resizeBox = (
 		y0 = b.y,
 		x1 = b.x + b.w,
 		y1 = b.y + b.h
-	if (handle.includes("w")) x0 += dx
-	if (handle.includes("e")) x1 += dx
-	if (handle.includes("n")) y0 += dy
-	if (handle.includes("s")) y1 += dy
+	if (handle.includes("w")) {
+		x0 += dx
+	}
+	if (handle.includes("e")) {
+		x1 += dx
+	}
+	if (handle.includes("n")) {
+		y0 += dy
+	}
+	if (handle.includes("s")) {
+		y1 += dy
+	}
 	if (options.fromCenter === true) {
-		if (handle.includes("w")) x1 -= dx
-		if (handle.includes("e")) x0 -= dx
-		if (handle.includes("n")) y1 -= dy
-		if (handle.includes("s")) y0 -= dy
+		if (handle.includes("w")) {
+			x1 -= dx
+		}
+		if (handle.includes("e")) {
+			x0 -= dx
+		}
+		if (handle.includes("n")) {
+			y1 -= dy
+		}
+		if (handle.includes("s")) {
+			y0 -= dy
+		}
 	}
 	let next = boxFromPoints({ x: x0, y: y0 }, { x: x1, y: y1 })
 	if (options.keepRatio === true && b.w > 0 && b.h > 0) {
@@ -949,7 +995,9 @@ export const alignChanges = (
 				? null
 				: box(parent.x, parent.y, parent.w, parent.h)
 			: selectionBounds(index, roots)
-	if (target === null) return []
+	if (target === null) {
+		return []
+	}
 	return roots.map((id) => {
 		const b = boundsOf(index, index.byId.get(id)!)
 		const dx =
@@ -981,7 +1029,9 @@ export const distributeChanges = (
 ): ReadonlyArray<CanvasChange> => {
 	const index = indexScene(shapes)
 	const items = topmost(index, ids).map((id) => ({ id, b: boundsOf(index, index.byId.get(id)!) }))
-	if (items.length < 3) return []
+	if (items.length < 3) {
+		return []
+	}
 	const pos = (b: Box) => (axis === "x" ? b.x : b.y)
 	const size = (b: Box) => (axis === "x" ? b.w : b.h)
 	const sorted = [...items].sort((a, b) => pos(a.b) - pos(b.b))
@@ -1035,7 +1085,9 @@ export const runCommand = (
 	const index = indexScene(shapes)
 	const ids = topmost(index, selection)
 	const none = { changes: [], selection } as const
-	if (ids.length === 0) return none
+	if (ids.length === 0) {
+		return none
+	}
 	const siblingsOf = (id: string) => index.children.get(index.byId.get(id)?.parent ?? null) ?? []
 	switch (command) {
 		case "delete":
@@ -1049,8 +1101,9 @@ export const runCommand = (
 			const map = new Map<string, string>()
 			const rootsOut: Array<string> = []
 			for (const id of ids) {
-				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)])
+				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)]) {
 					map.set(s.id, newId(n++))
+				}
 			}
 			for (const id of ids) {
 				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)]) {
@@ -1110,7 +1163,9 @@ export const runCommand = (
 				const k = index.byId.get(id)?.kind
 				return k === "group" || k === "frame"
 			})
-			if (containers.length === 0) return none
+			if (containers.length === 0) {
+				return none
+			}
 			const changes: Array<CanvasChange> = []
 			const freed: Array<string> = []
 			for (const id of containers) {
@@ -1131,8 +1186,9 @@ export const runCommand = (
 				const siblings = siblingsOf(id).map((x) => x.id)
 				const at = siblings.indexOf(id)
 				const parent = s.parent ?? null
-				if (command === "front") changes.push(reparent([id], parent, null))
-				else if (command === "back")
+				if (command === "front") {
+					changes.push(reparent([id], parent, null))
+				} else if (command === "back") {
 					changes.push(
 						reparent(
 							[id],
@@ -1140,12 +1196,16 @@ export const runCommand = (
 							siblings[0] === id ? (siblings[1] ?? null) : (siblings[0] ?? null),
 						),
 					)
-				else if (command === "forward") {
-					if (at >= siblings.length - 1) continue
+				} else if (command === "forward") {
+					if (at >= siblings.length - 1) {
+						continue
+					}
 					changes.push(reparent([id], parent, siblings[at + 2] ?? null))
 				} else {
-					if (at <= 0) continue
-					changes.push(reparent([id], parent, siblings[at - 1]!))
+					if (at <= 0) {
+						continue
+					}
+					changes.push(reparent([id], parent, siblings[at - 1]))
 				}
 			}
 			return { changes, selection }
@@ -1288,7 +1348,9 @@ export const nextName = (shapes: ReadonlyArray<Shape>, kind: ShapeKind) => {
 	let n = 1
 	for (const s of shapes) {
 		const m = new RegExp(`^${base} (\\d+)$`, "u").exec(s.name)
-		if (m !== null) n = Math.max(n, Number(m[1]) + 1)
+		if (m !== null) {
+			n = Math.max(n, Number(m[1]) + 1)
+		}
 	}
 	return `${base} ${n}`
 }

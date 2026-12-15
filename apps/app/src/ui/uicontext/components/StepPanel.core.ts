@@ -4,14 +4,12 @@ import { AgentOption, AgentPicture } from "./domain/AgentOption.ts"
 import {
 	blankRule,
 	conditionsOf,
-	type MapperConditions,
 	MapperDataType,
 	MapperOperator,
-	type MapperRule,
-	type RuleGroups,
 	ruleGroups,
 	written,
 } from "./domain/Conditions.ts"
+import type { MapperConditions, MapperRule, RuleGroups } from "./domain/Conditions.ts"
 import { Notice } from "./domain/Notice.ts"
 import { Outcome } from "./domain/Outcome.ts"
 import { RunStatus } from "./domain/Run.ts"
@@ -260,8 +258,9 @@ export const tokenInfo = (p: StepPanelProps, token: string) =>
 
 const sideWords = (p: StepPanelProps, value: string, quote: boolean) => {
 	const { texts, pills } = segmentsOf(value)
-	if (pills.length === 1 && texts.every((t) => t.trim() === ""))
+	if (pills.length === 1 && texts.every((t) => t.trim() === "")) {
 		return tokenInfo(p, pills[0]!)?.field.label ?? "missing data"
+	}
 	const text = value
 		.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.label ?? "missing data")
 		.trim()
@@ -273,7 +272,9 @@ export const ruleWords = (p: StepPanelProps, field: MapperField): string | undef
 	const groups = ruleGroups(conditionsOf(field.value))
 		.map((g) => g.filter(written))
 		.filter((g) => g.length > 0)
-	if (groups.length === 0) return undefined
+	if (groups.length === 0) {
+		return undefined
+	}
 	const ops = field.operators ?? []
 	return groups
 		.map((g) =>

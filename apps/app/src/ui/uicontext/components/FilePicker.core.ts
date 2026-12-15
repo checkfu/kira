@@ -156,8 +156,9 @@ export const isImage = (file: Pick<PickedFile, "type" | "name">) =>
 /** Bytes as base64. */
 export const toBase64 = (bytes: Uint8Array): string => {
 	let out = ""
-	for (let i = 0; i < bytes.length; i += 0x8000)
-		out += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+	for (let i = 0; i < bytes.length; i += 0x80_00) {
+		out += String.fromCharCode(...bytes.subarray(i, i + 0x80_00))
+	}
 	return btoa(out)
 }
 
@@ -190,12 +191,16 @@ export const filePickerLayer = (source: FileSource): Layer.Layer<PickFiles> => {
 		Effect.gen(function* () {
 			const open =
 				from === "photos" ? source.photos?.({ multiple }) : source.files?.({ accept, multiple })
-			if (open === undefined) return yield* new PickFailed({ reason: "unavailable" })
+			if (open === undefined) {
+				return yield* new PickFailed({ reason: "unavailable" })
+			}
 			const answer = yield* Effect.tryPromise({
 				try: () => open,
 				catch: () => new PickFailed({ reason: "unavailable" }),
 			})
-			if (answer === "denied") return yield* new PickFailed({ reason: "denied" })
+			if (answer === "denied") {
+				return yield* new PickFailed({ reason: "denied" })
+			}
 			const chosen = (answer ?? []).slice(0, multiple ? undefined : 1).map((file): PickedFile => {
 				const name = file.name || nameOfUri(file.uri)
 				return {
@@ -209,17 +214,24 @@ export const filePickerLayer = (source: FileSource): Layer.Layer<PickFiles> => {
 				}
 			})
 			const kept = accept.length === 0 ? chosen : chosen.filter((file) => matchesType(file, accept))
-			if (kept.length === 0 && chosen.length > 0)
+			if (kept.length === 0 && chosen.length > 0) {
 				return yield* new PickFailed({ reason: "refused", file: chosen[0]!.name })
-			if (read === undefined) return kept
+			}
+			if (read === undefined) {
+				return kept
+			}
 			const unreadable = (file: PickedFile) => () =>
 				new PickFailed({ reason: "unreadable", file: file.name })
 			if (read === "bytes") {
 				return yield* Effect.forEach(kept, (file) =>
 					Effect.tryPromise({
 						try: async () => {
-							if (file.uri.startsWith("data:")) return toBase64(dataUriBytes(file.uri))
-							if (source.readBytes === undefined) throw new Error("no reader")
+							if (file.uri.startsWith("data:")) {
+								return toBase64(dataUriBytes(file.uri))
+							}
+							if (source.readBytes === undefined) {
+								throw new Error("no reader")
+							}
 							const bytes = await source.readBytes(file.uri)
 							return typeof bytes === "string" ? bytes : toBase64(bytes)
 						},
@@ -347,13 +359,17 @@ const samplePicker = (
 ) => {
 	const turns = { files: 0, photos: 0 }
 	const next = (from: PickFrom, accept: ReadonlyArray<string>, multiple: boolean): SourceAnswer => {
-		if (answer !== undefined) return answer(from)
+		if (answer !== undefined) {
+			return answer(from)
+		}
 		const pool = files.filter(
 			(file) =>
 				(from === "photos" ? isImage(file) : true) &&
 				(accept.length === 0 || matchesType(file, accept)),
 		)
-		if (pool.length === 0) return null
+		if (pool.length === 0) {
+			return null
+		}
 		const count = multiple ? Math.min(2, pool.length) : 1
 		const start = turns[from]
 		turns[from] += count

@@ -6,19 +6,15 @@ import {
 	BlockType,
 	contentLength,
 	deleteRange,
-	type Edit,
 	fromMarkdown,
 	indentOf,
 	inColumnOf,
-	type Inline,
 	emptyTable,
 	insertImage,
 	isPerson,
 	isTextBlock,
 	linkMentions,
 	makeBlock,
-	type MakeId,
-	type Mark,
 	MentionRef,
 	mentionRef,
 	newBlockId,
@@ -26,17 +22,18 @@ import {
 	paragraph,
 	parseInline,
 	plainText,
-	type Point,
 	pressEnter,
 	Range,
 	safeHref,
 	setType,
 	withChildren,
 } from "./Blocks.ts"
+import type { Edit, Inline, MakeId, Mark, Point } from "./Blocks.ts"
 import { appSteps, ButtonStep } from "./domain/BlockButton.ts"
 import { EditorComment } from "./domain/Comment.ts"
 import { Property } from "./domain/Record.ts"
-import { type IconName, iconPaths } from "./icons/paths.ts"
+import { iconPaths } from "./icons/paths.ts"
+import type { IconName } from "./icons/paths.ts"
 import { dateMentions } from "./domain/DateWords.ts"
 import { labels } from "./locale/labels.ts"
 import { editorLabels } from "./locale/en/editor.ts"
@@ -643,17 +640,25 @@ export const fuzzyIndexes = (query: string, text: string): ReadonlyArray<number>
 	for (const ch of q) {
 		let at = -1
 		for (let i = from; i < t.length; i += 1) {
-			if (t[i] !== ch) continue
+			if (t[i] !== ch) {
+				continue
+			}
 			const start = i === 0 || /[\s\-_/]/u.test(t[i - 1] ?? "")
-			if (at < 0) at = i
+			if (at < 0) {
+				at = i
+			}
 			if (start) {
 				at = i
 				break
 			}
 			// a letter right after the last match keeps the run going
-			if (out.length > 0 && i === out.at(-1)! + 1) break
+			if (out.length > 0 && i === out.at(-1)! + 1) {
+				break
+			}
 		}
-		if (at < 0) return null
+		if (at < 0) {
+			return null
+		}
 		out.push(at)
 		from = at + 1
 	}
@@ -663,24 +668,39 @@ export const fuzzyIndexes = (query: string, text: string): ReadonlyArray<number>
 /** How well `query` matches a label and its keywords: 0 for not at all. */
 export const fuzzyScore = (query: string, label: string, keywords: ReadonlyArray<string>) => {
 	const q = query.trim().toLowerCase()
-	if (q === "") return 1
+	if (q === "") {
+		return 1
+	}
 	const l = label.toLowerCase()
-	if (l === q) return 101
+	if (l === q) {
+		return 101
+	}
 	// a word the item is known by beats a longer name that only starts with it: "table" is a
 	// database before it is a table of contents
-	if (keywords.some((k) => k.toLowerCase() === q)) return 100
-	if (l.startsWith(q)) return 100 - l.length / 100
-	if (l.split(/\s+/u).some((word) => word.startsWith(q))) return 80
-	if (keywords.some((k) => k.toLowerCase().startsWith(q))) return 70
-	if (l.includes(q)) return 60
+	if (keywords.some((k) => k.toLowerCase() === q)) {
+		return 100
+	}
+	if (l.startsWith(q)) {
+		return 100 - l.length / 100
+	}
+	if (l.split(/\s+/u).some((word) => word.startsWith(q))) {
+		return 80
+	}
+	if (keywords.some((k) => k.toLowerCase().startsWith(q))) {
+		return 70
+	}
+	if (l.includes(q)) {
+		return 60
+	}
 	const indexes = fuzzyIndexes(q, label)
 	// the first letters of its words: "bl" for Bulleted list
 	if (
 		indexes !== null &&
 		q.length > 1 &&
 		indexes.every((i) => i === 0 || /\s/u.test(label[i - 1] ?? ""))
-	)
+	) {
 		return 75
+	}
 	if (indexes !== null) {
 		// tighter runs and earlier letters rank higher
 		const spread = indexes.at(-1)! - indexes[0]!
@@ -699,7 +719,9 @@ export const linkPages = (
 	limit = 6,
 ): ReadonlyArray<MentionOption> => {
 	const q = draft.trim()
-	if (q === "" || safeHref(q) !== undefined || /^[a-z][a-z0-9+.-]*:/iu.test(q)) return []
+	if (q === "" || safeHref(q) !== undefined || /^[a-z][a-z0-9+.-]*:/iu.test(q)) {
+		return []
+	}
 	return (
 		(options ?? [])
 			.filter((o) => o.kind === "page" && o.href !== undefined)
@@ -733,9 +755,13 @@ export const linkInField = (
 
 const labelMatch = (query: string, label: string) => {
 	const q = query.trim()
-	if (q === "") return undefined
+	if (q === "") {
+		return undefined
+	}
 	const at = label.toLowerCase().indexOf(q.toLowerCase())
-	if (at >= 0) return Array.from({ length: q.length }, (_, i) => at + i)
+	if (at >= 0) {
+		return Array.from({ length: q.length }, (_, i) => at + i)
+	}
 	return fuzzyIndexes(q, label) ?? undefined
 }
 
@@ -751,7 +777,9 @@ export const menuItems = (
 	/** offer File too (`fileItem`) */
 	files = false,
 ): ReadonlyArray<MenuItem> => {
-	if (trigger === null) return []
+	if (trigger === null) {
+		return []
+	}
 	if (trigger.kind === "link") {
 		return (props.linkChoices ?? []).map((command) => ({
 			_tag: "Command",
@@ -867,7 +895,9 @@ export const menuItems = (
 	}
 	const recentItems = recent.slice(0, 3).flatMap((key): ReadonlyArray<MenuItem> => {
 		const type = types.find(({ item }) => itemKey(item) === key)
-		if (type !== undefined) return [typeItem(type.item, `r:${key}`, t(from, "editor.groupRecent"))]
+		if (type !== undefined) {
+			return [typeItem(type.item, `r:${key}`, t(from, "editor.groupRecent"))]
+		}
 		const command = commands.find(({ command }) => `c:${command.id}` === key)
 		return command === undefined
 			? []
@@ -892,8 +922,11 @@ const gather = <T extends { readonly group: string }>(
 	const groups = new Map<string, Array<T>>()
 	for (const item of items) {
 		const list = groups.get(item.group)
-		if (list === undefined) groups.set(item.group, [item])
-		else list.push(item)
+		if (list === undefined) {
+			groups.set(item.group, [item])
+		} else {
+			list.push(item)
+		}
 	}
 	return [...groups.values()].flat()
 }
@@ -921,9 +954,13 @@ export const applyBlockType = (
 	const cleared = deleteRange(blocks, triggerRange(trigger))
 	const index = cleared.blocks.findIndex((b) => b.id === trigger.block)
 	const block = cleared.blocks[index]
-	if (block === undefined) return cleared
+	if (block === undefined) {
+		return cleared
+	}
 	const empty = isTextBlock(block) && contentLength(block.content) === 0
-	if (type === "image") return insertImage(cleared.blocks, block.id, undefined, makeId)
+	if (type === "image") {
+		return insertImage(cleared.blocks, block.id, undefined, makeId)
+	}
 	if (type === "divider" || type === "toc" || type === "button" || type === "table") {
 		const next = paragraph(makeId())
 		const divider: Block =
@@ -963,7 +1000,9 @@ export const pressButton = (
 ): { readonly blocks: ReadonlyArray<Block>; readonly steps: ReadonlyArray<ButtonStep> } => {
 	const index = blocks.findIndex((b) => b.id === id)
 	const button = blocks[index]
-	if (button === undefined || button.type !== "button") return { blocks, steps: [] }
+	if (button === undefined || button.type !== "button") {
+		return { blocks, steps: [] }
+	}
 	const made = (button.button?.steps ?? []).flatMap((step) =>
 		step.kind === "insert" ? fromMarkdown(step.markdown, makeId) : [],
 	)
@@ -1013,10 +1052,14 @@ const WRAPS: ReadonlyArray<readonly [Mark, string, string]> = [
 
 /** A block's text as its field shows it. Code is as written. */
 export const fieldText = (block: Block): string => {
-	if (block.type === "code") return plainText(block.content)
+	if (block.type === "code") {
+		return plainText(block.content)
+	}
 	return block.content
 		.map((inline) => {
-			if (inline.mention !== undefined) return `@${inline.mention.label}`
+			if (inline.mention !== undefined) {
+				return `@${inline.mention.label}`
+			}
 			const marked = WRAPS.reduce(
 				(text, [mark, open, close]) =>
 					inline.marks?.includes(mark) === true ? `${open}${text}${close}` : text,
@@ -1041,13 +1084,15 @@ const underlined = (content: ReadonlyArray<Inline>): ReadonlyArray<Inline> => {
 			continue
 		}
 		inline.text.split(/(<\/?u>)/u).forEach((part) => {
-			if (part === "<u>" || part === "</u>") on = part === "<u>"
-			else if (part !== "")
+			if (part === "<u>" || part === "</u>") {
+				on = part === "<u>"
+			} else if (part !== "") {
 				out.push({
 					...inline,
 					text: part,
 					...(on ? { marks: [...(inline.marks ?? []), "underline" as const] } : {}),
 				})
+			}
 		})
 	}
 	return normalize(out)
@@ -1059,7 +1104,9 @@ export const fieldContent = (
 	text: string,
 	refs: ReadonlyArray<MentionRef>,
 ): ReadonlyArray<Inline> => {
-	if (block.type === "code") return text === "" ? [] : [{ text }]
+	if (block.type === "code") {
+		return text === "" ? [] : [{ text }]
+	}
 	// Return makes a new block, so a line break only arrives pasted
 	return linkMentions(underlined(parseInline(text.replaceAll(/\r\n|[\r\n]/gu, " "))), refs)
 }
@@ -1089,12 +1136,16 @@ export const mentionRefsOf = (
 	blocks: ReadonlyArray<Block>,
 ): ReadonlyArray<MentionRef> => {
 	const refs = new Map<string, MentionRef>()
-	for (const block of blocks)
-		for (const inline of block.content)
-			if (inline.mention !== undefined)
+	for (const block of blocks) {
+		for (const inline of block.content) {
+			if (inline.mention !== undefined) {
 				refs.set(`${inline.mention.kind}:${inline.mention.id}`, inline.mention)
-	for (const o of props.mentionOptions ?? [])
+			}
+		}
+	}
+	for (const o of props.mentionOptions ?? []) {
 		refs.set(`${o.kind}:${o.id}`, mentionRef(o.kind, o.id, o.label, o.href, o.icon))
+	}
 	return [...refs.values()]
 }
 
@@ -1106,13 +1157,17 @@ export const fieldTrigger = (
 	refs: ReadonlyArray<MentionRef>,
 	mentions: boolean,
 ): Trigger | null => {
-	if (block.type === "code" || !isTextBlock(block)) return null
+	if (block.type === "code" || !isTextBlock(block)) {
+		return null
+	}
 	// `@` takes a few words ("next friday 3pm"), as the browser's editor does; `/` takes one
 	const before = text.slice(0, caret)
 	const match =
 		(mentions ? /(^|\s)(@)([^\s/@]*(?: [^\s/@]+){0,3} ?)$/u.exec(before) : null) ??
 		/(^|\s)([/@])([^\s/@]*)$/u.exec(before)
-	if (match === null || (match[2] === "@" && !mentions)) return null
+	if (match === null || (match[2] === "@" && !mentions)) {
+		return null
+	}
 	const at = match.index + match[1]!.length
 	return {
 		kind: match[2] === "/" ? "slash" : "mention",
@@ -1136,7 +1191,9 @@ export const typeInField = (
 	makeId: MakeId = newBlockId,
 ): { readonly blocks: ReadonlyArray<Block>; readonly caret: Point | null } => {
 	const block = blocks.find((b) => b.id === id)
-	if (block === undefined || !isTextBlock(block)) return { blocks, caret: null }
+	if (block === undefined || !isTextBlock(block)) {
+		return { blocks, caret: null }
+	}
 	const typed = withText(blocks, block, text, refs)
 	const shortcut = blockShortcut(
 		typed,
@@ -1156,7 +1213,9 @@ export const splitField = (
 	makeId: MakeId = newBlockId,
 ): Edit => {
 	const block = blocks.find((b) => b.id === id)
-	if (block === undefined) return { blocks, caret: { block: id, offset: 0 } }
+	if (block === undefined) {
+		return { blocks, caret: { block: id, offset: 0 } }
+	}
 	const typed = withText(blocks, block, text, refs)
 	const at = { block: id, offset: fieldOffset(block, text, caret, refs) }
 	return pressEnter(typed, { anchor: at, focus: at }, makeId)
@@ -1210,11 +1269,15 @@ export const dropBefore = (
 	dy: number,
 ): string | null | undefined => {
 	const box = boxes[id]
-	if (box === undefined) return undefined
+	if (box === undefined) {
+		return undefined
+	}
 	const carried = new Set(withChildren(blocks, [id]))
 	const middle = box.y + box.height / 2 + dy
 	const before = blocks.find((b) => {
-		if (carried.has(b.id)) return false
+		if (carried.has(b.id)) {
+			return false
+		}
 		const other = boxes[b.id]
 		return other !== undefined && middle < other.y + other.height / 2
 	})
@@ -1224,13 +1287,16 @@ export const dropBefore = (
 /** What a change to a field's text added: `now` less the start and end it shares with `was`. */
 export const pastedPart = (was: string, now: string) => {
 	let start = 0
-	while (start < was.length && start < now.length && was[start] === now[start]) start += 1
+	while (start < was.length && start < now.length && was[start] === now[start]) {
+		start += 1
+	}
 	let end = 0
 	while (
 		end < was.length - start &&
 		end < now.length - start &&
 		was[was.length - 1 - end] === now[now.length - 1 - end]
-	)
+	) {
 		end += 1
+	}
 	return now.slice(start, now.length - end)
 }

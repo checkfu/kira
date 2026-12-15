@@ -33,8 +33,9 @@ export const rulerStep = (zoom: number): { readonly major: number; readonly mino
 /** Each multiple of `step` from one world coordinate to another. */
 export const rulerMarks = (from: number, to: number, step: number): ReadonlyArray<number> => {
 	const marks: Array<number> = []
-	for (let n = Math.ceil(from / step); n * step <= to; n++)
+	for (let n = Math.ceil(from / step); n * step <= to; n++) {
 		marks.push(Math.round(n * step * 1e6) / 1e6 + 0)
+	}
 	return marks
 }
 
@@ -81,7 +82,9 @@ export const dropGuide = (
 	drag: { readonly axis: "x" | "y"; readonly index: number; readonly at: number },
 	deleted: boolean,
 ): ReadonlyArray<RulerGuide> => {
-	if (deleted) return guides.filter((_, i) => i !== drag.index)
+	if (deleted) {
+		return guides.filter((_, i) => i !== drag.index)
+	}
 	const guide: RulerGuide = { axis: drag.axis, at: drag.at }
 	return drag.index < 0 || drag.index >= guides.length
 		? [...guides, guide]

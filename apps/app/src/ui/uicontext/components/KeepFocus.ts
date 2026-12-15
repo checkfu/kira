@@ -22,13 +22,18 @@ export const KeepFocus = /* @__PURE__ */ Mount.makeStream("KeepFocus", {}, (node
 				}
 				const observer = new MutationObserver(() => {
 					const active = document.activeElement
-					if (last === -1 || (active !== null && active !== document.body && active.isConnected))
+					if (last === -1 || (active !== null && active !== document.body && active.isConnected)) {
 						return
+					}
 					const now = rows()
 					const row = now[Math.min(last, now.length - 1)]
 					const target = row?.querySelector<HTMLElement>(focusable) ?? row
-					if (target === undefined) return
-					if (target === row && !row.hasAttribute("tabindex")) row.setAttribute("tabindex", "-1")
+					if (target === undefined) {
+						return
+					}
+					if (target === row && !row.hasAttribute("tabindex")) {
+						row.setAttribute("tabindex", "-1")
+					}
 					target.focus({ preventScroll: true })
 				})
 				node.addEventListener("focusin", onFocusIn)

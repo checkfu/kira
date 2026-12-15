@@ -82,7 +82,9 @@ export type RecordLinksEvents = typeof RecordLinksEvents.Type
 /** A full http(s) address from what the reader typed ("code.example/x" gets https://), or null. */
 export const normalizeUrl = (text: string): string | null => {
 	const trimmed = text.trim()
-	if (trimmed === "" || /\s/u.test(trimmed)) return null
+	if (trimmed === "" || /\s/u.test(trimmed)) {
+		return null
+	}
 	const withScheme = /^[a-z][a-z0-9+.-]*:/iu.test(trimmed) ? trimmed : `https://${trimmed}`
 	try {
 		const url = new URL(withScheme)
@@ -137,8 +139,12 @@ export const shownLinks = (
 	model: RecordLinksModel,
 ): ReadonlyArray<RecordLink & { readonly pending?: boolean }> => {
 	const sent = model.sent
-	if (sent === null || refusal(props, model) !== null) return props.links
-	if (sent._tag === "Detach") return props.links.filter((l) => l.id !== sent.link)
+	if (sent === null || refusal(props, model) !== null) {
+		return props.links
+	}
+	if (sent._tag === "Detach") {
+		return props.links.filter((l) => l.id !== sent.link)
+	}
 	const stored = props.links.some((l) => l.url === sent.url)
 	return stored || inFlight(props, model) === null
 		? props.links
@@ -177,9 +183,13 @@ export const RecordLinksLogic = RecordLinksDefinition.logic({
 			ChangedUrl: ({ url }) => $.evolve({ url, invalid: false }),
 			ChangedTitle: ({ title }) => $.evolve({ title }),
 			SubmittedLink: () => {
-				if (!props.can.includes("attach") || busy) return $.model
+				if (!props.can.includes("attach") || busy) {
+					return $.model
+				}
 				const url = normalizeUrl(model.url)
-				if (url === null) return $.evolve({ invalid: true })
+				if (url === null) {
+					return $.evolve({ invalid: true })
+				}
 				const request = `${props.id}:attach:${model.seq + 1}`
 				const title = model.title.trim()
 				// the form closes at once; a refusal offers what was typed back
@@ -194,8 +204,9 @@ export const RecordLinksLogic = RecordLinksDefinition.logic({
 			},
 			ClickedCancel: () => $.evolve({ adding: false, url: "", title: "", invalid: false }),
 			ClickedRemove: ({ link }) => {
-				if (!props.can.includes("detach") || busy || !props.links.some((l) => l.id === link))
+				if (!props.can.includes("detach") || busy || !props.links.some((l) => l.id === link)) {
 					return $.model
+				}
 				const request = `${props.id}:detach:${model.seq + 1}`
 				return $.evolve({ seq: model.seq + 1, sent: { _tag: "Detach", request, link } }).emit(
 					RecordLinksEvents.RequestedDetach({ request, link }),

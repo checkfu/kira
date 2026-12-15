@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import { applyChanges, type CanvasChange, Shape } from "./Scene.ts"
+import { applyChanges, Shape } from "./Scene.ts"
+import type { CanvasChange } from "./Scene.ts"
 
 // Undo and redo for a scene, as plain data an app keeps in its Model. Each entry is a whole scene
 // and the selection that went with it: scenes share every unchanged shape object, so snapshots are
@@ -35,8 +36,9 @@ export const commit = (
 	changes: ReadonlyArray<CanvasChange>,
 	options: { readonly selection?: ReadonlyArray<string>; readonly group?: string } = {},
 ): Edit => {
-	if (changes.length === 0)
+	if (changes.length === 0) {
 		return options.selection === undefined ? state : { ...state, selection: options.selection }
+	}
 	const merge = options.group !== undefined && options.group === state.history.group
 	const past = merge
 		? state.history.past
@@ -54,7 +56,9 @@ export const canRedo = (history: SceneHistory) => history.future.length > 0
 
 export const undo = (state: Edit): Edit => {
 	const last = state.history.past[state.history.past.length - 1]
-	if (last === undefined) return state
+	if (last === undefined) {
+		return state
+	}
 	return {
 		shapes: last.shapes,
 		selection: last.selection,
@@ -68,7 +72,9 @@ export const undo = (state: Edit): Edit => {
 
 export const redo = (state: Edit): Edit => {
 	const next = state.history.future[0]
-	if (next === undefined) return state
+	if (next === undefined) {
+		return state
+	}
 	return {
 		shapes: next.shapes,
 		selection: next.selection,
@@ -86,7 +92,9 @@ export const redo = (state: Edit): Edit => {
  * that's gone. It isn't a step of its own. `stored` maps each preview to its address.
  */
 export const storeImages = <S extends Edit>(state: S, stored: ReadonlyMap<string, string>): S => {
-	if (stored.size === 0) return state
+	if (stored.size === 0) {
+		return state
+	}
 	const swap = (shapes: ReadonlyArray<Shape>) => storedShapes(shapes, stored)
 	const steps = (list: SceneHistory["past"]) =>
 		list.map((step) => {
@@ -112,7 +120,9 @@ export const storedShapes = (
 	let changed = false
 	const next = shapes.map((s) => {
 		const src = s.uploading === true && s.src !== undefined ? stored.get(s.src) : undefined
-		if (src === undefined) return s
+		if (src === undefined) {
+			return s
+		}
 		changed = true
 		const { uploading: _, ...rest } = s
 		return { ...rest, src }
@@ -143,7 +153,9 @@ export const carriedOver = (
 			return had !== undefined && alike(had, shape) ? [] : [[shape.id, shape] as const]
 		}),
 	)
-	if (removed.size === 0 && changed.size === 0) return history
+	if (removed.size === 0 && changed.size === 0) {
+		return history
+	}
 	const step = (one: SceneHistory["past"][number]) => {
 		const held = new Set(one.shapes.map((shape) => shape.id))
 		const shapes = [

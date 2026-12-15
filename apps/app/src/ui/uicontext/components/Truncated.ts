@@ -19,7 +19,9 @@ const cutShort = (target: Element | null): HTMLElement | undefined => {
 			style.webkitLineClamp !== "none" &&
 			style.webkitLineClamp !== "" &&
 			el.scrollHeight > el.clientHeight + 1
-		if (ellipsis || clamped) return el
+		if (ellipsis || clamped) {
+			return el
+		}
 	}
 	return undefined
 }
@@ -32,18 +34,26 @@ let under: Element | null = null
 
 const over = (event: Event) => {
 	under = event.target instanceof Element ? event.target : null
-	if (resting !== undefined) clearTimeout(resting)
+	if (resting !== undefined) {
+		clearTimeout(resting)
+	}
 	resting = setTimeout(rested, REST_MS)
 }
 
 const rested = () => {
 	resting = undefined
-	if (under === null || !under.isConnected || !under.matches(":hover")) return
+	if (under === null || !under.isConnected || !under.matches(":hover")) {
+		return
+	}
 	const el = cutShort(under)
 	// a title of its own, or around it, already says it
-	if (el === undefined || el.closest("[title]") !== null) return
-	const text = (el.textContent ?? "").replace(/\s+/gu, " ").trim()
-	if (text === "") return
+	if (el === undefined || el.closest("[title]") !== null) {
+		return
+	}
+	const text = (el.textContent ?? "").replaceAll(/\s+/gu, " ").trim()
+	if (text === "") {
+		return
+	}
 	el.title = text
 	given.add(el)
 }

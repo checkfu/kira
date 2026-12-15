@@ -1,13 +1,8 @@
 import { Schema } from "effect"
-import {
-	ChartFormat,
-	ChartSeries,
-	ChartStatus,
-	type ChartColor,
-	type ChartX,
-	ChartXAxis,
-} from "./Data.ts"
-import { formatTick, formatValue, formatX, tickFormatter, timeOf, type TimeUnit } from "./Format.ts"
+import { ChartFormat, ChartSeries, ChartStatus, ChartXAxis } from "./Data.ts"
+import type { ChartColor, ChartX } from "./Data.ts"
+import { formatTick, formatValue, formatX, tickFormatter, timeOf } from "./Format.ts"
+import type { TimeUnit } from "./Format.ts"
 import {
 	bands,
 	decimate,
@@ -17,10 +12,10 @@ import {
 	niceTicks,
 	round,
 	stack,
-	type Ticks,
 	timeTicks,
 	unitFor,
 } from "./Scale.ts"
+import type { Ticks } from "./Scale.ts"
 
 // What a line, area, bar or combo chart draws, from its props and a width: the axes, the ticks and
 // their labels, each series' paths, and the values at an x. Pure, with no host, so the browser's
@@ -182,18 +177,26 @@ export const linePath = (
 	let d = ""
 	let run: Array<readonly [number, number]> = []
 	const flush = () => {
-		if (run.length === 0) return
-		if (curve === "smooth") d += monotonePath(run)
-		else if (curve === "step") {
+		if (run.length === 0) {
+			return
+		}
+		if (curve === "smooth") {
+			d += monotonePath(run)
+		} else if (curve === "step") {
 			run.forEach(
 				([x, y], i) => (d += i === 0 ? `M${round(x)},${round(y)}` : `H${round(x)}V${round(y)}`),
 			)
-		} else run.forEach(([x, y], i) => (d += `${i === 0 ? "M" : "L"}${round(x)},${round(y)}`))
+		} else {
+			run.forEach(([x, y], i) => (d += `${i === 0 ? "M" : "L"}${round(x)},${round(y)}`))
+		}
 		run = []
 	}
 	for (const point of points) {
-		if (point === null) flush()
-		else run.push(point)
+		if (point === null) {
+			flush()
+		} else {
+			run.push(point)
+		}
 	}
 	flush()
 	return d
@@ -215,22 +218,27 @@ const align = (series: ReadonlyArray<ChartSeries>, time: boolean): Aligned => {
 	if (shared) {
 		const xs = first.map((p, i) => (time ? timeOf(p.x) : i))
 		const sorted = !time || xs.every((x, i) => i === 0 || x >= (xs[i - 1] ?? x))
-		if (sorted)
+		if (sorted) {
 			return {
 				keys: first.map((p) => p.x),
 				xs,
 				values: series.map((s) => s.points.map((p) => p.y)),
 			}
+		}
 	}
 	const order = new Map<string, { readonly x: ChartX; readonly at: number }>()
 	for (const s of series) {
 		for (const p of s.points) {
 			const id = String(p.x)
-			if (!order.has(id)) order.set(id, { x: p.x, at: time ? timeOf(p.x) : order.size })
+			if (!order.has(id)) {
+				order.set(id, { x: p.x, at: time ? timeOf(p.x) : order.size })
+			}
 		}
 	}
 	const entries = [...order.values()]
-	if (time) entries.sort((a, b) => a.at - b.at)
+	if (time) {
+		entries.sort((a, b) => a.at - b.at)
+	}
 	const indexOf = new Map(entries.map((e, i) => [String(e.x), i]))
 	return {
 		keys: entries.map((e) => e.x),
@@ -239,7 +247,9 @@ const align = (series: ReadonlyArray<ChartSeries>, time: boolean): Aligned => {
 			const row = new Array<number | null>(entries.length).fill(null)
 			for (const p of s.points) {
 				const i = indexOf.get(String(p.x))
-				if (i !== undefined) row[i] = p.y
+				if (i !== undefined) {
+					row[i] = p.y
+				}
 			}
 			return row
 		}),
@@ -249,7 +259,9 @@ const align = (series: ReadonlyArray<ChartSeries>, time: boolean): Aligned => {
 const alignCache = new WeakMap<object, { readonly time: boolean; readonly aligned: Aligned }>()
 const alignedOf = (series: ReadonlyArray<ChartSeries>, time: boolean) => {
 	const cached = alignCache.get(series)
-	if (cached !== undefined && cached.time === time) return cached.aligned
+	if (cached !== undefined && cached.time === time) {
+		return cached.aligned
+	}
 	const aligned = align(series, time)
 	alignCache.set(series, { time, aligned })
 	return aligned
@@ -280,7 +292,9 @@ export const chartLayout = (
 		props.locale,
 	].join("|")
 	const cached = layoutCache.get(props.series)
-	if (cached !== undefined && cached.key === key) return cached.layout
+	if (cached !== undefined && cached.key === key) {
+		return cached.layout
+	}
 	const layout = computeLayout(props, width, hidden)
 	layoutCache.set(props.series, { key, layout })
 	return layout
@@ -323,7 +337,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 		for (let i = 0; i < n; i++) {
 			const extent = stacked ? stackedValues[v]?.[i] : undefined
 			const y = row[i]
-			if (y === null || y === undefined) continue
+			if (y === null || y === undefined) {
+				continue
+			}
 			const [a, b] = extent ?? [y, y]
 			if (end) {
 				endLo = Math.min(endLo, a)
@@ -334,7 +350,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 			}
 		}
 	})
-	if (!Number.isFinite(lo)) [lo, hi] = [0, 0]
+	if (!Number.isFinite(lo)) {
+		;[lo, hi] = [0, 0]
+	}
 	// bars and areas grow from zero, so their axis always holds it; a line's may start nearer its data
 	const needsZero = (end: boolean) =>
 		props.zero !== false ||
@@ -343,8 +361,12 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 				onEnd(props.series[s] as ChartSeries) === end &&
 				kindOf(props.series[s] as ChartSeries) !== "line",
 		)
-	if (needsZero(false)) [lo, hi] = [Math.min(0, lo), Math.max(0, hi)]
-	if (percent) [lo, hi] = [0, 1]
+	if (needsZero(false)) {
+		;[lo, hi] = [Math.min(0, lo), Math.max(0, hi)]
+	}
+	if (percent) {
+		;[lo, hi] = [0, 1]
+	}
 
 	const tickCount = Math.max(2, Math.round((horizontal ? width : height) / (horizontal ? 110 : 56)))
 	// all zeros: whole steps, not 0.25s
@@ -403,7 +425,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	// sideways bars with one series label their tips, so leave room for the longest value
 	const tipLabels = horizontal && visible.length === 1 && !stacked
 	const tipFormat = props.series[visible[0] ?? 0]?.format ?? format
-	if (tipLabels)
+	if (tipLabels) {
 		right = Math.max(
 			right,
 			Math.max(
@@ -411,6 +433,7 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 				...(values[visible[0] ?? 0] ?? []).map((v) => textWidth(formatValue(v, tipFormat, locale))),
 			) + 10,
 		)
+	}
 	const plotRight = Math.max(left + 10, width - right)
 	const plotBottom = height - bottom
 
@@ -444,8 +467,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 	// category labels, thinned so they never collide, always keeping the last
 	const xTicks: Array<Layout["xTicks"][number]> = []
 	if (horizontal) {
-		for (let i = 0; i < n; i++)
+		for (let i = 0; i < n; i++) {
 			xTicks.push({ at: band.center(i), label: fit(keyLabel(i), left - 12), anchor: "end" })
+		}
 	} else if (time && !banded && timeScale !== undefined) {
 		const t = timeTicks(
 			xs[0] ?? 0,
@@ -462,21 +486,26 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 		const natural = Math.max(...keys.map((_, i) => textWidth(keyLabel(i))))
 		const widest = (time ? natural : Math.min(natural, Math.max(room / n - 8, 56))) + 14
 		const every = Math.max(1, Math.ceil((n * widest) / Math.max(1, room)))
-		for (let i = n - 1; i >= 0; i -= every)
+		for (let i = n - 1; i >= 0; i -= every) {
 			xTicks.push({
 				at: position(i),
 				label: time ? keyLabel(i) : fit(keyLabel(i), every * (room / n) - 16),
 				anchor: "middle",
 			})
+		}
 		xTicks.reverse()
 	}
 	for (let i = 0; i < xTicks.length; i++) {
 		const tick = xTicks[i]
-		if (tick === undefined || horizontal) continue
+		if (tick === undefined || horizontal) {
+			continue
+		}
 		const half = textWidth(tick.label) / 2
-		if (tick.at - half < 0) xTicks[i] = { ...tick, anchor: "start", at: Math.max(0, tick.at - 4) }
-		else if (tick.at + half > width)
+		if (tick.at - half < 0) {
+			xTicks[i] = { ...tick, anchor: "start", at: Math.max(0, tick.at - 4) }
+		} else if (tick.at + half > width) {
 			xTicks[i] = { ...tick, anchor: "end", at: Math.min(width, tick.at + 4) }
+		}
 	}
 	// a label pulled in from an edge can land on its neighbour: drop the neighbour, keep the ends
 	const extent = (tick: Layout["xTicks"][number]) => {
@@ -491,8 +520,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 		for (let i = xTicks.length - 2; i >= 0; i--) {
 			const next = xTicks[i + 1]
 			const tick = xTicks[i]
-			if (next !== undefined && tick !== undefined && extent(tick)[1] + 8 > extent(next)[0])
+			if (next !== undefined && tick !== undefined && extent(tick)[1] + 8 > extent(next)[0]) {
 				xTicks.splice(i, 1)
+			}
 		}
 	}
 
@@ -515,7 +545,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 		const extents = stacked ? stackedValues[v] : undefined
 		const topOf = (i: number): number | null => {
 			const y = row[i]
-			if (y === null || y === undefined) return null
+			if (y === null || y === undefined) {
+				return null
+			}
 			const extent = extents?.[i]
 			return scale(extent === undefined || extent === null ? y : y >= 0 ? extent[1] : extent[0])
 		}
@@ -534,23 +566,27 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 						other !== 0 &&
 						Math.sign(other) === Math.sign(y) &&
 						kindOf(props.series[visible[later] ?? 0] as ChartSeries) === "bar"
-					)
+					) {
 						return false
+					}
 				}
 				return true
 			}
 			for (let i = 0; i < n; i++) {
 				const y = row[i]
-				if (y === null || y === undefined) continue
+				if (y === null || y === undefined) {
+					continue
+				}
 				if (y === 0) {
 					// nothing to draw, but a labelled bar still says it's zero
-					if (tipLabels)
+					if (tipLabels) {
 						valueLabels.push({
 							key: `${s}-${i}`,
 							x: scale(0) + 6,
 							y: band.center(i),
 							text: formatValue(0, tipFormat, locale),
 						})
+					}
 					continue
 				}
 				const extent = extents?.[i]
@@ -566,7 +602,9 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 					? base + (y >= 0 ? inset : -inset)
 					: base - (y >= 0 ? inset : -inset)
 				const radius = stacked && !stackTop(i) ? 0 : 4
-				if (Math.abs(end - baseAt) < 0.5 && !isBase) continue
+				if (Math.abs(end - baseAt) < 0.5 && !isBase) {
+					continue
+				}
 				bars.push({ key: i, d: roundedBar(start, baseAt, barWidth, end, radius, horizontal) })
 				if (tipLabels) {
 					const text = formatValue(y, tipFormat, locale)
@@ -593,8 +631,11 @@ const computeLayout = (props: ChartProps, width: number, hidden: ReadonlyArray<s
 		if (kind === "area") {
 			const runs: Array<Array<number>> = [[]]
 			for (const i of indices) {
-				if (tops[i] === null) runs.push([])
-				else runs[runs.length - 1]?.push(i)
+				if (tops[i] === null) {
+					runs.push([])
+				} else {
+					runs[runs.length - 1]?.push(i)
+				}
 			}
 			area = runs
 				.filter((r) => r.length > 0)
@@ -678,20 +719,27 @@ export const indexAt = (
 	y: number,
 ): number | null => {
 	const n = layout.keys.length
-	if (n === 0) return null
+	if (n === 0) {
+		return null
+	}
 	if (layout.banded) {
 		const along = horizontal ? y - layout.top : x - layout.left
 		const span = horizontal ? layout.bottom - layout.top : layout.right - layout.left
 		return Math.max(0, Math.min(n - 1, Math.floor((along / span) * n)))
 	}
-	if (n === 1) return 0
+	if (n === 1) {
+		return 0
+	}
 	// positions rise with the index, so search them
 	let lo = 0
 	let hi = n - 1
 	while (lo < hi) {
 		const mid = (lo + hi) >> 1
-		if (layout.position(mid) < x) lo = mid + 1
-		else hi = mid
+		if (layout.position(mid) < x) {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
 	}
 	return lo > 0 && Math.abs(layout.position(lo - 1) - x) <= Math.abs(layout.position(lo) - x)
 		? lo - 1

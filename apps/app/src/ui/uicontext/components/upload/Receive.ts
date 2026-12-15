@@ -24,7 +24,9 @@ const editable = (target: EventTarget | null) =>
 
 /** A pasted file with a name: an image pasted has none, and gets one from its type, "Pasted image.png". */
 export const pastedNamed = (file: File): File => {
-	if (file.name !== "" && file.name !== "image.png") return file
+	if (file.name !== "" && file.name !== "image.png") {
+		return file
+	}
 	const ext = file.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "bin"
 	return new File([file], `Pasted ${file.type.startsWith("image/") ? "image" : "file"}.${ext}`, {
 		type: file.type,
@@ -37,7 +39,9 @@ export const pastedNamed = (file: File): File => {
  * screenshot tool, which arrive as items.
  */
 export const pastedFiles = (data: DataTransfer | null): ReadonlyArray<File> => {
-	if (data === null) return []
+	if (data === null) {
+		return []
+	}
 	const files = [...data.files]
 	const fromItems =
 		files.length > 0
@@ -73,7 +77,9 @@ export const ReceiveFiles = Mount.makeStream(
 				let pageDepth = 0
 				let last: "none" | "page" | "zone" = "none"
 				const report = (where: "none" | "page" | "zone") => {
-					if (where === last) return
+					if (where === last) {
+						return
+					}
 					last = where
 					Queue.offerUnsafe(queue, { _tag: "Over", where })
 				}
@@ -85,30 +91,44 @@ export const ReceiveFiles = Mount.makeStream(
 					report("none")
 				}
 				const take = (files: ReadonlyArray<File>, via: "drop" | "paste") => {
-					if (files.length > 0) Queue.offerUnsafe(queue, { _tag: "Files", files, via })
+					if (files.length > 0) {
+						Queue.offerUnsafe(queue, { _tag: "Files", files, via })
+					}
 				}
 
 				const zoneEnter = (event: DragEvent) => {
-					if (current.disabled || !carriesFiles(event)) return
+					if (current.disabled || !carriesFiles(event)) {
+						return
+					}
 					event.preventDefault()
 					zoneDepth++
 					report(where())
 				}
 				const zoneOver = (event: DragEvent) => {
-					if (current.disabled || !carriesFiles(event)) return
+					if (current.disabled || !carriesFiles(event)) {
+						return
+					}
 					event.preventDefault()
-					if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "copy"
+					if (event.dataTransfer !== null) {
+						event.dataTransfer.dropEffect = "copy"
+					}
 					// a drag that started outside the window enters a child first; count it once
-					if (zoneDepth === 0) zoneDepth = 1
+					if (zoneDepth === 0) {
+						zoneDepth = 1
+					}
 					report(where())
 				}
 				const zoneLeave = (event: DragEvent) => {
-					if (current.disabled || !carriesFiles(event)) return
+					if (current.disabled || !carriesFiles(event)) {
+						return
+					}
 					zoneDepth = Math.max(0, zoneDepth - 1)
 					report(where())
 				}
 				const zoneDrop = (event: DragEvent) => {
-					if (current.disabled || !carriesFiles(event)) return
+					if (current.disabled || !carriesFiles(event)) {
+						return
+					}
 					event.preventDefault()
 					// the page's listener mustn't take it a second time
 					event.stopPropagation()
@@ -118,28 +138,41 @@ export const ReceiveFiles = Mount.makeStream(
 				}
 
 				const pageEnter = (event: DragEvent) => {
-					if (current.disabled || !current.page || !carriesFiles(event)) return
+					if (current.disabled || !current.page || !carriesFiles(event)) {
+						return
+					}
 					pageDepth++
 					report(where())
 				}
 				const pageOver = (event: DragEvent) => {
-					if (current.disabled || !current.page || !carriesFiles(event)) return
+					if (current.disabled || !current.page || !carriesFiles(event)) {
+						return
+					}
 					// without this the browser opens a file dropped beside the zone in place of the app
 					event.preventDefault()
-					if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "copy"
-					if (pageDepth === 0) pageDepth = 1
+					if (event.dataTransfer !== null) {
+						event.dataTransfer.dropEffect = "copy"
+					}
+					if (pageDepth === 0) {
+						pageDepth = 1
+					}
 					report(where())
 				}
 				const pageLeave = (event: DragEvent) => {
-					if (current.disabled || !current.page || !carriesFiles(event)) return
+					if (current.disabled || !current.page || !carriesFiles(event)) {
+						return
+					}
 					pageDepth = Math.max(0, pageDepth - 1)
 					// leaving the window reports a leave with no element to go to
-					if (event.relatedTarget === null && pageDepth > 0) pageDepth = 0
+					if (event.relatedTarget === null && pageDepth > 0) {
+						pageDepth = 0
+					}
 					report(where())
 				}
 				const pageDrop = (event: DragEvent) => {
-					if (current.disabled || !current.page || !carriesFiles(event) || event.defaultPrevented)
+					if (current.disabled || !current.page || !carriesFiles(event) || event.defaultPrevented) {
 						return
+					}
 					event.preventDefault()
 					const files = [...(event.dataTransfer?.files ?? [])]
 					reset()
@@ -149,18 +182,25 @@ export const ReceiveFiles = Mount.makeStream(
 				const ended = () => reset()
 
 				const paste = (event: ClipboardEvent) => {
-					if (current.disabled || event.defaultPrevented) return
+					if (current.disabled || event.defaultPrevented) {
+						return
+					}
 					const inside = event.target instanceof Node && node.contains(event.target)
-					if (!inside && !current.page) return
+					if (!inside && !current.page) {
+						return
+					}
 					const files = pastedFiles(event.clipboardData)
-					if (files.length === 0) return
+					if (files.length === 0) {
+						return
+					}
 					// a text field elsewhere keeps text; files have nowhere else to go, so they come here
 					if (
 						!inside &&
 						editable(event.target) &&
 						(event.clipboardData?.types ?? []).includes("text/plain")
-					)
+					) {
 						return
+					}
 					event.preventDefault()
 					take(files, "paste")
 				}
@@ -169,7 +209,9 @@ export const ReceiveFiles = Mount.makeStream(
 					Stream.runForEach(changes, (next) =>
 						Effect.sync(() => {
 							current = next
-							if (next.disabled) reset()
+							if (next.disabled) {
+								reset()
+							}
 						}),
 					),
 				)
@@ -225,15 +267,20 @@ export const ShowThumbnail = Mount.makeStream(
 					node.addEventListener("error", failed)
 					node.addEventListener("load", loaded)
 					let url: string | null = null
-					if (args.src !== undefined) node.src = args.src
-					else if (args.file !== undefined && typeof URL.createObjectURL === "function") {
+					if (args.src !== undefined) {
+						node.src = args.src
+					} else if (args.file !== undefined && typeof URL.createObjectURL === "function") {
 						url = URL.createObjectURL(args.file)
 						node.src = url
-					} else node.hidden = true
+					} else {
+						node.hidden = true
+					}
 					return () => {
 						node.removeEventListener("error", failed)
 						node.removeEventListener("load", loaded)
-						if (url !== null) URL.revokeObjectURL(url)
+						if (url !== null) {
+							URL.revokeObjectURL(url)
+						}
 					}
 				}),
 				(release) => Effect.sync(release),

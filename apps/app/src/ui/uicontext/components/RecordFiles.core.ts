@@ -113,8 +113,12 @@ export const shownFiles = (
 	model: RecordFilesModel,
 ): ReadonlyArray<RecordFile & { readonly pending?: boolean }> => {
 	const sent = inFlight(props, model)
-	if (sent === null) return props.files
-	if (sent._tag === "Remove") return props.files.filter((f) => f.id !== sent.file)
+	if (sent === null) {
+		return props.files
+	}
+	if (sent._tag === "Remove") {
+		return props.files.filter((f) => f.id !== sent.file)
+	}
 	return [
 		...props.files,
 		...sent.files
@@ -152,7 +156,9 @@ export const RecordFilesLogic = /* @__PURE__ */ RecordFilesDefinition.logic({
 				props.locale,
 			)
 			const next = { over: false, picking: false, refused, pickFailed: false }
-			if (accepted.length === 0 || !adds || busy) return $.evolve(next)
+			if (accepted.length === 0 || !adds || busy) {
+				return $.evolve(next)
+			}
 			const request = `${props.id}:add:${model.seq + 1}`
 			return $.evolve({
 				...next,
@@ -166,7 +172,9 @@ export const RecordFilesLogic = /* @__PURE__ */ RecordFilesDefinition.logic({
 			case "MovedDrag":
 				return model.over === message.over ? model : $.evolve({ over: message.over })
 			case "PressedPick": {
-				if (!adds || busy || model.picking) return model
+				if (!adds || busy || model.picking) {
+					return model
+				}
 				return $.evolve({ picking: true, refused: [], pickFailed: false }).run(
 					PickFiles.make({ from: message.from, multiple: true }).pipe(
 						Command.match({
@@ -193,8 +201,9 @@ export const RecordFilesLogic = /* @__PURE__ */ RecordFilesDefinition.logic({
 					!props.can.includes("remove") ||
 					busy ||
 					!props.files.some((f) => f.id === message.file)
-				)
+				) {
 					return model
+				}
 				const request = `${props.id}:remove:${model.seq + 1}`
 				return $.evolve({
 					seq: model.seq + 1,

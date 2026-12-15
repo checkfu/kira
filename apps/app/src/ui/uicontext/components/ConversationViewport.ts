@@ -115,7 +115,9 @@ const watchScrollport = (viewport: HTMLElement, resized: () => void, scrolled: (
 	const resize = new ResizeObserver(resized)
 	resize.observe(viewport)
 	const content = viewport.firstElementChild
-	if (content !== null) resize.observe(content)
+	if (content !== null) {
+		resize.observe(content)
+	}
 	viewport.addEventListener("scroll", scrolled, { passive: true })
 	return () => {
 		resize.disconnect()
@@ -125,7 +127,9 @@ const watchScrollport = (viewport: HTMLElement, resized: () => void, scrolled: (
 
 const jumpToBottom = (viewport: HTMLElement, focus: boolean) => {
 	viewport.scrollTop = viewport.scrollHeight
-	if (focus) viewport.focus({ preventScroll: true })
+	if (focus) {
+		viewport.focus({ preventScroll: true })
+	}
 }
 
 export interface ConversationScrollState {
@@ -139,18 +143,30 @@ function attachScrollport(viewport: HTMLElement, report: (state: ConversationScr
 	let lastState: ConversationScrollState | undefined
 
 	const sync = (scrolled: boolean) => {
-		if (viewport.clientHeight === 0) return
+		if (viewport.clientHeight === 0) {
+			return
+		}
 		const top = viewport.scrollTop
 		const bottom = viewport.scrollHeight - viewport.clientHeight
 		const atBottom = bottom - top <= bottomTolerance
-		if (!atBottom && lastTop - top > bottomTolerance) following = false
+		if (!atBottom && lastTop - top > bottomTolerance) {
+			following = false
+		}
 		// Growing a page that initially fits must leave it at the top. A resize or an
 		// upward clamp from shrinking content doesn't count as arriving at the end.
-		if (scrolled && atBottom && bottom > bottomTolerance && top > lastTop) following = true
-		if (following && !atBottom) viewport.scrollTop = bottom
-		if (scrolled || following) lastTop = viewport.scrollTop
+		if (scrolled && atBottom && bottom > bottomTolerance && top > lastTop) {
+			following = true
+		}
+		if (following && !atBottom) {
+			viewport.scrollTop = bottom
+		}
+		if (scrolled || following) {
+			lastTop = viewport.scrollTop
+		}
 		const canJump = !following && bottom > bottomTolerance
-		if (lastState?.following === following && lastState.canJump === canJump) return
+		if (lastState?.following === following && lastState.canJump === canJump) {
+			return
+		}
 		lastState = { following, canJump }
 		report(lastState)
 	}
@@ -190,7 +206,9 @@ export const AttachConversationViewport = Mount.makeStream(
 				let lastJump = initial.jump
 				yield* Stream.runForEach(changes, ({ jump }) =>
 					Effect.sync(() => {
-						if (jump === lastJump) return
+						if (jump === lastJump) {
+							return
+						}
 						lastJump = jump
 						observer.jump()
 					}),
@@ -220,7 +238,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	let opening = true
 
 	const follow = (next: boolean) => {
-		if (following === next) return
+		if (following === next) {
+			return
+		}
 		following = next
 		options.report(Message.FollowingChanged({ following: next }))
 	}
@@ -233,7 +253,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		const above =
 			node !== null &&
 			node.getBoundingClientRect().bottom < viewport.getBoundingClientRect().top + 4
-		if (above === unreadAbove) return
+		if (above === unreadAbove) {
+			return
+		}
 		unreadAbove = above
 		options.report(Message.UnreadAboveChanged({ above }))
 	}
@@ -251,7 +273,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	}
 
 	const sync = () => {
-		if (viewport.clientHeight === 0) return
+		if (viewport.clientHeight === 0) {
+			return
+		}
 		const top = viewport.scrollTop
 		const bottom = viewport.scrollHeight - viewport.clientHeight
 		if (bottom - top <= bottomTolerance) {
@@ -264,7 +288,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 				follow(false)
 				opening = false
 			}
-			if (following) viewport.scrollTop = bottom
+			if (following) {
+				viewport.scrollTop = bottom
+			}
 			previousTop = viewport.scrollTop
 		}
 		remember()
@@ -282,7 +308,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	// open at the unread line, a third of the way down, when it's further up than one screen
 	const openAtUnread = () => {
 		const start = unreadNode()
-		if (!opening || start === null || viewport.clientHeight === 0) return
+		if (!opening || start === null || viewport.clientHeight === 0) {
+			return
+		}
 		opening = false
 		const offset =
 			start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
@@ -325,7 +353,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		},
 		jumpToUnread: () => {
 			const node = unreadNode()
-			if (node === null) return
+			if (node === null) {
+				return
+			}
 			const offset = node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
 			// a little room above the line, so it reads as the start of what's new
 			viewport.scrollTop += offset - 8
@@ -392,10 +422,16 @@ const ObserveViewport = Mount.makeStream(
 					Effect.sync(() => {
 						const previous = last
 						last = next
-						if (next.unread !== previous.unread) observer.setUnread(next.unread)
+						if (next.unread !== previous.unread) {
+							observer.setUnread(next.unread)
+						}
 						const go = movedBy(previous, next)
-						if (go === "unread") return observer.jumpToUnread()
-						if (go !== null) observer.jump(go === "asked")
+						if (go === "unread") {
+							return observer.jumpToUnread()
+						}
+						if (go !== null) {
+							observer.jump(go === "asked")
+						}
 					}),
 				).pipe(Effect.forkScoped)
 			}),

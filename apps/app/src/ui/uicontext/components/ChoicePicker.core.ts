@@ -30,8 +30,9 @@ export const newChoiceItem = (field: Property, query: string): ReadonlyArray<Cho
 		field.create === undefined ||
 		name === "" ||
 		(field.kind !== "select" && field.kind !== "multiSelect")
-	)
+	) {
 		return []
+	}
 	const same = name.toLocaleLowerCase()
 	return choicesOf(field).some((o) => o.label.toLocaleLowerCase() === same)
 		? []
@@ -46,10 +47,15 @@ export const choiceDigits = (
 	const digits = new Map<string, string>()
 	let next = 1
 	for (const item of items) {
-		if (item.create !== undefined) continue
-		if (item.value === none) digits.set(item.value, "0")
-		else {
-			if (next <= 9) digits.set(item.value, String(next))
+		if (item.create !== undefined) {
+			continue
+		}
+		if (item.value === none) {
+			digits.set(item.value, "0")
+		} else {
+			if (next <= 9) {
+				digits.set(item.value, String(next))
+			}
 			next += 1
 		}
 	}
@@ -66,7 +72,13 @@ export const digitPick = (
 	previous: string,
 	query: string,
 ): string | undefined => {
-	if (previous !== "" || !/^[0-9]$/u.test(query)) return undefined
-	for (const [value, digit] of choiceDigits(items, none)) if (digit === query) return value
+	if (previous !== "" || !/^[0-9]$/u.test(query)) {
+		return undefined
+	}
+	for (const [value, digit] of choiceDigits(items, none)) {
+		if (digit === query) {
+			return value
+		}
+	}
 	return undefined
 }

@@ -4,7 +4,8 @@ import { Schema } from "effect"
 import { CopyButton } from "./CopyButton.ts"
 import { formatCount } from "./domain/Format.ts"
 import { RunStatus } from "./domain/Run.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 import { Citation } from "./Cite.ts"
 
@@ -308,7 +309,9 @@ export const callSummary = (call: Pick<ToolCall, "summary" | "sources">) =>
 
 /** The host a source lives on, for its line: "docs.example.dev". */
 export const hostOf = (citation: Citation) => {
-	if (citation.source !== undefined) return citation.source
+	if (citation.source !== undefined) {
+		return citation.source
+	}
 	const match = /^https?:\/\/(?:www\.)?([^/?#]+)/iu.exec(citation.href ?? "")
 	return match?.[1]
 }
@@ -440,7 +443,9 @@ export const ToolCalls = <M>(
 					.children(ToolCallRow(h, call, options.key === undefined ? {} : { key: options.key })),
 			),
 		)
-	if (calls.length < 2 || calls.some(running)) return rows
+	if (calls.length < 2 || calls.some(running)) {
+		return rows
+	}
 	const found = new Set(calls.flatMap((c) => (c.sources ?? []).map((s) => s.href ?? s.id))).size
 	return h.details
 		.attrs(sx(styles.group, stylex.defaultMarker()))

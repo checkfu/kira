@@ -2,7 +2,8 @@ import type { Html } from "effect/ui/html"
 import { Slider as KitSlider } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { formatNumber } from "./domain/Format.ts"
-import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import { sx, visuallyHidden } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { touchArea } from "./touch.stylex.ts"
 import {
 	color,
@@ -78,7 +79,7 @@ const styles = stylex.create({
 	indicator: {
 		position: "absolute",
 		insetBlock: 0,
-		// eslint-disable-next-line no-restricted-syntax -- the kit measures from the left
+		// the kit measures from the left
 		left: "var(--slider-indicator-start)",
 		inlineSize: "var(--slider-indicator-size)",
 		borderRadius: "inherit",
@@ -87,12 +88,12 @@ const styles = stylex.create({
 	thumb: {
 		position: "absolute",
 		insetBlockStart: "50%",
-		// eslint-disable-next-line no-restricted-syntax -- the kit measures from the left
+		// the kit measures from the left
 		left: "var(--slider-thumb-position)",
 		boxSizing: "border-box",
 		inlineSize: 16,
 		blockSize: 16,
-		// eslint-disable-next-line no-restricted-syntax -- centers on a position measured from the left
+		// centers on a position measured from the left
 		marginLeft: -8,
 		marginBlockStart: `calc(-1 * ${space.md})`,
 		borderRadius: corner.pill,
@@ -128,7 +129,7 @@ const styles = stylex.create({
 	bubble: {
 		position: "absolute",
 		insetBlockEnd: "calc(100% + 8px)",
-		// eslint-disable-next-line no-restricted-syntax -- centered over the thumb, the same either way
+		// centered over the thumb, the same either way
 		left: "50%",
 		paddingBlock: space.xxs,
 		paddingInline: space.sm,
@@ -258,7 +259,7 @@ export const Slider = <M, V extends number | Range>(h: Html.H<M>, options: Slide
 	return KitSlider(h, {
 		...(options.key === undefined ? {} : { key: options.key }),
 		props: {
-			value: options.value as number | ReadonlyArray<number>,
+			value: options.value,
 			min,
 			max,
 			step,

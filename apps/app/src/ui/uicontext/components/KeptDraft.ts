@@ -45,8 +45,11 @@ export class KeepDraft extends Command.Service<KeepDraft>()("uicontext/KeptDraft
 	static readonly layer = this.toLayer(({ key, text }) => {
 		const write = Effect.sync(() => {
 			try {
-				if (text.trim() === "") sessionStorage.removeItem(storedAt(key))
-				else sessionStorage.setItem(storedAt(key), encodeKept({ text }))
+				if (text.trim() === "") {
+					sessionStorage.removeItem(storedAt(key))
+				} else {
+					sessionStorage.setItem(storedAt(key), encodeKept({ text }))
+				}
 			} catch {
 				// nothing to keep it in
 			}

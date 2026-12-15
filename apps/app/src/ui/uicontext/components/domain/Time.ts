@@ -29,7 +29,9 @@ export const formatTime = (
 	options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" },
 ) => {
 	const date = value instanceof Date ? value : new Date(value)
-	if (Number.isNaN(date.getTime())) return typeof value === "string" ? value : ""
+	if (Number.isNaN(date.getTime())) {
+		return typeof value === "string" ? value : ""
+	}
 	return dateFormat(format.locale, {
 		...options,
 		...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
@@ -45,7 +47,9 @@ export const formatTimeRange = (
 ) => {
 	const from = new Date(start)
 	const to = new Date(end)
-	if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return ""
+	if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+		return ""
+	}
 	return dateFormat(format.locale, {
 		...options,
 		...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
@@ -95,9 +99,13 @@ export const relativeTime = (
 	style: "long" | "narrow" = "long",
 ) => {
 	const date = new Date(iso)
-	if (Number.isNaN(date.getTime())) return iso
+	if (Number.isNaN(date.getTime())) {
+		return iso
+	}
 	const reference = new Date(now ?? "")
-	if (now === undefined || Number.isNaN(reference.getTime())) return formatTime(iso, format)
+	if (now === undefined || Number.isNaN(reference.getTime())) {
+		return formatTime(iso, format)
+	}
 	const seconds = (date.getTime() - reference.getTime()) / 1000
 	if (Math.abs(seconds) >= WEEK) {
 		return formatTime(
@@ -110,7 +118,9 @@ export const relativeTime = (
 	}
 	const rtf = new Intl.RelativeTimeFormat(format.locale, { numeric: "auto", style })
 	for (const [unit, size] of UNITS) {
-		if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit)
+		if (Math.abs(seconds) >= size) {
+			return rtf.format(Math.round(seconds / size), unit)
+		}
 	}
 	return rtf.format(0, "minute")
 }
@@ -138,19 +148,23 @@ const calendarDay = (date: Date, timeZone: string | undefined) => {
 export const formatStamp = (iso: string, now: string, format: TimeFormat = {}) => {
 	const date = new Date(iso)
 	const today = new Date(now)
-	if (Number.isNaN(date.getTime()) || Number.isNaN(today.getTime())) return iso
+	if (Number.isNaN(date.getTime()) || Number.isNaN(today.getTime())) {
+		return iso
+	}
 	const zone = format.timeZone === undefined ? {} : { timeZone: format.timeZone }
 	const then = calendarDay(date, format.timeZone)
 	const current = calendarDay(today, format.timeZone)
 	const days = current.day - then.day
-	if (days <= 0)
+	if (days <= 0) {
 		return new Intl.DateTimeFormat(format.locale, { timeStyle: "short", ...zone }).format(date)
+	}
 	if (days === 1) {
 		const word = new Intl.RelativeTimeFormat(format.locale, { numeric: "auto" }).format(-1, "day")
 		return word.charAt(0).toLocaleUpperCase(format.locale) + word.slice(1)
 	}
-	if (days < 7)
+	if (days < 7) {
 		return new Intl.DateTimeFormat(format.locale, { weekday: "long", ...zone }).format(date)
+	}
 	return new Intl.DateTimeFormat(format.locale, {
 		month: "short",
 		day: "numeric",
@@ -165,15 +179,27 @@ export const formatStamp = (iso: string, now: string, format: TimeFormat = {}) =
  */
 export const formatAge = (iso: string, now: string, format: TimeFormat = {}) => {
 	const ms = Date.parse(now) - Date.parse(iso)
-	if (Number.isNaN(ms)) return iso
+	if (Number.isNaN(ms)) {
+		return iso
+	}
 	const minutes = Math.floor(ms / 60_000)
-	if (minutes < 1) return "now"
-	if (minutes < 60) return `${minutes}m`
+	if (minutes < 1) {
+		return "now"
+	}
+	if (minutes < 60) {
+		return `${minutes}m`
+	}
 	const hours = Math.floor(minutes / 60)
-	if (hours < 24) return `${hours}h`
+	if (hours < 24) {
+		return `${hours}h`
+	}
 	const days = Math.floor(hours / 24)
-	if (days < 7) return `${days}d`
-	if (days < 28) return `${Math.floor(days / 7)}w`
+	if (days < 7) {
+		return `${days}d`
+	}
+	if (days < 28) {
+		return `${Math.floor(days / 7)}w`
+	}
 	return formatTime(iso, format, { month: "short", day: "numeric" })
 }
 
@@ -217,7 +243,9 @@ const unit = (
 /** A length of time: "1.2 sec", "3 min 4 sec", "1 hr 2 min". */
 export const formatDuration = (ms: number, locale?: string) => {
 	const seconds = ms / 1000
-	if (seconds < 60) return unit(seconds, "second", locale, seconds < 10 ? 1 : 0)
+	if (seconds < 60) {
+		return unit(seconds, "second", locale, seconds < 10 ? 1 : 0)
+	}
 	const minutes = Math.floor(seconds / 60)
 	if (minutes < 60) {
 		const rest = Math.round(seconds - minutes * 60)
@@ -234,11 +262,19 @@ export const formatDuration = (ms: number, locale?: string) => {
 
 /** "2.4s", "1m 12s": how long a call took. */
 export const formatElapsed = (ms: number) => {
-	if (!Number.isFinite(ms) || ms < 0) return "—"
-	if (ms < 1000) return `${Math.max(0, Math.round(ms / 100) / 10)}s`
+	if (!Number.isFinite(ms) || ms < 0) {
+		return "—"
+	}
+	if (ms < 1000) {
+		return `${Math.max(0, Math.round(ms / 100) / 10)}s`
+	}
 	const s = Math.round(ms / 1000)
-	if (s < 60) return `${s}s`
+	if (s < 60) {
+		return `${s}s`
+	}
 	const m = Math.floor(s / 60)
-	if (m < 60) return `${m}m ${s % 60}s`
+	if (m < 60) {
+		return `${m}m ${s % 60}s`
+	}
 	return `${Math.floor(m / 60)}h ${m % 60}m`
 }

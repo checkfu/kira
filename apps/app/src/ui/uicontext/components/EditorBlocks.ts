@@ -2,7 +2,8 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { touchArea } from "./touch.stylex.ts"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import {
 	color,
@@ -19,15 +20,11 @@ import {
 	family,
 } from "./tokens.stylex.ts"
 import {
-	type Block,
 	columnRuns,
 	headingsOf,
 	indentOf,
-	type Inline,
 	isListLike,
 	folds,
-	type Mark,
-	type MentionRef,
 	numbering,
 	imageSrc,
 	isMath,
@@ -38,7 +35,9 @@ import {
 	safeHref,
 	tableRows,
 } from "./Blocks.ts"
-import { parseTex, type Tex } from "./Tex.ts"
+import type { Block, Inline, Mark, MentionRef } from "./Blocks.ts"
+import { parseTex } from "./Tex.ts"
+import type { Tex } from "./Tex.ts"
 import { editor } from "./editor.stylex.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { labels } from "./Locale.ts"
@@ -1099,7 +1098,9 @@ export const headingAnchor = (id: string) => `heading-${id}`
  */
 export const textDirection = (text: string): "ltr" | "rtl" | undefined => {
 	const first = /\p{L}/u.exec(text)?.[0]
-	if (first === undefined) return undefined
+	if (first === undefined) {
+		return undefined
+	}
 	return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u.test(first) ? "rtl" : "ltr"
 }
 
@@ -1420,8 +1421,9 @@ const inlineView = <M>(h: Html.H<M>, inline: Inline) => {
 						.children(...marked),
 				]
 	const href = inline.href === undefined ? undefined : safeHref(inline.href)
-	if (href !== undefined)
+	if (href !== undefined) {
 		return h.a.attrs({ href, rel: "noopener noreferrer", ...sx(blockStyles.link) }).children(...run)
+	}
 	return run.length === 1 ? run[0]! : h.span.children(...run)
 }
 
@@ -1563,7 +1565,9 @@ export const BlocksView = <M>(
 			case "image": {
 				const picture = block.image
 				const src = picture === undefined ? undefined : imageSrc(picture.src)
-				if (picture === undefined || src === undefined) return h.div.attrs(attrs)
+				if (picture === undefined || src === undefined) {
+					return h.div.attrs(attrs)
+				}
 				const caption = plainText(block.content)
 				return h.figure.attrs(attrs).children(
 					h.img.attrs({
@@ -1579,7 +1583,9 @@ export const BlocksView = <M>(
 			}
 			case "embed": {
 				const e = block.embed
-				if (e === undefined) return h.div.attrs(attrs)
+				if (e === undefined) {
+					return h.div.attrs(attrs)
+				}
 				if (e.media === "math") {
 					// an equation: typeset from the TeX in `detail`; what the subset can't read shows as written
 					const source = e.detail ?? ""
@@ -1838,8 +1844,9 @@ export const BlocksView = <M>(
 					end < to &&
 					indentOf(blocks[end]!) > indentOf(block) &&
 					blocks[end]!.column === block.column
-				)
+				) {
 					end += 1
+				}
 				out.push(toggle(block, index, place(index + 1, end)))
 				index = end
 				continue
@@ -1854,8 +1861,9 @@ export const BlocksView = <M>(
 				index < to &&
 				blocks[index]!.type === block.type &&
 				blocks[index]!.column === block.column
-			)
+			) {
 				index += 1
+			}
 			const run = blocks.slice(start, index)
 			const list = block.type === "numbered" ? h.ol : h.ul
 			out.push(

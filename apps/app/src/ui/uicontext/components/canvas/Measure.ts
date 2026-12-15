@@ -20,7 +20,9 @@ const wraps = new Map<string, ReadonlyArray<string>>()
 
 /** The browser's own measure, made when first asked for; null where there is none. */
 const measurer = () => {
-	if (pen !== undefined) return pen
+	if (pen !== undefined) {
+		return pen
+	}
 	pen = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")
 	return pen
 }
@@ -33,7 +35,9 @@ export const forgetMeasures = () => {
 
 /** Keeps an answer, starting over once there are too many. */
 const keep = <A>(held: Map<string, A>, key: string, value: A): A => {
-	if (held.size >= KEPT) held.clear()
+	if (held.size >= KEPT) {
+		held.clear()
+	}
 	held.set(key, value)
 	return value
 }
@@ -44,14 +48,20 @@ const fontOf = (font: Measured) =>
 
 /** How wide one line of text is, in the canvas's units. */
 export const textWidth = (text: string, font: Measured): number => {
-	if (text === "") return 0
+	if (text === "") {
+		return 0
+	}
 	const spacing = [...text].length * font.letterSpacing
 	const ctx = measurer()
-	if (ctx === null) return text.length * font.size * AVERAGE + spacing
+	if (ctx === null) {
+		return text.length * font.size * AVERAGE + spacing
+	}
 	const face = fontOf(font)
 	const key = `${face}\n${text}`
 	const known = widths.get(key)
-	if (known !== undefined) return known + spacing
+	if (known !== undefined) {
+		return known + spacing
+	}
 	ctx.font = face
 	return keep(widths, key, ctx.measureText(text).width) + spacing
 }
@@ -67,7 +77,9 @@ const PIECES =
 export const wrapLines = (text: string, width: number, font: Measured): ReadonlyArray<string> => {
 	const key = `${width} ${font.letterSpacing} ${fontOf(font)}\n${text}`
 	const known = wraps.get(key)
-	if (known !== undefined) return known
+	if (known !== undefined) {
+		return known
+	}
 	const fits = (line: string) => textWidth(line.trimEnd(), font) <= width
 	const lines = text.split("\n").flatMap((para) => {
 		const out: Array<string> = []

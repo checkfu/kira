@@ -1,13 +1,8 @@
 import type { Side } from "./Elbow.ts"
-import { type Box, box, center, intersects, type Point } from "./Geometry.ts"
-import {
-	boundsOf,
-	isConnector,
-	isContainer,
-	isHidden,
-	type SceneIndex,
-	type Shape,
-} from "./Scene.ts"
+import { box, center, intersects } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
+import { boundsOf, isConnector, isContainer, isHidden } from "./Scene.ts"
+import type { SceneIndex, Shape } from "./Scene.ts"
 
 // A flowchart made and walked with the arrow keys: where a shape joined to the one picked goes, and
 // which shape is next along the lines that join them.
@@ -60,12 +55,16 @@ export const stepsBeside = (
 		.map((s) => boundsOf(index, s))
 	const free = (b: Box) => !taken.some((each) => intersects(each, b))
 	const row = Array.from({ length: count }, (_, i) => place(i - (count - 1) / 2))
-	if (row.every(free)) return row
+	if (row.every(free)) {
+		return row
+	}
 	// in the middle, then one to each side in turn: there is always room further out
 	const found: Array<Box> = []
 	for (let n = 0; found.length < count; n++) {
 		const b = place(n % 2 === 1 ? (n + 1) / 2 : -n / 2)
-		if (free(b) || n > taken.length * 4 + count * 2) found.push(b)
+		if (free(b) || n > taken.length * 4 + count * 2) {
+			found.push(b)
+		}
 	}
 	return found
 }
@@ -73,7 +72,9 @@ export const stepsBeside = (
 /** The shapes a line or an arrow joins to this one, either way. */
 const joinedTo = (index: SceneIndex, id: string): ReadonlyArray<string> => {
 	const found = [...index.byId.values()].flatMap((s) => {
-		if (!isConnector(s) || s.from?.shape === undefined || s.to?.shape === undefined) return []
+		if (!isConnector(s) || s.from?.shape === undefined || s.to?.shape === undefined) {
+			return []
+		}
 		return s.from.shape === id ? [s.to.shape] : s.to.shape === id ? [s.from.shape] : []
 	})
 	return [...new Set(found)].filter((each) => each !== id && index.byId.has(each))
@@ -91,12 +92,16 @@ export const stepToward = (
 ): string | null | undefined => {
 	const from = index.byId.get(id)
 	const joined = joinedTo(index, id)
-	if (from === undefined || joined.length === 0) return undefined
+	if (from === undefined || joined.length === 0) {
+		return undefined
+	}
 	const c = center(boundsOf(index, from))
 	const nearest = (ids: ReadonlyArray<string>) => {
 		const that = ids.flatMap((each) => {
 			const shape = index.byId.get(each)
-			if (shape === undefined || isHidden(index, shape)) return []
+			if (shape === undefined || isHidden(index, shape)) {
+				return []
+			}
 			const p = center(boundsOf(index, shape))
 			const dx = p.x - c.x,
 				dy = p.y - c.y

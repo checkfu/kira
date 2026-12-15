@@ -79,7 +79,9 @@ export const personaWords = {
 /** A face for an agent that has none yet, fixed by its id, so it keeps it everywhere. */
 export const personaFor = (id: string): Persona => {
 	let hash = 0
-	for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+	for (let i = 0; i < id.length; i++) {
+		hash = (hash * 31 + id.charCodeAt(i)) >>> 0
+	}
 	return {
 		shape: personaShapes[hash % personaShapes.length]!,
 		color: personaColors[(hash >>> 3) % personaColors.length]!,

@@ -1,4 +1,5 @@
-import { type Box, center, type Point } from "./Geometry.ts"
+import { center } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
 
 // The way an elbow goes from one shape to another: square at every corner, leaving each shape
 // straight out of the side it is on, and round both of them. Only the two shapes it joins are in its
@@ -106,12 +107,19 @@ const wayRound = (
 	cost[start] = 0
 	for (;;) {
 		let state = -1
-		for (let each = 0; each < states; each++)
-			if (done[each] === 0 && cost[each]! < (state < 0 ? Infinity : cost[state]!)) state = each
-		if (state < 0) return null
+		for (let each = 0; each < states; each++) {
+			if (done[each] === 0 && cost[each]! < (state < 0 ? Infinity : cost[state]!)) {
+				state = each
+			}
+		}
+		if (state < 0) {
+			return null
+		}
 		if (state === goal) {
 			const way: Array<Point> = []
-			for (let each = state; each >= 0; each = before[each]!) way.unshift(at(each >> 2))
+			for (let each = state; each >= 0; each = before[each]!) {
+				way.unshift(at(each >> 2))
+			}
 			return way
 		}
 		done[state] = 1
@@ -122,22 +130,30 @@ const wayRound = (
 			row = Math.floor(n / xs.length)
 		for (let side = 0; side < 4; side++) {
 			// never back the way it came
-			if (side === (going + 2) % 4) continue
+			if (side === (going + 2) % 4) {
+				continue
+			}
 			const out = OUT[SIDES[side]!]
 			// a turn on the spot, or a step straight on
 			const turns = side !== going
 			const c = column + (turns ? 0 : out.x),
 				r = row + (turns ? 0 : out.y)
-			if (c < 0 || r < 0 || c >= xs.length || r >= ys.length) continue
+			if (c < 0 || r < 0 || c >= xs.length || r >= ys.length) {
+				continue
+			}
 			const q = { x: xs[c]!, y: ys[r]! }
 			const half = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
-			if (!turns && (within(rooms[0], half) || within(rooms[1], half))) continue
+			if (!turns && (within(rooms[0], half) || within(rooms[1], half))) {
+				continue
+			}
 			// of two ways as good, the one that turns in the middle
 			const aside = out.x === 0 ? Math.abs(p.x - middle.x) : Math.abs(p.y - middle.y)
 			const sum =
 				cost[state]! + (turns ? CORNER + aside * 0.001 : Math.abs(q.x - p.x) + Math.abs(q.y - p.y))
 			const to = (r * xs.length + c) * 4 + side
-			if (sum >= cost[to]!) continue
+			if (sum >= cost[to]!) {
+				continue
+			}
 			cost[to] = sum
 			before[to] = state
 		}

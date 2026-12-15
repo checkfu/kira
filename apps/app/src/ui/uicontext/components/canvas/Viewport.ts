@@ -1,5 +1,6 @@
 import { designArchive, LAYERS_DRAG, readPaste } from "./Clipboard.ts"
-import { Component, Mount, type View } from "effect/ui"
+import { Component, Mount } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
@@ -22,30 +23,15 @@ import {
 } from "../tokens.stylex.ts"
 import { touchArea } from "../touch.stylex.ts"
 import { arrowLabel } from "./ArrowLabel.ts"
-import { type Hold, sideMiddles } from "./Binding.ts"
-import {
-	boxToScreen,
-	type Camera,
-	gridSpacing,
-	toScreen,
-	toWorld,
-	visibleBounds,
-	zoomLabel,
-} from "./Camera.ts"
+import { sideMiddles } from "./Binding.ts"
+import type { Hold } from "./Binding.ts"
+import { boxToScreen, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
+import type { Camera } from "./Camera.ts"
 import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
 import { boardCss, defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
-import {
-	type Box,
-	box,
-	boxFromPoints,
-	center,
-	inkPath,
-	intersects,
-	type Point,
-	round,
-	union,
-} from "./Geometry.ts"
+import { box, boxFromPoints, center, inkPath, intersects, round, union } from "./Geometry.ts"
+import type { Box, Point } from "./Geometry.ts"
 import { cornersOnScreen, handlePoints, turnPoint, shapesIn } from "./Hit.ts"
 import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
 import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
@@ -54,18 +40,15 @@ import {
 	boundsOf,
 	connectorEnds,
 	connectorRoute,
-	type HandleName,
 	handles,
-	type PathNode,
 	indexScene,
 	isConnector,
 	isHidden,
 	isLocked,
-	type SceneIndex,
 	selectionBounds,
-	type Shape,
 	topmost,
 } from "./Scene.ts"
+import type { HandleName, PathNode, SceneIndex, Shape } from "./Scene.ts"
 import { hintOf } from "./Hints.ts"
 import { linkAddress } from "./ShapeLink.ts"
 import { headedLine } from "./Heads.ts"
@@ -86,15 +69,8 @@ import {
 	stickyHeight,
 	stickyTextHeight,
 } from "./Sketch.ts"
-import {
-	formatSize,
-	type Gap,
-	type Guide,
-	labelSize,
-	type Measure,
-	measureBetween,
-	measureLabelAt,
-} from "./Snap.ts"
+import { formatSize, labelSize, measureBetween, measureLabelAt } from "./Snap.ts"
+import type { Gap, Guide, Measure } from "./Snap.ts"
 import {
 	canEdit,
 	CanvasViewportLogic,
@@ -103,10 +79,7 @@ import {
 	creatingBox,
 	creatingEnds,
 	grownSteps,
-	type KeyFocus,
 	keysReach,
-	type CanvasViewportModel,
-	type CanvasViewportProps,
 	defaultFont,
 	minimapFrame,
 	namedFrames,
@@ -119,6 +92,7 @@ import {
 	withWordsFont,
 	worksControl,
 } from "./Viewport.core.ts"
+import type { KeyFocus, CanvasViewportModel, CanvasViewportProps } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
 import { outlinesData, outlinesOf, pathData } from "./Path.ts"
@@ -201,7 +175,9 @@ const GlideCursor = /* @__PURE__ */ Mount.make(
 						draw()
 						frame = 0
 						last = 0
-					} else frame = requestAnimationFrame(step)
+					} else {
+						frame = requestAnimationFrame(step)
+					}
 				}
 				const to = (next: typeof first) => {
 					target = next
@@ -212,7 +188,9 @@ const GlideCursor = /* @__PURE__ */ Mount.make(
 						return
 					}
 					draw()
-					if (frame === 0) frame = requestAnimationFrame(step)
+					if (frame === 0) {
+						frame = requestAnimationFrame(step)
+					}
 				}
 				draw()
 				return { to, stop: () => cancelAnimationFrame(frame) }
@@ -226,7 +204,9 @@ const GlideCursor = /* @__PURE__ */ Mount.make(
 
 /** The image files dropped or pasted: on the clipboard a copied image comes as an item, not a file. */
 const filesIn = (data: DataTransfer | null): ReadonlyArray<File> => {
-	if (data === null) return []
+	if (data === null) {
+		return []
+	}
 	return data.files.length > 0
 		? [...data.files]
 		: [...data.items]
@@ -248,7 +228,9 @@ const readSvg = (file: File, done: (shapes: ReadonlyArray<Shape>) => void) => {
 			svg: text,
 			name: file.name.replace(/\.svg$/iu, ""),
 		})
-		if (pasted?._tag === "Layers") done(pasted.shapes)
+		if (pasted?._tag === "Layers") {
+			done(pasted.shapes)
+		}
 	})
 }
 
@@ -301,13 +283,18 @@ export const readImage = (
  * those from the key's code.
  */
 const keyOf = (e: KeyboardEvent) => {
-	if (e.shiftKey && /^Digit\d$/u.test(e.code)) return e.code.slice(5)
-	if (e.altKey && /^Key[A-Z]$/u.test(e.code)) return e.code.slice(3).toLowerCase()
+	if (e.shiftKey && /^Digit\d$/u.test(e.code)) {
+		return e.code.slice(5)
+	}
+	if (e.altKey && /^Key[A-Z]$/u.test(e.code)) {
+		return e.code.slice(3).toLowerCase()
+	}
 	if (
 		(e.altKey || (e.shiftKey && (e.metaKey || e.ctrlKey))) &&
 		(e.code === "BracketLeft" || e.code === "BracketRight")
-	)
+	) {
 		return e.code === "BracketLeft" ? "[" : "]"
+	}
 	return e.key
 }
 
@@ -383,7 +370,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 					}
 					const schedule = () => {
-						if (frame === 0) frame = requestAnimationFrame(flush)
+						if (frame === 0) {
+							frame = requestAnimationFrame(flush)
+						}
 					}
 					// while captured, the event target is the viewport: find what's under the pointer instead
 					const hitAt = (e: PointerEvent) => {
@@ -415,7 +404,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					let holding: { readonly timer: number; readonly x: number; readonly y: number } | null =
 						null
 					const letGo = () => {
-						if (holding !== null) clearTimeout(holding.timer)
+						if (holding !== null) {
+							clearTimeout(holding.timer)
+						}
 						holding = null
 					}
 					const hold = (e: PointerEvent) => {
@@ -436,7 +427,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					// the menu around the canvas leaves a field and the bars on it their own right click and hold
 					const keepOwnMenu = (e: Event) => {
-						if (ui(e)) e.stopPropagation()
+						if (ui(e)) {
+							e.stopPropagation()
+						}
 					}
 					const handlesOnScreen = () =>
 						[...node.querySelectorAll("[data-handle]")].map((each) => {
@@ -464,8 +457,11 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						}
 						if (e.pointerType === "touch" && !ui(e)) {
 							fingers.set(e.pointerId, local(e))
-							if (fingers.size === 1) hold(e)
-							else letGo()
+							if (fingers.size === 1) {
+								hold(e)
+							} else {
+								letGo()
+							}
 							if (fingers.size === 2) {
 								e.preventDefault()
 								if (pressed !== null) {
@@ -475,7 +471,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								}
 								return
 							}
-							if (fingers.size > 2) return
+							if (fingers.size > 2) {
+								return
+							}
 						}
 						const map = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
 						if (map !== null && e.button === 0) {
@@ -487,7 +485,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							onMinimap(e)
 							return
 						}
-						if (ui(e) || pressed !== null) return
+						if (ui(e) || pressed !== null) {
+							return
+						}
 						// a Mac's Control click is its right click, and the browser opens the menu for it
 						const control = e.button === 0 && e.ctrlKey && isMac()
 						if (e.button === 2 || control) {
@@ -499,10 +499,12 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							)
 							return
 						}
-						if (e.button !== 0 && e.button !== 1) return
+						if (e.button !== 0 && e.button !== 1) {
+							return
+						}
 						e.preventDefault()
 						// a press focuses the canvas for its keys without the keyboard's focus ring
-						node.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+						node.focus({ preventScroll: true, focusVisible: false })
 						pressed = e.pointerId
 						pressedBy = e.pointerType
 						node.setPointerCapture(e.pointerId)
@@ -545,29 +547,37 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						if (
 							holding !== null &&
 							Math.max(Math.abs(e.clientX - holding.x), Math.abs(e.clientY - holding.y)) > HOLD_SLOP
-						)
+						) {
 							letGo()
+						}
 						if (fingers.size >= 2 && fingers.has(e.pointerId)) {
 							const was = pair()
 							fingers.set(e.pointerId, local(e))
 							const now = pair()
-							if (was !== null && now !== null)
+							if (was !== null && now !== null) {
 								offer(CanvasViewportMessage.PinchedViewport(pinchBetween(was, now)))
+							}
 							return
 						}
-						if (pressed !== null && e.pointerId !== pressed) return
+						if (pressed !== null && e.pointerId !== pressed) {
+							return
+						}
 						lastMove = e
 						if (minimap !== null) {
 							onMinimap(e)
 							return
 						}
-						if (pressed === null && ui(e)) return
+						if (pressed === null && ui(e)) {
+							return
+						}
 						pendingMove = e
 						schedule()
 					}
 					const up = (e: PointerEvent) => {
 						lifted(e)
-						if (e.pointerId !== pressed) return
+						if (e.pointerId !== pressed) {
+							return
+						}
 						if (minimap !== null) {
 							minimap = null
 							pressed = null
@@ -584,23 +594,31 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					}
 					const cancel = (e: PointerEvent) => {
 						lifted(e)
-						if (e.pointerId !== pressed) return
+						if (e.pointerId !== pressed) {
+							return
+						}
 						pressed = null
 						minimap = null
 						pendingMove = null
 						offer(CanvasViewportMessage.CancelledPointer())
 					}
 					const leave = () => {
-						if (pressed === null) offer(CanvasViewportMessage.LeftViewport())
+						if (pressed === null) {
+							offer(CanvasViewportMessage.LeftViewport())
+						}
 					}
 					const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
 					const onWheel = (e: WheelEvent) => {
-						if (ui(e) && (e.target as Element).closest("[data-canvas-scroll]") != null) return
+						if (ui(e) && (e.target as Element).closest("[data-canvas-scroll]") != null) {
+							return
+						}
 						e.preventDefault()
 						const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1
 						const zoom = e.ctrlKey || e.metaKey
 						// a burst switching between zoom and pan starts a new message
-						if (zoom !== wheel.zoom && (wheel.dx !== 0 || wheel.dy !== 0)) flush()
+						if (zoom !== wheel.zoom && (wheel.dx !== 0 || wheel.dy !== 0)) {
+							flush()
+						}
 						wheel.zoom = zoom
 						wheel.at = local(e)
 						wheel.dx += (e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX) * scale
@@ -625,9 +643,12 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 					// pressed on the panels too, all but those that work the focused control
 					const focus = (): KeyFocus => {
 						const focused = document.activeElement
-						if (focused === null || focused === document.body)
+						if (focused === null || focused === document.body) {
 							return covered() ? "covered" : "nothing"
-						if (node.contains(focused)) return "canvas"
+						}
+						if (node.contains(focused)) {
+							return "canvas"
+						}
 						const region = node.closest("[data-canvas-keys]")
 						return region !== null && region.contains(focused) && focused.closest(OVERLAYS) === null
 							? "panel"
@@ -648,8 +669,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							e.key.startsWith("Arrow") ||
 							e.key === "Escape" ||
 							e.key === "Enter"
-						)
+						) {
 							return true
+						}
 						// Tab steps through layers while one is selected and the canvas has focus; otherwise it leaves
 						if (
 							e.key === "Tab" &&
@@ -657,18 +679,24 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							!e.altKey &&
 							document.activeElement === node &&
 							node.getAttribute("data-selected") !== "0"
-						)
+						) {
 							return true
-						if (mod && /^[zydgacx=+\-0[\]]$/iu.test(e.key)) return true
+						}
+						if (mod && /^[zydgacx=+\-0[\]]$/iu.test(e.key)) {
+							return true
+						}
 						// Mod+Shift+[ and ] arrive as { and }, and Mod+Shift+< and > size the words: not the browser's
 						if (
 							mod &&
 							(e.code === "BracketLeft" ||
 								e.code === "BracketRight" ||
 								(e.shiftKey && (e.key === "<" || e.key === ">")))
-						)
+						) {
 							return true
-						if (e.shiftKey && /^[0123]$/u.test(e.code.replace(/^Digit/u, ""))) return true
+						}
+						if (e.shiftKey && /^[0123]$/u.test(e.code.replace(/^Digit/u, ""))) {
+							return true
+						}
 						return false
 					}
 					// Mod+V waits a moment for the paste it starts: an image on the clipboard becomes a layer,
@@ -679,19 +707,28 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						CanvasViewportMessage.PressedKey({ key: e.key, repeat: false, ...mods(e) })
 					const control = controlFocus(document)
 					const keydown = (e: KeyboardEvent) => {
-						if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) return
-						if (control.keeps(e.key)) return
+						if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) {
+							return
+						}
+						if (control.keeps(e.key)) {
+							return
+						}
 						// a menu open from a button closes at Escape, and the tool stays
-						if (e.key === "Escape" && document.activeElement !== node && covered()) return
+						if (e.key === "Escape" && document.activeElement !== node && covered()) {
+							return
+						}
 						if (
 							ui(e) &&
 							controlKeeps(
 								e.key,
 								(e.target as Element).closest(OVERLAYS) === null ? "button" : "overlay",
 							)
-						)
+						) {
 							return
-						if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) return
+						}
+						if (!node.contains(document.activeElement) && !hovered && worksControl(e.key)) {
+							return
+						}
 						if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
 							clearTimeout(pasting)
 							const key = pasteKey(e)
@@ -701,12 +738,16 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							}, 150)
 							return
 						}
-						if (handled(e)) e.preventDefault()
+						if (handled(e)) {
+							e.preventDefault()
+						}
 						remodify(e)
 						offer(CanvasViewportMessage.PressedKey({ key: keyOf(e), repeat: e.repeat, ...mods(e) }))
 					}
 					const paste = (e: ClipboardEvent) => {
-						if (pasting === 0) return
+						if (pasting === 0) {
+							return
+						}
 						const images = imagesIn(e.clipboardData)
 						const svgs = svgsIn(e.clipboardData)
 						// text that holds layers or an SVG wins over a picture of them
@@ -728,12 +769,13 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							pasting = 0
 							e.preventDefault()
 							const fallback = () => {
-								if (pasted !== null)
+								if (pasted !== null) {
 									offer(
 										pasted._tag === "Layers"
 											? CanvasViewportMessage.PastedLayers({ shapes: pasted.shapes, outside: true })
 											: CanvasViewportMessage.PastedText({ text: pasted.text }),
 									)
+								}
 							}
 							void import("./DesignPaste.ts")
 								.then(({ designShapes }) =>
@@ -748,17 +790,20 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 								.catch(fallback)
 							return
 						}
-						if (images.length === 0 && svgs.length === 0 && pasted === null) return
+						if (images.length === 0 && svgs.length === 0 && pasted === null) {
+							return
+						}
 						clearTimeout(pasting)
 						pasting = 0
 						e.preventDefault()
-						if (pasted === null && svgs.length > 0)
+						if (pasted === null && svgs.length > 0) {
 							svgs.forEach((file) =>
 								readSvg(file, (shapes) =>
 									offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true })),
 								),
 							)
-						if (pasted !== null)
+						}
+						if (pasted !== null) {
 							offer(
 								pasted._tag === "Layers"
 									? CanvasViewportMessage.PastedLayers({
@@ -768,7 +813,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 										})
 									: CanvasViewportMessage.PastedText({ text: pasted.text }),
 							)
-						else
+						} else {
 							images.forEach((file, i) =>
 								readImage(file, node.dataset.uploads !== undefined, (image) =>
 									offer(
@@ -782,12 +827,17 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 									),
 								),
 							)
+						}
 					}
 					const dragover = (e: DragEvent) => {
 						const types = e.dataTransfer?.types ?? []
-						if (!types.includes("Files") && !types.includes(LAYERS_DRAG)) return
+						if (!types.includes("Files") && !types.includes(LAYERS_DRAG)) {
+							return
+						}
 						e.preventDefault()
-						if (e.dataTransfer !== null) e.dataTransfer.dropEffect = "copy"
+						if (e.dataTransfer !== null) {
+							e.dataTransfer.dropEffect = "copy"
+						}
 					}
 					const drop = (e: DragEvent) => {
 						// layers dragged from beside the canvas, such as a library's: a copy goes where they are let go
@@ -795,7 +845,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 						if (layers !== "") {
 							e.preventDefault()
 							const read = readPaste({ html: "", text: layers })
-							if (read?._tag === "Layers")
+							if (read?._tag === "Layers") {
 								offer(
 									CanvasViewportMessage.PastedLayers({
 										shapes: read.shapes,
@@ -803,6 +853,7 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 										...local(e),
 									}),
 								)
+							}
 							return
 						}
 						const images = imagesIn(e.dataTransfer)
@@ -812,7 +863,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							node.dataset.files === undefined
 								? []
 								: filesIn(e.dataTransfer).filter((f) => !images.includes(f) && !svgs.includes(f))
-						if (images.length === 0 && svgs.length === 0 && others.length === 0) return
+						if (images.length === 0 && svgs.length === 0 && others.length === 0) {
+							return
+						}
 						e.preventDefault()
 						const at = local(e)
 						others.forEach((file) =>
@@ -835,8 +888,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							pressed === null ||
 							lastMove === null ||
 							(e.key !== "Shift" && e.key !== "Alt" && e.key !== "Meta" && e.key !== "Control")
-						)
+						) {
 							return
+						}
 						offer(
 							CanvasViewportMessage.MovedPointer({
 								...local(lastMove),
@@ -854,8 +908,9 @@ export const Track = /* @__PURE__ */ Mount.makeStream(
 							e.key === "Shift" ||
 							e.key === "Meta" ||
 							e.key === "Control"
-						)
+						) {
 							offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
+						}
 					}
 					const blur = () => {
 						offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
@@ -956,7 +1011,7 @@ const styles = stylex.create({
 	cross: { cursor: "crosshair" },
 	text: { cursor: "text" },
 	comment: { cursor: "cell" },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	plane: { position: "absolute", left: 0, top: 0, width: 0, height: 0, transformOrigin: "0 0" },
 	// until the canvas knows its size the camera isn't fitted yet: show nothing rather than a jump
 	unmeasured: { visibility: "hidden" },
@@ -978,7 +1033,7 @@ const styles = stylex.create({
 	svg: { position: "absolute", overflow: "visible", pointerEvents: "none" },
 	hit: { pointerEvents: "stroke" },
 	hitFill: { pointerEvents: "fill" },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	shapeSvg: {
 		position: "absolute",
 		left: 0,
@@ -991,7 +1046,7 @@ const styles = stylex.create({
 	labelHit: { fill: "transparent", pointerEvents: "all" },
 	labelText: { pointerEvents: "all", userSelect: "none" },
 	// a followed view glides between the positions it's told, as the person's cursor does
-	// eslint-disable-next-line no-restricted-syntax -- a steady glide timed to how often positions arrive, not a UI duration
+	// a steady glide timed to how often positions arrive, not a UI duration
 	following: {
 		transitionProperty: { default: "transform", "@media (prefers-reduced-motion: reduce)": "none" },
 		transitionDuration: "420ms",
@@ -1046,7 +1101,7 @@ const styles = stylex.create({
 		userSelect: "none",
 		touchAction: "none",
 	},
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	rulerTop: {
 		top: 0,
 		left: 0,
@@ -1057,7 +1112,7 @@ const styles = stylex.create({
 		borderBottomColor: color.line,
 		cursor: "ns-resize",
 	},
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	rulerLeft: {
 		top: 0,
 		left: 0,
@@ -1068,7 +1123,7 @@ const styles = stylex.create({
 		borderRightColor: color.line,
 		cursor: "ew-resize",
 	},
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	rulerCorner: {
 		top: 0,
 		left: 0,
@@ -1091,7 +1146,7 @@ const styles = stylex.create({
 	},
 	label: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		maxWidth: 400,
@@ -1148,7 +1203,7 @@ const styles = stylex.create({
 	},
 	pill: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		translate: "-50% 0",
@@ -1166,7 +1221,7 @@ const styles = stylex.create({
 	pillMeasure: { backgroundColor: canvasColor.measure },
 	pillComponent: { backgroundColor: canvasColor.component },
 	pillCenter: { translate: "-50% -50%" },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	cursor: {
 		position: "absolute",
 		left: 0,
@@ -1179,7 +1234,7 @@ const styles = stylex.create({
 	laser: { transitionProperty: "opacity", transitionDuration: "600ms" },
 	cursorTag: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 14,
 		top: 16,
 		paddingInline: space.sm,
@@ -1194,7 +1249,7 @@ const styles = stylex.create({
 	pinInitials: { "::before": { content: "attr(data-initials)" } },
 	review: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		display: "flex",
@@ -1259,7 +1314,7 @@ const styles = stylex.create({
 	// a shape's link: a small round mark over its top right corner, in the page's own colors
 	linkMark: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		display: "grid",
@@ -1281,7 +1336,7 @@ const styles = stylex.create({
 	// fixed shape: a comment pin on the canvas keeps its teardrop in every theme
 	pin: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		display: "grid",
@@ -1317,7 +1372,7 @@ const styles = stylex.create({
 	pinResolved: { opacity: 0.55 },
 	editor: {
 		position: "absolute",
-		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		// canvas coordinates run left to right in every direction
 		left: 0,
 		top: 0,
 		margin: 0,
@@ -1335,7 +1390,7 @@ const styles = stylex.create({
 	},
 	// a drawing board is a sheet of its own, white in the light and near black in the dark
 	sheet: { backgroundColor: canvasColor.sheet },
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	// canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorTitle: {
 		maxWidth: 400,
@@ -1416,7 +1471,7 @@ const dyn = stylex.create({
 	transform: (transform: string) => ({ transform }),
 	// the plane carries its zoom too, for what keeps its size on screen (`perScreen`)
 	plane: (transform: string, zoom: string) => ({ transform, "--canvas-zoom": zoom }),
-	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates
+	// canvas coordinates
 	place: (left: string, top: string, width: string, height: string) => ({
 		left,
 		top,
@@ -1486,7 +1541,9 @@ const perScreen = (length: number) => `calc(${length}px / var(--canvas-zoom, 1))
 /** Stacked fills as one CSS background: the last paint is on top. */
 const backgroundOf = (shape: Shape, css: Css = toCss) => {
 	const fills = visiblePaints(shape.fills)
-	if (fills.length === 0) return "none"
+	if (fills.length === 0) {
+		return "none"
+	}
 	return [...fills]
 		.reverse()
 		.map((f) => paintImage(f, css))
@@ -1496,8 +1553,9 @@ const backgroundOf = (shape: Shape, css: Css = toCss) => {
 const strokeOf = (shape: Shape, css: Css = toCss) => {
 	const stroke = visiblePaints(shape.strokes)[0]
 	const width = shape.strokeWidth ?? 1
-	if (stroke === undefined || width <= 0)
+	if (stroke === undefined || width <= 0) {
 		return { width: "0px", style: "none" as const, color: "transparent", offset: "0px" }
+	}
 	return {
 		width: `${width}px`,
 		style: shape.dash ?? "solid",
@@ -1522,11 +1580,21 @@ const effectsOf = (shape: Shape) => {
 }
 
 const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
-	if (model.gesture._tag === "Panning") return styles.grabbing
-	if (model.space || props.tool === "hand") return styles.hand
-	if (props.tool === "text") return styles.text
-	if (props.tool === "comment") return styles.comment
-	if (props.tool !== "select" && props.tool !== "laser") return styles.cross
+	if (model.gesture._tag === "Panning") {
+		return styles.grabbing
+	}
+	if (model.space || props.tool === "hand") {
+		return styles.hand
+	}
+	if (props.tool === "text") {
+		return styles.text
+	}
+	if (props.tool === "comment") {
+		return styles.comment
+	}
+	if (props.tool !== "select" && props.tool !== "laser") {
+		return styles.cross
+	}
 	return styles.select
 }
 
@@ -1575,7 +1643,9 @@ const ShapeView = (
 	sketch?: boolean,
 ): View.Content<CanvasViewportMessage> | null => {
 	const s = preview.get(shape.id) ?? shape
-	if (s.hidden === true) return null
+	if (s.hidden === true) {
+		return null
+	}
 	const kids = index.children.get(s.id) ?? []
 	const attrs = { "data-shape": s.id }
 	const board = sketch !== undefined
@@ -2016,10 +2086,10 @@ const SelectionBox = (
 			"stroke-width": "1.5",
 		}),
 		options.resizable && [
-			edgeLine("n", corners[0]!, corners[1]!),
-			edgeLine("e", corners[1]!, corners[2]!),
-			edgeLine("s", corners[2]!, corners[3]!),
-			edgeLine("w", corners[3]!, corners[0]!),
+			edgeLine("n", corners[0], corners[1]),
+			edgeLine("e", corners[1], corners[2]),
+			edgeLine("s", corners[2], corners[3]),
+			edgeLine("w", corners[3], corners[0]),
 		],
 		options.rotatable &&
 			(["nw", "ne", "se", "sw"] as const).map((name) => {
@@ -2601,7 +2671,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			model.hover !== null &&
 			!props.selection.includes(model.hover)
 		const measureTarget = measuring
-			? live.byId.get(model.hover!)
+			? live.byId.get(model.hover)
 			: selBox !== null &&
 				  gesture._tag === "Idle" &&
 				  props.measureTo !== undefined &&
@@ -2685,8 +2755,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 				!edit ||
 				selection.length !== 1 ||
 				(gesture._tag !== "Idle" && gesture._tag !== "Spacing")
-			)
+			) {
 				return undefined
+			}
 			const f = live.byId.get(selection[0]!)
 			return f?.layout !== undefined && !isLocked(index, f) ? f : undefined
 		})()
@@ -2957,7 +3028,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									.children(
 										wires.map((w) => {
 											const wire = wireOnScreen(live, camera, w)
-											if (wire === null) return null
+											if (wire === null) {
+												return null
+											}
 											// the selected layer's link stands out; the rest step back while one is picked
 											const picked = props.selection.includes(w.from)
 											const width = picked ? "2.5" : "1.5"
@@ -3051,7 +3124,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 									.children(
 										(() => {
 											const from = live.byId.get(gesture.from)
-											if (from === undefined) return null
+											if (from === undefined) {
+												return null
+											}
 											const a = toScreen(camera, { x: from.x + from.w, y: from.y + from.h / 2 })
 											const target = gesture.to === null ? undefined : live.byId.get(gesture.to)
 											const b =
@@ -3089,7 +3164,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								h.g.key(`peer-sel-${peer.id}`).children(
 									(peer.selection ?? []).map((id) => {
 										const s = live.byId.get(id)
-										if (s === undefined) return null
+										if (s === undefined) {
+											return null
+										}
 										return h.polygon.key(id).attrs({
 											points: polygon(
 												cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0),
@@ -3560,7 +3637,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								const at = toScreen(camera, { x: f.x, y: f.y })
 								const width = f.w * camera.zoom
 								// its name being typed stands in the title's place
-								if (width < 24 || (model.editing === f.id && f.kind === "frame")) return null
+								if (width < 24 || (model.editing === f.id && f.kind === "frame")) {
+									return null
+								}
 								const selected = props.selection.includes(f.id)
 								const busy = generating.has(f.id)
 								return h.div
@@ -3609,7 +3688,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 										spacingFrame === undefined
 											? undefined
 											: spacingZones(live, spacingFrame).find((z) => z.handle === gesture.handle)
-									if (zone === undefined) return null
+									if (zone === undefined) {
+										return null
+									}
 									const mid = boxToScreen(camera, zone.box)
 									return h.div
 										.key("spacing-value")

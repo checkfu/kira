@@ -12,15 +12,16 @@ import { recordFilesLabels } from "./locale/en/recordFiles.ts"
 import {
 	inFlight,
 	isPicture,
-	type RecordFile,
 	RecordFilesLogic,
 	RecordFilesMessage,
 	refusal,
 	shownFiles,
 } from "./RecordFiles.core.ts"
+import type { RecordFile } from "./RecordFiles.core.ts"
 import { liveRegion, sx, visuallyHidden } from "./Sx.ts"
 import { color, corner, density, font, motion, space, stroke, state } from "./tokens.stylex.ts"
-import { type Received, ReceiveFiles } from "./upload/Receive.ts"
+import { ReceiveFiles } from "./upload/Receive.ts"
+import type { Received } from "./upload/Receive.ts"
 
 export {
 	isPicture,

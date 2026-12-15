@@ -98,7 +98,9 @@ export const toolCallSummary = (
 ) => {
 	const did = order.flatMap((kind) => {
 		const n = calls.filter((c) => c.kind === kind && ran(c.status)).length
-		if (n === 0) return []
+		if (n === 0) {
+			return []
+		}
 		if (kind === "search" || kind === "think") {
 			const [once, times] =
 				kind === "search"

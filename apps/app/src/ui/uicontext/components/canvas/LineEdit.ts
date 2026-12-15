@@ -1,16 +1,10 @@
 import { Schema } from "effect"
 import { Hold } from "./Binding.ts"
-import { nearSegment, type Point } from "./Geometry.ts"
+import { nearSegment } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import { halfway, isLoop, lineThrough, placeLine } from "./Line.ts"
-import {
-	type CanvasChange,
-	connectorEnds,
-	connectorVia,
-	isConnector,
-	patch,
-	type SceneIndex,
-	type Shape,
-} from "./Scene.ts"
+import { connectorEnds, connectorVia, isConnector, patch } from "./Scene.ts"
+import type { CanvasChange, SceneIndex, Shape } from "./Scene.ts"
 
 // A line's points, changed after it is drawn: moved, added in the middle of a run, and taken away.
 // The points are counted from the start: the first and the last are the ends, which may be on a
@@ -105,8 +99,9 @@ export const endHeld = (s: Shape, at: ReadonlyArray<number>): "from" | "to" | nu
 export const dragged = (s: Shape, drag: LineDrag): CanvasChange => {
 	const points = kept(s)
 	const { what, start, current } = drag
-	if (what._tag === "Between")
+	if (what._tag === "Between") {
 		return given(s, [...points.slice(0, what.run + 1), current, ...points.slice(what.run + 1)])
+	}
 	const alone = endHeld(s, what.at) !== null
 	return given(
 		s,

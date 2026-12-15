@@ -4,11 +4,8 @@ import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { formatTime } from "./domain/Time.ts"
 import {
-	type ApprovalChoice,
 	ApprovalLogic,
 	ApprovalMessage,
-	type ApprovalModel,
-	type ApprovalProps,
 	answerable,
 	answeredLabel,
 	dismissChoice,
@@ -17,6 +14,7 @@ import {
 	refusalOf,
 	sending,
 } from "./Approval.core.ts"
+import type { ApprovalChoice, ApprovalModel, ApprovalProps } from "./Approval.core.ts"
 import { buttonStyle } from "./Button.ts"
 import { Avatar } from "./Glyph.ts"
 import { Kbd } from "./Kbd.ts"

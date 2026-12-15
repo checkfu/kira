@@ -1,10 +1,11 @@
 import { Schema } from "effect"
-import { commit, type Edit, emptyHistory, redo, SceneHistory, undo } from "./History.ts"
-import { box, type Point, union } from "./Geometry.ts"
+import { commit, emptyHistory, redo, SceneHistory, undo } from "./History.ts"
+import type { Edit } from "./History.ts"
+import { box, union } from "./Geometry.ts"
+import type { Point } from "./Geometry.ts"
 import { centeredOn } from "./Svg.ts"
 import {
 	ancestorsOf,
-	type CanvasChange,
 	CanvasCommand,
 	create,
 	descendantsOf,
@@ -14,6 +15,7 @@ import {
 	Shape,
 	topmost,
 } from "./Scene.ts"
+import type { CanvasChange } from "./Scene.ts"
 
 // The state an app keeps for one canvas, and how it answers the viewport's requests. It's the
 // smallest correct owner: apps with a server send the changes there first and commit when they're
@@ -109,7 +111,9 @@ export const pasteCanvas = (
 	prefix: string,
 	at?: PastePlace,
 ): { readonly canvas: CanvasState; readonly clipboard: CanvasClipboard } => {
-	if (clipboard.shapes.length === 0) return { canvas: state, clipboard }
+	if (clipboard.shapes.length === 0) {
+		return { canvas: state, clipboard }
+	}
 	const index = indexScene(state.shapes)
 	const copied = new Set(clipboard.shapes.map((s) => s.id))
 	const laid = at === undefined ? clipboard.shapes : centeredOn(clipboard.shapes, at)
@@ -158,8 +162,9 @@ export const pasteCanvas = (
 				}
 	// where the top of what is pasted goes
 	const home = (parent: string | null) => {
-		if (at !== undefined)
+		if (at !== undefined) {
 			return at.into !== null && index.byId.has(at.into) && !copied.has(at.into) ? at.into : null
+		}
 		return into !== undefined ? into.id : parent !== null && index.byId.has(parent) ? parent : null
 	}
 	const shapes = laid.map((s): Shape => {

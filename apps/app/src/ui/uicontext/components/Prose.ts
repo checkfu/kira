@@ -2,7 +2,8 @@ import type { Html } from "effect/ui/html"
 import { Markdown, MarkdownParser } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
-import { type Style, sx } from "./Sx.ts"
+import { sx } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 
 // Prose: Markdown from people and agents, rendered as elements (never as HTML). Text the parser
@@ -254,13 +255,17 @@ const CODE_OR_REFUSED_LINK =
  */
 const parse = (text: string): Markdown.Document => {
 	const known = parsed.get(text)
-	if (known !== undefined) return known
+	if (known !== undefined) {
+		return known
+	}
 	const safe = text.replaceAll(
 		CODE_OR_REFUSED_LINK,
 		(_, code?: string, _fence?: string, _tick?: string, words?: string) => code ?? words ?? "",
 	)
 	const { document } = MarkdownParser.parseMarkdownLenient(safe, { islands: {}, inlineIslands: {} })
-	if (parsed.size >= PARSED_LIMIT) parsed.delete(parsed.keys().next().value!)
+	if (parsed.size >= PARSED_LIMIT) {
+		parsed.delete(parsed.keys().next().value!)
+	}
 	parsed.set(text, document)
 	return document
 }

@@ -8,8 +8,8 @@ import {
 	periodFirst,
 	timePartsOf,
 	uses12Hour,
-	type IsoDate,
 } from "./DateMath.ts"
+import type { IsoDate } from "./DateMath.ts"
 
 // The parts of a segmented date or time field: month, day and year, or hour, minute and AM/PM, in
 // the locale's order. A person types digits into a part, steps it with the arrow keys or clears it.
@@ -63,7 +63,9 @@ export const segmentsOf = (
 		{ kind: "literal", text: ":" },
 		{ kind: "minute" },
 	]
-	if (!hour12) return time
+	if (!hour12) {
+		return time
+	}
 	return periodFirst(locale)
 		? [{ kind: "period" }, { kind: "literal", text: " " }, ...time]
 		: [...time, { kind: "literal", text: " " }, { kind: "period" }]
@@ -83,7 +85,9 @@ export const draftOf = (
 		return parts === null ? emptyDraft : { ...emptyDraft, ...parts }
 	}
 	const time = timePartsOf(value)
-	if (time === null) return emptyDraft
+	if (time === null) {
+		return emptyDraft
+	}
 	return hour12
 		? {
 				...emptyDraft,
@@ -96,13 +100,20 @@ export const draftOf = (
 
 /** The value the parts make, or null while one is missing or the day doesn't exist (Feb 30). */
 export const valueOf = (kind: FieldKind, draft: Draft, hour12 = false): string | null => {
-	if (kind === "date")
+	if (kind === "date") {
 		return draft.year === null || draft.month === null || draft.day === null || draft.year < 1000
 			? null
 			: isoOf(draft.year, draft.month, draft.day)
-	if (draft.hour === null || draft.minute === null) return null
-	if (!hour12) return isoTimeOf(draft.hour, draft.minute)
-	if (draft.period === null) return null
+	}
+	if (draft.hour === null || draft.minute === null) {
+		return null
+	}
+	if (!hour12) {
+		return isoTimeOf(draft.hour, draft.minute)
+	}
+	if (draft.period === null) {
+		return null
+	}
 	return isoTimeOf((draft.hour % 12) + (draft.period === 1 ? 12 : 0), draft.minute)
 }
 
@@ -156,7 +167,9 @@ export const type = (
 	digit: string,
 	options: { readonly hour12: boolean },
 ): TypeResult => {
-	if (kind === "period" || !/^\d$/u.test(digit)) return { draft, buffer, advance: false }
+	if (kind === "period" || !/^\d$/u.test(digit)) {
+		return { draft, buffer, advance: false }
+	}
 	// a day typed before its month can be up to 31, and a 12-hour clock's hour up to 23 (read as PM)
 	const max =
 		kind === "day"
@@ -185,7 +198,9 @@ export const type = (
 
 /** A part a person left with fewer digits than it takes: a 2-digit year means this century. */
 export const settle = (draft: Draft, kind: SegmentKind, buffer: string): Draft => {
-	if (kind !== "year" || buffer === "") return draft
+	if (kind !== "year" || buffer === "") {
+		return draft
+	}
 	const n = Number(buffer)
 	return { ...draft, year: buffer.length <= 2 ? 2000 + n : n < 1000 ? null : n }
 }
@@ -205,8 +220,9 @@ export const step = (
 	},
 ): Draft => {
 	const hour12 = options.hour12 ?? false
-	if (kind === "period")
+	if (kind === "period") {
 		return { ...draft, period: draft.period === null ? (delta > 0 ? 0 : 1) : 1 - draft.period }
+	}
 	const current = draft[kind]
 	if (current === null) {
 		const today = partsOf(options.today)
@@ -216,7 +232,9 @@ export const step = (
 				: bounds(kind, draft, hour12).min
 		return { ...draft, [kind]: start }
 	}
-	if (kind === "year") return { ...draft, year: Math.min(9999, Math.max(1, current + delta)) }
+	if (kind === "year") {
+		return { ...draft, year: Math.min(9999, Math.max(1, current + delta)) }
+	}
 	const { min, max } = bounds(kind, draft, hour12)
 	const size = kind === "minute" ? Math.max(1, options.minuteStep ?? 1) : 1
 	const base =
@@ -237,11 +255,19 @@ export const display = (
 	buffer: string,
 	periods: readonly [string, string],
 ): string => {
-	if (buffer !== "") return buffer
+	if (buffer !== "") {
+		return buffer
+	}
 	const value = draft[kind]
-	if (value === null) return ""
-	if (kind === "period") return periods[value] ?? ""
-	if (kind === "year") return String(value).padStart(4, "0")
+	if (value === null) {
+		return ""
+	}
+	if (kind === "period") {
+		return periods[value] ?? ""
+	}
+	if (kind === "year") {
+		return String(value).padStart(4, "0")
+	}
 	return String(value).padStart(2, "0")
 }
 
@@ -256,7 +282,9 @@ const placeholders: Record<string, Partial<Record<SegmentKind, string>>> = {
 export const placeholder = (kind: SegmentKind, locale?: string) => {
 	const language = (locale ?? "en").split("-")[0]!.toLowerCase()
 	const own = placeholders[language]?.[kind]
-	if (own !== undefined) return own
+	if (own !== undefined) {
+		return own
+	}
 	return { year: "yyyy", month: "mm", day: "dd", hour: "––", minute: "––", period: "AM" }[kind]
 }
 

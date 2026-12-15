@@ -1,28 +1,26 @@
-import { Component, Head, Router, UiSchema, type View } from "effect/ui"
+import { Component, Head, Router, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { BackOr, FollowLink } from "./FollowLink.ts"
 import { hashTargets } from "./HashTarget.ts"
 import { BrowserHost, BrowserRouter, Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { type Duration, Effect, Layer, Redacted, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
+import type { Duration } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { AgentConfirm, layer as agentConfirmLayer } from "../agent/AgentConfirm.ts"
-import { type AllowList, layer as agentPageLayer, type TaskTool } from "../agent/AgentPage.ts"
-import { type AppTheme, SCHEME_KEY, themeAttrs } from "../AppTheme.ts"
-import {
-	type Arrival,
-	type AuthCopy,
-	type AuthPathOverrides,
-	authPathsLayer,
-	arrivalOf,
-	Me,
-	type SignedInMember,
-	SignOut,
-} from "../Session.ts"
-import { type Style, sx } from "../Sx.ts"
+import { layer as agentPageLayer } from "../agent/AgentPage.ts"
+import type { AllowList, TaskTool } from "../agent/AgentPage.ts"
+import { SCHEME_KEY, themeAttrs } from "../AppTheme.ts"
+import type { AppTheme } from "../AppTheme.ts"
+import { authPathsLayer, arrivalOf, Me, SignOut } from "../Session.ts"
+import type { Arrival, AuthCopy, AuthPathOverrides, SignedInMember } from "../Session.ts"
+import { sx } from "../Sx.ts"
+import type { Style } from "../Sx.ts"
 import { color, font, family } from "../tokens.stylex.ts"
 import { AuthGate } from "./AuthGate.ts"
 import { ConnectionNotice, ConnectionStatus, connectionStatus } from "./Connection.ts"
-import { LocaleProvider, type LocaleProviderProps, localeSource } from "../Locale.ts"
+import { LocaleProvider, localeSource } from "../Locale.ts"
+import type { LocaleProviderProps } from "../Locale.ts"
 import { Toaster } from "../Toast.ts"
 
 // The start of an app: the root component and the browser entry, from the app's routes and what each
@@ -159,19 +157,26 @@ export const arrivalFromRoute = (route: {
 		typeof code === "string" || Redacted.isRedacted(code)
 			? (code as string | Redacted.Redacted<string>)
 			: undefined
-	if (_tag === "Claim" && raw !== undefined) return arrivalOf({ claim: raw })
-	if (_tag === "Join" && typeof params?.id === "string")
+	if (_tag === "Claim" && raw !== undefined) {
+		return arrivalOf({ claim: raw })
+	}
+	if (_tag === "Join" && typeof params?.id === "string") {
 		return arrivalOf({ join: { id: params.id, code: raw } })
+	}
 	return { _tag: "SignIn" }
 }
 
 /** The light or dark pick `ChangeScheme` saved, applied before the first paint unless the page pinned one (`schemeScript`). */
 const applySavedScheme = () => {
 	const html = document.documentElement
-	if (html.dataset["scheme"] !== undefined) return
+	if (html.dataset["scheme"] !== undefined) {
+		return
+	}
 	try {
 		const saved = localStorage.getItem(SCHEME_KEY)
-		if (saved === "light" || saved === "dark") html.dataset["scheme"] = saved
+		if (saved === "light" || saved === "dark") {
+			html.dataset["scheme"] = saved
+		}
 	} catch {
 		// storage is off: follow the device
 	}
@@ -306,7 +311,9 @@ export const createApp = <
 			Layer.provide([FollowLink.layer, BackOr.layer]),
 			Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]),
 		)
-		if (agent === undefined) return platform as Layer.Layer<never, never, Needs>
+		if (agent === undefined) {
+			return platform as Layer.Layer<never, never, Needs>
+		}
 		return platform.pipe(
 			Layer.provide(
 				agentPageLayer(
@@ -329,8 +336,9 @@ export const createApp = <
 	 */
 	const run = (services: Layer.Layer<Needs>, root: Element | string = "#app") => {
 		const element = typeof root === "string" ? document.querySelector(root) : root
-		if (element === null)
+		if (element === null) {
 			throw new Error(`createApp: nothing matches ${String(root)} to mount the app into.`)
+		}
 		applySavedScheme()
 		return Layer.launch(layer(element).pipe(Layer.provide(services))).pipe(Effect.runFork)
 	}

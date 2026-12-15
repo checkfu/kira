@@ -1,10 +1,12 @@
-import { Command, Component, Mount, UiSchema, type View } from "effect/ui"
+import { Command, Component, Mount, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { frameHost } from "./frameAlone.stylex.ts"
 import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
-import { type Style, sx, varName } from "./Sx.ts"
+import { sx, varName } from "./Sx.ts"
+import type { Style } from "./Sx.ts"
 import {
 	color,
 	corner,
@@ -278,7 +280,9 @@ export const applyKeptLayout = (storageKey: string): void => {
 	try {
 		const stored = localStorage.getItem(keyOf(storageKey))
 		const kept = stored === null ? undefined : Option.getOrUndefined(decodeKept(stored))
-		if (kept === undefined) return
+		if (kept === undefined) {
+			return
+		}
 		const style = document.documentElement.style
 		style.setProperty(propertyOf(shellVars.sidebar), `${clamp("sidebar", kept.sidebar)}px`)
 		style.setProperty(propertyOf(shellVars.panel), `${clamp("panel", kept.panel)}px`)
@@ -351,7 +355,9 @@ const focusRegion = (root: HTMLElement, back: boolean) => {
 		const node = root.querySelector(`[data-shell-region="${name}"]`)
 		return node !== null && visible(node) ? [node as HTMLElement] : []
 	})
-	if (regions.length === 0) return
+	if (regions.length === 0) {
+		return
+	}
 	const active = document.activeElement
 	const at = regions.findIndex((region) => active !== null && region.contains(active))
 	const next =
@@ -371,7 +377,9 @@ const focusRegion = (root: HTMLElement, back: boolean) => {
 	].find(focusable)
 	const first = [...next.querySelectorAll<HTMLElement>(tabbable)].find(visible)
 	const target = current ?? first ?? next
-	if (target === next && !next.hasAttribute("tabindex")) next.setAttribute("tabindex", "-1")
+	if (target === next && !next.hasAttribute("tabindex")) {
+		next.setAttribute("tabindex", "-1")
+	}
 	target.focus()
 }
 
@@ -388,7 +396,9 @@ const FocusRegion = /* @__PURE__ */ Command.make(
 			const owner =
 				document.activeElement?.closest("[data-shell-frame]") ??
 				document.querySelector("[data-shell-frame]")
-			if (root !== null && owner === root) focusRegion(root, back)
+			if (root !== null && owner === root) {
+				focusRegion(root, back)
+			}
 		}).pipe(Effect.as(Component.noop)),
 )
 
@@ -429,7 +439,9 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
 				Effect.sync(() => {
 					const widthAt = (x: number) => {
 						const frame = node.closest<HTMLElement>("[data-shell-frame]")?.getBoundingClientRect()
-						if (frame === undefined) return 0
+						if (frame === undefined) {
+							return 0
+						}
 						const rtl = getComputedStyle(node).direction === "rtl"
 						const fromStart = args.side === "sidebar" ? !rtl : rtl
 						// the sidebar's width starts where the sidebar does, after the rail
@@ -462,7 +474,9 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
 						Queue.offerUnsafe(queue, { width: widthAt(event.clientX), done: true })
 					}
 					const down = (event: PointerEvent) => {
-						if (event.button !== 0) return
+						if (event.button !== 0) {
+							return
+						}
 						event.preventDefault()
 						node.setPointerCapture(event.pointerId)
 						node.addEventListener("pointermove", move)
@@ -517,10 +531,16 @@ const CloseOnLink = /* @__PURE__ */ Mount.makeStream(
 					// new channel's name) leaves focus on nothing first, and the drawer then loses none.
 					const focusin = (event: FocusEvent) => {
 						const to = event.target
-						if (!(to instanceof HTMLElement) || node.contains(to) || !node.matches(":popover-open"))
+						if (
+							!(to instanceof HTMLElement) ||
+							node.contains(to) ||
+							!node.matches(":popover-open")
+						) {
 							return
-						if (to.isContentEditable || to.matches("input, textarea"))
+						}
+						if (to.isContentEditable || to.matches("input, textarea")) {
 							Queue.offerUnsafe(queue, null)
+						}
 					}
 					node.addEventListener("click", click)
 					node.ownerDocument.addEventListener("focusin", focusin)
@@ -546,11 +566,17 @@ const FocusPanel = /* @__PURE__ */ Mount.make("AppShell.FocusPanel", {}, (node: 
 			const drawer = node
 				.closest("[data-shell-frame]")
 				?.querySelector<HTMLElement>("[data-shell-region=sidebar][popover]")
-			if (drawer?.matches(":popover-open") === true) drawer.hidePopover()
+			if (drawer?.matches(":popover-open") === true) {
+				drawer.hidePopover()
+			}
 		}
 		const active = node.ownerDocument.activeElement
-		if (beside && (active === null || active === node.ownerDocument.body)) return
-		if (active !== null && node.contains(active)) return
+		if (beside && (active === null || active === node.ownerDocument.body)) {
+			return
+		}
+		if (active !== null && node.contains(active)) {
+			return
+		}
 		node.focus({ preventScroll: true })
 	}).pipe(Effect.as(Component.noop)),
 )
@@ -567,9 +593,12 @@ export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream(
 			Effect.acquireRelease(
 				Effect.sync(() => {
 					const click = (event: MouseEvent) => {
-						if (!(event.target instanceof Element)) return
-						if (event.target.closest("[data-shell-sidebar]") !== null)
+						if (!(event.target instanceof Element)) {
+							return
+						}
+						if (event.target.closest("[data-shell-sidebar]") !== null) {
 							Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
+						}
 					}
 					node.addEventListener("click", click)
 					return () => node.removeEventListener("click", click)
@@ -1169,7 +1198,9 @@ const ShowSidebarOwner = /* @__PURE__ */ Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const shell = h.reads.shell
-		if (shell === undefined || !shell.offered) return h.span.attrs({ hidden: "" })
+		if (shell === undefined || !shell.offered) {
+			return h.span.attrs({ hidden: "" })
+		}
 		const label = toggleLabelOf(shell.name, false)
 		return h.button
 			.attrs({
@@ -1326,9 +1357,15 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 	],
 	update: {
 		RequestedToggleSidebar: ($) => {
-			if ($.props.filled?.sidebar === false) return $.model
-			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
-			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
+			if ($.props.filled?.sidebar === false) {
+				return $.model
+			}
+			if ($.model.narrow) {
+				return $.evolve({ drawer: !$.model.drawer })
+			}
+			if ($.props.wide !== undefined) {
+				return $.evolve(summon($.props, $.model))
+			}
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
 				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
@@ -1336,12 +1373,16 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		},
 		// the button pressed disappears with what it hid, so focus moves to the one that brings it back
 		ClickedSidebarToggle: ($, { place }) => {
-			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
+			if ($.model.narrow) {
+				return $.evolve({ drawer: !$.model.drawer })
+			}
 			const focusOther = HtmlCommand.focus(
 				place === "sidebar" ? RailToggle : SidebarToggle,
 				() => Component.noop,
 			)
-			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model)).run(focusOther)
+			if ($.props.wide !== undefined) {
+				return $.evolve(summon($.props, $.model)).run(focusOther)
+			}
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
 				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
@@ -1355,7 +1396,9 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		},
 		DraggedResizer: ($, { side, width, done }) => {
 			const next = $.evolve(resize(side, width))
-			if (!done) return next
+			if (!done) {
+				return next
+			}
 			const settled = clamp(side, width)
 			return next
 				.emit(
@@ -1410,8 +1453,12 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		PressedShortcut: ($, { shortcut }) => {
 			switch (shortcut) {
 				case "sidebar": {
-					if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
-					if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
+					if ($.model.narrow) {
+						return $.evolve({ drawer: !$.model.drawer })
+					}
+					if ($.props.wide !== undefined) {
+						return $.evolve(summon($.props, $.model))
+					}
 					const collapsed = !$.model.collapsed
 					return $.evolve({ collapsed })
 						.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
@@ -1428,7 +1475,9 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		},
 		RequestedTogglePanel: ($) => $.emit(AppShellEvents.RequestedTogglePanel()),
 		RestoredLayout: ($, { kept }) => {
-			if (kept === null) return $.evolve({ heard: true })
+			if (kept === null) {
+				return $.evolve({ heard: true })
+			}
 			const collapsed = kept.collapsed
 			const next = $.evolve({
 				sidebar: clamp("sidebar", kept.sidebar),
@@ -1802,7 +1851,6 @@ export const AppShell = <M, const S extends AppShellSlots<M>>(
 
 // The one place the slots' types are let go: the component checks them as one inferred object, the
 // signature above checks each on its own, so the runtime value is the same.
-// oxlint-disable-next-line typescript/no-explicit-any -- see above
 const mountShell: (
 	h: Html.H<any>,
 	options: AppShellOptions<any> & { readonly props: AppShellProps },

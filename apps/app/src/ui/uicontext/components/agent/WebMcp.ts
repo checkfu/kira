@@ -41,9 +41,13 @@ export const available = (): boolean =>
 export const call = (name: string, input: ToolInput): Effect.Effect<Json> =>
 	Effect.promise(async (): Promise<Json> => {
 		const context = available() ? document.modelContext : undefined
-		if (context === undefined) return { error: "This browser has no WebMCP." }
+		if (context === undefined) {
+			return { error: "This browser has no WebMCP." }
+		}
 		const tool = (await context.getTools()).find((t) => t.name === name)
-		if (tool === undefined) return { error: `No tool named ${name} is registered.` }
+		if (tool === undefined) {
+			return { error: `No tool named ${name} is registered.` }
+		}
 		const result = await context.executeTool(tool, input)
 		return JSON.parse(result) as Json
 	})
@@ -55,7 +59,9 @@ export const call = (name: string, input: ToolInput): Effect.Effect<Json> =>
 export const register = (tools: ReadonlyArray<Tool>): Effect.Effect<void, never, Scope.Scope> =>
 	Effect.gen(function* () {
 		const context = available() ? document.modelContext : undefined
-		if (context === undefined) return
+		if (context === undefined) {
+			return
+		}
 		const controller = new AbortController()
 		yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()))
 		yield* Effect.forEach(

@@ -88,17 +88,29 @@ export type UploadStatus = "queued" | "uploading" | "paused" | "done" | "failed"
 
 /** Where a file stands, from its Outcome and `paused`. */
 export const uploadStatus = (item: UploadItem): UploadStatus => {
-	if (item.outcome?._tag === "Accepted") return "done"
-	if (item.outcome?._tag === "Refused") return "failed"
-	if (item.paused === true) return "paused"
-	if (item.outcome?._tag === "Pending") return "uploading"
+	if (item.outcome?._tag === "Accepted") {
+		return "done"
+	}
+	if (item.outcome?._tag === "Refused") {
+		return "failed"
+	}
+	if (item.paused === true) {
+		return "paused"
+	}
+	if (item.outcome?._tag === "Pending") {
+		return "uploading"
+	}
 	return "queued"
 }
 
 /** How far along, 0 to 1. A done file is 1 whatever `loaded` says; an empty one counts as done when it's done. */
 export const uploadFraction = (item: UploadItem): number => {
-	if (uploadStatus(item) === "done") return 1
-	if (item.size <= 0) return 0
+	if (uploadStatus(item) === "done") {
+		return 1
+	}
+	if (item.size <= 0) {
+		return 0
+	}
 	return Math.min(1, Math.max(0, (item.loaded ?? 0) / item.size))
 }
 
@@ -128,9 +140,15 @@ export const formatTimeLeft = (
 	seconds: number,
 	words: UploadWords = englishUploadWords(),
 ): string => {
-	if (!Number.isFinite(seconds) || seconds < 0) return ""
-	if (seconds < 60) return words.say("upload.secondsLeft", { n: Math.max(1, Math.ceil(seconds)) })
-	if (seconds < 3600) return words.say("upload.minutesLeft", { n: Math.ceil(seconds / 60) })
+	if (!Number.isFinite(seconds) || seconds < 0) {
+		return ""
+	}
+	if (seconds < 60) {
+		return words.say("upload.secondsLeft", { n: Math.max(1, Math.ceil(seconds)) })
+	}
+	if (seconds < 3600) {
+		return words.say("upload.minutesLeft", { n: Math.ceil(seconds / 60) })
+	}
 	return words.say("upload.hoursLeft", { n: Math.round(seconds / 3600) })
 }
 
@@ -166,9 +184,13 @@ export const typeLabelOf = (
 ): string => {
 	const names = types.map((t) => {
 		const lower = t.toLowerCase()
-		if (lower.startsWith(".")) return lower === ".jpeg" ? "JPG" : lower.slice(1).toUpperCase()
+		if (lower.startsWith(".")) {
+			return lower === ".jpeg" ? "JPG" : lower.slice(1).toUpperCase()
+		}
 		const kind = kindWords[lower as keyof typeof kindWords]
-		if (kind !== undefined) return words.say(kind)
+		if (kind !== undefined) {
+			return words.say(kind)
+		}
 		return mimeLabels[lower] ?? (lower.split("/")[1] ?? lower).toUpperCase()
 	})
 	const unique = [...new Set(names)]
@@ -180,16 +202,21 @@ export const matchesType = (
 	file: { readonly name: string; readonly type: string },
 	types: ReadonlyArray<string>,
 ): boolean => {
-	if (types.length === 0) return true
+	if (types.length === 0) {
+		return true
+	}
 	const ext = extensionOf(file.name)
 	const mime = file.type.toLowerCase()
 	return types.some((t) => {
 		const rule = t.toLowerCase().trim()
-		if (rule.startsWith("."))
+		if (rule.startsWith(".")) {
 			return (
 				rule === ext || (rule === ".jpg" && ext === ".jpeg") || (rule === ".jpeg" && ext === ".jpg")
 			)
-		if (rule.endsWith("/*")) return mime.startsWith(rule.slice(0, -1))
+		}
+		if (rule.endsWith("/*")) {
+			return mime.startsWith(rule.slice(0, -1))
+		}
 		return rule === mime
 	})
 }
@@ -204,14 +231,19 @@ export const describeAccept = (
 	locale?: string,
 	words: UploadWords = englishUploadWords(locale),
 ): string => {
-	if (accept === undefined) return ""
+	if (accept === undefined) {
+		return ""
+	}
 	const parts: Array<string> = []
-	if (accept.types !== undefined && accept.types.length > 0)
+	if (accept.types !== undefined && accept.types.length > 0) {
 		parts.push(accept.typeLabel ?? typeLabelOf(accept.types, locale, words))
-	if (accept.maxSize !== undefined)
+	}
+	if (accept.maxSize !== undefined) {
 		parts.push(words.say("upload.upTo", { size: formatBytes(accept.maxSize, locale) }))
-	if (accept.maxFiles !== undefined && accept.maxFiles > 1)
+	}
+	if (accept.maxFiles !== undefined && accept.maxFiles > 1) {
 		parts.push(words.say("upload.atMost", { files: words.files(accept.maxFiles) }))
+	}
 	const hint = parts.join(", ")
 	return hint.charAt(0).toLocaleUpperCase() + hint.slice(1)
 }
