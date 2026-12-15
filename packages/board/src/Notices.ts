@@ -164,6 +164,8 @@ export const AutomationNoticeReason = Schema.Literals([
 	"run_done",
 ])
 export type AutomationNoticeReason = typeof AutomationNoticeReason.Type
+/** What makes it once that a run's question has waited long: the approval it asked under. */
+export const waitingKey = (approval: string) => `waiting:${approval}`
 export const AutomationNotice = Schema.Struct({
 	id: Schema.Int,
 	automation: Schema.String,
@@ -1119,6 +1121,34 @@ export const makeNotices = (sql: Sql) => {
 					notice.automation,
 				)
 			}),
+
+		/**
+		 * What an automation, or a run of one, told of how it stood is no longer so: withdrawn, from
+		 * everyone it told, or from one person, or only what it told before a moment.
+		 */
+		automationPast: (
+			source: string,
+			reasons: ReadonlyArray<Exclude<AutomationNoticeReason, "run_done">>,
+			only: { readonly person?: string; readonly before?: number } = {},
+		): void => {
+			sql.run(
+				`UPDATE notice_causes SET live = 0
+				WHERE source_type = 'automation' AND source = ?1 AND live = 1
+					AND reason IN (SELECT value FROM json_each(?2))
+					AND (?3 IS NULL OR at < ?3)
+					AND (?4 IS NULL OR EXISTS (
+						SELECT 1 FROM notices n WHERE n.id = notice_causes.notice AND n.person = ?4))`,
+				source,
+				JSON.stringify(reasons),
+				only.before ?? null,
+				only.person ?? null,
+			)
+		},
+
+		/** A run's question waits no more: answered, taken back, or its day over. */
+		waitingPast: (approval: string): void => {
+			sql.run("UPDATE notice_causes SET live = 0 WHERE key = ? AND live = 1", waitingKey(approval))
+		},
 
 		/**
 		 * A bot that lives in Kira tells its person what it answered on its own: one notice per bot,

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { APPROVAL_LASTS } from "../src/Approvals.ts"
 import type { Definition } from "../src/Automations.ts"
 import { Definition as DefinitionSchema } from "../src/Automations.ts"
 import { WAITING_LONG } from "../src/AutomationTells.ts"
@@ -154,6 +155,69 @@ describe("how a run's end is told", () => {
 				1,
 			],
 		])
+	})
+
+	// SEEN of a bot's limit: the inbox went on saying what had long been put right
+	it("says no more that a step waits once it is answered, expires, or its run is stopped", () => {
+		const wait = { node: "post__ask", visit: 1, message: "POST /x" }
+		const waiting = () => {
+			const made = going()
+			made.automations.yesFor("a1.1", wait, 50)
+			made.automations.yesFor("a1.1", wait, 50 + WAITING_LONG)
+			assert.strictEqual(told(made)[0]?.[0], "run_waiting_long")
+			return made
+		}
+		const answered = waiting()
+		const [asked] = answered.approvals.open(60 + WAITING_LONG)
+		answered.approvals.settle(asked?.id ?? "", "used", ADA, 61 + WAITING_LONG, null)
+		assert.deepStrictEqual(told(answered), [])
+		const expired = waiting()
+		expired.automations.yesFor("a1.1", wait, 50 + APPROVAL_LASTS + 1)
+		assert.deepStrictEqual(told(expired), [])
+		const stopped = waiting()
+		stopped.automations.ended("a1.1", "stopped", 0, 60 + WAITING_LONG)
+		assert.deepStrictEqual(told(stopped), [])
+	})
+
+	it("says no more that a run failed once one had from it is done, and says so while that fails", () => {
+		const made = going()
+		fail(made, "a1.1", 40, "post: no")
+		const retry = made.automations.retry("a1.1", ada(41), "r1")
+		made.automations.started(retry, "run_2", 42)
+		fail(made, retry, 43, "post: still no")
+		assert.deepStrictEqual(told(made), [["run_failed", "Run 2 failed at Post: still no.", 2]])
+		const again = made.automations.runAgain(retry, ada(44), "g1")
+		const run = again.outcome === "admitted" ? again.run : ""
+		made.automations.started(run, "run_3", 45)
+		made.automations.ended(run, "done", 0, 46)
+		assert.deepStrictEqual(told(made), [])
+	})
+
+	it("leaves a failed run said when another, not had from it, is done", () => {
+		const made = going(undefined, 2)
+		fail(made, "a1.1", 40, "post: no")
+		made.automations.started("a1.2", "run_2", 41)
+		made.automations.ended("a1.2", "done", 0, 42)
+		assert.deepStrictEqual(told(made), [["run_failed", "Run 1 failed at Post: no.", 1]])
+	})
+
+	it("says no more that it turned itself off once it is on, whoever turned it on, or is put away", () => {
+		const off = () => {
+			const made = going()
+			made.automations.unsendable("a1", [{ step: null, why: "no" }], 40)
+			assert.strictEqual(told(made)[0]?.[0], "automation_off")
+			return made
+		}
+		const on = off()
+		const digest = on.automations.version("a1", 1)?.digest ?? ""
+		on.automations.turnOn("a1", 1, digest, {}, ada(50), "on-again")
+		assert.deepStrictEqual(told(on), [])
+		// and it is said anew when it happens again
+		on.automations.unsendable("a1", [{ step: null, why: "no" }], 60)
+		assert.strictEqual(told(on)[0]?.[2], 1)
+		const away = off()
+		away.automations.edit("a1", "archived", false, true, ada(50), "away")
+		assert.deepStrictEqual(told(away), [])
 	})
 
 	it("is no draft to turn on while it names a channel that isn't there", () => {

@@ -1426,6 +1426,36 @@ describe("what an automation tells the person who turned it on", () => {
 		assert.strictEqual(toldAda(made)[0]?.state, "unread")
 	})
 
+	it("says no more that it drops triggers once it is turned off, or lets one in on a later day", () => {
+		const full = () => {
+			const made = on()
+			for (let n = 0; n <= WAITING_MOST; n += 1) {
+				manual(made, `k${n}`, 20 + n)
+			}
+			assert.strictEqual(toldAda(made)[0]?.reason, "triggers_dropped")
+			return made
+		}
+		const day = 24 * 60 * 60 * 1000
+		const off = full()
+		off.automations.turnOff("a1", ada(500), "off")
+		assert.deepStrictEqual(toldAda(off), [])
+		// on again the same day, and dropping again: it is said again
+		const digest = off.automations.version("a1", 1)?.digest ?? ""
+		off.automations.turnOn("a1", 1, digest, {}, ada(501), "on-again")
+		for (let n = 0; n <= WAITING_MOST; n += 1) {
+			manual(off, `m${n}`, 510 + n)
+		}
+		assert.strictEqual(toldAda(off)[0]?.count, 1)
+		// room again: the same day it stays said, the next it is over
+		const room = full()
+		room.automations.ended("a1.1", "stopped", 0, 600)
+		manual(room, "same day", 601)
+		assert.strictEqual(toldAda(room).length, 1)
+		room.automations.ended("a1.2", "stopped", 0, 602)
+		manual(room, "next day", day + 1)
+		assert.deepStrictEqual(toldAda(room), [])
+	})
+
 	it("says when it turned itself off after failures in a row, in its own words", () => {
 		const made = on()
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
