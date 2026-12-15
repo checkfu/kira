@@ -57,7 +57,7 @@ const saved = () =>
 const undo = HtmlLocator.role("button", { name: "Undo" })
 
 /** A next draft opened, changed, and let go with Discard: Undo is offered. */
-const discarded = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>) =>
+const discarded = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>) =>
 	Effect.gen(function* () {
 		yield* page.click(HtmlLocator.role("button", { name: "More" }))
 		yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))

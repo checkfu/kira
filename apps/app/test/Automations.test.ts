@@ -382,7 +382,7 @@ describe("the automations page", () => {
 
 	// for minutes after a deploy an old server answers a new page: its glance has no last test
 	it("says plain Not run yet for a glance from a server that does not say when it was tested", () => {
-		const old = Schema.decodeUnknownSync(AutomationGlance)({
+		const old = Schema.decodeSync(AutomationGlance)({
 			id: "a1",
 			bot: null,
 			lastRun: null,

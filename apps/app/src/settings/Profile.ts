@@ -61,10 +61,14 @@ export const Profile = Html.component({
 					: $.evolve({ naming: { _tag: "Typing", words } }),
 			DoneTyping: ({ saved }) => {
 				const naming = $.model.naming
-				if (naming._tag !== "Typing") return $.model
+				if (naming._tag !== "Typing") {
+					return $.model
+				}
 				const name = naming.words.trim()
 				// nothing to send: an empty field or the same name shows the name as saved again
-				if (name === "" || name === saved) return $.evolve({ naming: AS_SAVED })
+				if (name === "" || name === saved) {
+					return $.evolve({ naming: AS_SAVED })
+				}
 				return $.evolve({ naming: { _tag: "Sending", words: name } }).run(
 					RenameMe.make({ name }).pipe(
 						Command.match({
@@ -77,7 +81,9 @@ export const Profile = Html.component({
 			},
 			Renamed: ({ reason }) => {
 				const naming = $.model.naming
-				if (naming._tag !== "Sending") return $.model
+				if (naming._tag !== "Sending") {
+					return $.model
+				}
 				return $.evolve({
 					naming: reason === null ? AS_SAVED : { _tag: "Refused", words: naming.words, reason },
 				})
