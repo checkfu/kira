@@ -59,6 +59,8 @@ export const Sized = Schema.Struct({
 	styles: Schema.Record(Schema.String, Schema.String),
 	/** what it held in each of those: once it holds another, the board has answered */
 	was: Schema.Record(Schema.String, Schema.String),
+	/** what it was in, for one that is being put in another: there, the board has answered */
+	parent: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type Sized = typeof Sized.Type
 
@@ -235,6 +237,7 @@ export const sizedBy =
 	(layer: Layer): Layer => {
 		const mine = sizing.find((each) => each.layer === layer.id)
 		return mine !== undefined &&
+			(mine.parent === undefined || mine.parent === layer.parent) &&
 			Object.entries(mine.was).every(([prop, value]) => (layer.styles[prop] ?? "") === value)
 			? { ...layer, styles: { ...layer.styles, ...mine.styles } }
 			: layer
