@@ -246,7 +246,7 @@ describe("a person's press to hear from the agent service", () => {
 		const asked: Array<string> = []
 		const route = makeHostHookScreen(board, {
 			hasRoute: () => Effect.succeed(routes),
-			lacks: () => Effect.succeed(routes ? [] : ["A hosted session's files can't be opened."]),
+			lacks: Effect.succeed(routes ? [] : ["A hosted session's files can't be opened."]),
 			addWebhook: (url, events) =>
 				Effect.sync(() => {
 					asked.push(`add ${url} ${events.length}`)

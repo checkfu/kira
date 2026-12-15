@@ -792,9 +792,9 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 				)
 			const FORK = "/v1/sessions/{session_id}/fork"
 			// 0.0.5 and before: the route is there, and its forks begin with none of their turns
-			assert.isFalse(yield* (yield* having(FORK)).forks())
+			assert.isFalse(yield* (yield* having(FORK)).forks)
 			assert.isTrue(
-				yield* (yield* having(FORK, "/v1/sessions/{session_id}/workspace/restore")).forks(),
+				yield* (yield* having(FORK, "/v1/sessions/{session_id}/workspace/restore")).forks,
 			)
 		}),
 	)
@@ -1740,7 +1740,7 @@ describe("a host that does not answer", () => {
 					)
 				}),
 			)
-			const vaults = yield* checkfu.vaults()
+			const vaults = yield* checkfu.vaults
 			// what was read is answered: on main this never returns
 			assert.deepStrictEqual([asked, vaults.length], [PAGES_MOST, PAGES_MOST])
 		}),

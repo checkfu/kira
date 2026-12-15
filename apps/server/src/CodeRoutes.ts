@@ -373,7 +373,7 @@ export const makeCodeRoutes = (
 
 	const models: Answer = Effect.gen(function* () {
 		yield* caller
-		return HttpServerResponse.jsonUnsafe({ models: yield* checkfu.models() })
+		return HttpServerResponse.jsonUnsafe({ models: yield* checkfu.models })
 	})
 	// what a page may offer: a screen the host's release can't fill is not shown, and is once it can
 	const offers: Answer = Effect.gen(function* () {
@@ -385,11 +385,11 @@ export const makeCodeRoutes = (
 	// what a project may pick, for members: ids and names, read from the host each time
 	const environments: Answer = Effect.gen(function* () {
 		yield* caller
-		return HttpServerResponse.jsonUnsafe({ environments: yield* checkfu.environments() })
+		return HttpServerResponse.jsonUnsafe({ environments: yield* checkfu.environments })
 	})
 	const vaults: Answer = Effect.gen(function* () {
 		yield* caller
-		return HttpServerResponse.jsonUnsafe({ vaults: yield* checkfu.vaults() })
+		return HttpServerResponse.jsonUnsafe({ vaults: yield* checkfu.vaults })
 	})
 	const feed = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -1060,7 +1060,7 @@ export const makeCodeRoutes = (
 	const forkOffered = (id: string): Answer =>
 		Effect.gen(function* () {
 			yield* sessionOf(id)
-			return HttpServerResponse.jsonUnsafe({ offered: yield* checkfu.forks() })
+			return HttpServerResponse.jsonUnsafe({ offered: yield* checkfu.forks })
 		})
 	/** Records a fork of the caller's own session: the host makes it when it starts (CodeRuns). */
 	const fork = (id: string): Answer =>
@@ -1072,7 +1072,7 @@ export const makeCodeRoutes = (
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(ForkRequest)),
 				() => new Answered({ status: 400, message: "Say what to do from there." }),
 			)
-			if (!(yield* checkfu.forks())) {
+			if (!(yield* checkfu.forks)) {
 				return yield* new Answered({ status: 409, message: CANT_FORK })
 			}
 			const made = yield* askBoard(() =>

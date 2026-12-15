@@ -53,9 +53,9 @@ export const scriptedHost = () => {
 	let old = false
 	return {
 		// what the server's pieces ask of the host
-		models: () => Effect.succeed(["first"]),
-		environments: () => Effect.succeed([]),
-		vaults: () => Effect.succeed([]),
+		models: Effect.succeed(["first"]),
+		environments: Effect.succeed([]),
+		vaults: Effect.succeed([]),
 		fork: () => Effect.die("no session is forked here"),
 		start: (options: StartAsked) =>
 			Effect.sync(() => {

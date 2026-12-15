@@ -211,9 +211,9 @@ describe("files given to a session before it begins", () => {
 							return "run_1"
 						}),
 					end: () => Effect.void,
-					models: () => Effect.succeed(["first"]),
-					environments: () => Effect.succeed([]),
-					vaults: () => Effect.succeed([]),
+					models: Effect.succeed(["first"]),
+					environments: Effect.succeed([]),
+					vaults: Effect.succeed([]),
 				}
 				assert.isTrue(yield* startRun(board, host, session, person(ADA, 6)))
 				// Ben uploaded under the same id too; only the starting person's files go in
