@@ -59,6 +59,7 @@ import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
 import { makeConnectionKeyRoutes } from "./ConnectionKeyRoutes.ts"
+import { makeProjectSecretRoutes } from "./ProjectSecretRoutes.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
@@ -208,6 +209,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const secretRoutes = makeAutomationSecretRoutes(board, checkfu)
 				// where a person gives a connection its key, which goes on to the bot's own vault
 				const keyRoutes = makeConnectionKeyRoutes(board, checkfu)
+				// where a person gives a project its repository's access and its secrets, which go on to its vault
+				const projectSecretRoutes = makeProjectSecretRoutes(board, checkfu)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret)
 				// an automation's own address: its secret is its only gate
@@ -591,6 +594,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const keyed = keyRoutes(path, request.method)
 						if (Option.isSome(keyed)) {
 							return yield* keyed.value
+						}
+						const projectKept = projectSecretRoutes(path, request.method)
+						if (Option.isSome(projectKept)) {
+							return yield* projectKept.value
 						}
 						const coded = code?.(path, request.method)
 						if (coded !== undefined && Option.isSome(coded)) {

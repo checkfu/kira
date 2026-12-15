@@ -376,6 +376,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				model,
 				title: titleOf(prompt),
 				...(repo === null ? {} : { repo }),
+				...(project === undefined ? {} : { project: project.id }),
 				...(environment === null ? {} : { environment }),
 				...(vaults.length === 0 ? {} : { vaults }),
 				...(session.asks === "never" ? {} : { asks: session.asks }),
