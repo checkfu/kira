@@ -138,6 +138,12 @@ export type InboxCoreMessage = typeof InboxCoreMessage.Type
 export const InboxEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the person opened it (by keyboard; a click follows the row's link) */
 	RequestedOpen: { item: Schema.String },
+	/**
+	 * moved to by a key while another row is open beside the list (`current`): open it in that one's
+	 * place. Nothing clicked its link, so the host follows it (or, for a row that opens elsewhere, leaves
+	 * the open one be).
+	 */
+	RequestedFollow: { item: Schema.String },
 	/** the person marked rows read, or unread */
 	RequestedRead: { items: Schema.Array(Schema.String), read: Schema.Boolean },
 	/** done: out of the inbox */
@@ -216,6 +222,31 @@ export const focusedRow = (rows: ReadonlyArray<InboxItem>, focus: string | null)
 /** The keys that move between rows; a host moves its own focus after them. */
 export const MOVE_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k"])
 
+/** Where a move key goes from the row at `at` among `rows`; undefined past either end, or for another key. */
+export const movedTo = (rows: ReadonlyArray<InboxItem>, at: number, key: string): string | undefined => {
+	switch (key) {
+		case "ArrowDown":
+		case "j":
+			return rows[at + 1]?.id
+		case "ArrowUp":
+		case "k":
+			return at <= 0 ? undefined : rows[at - 1]?.id
+		case "Home":
+			return rows[0]?.id
+		case "End":
+			return rows.at(-1)?.id
+		default:
+			return undefined
+	}
+}
+
+/**
+ * Moving to a row by a key: the cursor goes there, and while another row is open beside the list
+ * (`current`) the row moved to opens in its place, so the keys walk the rows as the reader reads.
+ */
+export const walksTo = (props: InboxProps, item: string): "move" | "follow" =>
+	props.current == null || props.current === item ? "move" : "follow"
+
 /**
  * Every key the list answers, once: the names it listens for (`on`), how a sheet of keys shows them
  * (`keys`), what each does, and the tool a host must have turned on for it (`needs`). The list's
@@ -227,8 +258,9 @@ export const INBOX_KEYMAP: ReadonlyArray<{
 	readonly does: string
 	readonly needs?: "done" | "read" | "snooze" | "undo"
 }> = [
-	{ on: ["j", "ArrowDown"], keys: ["j", "↓"], does: "Next notice" },
-	{ on: ["k", "ArrowUp"], keys: ["k", "↑"], does: "Previous notice" },
+	// with one open beside the list, the one moved to opens in its place (`walksTo`)
+	{ on: ["j", "ArrowDown"], keys: ["j", "↓"], does: "Next notice; with one open, open it" },
+	{ on: ["k", "ArrowUp"], keys: ["k", "↑"], does: "Previous notice; with one open, open it" },
 	{ on: ["Home", "End"], keys: ["Home", "End"], does: "First or last notice" },
 	// a row is a link: the browser's own Enter opens it
 	{ on: [], keys: ["enter"], does: "Open the notice" },
@@ -305,17 +337,15 @@ export const InboxLogic = InboxDefinition.logic({
 				)
 				const row = rows[at]
 				if (row === undefined) return $.model
+				if (MOVE_KEYS.has(key)) {
+					const to = movedTo(rows, at, key)
+					return to === undefined
+						? $.model
+						: walksTo(props, to) === "follow"
+							? $.evolve({ focus: to }).emit(InboxEvents.RequestedFollow({ item: to }))
+							: $.evolve({ focus: to })
+				}
 				switch (key) {
-					case "ArrowDown":
-					case "j":
-						return rows[at + 1] === undefined ? $.model : $.evolve({ focus: rows[at + 1]!.id })
-					case "ArrowUp":
-					case "k":
-						return rows[at - 1] === undefined ? $.model : $.evolve({ focus: rows[at - 1]!.id })
-					case "Home":
-						return $.evolve({ focus: rows[0]!.id })
-					case "End":
-						return $.evolve({ focus: rows.at(-1)!.id })
 					case "Enter":
 						return $.evolve({ focus: row.id }).emit(InboxEvents.RequestedOpen({ item: row.id }))
 					case "e":

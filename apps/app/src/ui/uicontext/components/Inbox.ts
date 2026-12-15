@@ -19,6 +19,7 @@ import {
 	actionOf,
 	canDone,
 	canRead,
+	InboxEvents,
 	type InboxItem,
 	InboxLogic,
 	InboxMessageFields,
@@ -29,6 +30,8 @@ import {
 	shownRows,
 	displayEntries,
 	focusedRow,
+	movedTo,
+	walksTo,
 	itemText,
 	MOVE_KEYS,
 	SnoozeChoice,
@@ -471,9 +474,18 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 					: $.model,
 		PressedChoiceKey: ($, { item, index }) => $.run(HtmlCommand.focus(Choice.at(`${item}:${index}`), silent)),
 		CompletedFocus: ($) => $.model,
-		// the reader comes into the list at its current row, as if they had tabbed to it
-		PressedPageKey: ($) => {
-			const at = focusedRow(shownRows($.props, $.model), $.model.focus)
+		// the reader comes into the list at its current row, as if they had tabbed to it; with a row open
+		// beside the list, the key walks from that one: the next or the one before opens in its place
+		PressedPageKey: ($, { key }) => {
+			const rows = shownRows($.props, $.model)
+			const open = rows.findIndex((r) => r.id === $.props.current)
+			const to = open === -1 ? undefined : movedTo(rows, open, key)
+			if (to !== undefined && walksTo($.props, to) === "follow") {
+				return $.evolve({ focus: to })
+					.emit(InboxEvents.RequestedFollow({ item: to }))
+					.run(HtmlCommand.focus(Row.at(to), ({ found }) => InboxMessage.CompletedFocus({ found })))
+			}
+			const at = focusedRow(rows, $.model.focus)
 			return at === null
 				? $.model
 				: $.evolve({ focus: at }).run(HtmlCommand.focus(Row.at(at), ({ found }) => InboxMessage.CompletedFocus({ found })))

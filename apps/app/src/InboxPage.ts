@@ -7,7 +7,7 @@ import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import type { RowCard } from "@kira/board/DataTables"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { Head, UiSchema } from "effect/ui"
+import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -39,6 +39,7 @@ import { PROJECT_STATUSES, projectStatusLabel } from "./Project.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
+import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 
 import { saidIn } from "./Mentions.ts"
 import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
@@ -230,6 +231,12 @@ const rowOf = (
 
 const InboxPageMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
+	/**
+	 * walked to by j or k while a notice is open beside the list: it opens in that one's place at
+	 * `href`, and is read as a click on it reads it
+	 */
+	Walked: { item: Schema.String, href: Schema.String },
+	Followed: {},
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
 	/** done, with what it was before and what it is called: what Undo needs and what its bar says */
 	Done: { item: Schema.String, was: Schema.Literals(["read", "unread"]), title: Schema.String },
@@ -312,6 +319,12 @@ export const InboxPage = Html.component({
 		return InboxPageMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
+			Walked: ({ item, href }) =>
+				$.run(
+					FollowLink.make({ href }).pipe(Command.as(InboxPageMessage.Followed())),
+					mark(item, "read"),
+				),
+			Followed: () => $.model,
 			Read: ({ items, read }) => {
 				const [first, ...rest] = items.map((item) => mark(item, read ? "read" : "unread"))
 				return first === undefined ? $.model : $.run(first, ...rest)
@@ -364,6 +377,7 @@ export const InboxPage = Html.component({
 						title: channelTitle({ id: notice.subject, title: notice.title }, channels, me, actors),
 					}
 				: notice
+		const items = shown.map((notice) => rowOf(titled(notice), prefix, actors, shows, rowCards))
 		return Page(
 			h,
 			{
@@ -399,9 +413,7 @@ export const InboxPage = Html.component({
 									...INBOX_SETUP,
 									// the page's list: j and k reach it from anywhere on the page
 									pageKeys: true,
-									items: shown.map((notice) =>
-										rowOf(titled(notice), prefix, actors, shows, rowCards),
-									),
+									items,
 									current: h.props.open,
 									// with cards above, a list with no row says nothing: the cards are what needs you
 									...(cardsAbove ? { empty: "" } : {}),
@@ -415,6 +427,14 @@ export const InboxPage = Html.component({
 								},
 								onEmit: only({
 									RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
+									// only a notice that opens beside the list, in the open one's place: one that
+									// opens on a page of its own (an automation, a session) is not walked into
+									RequestedFollow: ({ item }) => {
+										const href = items.find((row) => row.id === item)?.href
+										return href === undefined || !href.startsWith(noticeHref(shows, item))
+											? undefined
+											: InboxPageMessage.Walked({ item, href })
+									},
 									RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
 									RequestedDone: ({ item }) => {
 										const notice = shown.find((entry) => String(entry.id) === item)
