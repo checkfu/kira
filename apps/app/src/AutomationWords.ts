@@ -42,7 +42,8 @@ export const ENDED: Readonly<Record<EndedHow, string>> = {
 
 /** The bot an automation runs as, and for whom: "Ben via Rex", the same on its row and its page. */
 export const runsAsWords = (actors: ReadonlyArray<Actor>, bot: string): string =>
-	actorName(actors, { by: bot, kind: "agent" })
+	// a draft is kept before one is picked. SEEN: "Runs as via a bot"
+	bot === "" ? "nobody yet" : actorName(actors, { by: bot, kind: "agent" })
 
 /** A state's mark, as an issue's status ring reads: on its page and in the list. */
 export const ringOf = (tag: Standing["_tag"], label: string): Glyph => {
