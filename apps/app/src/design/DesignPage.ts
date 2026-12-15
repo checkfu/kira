@@ -205,6 +205,7 @@ import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
+import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { oriented } from "./Orient.ts"
 import { coloredBy, PickScreenColor } from "./ScreenColor.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
@@ -410,6 +411,10 @@ const DesignPageMade = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** the inspector's fields over a box's sides shown as a field for each side, by label */
 		eachSide: Schema.optional(Schema.Array(Schema.String)),
+		/** the side a layer's border is being changed on; every other layer is at all of them */
+		borderSide: Schema.optional(
+			Schema.Struct({ layer: Schema.String, side: Schema.Literals(BORDER_SIDES) }),
+		),
 		/** whether the side's list of versions is open */
 		versionsOpen: Schema.optional(Schema.Boolean),
 		/** the row ↑ or ↓ last went to in the layers list: focus is on it */
@@ -1966,6 +1971,8 @@ const DesignPageMade = Html.component({
 				})
 				return changes.length === 0 ? $.model : edit(changes).evolve({ resizing: null })
 			},
+			PickedBorderSide: ({ side }) =>
+				selected === undefined ? $.model : $.evolve({ borderSide: { layer: selected.id, side } }),
 			ToggledEachSide: ({ label }) => {
 				const open = $.model.eachSide ?? []
 				return $.evolve({
@@ -3782,6 +3789,10 @@ const DesignPageMade = Html.component({
 							: Inspector(h, {
 									picked: 1 + alsoOf(model).length,
 									...(model.eachSide !== undefined && { eachSide: model.eachSide }),
+									borderSide:
+										model.borderSide?.layer === selected?.id
+											? (model.borderSide?.side ?? "all")
+											: "all",
 									// an instance shows the styles it is drawn with: its component's under its own
 									layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
 									locked,
@@ -3834,6 +3845,7 @@ const DesignPageMade = Html.component({
 										screened: (width, height) => DesignPageMessage.Screened({ width, height }),
 										picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 										eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),
+										borderSided: (side) => DesignPageMessage.PickedBorderSide({ side }),
 										tinted: (props, value, live) =>
 											DesignPageMessage.Tinted({ props: [...props], value, live }),
 										named: (name) => DesignPageMessage.Named({ name }),
