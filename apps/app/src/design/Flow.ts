@@ -1,0 +1,293 @@
+import { placeBetween } from "@kira/board/Body"
+import type { CanvasChange } from "@kira/board/Designs"
+import { ownerOf } from "@kira/board/Instances"
+import { Schema } from "effect"
+import type { Layer } from "./Stage.ts"
+
+// A frame that lays its layers out holds each in one of two ways: in the flow, where its order says
+// where it is, or at an absolute position, where its left and top do. Layers join the flow at the
+// place nearest to where they are put, and go in and out of it without moving on the screen.
+
+type Change = typeof CanvasChange.Type
+type Styles = Readonly<Record<string, string>>
+
+const LAID_OUT = new Set(["flex", "inline-flex", "grid", "inline-grid"])
+
+/** Whether a frame lays its layers out, rather than leaving each where it was put. */
+export const laysOut = (styles: Styles): boolean => LAID_OUT.has(styles["display"] ?? "")
+
+/** Whether a layer is out of its frame's flow, placed by its left and top. */
+export const isAbsolute = (styles: Styles): boolean =>
+	styles["position"] === "absolute" || styles["position"] === "fixed"
+
+/** A place in a frame's flow: before or after one of its layers, or with none its first. */
+export const Slot = Schema.Struct({
+	beside: Schema.NullOr(Schema.String),
+	where: Schema.Literals(["before", "after"]),
+})
+export type Slot = typeof Slot.Type
+
+/**
+ * Where a layer is in its frame, for it to leave the flow or join it: its left and top as an
+ * absolute position, its size, whether the frame gives it that size, and the nearest place in the
+ * flow. `slot` is null where the frame lays nothing out.
+ */
+export const Spot = Schema.Struct({
+	layer: Schema.String,
+	left: Schema.Finite,
+	top: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
+	wide: Schema.Boolean,
+	tall: Schema.Boolean,
+	slot: Schema.NullOr(Slot),
+})
+export type Spot = typeof Spot.Type
+
+// ---- What the stage finds --------------------------------------------------------------------
+
+interface Boxed {
+	readonly left: number
+	readonly top: number
+	readonly width: number
+	readonly height: number
+}
+
+/** How far a point is from a box: nothing inside it. */
+const away = (box: Boxed, at: { readonly x: number; readonly y: number }) =>
+	Math.hypot(
+		Math.max(box.left - at.x, 0, at.x - box.left - box.width),
+		Math.max(box.top - at.y, 0, at.y - box.top - box.height),
+	)
+
+/**
+ * The place in a flow nearest to a point: beside the nearest layer, on the side of its middle the
+ * point is on. That holds for one row or column, for one that wraps and for a grid.
+ */
+export const slotAt = (
+	flow: ReadonlyArray<{ readonly layer: string; readonly box: Boxed }>,
+	at: { readonly x: number; readonly y: number },
+	way: { readonly across: boolean; readonly reversed: boolean },
+): Slot => {
+	const [first, ...rest] = flow
+	if (first === undefined) {
+		return { beside: null, where: "after" }
+	}
+	const near = rest.reduce(
+		(best, each) => (away(each.box, at) < away(best.box, at) ? each : best),
+		first,
+	)
+	const { box } = near
+	const ahead = way.across ? at.x < box.left + box.width / 2 : at.y < box.top + box.height / 2
+	return { beside: near.layer, where: ahead === way.reversed ? "after" : "before" }
+}
+
+const wayOf = (style: CSSStyleDeclaration) => ({
+	across: style.display.includes("grid") || style.flexDirection.startsWith("row"),
+	reversed: style.display.includes("flex") && style.flexDirection.endsWith("-reverse"),
+})
+
+/** The layers a frame's flow holds, as drawn; `but` is left out, being what is put there. */
+const flowOf = (frame: Element, but?: Element) =>
+	[...frame.querySelectorAll("[data-kind][data-layer]")].flatMap((each) => {
+		const layer = each.getAttribute("data-layer") ?? ""
+		return each === but ||
+			layer !== ownerOf(layer) ||
+			each.parentElement?.closest("[data-layer]") !== frame ||
+			isAbsolute({ position: getComputedStyle(each).position })
+			? []
+			: [{ layer, box: each.getBoundingClientRect() }]
+	})
+
+/** Where in a frame's flow a point of the window falls; null for a frame that lays nothing out. */
+export const slotIn = (
+	frame: Element,
+	at: { readonly x: number; readonly y: number },
+	but?: Element,
+): Slot | null => {
+	const style = getComputedStyle(frame)
+	return laysOut({ display: style.display }) ? slotAt(flowOf(frame, but), at, wayOf(style)) : null
+}
+
+/** The line drawn where a slot is, in the stage's pixels; the whole frame when it holds nothing. */
+export const slotMark = (frame: Element, slot: Slot, stage: DOMRect) => {
+	const way = wayOf(getComputedStyle(frame))
+	const beside = flowOf(frame).find((each) => each.layer === slot.beside)
+	const box = beside?.box ?? frame.getBoundingClientRect()
+	const x = Math.round(box.left - stage.left)
+	const y = Math.round(box.top - stage.top)
+	const width = Math.round(box.width)
+	const height = Math.round(box.height)
+	if (beside === undefined) {
+		return { x, y, width, height }
+	}
+	const ahead = (slot.where === "before") !== way.reversed
+	return way.across
+		? { x: ahead ? x - 1 : x + width - 1, y, width: 2, height }
+		: { x, y: ahead ? y - 1 : y + height - 1, width, height: 2 }
+}
+
+const stretches = (own: string, frame: string) =>
+	["normal", "stretch"].includes(own === "auto" ? frame : own)
+
+/** Where a layer is in the frame that holds it; null for one on the page itself. */
+export const spotOf = (layer: HTMLElement): Spot | null => {
+	const frame = layer.parentElement?.closest<HTMLElement>("[data-kind][data-layer]") ?? null
+	if (frame === null) {
+		return null
+	}
+	const own = getComputedStyle(layer)
+	const around = getComputedStyle(frame)
+	// from inside the frame's border: its own offsets count only once it is their origin
+	const within =
+		layer.offsetParent === frame
+			? { x: 0, y: 0 }
+			: { x: frame.offsetLeft + frame.clientLeft, y: frame.offsetTop + frame.clientTop }
+	const grid = around.display.includes("grid")
+	const row = around.display.includes("flex") && around.flexDirection.startsWith("row")
+	const column = around.display.includes("flex") && !row
+	const grows = own.flexGrow !== "0"
+	const across = stretches(own.justifySelf, around.justifyItems)
+	const along = stretches(own.alignSelf, around.alignItems)
+	const rect = layer.getBoundingClientRect()
+	return {
+		layer: layer.getAttribute("data-layer") ?? "",
+		left: layer.offsetLeft - within.x - (Number.parseFloat(own.marginLeft) || 0),
+		top: layer.offsetTop - within.y - (Number.parseFloat(own.marginTop) || 0),
+		width: layer.offsetWidth,
+		height: layer.offsetHeight,
+		wide: grid ? across : row ? grows : column ? along : own.display !== "inline",
+		tall: grid ? along : row ? along : column && grows,
+		slot: slotIn(frame, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, layer),
+	}
+}
+
+// ---- What the page does with it --------------------------------------------------------------
+
+interface Placed {
+	readonly id: string
+	readonly place: string
+}
+
+/** The place among a frame's layers a slot is; after the last when the layer beside it is gone. */
+export const placeIn = (held: ReadonlyArray<Placed>, slot: Slot): string => {
+	const at = held.findIndex((each) => each.id === slot.beside)
+	if (at === -1) {
+		return slot.beside === null && held.length > 0
+			? placeBetween("", held[0]?.place ?? null)
+			: placeBetween(held.at(-1)?.place ?? "", null)
+	}
+	return slot.where === "before"
+		? placeBetween(held[at - 1]?.place ?? "", held[at]?.place ?? null)
+		: placeBetween(held[at]?.place ?? "", held[at + 1]?.place ?? null)
+}
+
+const set = (layer: string, prop: string, value: string | null): Change => ({
+	_tag: "SetStyle",
+	layer,
+	prop,
+	value,
+})
+
+/** A size the frame gave is kept as the layer's own, and one that was a share of the frame. */
+const kept = (own: string | undefined, given: boolean, size: number) =>
+	(own ?? "").endsWith("%") || (given && !/^[\d.]/u.test(own ?? "")) ? `${size}px` : null
+
+/** The layers leave their frames' flow, each staying where it is and as large as it is. */
+export const outOfFlow = (
+	layers: ReadonlyArray<Layer>,
+	spots: ReadonlyArray<Spot>,
+): ReadonlyArray<Change> =>
+	layers.flatMap((layer) => {
+		const spot = spots.find((each) => each.layer === layer.id)
+		if (layer.locked || isAbsolute(layer.styles)) {
+			return []
+		}
+		const position = set(layer.id, "position", "absolute")
+		if (spot === undefined) {
+			return [position]
+		}
+		const sizes = [
+			["width", kept(layer.styles["width"], spot.wide, spot.width)],
+			["height", kept(layer.styles["height"], spot.tall, spot.height)],
+		] as const
+		return [
+			position,
+			set(layer.id, "left", `${Math.round(spot.left)}px`),
+			set(layer.id, "top", `${Math.round(spot.top)}px`),
+			...sizes.flatMap(([prop, value]) => (value === null ? [] : [set(layer.id, prop, value)])),
+		]
+	})
+
+/** The layers join their frames' flow, each at the place nearest to where it is. */
+export const intoFlow = (
+	layers: ReadonlyArray<Layer>,
+	spots: ReadonlyArray<Spot>,
+	beside: (frame: string) => ReadonlyArray<Placed>,
+): ReadonlyArray<Change> => {
+	const held = new Map<string, ReadonlyArray<Placed>>()
+	return layers.flatMap((layer) => {
+		if (layer.locked || layer.parent === null || !isAbsolute(layer.styles)) {
+			return []
+		}
+		const offsets = ["position", "left", "top", "right", "bottom"].flatMap((prop) =>
+			layer.styles[prop] === undefined ? [] : [set(layer.id, prop, null)],
+		)
+		const slot = spots.find((each) => each.layer === layer.id)?.slot ?? null
+		if (slot === null) {
+			return offsets
+		}
+		const others = (held.get(layer.parent) ?? beside(layer.parent)).filter(
+			(each) => each.id !== layer.id,
+		)
+		const place = placeIn(others, slot)
+		// the next one to the same place goes after this one
+		held.set(
+			layer.parent,
+			[...others, { id: layer.id, place }].toSorted((a, b) => (a.place < b.place ? -1 : 1)),
+		)
+		return [
+			...offsets,
+			{ _tag: "MoveLayer", layer: layer.id, home: { parent: layer.parent }, place },
+		]
+	})
+}
+
+/**
+ * The layers picked in a frame's flow, each moved one place earlier or later among those in it.
+ * Several picked go together; one at the end stays there.
+ */
+export const movedAlong = (
+	flow: ReadonlyArray<Layer>,
+	picked: ReadonlyArray<string>,
+	way: 1 | -1,
+): ReadonlyArray<Change> => {
+	const line = flow.map(({ id, place, locked }) => ({
+		id,
+		place,
+		goes: !locked && picked.includes(id),
+	}))
+	const changes: Array<Change> = []
+	const parent = flow[0]?.parent ?? null
+	if (parent === null) {
+		return []
+	}
+	// from the end they move to, so each finds the one ahead of it already moved
+	for (const id of way === -1
+		? line.map((each) => each.id)
+		: line.map((each) => each.id).toReversed()) {
+		const at = line.findIndex((each) => each.id === id)
+		const own = line[at]
+		const over = line[at + way]
+		if (own === undefined || over === undefined || !own.goes || over.goes) {
+			continue
+		}
+		const past = line[at + way * 2]?.place
+		const place =
+			way === 1 ? placeBetween(over.place, past ?? null) : placeBetween(past ?? "", over.place)
+		line[at] = over
+		line[at + way] = { ...own, place }
+		changes.push({ _tag: "MoveLayer", layer: id, home: { parent }, place })
+	}
+	return changes
+}

@@ -19,6 +19,7 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
+import { Slot, slotIn, slotMark, Spot, spotOf } from "./Flow.ts"
 import { encloses, holdsLayers, sweepable, sweepHome } from "./Sweep.ts"
 import type { SweepHome } from "./Sweep.ts"
 import { computedOf } from "./Computed.ts"
@@ -135,6 +136,8 @@ export const stageMessages = {
 	Computed: { values: Schema.Record(Schema.String, Schema.String) },
 	/** where each layer picked beside the selected one is, in the stage's own pixels */
 	MeasuredAlso: { boxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })) },
+	/** where each layer picked is in the frame that holds it */
+	MeasuredSpots: { spots: Schema.Array(Spot) },
 	/** where the page's only frame is when nothing is picked, in the stage's own pixels */
 	MeasuredLone: { box: Schema.NullOr(Box) },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
@@ -199,7 +202,15 @@ export const stageMessages = {
 		over: Schema.NullOr(Schema.String),
 		/** where that layer and each frame holding it start, in the stage's pixels */
 		homes: Schema.optional(
-			Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
+			Schema.Array(
+				Schema.Struct({
+					layer: Schema.String,
+					x: Schema.Finite,
+					y: Schema.Finite,
+					/** where in its flow the box is, for a frame that lays its layers out */
+					slot: Schema.optional(Schema.NullOr(Slot)),
+				}),
+			),
 		),
 	},
 	/**
@@ -631,11 +642,18 @@ const onCanvasAt = (layer: Element | null | undefined): { x: number; y: number }
 		: null
 }
 
+/** The middle of the box dragged from a point to the pointer. */
+const middleOf = (event: PointerEvent, from: { readonly x: number; readonly y: number }) => ({
+	x: (from.x + event.clientX) / 2,
+	y: (from.y + event.clientY) / 2,
+})
+
 /** Where a layer and each layer holding it start on the stage: the corner inside its border. */
 const homesOf = (
 	layer: Element | null | undefined,
 	stage: DOMRect,
-): ReadonlyArray<{ layer: string; x: number; y: number }> => {
+	at: { readonly x: number; readonly y: number },
+): ReadonlyArray<{ layer: string; x: number; y: number; slot: Slot | null }> => {
 	if (layer === null || layer === undefined) {
 		return []
 	}
@@ -645,8 +663,9 @@ const homesOf = (
 			layer: layer.getAttribute("data-layer") ?? "",
 			x: Math.round(rect.left - stage.left),
 			y: Math.round(rect.top - stage.top),
+			slot: slotIn(layer, at),
 		},
-		...homesOf(layer.parentElement?.closest("[data-kind][data-layer]"), stage),
+		...homesOf(layer.parentElement?.closest("[data-kind][data-layer]"), stage, at),
 	]
 }
 
@@ -1143,7 +1162,14 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						moved(withKeys(carried, event), "move", press)
 					}
 				}
-				let marked = ""
+				let marked = "null"
+				const showMark = (box: typeof Box.Type | null) => {
+					const said = JSON.stringify(box)
+					if (said !== marked) {
+						marked = said
+						offer(StageMessage.DraggedOver({ mark: box }))
+					}
+				}
 				let sweep: {
 					x: number
 					y: number
@@ -1251,6 +1277,20 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						}
 						sweep.far = true
 						offer(StageMessage.Marquee({ box: swept(event, sweep).box }))
+						// a shape dragged out in a frame that lays its layers out: where it will go
+						if (node.hasAttribute("data-armed")) {
+							const frame =
+								document
+									.elementFromPoint(sweep.x, sweep.y)
+									?.closest('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])') ??
+								null
+							const slot = frame === null ? null : slotIn(frame, middleOf(event, sweep))
+							showMark(
+								frame === null || slot === null
+									? null
+									: slotMark(frame, slot, node.getBoundingClientRect()),
+							)
+						}
 						return
 					}
 					if (press === null) {
@@ -1269,12 +1309,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						return
 					}
 					const aimed = aim(event, press.layer)
-					const mark = aimed === null || aimed.over === press.layer ? null : aimed.mark
-					const said = JSON.stringify(mark)
-					if (said !== marked) {
-						marked = said
-						offer(StageMessage.DraggedOver({ mark }))
-					}
+					const over = aimed === null || aimed.over === press.layer ? null : aimed.mark
+					showMark(over)
 				}
 				const onUp = (event: PointerEvent) => {
 					if (panning !== null) {
@@ -1286,6 +1322,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					sweep = null
 					if (sweeping !== null && node.hasAttribute("data-armed")) {
 						const stage = node.getBoundingClientRect()
+						showMark(null)
 						if (sweeping.far) {
 							offer(StageMessage.Marquee({ box: null }))
 						}
@@ -1309,6 +1346,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 										.elementFromPoint(sweeping.x, sweeping.y)
 										?.closest("[data-plane] [data-kind][data-layer]:not([data-locked])"),
 									stage,
+									sweeping.far ? middleOf(event, sweeping) : sweeping,
 								),
 							}),
 						)
@@ -1348,8 +1386,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						carried = null
 						return
 					}
-					marked = ""
-					offer(StageMessage.DraggedOver({ mark: null }))
+					showMark(null)
 					const aimed = aim(event, was.layer)
 					const copy = event.altKey
 					if (!copy) {
@@ -1382,6 +1419,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						return
 					}
 					if (sweep?.far === true) {
+						showMark(null)
 						offer(StageMessage.Marquee({ box: null }))
 					}
 					sweep = null
@@ -1389,8 +1427,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					press = null
 					carried = null
 					if (was?.far === true) {
-						marked = ""
-						offer(StageMessage.DraggedOver({ mark: null }))
+						showMark(null)
 						guide([])
 						offer(StageMessage.GaveUp())
 					}
@@ -1417,6 +1454,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				let lastView = ""
 				let lastPins = ""
 				let lastAlso = ""
+				let lastSpots = "[]"
 				let lastLone = ""
 				let measuring = 0
 				const measure = () => {
@@ -1491,6 +1529,19 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					if (loneSaid !== lastLone) {
 						lastLone = loneSaid
 						offer(StageMessage.MeasuredLone({ box: lone }))
+					}
+					const spots = [id, ...boxes.map((each) => each.layer)].flatMap((each) => {
+						const held =
+							each === null
+								? null
+								: node.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(each)}"]`)
+						const spot = held !== null && isHtml(held) ? spotOf(held) : null
+						return spot === null ? [] : [spot]
+					})
+					const spotsSaid = JSON.stringify(spots)
+					if (spotsSaid !== lastSpots) {
+						lastSpots = spotsSaid
+						offer(StageMessage.MeasuredSpots({ spots }))
 					}
 					const alsoSaid = JSON.stringify(boxes)
 					if (alsoSaid !== lastAlso) {
