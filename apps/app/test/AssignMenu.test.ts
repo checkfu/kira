@@ -173,6 +173,35 @@ describe.each(["page", "list", "board"] as const)("a bot picked on an issue (%s)
 	})
 })
 
+describe("a bot picked for several rows", () => {
+	it("is given them all when only some have it, and taken off when all do", async () => {
+		const { layer, board } = seeded()
+		board.issues.file({ id: "i2", title: "Sort it", status: "todo" }, person(BEA, 5), "i2")
+		const onBoth = () => ["i1", "i2"].map((id) => board.issues.get(id)?.delegate)
+		const picked = Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { place: "list" })
+			yield* TestHost.settle
+			yield* page.press("j", { code: "KeyJ" })
+			yield* page.press("x", { code: "KeyX" })
+			yield* page.press("j", { code: "KeyJ" })
+			yield* page.press("x", { code: "KeyX" })
+			yield* page.press("a", { code: "KeyA" })
+			yield* TestHost.settle
+			yield* page.click(inBots("Rex"))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)))
+		// whichever of the two the menu opens on
+		board.issues.edit("i1", "delegate", null, REX, person(BEA, 6), "d1")
+		await Effect.runPromise(picked)
+		assert.deepStrictEqual(onBoth(), [REX, REX])
+		board.issues.edit("i1", "delegate", REX, null, person(BEA, 7), "d2")
+		await Effect.runPromise(picked)
+		assert.deepStrictEqual(onBoth(), [REX, REX])
+		await Effect.runPromise(picked)
+		assert.deepStrictEqual(onBoth(), [null, null])
+	})
+})
+
 describe("the Assign menu's search", () => {
 	it("looks through both: a bot's name finds the bot, a person's hides the bots' heading", async () => {
 		const { layer } = seeded()
