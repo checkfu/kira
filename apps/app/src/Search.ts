@@ -10,7 +10,6 @@ import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
 import {
 	ARCHIVED_SAID,
-	BY_WORDS,
 	holdsEachWord,
 	inSearchOrder,
 	SAID,

@@ -42,7 +42,10 @@ describe("the cloud environment form", () => {
 		assert.include(why({ apt: "good\n--allow-unauthenticated" }), '"--allow-unauthenticated"')
 		assert.include(why({ npm: "left pad" }), "npm packages")
 		assert.include(why({ pip: "tool.whl" }), "pip packages")
-		assert.include(why({ apt: Array.from({ length: 65 }, (_, n) => `p${n}`).join("\n") }), "at most 64")
+		assert.include(
+			why({ apt: Array.from({ length: 65 }, (_, n) => `p${n}`).join("\n") }),
+			"at most 64",
+		)
 		assert.include(why({ setup: "x".repeat(16_385) }), "16,384")
 		assert.include(why({ idle: "0" }), "from 1 to 60")
 		assert.include(why({ idle: "ten" }), "from 1 to 60")

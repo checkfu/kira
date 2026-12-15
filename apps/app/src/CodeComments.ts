@@ -71,22 +71,21 @@ export const unsent = (comments: ReadonlyArray<CodeComment>): ReadonlyArray<Code
 
 /** A diff's markers: one for each last line with comments, quiet once the agent has them all. */
 export const markersOf = (comments: ReadonlyArray<CodeComment>): ReadonlyArray<DiffComment> =>
-	comments
+	comments.flatMap(({ side, to }, at) => {
+		const here = comments.filter((each) => each.side === side && each.to === to)
 		// the first of each line stands for all of them there
-		.filter(
-			(comment, at) =>
-				comments.findIndex((each) => each.side === comment.side && each.to === comment.to) === at,
-		)
-		.map(({ side, to }) => {
-			const here = comments.filter((each) => each.side === side && each.to === to)
-			return {
-				id: `${side}:${to}`,
-				side,
-				line: to,
-				count: here.length,
-				resolved: unsent(here).length === 0,
-			}
-		})
+		return here[0] === comments[at]
+			? [
+					{
+						id: `${side}:${to}`,
+						side,
+						line: to,
+						count: here.length,
+						resolved: unsent(here).length === 0,
+					},
+				]
+			: []
+	})
 
 /** "line 3", "lines 3 to 5, old version". */
 export const linesWords = ({ side, from, to }: Omit<Place, "path">): string =>

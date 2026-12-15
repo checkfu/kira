@@ -1,5 +1,5 @@
 import { Api, RowPage } from "@kira/board/Api"
-import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
+import { Cells, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
 import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
