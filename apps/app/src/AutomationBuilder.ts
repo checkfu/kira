@@ -1465,14 +1465,17 @@ const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M,
 					.on("click", options_.edit({ _tag: "UndoMove" }))
 					.children("Undo"),
 			),
-		h.ol
-			.attrs({
-				"aria-label": "What it does, in order",
-				...dragSortAttrs.zone(zoneOf(undefined)),
-				...sx(flow.board),
-			})
-			.onMount(options_.drag({}))
-			.children(triggerPart(h, options_), listPart(h, options_)),
+		// the drag is mounted on a wrapper: the kit finds its zones inside the element it is mounted on,
+		// not the element itself
+		h.div.onMount(options_.drag({})).children(
+			h.ol
+				.attrs({
+					"aria-label": "What it does, in order",
+					...dragSortAttrs.zone(zoneOf(undefined)),
+					...sx(flow.board),
+				})
+				.children(triggerPart(h, options_), listPart(h, options_)),
+		),
 		// the open step's settings, over the page's end, the path still beside them
 		Sheet(h, {
 			key: "step-settings",
