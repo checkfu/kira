@@ -7,7 +7,7 @@ import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import type { Approval } from "@kira/board/Approvals"
-import { FilePatch } from "@kira/board/MachineWords"
+import { FilePatch, SessionWork } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -302,7 +302,12 @@ export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/Answer
  * Asked for each time it is opened, and kept nowhere.
  */
 export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
-	args: { id: Schema.String, path: Schema.String },
+	args: {
+		id: Schema.String,
+		path: Schema.String,
+		/** a session on the agents' host: read from what the host saved of its workspace */
+		hosted: Schema.optional(Schema.Boolean),
+	},
 	success: FilePatch,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -311,12 +316,14 @@ export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, path }) =>
+				({ id, path, hosted }) =>
 					call(
 						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/patch`).pipe(
-							HttpClientRequest.setUrlParam("path", path),
-						),
+						HttpClientRequest.get(
+							hosted === true
+								? `/api/code/sessions/${id}/work/file`
+								: `/api/code/sessions/${id}/patch`,
+						).pipe(HttpClientRequest.setUrlParam("path", path)),
 						FilePatch,
 					),
 		),
@@ -348,6 +355,29 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 }
 
 /**
+ * What a session on the agents' host changed in its workspace, by its edit tool or its commands:
+ * as the host saved it when each turn ended. `rests` is how many times its feed has seen it rest,
+ * so it is read again each time a turn ends.
+ */
+export class HostWork extends Query.Service<HostWork>()("kira/HostWork", {
+	args: { id: Schema.String, rests: Schema.Int },
+	success: SessionWork,
+	/** the server's words for why not */
+	error: Schema.String,
+	// a session's saved workspace changes only when a turn ends, and that is a new read
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(http, HttpClientRequest.get(`/api/code/sessions/${id}/work`), SessionWork),
+		),
+	)
+}
+
+/**
  * The commands a session is steered with: sending to it, ending it, starting it again. Wired
  * once with the app's other services, so any screen (a session's page, a thread) just uses them.
  */
@@ -356,6 +386,7 @@ export const CodeCommands = Layer.mergeAll(
 	EndCode.layer,
 	AnswerCodeAsk.layer,
 	ReadPatch.layer,
+	HostWork.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 

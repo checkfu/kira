@@ -71,6 +71,12 @@ export const workFileWords = (file: SessionWork["files"][number]): string =>
 		? `${file.path}, renamed from ${file.from}`
 		: `${file.path}, ${KIND[file.kind]}`
 
+/** What the panel says above a hosted session's files: what they are, and that each opens. */
+export const hostedWorkNote = (work: SessionWork): string =>
+	`Every file its agent changed in this session, with its edit tool or its commands, as the agent service saved it when each turn ended. Open a file to read its change.${
+		work.more > 0 ? ` There are ${work.more} more files than shown.` : ""
+	}`
+
 /** What the panel says above the files: to its person, that a file opens; to anyone else, why not. */
 export const workNote = (shown: WorkShown, mine = false): string => {
 	switch (shown._tag) {
@@ -118,21 +124,28 @@ export type Opened = typeof Opened.Type
 /** A file as its machine answered for it. */
 export const openedOf = (path: string, patch: FilePatch): Opened => ({ path, ...patch })
 
-/** What is said in place of a file's change when there is none to draw; nothing for one that is drawn. */
-export const openedWords = (opened: Opened): string => {
+/**
+ * What is said in place of a file's change when there is none to draw; nothing for one that is
+ * drawn. `hosted`: its session is on the agents' host, read from what the host saved.
+ */
+export const openedWords = (opened: Opened, hosted = false): string => {
 	switch (opened._tag) {
 		case "Closed":
 		case "Shown": {
 			return ""
 		}
 		case "Loading": {
-			return "Reading it from its machine…"
+			return hosted ? "Reading it from the agent service…" : "Reading it from its machine…"
 		}
 		case "TooLarge": {
-			return "It is too large to show here. Open it on its machine."
+			return hosted
+				? "It is too large to show here. Ask its agent for the diff."
+				: "It is too large to show here. Open it on its machine."
 		}
 		case "Binary": {
-			return "It is not text, so there are no lines to show. Open it on its machine."
+			return hosted
+				? "It is not text, so there are no lines to show."
+				: "It is not text, so there are no lines to show. Open it on its machine."
 		}
 		case "Hidden": {
 			return opened.why
@@ -242,6 +255,8 @@ export const WorkChanges = Html.component({
 		work: SessionWork,
 		/** the reader is the person whose session and machine it is: only they open a file */
 		mine: Schema.Boolean,
+		/** a session on the agents' host: any member opens a file, read from what the host saved */
+		hosted: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ opened: Opened }),
 	message: WorkChangesMessage,
@@ -250,9 +265,13 @@ export const WorkChanges = Html.component({
 	update: ($, message) =>
 		WorkChangesMessage.match(message, {
 			ClickedFile: ({ path }) =>
-				$.props.mine
+				$.props.mine || $.props.hosted === true
 					? $.evolve({ opened: { _tag: "Loading", path } }).run(
-							ReadPatch.make({ id: $.props.session, path }).pipe(
+							ReadPatch.make({
+								id: $.props.session,
+								path,
+								...($.props.hosted === true ? { hosted: true } : {}),
+							}).pipe(
 								Command.match({
 									onSuccess: (patch) =>
 										WorkChangesMessage.Read({ path, opened: openedOf(path, patch) }),
@@ -275,11 +294,13 @@ export const WorkChanges = Html.component({
 			return WorkFiles(
 				h,
 				h.props.work,
-				h.props.mine ? (path) => WorkChangesMessage.ClickedFile({ path }) : undefined,
+				h.props.mine || h.props.hosted === true
+					? (path) => WorkChangesMessage.ClickedFile({ path })
+					: undefined,
 			)
 		}
 		const file = h.props.work.files.find((each) => each.path === opened.path)
-		const words = openedWords(opened)
+		const words = openedWords(opened, h.props.hosted === true)
 		return h.section
 			.attrs({ "aria-label": `The change to ${opened.path}`, ...sx(styles.file) })
 			.children(
