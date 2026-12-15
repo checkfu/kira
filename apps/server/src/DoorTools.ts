@@ -29,6 +29,12 @@ import {
 	PictureAsked,
 	BoardShown,
 	PictureShown,
+	RowFilters,
+	RowSorts,
+	RowsMade,
+	TableHit,
+	TableInFull,
+	TableSummary,
 } from "@kira/board/Door"
 import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
@@ -163,7 +169,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects and the channels whose names match and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects, the channels and the tables whose names match and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -213,6 +219,12 @@ const Search = Tool.make("search", {
 			description:
 				"Docs with the words in their title or text, 20 at most, on a first page that asks only for words",
 		}),
+		tables: Schema.Array(TableHit)
+			.annotate({
+				description:
+					"The tables whose names hold the words, or the newest with no words, 20 at most, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		waiting: Waiting,
 	}),
 	failure: DoorRefused,
@@ -266,6 +278,35 @@ const Get = Tool.make("get", {
 			Schema.String.annotate({ description: 'A channel\'s name, with or without its "#"' }),
 		),
 		doc: Schema.optional(Schema.String.annotate({ description: "A doc's id, as search shows it" })),
+		table: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"A table's id, as search shows it: its columns, and its rows, 50 unless limit says. Archived rows are left out",
+			}),
+		),
+		filter: Schema.optional(
+			RowFilters.annotate({
+				description:
+					'With table: only the rows that pass every one of these, such as {"column": "Stage", "op": "is", "value": "Won"}. Each column\'s filters, in the answer, are the ops it can be asked. A choice, status, multi or person column takes one value or a list; isEmpty and isNotEmpty take none, and ask of a checkbox whether it is not checked or is',
+			}),
+		),
+		sort: Schema.optional(
+			RowSorts.annotate({
+				description:
+					"With table: the order of its rows, by one column, then the next where those are alike; empty cells last. Left out, the order they were added",
+			}),
+		),
+		limit: Schema.optional(
+			Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })).annotate({
+				description: "With table: how many rows, 1 to 200; 50 by default",
+			}),
+		),
+		after: Schema.optional(
+			Schema.String.annotate({
+				description:
+					"With table: the cursor an earlier answer gave, for its next page, with the same filter and sort",
+			}),
+		),
 		code: Schema.optional(
 			Schema.String.annotate({
 				description:
@@ -295,6 +336,7 @@ const Get = Tool.make("get", {
 		project: Schema.optional(ProjectInFull),
 		channel: Schema.optional(ChannelInFull),
 		doc: Schema.optional(DocInFull),
+		table: Schema.optional(TableInFull),
 		code: Schema.optional(CodeInFull),
 		automation: Schema.optional(AutomationInFull),
 		mentions: Schema.optional(MentionsRead),
@@ -393,6 +435,8 @@ const Act = Tool.make("act", {
 				description: "After DocEditBlocks: the blocks its edits made, in order",
 			}),
 		),
+		table: Schema.optional(TableSummary),
+		...RowsMade,
 		...LayersMade,
 		waiting: Waiting,
 	}),

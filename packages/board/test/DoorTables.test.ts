@@ -1,0 +1,294 @@
+import { Result, Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { answering, makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
+import { ActLine, TableInFull, TableSummary } from "../src/DoorSchemas.ts"
+import type { CellsGiven, RowsWanted } from "../src/DoorSchemas.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BEA = "bea@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
+
+/** A door on a new board with two people, one issue and Ada's agent. */
+const door = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEA, person(ADA, 1))
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.bots.connect(CLAUDE, "Claude", person(ADA, 1), { trusted: true })
+	let ids = 0
+	let at = 1_800_000_000_000
+	const call = (): DoorCall => {
+		ids += 1
+		at += 1
+		const seed = ids
+		return {
+			actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_${seed}`,
+		}
+	}
+	const made = makeDoor(board)
+	const act = (command: Parameters<typeof made.act>[0]["command"], input: unknown, key?: string) =>
+		made.act({ command, input, key }, call())
+	const read = (table: string, wanted: RowsWanted = {}) => {
+		const { table: found } = made.get({ table, ...wanted }, call())
+		assert.isTrue(Schema.is(TableInFull)(found))
+		return found ?? assert.fail("no table")
+	}
+	return {
+		board,
+		call,
+		act,
+		read,
+		search: made.search,
+		actMany: made.actMany,
+		activity: made.activity,
+	}
+}
+type Made = ReturnType<typeof door>
+
+/** The refusal a call answered with: its tag and its words. */
+const refusedBy = (work: () => void) => {
+	const result = answering(work)
+	return Result.isFailure(result)
+		? { tag: result.failure.refused, message: result.failure.reason }
+		: assert.fail("it was not refused")
+}
+
+const COLUMNS = [
+	{ name: "Name", kind: "text" },
+	{ name: "Amount", kind: "number" },
+	{ name: "Stage", kind: "status", choices: ["Lead", "Talks", "Won"] },
+	{ name: "Owner", kind: "person" },
+	{ name: "Signed", kind: "checkbox" },
+]
+const leads = ({ act }: Made) =>
+	act("TableCreate", { title: "Leads", columns: COLUMNS }).table?.id ?? assert.fail("no table")
+/** Ten rows: the amounts 0 to 4 twice over, every third one won. */
+const TEN = Array.from({ length: 10 }, (_, at) => ({
+	Name: `Deal ${at}`,
+	Amount: at % 5,
+	Stage: at % 3 === 0 ? "Won" : "Lead",
+	Owner: at % 2 === 0 ? "me" : "Bea",
+	Signed: at === 4,
+}))
+const namesOf = (table: ReturnType<Made["read"]>) => table.rows.map((row) => row.cells["Name"])
+
+describe("a connected agent and tables", () => {
+	it("makes a table with five columns, adds ten rows, finds some, changes a cell and undoes it", () => {
+		const made = door()
+		const answered = made.act("TableCreate", { title: "Leads", columns: COLUMNS })
+		assert.isTrue(Schema.is(TableSummary)(answered.table))
+		assert.deepStrictEqual(
+			answered.table?.columns.map(({ name, kind }) => ({ name, kind })),
+			COLUMNS.map(({ name, kind }) => ({ name, kind })),
+		)
+		const table = answered.table?.id ?? ""
+		const added = made.act("RowAdd", { table, rows: TEN })
+		assert.strictEqual(added.rows?.length, 10)
+
+		const found = made.read(table, {
+			filter: [
+				{ column: "stage", op: "is", value: "Won" },
+				{ column: "Amount", op: "lt", value: 4 },
+			],
+			sort: [{ column: "Amount", direction: "desc" }],
+		})
+		assert.deepStrictEqual(namesOf(found), ["Deal 3", "Deal 6", "Deal 0"])
+		assert.strictEqual(found.total, 3)
+		assert.deepStrictEqual(found.rows[0]?.cells, {
+			Name: "Deal 3",
+			Amount: 3,
+			Stage: "Won",
+			Owner: BEA,
+			Signed: false,
+		})
+
+		const row = found.rows[0]?.id ?? ""
+		const set = made.act("RowSet", { row, set: { Stage: "Talks" }, was: { Stage: "Won" } })
+		assert.strictEqual(set.done, "Set Stage of Deal 3 in Leads")
+		assert.strictEqual(made.board.tables.row(row)?.archived, false)
+		assert.strictEqual(made.read(table).rows[3]?.cells["Stage"], "Talks")
+		made.act("Undo", { change: set.change })
+		assert.strictEqual(made.read(table).rows[3]?.cells["Stage"], "Won")
+		// every line of it is the agent's, for its person
+		assert.isTrue(
+			made.board.records
+				.history("row", row)
+				.every((line) => line.by === CLAUDE && line.for === ADA && line.kind === "agent"),
+		)
+	})
+
+	it("takes back every row one RowAdd added with one undo, and puts them back with another", () => {
+		const made = door()
+		const table = leads(made)
+		const first = made.act("RowAdd", { table, rows: [{ Name: "Kept" }] })
+		const added = made.act("RowAdd", { table, rows: TEN })
+		// any of its lines names it, as activity shows them
+		const last = made.activity({ mine: true }, made.call()).lines.at(-1)
+		assert.strictEqual(last?.on, "Leads")
+		const undone = made.act("Undo", { change: last?.change })
+		assert.include(undone.done, "10 rows put back")
+		assert.deepStrictEqual(namesOf(made.read(table)), ["Kept"])
+		assert.strictEqual(refusedBy(() => made.act("Undo", { change: added.change })).tag, "Changed")
+		made.act("Undo", { change: undone.change })
+		assert.strictEqual(made.read(table).total, 11)
+		// a row added alone is its own undo
+		made.act("Undo", { change: first.change })
+		assert.strictEqual(made.read(table).total, 10)
+	})
+
+	it("leaves a row someone changed since, and says so", () => {
+		const made = door()
+		const table = leads(made)
+		const added = made.act("RowAdd", { table, rows: TEN.slice(0, 3) })
+		made.act("RowSet", { row: added.rows?.[1], set: { Amount: 99 } })
+		assert.include(
+			made.act("Undo", { change: added.change }).done,
+			"2 rows put back; 1 changed since was left",
+		)
+		assert.deepStrictEqual(namesOf(made.read(table)), ["Deal 1"])
+	})
+
+	it("runs once when its key is sent again, and answers with the same rows", () => {
+		const made = door()
+		const table = leads(made)
+		const first = made.act("RowAdd", { table, rows: TEN }, "ten")
+		const again = made.act("RowAdd", { table, rows: TEN }, "ten")
+		assert.deepStrictEqual(again.rows, first.rows)
+		assert.strictEqual(again.change, first.change)
+		assert.strictEqual(made.read(table).total, 10)
+	})
+
+	it("adds none when one row doesn't fit, and names the row, the column and what it takes", () => {
+		const made = door()
+		const table = leads(made)
+		const wrong = (cells: CellsGiven) =>
+			refusedBy(() => made.act("RowAdd", { table, rows: [{ Name: "Fine" }, cells] })).message
+		assert.include(wrong({ Amount: "12" }), "Row 2: Amount takes a number.")
+		assert.include(
+			wrong({ Stage: "Lost" }),
+			"Row 2: Stage takes one of its choices: Lead, Talks, Won.",
+		)
+		assert.include(wrong({ Signed: "Yes" }), "Row 2: Signed takes true or false.")
+		assert.include(wrong({ Owner: "Zed" }), "Row 2: Owner takes")
+		assert.include(
+			wrong({ Price: 1 }),
+			'Row 2: Leads has no column "Price". Its columns: Name, Amount, Stage, Owner, Signed.',
+		)
+		assert.strictEqual(made.read(table).total, 0)
+	})
+
+	it("refuses a person's name that two people have", () => {
+		const made = door()
+		const table = leads(made)
+		made.board.people.invite("bea2@example.com", person(ADA, 1))
+		made.board.people.join("bea2@example.com", "Bea", person("bea2@example.com", 1))
+		assert.strictEqual(
+			refusedBy(() => made.act("RowAdd", { table, rows: [{ Owner: "Bea" }] })).tag,
+			"Ambiguous",
+		)
+	})
+
+	it("reads each kind of cell back as it would be written", () => {
+		const made = door()
+		const issue = made.act("IssueFile", { title: "Call them" }).issue?.key ?? ""
+		const table =
+			made.act("TableCreate", {
+				title: "Kinds",
+				columns: [
+					{ name: "Name", kind: "text" },
+					{ name: "Day", kind: "date" },
+					{ name: "Tags", kind: "multi", choices: ["Red", "Blue"] },
+					{ name: "Site", kind: "url" },
+					{ name: "Issue", kind: "link" },
+				],
+			}).table?.id ?? ""
+		const cells = { Name: "One", Day: "2026-12-31", Tags: ["Blue", "Red"], Site: "example.com" }
+		const row = made.act("RowAdd", { table, rows: [{ ...cells, Issue: issue }] }).rows?.[0]
+		const shown = made.read(table).rows[0]?.cells ?? {}
+		assert.deepStrictEqual(shown, {
+			...cells,
+			Site: "https://example.com",
+			Issue: { type: "issue", id: issue, title: "Call them" },
+		})
+		// what was read is what `was` takes
+		made.act("RowSet", {
+			row,
+			set: { Issue: null, Tags: ["Red"] },
+			was: { Issue: shown["Issue"], Tags: shown["Tags"] },
+		})
+		assert.deepStrictEqual(made.read(table).rows[0]?.cells["Tags"], ["Red"])
+		assert.strictEqual(
+			refusedBy(() => made.act("RowSet", { row, set: { Tags: [] }, was: { Tags: ["Blue"] } })).tag,
+			"Changed",
+		)
+	})
+
+	it("pages rows alike in what they are sorted by, skipping none and repeating none", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: TEN })
+		const sort = [{ column: "Amount" }]
+		const seen: Array<unknown> = []
+		let after: string | undefined
+		do {
+			const page = made.read(table, { sort, limit: 3, ...(after === undefined ? {} : { after }) })
+			assert.strictEqual(page.total, seen.length === 0 ? 10 : page.total)
+			seen.push(...namesOf(page))
+			after = page.cursor ?? undefined
+			// the last row it held moves to the end meanwhile: the next page still starts after its place
+			if (seen.length === 3) {
+				made.act("RowSet", { row: page.rows[2]?.id, set: { Amount: null } })
+			}
+		} while (after !== undefined)
+		const sorted = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9].map((at) => `Deal ${at}`)
+		assert.deepStrictEqual(seen, [...sorted, "Deal 1"])
+		const { cursor } = made.read(table, { sort, limit: 3 })
+		assert.strictEqual(refusedBy(() => made.read(table, { after: cursor ?? "" })).tag, "BadInput")
+	})
+
+	it("asks each kind what its column can be asked, and says which when it can't", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("RowAdd", { table, rows: TEN })
+		const ask = (filter: NonNullable<RowsWanted["filter"]>[number]) =>
+			made.read(table, { filter: [filter] }).total
+		assert.strictEqual(ask({ column: "Owner", op: "is", value: "me" }), 5)
+		assert.strictEqual(ask({ column: "Signed", op: "isNotEmpty" }), 1)
+		assert.strictEqual(ask({ column: "Name", op: "contains", value: "DEAL 9" }), 1)
+		assert.include(
+			refusedBy(() => ask({ column: "Amount", op: "contains", value: "1" })).message,
+			"Amount is asked one of: is, isNot, gt, gte, lt, lte, isEmpty, isNotEmpty.",
+		)
+		assert.include(
+			refusedBy(() => ask({ column: "Stage", op: "is", value: "Lost" })).message,
+			"Stage is takes one or a list of its choices: Lead, Talks, Won.",
+		)
+	})
+
+	it("adds a column, puts a row away and back, and finds the table by its name", () => {
+		const made = door()
+		const table = leads(made)
+		made.act("TableAddColumn", { table, name: "Next call", kind: "date" })
+		const row = made.act("RowAdd", { table, rows: [{ "Next call": "2026-12-31" }] }).rows?.[0]
+		made.act("RowArchive", { row })
+		assert.strictEqual(made.read(table).total, 0)
+		made.act("RowRestore", { row })
+		assert.strictEqual(made.read(table).total, 1)
+		assert.deepStrictEqual(
+			made.search({ text: "lead" }, made.call()).tables.map(({ id, rows }) => ({ id, rows })),
+			[{ id: table, rows: 1 }],
+		)
+		const [line] = made.actMany(
+			{ commands: [{ command: "RowAdd", input: { table, rows: [{}, {}] } }] },
+			made.call(),
+		)
+		assert.isTrue(Schema.is(ActLine)(line))
+		assert.strictEqual(line !== undefined && "rows" in line ? line.rows?.length : 0, 2)
+	})
+})
