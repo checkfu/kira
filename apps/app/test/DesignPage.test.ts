@@ -1370,6 +1370,23 @@ describe("a design file's page", () => {
 		)
 	})
 
+	// SEEN in the bug bash: with nothing picked the picture tool was off, while every other tool
+	// works on empty canvas. It takes a picture with nothing picked; stored, it is put in view in a
+	// frame of its own (a stored file needs the server, so that part is seen on a stage)
+	it("takes a picture with nothing picked", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.label("Add a picture")).toBeDisabled(false)
+			yield* page.change(HtmlLocator.label("Add a picture"), {
+				files: [new globalThis.File(["png"], "team.png", { type: "image/png" })],
+			})
+			yield* TestHost.settle
+			// it went to be stored: not turned away for want of a frame
+			yield* page.expect(Locator.text("Select a frame to put the picture in.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("draws an image layer from the design's own file, and offers to add a picture", async () => {
 		const { board, layer } = seeded()
 		board.files.begin(
@@ -3824,7 +3841,8 @@ describe("a design file's page", () => {
 			// nothing picked: there, and off
 			yield* page.expect(actions).toBeDisabled()
 			yield* page.expect(copy).toBeDisabled()
-			yield* page.expect(HtmlLocator.label("Add a picture")).toBeDisabled()
+			// a picture goes on empty canvas in a frame of its own, as a shape does
+			yield* page.expect(HtmlLocator.label("Add a picture")).toBeDisabled(false)
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			// picked: they answer
 			yield* page.click(actions)
