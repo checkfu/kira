@@ -1060,6 +1060,8 @@ export const FormEdit = Schema.Union([
 		within: Schema.optional(Within),
 		name: Schema.String,
 		value: Schema.String,
+		/** where the caret goes in the whole text, when a key or a chip moved it */
+		caret: Schema.optional(Schema.Int),
 	}),
 	/** a step's name, as a person writes it; what later steps take from it follows */
 	Schema.TaggedStruct("RenameStep", {
@@ -1072,6 +1074,8 @@ export const FormEdit = Schema.Union([
 		within: Schema.optional(Within),
 		field: Schema.Literals(STEP_FIELDS),
 		value: Schema.String,
+		/** where the caret goes in the whole text, when a key or a chip moved it */
+		caret: Schema.optional(Schema.Int),
 	}),
 	/** text put at the end of a step's field: what fills it in from the run */
 	Schema.TaggedStruct("AppendToStep", {
@@ -1132,6 +1136,8 @@ export const FormEdit = Schema.Union([
 		amount: Schema.String,
 		unit: WaitUnit,
 	}),
+	/** the caret steps over a chip into another text run of a field, named by its key */
+	Schema.TaggedStruct("SteppedCaret", { field: Schema.String, run: Schema.Int, at: Schema.Int }),
 	/** what the steps gave back in a test, as JSON text by step id */
 	Schema.TaggedStruct("SetOutputs", { outputs: Schema.Record(Schema.String, Schema.String) }),
 	Schema.TaggedStruct("MovedCaret", { field: Schema.String, at: Schema.Int }),
@@ -1328,7 +1334,36 @@ const renamedEverywhere = (form: Form, from: string, to: string): Form => {
 	}
 }
 
+/** The key a text field's caret is kept by: its step and its field. */
+export const caretKey = (step: string, field: string): string => `${step}:${field}`
+
+/** An edit that moved the caret with it, as the field and place it moved to. */
+export const caretOf = (
+	form: Form,
+	edit: FormEdit,
+): { readonly step: string; readonly field: string; readonly caret: number } | undefined => {
+	if ((edit._tag !== "SetStep" && edit._tag !== "SetActField") || edit.caret === undefined) {
+		return undefined
+	}
+	const step = stepsIn(form, edit.within).at(edit.index)
+	return step === undefined
+		? undefined
+		: {
+				step: step.id,
+				field: edit._tag === "SetStep" ? edit.field : edit.name,
+				caret: edit.caret,
+			}
+}
+
 export const edited = (form: Form, edit: FormEdit): Form => {
+	const moved = caretOf(form, edit)
+	const made = applied(form, edit)
+	return moved === undefined
+		? made
+		: { ...made, caret: { field: caretKey(moved.step, moved.field), at: moved.caret } }
+}
+
+const applied = (form: Form, edit: FormEdit): Form => {
 	switch (edit._tag) {
 		case "SetTrigger": {
 			const trigger = setTrigger(form.trigger, edit.field, edit.value)
@@ -1561,6 +1596,8 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 					unit: edit.unit,
 				})),
 			)
+		case "SteppedCaret":
+			return form
 		case "SetOutputs":
 			return { ...form, outputs: edit.outputs }
 		case "MovedCaret":

@@ -883,9 +883,16 @@ describe("a new automation", () => {
 						.expect(HtmlLocator.role("menuitem", { name: "Its customer › email" }))
 						.toExist()
 					yield* page.click(HtmlLocator.role("menuitem", { name: "Its customer › email" }))
+					// the field keeps the same text; it is drawn as a chip while it is edited
+					yield* page
+						.expect(HtmlLocator.role("textbox", { name: "What its bot is asked, part 1" }))
+						.toHaveValue("Say what this automation does. ")
+					yield* page.expect(Locator.text("customer › email")).toExist()
+					yield* page.click(HtmlLocator.role("button", { name: "Take out customer › email" }))
+					yield* page.expect(Locator.text("customer › email")).toBeAbsent()
 					yield* page
 						.expect(HtmlLocator.role("textbox", { name: "What its bot is asked" }))
-						.toHaveValue("Say what this automation does. {{trigger.body.customer.email}}")
+						.toHaveValue("Say what this automation does. ")
 				}),
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

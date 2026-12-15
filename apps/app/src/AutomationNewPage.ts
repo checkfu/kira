@@ -21,6 +21,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { namesFrom } from "./AutomationNames.ts"
 import { Builder, StepCard } from "./AutomationBuilder.ts"
+import { onlyMovesCaret, pillFocus } from "./AutomationPillField.ts"
 import { queuePeople } from "./AutomationQueuePart.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
@@ -339,14 +340,16 @@ export const AutomationNewPage = Html.component({
 				}
 				const form = edited(now.form, edit)
 				// the caret moving is no change to the draft
-				return edit._tag === "MovedCaret"
-					? $.evolve({ draft: { _tag: "Building", form } })
-					: $.evolve({
-							draft: { _tag: "Building", form },
-							step: stepAfter(edit, now.form, form, $.model.step),
-							edited: true,
-							asked: IDLE,
-						})
+				return (
+					onlyMovesCaret(edit)
+						? $.evolve({ draft: { _tag: "Building", form } })
+						: $.evolve({
+								draft: { _tag: "Building", form },
+								step: stepAfter(edit, now.form, form, $.model.step),
+								edited: true,
+								asked: IDLE,
+							})
+				).run(...pillFocus(form, edit))
 			},
 			// closed: focus goes back to the step's card
 			OpenedStep: ({ step }) =>
