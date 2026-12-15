@@ -596,6 +596,14 @@ export type HostedBotChanged = (
 	key: string,
 ) => void
 
+/** The bot, if its person is who acts: anyone else's is refused. */
+const ownedBy = <A extends { readonly owner: string }>(found: A, actor: Actor): A => {
+	if (found.owner !== emailOf(actor.by)) {
+		throw refusal("NotYours")
+	}
+	return found
+}
+
 export const makeHostedBots = (
 	sql: Sql,
 	people: People,
@@ -622,9 +630,7 @@ export const makeHostedBots = (
 		if (found === undefined || found.stay === "gone") {
 			throw refusal("NotFound")
 		}
-		if (found.owner !== emailOf(actor.by)) {
-			throw refusal("NotYours")
-		}
+		ownedBy(found, actor)
 		if (found.stay !== stay) {
 			throw refusal(
 				"NotFound",
@@ -895,11 +901,17 @@ export const makeHostedBots = (
 
 		/**
 		 * Deletes a retired bot for good: the host is to archive its agent and drop its vault, and
-		 * Kira forgets both. Its row stays, as its name is on what it did, and so do the chats.
+		 * Kira forgets both. Its row stays, as its name is on what it did, and so do the chats. A bot
+		 * let go before bots could be retired reads as gone and still holds its agent and vault: it is
+		 * deleted the same way, and what it held is queued for the host then.
 		 */
 		letGo: (id: string, actor: Actor): void => {
 			personOnly("DisconnectBot", actor)
-			const found = own(id, actor, "retired")
+			const before = row(id)
+			const found =
+				before?.stay === "gone" && (before.agent !== null || before.vault !== null)
+					? ownedBy(before, actor)
+					: own(id, actor, "retired")
 			goneOnHost(found)
 			sql.run(
 				`UPDATE hosted_bots SET retired_at = NULL, agent = NULL, vault = NULL, key_digest = NULL,
