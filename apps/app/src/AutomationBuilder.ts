@@ -209,6 +209,8 @@ export interface BuilderOptions<M> {
 	}>
 	/** everyone and every bot a queue's records may be of, by the id the record keeps */
 	readonly people: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the bot it runs as already, named: one of someone else's may stay, for them to turn on */
+	readonly heldBot?: { readonly id: string; readonly name: string } | undefined
 	/** the person's bots, each named for what it is, with whether it can run an automation now */
 	readonly bots: ReadonlyArray<RunsAsChoice>
 	/** where a person makes a bot, when none of theirs can run one */
@@ -1537,7 +1539,12 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 				: [["", "Pick a bot"] as const]
 			: named === undefined
 				? // named in words, never by its id: an id says nothing to a person
-					[[form.bot, "A bot that isn't yours"] as const]
+					[
+						[
+							form.bot,
+							options_.heldBot?.id === form.bot ? options_.heldBot.name : "A bot that isn't yours",
+						] as const,
+					]
 				: named.runs
 					? []
 					: [[form.bot, `${named.name} (can't run it now)`] as const]

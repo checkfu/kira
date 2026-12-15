@@ -82,8 +82,8 @@ const ended = (how: "failed" | "done" = "done", definition: Definition = triage)
 	return { ...made, given }
 }
 type Board = ReturnType<typeof ended>
-const words = (made: Board, run: string, who = ada(20)) => {
-	const { started } = made.automations.runRead(run, who)
+const words = (made: Board, run: string) => {
+	const { started } = made.automations.runRead(run)
 	return started.kind === "input" ? started.words : started.kind
 }
 const refused = (run: () => void): string => {
@@ -206,14 +206,14 @@ describe("running it again", () => {
 		assert.isUndefined(made.automations.run("a1.2"))
 	})
 
-	it("is refused to anyone else, while paused, while off, and before it ends", () => {
+	it("is anyone's, and refused while paused, while off, and before it ends", () => {
 		const made = ended()
-		assert.include(
-			refused(() => made.automations.runAgain("a1.1", ben(11), "g1")),
-			"Ada",
+		// Ben asks, and it runs as Ada
+		made.automations.runAgain("a1.1", ben(12), "g2")
+		assert.strictEqual(
+			made.automations.run("a1.2")?.forPerson,
+			made.automations.run("a1.1")?.forPerson,
 		)
-		assert.strictEqual(words(made, "a1.1", ben(11)), "theirs")
-		made.automations.runAgain("a1.1", ada(12), "g2")
 		assert.include(
 			refused(() => made.automations.runAgain("a1.2", ada(13), "g3")),
 			"end",
