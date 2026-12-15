@@ -127,7 +127,7 @@ import {
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
  * address, with nothing before it here, it goes to the issue list.
  */
-const leaveIssue = BackOr.make({ href: AppRoute.print(AppRoute.Issues()) })
+const leaveIssue = BackOr.make({ href: AppRoute.Issues.href() })
 
 /**
  * The name of the write that makes a label typed into the labels menu: the name stays in the
@@ -762,7 +762,7 @@ export const IssuePage = Html.component({
 					// the title stands in full right under the bar: on a narrow frame the trail leaves it out
 					titleBelow: true,
 					trail: [
-						{ label: "Issues", href: AppRoute.print(AppRoute.Issues()) },
+						{ label: "Issues", href: AppRoute.Issues.href() },
 						// where it lives: the project it is in, back to that project's issues
 						...Option.match(issue, {
 							onNone: () => [],

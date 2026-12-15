@@ -1,7 +1,7 @@
 import type { BotChat } from "@kira/board/HostedBots"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
-import { Command } from "effect/ui"
+import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -11,6 +11,7 @@ import { BotsSidebar } from "../src/bots/Sidebar.ts"
 import { ShowBrowserNotice } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -126,9 +127,12 @@ describe("the browser notice when a bot waits", () => {
 	const notice = ShowBrowserNotice.make({
 		title: "Max needs you",
 		body: "It waits for your answer in its chat.",
-		href: `/bots/chats/${TASK}`,
 		tag: `kira-bot-${TASK}`,
-	}).pipe(Command.asNoop)
+	}).pipe(
+		Command.map((pressed) =>
+			pressed ? BotsNeedYouMessage.PressedNotice({ chat: TASK }) : Component.noop,
+		),
+	)
 	const play = (over: {
 		readonly first: BotChat["standing"]
 		readonly visible: boolean
@@ -154,7 +158,10 @@ describe("the browser notice when a bot waits", () => {
 		run(
 			Effect.scoped(
 				Effect.map(play({ first: "working", visible: false, browser: true }), (s) => {
-					s.expectHas(notice).resolve(ShowBrowserNotice, undefined)
+					s.expectHas(notice)
+						.resolve(ShowBrowserNotice, true)
+						.expectExact(FollowLink.make({ href: `/bots/chats/${TASK}` }).pipe(Command.asNoop))
+						.resolve(FollowLink, "navigated")
 				}),
 			),
 		)

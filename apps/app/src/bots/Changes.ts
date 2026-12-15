@@ -494,7 +494,7 @@ export const Changes = Html.component({
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
-		const sessionsHref = AppRoute.print(AppRoute.Bots())
+		const sessionsHref = AppRoute.Bots.href()
 		const session =
 			shows._tag === "Session"
 				? sessions?.find((each) => each.bot === shows.bot && each.day === shows.day)

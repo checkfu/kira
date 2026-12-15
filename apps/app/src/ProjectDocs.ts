@@ -196,7 +196,7 @@ export const ProjectDocs = Html.component({
 							}),
 						}),
 				trail: [
-					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+					{ label: "Projects", href: AppRoute.Projects.href() },
 					{ label: detail?.project.title ?? "Project" },
 				],
 			},

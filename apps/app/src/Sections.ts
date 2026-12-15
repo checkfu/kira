@@ -30,7 +30,7 @@ export const SECTIONS: ReadonlyArray<{
 	/** "home" is drawn by the rail; the rest are the frame's icons */
 	readonly icon: "home" | FrameIconName
 }> = [
-	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Issues()), icon: "home" },
+	{ id: "home", label: "Home", href: AppRoute.Issues.href(), icon: "home" },
 	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "inbox" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "palette" },
@@ -38,7 +38,7 @@ export const SECTIONS: ReadonlyArray<{
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
 	{ id: "automations", label: "Automations", href: automationsHref(), icon: "flow" },
-	{ id: "bots", label: "Bots", href: AppRoute.print(AppRoute.BotsYours()), icon: "bot" },
+	{ id: "bots", label: "Bots", href: AppRoute.BotsYours.href(), icon: "bot" },
 ]
 
 /**

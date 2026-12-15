@@ -60,17 +60,17 @@ export const SHELL_COMMANDS: ReadonlyArray<ShellCommand> = [
 		id: "new:session",
 		label: "New coding session",
 		icon: "branch",
-		does: { _tag: "Go", href: AppRoute.print(AppRoute.Code()) },
+		does: { _tag: "Go", href: AppRoute.Code.href() },
 	},
-	go("issues", "Issues", "issues", AppRoute.print(AppRoute.MyIssues())),
-	go("all-issues", "All issues", "issues", AppRoute.print(AppRoute.Issues())),
+	go("issues", "Issues", "issues", AppRoute.MyIssues.href()),
+	go("all-issues", "All issues", "issues", AppRoute.Issues.href()),
 	...GO_TO.flatMap(({ section, label }) => {
 		const shown = SECTIONS.find((each) => each.id === section)
 		return shown === undefined || shown.icon === "home"
 			? []
 			: [go(section, label, shown.icon, shown.href)]
 	}),
-	go("settings", "Settings", "settings", AppRoute.print(AppRoute.Settings())),
+	go("settings", "Settings", "settings", AppRoute.Settings.href()),
 ]
 
 /** Offered besides, first, on a record's page: an automation run on that record. */

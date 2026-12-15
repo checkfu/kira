@@ -16,7 +16,10 @@ import type { BotListed } from "./Sidebar.ts"
 // Bots' keys, on every page of Bots: a bot by its place in the list, the next that needs you, its
 // box, and Escape twice to stop it. The rows are PageActs.ts's. It draws nothing.
 
-/** Puts the caret in the box of the bot that is open, after what is written there. */
+/**
+ * Puts the caret in the box of the bot that is open, after what is written there. The box is another
+ * component's, and a ref finds only its own component's elements, so it is looked for in the page.
+ */
 const FocusComposer = Command.make("FocusBotComposer", { args: {} }, () =>
 	Effect.sync(() => {
 		document.querySelector<HTMLTextAreaElement>("main textarea")?.focus()

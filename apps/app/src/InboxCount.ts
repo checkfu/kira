@@ -1,4 +1,4 @@
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
@@ -20,6 +20,7 @@ import {
 	nameOf,
 } from "./Kira.ts"
 import { noticeHref } from "./routes.ts"
+import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -79,6 +80,8 @@ const InboxDotMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
 	/** the newest unread notice, each time a newer one comes in */
 	Newest: { id: Schema.Int, at: Schema.Int },
+	/** the browser's notice was pressed: what it is about opens */
+	PressedNotice: { href: Schema.String },
 })
 
 /**
@@ -146,11 +149,17 @@ export const InboxDot = Html.component({
 						title: key,
 						// who did what, never the words themselves: those stay in Kira
 						body: whatHappened(notice, who),
-						href: noticeHref("all", String(notice.id)),
 						tag: `kira-notice-${notice.id}`,
-					}).pipe(Command.asNoop),
+					}).pipe(
+						Command.map((pressed) =>
+							pressed
+								? InboxDotMessage.PressedNotice({ href: noticeHref("all", String(notice.id)) })
+								: Component.noop,
+						),
+					),
 				)
 			},
+			PressedNotice: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 		}),
 	subscriptions: ($) => {
 		const newest = newestOf(Option.getOrUndefined(AsyncResult.value($.queries.inbox)))

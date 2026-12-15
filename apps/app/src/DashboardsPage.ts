@@ -46,7 +46,7 @@ const itemOf = (dashboard: Dashboard): Item => ({
 	id: dashboard.id,
 	title: dashboard.title,
 	note: dashboard.description,
-	href: AppRoute.print(AppRoute.Dashboard({ params: { id: dashboard.id } })),
+	href: AppRoute.Dashboard.href({ params: { id: dashboard.id } }),
 	values: {
 		charts: `${dashboard.charts.length} ${dashboard.charts.length === 1 ? "chart" : "charts"}`,
 	},
@@ -63,7 +63,7 @@ const VIEW_FIELDS: ReadonlyArray<Property> = [
 const viewItem = (view: SavedView): Item => ({
 	id: view.id,
 	title: view.name,
-	href: AppRoute.print(AppRoute.View({ params: { id: view.id }, search: {} })),
+	href: AppRoute.View.href({ params: { id: view.id }, search: {} }),
 	values: { owner: view.owner ?? "", shared: view.shared === true ? "Shared" : "Only you" },
 })
 

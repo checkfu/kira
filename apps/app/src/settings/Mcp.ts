@@ -119,7 +119,7 @@ export const Mcp = Html.component({
 				h.p.attrs(sx(part.lede)).children(
 					"The bots you've connected, with pause, trust and disconnect for each, are under ",
 					h.a
-						.attrs({ href: AppRoute.print(AppRoute.BotsConnected()), ...sx(part.inlineLink) })
+						.attrs({ href: AppRoute.BotsConnected.href(), ...sx(part.inlineLink) })
 						.on("click", McpMessage.ClickedConnected())
 						.children("Bots → Connected apps"),
 					".",

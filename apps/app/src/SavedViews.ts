@@ -75,9 +75,9 @@ const styles = stylex.create({
 /** The list a view is of: "all", "mine", or a project's id. */
 export const homeHref = (home: string) =>
 	home === "all"
-		? AppRoute.print(AppRoute.Issues())
+		? AppRoute.Issues.href()
 		: home === "mine"
-			? AppRoute.print(AppRoute.MyIssues())
+			? AppRoute.MyIssues.href()
 			: projectIssuesHref(home)
 
 export const viewsOf = (views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>, unknown>) =>
@@ -502,7 +502,7 @@ export const SavedViewLinks = Html.component({
 					h.h3.attrs(sx(sidebar.groupName)).children("Views"),
 					...views.map((view) =>
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.View({ params: { id: view.id } })),
+							href: AppRoute.View.href({ params: { id: view.id } }),
 							current: h.props.current === view.id,
 							// a shared view shows it is everyone's
 							icon: view.shared === true ? "people" : "layers",

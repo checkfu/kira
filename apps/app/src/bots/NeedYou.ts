@@ -14,6 +14,7 @@ import {
 	ShowBrowserNotice,
 } from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
+import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { botsListed } from "./Sidebar.ts"
@@ -65,6 +66,8 @@ export const BotsNeedYouMessage = UiSchema.TaggedEnum({
 	Shown: { visible: Schema.Boolean },
 	/** the chats that wait on the reader now, each time they are others */
 	Waits: { chats: Schema.Array(Schema.String) },
+	/** the browser's notice of a waiting chat was pressed: the chat opens */
+	PressedNotice: { chat: Schema.String },
 	/** the open chat has an answer its reader has not read, and it is showing */
 	Reading: { chat: Schema.String, at: Schema.Int },
 })
@@ -128,12 +131,17 @@ export const BotsNeedYou = Html.component({
 							title: `${name} needs you`,
 							// never what it asks: that stays in Kira
 							body: "It waits for your answer in its chat.",
-							href: botChatHref(chat),
 							tag: `kira-bot-${chat}`,
-						}).pipe(Command.asNoop),
+						}).pipe(
+							Command.map((pressed) =>
+								pressed ? BotsNeedYouMessage.PressedNotice({ chat }) : Component.noop,
+							),
+						),
 					),
 				)
 			},
+			PressedNotice: ({ chat }) =>
+				$.run(FollowLink.make({ href: botChatHref(chat) }).pipe(Command.asNoop)),
 			Reading: ({ chat, at }) =>
 				$.set($.model).run(
 					SeeBotChat.make({ id: chat, at }).pipe(

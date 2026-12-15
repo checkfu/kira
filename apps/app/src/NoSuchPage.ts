@@ -36,9 +36,7 @@ export const NoSuchPage = Html.component({
 			EmptyState(h, {
 				title: `There's no such ${h.props.what ?? "page"}`,
 				hint: "Its address may be wrong, or what was here was removed for good.",
-				actions: ButtonLink(h, AppRoute.print(AppRoute.Issues()), { size: "sm" }).children(
-					"Go to Issues",
-				),
+				actions: ButtonLink(h, AppRoute.Issues.href(), { size: "sm" }).children("Go to Issues"),
 				placement: "page",
 			}),
 		),

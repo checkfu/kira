@@ -68,7 +68,7 @@ export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
 		run.key
 			? h.a
 					.attrs({
-						href: AppRoute.print(AppRoute.IssueByKey({ params: { key: run.text } })),
+						href: AppRoute.IssueByKey.href({ params: { key: run.text } }),
 						...sx(styles.key),
 					})
 					.children(h.span.attrs(sx(styles.keyWords)).children(run.text))
