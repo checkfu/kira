@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
@@ -81,9 +82,7 @@ export const readWaitingWhen = async (
 		if (waiting !== null && ready(waiting)) {
 			break
 		}
-		await new Promise<void>((resolve) => {
-			setTimeout(resolve, wait)
-		})
+		await Effect.runPromise(Effect.sleep(wait))
 		waiting = await readWaiting(kv, id)
 	}
 	return waiting
