@@ -447,6 +447,9 @@ describe("a chat app's channel on the agent service", () => {
 							if (request.method === "DELETE") {
 								return new Response(null, { status: 404 })
 							}
+							if (path === "/v1/vaults/vlt_1/credentials") {
+								return Response.json({ id: "cred_1" }, { status: 201 })
+							}
 							if (path === "/v1/vaults/vlt_1/catalog_credentials") {
 								return Response.json({ id: "cred_1" }, { status: 201 })
 							}
@@ -490,6 +493,29 @@ describe("a chat app's channel on the agent service", () => {
 					["chatapp", "bot_token", "tok-never-in-a-log"],
 				)
 				assert.strictEqual((yield* checkfu.sessionOwner("sess_1")).agent.id, "agent_1")
+				// tokens of an account sign-in go to the vault as the service's own mcp_oauth credential, once per sign-in
+				assert.strictEqual(
+					yield* checkfu.addOAuthCredential(
+						"vlt_1",
+						{
+							server: "https://mcp.example.com/mcp",
+							by: "Ben",
+							attempt: "kira-oauth-1",
+							clientId: "client_1",
+							tokenEndpoint: "https://auth.example.com/token",
+							scope: null,
+							resource: "https://mcp.example.com/mcp",
+							expiresAt: null,
+						},
+						{ access: Redacted.make("access-never-in-a-log"), refresh: undefined },
+					),
+					"cred_1",
+				)
+				const oauth = JSON.parse(seen.at(-1)?.split(" ").slice(2).join(" ") ?? "{}")
+				assert.deepStrictEqual(
+					[oauth.auth.type, oauth.auth.mcp_server_url, oauth.auth.access_token, oauth.auth.refresh],
+					["mcp_oauth", "https://mcp.example.com/mcp", "access-never-in-a-log", undefined],
+				)
 				assert.deepStrictEqual(
 					(yield* checkfu.channelConversations("inc_1")).map((each) => each.session_id),
 					["sess_1"],
