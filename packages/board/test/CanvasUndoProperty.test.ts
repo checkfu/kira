@@ -260,6 +260,18 @@ describe("an edit of a canvas undone", () => {
 		assert.strictEqual(undone.leftAlone, 0)
 	})
 
+	it("puts a text back that the same edit deleted from a frame it made an instance", () => {
+		// a frame that is an instance takes no layers: it is a plain frame again before its text comes back
+		const was = after(start, LEFT, "w", [{ _tag: "Flag", layer: 2, slot: "component", value: "1" }])
+		const now = after(was, LEFT, "n", [
+			{ _tag: "Flag", layer: 1, slot: "deleted", value: "1" },
+			{ _tag: "Instance", layer: 0, of: 2 },
+		])
+		const undone = undoneOver(was, now, now, "u", loadsNothing)
+		assert.deepStrictEqual(seen(undone.canvas), seen(was))
+		assert.strictEqual(undone.leftAlone, 0)
+	})
+
 	it.prop(
 		"after an edit of other parts, leaves the canvas with that one alone",
 		{ before: changes(6), beside: changes(6), edit: Edit, since: changes(4) },
