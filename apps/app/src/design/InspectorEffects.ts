@@ -229,7 +229,7 @@ export const Filters = <M>(h: Html.H<M>, options: EffectOptions<M>) => {
 					hidden: false,
 					hid: undefined,
 					removed,
-					under: false,
+					under: false as const,
 					cells: [
 						cssInput(h, {
 							key,

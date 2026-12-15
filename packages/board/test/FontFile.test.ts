@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import * as Effect from "effect/Effect"
+import type { FontRead } from "../src/FontFile.ts"
 import { readFont } from "../src/FontFile.ts"
 
 /** Numbers as a font writes them: each with how many bytes it takes. */
@@ -99,7 +100,7 @@ const VARIABLE: ReadonlyArray<Table> = [
 	["fvar", axisTable],
 	["name", NAMES],
 ]
-const VARIABLE_READ = {
+const VARIABLE_READ: FontRead = {
 	family: "Brand Text",
 	weight: "100 900",
 	style: "normal",

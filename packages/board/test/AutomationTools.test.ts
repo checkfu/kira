@@ -179,6 +179,7 @@ describe("a tool step", () => {
 		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 15), "on")
 		// a run by hand carries no outside words of its own; reading the connection's may
 		const run = board.automations.runNow("a1", person(ADA, 16), "k1")
+		assert(run.outcome === "admitted")
 		assert.strictEqual(board.automations.run(run.run)?.outside, true)
 	})
 
@@ -195,6 +196,7 @@ describe("a tool step", () => {
 		assert.deepStrictEqual(saved.problems, [])
 		board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 15), "on")
 		const run = board.automations.runNow("a1", person(ADA, 16), "k1")
+		assert(run.outcome === "admitted")
 		assert.strictEqual(board.automations.run(run.run)?.outside, false)
 	})
 })

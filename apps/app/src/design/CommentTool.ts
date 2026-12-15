@@ -8,7 +8,7 @@ import { Mode } from "./Mode.ts"
 // pins it to the layer. A click on empty canvas, or on the empty part of a frame, pins it to that
 // point of the page, about no layer.
 
-type Layer = Canvas["layers"][number]
+type Layer = Canvas["layers"] extends ReadonlyMap<string, infer L> ? L : never
 interface Camera {
 	readonly x: number
 	readonly y: number

@@ -263,6 +263,6 @@ describe("the whiteboard's keys", () => {
 			"mod+shift+arrowleft",
 		])
 		// the other tool's key for a pen is X, beside P
-		assert.deepStrictEqual(of("Draw", WHITEBOARD_TOOLS).includes("x"), true)
+		assert.deepStrictEqual(of("Draw", WHITEBOARD_TOOLS)?.includes("x"), true)
 	})
 })

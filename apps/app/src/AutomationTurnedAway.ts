@@ -35,7 +35,11 @@ export const turnedAway = (kept: ReadonlyArray<TriggerKept>): ReadonlyArray<Turn
 
 const HOW = { dropped: "Dropped", skipped: "Skipped" } as const
 
-export const TurnedAwayList = <M>(h: Html.H<M>, lines: ReadonlyArray<TurnedAway>, now: number) =>
+export const TurnedAwayList = <M>(
+	h: Html.H<M>,
+	lines: ReadonlyArray<TurnedAway>,
+	now: number | null,
+) =>
 	h.ol.attrs({ "aria-label": "Did not start", ...sx(quietList.list) }).children(
 		lines.map((line, index) =>
 			h.li

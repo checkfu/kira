@@ -1058,7 +1058,7 @@ describe("a design file's page", () => {
 		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const side = (name: string) => page.click(HtmlLocator.role("radio", { name, exact: true }))
+			const side = (name: string) => page.click(HtmlLocator.role("radio", { name }))
 			const width = HtmlLocator.label("Border width")
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add border" }))
