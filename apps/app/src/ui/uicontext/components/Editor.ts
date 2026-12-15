@@ -60,10 +60,11 @@ import {
 	toMarkdown,
 	updateBlock,
 	withChildren,
+	wordsOf,
 	blockElementId,
 } from "./Blocks.ts"
 import { blockStyles, BlocksView } from "./EditorBlocks.ts"
-import { AttachEditor, type EditorReport, ImageFile } from "./EditorMount.ts"
+import { AttachEditor, type EditorReport, ImageFile, OwnEdit } from "./EditorMount.ts"
 import {
 	applyBlockType,
 	blockItems,
@@ -158,6 +159,8 @@ const EditorModel = /* @__PURE__ */ Schema.Struct({
 	linkError: Schema.Boolean,
 	/** `cell`: the table cell the caret goes to */
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
+	/** the last edit made here: see `OwnEdit` */
+	own: Schema.NullOr(OwnEdit),
 	nonce: Schema.Number,
 	/** the block the gutter is beside */
 	hovered: Schema.NullOr(Schema.String),
@@ -1057,6 +1060,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 		linkRange: null,
 		linkError: false,
 		select: null,
+		own: null,
 		nonce: 0,
 		hovered: null,
 		cell: null,
@@ -1072,6 +1076,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 		const p = $.props
 		const ids = mintIds($.model, p.id)
 		const changed = (blocks: ReadonlyArray<Block>) => EditorEvents.RequestedChange({ id: p.id, blocks })
+		// every edit made here, not typed in the Mount, goes out by this: the Mount takes it as a step to undo
+		const edits = (step: ReturnType<typeof $.evolve>, blocks: ReadonlyArray<Block>) =>
+			step.evolve({ own: { number: ($.model.own?.number ?? 0) + 1, words: wordsOf(blocks) } }).emit(changed(blocks))
 		const putBack = (range: Range) => ({ range, nonce: $.model.nonce + 1 })
 		const recentList = () => [...(p.recent ?? []), ...$.model.recent.filter((k) => !(p.recent ?? []).includes(k))]
 		const caretAt = (id: string, blocks: ReadonlyArray<Block>) => {
@@ -1092,19 +1099,16 @@ export const Editor = /* @__PURE__ */ Html.component({
 			if (item._tag === "Mention") {
 				const { detail: _, ...ref } = item.option
 				const edit = insertMention(blocks, triggerRange(trigger), ref)
-				return $.evolve({ trigger: null, select: putBack({ anchor: edit.caret, focus: edit.caret }), nonce: (n) => n + 1 }).emit(
-					changed(edit.blocks),
-				)
+				return edits($.evolve({ trigger: null, select: putBack({ anchor: edit.caret, focus: edit.caret }), nonce: (n) => n + 1 }), edit.blocks)
 			}
 			if (item._tag === "Command") {
 				const cleared = deleteRange(blocks, triggerRange(trigger))
-				return $.evolve({
+				return edits($.evolve({
 					trigger: null,
 					select: putBack({ anchor: cleared.caret, focus: cleared.caret }),
 					nonce: (n) => n + 1,
 					recent: remember(item),
-				})
-					.emit(changed(cleared.blocks))
+				}), cleared.blocks)
 					.emit(EditorEvents.RequestedPickCommand({ id: p.id, command: item.command.id, block: trigger.block }))
 			}
 			const edit =
@@ -1116,19 +1120,17 @@ export const Editor = /* @__PURE__ */ Html.component({
 						})()
 			// a new button opens its steps, so it does something from the start
 			const button = item.item.type === "button" ? edit.blocks.find((b) => b.type === "button" && !blocks.some((x) => x.id === b.id && x.type === "button")) : undefined
-			return $.evolve({
+			return edits($.evolve({
 				trigger: null,
 				select: putBack({ anchor: edit.caret, focus: edit.caret }),
 				nonce: (n) => n + 1,
 				recent: remember(item),
 				minted: ids.minted,
 				...(button === undefined ? {} : { buttonEditor: button.id }),
-			}).emit(
-				changed(edit.blocks),
-			)
+			}), edit.blocks)
 		}
 		const formatted = (blocks: ReadonlyArray<Block>, range: Range) =>
-			$.evolve({ toolbar: "auto", linkRange: null, linkError: false, select: putBack(range), nonce: (n) => n + 1 }).emit(changed(blocks))
+			edits($.evolve({ toolbar: "auto", linkRange: null, linkError: false, select: putBack(range), nonce: (n) => n + 1 }), blocks)
 		// what Mod+K and the Link button edit: the selection, or the whole link the caret is in
 		const linkTarget = (): Range | null => {
 			const range = $.model.selection
@@ -1197,9 +1199,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 					if (message.key !== "Enter" || trigger === null || !editable(p)) return $.evolve({ trigger: null })
 					const end = triggerRange(trigger).focus
 					const edit = pressEnter(message.blocks ?? p.blocks, { anchor: end, focus: end }, ids.make)
-					return $.evolve({ trigger: null, select: putBack({ anchor: edit.caret, focus: edit.caret }), nonce: (n) => n + 1, minted: ids.minted }).emit(
-						changed(edit.blocks),
-					)
+					return edits($.evolve({ trigger: null, select: putBack({ anchor: edit.caret, focus: edit.caret }), nonce: (n) => n + 1, minted: ids.minted }), edit.blocks)
 				}
 				if (message.key === "ArrowDown") return reveal(($.model.active + 1) % count)
 				if (message.key === "ArrowUp") return reveal(($.model.active - 1 + count) % count)
@@ -1230,9 +1230,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 					? p.blocks.map((b) => (b.id === block.id ? line : b))
 					: [...p.blocks.slice(0, end), line, ...p.blocks.slice(end)]
 				const at = { block: line.id, offset: 1 }
-				return $.evolve({ select: { range: { anchor: at, focus: at }, nonce: $.model.nonce + 1, slash: true }, nonce: (n) => n + 1, minted: ids.minted }).emit(
-					changed(blocks),
-				)
+				return edits($.evolve({ select: { range: { anchor: at, focus: at }, nonce: $.model.nonce + 1, slash: true }, nonce: (n) => n + 1, minted: ids.minted }), blocks)
 			}
 			case "PickedBlockAction": {
 				const targets = present(p.blocks, menuTargets($.model))
@@ -1247,9 +1245,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				if (message.value.startsWith("action:")) return blocksAction(targets, message.value.slice("action:".length))
 				if (!editable(p)) return $.model
 				const settle = (blocks: ReadonlyArray<Block>, caret: string) =>
-					$.evolve({ select: putBack(caretAt(caret, blocks)), nonce: (n) => n + 1, chosen: [] }).emit(
-						changed(blocks),
-					)
+					edits($.evolve({ select: putBack(caretAt(caret, blocks)), nonce: (n) => n + 1, chosen: [] }), blocks)
 				if (message.value.startsWith("move-to:")) {
 					const to = message.value.slice("move-to:".length)
 					const going = new Set(withChildren(p.blocks, targets))
@@ -1315,7 +1311,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				})()
 				if (blocks === p.blocks) return $.model
 				// the caret goes back to the cell, or to the one that took its place
-				return $.evolve({ select: { ...putBack(caretAt(block.id, blocks)), cell: to }, nonce: (n) => n + 1, cell: { block: block.id, ...to } }).emit(changed(blocks))
+				return edits($.evolve({ select: { ...putBack(caretAt(block.id, blocks)), cell: to }, nonce: (n) => n + 1, cell: { block: block.id, ...to } }), blocks)
 			}
 			case "PickedBlockOption": {
 				const targets = present(p.blocks, menuTargets($.model))
@@ -1327,7 +1323,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							? setTypes(p.blocks, targets, message.value)
 							: p.blocks
 						: colorBlocks(p.blocks, targets, Schema.is(BlockColor)(message.value) ? message.value : undefined)
-				return $.evolve({ select: putBack(caretAt(first, blocks)), nonce: (n) => n + 1, chosen: [] }).emit(changed(blocks))
+				return edits($.evolve({ select: putBack(caretAt(first, blocks)), nonce: (n) => n + 1, chosen: [] }), blocks)
 			}
 			case "HoveredItem":
 				return $.evolve({ active: message.index })
@@ -1353,7 +1349,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				const pressed = pressButton(p.blocks, message.block, ids.make)
 				const request = EditorEvents.RequestedPressButton({ id: p.id, block: message.block, steps: pressed.steps })
 				if (pressed.blocks === p.blocks) return pressed.steps.length === 0 ? $.model : $.emit(request)
-				const step = $.evolve({ minted: ids.minted }).emit(changed(pressed.blocks))
+				const step = edits($.evolve({ minted: ids.minted }), pressed.blocks)
 				return pressed.steps.length === 0 ? step : step.emit(request)
 			}
 			case "OpenedButton":
@@ -1361,9 +1357,9 @@ export const Editor = /* @__PURE__ */ Html.component({
 			case "ClosedButton":
 				return $.evolve({ buttonEditor: null })
 			case "EditedButtonLabel":
-				return $.emit(changed(p.blocks.map((b) => (b.id === message.block ? { ...b, content: message.label === "" ? [] : [{ text: message.label }] } : b))))
+				return edits($.evolve({}), p.blocks.map((b) => (b.id === message.block ? { ...b, content: message.label === "" ? [] : [{ text: message.label }] } : b)))
 			case "EditedButtonSteps":
-				return $.emit(changed(p.blocks.map((b) => (b.id === message.block ? { ...b, button: { steps: message.steps } } : b))))
+				return edits($.evolve({}), p.blocks.map((b) => (b.id === message.block ? { ...b, button: { steps: message.steps } } : b)))
 			case "ClickedMention":
 				return $.emit(EditorEvents.RequestedOpenMention({ id: p.id, mention: message.mention }))
 			case "MovedFocus":
@@ -1454,22 +1450,22 @@ export const Editor = /* @__PURE__ */ Html.component({
 				if (message.after !== null && index < 0) return $.model
 				const onlyEmpty = p.blocks.length === 1 && isTextBlock(p.blocks[0]!) && contentLength(p.blocks[0]!.content) === 0
 				const blocks = onlyEmpty ? fresh : [...p.blocks.slice(0, index + 1), ...fresh, ...p.blocks.slice(index + 1)]
-				return $.evolve({ minted: ids.minted }).emit(changed(blocks))
+				return edits($.evolve({ minted: ids.minted }), blocks)
 			}
 			case "AgentReplaced": {
 				const index = p.blocks.findIndex((b) => b.id === message.block)
 				if (!editable(p) || index < 0) return $.model
 				const fresh = fromMarkdown(message.markdown, ids.make).map((b, i) => (i === 0 ? { ...b, id: message.block } : b))
 				const blocks = ensureLine([...p.blocks.slice(0, index), ...fresh, ...p.blocks.slice(index + 1)], ids.make)
-				return $.evolve({ minted: ids.minted }).emit(changed(blocks))
+				return edits($.evolve({ minted: ids.minted }), blocks)
 			}
 			case "AgentDeleted":
 				if (!editable(p) || !p.blocks.some((b) => b.id === message.block)) return $.model
 				const blocks = ensureLine(p.blocks.filter((b) => b.id !== message.block), ids.make)
-				return $.evolve({ minted: ids.minted }).emit(changed(blocks))
+				return edits($.evolve({ minted: ids.minted }), blocks)
 			case "AgentChecked":
 				if (!editable(p) || !p.blocks.some((b) => b.id === message.block && b.type === "todo")) return $.model
-				return $.emit(changed(updateBlock(p.blocks, message.block, { checked: message.checked })))
+				return edits($.evolve({}), updateBlock(p.blocks, message.block, { checked: message.checked }))
 			case "AgentRanSelectionAction": {
 				// the same path as a toolbar click: select the range (in the page too), then ask the app
 				const range = agentRange(p.blocks, message.blocks, message.text)
@@ -1591,6 +1587,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							mentions: p.mentions === true,
 							...(p.blockTypes === undefined ? {} : { blockTypes: p.blockTypes }),
 							select: model.select,
+							own: model.own,
 							...(p.placed === undefined ? {} : { placed: p.placed }),
 							// the text being linked stays marked while focus is in the link form
 							held: p.held ?? (model.toolbar === "link" ? model.linkRange : model.toolbar === "color" ? model.selection : null),

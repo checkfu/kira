@@ -9,13 +9,15 @@ import { assert, describe, it } from "vitest"
 import { withLinkAt } from "../src/doc/Inside.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { CARD, sameWords, wordsOf } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+import { applyBlockType } from "../src/ui/uicontext/components/Editor.core.ts"
 import {
+	arrivalOf,
 	AttachEditor,
 	caretAtChange,
 	historyOnArrival,
 	placedOnly,
-	sameWords,
 	stepOnArrival,
 } from "../src/ui/uicontext/components/EditorMount.ts"
 import type { Arrival } from "../src/ui/uicontext/components/EditorMount.ts"
@@ -345,6 +347,69 @@ describe("when a placed link is the whole change", () => {
 		)
 		assert.isFalse(
 			placedOnly(before, [line("one", "Before."), made, { ...made, id: "again" }, line("two")]),
+		)
+	})
+})
+
+// The page hands the editor its text as it is drawn: a table's link is the table, a doc's its card,
+// a person their name. Undo is about the words, so none of that may read as someone else's change.
+describe("whose change an arrival is, in the text as it is drawn", () => {
+	const drawn: Block = {
+		id: "made",
+		type: "database",
+		content: [],
+		embed: {
+			kind: "Table",
+			id: `${CARD}Untitled table`,
+			title: "Untitled table",
+			href: "/table/t1",
+		},
+	}
+	const link: Block = {
+		id: "made",
+		type: "paragraph",
+		content: [{ text: "Untitled table", href: "/table/t1" }],
+	}
+	const before = [line("one", "A few words")]
+	const taken = { own: 0, placed: 0 }
+
+	it("is the reader's own when the link they picked comes drawn as its table", () => {
+		const blocks = [...before, drawn]
+		assert.strictEqual(arrivalOf(before, { blocks, own: null, placed: 1 }, taken), "own")
+		// and once taken, the same number is no step again
+		assert.strictEqual(
+			arrivalOf(before, { blocks, own: null, placed: 1 }, { own: 0, placed: 1 }),
+			"replace",
+		)
+	})
+
+	it("is no change of words when a link turns into its table, or a record's name comes", () => {
+		assert.isTrue(sameWords([...before, link], [...before, drawn]))
+		const named = (label: string): Block => ({
+			id: "m",
+			type: "paragraph",
+			content: [{ text: label, mention: { kind: "person", id: "bea@example.com", label } }],
+		})
+		assert.isTrue(sameWords([named("bea@example.com")], [named("Bea")]))
+		// another table, or other words on the line, is a change
+		assert.isFalse(sameWords([link], [{ ...link, content: [{ text: "Plan", href: "/table/t1" }] }]))
+	})
+
+	it("is the reader's own when a menu made it, and someone else's with their words in it", () => {
+		const typed = [line("one", "A few words"), line("two", "/head")]
+		const made = applyBlockType(
+			typed,
+			{ kind: "slash", block: "two", from: 0, query: "head" },
+			"heading1",
+			() => "new",
+		).blocks
+		const own = { number: 1, words: wordsOf(made) }
+		assert.strictEqual(arrivalOf(typed, { blocks: made, own }, taken), "picked")
+		assert.strictEqual(stepOnArrival("picked", true), "Push")
+		assert.strictEqual(historyOnArrival("picked", true), "Keep")
+		assert.strictEqual(
+			arrivalOf(typed, { blocks: [...made, line("theirs", "Bea's line")], own }, taken),
+			"replace",
 		)
 	})
 })

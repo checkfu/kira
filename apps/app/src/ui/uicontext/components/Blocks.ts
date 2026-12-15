@@ -2307,9 +2307,55 @@ const fromPlainOrMarkdown = (text: string, makeId: MakeId): ReadonlyArray<Block>
 				.split(/\n/u)
 				.map((lineText) => paragraph(makeId(), lineText))
 
+/**
+ * How an embed names the line it is drawn from: an app that draws a line holding only a link as a
+ * card keeps the line's own words here, after this mark, to write them back unchanged.
+ */
+export const CARD = "card:"
+
+/** The line a block is written as: a card drawn from a link's line is that line again, word for word. */
+export const asWritten = (block: Block): Block => {
+	const embed = block.embed
+	if ((block.type !== "embed" && block.type !== "database") || embed === undefined || !embed.id.startsWith(CARD)) return block
+	const { embed: _, ...rest } = block
+	return {
+		...rest,
+		type: "paragraph",
+		content: [{ text: embed.id.slice(CARD.length), ...(embed.href === undefined ? {} : { href: embed.href }) }],
+	}
+}
+
+/** Mentions named by what they point at: the name drawn follows the record, and is no one's typing. */
+const NAMED_BY_ID: ReadonlySet<string> = new Set(["person", "agent", "user", "page", "issue"])
+
+/**
+ * A block's words, as two people would compare them: not how it is drawn (a link's card and the
+ * link alike, a mention by what it names), nor what markdown writes apart (a trailing space).
+ */
+const wordsIn = (block: Block): string => {
+	const line = asWritten(block)
+	const content = line.content.map((inline) =>
+		inline.mention === undefined || !NAMED_BY_ID.has(inline.mention.kind) ? inline : { ...inline, text: inline.mention.id, mention: { ...inline.mention, label: inline.mention.id } },
+	)
+	return `${line.type} ${toMarkdown([{ ...line, content }]).trimEnd()}`
+}
+
+/** Whether two documents say the same, line by line, whatever each line is drawn as. */
+export const sameWords = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>): boolean =>
+	a.length === b.length &&
+	a.every((block, at) => {
+		const other = b[at]
+		return other !== undefined && wordsIn(block) === wordsIn(other)
+	})
+
+/** A fingerprint of what a document says: two that are `sameWords` have the same one. */
+export const wordsOf = (blocks: ReadonlyArray<Block>): string => fingerprint(blocks.map(wordsIn))
+
 /** A short, stable fingerprint of the content: agents name it back so they don't edit a stale copy. */
-export const revision = (blocks: ReadonlyArray<Block>) => {
-	const text = JSON.stringify(blocks)
+export const revision = (blocks: ReadonlyArray<Block>) => fingerprint(blocks)
+
+const fingerprint = (content: ReadonlyArray<Block | string>) => {
+	const text = JSON.stringify(content)
 	let hash = 5381
 	for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0
 	return (hash >>> 0).toString(36)
