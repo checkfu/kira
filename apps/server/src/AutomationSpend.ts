@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect"
+import type { WholeRun } from "./AutomationBranches.ts"
 import type { Checkfu, CheckfuRun } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 
@@ -41,6 +42,29 @@ const ownOf = (step: HostStep): Spend =>
 		step.output_tokens ?? 0,
 	)
 
+/** What to count for a session read to have spent so much: see `spendsOf`. */
+type Most = (session: string, micros: number) => number
+
+/** What a session spent, counted as `most` says. One that can't be read just now is logged. */
+const ofSession = (
+	checkfu: Pick<Checkfu, "sessionSpend">,
+	session: string,
+	about: { readonly run: string; readonly step?: string },
+	most: Most,
+): Effect.Effect<Spend> =>
+	checkfu.sessionSpend(session).pipe(
+		Effect.catch((error) =>
+			Effect.as(
+				Effect.logWarning("automations: what a step spent could not be read", {
+					...about,
+					...faultOf(error),
+				}),
+				NOTHING,
+			),
+		),
+		Effect.map((spend) => ({ ...spend, micros: most(session, spend.micros) })),
+	)
+
 /**
  * What each step of a run spent, in the run's order. A session more than one step worked in is
  * counted at the last of them. `most` is given each reading, nothing for a session that can't be read
@@ -50,7 +74,7 @@ const ownOf = (step: HostStep): Spend =>
 export const spendsOf = (
 	checkfu: Pick<Checkfu, "sessionSpend">,
 	run: CheckfuRun,
-	most: (session: string, micros: number) => number = (_, micros) => micros,
+	most: Most = (_, micros) => micros,
 ): Effect.Effect<ReadonlyArray<Spend>> =>
 	Effect.forEach(
 		run.steps,
@@ -60,20 +84,8 @@ export const spendsOf = (
 				session !== undefined &&
 				!run.steps.slice(at + 1).some((later) => later.session_id === session)
 			return counted
-				? checkfu.sessionSpend(session).pipe(
-						Effect.catch((error) =>
-							Effect.as(
-								Effect.logWarning("automations: what a step spent could not be read", {
-									run: run.id,
-									step: step.node,
-									...faultOf(error),
-								}),
-								NOTHING,
-							),
-						),
-						Effect.map((spend) =>
-							plus(ownOf(step), { ...spend, micros: most(session, spend.micros) }),
-						),
+				? Effect.map(ofSession(checkfu, session, { run: run.id, step: step.node }, most), (spend) =>
+						plus(ownOf(step), spend),
 					)
 				: Effect.succeed(ownOf(step))
 		},
@@ -83,3 +95,19 @@ export const spendsOf = (
 /** A run's whole spend in cents, as its budget is: any part of a cent counts as one. */
 export const centsOf = (spends: ReadonlyArray<Spend>): number =>
 	Math.ceil(sum(spends).micros / 10_000)
+
+/** What a whole run spent so far, in cents: its steps', its branches' and that of steps at work. */
+export const spentBy = (
+	checkfu: Pick<Checkfu, "sessionSpend">,
+	run: WholeRun,
+	most: Most,
+): Effect.Effect<number> =>
+	Effect.map(
+		Effect.all([
+			spendsOf(checkfu, run, most),
+			Effect.forEach(run.working, (session) => ofSession(checkfu, session, { run: run.id }, most), {
+				concurrency: 4,
+			}),
+		]),
+		([steps, working]) => centsOf([...steps, ...working]),
+	)

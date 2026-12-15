@@ -56,6 +56,7 @@ import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
 import { checkTool } from "./ToolCredentials.ts"
+import { wholeRun } from "./AutomationBranches.ts"
 import { traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
@@ -456,6 +457,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										checkfu === undefined
 											? Effect.fail(refusal("Unavailable", "This workspace has no agent service."))
 											: checkfu.automationRun(checkfuRun).pipe(
+													Effect.flatMap((run) => wholeRun(checkfu, run)),
 													Effect.flatMap((run) =>
 														Effect.map(spendsOf(checkfu, run), (spends) => traceOf(run, spends)),
 													),
