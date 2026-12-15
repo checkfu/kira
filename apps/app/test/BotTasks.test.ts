@@ -141,6 +141,8 @@ describe("changing a task from its row", () => {
 	const at = HtmlLocator.label("At")
 	const save = HtmlLocator.role("button", { name: /^Sav/u })
 	const setForm = HtmlLocator.role("form", { name: "Set a task" })
+	// the form for a new task opens in place at one Add button, and closes once a task is set
+	const addTask = HtmlLocator.role("button", { name: "Add a task" })
 
 	// SEEN: a task could be paused or removed, but its words and time not changed
 	it("opens the form with its words and time, saves what was changed, and says why when it can't", () => {
@@ -188,9 +190,9 @@ describe("changing a task from its row", () => {
 						.click(save)
 						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "30 10 * * 1-5" })
 						.expect(setForm)
+						.toBeAbsent()
+						.expect(addTask)
 						.toExist()
-						.expect(words)
-						.toHaveValue("")
 				}),
 			),
 		)
@@ -242,6 +244,8 @@ describe("changing a task from its row", () => {
 						.expect(Locator.text("in your conversation", { exact: false }))
 						.toExist()
 						// a new one starts in the conversation
+						.click(addTask)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.expect(runsIn)
 						.toExist()
 						.expect(HtmlLocator.role("option", { name: "Your conversation with it" }))
@@ -262,6 +266,8 @@ describe("changing a task from its row", () => {
 					s.loaded("me", SCENE_ME)
 						.loaded("tasks", [])
 						.expectMount(DialogFrame({}))
+						.click(addTask)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.change(HtmlLocator.label("When"), "minutes")
 						.expect(HtmlLocator.label("At"))
 						.toBeAbsent()
@@ -362,9 +368,9 @@ describe("changing a task from its row", () => {
 						.resolve(HtmlCommand.Focus, { found: true })
 						.click(HtmlLocator.role("button", { name: "Cancel" }))
 						.expect(setForm)
+						.toBeAbsent()
+						.expect(addTask)
 						.toExist()
-						.expect(words)
-						.toHaveValue("")
 						.expect(change)
 						.toExist()
 				}),
