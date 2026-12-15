@@ -19,6 +19,7 @@ export const sessionRow = (over: Partial<CodeSessionListed> = {}): CodeSessionLi
 	endAskedAt: null,
 	planDone: null,
 	planAll: null,
+	startWords: null,
 	doing: null,
 	place: null,
 	asks: "never",

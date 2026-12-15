@@ -2737,4 +2737,9 @@ ALTER TABLE connection_signins ADD COLUMN redirect TEXT;
 ALTER TABLE hosted_bots ADD COLUMN applied TEXT;
 ALTER TABLE code_sessions ADD COLUMN made_with TEXT;
 `,
+	// the agent service's own words for a start it refused (CodeSessions.ts `hostWordsOf`): what a person is told,
+	// cut to a sentence, with no id or address in it. Null where none was kept: the old sentence stands
+	`
+ALTER TABLE code_sessions ADD COLUMN failure_words TEXT;
+`,
 ]

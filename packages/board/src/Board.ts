@@ -1027,10 +1027,11 @@ export const makeBoard = (
 			now.machine === null
 				? undefined
 				: machines.of(now.owner, { revoked: true }).find((each) => each.id === now.machine)
-		return `${TOLD_WORDS.not_started} ${startFailedWords(now.life.why, {
-			tool: HARNESS_LABELS[now.harness],
-			machine: machine?.name ?? "its machine",
-		})}`
+		return `${TOLD_WORDS.not_started} ${startFailedWords(
+			now.life.why,
+			{ tool: HARNESS_LABELS[now.harness], machine: machine?.name ?? "its machine" },
+			now.startWords,
+		)}`
 	}
 	/**
 	 * Tells a session's person how it came to stand, when they should hear (CodeTold.ts): it rests
@@ -1324,8 +1325,14 @@ export const makeBoard = (
 					() => code.told(id, state, actor, at, why, detail),
 				),
 			/** Its run did not start (see CodeSessions.ts), and its person told. */
-			fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
-				telling(id, actor.at, "host", () => code.fail(id, failure, actor, key)),
+			fail: (
+				id: string,
+				failure: HostedStartFailed,
+				actor: Actor,
+				key: string,
+				words?: string | null,
+			): CodeSession =>
+				telling(id, actor.at, "host", () => code.fail(id, failure, actor, key, words ?? null)),
 			/** Tried again after it could not start, and its run or its terminal is there: it did not start no more. */
 			retry: (id: string, actor: Actor, key: string): CodeSession =>
 				telling(id, actor.at, "owner", () => code.retry(id, actor, key)),

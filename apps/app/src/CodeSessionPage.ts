@@ -2003,8 +2003,8 @@ export const CodeSessionPage = Html.component({
 												// would read as nothing having happened
 												text:
 													retry === "failed again"
-														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST)}`
-														: startFailedWords(card.life.why, ON_THE_HOST),
+														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST, card.startWords)}`
+														: startFailedWords(card.life.why, ON_THE_HOST, card.startWords),
 												// trying again on a host that can't ask fails the same way
 												...(card.prompt === null ||
 												card.owner !== me?.email ||
