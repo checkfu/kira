@@ -632,6 +632,10 @@ const newAddressMeans = (shown: boolean) =>
 		: `If it has an address already, that one keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops. Whatever sends to it needs the new one.`
 
 /** What archiving an automation does, asked before it is done. */
+/** What an automation that is off says of running it: by hand once on, or tried first, step by step. */
+export const OFF_RUNS_BY_HAND =
+	"Turn it on to run it by hand. To try it first, use Test to here on a step."
+
 export const ARCHIVE_MEANS =
 	"It is turned off and moves from the automations list to Archived, so nothing starts it again. Its versions and runs are kept, and it can be restored."
 
@@ -2231,6 +2235,10 @@ export const AutomationPage = Html.component({
 													: "Each step that reaches outside: let every run go ahead, or have each run wait for approval.",
 											),
 									]
+								: []),
+							// off, with a version to turn on: no Run now until it is, and a step can be tried before
+							...(!automation.on && turnOn !== undefined
+								? [h.p.key("runs-by-hand").attrs(sx(styles.stateNote)).children(OFF_RUNS_BY_HAND)]
 								: []),
 							...facts.map((fact) => PropertyFact(h, fact, "rows")),
 						],
