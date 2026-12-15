@@ -12,6 +12,7 @@ import {
 	readFromPage,
 	unpackView,
 } from "@kira/wire/Machine"
+import { isSilent } from "./MachinePing.ts"
 import type {
 	FromMachine,
 	MergeOutcome,
@@ -54,6 +55,8 @@ type Message = string | Uint8Array
 export interface MachineLine {
 	readonly send: (message: Message) => void
 	readonly close: (reason: string) => void
+	/** When it last pinged; null for a connector that does not. */
+	readonly pinged: number | null
 	/** What its connector has said it can do; nothing until it has. */
 	readonly can: ReadonlyArray<string>
 	/** Its connector said what it can do. */
@@ -192,7 +195,26 @@ export const makeRelay = (lines: Lines) => {
 				? undefined
 				: ({ _tag: "Outdated" } as const)
 	}
+	const gone = () => {
+		for (const ask of asking.keys()) {
+			settle(ask, null)
+		}
+		for (const page of lines.pages()) {
+			toPage(page, { _tag: "state", online: false, steer: page.steer })
+		}
+	}
 	return {
+		/**
+		 * Lets go of a line its machine has left with no goodbye. Its connector, if it only slept,
+		 * finds the line closed and dials again, so every page hears it is back.
+		 */
+		dropSilent: (now: number) => {
+			const machine = lines.machine()
+			if (machine !== undefined && isSilent(machine.pinged, now)) {
+				machine.close("Nothing was heard from this machine")
+				gone()
+			}
+		},
 		/** The machine's line is up: every page hears so, and every open view is asked for again. */
 		machineJoined: () => {
 			const machine = lines.machine()
@@ -208,14 +230,8 @@ export const makeRelay = (lines: Lines) => {
 		},
 		/** The machine's line is gone: pages stay, and wait for it. What was asked of it is not answered. */
 		machineLeft: () => {
-			if (lines.machine() !== undefined) {
-				return
-			}
-			for (const ask of asking.keys()) {
-				settle(ask, null)
-			}
-			for (const page of lines.pages()) {
-				toPage(page, { _tag: "state", online: false, steer: page.steer })
+			if (lines.machine() === undefined) {
+				gone()
 			}
 		},
 		machineSaid: (message: Message) => {

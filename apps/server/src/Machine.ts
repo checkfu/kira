@@ -1,11 +1,13 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { MACHINE_PING, MACHINE_PONG, Size } from "@kira/wire/Machine"
+import { Size } from "@kira/wire/Machine"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { answerPings, lastPing } from "./MachinePing.ts"
 import { makeRelay } from "./Relay.ts"
 import type { MergeOutcome, MergeWords, PullPushOutcome, PushOutcome } from "@kira/wire/Machine"
 import type { TurnTold, TurnWant } from "@kira/wire/MachineApi"
@@ -81,13 +83,6 @@ export type StopAsked = StopAnswer | { readonly _tag: "Unanswered" }
 /** What having a machine say something to an agent came to. */
 export type SayAsked = SayAnswer | { readonly _tag: "Unanswered" }
 
-type State = Effect.Success<typeof Cloudflare.DurableObjectState>
-/** The runtime's own global. */
-declare const WebSocketRequestResponsePair: new (
-	request: string,
-	response: string,
-) => NonNullable<Parameters<State["raw"]["setWebSocketAutoResponse"]>[0]>
-
 const OPEN = 1
 /** The close code of a line dropped because access may have changed. */
 const DROPPED = 4003
@@ -125,9 +120,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 	Effect.map(Effect.service(Cloudflare.DurableObjectState), (state) =>
 		Effect.sync(() => {
 			// answered by the runtime with the object asleep: a machine's ping costs nothing
-			state.raw.setWebSocketAutoResponse(
-				new WebSocketRequestResponsePair(MACHINE_PING, MACHINE_PONG),
-			)
+			answerPings(state.raw)
 			type Socket = ReturnType<typeof state.raw.getWebSockets>[number]
 			/** A socket on its way out, which the runtime may still list. */
 			let leaving: Socket | undefined
@@ -153,6 +146,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				return {
 					send: send(socket),
 					close: (reason) => shut(socket, DROPPED, reason.slice(0, 100)),
+					pinged: lastPing(state.raw, socket),
 					can: line?.role === "machine" ? line.can : [],
 					saidCan: (can) => socket.serializeAttachment({ role: "machine", can } satisfies Line),
 				}
@@ -189,6 +183,12 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					leaving = undefined
 				}
 			}
+			/** Before anything is asked of the machine: a line it has gone from silently is let go of. */
+			const listen = Effect.map(Clock.currentTimeMillis, relay.dropSilent)
+			const heard = <A>(work: () => A) => Effect.andThen(listen, Effect.sync(work))
+			const asking = <A>(
+				ask: (resume: (answer: Effect.Effect<A>) => void) => Effect.Effect<void>,
+			) => Effect.andThen(listen, Effect.callback<A>(ask))
 			/** A number no open view has. */
 			const freshView = () => {
 				const taken = new Set(live("page").map((socket) => lineOf(socket)))
@@ -233,6 +233,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 							steer: Option.getOrUndefined(Headers.get(request.headers, STEER_HEADER)) === "yes",
 							size: null,
 						} satisfies Line)
+						yield* listen
 						const page = pageOf(socket.ws)
 						if (page !== undefined) {
 							relay.pageJoined(page)
@@ -242,23 +243,23 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					return HttpServerResponse.text("Not Found", { status: 404 })
 				}),
 				/** Whether the machine's line is up. */
-				online: () => Effect.sync(() => machine() !== undefined),
+				online: () => heard(() => machine() !== undefined),
 				/** Whether its line is up and its connector is too old to be handed words. */
-				outdated: () => Effect.sync(() => relay.outdated()),
+				outdated: () => heard(() => relay.outdated()),
 				/** Whether its line is up and its connector knows of runs. */
-				runs: () => Effect.sync(() => relay.runs()),
+				runs: () => heard(() => relay.runs()),
 				/** Whether its line is up and its connector can carry a session on. */
-				carries: () => Effect.sync(() => relay.carries()),
+				carries: () => heard(() => relay.carries()),
 				/** What let these lines open may no longer hold: close them all. */
 				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */
-				poke: () => Effect.sync(() => relay.poke()),
+				poke: () => heard(() => relay.poke()),
 				/**
 				 * One changed file of a session, asked of the machine now. Nothing of the answer
 				 * is kept: it is handed to the server that asked, which decided who may.
 				 */
 				patch: (session: string, path: string): Effect.Effect<PatchAsked> =>
-					Effect.callback<PatchAnswer>((resume) => {
+					asking<PatchAnswer>((resume) => {
 						const giveUp = relay.askPatch(session, path, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -267,7 +268,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					),
 				/** Stops what a session's agent is doing, and answers what the machine saw come of it. */
 				stop: (session: string): Effect.Effect<StopAsked> =>
-					Effect.callback<StopAnswer>((resume) => {
+					asking<StopAnswer>((resume) => {
 						const giveUp = relay.askStop(session, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -276,7 +277,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					),
 				/** Says something to a session's agent, and answers what the machine made of it. */
 				say: (session: string, said: Said): Effect.Effect<SayAsked> =>
-					Effect.callback<SayAnswer>((resume) => {
+					asking<SayAnswer>((resume) => {
 						const giveUp = relay.askSay(session, said, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -285,7 +286,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					),
 				/** Pushes a session's branch and opens its pull request, as its owner pressed for. */
 				push: (session: string, fixes: string | null): Effect.Effect<LandAnswer<PushOutcome>> =>
-					Effect.callback<LandAnswer<PushOutcome>>((resume) => {
+					asking<LandAnswer<PushOutcome>>((resume) => {
 						const giveUp = relay.askPush(session, fixes, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -298,7 +299,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					number: number,
 					branch: string,
 				): Effect.Effect<LandAnswer<PullPushOutcome>> =>
-					Effect.callback<LandAnswer<PullPushOutcome>>((resume) => {
+					asking<LandAnswer<PullPushOutcome>>((resume) => {
 						const giveUp = relay.askPushTo(session, number, branch, (answer) =>
 							resume(Effect.succeed(answer)),
 						)
@@ -311,7 +312,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					),
 				/** Merges a session's pull request, as its owner pressed for. */
 				merge: (session: string, pull: MergeWords): Effect.Effect<LandAnswer<MergeOutcome>> =>
-					Effect.callback<LandAnswer<MergeOutcome>>((resume) => {
+					asking<LandAnswer<MergeOutcome>>((resume) => {
 						const giveUp = relay.askMerge(session, pull, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -320,7 +321,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					),
 				/** Asks about a session's turns, or puts its files back. Nothing of it is kept here. */
 				turns: (session: string, want: TurnWant): Effect.Effect<LandAnswer<TurnTold>> =>
-					Effect.callback<LandAnswer<TurnTold>>((resume) => {
+					asking<LandAnswer<TurnTold>>((resume) => {
 						const giveUp = relay.askTurns(session, want, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(
@@ -329,7 +330,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					),
 				/** Reads or changes how it is set up, for its owner. Nothing of it is kept here. */
 				arrange: (asked: Arranging): Effect.Effect<ArrangeAnswer> =>
-					Effect.callback<ArrangeAnswer>((resume) => {
+					asking<ArrangeAnswer>((resume) => {
 						const giveUp = relay.askArrange(asked, (answer) => resume(Effect.succeed(answer)))
 						return Effect.sync(giveUp)
 					}).pipe(

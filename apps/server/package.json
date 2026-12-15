@@ -22,6 +22,8 @@
 		"@checkfu/sdk": "0.0.5",
 		"@effect/vitest": "catalog:",
 		"@modelcontextprotocol/conformance": "0.1.16",
-		"vitest": "catalog:"
+		"rolldown": "1.2.16",
+		"vitest": "catalog:",
+		"workerd": "1.20261117.1"
 	}
 }
