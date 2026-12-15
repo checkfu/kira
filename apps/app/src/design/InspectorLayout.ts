@@ -60,17 +60,23 @@ export const cellOf = (own: Styles): { readonly x: number | null; readonly y: nu
 	return isColumn(own) ? { x: aligned, y: main } : { x: main, y: aligned }
 }
 
-/** The line-up one square stands for, in the frame's own direction. */
+/** Whether a frame spreads its layers from end to end, the room between them shared out. */
+const isSpaced = (own: Styles): boolean => own["justify-content"] === "space-between"
+
+/**
+ * The line-up one square stands for, in the frame's own direction. Layers spread out along it have
+ * no one end to be at: a square lines them up across it alone, until the spreading is turned off.
+ */
 export const cellStyles = (
 	own: Styles,
 	x: number,
 	y: number,
 ): ReadonlyArray<readonly [string, string]> => {
 	const [main, cross] = isColumn(own) ? [y, x] : [x, y]
-	return [
-		["justify-content", ENDS[turned(main, isReversed(own))] ?? "flex-start"],
-		["align-items", ENDS[cross] ?? "flex-start"],
-	]
+	const lined = ["align-items", ENDS[cross] ?? "flex-start"] as const
+	return isSpaced(own)
+		? [lined]
+		: [["justify-content", ENDS[turned(main, isReversed(own))] ?? "flex-start"], lined]
 }
 
 /** Whether a frame hides what runs over its edge. */
@@ -113,7 +119,7 @@ export const FlexBlock = <M>(
 	const { layer, locked, dressed } = options
 	const own = layer.styles
 	const cell = cellOf(own)
-	const spaced = own["justify-content"] === "space-between"
+	const spaced = isSpaced(own)
 	return h.div.attrs(sx(styles.wide, look.block)).children(
 		h.div
 			.attrs({
