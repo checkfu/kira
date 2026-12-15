@@ -1,7 +1,7 @@
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -40,26 +40,34 @@ const File = Html.component({
 		}),
 })
 
-const seeded = () =>
-	world((board) => {
-		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
-		board.designs.edit(
-			"f",
-			0,
-			[
-				{
-					id: "o1",
-					_tag: "AddLayer",
-					layer: "card",
-					kind: "frame",
-					home: { page: FIRST_PAGE },
-					place: "i",
-					name: "Card",
-				},
-			],
-			person(BEA, 4),
-		)
-	})
+const seeded = (edits: Effect.Effect<void> | null = null) =>
+	world(
+		(board) => {
+			board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+			board.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "o1",
+						_tag: "AddLayer",
+						layer: "card",
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: "i",
+						name: "Card",
+					},
+				],
+				person(BEA, 4),
+			)
+		},
+		[],
+		undefined,
+		null,
+		[],
+		null,
+		edits,
+	)
 
 type Seeded = ReturnType<typeof seeded>
 const start = () => HtmlPlay.make(File, {})
@@ -166,6 +174,100 @@ describe("following someone on a design", () => {
 				yield* page.expect(follow).toHaveAttribute("aria-pressed", "false")
 				yield* ada({ ...point, view: [0, 0, 1000, 600] })
 				yield* page.expect(HtmlLocator.role("button", { name: /25%/u })).toExist()
+			}),
+		)
+	})
+
+	// KIR-639: the page and the news that they went to it come apart, in either order
+	const added = (seed: Seeded) =>
+		seed.board.designs.edit(
+			"f",
+			0,
+			[{ id: "p2", _tag: "AddPage", page: "two", name: "Page 2", place: "z" }],
+			person(ADA, 6),
+		)
+	const onTwo = { ...point, page: "two", view: [0, 0, 4000, 600] }
+
+	it("goes with them to a page they just added, read here after the news that they moved", async () => {
+		const seed = seeded()
+		await together(seed, (page, ada) =>
+			Effect.gen(function* () {
+				yield* ada({ ...point, view: [0, 0, 1000, 600] })
+				yield* page.click(follow)
+				yield* ada(onTwo)
+				yield* page.expect(card).toExist()
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+				added(seed)
+				yield* seed.nudge("f")
+				yield* TestHost.settle
+				yield* page.expect(card).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("button", { name: /25%/u })).toExist()
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+			}),
+		)
+	})
+
+	it("goes with them to a page they just added, read here before that news", async () => {
+		const seed = seeded()
+		await together(seed, (page, ada) =>
+			Effect.gen(function* () {
+				yield* ada({ ...point, view: [0, 0, 1000, 600] })
+				yield* page.click(follow)
+				added(seed)
+				yield* seed.nudge("f")
+				yield* TestHost.settle
+				yield* page.expect(card).toExist()
+				yield* ada(onTwo)
+				yield* page.expect(card).toBeAbsent()
+				yield* page.expect(follow).toHaveAttribute("aria-pressed", "true")
+			}),
+		)
+	})
+
+	it("leaves one who moved the view where they are when that page is read", async () => {
+		const seed = seeded()
+		await together(seed, (page, ada) =>
+			Effect.gen(function* () {
+				yield* ada({ ...point, view: [0, 0, 1000, 600] })
+				yield* page.click(follow)
+				yield* ada(onTwo)
+				yield* page.mounted(Track, {
+					_tag: "ScrolledWheel",
+					x: 0,
+					y: 0,
+					dx: 10,
+					dy: 0,
+					zoom: false,
+				})
+				added(seed)
+				yield* seed.nudge("f")
+				yield* TestHost.settle
+				yield* page.expect(card).toExist()
+			}),
+		)
+	})
+
+	it("tells the others of a page added here, once it is the one shown", async () => {
+		// the page is made at once, and the canvas read after it is slow to answer
+		const answered = Effect.runSync(Deferred.make<void>())
+		const asks = { pressed: false, after: 0 }
+		const seed = seeded(
+			Effect.suspend(() => {
+				asks.after += asks.pressed ? 1 : 0
+				return asks.after > 1 ? Deferred.await(answered) : Effect.void
+			}),
+		)
+		await together(seed, (page) =>
+			Effect.gen(function* () {
+				asks.pressed = true
+				yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
+				yield* page.expect(card).toExist()
+				yield* Deferred.succeed(answered, undefined)
+				yield* TestHost.settle
+				yield* page.expect(card).toBeAbsent()
+				const pages = [...seed.board.designs.canvas("f").pages.keys()]
+				assert.strictEqual(pages.length, 2)
+				assert.deepInclude(told(seed), { page: pages.find((id) => id !== FIRST_PAGE) })
 			}),
 		)
 	})

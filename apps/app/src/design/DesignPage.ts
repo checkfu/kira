@@ -45,7 +45,15 @@ import {
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
 import { Panels, PanelsAway, panelsAsked } from "./Panels.ts"
-import { fitting, followedNow, Following, ledTo, pointsHeard, viewSaid } from "./Follow.ts"
+import {
+	fitting,
+	followedNow,
+	Following,
+	isBehind,
+	ledTo,
+	pointsHeard,
+	viewSaid,
+} from "./Follow.ts"
 import {
 	saidEnded,
 	WORDS_MOST,
@@ -314,6 +322,7 @@ import type { Layer } from "./Stage.ts"
 import {
 	allBeside,
 	byPlace,
+	pageShown,
 	colorsIn,
 	droppedTogether,
 	engineCanvas,
@@ -948,7 +957,8 @@ const DesignPageMade = Html.component({
 			Subscription.make(
 				"view-said",
 				[
-					$.model.page,
+					// the page shown, not the one asked for: one just added is shown once it is read
+					pageShown(readCanvas($.queries)?.pages ?? [], $.model.page)?.id,
 					$.model.camera.x,
 					$.model.camera.y,
 					$.model.camera.zoom,
@@ -958,6 +968,10 @@ const DesignPageMade = Html.component({
 					...$.model.here,
 				].join(" "),
 				() => Stream.succeed(DesignPageMessage.ViewMoved()),
+			),
+		isBehind($.model, readCanvas($.queries)?.pages ?? []) &&
+			Subscription.make("leader-page", $.props.id, () =>
+				Stream.succeed(DesignPageMessage.LeaderPageRead()),
 			),
 		// words said at the pointer go once their typing has stopped for so long
 		$.model.mode._tag === "Saying" &&
@@ -1889,10 +1903,7 @@ const DesignPageMade = Html.component({
 			leaving($.model.mode) === "keep-path"
 				? endPen(false).evolve({ mode: next })
 				: $.evolve({ mode: next })
-		const shownPage = () => {
-			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-			return pages.find((each) => each.id === $.model.page) ?? pages[0]
-		}
+		const shownPage = () => pageShown(canvas?.pages ?? [], $.model.page)
 		// The selected layer, or everything on the page, brought to fill the stage.
 		const fit = (whole: boolean) => {
 			const { view, camera, box } = $.model
@@ -2752,6 +2763,10 @@ const DesignPageMade = Html.component({
 					? endPen(false)
 					: $.evolve({ mode: (mode) => disarmed(penAway(mode)), marquee: null })
 				).run(backToCanvas()),
+			LeaderPageRead: () => {
+				const person = follows()
+				return person === null ? $.model : $.evolve(led(person, $.model.points))
+			},
 			ViewMoved: () => $.run(tell(saidOf($.model.drag), $.model.aim)),
 			PressedSay: () =>
 				$.model.mode._tag === "Typing"
@@ -3868,6 +3883,8 @@ const DesignPageMade = Html.component({
 							onFailure: (failure) =>
 								DesignPageMessage.AddedPage({ page: null, reason: failureText(failure) }),
 						}),
+						// gone to once the canvas read holds it: before that the page shown is another
+						Command.afterRefetch(READ_BACK),
 					),
 				)
 			},
