@@ -116,7 +116,7 @@ describe("add flex and remove flex", () => {
 			"padding-right": "20px",
 			"padding-bottom": "16px",
 		})
-		assert.deepStrictEqual(on(changes, "a"), { position: null, left: null, top: null })
+		assert.deepInclude(on(changes, "a"), { position: null, left: null, top: null })
 		// they are in that order already
 		assert.deepStrictEqual(moves(changes), [])
 	})
@@ -142,6 +142,17 @@ describe("add flex and remove flex", () => {
 			"padding-right": "180px",
 			"padding-bottom": "16px",
 		})
+	})
+
+	// SEEN building a page: a header fixed at 80 high was drawn at 53 once the page it is in was full
+	it("keeps each at the size fixed on it along its way, and lets one that fits go on shrinking", () => {
+		const fits = {
+			...layer("b", "d", at(20, 68)),
+			styles: { ...at(20, 68), height: "fit-content" },
+		}
+		const changes = addFlex(frame, [layer("a", "b", at(20, 16)), fits], measured)
+		assert.strictEqual(on(changes, "a")["flex-shrink"], "0")
+		assert.notProperty(on(changes, "b"), "flex-shrink")
 	})
 
 	it("puts them in the order they are seen in", () => {
