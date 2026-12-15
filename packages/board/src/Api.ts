@@ -145,6 +145,7 @@ import {
 	IssueGroup,
 } from "./Issues.ts"
 import { Change, Id, Title } from "./Values.ts"
+import { BuiltInRule, RuleDoes, RulesShown } from "./BuiltInRules.ts"
 import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
 
@@ -1632,6 +1633,24 @@ export class AutomationsPause extends Rpc.make("AutomationsPause", {
 	error: Refused,
 }) {}
 
+/** The rules Kira comes with: each one a person set, for everywhere or one project. */
+export class BuiltInRules extends Rpc.make("BuiltInRules", {
+	success: RulesShown,
+	error: Refused,
+}) {}
+
+/** Sets what a built-in rule does, everywhere or in one project; null takes back what was set there. */
+export class BuiltInRuleSet extends Rpc.make("BuiltInRuleSet", {
+	payload: {
+		rule: BuiltInRule,
+		project: Schema.NullOr(Id),
+		does: Schema.NullOr(RuleDoes),
+		key: Key,
+	},
+	success: RulesShown,
+	error: Refused,
+}) {}
+
 /** Turns an automation off: nothing new runs. */
 export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
 	payload: { id: Id, key: Key },
@@ -2153,6 +2172,8 @@ export const Api = RpcGroup.make(
 	AutomationHookMake,
 	AutomationsPaused,
 	AutomationsPause,
+	BuiltInRules,
+	BuiltInRuleSet,
 	AutomationRunRetry,
 	AutomationRunGet,
 	AutomationRunAgain,

@@ -7,12 +7,13 @@ import {
 	automationsArchivedHref,
 	automationsHref,
 	automationsOnHref,
+	builtInRulesHref,
 } from "./routes.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
 // Automations' sidebar: its views, as the issues' sidebar has them. Every automation, the ones that
-// are turned on, the archived ones, and every run. The automations themselves are the list beside
+// are turned on, the rules Kira comes with, the archived ones, and every run. The automations themselves are the list beside
 // it.
 
 const styles = stylex.create({
@@ -28,6 +29,8 @@ export const AutomationsSidebar = Html.component({
 		on: Schema.Boolean,
 		/** the list of the archived ones is open */
 		archived: Schema.Boolean,
+		/** the rules Kira comes with are open */
+		builtIn: Schema.Boolean,
 		/** every automation's runs are open */
 		runs: Schema.Boolean,
 	}),
@@ -50,6 +53,12 @@ export const AutomationsSidebar = Html.component({
 				current: h.props.on,
 				icon: "check",
 				label: "On",
+			}),
+			sidebarLink(h, {
+				href: builtInRulesHref(),
+				current: h.props.builtIn,
+				icon: "branch",
+				label: "Built in",
 			}),
 			sidebarLink(h, {
 				href: automationsArchivedHref(),

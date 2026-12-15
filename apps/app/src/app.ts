@@ -21,6 +21,7 @@ import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
 import { AutomationPage } from "./AutomationPage.ts"
 import { AutomationsPage } from "./AutomationsPage.ts"
+import { BuiltInRulesPage } from "./BuiltInRulesPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
@@ -419,6 +420,9 @@ export const app = createApp({
 					props: { id: route.params.id, thread: route.search.thread ?? null },
 				})
 			case "Automations":
+				if (route.search.state === "built_in") {
+					return BuiltInRulesPage(h, { key: "built-in-rules", props: {} })
+				}
 				return AutomationsPage(h, {
 					key: route.search.state === "archived" ? "automations-archived" : "automations",
 					props: {
@@ -588,6 +592,7 @@ export const app = createApp({
 								list: route._tag === "Automations" && route.search.state === undefined,
 								on: route._tag === "Automations" && route.search.state === "on",
 								archived: route._tag === "Automations" && route.search.state === "archived",
+								builtIn: route._tag === "Automations" && route.search.state === "built_in",
 								runs: route._tag === "AutomationRuns",
 							},
 						}),

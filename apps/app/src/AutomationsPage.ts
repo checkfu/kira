@@ -5,11 +5,12 @@ import { CodeModels } from "./CodeRun.ts"
 import { HOST_UNREACHED } from "./CodeStart.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Automation, AutomationGlance } from "@kira/board/Automations"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LIST_ROW } from "./Density.ts"
+import { builtInItems } from "./BuiltInRulesPage.ts"
 import { faceOf } from "./bots/Face.ts"
 import type { Faced } from "./bots/Face.ts"
 import { ago, ahead } from "./Dates.ts"
@@ -19,6 +20,7 @@ import {
 	AutomationsOf,
 	BotNames,
 	Bots,
+	BuiltInRulesOf,
 	HostedBots,
 	NOT_LOADED,
 	People,
@@ -117,7 +119,12 @@ const fieldsFor = (
 		kind: "select",
 		readOnly: "Whether it is on, and which version",
 		options: [
-			...new Map(automations.map((each) => [standingWords(each), standing(each)._tag])).entries(),
+			...new Map([
+				// the two a built-in rule has
+				["On", "On"] as const,
+				["Off", "Off"] as const,
+				...automations.map((each) => [standingWords(each), standing(each)._tag] as const),
+			]).entries(),
 		].map(([words, tag]) => ({
 			value: words,
 			label: words,
@@ -254,6 +261,7 @@ export const AutomationsPage = Html.component({
 		hosted: { query: HostedBots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		rules: { query: BuiltInRulesOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -293,6 +301,13 @@ export const AutomationsPage = Html.component({
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
 		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
+		// the rules Kira comes with, after the ones people made; with none made, the list says how to
+		// make one, and the sidebar still names these
+		const rules = Option.getOrUndefined(AsyncResult.value(h.queries.rules))
+		const builtIn =
+			archived || all.length === 0 || rules === undefined
+				? []
+				: builtInItems(rules).filter((item) => !on || item.values["state"] === "On")
 		// SEEN: "No automations yet" while Archived held one
 		const onlyArchived = !failed && !on && all.length === 0 && away > 0
 		return Page(
@@ -313,9 +328,12 @@ export const AutomationsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Automations",
 						heads: "Automation",
-						records: failingFirst(on ? all.filter(isOn) : all).map((automation) =>
-							itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
-						),
+						records: [
+							...failingFirst(on ? all.filter(isOn) : all).map((automation) =>
+								itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
+							),
+							...builtIn,
+						],
 						loading: AsyncResult.isInitial(h.queries.automations),
 						fields: fieldsFor(all, shownBots),
 						columns: [

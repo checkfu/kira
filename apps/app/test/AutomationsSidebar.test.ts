@@ -20,19 +20,19 @@ const TheSidebar = Html.component({
 	view: (h) =>
 		AutomationsSidebar(h, {
 			key: "sidebar",
-			props: { list: false, on: true, archived: false, runs: false },
+			props: { list: false, on: true, archived: false, builtIn: false, runs: false },
 		}),
 })
 
 describe("the automations sidebar", () => {
-	it("holds the views, All automations, On, Archived and Runs, and no row for each automation", async () => {
+	it("holds the views, All automations, On, Built in, Archived and Runs, and no row for each automation", async () => {
 		const { layer } = world((made) => {
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheSidebar, {})
 			const views = Locator.inside(HtmlLocator.role("navigation"), HtmlLocator.role("link"))
-			yield* page.expect(views).toHaveCount(4)
+			yield* page.expect(views).toHaveCount(5)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "All automations" }))
 				.toHaveAttribute("href", "/automations")
@@ -42,6 +42,9 @@ describe("the automations sidebar", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "On" }))
 				.toHaveAttribute("href", "/automations?state=on")
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Built in" }))
+				.toHaveAttribute("href", "/automations?state=built_in")
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Archived" }))
 				.toHaveAttribute("href", "/automations?state=archived")

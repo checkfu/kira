@@ -306,6 +306,8 @@ export {
 	MakeAutomationHook,
 	AutomationsPausedOf,
 	PauseAutomations,
+	BuiltInRulesOf,
+	SetBuiltInRule,
 	RetryAutomationRun,
 	StopAutomationRun,
 	AutomationRunStepsOf,

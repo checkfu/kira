@@ -35,6 +35,8 @@ export const hookSecret = Effect.map(
 
 /** The parts of a pull_request delivery Kira reads. */
 const Delivery = Schema.Struct({
+	/** what happened to it: opened, edited, ready_for_review, closed and the like */
+	action: Schema.optional(Schema.String),
 	pull_request: Schema.Struct({
 		number: Schema.Int,
 		title: Schema.String,
@@ -138,6 +140,7 @@ export const makeGitHubHook = (
 				body: pull.body ?? "",
 				branch: pull.head.ref,
 				...(pull.head.sha === undefined ? {} : { head: pull.head.sha }),
+				ready: parsed.value.action === "ready_for_review",
 			},
 			at,
 		)

@@ -11,6 +11,7 @@ import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
 import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
+import { makeBuiltInRules } from "./BuiltInRules.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import {
 	codeSessionType,
@@ -76,7 +77,7 @@ import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords, postedWith } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
-import { migrate, rows } from "./Sql.ts"
+import { any, migrate, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
@@ -620,6 +621,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			tell(was, now, at, by)
 			return now
 		})
+	const rules = makeBuiltInRules(sql, records, () => any(sql, "SELECT 1 FROM code_changes LIMIT 1"))
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
@@ -637,6 +639,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			issues.edit(id, "status", was, to, actor, key)
 		},
 		sessionExists: (id) => code.get(id) !== undefined,
+		ruleDoes: rules.does,
 		beat: () => records.beat(),
 	})
 	const imports = makeImports(sql)
@@ -732,6 +735,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		whiteboards,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
+		/** The rules Kira comes with, as each is set; see BuiltInRules.ts. */
+		rules,
 		code: {
 			...code,
 			host,
