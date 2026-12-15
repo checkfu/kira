@@ -2339,6 +2339,7 @@ const rested = () => {
 		Effect.succeed((asked: { readonly id: string; readonly text: string | null }) =>
 			Effect.sync(() => {
 				posted.push(asked)
+				return null
 			}),
 		),
 	)
@@ -2367,7 +2368,7 @@ describe("a message that could not be sent", () => {
 			Effect.succeed(() =>
 				Effect.suspend(() => {
 					asked += 1
-					return asked === 1 ? Effect.fail("Couldn't reach the server.") : Effect.void
+					return asked === 1 ? Effect.fail("Couldn't reach the server.") : Effect.succeed(null)
 				}),
 			),
 		)
@@ -2383,6 +2384,149 @@ describe("a message that could not be sent", () => {
 			yield* TestHost.settle
 			yield* page.expect(field).toHaveValue("")
 			assert.strictEqual(asked, 2)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+})
+
+describe("a message sent while the agent works", () => {
+	/** What the page sent, with how: each message's words and whether it steers or waits. */
+	const sendsOf = (note: string | null = null) => {
+		const posted: Array<{ readonly text: string | null; readonly how: string | null }> = []
+		const layer = SendCode.toLayer(
+			Effect.succeed(({ text, how }) =>
+				Effect.sync(() => {
+					posted.push({ text, how: how ?? null })
+					return note
+				}),
+			),
+		)
+		return { posted, layer }
+	}
+	const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+	/** A feed of a turn begun and not over: the agent works. */
+	const working = () =>
+		serving([
+			raw(1, "user.message", "Fix the login bug", null),
+			raw(2, "session.status_running", "", null),
+		])
+
+	it("steers it on Enter and waits its turn on Cmd or Ctrl+Enter, and says which in the box", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const client = working()
+		const { posted, layer: sends } = sendsOf()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.placeholder("Tell it something now… (Cmd or Ctrl+Enter to queue)"))
+				.toExist()
+			yield* page.type(field, "Use the other helper")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			yield* page.type(field, "Then update the docs")
+			yield* page.keydown(field, "Enter", { meta: true })
+			yield* TestHost.settle
+			yield* page.type(field, "And the changelog")
+			yield* page.keydown(field, "Enter", { ctrl: true })
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(posted, [
+			{ text: "Use the other helper", how: "steer" },
+			{ text: "Then update the docs", how: "queue" },
+			{ text: "And the changelog", how: "queue" },
+		])
+	})
+
+	it("has a button for each, for a screen with no such keys", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const client = working()
+		const { posted, layer: sends } = sendsOf()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.type(field, "Use the other helper")
+			yield* page.click(HtmlLocator.role("button", { name: "Steer" }))
+			yield* TestHost.settle
+			yield* page.type(field, "Then update the docs")
+			yield* page.click(HtmlLocator.role("button", { name: "Queue" }))
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(posted, [
+			{ text: "Use the other helper", how: "steer" },
+			{ text: "Then update the docs", how: "queue" },
+		])
+	})
+
+	it("swaps the two for a person who chose it, and keeps the choice", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const client = working()
+		const { posted, layer: sends } = sendsOf()
+		// what this browser kept from an earlier visit, and what it keeps now
+		const kept = new Map<string, string>([["code-enter", "queue"]])
+		Object.defineProperty(globalThis, "localStorage", {
+			configurable: true,
+			value: {
+				getItem: (key: string) => kept.get(key) ?? null,
+				setItem: (key: string, value: string) => void kept.set(key, value),
+			},
+		})
+		try {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page
+					.expect(HtmlLocator.placeholder("Queue another message… (Cmd or Ctrl+Enter to steer)"))
+					.toExist()
+				yield* page.type(field, "When you are done, add a test")
+				yield* page.keydown(field, "Enter")
+				yield* TestHost.settle
+				yield* page.type(field, "Stop, do this instead")
+				yield* page.keydown(field, "Enter", { meta: true })
+				yield* TestHost.settle
+				// the person swaps them again from the page
+				yield* page.click(HtmlLocator.role("button", { name: "Enter steers instead" }))
+				yield* page.type(field, "Now Enter steers")
+				yield* page.keydown(field, "Enter")
+				yield* TestHost.settle
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+				Effect.runPromise,
+			)
+		} finally {
+			Reflect.deleteProperty(globalThis, "localStorage")
+		}
+		assert.deepStrictEqual(posted, [
+			{ text: "When you are done, add a test", how: "queue" },
+			{ text: "Stop, do this instead", how: "steer" },
+			{ text: "Now Enter steers", how: "steer" },
+		])
+		assert.strictEqual(kept.get("code-enter"), "steer")
+	})
+
+	it("says so when the agent service could only queue it", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const client = working()
+		const { layer: sends } = sendsOf(
+			"The agent service can't steer a turn yet, so your message waits.",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.type(field, "Use the other helper")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("The agent service can't steer a turn yet, so your message waits."))
+				.toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
@@ -2410,6 +2554,7 @@ describe("pictures with a message to its running agent", () => {
 			Effect.succeed(({ text, files = [] }) =>
 				Effect.sync(() => {
 					posted.push({ text, files: files.map((file) => file.name) })
+					return null
 				}),
 			),
 		)

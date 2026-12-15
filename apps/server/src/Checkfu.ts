@@ -821,8 +821,23 @@ export interface Picture {
 	readonly data: string
 }
 
-const userMessage = (text: string, pictures: ReadonlyArray<Picture> = []) => ({
+/**
+ * What a message sent while the agent works is to do: `steer` it (the agent reads it at once, in
+ * the turn it is in) or `queue` it (read once the turn is over). The host's `while_running`.
+ */
+export type WhileRunning = "steer" | "queue"
+
+/** Whether a refusal is the host saying it does not know `while_running` (an older release). */
+const refusesWhileRunning = (error: { readonly status: number; readonly message: string }) =>
+	(error.status === 400 || error.status === 422) && error.message.includes("while_running")
+
+const userMessage = (
+	text: string,
+	pictures: ReadonlyArray<Picture> = [],
+	whileRunning?: WhileRunning,
+) => ({
 	type: "user.message",
+	...(whileRunning === undefined ? {} : { while_running: whileRunning }),
 	content: [
 		...(text === "" ? [] : [{ type: "text", text }]),
 		...pictures.map((picture) => ({
@@ -2020,7 +2035,18 @@ export const makeCheckfu = (
 				pictures: ReadonlyArray<Picture> = [],
 				/** A name for this one message, when it may be sent again by itself: see `post`. */
 				once?: string,
-			) => post(session, [userMessage(text, pictures)], once),
+				/** what the host does with it while the agent works; none: as it did before it was asked */
+				whileRunning?: WhileRunning,
+			): Effect.Effect<"asked" | "without", CheckfuError> =>
+				post(session, [userMessage(text, pictures, whileRunning)], once).pipe(
+					Effect.as("asked" as const),
+					// an older release does not know the field: the message goes without it, and so waits its
+					// turn as it always did. The caller is told, to say so.
+					Effect.catchIf(
+						(error) => whileRunning !== undefined && refusesWhileRunning(error),
+						() => Effect.as(post(session, [userMessage(text, pictures)], once), "without" as const),
+					),
+				),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			wanted,
 			asks,

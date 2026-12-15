@@ -2,6 +2,7 @@ import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { CloseButton } from "./CloseButton.ts"
 import { keptAs } from "./Drafts.ts"
+import { enterKept, KeepEnter, WhileRunning } from "./EnterKept.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { factLook } from "./HeaderFacts.ts"
 import {
@@ -330,6 +331,15 @@ const ASKS_TITLE =
 	"It stops to ask its person before each command it runs and each file it writes, edits or deletes."
 
 const styles = stylex.create({
+	/** under the composer: what became of the last message, and the swap of what Enter does */
+	enterLine: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.sm,
+	},
+	enterNote: { margin: 0, color: color.muted, fontSize: font.sm },
 	// where a session that could not be read says so
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
 	session: {
@@ -547,7 +557,15 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	 * `request`: the composer's own name for this send, which its answer is told by; `files`: the
 	 * pictures that go with it, by the composer's ids for them
 	 */
-	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String), request: Schema.String },
+	SentMessage: {
+		text: Schema.String,
+		files: Schema.Array(Schema.String),
+		request: Schema.String,
+		/** while its agent works: steering the turn it is in, or waiting for it to end */
+		how: Schema.optional(WhileRunning),
+	},
+	/** the person chose the other of steering and waiting for Enter */
+	SwappedEnter: {},
 	/** the pictures picked in the composer changed: `ids` is the list now, `added` the new ones */
 	Attached: {
 		ids: Schema.Array(Schema.String),
@@ -556,7 +574,12 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 		),
 	},
 	/** a message from the composer was taken, or was not and why */
-	MessageSent: { request: Schema.String, error: Schema.NullOr(Schema.String) },
+	MessageSent: {
+		request: Schema.String,
+		error: Schema.NullOr(Schema.String),
+		/** what the server said of it, taken: "it could only wait its turn" */
+		note: Schema.optional(Schema.NullOr(Schema.String)),
+	},
 	/** What the card says of an answer to what the turn asks: on its way, taken, or refused. */
 	AnswerMoved: { to: Schema.Literals(["answering", "answered", "refused"]) },
 	/** Its person pressed to ask its agent about landing: sent as their message. */
@@ -629,6 +652,10 @@ export const CodeSessionPage = Html.component({
 		),
 		/** the panels cover the conversation: a command's jump closes the panel first */
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** what Enter does while its agent works: kept by this browser; steering until chosen otherwise */
+		enter: WhileRunning.pipe(Schema.withDecodingDefaultKey(Effect.succeed("steer" as const))),
+		/** what the server said of the last message it took, besides taking it, until the next goes */
+		note: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -685,6 +712,8 @@ export const CodeSessionPage = Html.component({
 			action: IDLE,
 			panel: "none",
 			narrow: false,
+			enter: enterKept(),
+			note: null,
 			held: [],
 		}),
 		subscriptions: ($) => [
@@ -732,10 +761,15 @@ export const CodeSessionPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
 				MendedFeed: () => $.evolve({ feed: LIVE }),
-				SentMessage: ({ text, files, request }) =>
+				SwappedEnter: () => {
+					const enter = $.model.enter === "steer" ? "queue" : "steer"
+					return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
+				},
+				SentMessage: ({ text, files, request, how }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
 					$.evolve({
 						error: null,
+						note: null,
 						sending: pending(request),
 						latest: (sends) => String(Number(sends || "0") + 1),
 						// the next thing its person does: a refused answer's words have been read
@@ -745,16 +779,18 @@ export const CodeSessionPage = Html.component({
 							id: $.props.id,
 							text,
 							files: files.flatMap((id) => $.model.held.find((held) => held.id === id)?.file ?? []),
+							...(how === undefined ? {} : { how }),
 						}).pipe(
 							Command.match({
-								onSuccess: () => CodeSessionMessage.MessageSent({ request, error: null }),
+								onSuccess: (note) => CodeSessionMessage.MessageSent({ request, error: null, note }),
 								onFailure: (error: string) => CodeSessionMessage.MessageSent({ request, error }),
 							}),
 						),
 					),
 				// taken: the composer lets its words and pictures go. Not taken: it puts them back, with why
-				MessageSent: ({ request, error }) =>
+				MessageSent: ({ request, error, note }) =>
 					$.evolve({
+						note: error === null ? (note ?? null) : null,
 						sending: error === null ? accepted(request) : refused(request, error),
 						held: error === null ? [] : $.model.held,
 					}),
@@ -810,7 +846,8 @@ export const CodeSessionPage = Html.component({
 				CanceledEnd: () =>
 					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
 				// the panels share the room beside the conversation: one opens as another closes
-				ToggledChanges: () => $.evolve({ panel: (now) => (now === "changes" ? "none" : "changes") }),
+				ToggledChanges: () =>
+					$.evolve({ panel: (now) => (now === "changes" ? "none" : "changes") }),
 				ToggledFiles: () => $.evolve({ panel: (now) => (now === "files" ? "none" : "files") }),
 				ToggledShell: () => $.evolve({ panel: (now) => (now === "shell" ? "none" : "shell") }),
 				ToggledProgress: () =>
@@ -1043,7 +1080,14 @@ export const CodeSessionPage = Html.component({
 				landing._tag === "NoRepository" && !changesOpen && !onMachine
 					? (firstChangedIn(model.events) ?? turns[0]?.id)
 					: undefined
-			return h.div.attrs(sx(styles.session, (changesOpen || filesOpen || shellOpen || progressOpen) && styles.withChanges)).children(
+			return h.div
+				.attrs(
+					sx(
+						styles.session,
+						(changesOpen || filesOpen || shellOpen || progressOpen) && styles.withChanges,
+					),
+				)
+				.children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
@@ -1297,7 +1341,9 @@ export const CodeSessionPage = Html.component({
 													`Something a bot said to this session ${ago(line.at, now)} was not sent: the agent service did not take it within an hour, or the session could no longer hear it.`,
 												),
 										),
-										lost !== null && turns.length > 0 && h.p.attrs(sx(styles.error)).children(lost),
+											lost !== null &&
+												turns.length > 0 &&
+												h.p.attrs(sx(styles.error)).children(lost),
 									),
 								},
 							}),
@@ -1310,9 +1356,7 @@ export const CodeSessionPage = Html.component({
 							PlanList(h, agentPlan),
 						),
 				shellOpen &&
-					h.aside
-						.attrs({ "aria-label": "Shell", ...sx(styles.changes) })
-						.children(
+						h.aside.attrs({ "aria-label": "Shell", ...sx(styles.changes) }).children(
 							changesHead(h, CodeSessionMessage.ToggledShell(), "Shell", "Close shell"),
 							ShellPanel(h, {
 								key: `shell:${h.props.id}`,
@@ -1474,7 +1518,9 @@ export const CodeSessionPage = Html.component({
 						}),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.
-					(asking || model.action._tag === "Answering" || model.action._tag === "AnswerRefused") &&
+						(asking ||
+							model.action._tag === "Answering" ||
+							model.action._tag === "AnswerRefused") &&
 						HostAsks(h, {
 							key: `asks:${h.props.id}`,
 							props: { session: h.props.id },
@@ -1505,15 +1551,22 @@ export const CodeSessionPage = Html.component({
 										: asking
 											? "Answer what it asks first…"
 											: working
-												? "Queue another message…"
+													? model.enter === "steer"
+														? "Tell it something now… (Cmd or Ctrl+Enter to queue)"
+														: "Queue another message… (Cmd or Ctrl+Enter to steer)"
 												: "Tell the agent what to do next…",
 								busy: working,
 								running: working,
+									// Enter steers the turn it is in or waits for it to end, as this person chose
+									whileRunning: model.enter,
 								// its person's to write in, and nothing else is asked of them first: the caret is
 								// in it where the pointer is fine, as the page it was started from has it. It is
 								// asked again each time the field becomes theirs (the agent started, a yes given).
 								autoFocus:
-									card.owner === me?.email && card.archived !== true && !asking && run === "running"
+										card.owner === me?.email &&
+										card.archived !== true &&
+										!asking &&
+										run === "running"
 										? "fine"
 										: false,
 								disabledReason:
@@ -1541,6 +1594,7 @@ export const CodeSessionPage = Html.component({
 											text: event.text,
 											files: (event.files ?? []).map((file) => file.id),
 											request: event.request ?? "send",
+												...(event.how === undefined ? {} : { how: event.how }),
 										})
 									: event._tag === "Attached"
 										? CodeSessionMessage.Attached({
@@ -1551,6 +1605,29 @@ export const CodeSessionPage = Html.component({
 											? CodeSessionMessage.RequestedStop()
 											: undefined,
 						}),
+						// what became of the last message, and what Enter does while it works: this person's to swap
+						!ended &&
+							card !== undefined &&
+							!onMachine &&
+							card.owner === me?.email &&
+							(model.note !== null || working) &&
+							h.div
+								.key("enter-line")
+								.attrs(sx(styles.enterLine))
+								.children(
+									model.note !== null &&
+										h.p
+											.key("note")
+											.attrs({ role: "status", ...sx(styles.enterNote) })
+											.children(model.note),
+									working &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.key("swap-enter")
+											.on("click", CodeSessionMessage.SwappedEnter())
+											.children(
+												model.enter === "steer" ? "Enter queues instead" : "Enter steers instead",
+											),
+								),
 				),
 			)
 		},
