@@ -1633,6 +1633,17 @@ describe("what a session's turn waits on a yes for", () => {
 	)
 
 	// a chat with a bot lives in the sessions' table too: never answered here, by anyone
+	it.effect("answers 400 to a declared call whose query cannot be read", () =>
+		Effect.gen(function* () {
+			const { ask } = setUp()
+			assert.strictEqual(yield* ask(ADA, "GET", `/api/code/sessions/${SESSION}/files-back`), 400)
+			assert.strictEqual(
+				yield* ask(ADA, "GET", `/api/code/sessions/${SESSION}/files-back?turn=soon`),
+				400,
+			)
+		}),
+	)
+
 	it.effect("has no route for a chat with a bot, and finds no session for its id", () =>
 		Effect.gen(function* () {
 			const { board, ask, sent, waiting } = setUp()

@@ -1,5 +1,6 @@
 import { Effect, Schema, SchemaTransformation } from "effect"
 import { ReviewOffer } from "@kira/board/CodeReviews"
+import { FilesBackOffer } from "@kira/board/FilesBack"
 import { SessionWork } from "@kira/board/MachineWords"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
@@ -106,6 +107,36 @@ export const HostOffered = Schema.Struct({
 	savedFiles: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 
+/** A tool call a session's turn stopped to ask a yes for: the host's id for it, the tool, its input as text. */
+export const CodeAsk = Schema.Struct({
+	id: Schema.String,
+	tool: Schema.String,
+	input: Schema.String,
+	/** the connected server the tool belongs to, by the agent's name for it, when it is one's */
+	server: Schema.optional(Schema.String),
+})
+export type CodeAsk = typeof CodeAsk.Type
+
+/** What a session's turn waits on a yes for, whose session it is, and whether the reader answers. */
+export const AsksListed = Schema.Struct({
+	asks: listOf(CodeAsk),
+	owner: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	answerable: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
+
+/** Whether a session may be forked on its host, sent as `{ offered }` and read as that. A Kira built before it offers none. */
+export const ForkOfferedAnswer = Schema.Struct({
+	offered: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+}).pipe(
+	Schema.decodeTo(
+		Schema.Boolean,
+		SchemaTransformation.transform({
+			decode: ({ offered }) => offered,
+			encode: (offered: boolean) => ({ offered }),
+		}),
+	),
+)
+
 /** What a session's id looks like: one that does not is not Code's path. */
 export const CodeSessionId = Schema.String.check(Schema.isPattern(/^code_[0-9a-z_]{1,190}$/u))
 
@@ -139,6 +170,25 @@ const CodeSessionGroup = HttpApiGroup.make("session").add(
 	HttpApiEndpoint.get("work", "/api/code/sessions/:id/work", {
 		params: { id: CodeSessionId },
 		success: SessionWork,
+		error: CodeRefused,
+	}),
+	/** What a session's turn waits on a yes for. */
+	HttpApiEndpoint.get("asks", "/api/code/sessions/:id/asks", {
+		params: { id: CodeSessionId },
+		success: AsksListed,
+		error: CodeRefused,
+	}),
+	/** Whether its owner may fork it on its host. */
+	HttpApiEndpoint.get("forkOffered", "/api/code/sessions/:id/fork", {
+		params: { id: CodeSessionId },
+		success: ForkOfferedAnswer,
+		error: CodeRefused,
+	}),
+	/** What putting its files back to before a turn would change, for its owner. */
+	HttpApiEndpoint.get("filesBack", "/api/code/sessions/:id/files-back", {
+		params: { id: CodeSessionId },
+		query: { turn: Schema.FiniteFromString },
+		success: FilesBackOffer,
 		error: CodeRefused,
 	}),
 	/** Whether what a session on the agents' host changed can be reviewed now. */

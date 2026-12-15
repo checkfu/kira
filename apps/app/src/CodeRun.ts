@@ -584,15 +584,7 @@ export class EndCode extends AppCommand.Service<EndCode>()("kira/EndCode", {
 	)
 }
 
-/** A tool call a session's turn stopped to ask a yes for: the host's id for it, the tool, its input as text. */
-export const CodeAsk = Schema.Struct({
-	id: Schema.String,
-	tool: Schema.String,
-	input: Schema.String,
-	/** the connected server the tool belongs to, by the agent's name for it, when it is one's */
-	server: Schema.optional(Schema.String),
-})
-export type CodeAsk = typeof CodeAsk.Type
+export { CodeAsk } from "@kira/wire/CodeApi"
 
 /** How soon what a turn waits on is read again while its card is up and nothing is listed yet. */
 const ASKS_AWAITED = "1 second"
@@ -600,15 +592,13 @@ const ASKS_AWAITED = "1 second"
 const ASKS_HELD = "5 seconds"
 
 /** What a session's turn waits on a yes for, whose session it is, and whether the reader answers. */
-export class CodeAsks extends Query.Service<CodeAsks>()("kira/CodeAsks", {
+export class CodeAsks extends UiHttpApi.QueryService<CodeAsks>()("kira/CodeAsks", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "session",
+	endpoint: "asks",
 	args: { id: Schema.String },
-	success: Schema.Struct({
-		asks: Schema.Array(CodeAsk),
-		owner: Schema.String,
-		answerable: Schema.Boolean,
-	}),
-	/** the server's words for why not */
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	// read afresh whenever the card comes up: what waited a moment ago says nothing of now
 	staleTime: 0,
 	// Its card is up only while the turn's feed says it asks, and the feed says so a moment before
@@ -617,24 +607,7 @@ export class CodeAsks extends Query.Service<CodeAsks>()("kira/CodeAsks", {
 	// elsewhere.
 	refetchInterval: (result) =>
 		AsyncResult.isSuccess(result) && result.value.asks.length > 0 ? ASKS_HELD : ASKS_AWAITED,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/asks`),
-						Schema.Struct({
-							asks: Schema.Array(CodeAsk),
-							owner: Schema.String,
-							answerable: Schema.Boolean,
-						}),
-					),
-		),
-	)
-}
+}) {}
 
 /** A session's owner allows or denies one thing its turn waits on; a no may say why. */
 export class AnswerCodeAsk extends AppCommand.Service<AnswerCodeAsk>()("kira/AnswerCodeAsk", {
@@ -808,25 +781,15 @@ export class RetryCode extends AppCommand.Service<RetryCode>()("kira/RetryCode",
  * Whether its owner may fork this session where its agent runs: a host on an older release makes
  * forks that remember none of their turns, so none is offered there.
  */
-export class ForkOffered extends Query.Service<ForkOffered>()("kira/ForkOffered", {
+export class ForkOffered extends UiHttpApi.QueryService<ForkOffered>()("kira/ForkOffered", {
+	api: CodeApi,
+	client: CodeClient,
+	group: "session",
+	endpoint: "forkOffered",
 	args: { id: Schema.String },
-	success: Schema.Boolean,
-	error: Schema.String,
+	request: ({ id }) => ({ params: { id } }),
 	staleTime: "5 minutes",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					call(
-						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/fork`),
-						Schema.Struct({ offered: Schema.Boolean }),
-					).pipe(Effect.map(({ offered }) => offered)),
-		),
-	)
-}
+}) {}
 
 /** Makes a session of yours from the turn of another that ended at `at`, with what to do from there. */
 export class ForkCode extends AppCommand.Service<ForkCode>()("kira/ForkCode", {
@@ -975,7 +938,7 @@ export const CodeCommands = Layer.mergeAll(
 	HostReview.layer.pipe(Layer.provide(CodeClient.layer)),
 	SessionPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
-	ForkOffered.layer,
+	ForkOffered.layer.pipe(Layer.provide(CodeClient.layer)),
 	ForkCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 
