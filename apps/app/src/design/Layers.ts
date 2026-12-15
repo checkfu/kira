@@ -30,7 +30,7 @@ export const byPlace = (one: Placed, other: Placed) =>
 export const labelOf = (layer: Layer) =>
 	layer.name === ""
 		? layer.kind === "text" && layer.content !== ""
-			? layer.content
+			? layer.content.replaceAll(/\s*\n\s*/gu, " ")
 			: layer.kind
 		: layer.name
 

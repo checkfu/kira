@@ -62,6 +62,17 @@ const drawn = (html: string): ReadonlyArray<string> => {
 }
 
 describe("a canvas as HTML", () => {
+	it("draws a break in the words as one, and leaves a text's own say on it alone", () => {
+		const spaces = (html: string) => {
+			const got = fromHtml(`<div>${html}</div>`)
+			return "layers" in got
+				? got.layers.flatMap((each) => each.inside.map((text) => text.styles.get("white-space")))
+				: []
+		}
+		assert.deepStrictEqual(spaces("<p>one<br>two</p><p>one two</p>"), ["pre-wrap", undefined])
+		assert.deepStrictEqual(spaces(`<p style="white-space:pre-line">one<br>two</p>`), ["pre-line"])
+	})
+
 	it("defines the file's tokens on what it writes out, and a copy names them as the canvas does", () => {
 		const tokened = built([
 			{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "i" },
@@ -121,7 +132,7 @@ describe("HTML as layers", () => {
 				`<div style="display:flex"><h1>Title</h1><p style="color: #333">Some <br>words</p></div>`,
 			),
 			[
-				"frame(display:flex) [text(h1|Title|font-size:32px;font-weight:700), text(p|Some\nwords|color:#333)]",
+				"frame(display:flex) [text(h1|Title|font-size:32px;font-weight:700), text(p|Some\nwords|color:#333;white-space:pre-wrap)]",
 			],
 		)
 	})
