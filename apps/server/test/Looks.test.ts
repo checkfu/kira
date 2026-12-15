@@ -104,7 +104,7 @@ const setUp = (seats: ReadonlyArray<string>) => {
 			return [...results].at(-1)
 		})
 	const see = get({ picture: { layer: frame?.id ?? "", scale: 2 } })
-	return { get, asked, send, see, frame: frame?.id ?? "" }
+	return { board, get, asked, send, see, frame: frame?.id ?? "" }
 }
 
 /** Lets the agent's call run until it waits for a page. */
@@ -241,6 +241,70 @@ describe("an agent's look at a design", () => {
 			const answer = yield* setUp([]).see
 			assert.isTrue(answer?.isFailure)
 			assert.include(JSON.stringify(answer?.result), "Nobody has this design open")
+		}),
+	)
+})
+
+describe("an agent's look at a whiteboard", () => {
+	/** The same board and agent, with a whiteboard of two shapes. */
+	const drawn = (seats: ReadonlyArray<string>) => {
+		const set = setUp(seats)
+		set.board.docs.create({ id: "w1", title: "Flow", kind: "whiteboard" }, person(ADA, 6), "w1")
+		const see = (picture: Record<string, unknown>) => set.get({ doc: "w1", picture })
+		const draw = () =>
+			set.board.whiteboards.change(
+				"w1",
+				[
+					{
+						_tag: "Create",
+						shapes: [
+							{ id: "a", kind: "rect", name: "A", x: 0, y: 0, w: 100, h: 100 },
+							{ id: "b", kind: "rect", name: "B", x: 200, y: 0, w: 100, h: 100 },
+						],
+					},
+				],
+				person(ADA, 7),
+				"w2",
+			)
+		return { ...set, see, draw }
+	}
+
+	it.effect("is drawn by a page that has it open, from the shapes as they are kept now", () =>
+		Effect.gen(function* () {
+			const { asked, send, see, draw } = drawn([ADA])
+			draw()
+			const seeing = yield* Effect.forkChild(see({ shapes: ["b"], scale: 2 }))
+			yield* settle
+			const path = `${LOOK_PATH}${asked[0]?.look}`
+			const wanted = JSON.parse(
+				yield* Effect.promise(async () =>
+					HttpServerResponse.toWeb(await Effect.runPromise(send("GET", path, ADA))).text(),
+				),
+			)
+			assert.deepInclude(wanted, { _tag: "Board", ids: ["b"], scale: 2 })
+			assert.lengthOf(wanted.shapes, 2)
+			assert.strictEqual((yield* send("PUT", `${path}?scale=2`, ADA, png(296, 296))).status, 204)
+			const answer = yield* Fiber.join(seeing)
+			assert.isFalse(answer?.isFailure)
+			assert.deepInclude(JSON.parse(JSON.stringify(answer?.encodedResult)).board, {
+				whiteboard: "w1",
+				width: 296,
+				height: 296,
+				scale: 2,
+			})
+			assert.lengthOf(answer?.modelOutput ?? [], 2)
+		}),
+	)
+
+	it.effect("is refused in words: nobody there, nothing drawn, or no such shape", () =>
+		Effect.gen(function* () {
+			const { see, draw } = drawn([])
+			const why = (picture: Record<string, unknown>) =>
+				Effect.map(see(picture), (answer) => JSON.stringify(answer?.result))
+			assert.include(yield* why({}), "is empty")
+			draw()
+			assert.include(yield* why({}), "Nobody has this whiteboard open")
+			assert.include(yield* why({ shapes: ["gone"] }), "no shape gone")
 		}),
 	)
 })

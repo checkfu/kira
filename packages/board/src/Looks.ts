@@ -6,8 +6,9 @@ import { drawnCanvas } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 
 /**
- * A look at a design: an agent asks what only a browser knows, and a page that has the design
- * open answers: a layer's picture, where layers are drawn and how large, or what is selected.
+ * A look at a design or a whiteboard: an agent asks what only a browser knows, and a page that has
+ * it open answers: a layer's picture, where layers are drawn and how large, what is selected, or
+ * the whiteboard's picture.
  * The server has no browser, so it asks one that is there; the page is told only a look's id on
  * its live line, reads here what is asked, and sends back its answer. This is what they agree on.
  */
@@ -56,9 +57,16 @@ export const LookAsked = Schema.Union([
 	}),
 	/** what its person has selected */
 	Schema.TaggedStruct("Selection", {}),
+	/** a PNG of a whiteboard: all its shapes as they are kept, and which to draw, none for all */
+	Schema.TaggedStruct("Board", {
+		shapes: Schema.Array(Schema.Json),
+		ids: Schema.Array(Schema.String),
+		scale: LookScale,
+	}),
 ])
 export type LookAsked = typeof LookAsked.Type
 export type PictureLook = Extract<LookAsked, { _tag: "Picture" }>
+export type BoardLook = Extract<LookAsked, { _tag: "Board" }>
 export type LayoutLook = Extract<LookAsked, { _tag: "Layout" }>
 
 /** A layer as a page drew it, in pixels from the top left corner of its top frame. */
