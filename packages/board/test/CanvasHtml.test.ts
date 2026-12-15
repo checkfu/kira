@@ -132,8 +132,17 @@ describe("HTML as layers", () => {
 				`<div style="display:flex"><h1>Title</h1><p style="color: #333">Some <br>words</p></div>`,
 			),
 			[
-				"frame(display:flex) [text(h1|Title|font-size:32px;font-weight:700), text(p|Some\nwords|color:#333;white-space:pre-wrap)]",
+				"frame(display:flex) [text(Title|font-size:32px;font-weight:700), text(Some\nwords|color:#333;white-space:pre-wrap)]",
 			],
+		)
+	})
+
+	// SEEN by a newcomer: a pasted card listed as "frame", "h2", "p", where a text made with the tool
+	// is listed by its words. A text keeps a name only if it was given one; a frame keeps its tag
+	it("names a text only by a name it was given, and a frame by its tag when it has no other", () => {
+		assert.deepStrictEqual(
+			drawn(`<section><h2>Pasted card</h2><p data-name="Intro">Hello</p></section>`),
+			["frame(section) [text(Pasted card|font-size:24px;font-weight:700), text(Intro|Hello)]"],
 		)
 	})
 
@@ -213,7 +222,7 @@ describe("HTML as layers", () => {
 		)
 		assert.isObject(read)
 		assert.deepStrictEqual(typeof read === "string" ? [] : read.layers.map(told), [
-			"frame(color:red) [text(p|Safe)]",
+			"frame(color:red) [text(Safe)]",
 		])
 	})
 
@@ -262,7 +271,7 @@ describe("HTML as layers", () => {
 		// anything beside the svg makes it a frame, as any other div
 		assert.deepStrictEqual(
 			drawn(`<div data-kind="vector"><svg viewBox="0 0 1 1"></svg><p>Hi</p></div>`),
-			['frame() [vector(svg|<svg viewBox="0 0 1 1"></svg>), text(p|Hi)]'],
+			['frame() [vector(svg|<svg viewBox="0 0 1 1"></svg>), text(Hi)]'],
 		)
 	})
 
@@ -270,7 +279,7 @@ describe("HTML as layers", () => {
 		const look =
 			"display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-x: hidden; overflow-y: hidden; -webkit-text-stroke-width: 1px; paint-order: stroke; text-decoration-skip-ink: none"
 		assert.deepStrictEqual(drawn(`<p style="${look}">Long</p>`), [
-			`text(p|Long|${look.replaceAll(": ", ":").replaceAll("; ", ";")})`,
+			`text(Long|${look.replaceAll(": ", ":").replaceAll("; ", ";")})`,
 		])
 	})
 
@@ -279,14 +288,14 @@ describe("HTML as layers", () => {
 			drawn(
 				`<!doctype html><html><head><title>x</title></head><body><!-- note --><main>Hi &amp; bye&nbsp;now</main></body></html>`,
 			),
-			["text(main|Hi & bye now)"],
+			["text(Hi & bye now)"],
 		)
 	})
 
 	it("forgives what browsers forgive: unclosed and stray tags", () => {
 		assert.deepStrictEqual(drawn(`<div><p>One<p>Two</div></span><b>Three`), [
-			"frame() [frame(p) [text(One), text(p|Two)]]",
-			"text(b|Three|font-weight:700)",
+			"frame() [frame(p) [text(One), text(Two)]]",
+			"text(Three|font-weight:700)",
 		])
 	})
 
