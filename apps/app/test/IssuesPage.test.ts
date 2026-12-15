@@ -531,14 +531,15 @@ const levels = (level: string) =>
 		),
 	)
 
+const filedThree = () =>
+	world((board) => {
+		board.issues.file({ id: "a", title: "First filed" }, person(BEA, 2), "k1")
+		board.issues.file({ id: "b", title: "Second filed" }, person(BEA, 3), "k2")
+		board.issues.file({ id: "c", title: "Third filed" }, person(BEA, 4), "k3")
+	})
+
 // The manual order: one order for everyone, a row moved to where it goes.
 describe("the issue list ordered by hand", () => {
-	const filedThree = () =>
-		world((board) => {
-			board.issues.file({ id: "a", title: "First filed" }, person(BEA, 2), "k1")
-			board.issues.file({ id: "b", title: "Second filed" }, person(BEA, 3), "k2")
-			board.issues.file({ id: "c", title: "Third filed" }, person(BEA, 4), "k3")
-		})
 	const manual = (board: ReturnType<typeof filedThree>["board"]) =>
 		board.issues.list({}, { order: "manual", take: 10 }).entries.map((each) => each.id)
 

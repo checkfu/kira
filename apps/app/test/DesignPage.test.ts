@@ -337,6 +337,9 @@ const carried = (phase: "start" | "move" | "end", copy: boolean) => ({
 const pageItem = (name: string) =>
 	HtmlLocator.role("menuitem", { name: new RegExp(`^${name}`, "u") })
 
+/** One kind of token in the Theme tab. */
+const tokensOfKind = (name: string) => HtmlLocator.role("region", { name: `${name} tokens` })
+
 describe("a design file's page", () => {
 	// a phone has no tools for a design: with something on the page it said nothing about that,
 	// and a press on a layer did nothing. The words are in the page for a narrow screen to show
@@ -4212,9 +4215,8 @@ describe("a design file's page", () => {
 			person(BEA, 32),
 		)
 		const canvas = HtmlLocator.role("application")
-		const kind = (name: string) => HtmlLocator.role("region", { name: `${name} tokens` })
 		const inside = (name: string, label: string) =>
-			Locator.inside(kind(name), HtmlLocator.label(label, { exact: true }))
+			Locator.inside(tokensOfKind(name), HtmlLocator.label(label, { exact: true }))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.keydown(canvas, "™", { code: "Digit2", alt: true })
@@ -4233,7 +4235,7 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Token brand", { exact: true })).toBeAbsent()
 			// one no name and no value says the kind of is listed last, and named into a kind
 			yield* page.change(
-				Locator.inside(kind("Other"), HtmlLocator.label("Name of big")),
+				Locator.inside(tokensOfKind("Other"), HtmlLocator.label("Name of big")),
 				"text-big",
 			)
 			yield* page.expect(inside("Font size", "Token text-big")).toHaveValue("28px")
@@ -4241,8 +4243,8 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Name of color-brand"), "accent")
 			yield* page.expect(Locator.text("There is a token named accent already.")).toExist()
 			yield* page.type(HtmlLocator.label("Find in the theme"), "radius")
-			yield* page.expect(kind("Radius")).toExist()
-			yield* page.expect(kind("Color")).toBeAbsent()
+			yield* page.expect(tokensOfKind("Radius")).toExist()
+			yield* page.expect(tokensOfKind("Color")).toBeAbsent()
 			yield* page.keydown(canvas, "¡", { code: "Digit1", alt: true })
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Pages and layers" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -4288,7 +4290,7 @@ describe("a design file's page", () => {
 			held: "",
 			readText: () => Promise.resolve(clipboard.held),
 		}
-		vi.stubGlobal("navigator", { ...globalThis.navigator, clipboard })
+		vi.stubGlobal("navigator", { clipboard })
 		const theme = HtmlLocator.role("button", { name: "Copy or paste the theme" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})

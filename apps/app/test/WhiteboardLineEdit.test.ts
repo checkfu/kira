@@ -59,6 +59,14 @@ const START = [
 	[300, 300],
 ]
 
+const twice = (shape: Shape, mod = false) => {
+	const made = worked([shape], "select", [])
+	made.doubled([200, 100], "l", { ...keys, mod })
+	made.press("Escape")
+	made.doubled([200, 100], null, { ...keys, mod }, "mid-0")
+	return made
+}
+
 describe("a line's points", () => {
 	it("open with a double press on a line, with Mod on an arrow, and with Mod+Enter on either", () => {
 		assert.strictEqual(opened().gesture()._tag, "LineEditing")
@@ -78,13 +86,6 @@ describe("a line's points", () => {
 	// SEEN in a browser: a picked line's middle handle lies where people double-click it, and took the
 	// press for its own, so neither the points nor an arrow's words opened
 	it("open with a double press on the middle handle of a picked line, as anywhere on it", () => {
-		const twice = (shape: Shape, mod = false) => {
-			const made = worked([shape], "select", [])
-			made.doubled([200, 100], "l", { ...keys, mod })
-			made.press("Escape")
-			made.doubled([200, 100], null, { ...keys, mod }, "mid-0")
-			return made
-		}
 		assert.strictEqual(twice(line()).gesture()._tag, "LineEditing")
 		assert.strictEqual(twice(line({ kind: "arrow" }), true).gesture()._tag, "LineEditing")
 		assert.strictEqual(twice(line({ kind: "arrow" })).editing(), "l")

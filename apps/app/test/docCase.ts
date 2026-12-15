@@ -1,13 +1,13 @@
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
-import { Component } from "effect/ui"
+import type { Component } from "effect/ui"
 import { Case } from "effect/ui/testing"
 import { DocBody } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
 import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
 import type { Block, Inline } from "../src/ui/uicontext/components/Blocks.ts"
-import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import type { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA } from "./world.ts"
 
 // The doc page as a test opens it mid-typing, for every doc test that starts there: one place
@@ -16,8 +16,14 @@ import { BEA } from "./world.ts"
 /** This site's address, as the doc page is told it. */
 export const SITE = "https://kira.test"
 
-/** The doc page with what shows the notices it posts, as the shell has it above every page. */
-const DocBodyNoticed = DocBody.pipe(Component.provide([ToastProvider]))
+/**
+ * The doc page, mounted with no notices around it: a case starts at the page itself, and a provider
+ * with events can only be placed in a view. A test here that made it post a notice would fail.
+ */
+const DocBodyAlone = DocBody as Component.ProvidedList<
+	typeof DocBody,
+	readonly [typeof ToastProvider]
+>
 
 /** What a page that has read doc "d" holds of it. */
 export const heldOf = (board: Board): Held => {
@@ -54,7 +60,7 @@ export const typing = (
 	const doc = board.docs.get("d")
 	const page = drawn(held.items)
 	const shaped = typed.shaped ?? ((blocks: ReadonlyArray<Block>) => blocks)
-	return Case.make(DocBodyNoticed, {
+	return Case.make(DocBodyAlone, {
 		typed: {
 			props: {
 				id: "d",
