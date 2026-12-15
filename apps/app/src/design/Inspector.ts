@@ -1,7 +1,9 @@
 import type { View } from "effect/ui"
 import { clips, FlexBlock, LayoutChoice } from "./InspectorLayout.ts"
 import type { Layout } from "./InspectorLayout.ts"
+import type { Axis, Constraint } from "./Constraints.ts"
 import { isAbsolute, laysOut } from "./Flow.ts"
+import { Constraints } from "./InspectorConstraints.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
 import type { TextStyleValue } from "@kira/board/Canvas"
@@ -224,6 +226,8 @@ export interface InspectorTo<M> {
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
 	/** the selected frame holds its layers another way, each staying where it is */
 	readonly laidOut: (layout: Layout) => M
+	/** the picked layers keep to something else of their frames along an axis, staying where they are */
+	readonly constrained: (axis: Axis, as: Constraint) => M
 	/** every picked layer leaves its frame's flow where it is, or joins it again */
 	readonly absoluted: () => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
@@ -1116,8 +1120,15 @@ export const Inspector = <M, R>(
 								),
 							),
 					),
-				placed && field("X", ["left"]),
-				placed && field("Y", ["top"]),
+				placed &&
+					Constraints(h, {
+						layer,
+						locked,
+						field,
+						dressed: to.dressed,
+						constrained: to.constrained,
+						framed: options.parent !== undefined,
+					}),
 				// turned about its center: 45deg, or -0.25turn
 				field("Rotation", ["rotate"]),
 				!locked &&

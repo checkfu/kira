@@ -1,3 +1,4 @@
+import { CONSTRAINTS } from "./Constraints.ts"
 import { SpacingPull } from "./SpacingHandles.ts"
 import { Clipped } from "./ReadClipboard.ts"
 import { ReadAs } from "./ReadLayers.ts"
@@ -158,6 +159,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedCopyHtml: {},
 	/** what is picked leaves its frame's flow, staying where it is, or joins it again */
 	ToggledAbsolute: {},
+	/** the picked layers keep to something else of their frames along an axis */
+	PickedConstraint: { axis: Schema.Literals(["x", "y"]), as: Schema.Literals(CONSTRAINTS) },
 	/** a space in the selected flex frame was dragged on the canvas */
 	SpacingPulled: { pull: SpacingPull },
 	/** the selected frame holds its layers another way */
