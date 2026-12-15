@@ -158,6 +158,14 @@ describe("writing to a group", () => {
 		)
 	})
 
+	it("goes to the bot chosen on the page whatever the words name, and refuses one outside the group", () => {
+		const b = board()
+		group(b)
+		const sent = b.botGroups.say(GROUP, `@${MAX} hello`, person(ADA, 10), SAM)
+		assert.deepStrictEqual([sent._tag, sent.bot], ["Start", SAM])
+		refused("BadInput", () => b.botGroups.say(GROUP, "hi", person(ADA, 11), ZOE))
+	})
+
 	it("sends to the bot named with @, in its own chat, and to another's chat nothing", () => {
 		const b = board()
 		group(b)
