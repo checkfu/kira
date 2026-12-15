@@ -206,6 +206,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								.getByName(machine)
 								.runs()
 								.pipe(Effect.orElseSucceed(() => false)),
+						carries: (machine) =>
+							machines
+								.getByName(machine)
+								.carries()
+								.pipe(Effect.orElseSucceed(() => false)),
 						// one that could not be told looks by itself, or when it is back
 						poke: (machine) =>
 							machines

@@ -7,6 +7,7 @@ import {
 	NewCodeComment,
 	ViewedMark,
 } from "./CodeComments.ts"
+import { CarryShown } from "./CarryWords.ts"
 import { SessionTerminal } from "./CodeTerminals.ts"
 import { Cost } from "./Costs.ts"
 import { MilestoneField, MilestoneListed, Milestone, NewMilestone } from "./Milestones.ts"
@@ -969,6 +970,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		cost: Schema.NullOr(Cost).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The terminals it has on its machine besides its agent's; left out by a Kira before them. */
 		terminals: Schema.optionalKey(Schema.Array(SessionTerminal)),
+		/** Whether it may be carried on where its agent left it on its machine; left out by a Kira before that, and on the host. */
+		carry: Schema.optionalKey(CarryShown),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** Its fields stamped outside: "created" when what it was started with held words from outside. */

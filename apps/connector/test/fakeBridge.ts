@@ -1,7 +1,13 @@
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import type { SessionPlace } from "@kira/board/MachineWords"
-import type { MachineArchiving, RunState, SetupState, StandingDetail } from "@kira/wire/MachineApi"
+import type {
+	CarryOutcome,
+	MachineArchiving,
+	RunState,
+	SetupState,
+	StandingDetail,
+} from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
@@ -70,6 +76,8 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		const extras: Array<string> = []
 		/** What was said of each run: its id and how it stands. */
 		const ran: Array<readonly [string, RunState]> = []
+		/** What was said came of carrying sessions on. */
+		const carried: Array<CarryOutcome> = []
 		/** The status Kira refuses what a terminal showed with, if it does. */
 		const kira: FakeKira = { refuses: null }
 		const change = (id: string, to: Partial<MachineSession>) => {
@@ -104,6 +112,19 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 								.find((each) => each.id === session)
 								?.terminals?.map((each) => (each.id === id ? { ...each, terminal, state } : each)),
 						})
+					}),
+				carried: (session, id, outcome) =>
+					Effect.sync(() => {
+						carried.push(outcome)
+						const asked = sessions.find((each) => each.id === session)?.carry
+						if (asked?.id !== id) {
+							return false
+						}
+						change(session, {
+							carry: undefined,
+							...(outcome._tag === "Started" ? { terminal: outcome.terminal, state: null } : {}),
+						})
+						return true
 					}),
 				ran: (session, id, state) =>
 					Effect.sync(() => {
@@ -159,6 +180,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 			setups,
 			extras,
 			ran,
+			carried,
 			shown,
 			change,
 			kira,
