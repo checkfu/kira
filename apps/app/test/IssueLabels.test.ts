@@ -62,7 +62,7 @@ const opened = Effect.gen(function* () {
 	const router = yield* Router.Router
 	yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
 	const page = yield* HtmlPlay.make(TheIssue, {})
-	yield* page.expect(HtmlLocator.role("button", { name: "Labels: Add label" })).toExist()
+	yield* page.expect(HtmlLocator.role("button", { name: "Add label" })).toExist()
 	return page
 })
 
@@ -74,7 +74,7 @@ describe("an issue's labels on its page", () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			// an archived label is offered nowhere
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Old" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
@@ -110,7 +110,7 @@ describe("an issue's labels on its page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Labels: Old" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Old" }))
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Add label" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Add label" })).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),
@@ -123,7 +123,7 @@ describe("an issue's labels on its page", () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
 			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("Perf")
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" })).toBeAbsent()
@@ -147,7 +147,7 @@ describe("an issue's labels on its page", () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
 			// the search's Enter presses this row while no choice is highlighted, as it is when the
 			// row is the only one: it is the menu's own item, marked as the row that makes a choice,
@@ -175,7 +175,7 @@ describe("an issue's labels on its page", () => {
 		const { layer, board } = world(seed, [], undefined, null, [], null, null, null, null, held.wait)
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
 			held.state.on = true
 			yield* page.click(newLabelRow)
@@ -207,7 +207,7 @@ describe("an issue's labels on its page", () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			// someone else makes the name first, and this page has not heard
 			board.labels.create({ id: "l_theirs", name: "Perf" }, person(BEA, 5), "l9")
 			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
@@ -229,7 +229,7 @@ describe("an issue's labels on its page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* opened
-			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add label" }))
 			yield* page
 				.expect(Locator.text("No labels yet. Type to make one.", { exact: true }))
 				.toExist()
