@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect"
 import { carryOn } from "./CarryOnLook.ts"
 import { changesToReview } from "./CodeReviewing.ts"
 import type { ChangesHost } from "./HostChanges.ts"
-import { CheckfuError } from "./Checkfu.ts"
+import { AFTER_A_YES, CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 import type { HostNote } from "./HostWhy.ts"
 import { faultOf } from "./HostWhy.ts"
@@ -247,8 +247,7 @@ export const ASK_ONLY_BRIEF =
 	"You were asked a question about the code. You can only read and search the workspace, for the whole session: you have no shell and cannot write or change anything, and there is no branch or pull request to make. Read what you need and answer in words, saying which files you read."
 
 /** What a session started to plan first is told before anything else. */
-export const PLAN_FIRST_BRIEF =
-	"You were started to plan first. You can only read and search the workspace until your person approves your plan: you have no shell and cannot write or change anything. Explore what you need, then call propose_plan with your plan in markdown (the steps you mean to take and why) and wait for the answer. If they ask for another plan, propose it the same way."
+export const PLAN_FIRST_BRIEF = `You were started to plan first. You can only read and search the workspace until your person approves your plan: you have no shell and cannot write or change anything. Explore what you need, then call propose_plan with your plan in markdown (the steps you mean to take and why) and wait for the answer. If they ask for another plan, propose it the same way. ${AFTER_A_YES}`
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
