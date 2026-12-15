@@ -70,7 +70,7 @@ const setUp = (
 	const tend = makeRunTending(
 		board,
 		checkfu,
-		(start) => void held.push(start),
+		(start) => Effect.sync(() => void held.push(start)),
 		Effect.sync(() => void told++),
 	)
 	/** Runs the starts held so far. */
@@ -96,7 +96,7 @@ describe("tending runs", () => {
 					},
 				},
 			}
-			yield* makeRunTending(watched, undefined, (start) => void held.push(start))
+			yield* makeRunTending(watched, undefined, (start) => Effect.sync(() => void held.push(start)))
 			assert.deepStrictEqual([read, held.length, board.code.unstarted(10).length], [0, 0, 2])
 		}),
 	)

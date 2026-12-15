@@ -126,6 +126,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const say = Effect.runForkWith(yield* Effect.context<never>())
 				// what reads a file's bytes for the door runs where the bucket is
 				const runtime = yield* Effect.context<RuntimeContext>()
+				/**
+				 * Work that goes on behind an answer, in the caller's own context: the object stays alive
+				 * until it settles and its spans and logs go with the call's. It is given only the runtime
+				 * the object's own state asks for, never the context captured at init, which would put the
+				 * instance's tracer in place of the event's. Work that dies is logged, as there is nobody to tell.
+				 * (`say`, below, stays a plain callback: the board's logging is synchronous by design.)
+				 */
+				const behind = (what: string) => (work: Effect.Effect<void>) =>
+					state
+						.waitUntil(work.pipe(recovering(what, undefined)))
+						.pipe(Effect.provideContext(runtime))
 				const board = makeBoard(
 					sqlOf(state.raw.storage),
 					(line) => {
@@ -220,16 +231,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									recovering("machines: a machine could not be told to look", undefined, "Warn"),
 								),
 					},
-					(work) => {
-						state.raw.waitUntil(
-							Effect.runPromiseWith(context)(
-								work.pipe(
-									recovering("machines: sending what waits behind an answer died", undefined),
-									Effect.andThen(Effect.suspend(() => tell)),
-								),
+					(work) =>
+						behind("machines: sending what waits behind an answer died")(
+							Effect.andThen(
+								work,
+								Effect.suspend(() => tell),
 							),
-						)
-					},
+						),
 				)
 				const code =
 					checkfu === undefined
@@ -277,7 +285,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					? yield* actKeyOf(Redacted.value(host.value.key))
 					: undefined
 				const automationAct = actKey === undefined ? undefined : makeAutomationAct(board, actKey)
-				const context = yield* Effect.context<never>()
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
 				const names = callerHeaders(yield* (yield* SecureRandom.SecureRandom).ulid)
@@ -381,29 +388,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const tendRuns = makeRunTending(
 					board,
 					checkfu,
-					(start) => {
-						// work that dies behind an answer has nobody to tell: it is logged, at least
-						state.raw.waitUntil(
-							Effect.runPromiseWith(context)(
-								start.pipe(
-									recovering("workspace: starting a run behind an answer died", undefined),
-								),
-							),
-						)
-					},
+					// work that dies behind an answer has nobody to tell: it is logged, at least
+					behind("workspace: starting a run behind an answer died"),
 					tell,
 				)
 				// bots that live in Kira are made on the host, and their chats' runs started, the same way
 				const tendBots = makeBotTending(
 					board,
 					checkfu,
-					(work) => {
-						state.raw.waitUntil(
-							Effect.runPromiseWith(context)(
-								work.pipe(recovering("workspace: tending a bot behind an answer died", undefined)),
-							),
-						)
-					},
+					behind("workspace: tending a bot behind an answer died"),
 					tell,
 				)
 				const settle = Effect.andThen(

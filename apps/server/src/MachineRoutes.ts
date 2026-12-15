@@ -521,7 +521,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		poke: () => Effect.void,
 	},
 	/** runs work behind an answer: typing a message in may take a minute */
-	behind: (work: Effect.Effect<void>) => void = () => undefined,
+	behind: (work: Effect.Effect<void>) => Effect.Effect<void> = () => Effect.void,
 	/** a pull request as the code host says it stands now */
 	readPull?: typeof pullFromHost,
 ) => {
@@ -651,11 +651,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					// it reads its sessions every so often: one whose agent rests with something still to
 					// read is sent it, however the word that it rests was lost
 					Effect.tap(({ sessions }) =>
-						Effect.sync(() => {
-							for (const { id } of sessions) {
-								waiting.deliver(id)
-							}
-						}),
+						Effect.forEach(sessions, ({ id }) => waiting.deliver(id), { discard: true }),
 					),
 				),
 			setup: ({ payload: { session, state } }) =>
@@ -709,7 +705,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 						)
 						board.codeCarry.heard(session, state, detail, restarted === true)
 						return { state: stateIn(life) }
-					}).pipe(Effect.tap(() => Effect.sync(() => waiting.deliver(session)))),
+					}).pipe(Effect.tap(() => waiting.deliver(session))),
 				),
 			extra: ({ payload: { session, id, terminal, state } }) =>
 				Effect.flatMap(CallingMachine, ({ machine, at }) =>
@@ -1098,7 +1094,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				)
 				board.beat()
 				// it may have come to rest since its person looked
-				waiting.deliver(id)
+				yield* waiting.deliver(id)
 				return HttpServerResponse.jsonUnsafe({ outcome: "queued", id: kept.id })
 			})
 			if (mode === "queue" && pictures.length > 0) {
@@ -1344,7 +1340,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 					),
 				)
 				board.beat()
-				waiting.deliver(id)
+				yield* waiting.deliver(id)
 				return true
 			}).pipe(
 				// the files are back whatever becomes of the words: too many may wait already

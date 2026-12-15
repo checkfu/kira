@@ -23,7 +23,7 @@ export const makeMachineWaiting = (
 	board: Board,
 	hand: Hand,
 	/** runs work behind an answer */
-	behind: (work: Effect.Effect<void>) => void,
+	behind: (work: Effect.Effect<void>) => Effect.Effect<void>,
 ) => {
 	/**
 	 * Sends one message, under its own name. One turned away, or not handed over because the line is
@@ -91,7 +91,7 @@ export const makeMachineWaiting = (
 		 * One at a time: the next goes the next time it is heard to rest. Never to a program that
 		 * doesn't say how it stands: it may be asking something.
 		 */
-		deliver: (id: string): void => {
+		deliver: (id: string): Effect.Effect<void> => {
 			const session = board.code.get(id)
 			if (
 				session === undefined ||
@@ -102,12 +102,12 @@ export const makeMachineWaiting = (
 				session.life.standing !== "idle" ||
 				session.doing?.kind === "unknown"
 			) {
-				return
+				return Effect.void
 			}
 			const next = board.codeWaiting.next(id)
-			if (next !== undefined) {
-				behind(Effect.asVoid(send(session.machine, next, "byItself")))
-			}
+			return next === undefined
+				? Effect.void
+				: behind(Effect.asVoid(send(session.machine, next, "byItself")))
 		},
 	}
 }
