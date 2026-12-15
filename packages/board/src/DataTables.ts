@@ -56,7 +56,7 @@ const FirstKind = Schema.Literals(["text", "number", "date", "choice", "status",
  * cells words too: a page open since before a kind came reads its column as text and shows the
  * words, where a kind it can't decode would have cost it the whole table.
  */
-const LaterKind = Schema.Literals(["checkbox", "multi"])
+const LaterKind = Schema.Literals(["checkbox", "multi", "url", "email", "phone"])
 export const FieldKind = Schema.Union([FirstKind, LaterKind])
 export type FieldKind = typeof FieldKind.Type
 /** Where a status choice stands in open work. */
@@ -75,6 +75,52 @@ export const choicesIn = (value: CellValue | undefined): ReadonlyArray<string> =
 /** Several choices as their cell keeps them; nothing for none. */
 export const choicesCell = (names: ReadonlyArray<string>): string | null =>
 	names.length === 0 ? null : [...new Set(names)].join("\n")
+/** A web address as its cell keeps it, https when its writer names no scheme; undefined for what is none. */
+const webAddress = (text: string): string | undefined => {
+	const whole = /^https?:\/\//iu.test(text) ? text : `https://${text}`
+	const url = URL.canParse(whole) ? new URL(whole) : undefined
+	// only a page opens from a cell: never a script, and not a word that only parses as a host
+	return url !== undefined &&
+		!/\s/u.test(text) &&
+		(url.hostname.includes(".") || url.hostname === "localhost") &&
+		url.username === ""
+		? whole
+		: undefined
+}
+const EMAIL = /^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/u
+const PHONE = /^\+?[\d\s().-]{5,}$/u
+
+/** The kinds that open something: a page, a new message, a call. */
+export const LINKED_KINDS = ["url", "email", "phone"] as const
+export type LinkedKind = (typeof LINKED_KINDS)[number]
+export const isLinkedKind = (kind: FieldKind | undefined): kind is LinkedKind =>
+	LINKED_KINDS.some((each) => each === kind)
+
+/** Words typed or pasted for such a cell, as it keeps them; undefined when they are none of its kind. */
+export const linkedCell = (kind: LinkedKind, text: string): string | undefined => {
+	const words = text.trim()
+	return kind === "url"
+		? webAddress(words)
+		: (kind === "email" ? EMAIL : PHONE).test(words)
+			? words
+			: undefined
+}
+
+/** Where such a cell leads. */
+export const linkedHref = (kind: LinkedKind, value: string): string =>
+	kind === "url"
+		? value
+		: kind === "email"
+			? `mailto:${value}`
+			: `tel:${value.replaceAll(/[^\d+]/gu, "")}`
+
+/** What each takes, for a refusal and for a paste. */
+const LINKED_TAKES: Readonly<Record<LinkedKind, string>> = {
+	url: "a web address, like https://example.com",
+	email: "an email address",
+	phone: "a phone number",
+}
+
 /** A cell's words on one line: several choices with commas between. */
 export const cellSaid = (value: string | number, kind: FieldKind | undefined): string =>
 	kind === "multi" ? choicesIn(String(value)).join(", ") : String(value)
@@ -384,6 +430,12 @@ const misfit = (
 			return value === CHECKED
 				? undefined
 				: `${field.name} is a checkbox: ${CHECKED} when checked, nothing when not.`
+		case "url":
+		case "email":
+		case "phone":
+			return typeof value === "string" && linkedCell(field.kind, value) === value
+				? undefined
+				: `${field.name} takes ${LINKED_TAKES[field.kind]}.`
 		case "choice":
 		case "status":
 			return typeof value === "string" && field.choices.some((choice) => choice.name === value)

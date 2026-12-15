@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Cells, cellSaid } from "@kira/board/DataTables"
+import { Cells, cellSaid, isLinkedKind, linkedHref } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -54,6 +54,7 @@ const styles = stylex.create({
 	name: { color: color.muted },
 	value: { margin: 0, color: color.fg, overflowWrap: "anywhere" },
 	empty: { color: color.muted },
+	link: { color: "inherit", textUnderlineOffset: 2 },
 })
 
 const readCells = Schema.decodeOption(Schema.fromJsonString(Cells))
@@ -331,12 +332,25 @@ export const RowPage = Html.component({
 						.filter((field) => field !== titleField)
 						.flatMap((field) => {
 							const value = shown(row.cells[field.id], field, names, localeOf(h, undefined))
+							const { kind } = field
 							return [
 								h.dt.key(`${field.id}:name`).attrs(sx(styles.name)).children(field.name),
 								h.dd
 									.key(`${field.id}:value`)
 									.attrs(sx(styles.value, value === null && styles.empty))
-									.children(value ?? "Empty"),
+									.children(
+										value !== null && isLinkedKind(kind)
+											? h.a
+													.attrs({
+														href: linkedHref(kind, value),
+														...(kind === "url"
+															? { target: "_blank", rel: "noopener noreferrer" }
+															: {}),
+														...sx(styles.link),
+													})
+													.children(value)
+											: (value ?? "Empty"),
+									),
 							]
 						}),
 				),

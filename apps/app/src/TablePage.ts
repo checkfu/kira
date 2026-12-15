@@ -8,7 +8,15 @@ import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CELL_TEXT, Cells, CHECKED, choicesCell, choicesIn } from "@kira/board/DataTables"
+import {
+	CELL_TEXT,
+	Cells,
+	CHECKED,
+	choicesCell,
+	choicesIn,
+	isLinkedKind,
+	linkedCell,
+} from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { ViewChange } from "@kira/board/TableViews"
 import {
@@ -99,6 +107,9 @@ const KINDS = [
 	{ kind: "person", label: "Person" },
 	{ kind: "checkbox", label: "Checkbox" },
 	{ kind: "multi", label: "Multi-select" },
+	{ kind: "url", label: "URL" },
+	{ kind: "email", label: "Email" },
+	{ kind: "phone", label: "Phone" },
 ] as const
 const AddedKind = Schema.Literals(KINDS.map((each) => each.kind))
 type AddedKind = typeof AddedKind.Type
@@ -744,6 +755,15 @@ const valueOf = (value: CellValue | undefined, field: TableField): Value =>
 			? choicesIn(value)
 			: shown(value)
 
+/**
+ * What the grid sent for a column, as its cell: a web address typed with no scheme gets https, and
+ * words that are none of the column's kind go as they are, for the board to say what it takes.
+ */
+const writtenOf = (field: TableField, value: unknown): CellValue =>
+	typeof value === "string" && value.trim() !== "" && isLinkedKind(field.kind)
+		? (linkedCell(field.kind, value) ?? value)
+		: cellOf(value)
+
 const propertyOf = (
 	field: TableField,
 	people: ReadonlyArray<{ email: string; name: string }>,
@@ -753,6 +773,9 @@ const propertyOf = (
 		case "number":
 		case "date":
 		case "checkbox":
+		case "url":
+		case "email":
+		case "phone":
 			return { key: field.id, label: field.name, kind: field.kind }
 		case "choice":
 		case "status":
@@ -1029,7 +1052,7 @@ export const TablePage = Html.component({
 						outcomes: settle(request, { _tag: "Refused", request, reason: "That cell is gone." }),
 					})
 				}
-				const now = { [field.id]: cellOf(value) }
+				const now = { [field.id]: writtenOf(field, value) }
 				// words the board cannot hold are not sent: the write would not leave the page
 				if (!Schema.is(Cells)(now)) {
 					return $.evolve({
@@ -1044,7 +1067,12 @@ export const TablePage = Html.component({
 					SetCells.make({
 						table: $.props.id,
 						id: item,
-						was: { [field.id]: wasOf(row.cells[field.id] ?? null, before) },
+						was: {
+							[field.id]: wasOf(
+								row.cells[field.id] ?? null,
+								before === undefined ? undefined : writtenOf(field, before),
+							),
+						},
 						now,
 					}).pipe(
 						Command.match({
