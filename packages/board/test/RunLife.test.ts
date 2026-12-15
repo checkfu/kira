@@ -141,6 +141,7 @@ const NOT_MOVES = {
 	runs: "a read",
 	runRead: "a read: one run, with what it was started with",
 	runsListed: "a read",
+	runsWaiting: "a read: how many wait for the reader's yes",
 	triggers: "a read",
 	traced: "a read: the host's run behind a run",
 	policies: "a read",

@@ -2,6 +2,9 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { RunsWaitingOnMe } from "./Kira.ts"
+import { RUNS_VIEWS, RunsView } from "./RunFilterBar.ts"
 import {
 	automationRunsHref,
 	automationsArchivedHref,
@@ -11,12 +14,19 @@ import {
 } from "./routes.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Automations' sidebar: its views, as the issues' sidebar has them. Every automation, the ones that
-// are turned on, the rules Kira comes with, the archived ones, and every run. The automations themselves are the list beside
-// it.
+// are turned on, the rules Kira comes with, the archived ones, and the runs: every one, those that
+// failed and those waiting on the reader's yes. The automations themselves are the list beside it.
 
 const styles = stylex.create({
+	count: {
+		marginInlineStart: "auto",
+		fontSize: font.xs,
+		fontVariantNumeric: "tabular-nums",
+		color: color.muted,
+	},
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
 })
 
@@ -31,16 +41,18 @@ export const AutomationsSidebar = Html.component({
 		archived: Schema.Boolean,
 		/** the rules Kira comes with are open */
 		builtIn: Schema.Boolean,
-		/** every automation's runs are open */
-		runs: Schema.Boolean,
+		/** the runs list is open, and as which of its views */
+		runs: Schema.NullOr(RunsView),
 	}),
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
+	queries: { waiting: { query: RunsWaitingOnMe, args: () => ({}) } },
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) =>
-		h.nav.attrs({ "aria-label": "Automations", ...sx(styles.root) }).children(
+	view: (h) => {
+		const waiting = AsyncResult.isSuccess(h.queries.waiting) ? h.queries.waiting.value.count : 0
+		return h.nav.attrs({ "aria-label": "Automations", ...sx(styles.root) }).children(
 			sidebarHeading(h, "Automations"),
 			sidebarLink(h, {
 				href: automationsHref(),
@@ -68,9 +80,28 @@ export const AutomationsSidebar = Html.component({
 			}),
 			sidebarLink(h, {
 				href: automationRunsHref(),
-				current: h.props.runs,
+				current: h.props.runs === "all",
 				icon: "activity",
 				label: "Runs",
 			}),
-		),
+			sidebarLink(h, {
+				href: automationRunsHref(RUNS_VIEWS.failed),
+				current: h.props.runs === "failed",
+				icon: "alert",
+				label: "Failed",
+			}),
+			// the count is here, on the view it counts: on Runs it would read as how many runs there are
+			sidebarLink(
+				h,
+				{
+					href: automationRunsHref(RUNS_VIEWS.waiting),
+					current: h.props.runs === "waiting",
+					icon: "person",
+					label: "Waiting on you",
+					fresh: waiting > 0,
+				},
+				waiting > 0 && h.span.attrs(sx(styles.count)).children(String(waiting)),
+			),
+		)
+	},
 })

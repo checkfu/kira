@@ -426,6 +426,23 @@ const readsOf = (
 		BuiltInRules: [one("", api.BuiltInRules(undefined, who))],
 		StaleRules: [one("", api.StaleRules(undefined, who))],
 		StaleRuleCount: [],
+		AutomationRunList: [
+			one(
+				"every run",
+				toTheEnd(
+					(after) =>
+						Effect.map(
+							api.AutomationRunList(
+								{ filter: {}, take: 200, ...(after === undefined ? {} : { after }) },
+								who,
+							),
+							(page) => ({ entries: page.entries, next: page.cursor }),
+						),
+					(run) => run.id,
+				),
+			),
+		],
+		AutomationRunsWaiting: [one("", api.AutomationRunsWaiting({}, who))],
 		AutomationRunsListed: [one("", api.AutomationRunsListed({}, who))],
 		// a run's trace is read from the service that ran it, for the person it ran as alone: none of
 		// it is kept in this workspace's rows, so a copy of them has nothing of it to read

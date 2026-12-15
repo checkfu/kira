@@ -9,13 +9,16 @@ import {
 	DraftSaved,
 	NewAutomation,
 	Policies,
+	RunListed,
 } from "@kira/board/Automations"
 import { BuiltInRule, RuleDoes, RulesShown } from "@kira/board/BuiltInRules"
+import { Refused } from "@kira/board/Refused"
+import { RunFilter } from "@kira/board/RunList"
 import { StaleDoes, StaleRule, StaleSet } from "@kira/board/StaleRules"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { pipe, Effect, Option, Schema } from "effect"
+import { Command, Query, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // Automations as the screens read and change them: the list, one with its versions, a new one,
@@ -367,6 +370,7 @@ export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
 			AutomationsOf,
 			AutomationGlancesOf,
 			AutomationRunsOf,
+			RunsWaitingOnMe,
 			AutomationOf.entry({ id }),
 		],
 	},
@@ -380,16 +384,47 @@ export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
 	)
 }
 
-/** Every automation's runs going, then the newest ended. */
-export class AutomationRunsOf extends UiRpc.QueryService<AutomationRunsOf>()(
+const RUNS_A_PAGE = 50
+
+/** Every automation's runs that a filter keeps, a page at a time: more as the reader scrolls. */
+export class AutomationRunsOf extends Query.InfiniteService<AutomationRunsOf>()(
 	"kira/AutomationRuns",
 	{
-		group: Api,
-		client: KiraClient,
-		tag: "AutomationRunsListed",
+		args: { filter: RunFilter },
+		page: Schema.Struct({
+			entries: Schema.Array(RunListed),
+			cursor: Schema.NullOr(Schema.String),
+		}),
+		items: (page) => page.entries,
+		key: (run) => run.id,
+		error: Schema.Union([Refused, UiRpc.UiRpcError]),
+		cursor: Schema.String,
+		next: (page) => Option.fromNullishOr(page.cursor),
 		staleTime: "15 seconds",
 	},
-) {}
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ filter }, cursor) =>
+					UiRpc.wrap(
+						client.AutomationRunList({
+							filter,
+							take: RUNS_A_PAGE,
+							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
+						}),
+					),
+		),
+	)
+}
+
+/** How many runs wait at a step for the reader's own yes: the sidebar's count. */
+export class RunsWaitingOnMe extends UiRpc.QueryService<RunsWaitingOnMe>()("kira/RunsWaiting", {
+	group: Api,
+	client: KiraClient,
+	tag: "AutomationRunsWaiting",
+	staleTime: "15 seconds",
+}) {}
 
 /** One run, whatever its age, with what it started with for the person it runs as. */
 export class AutomationRunOf extends UiRpc.QueryService<AutomationRunOf>()("kira/AutomationRun", {
@@ -471,6 +506,7 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 /** An automation's runs, read and changed: apart, since one pipe is typed for twenty steps at most. */
 const RunsData = pipe(
 	refreshed(AutomationRunsOf),
+	and(refreshed(RunsWaitingOnMe)),
 	and(held(RunAutomationNow)),
 	and(held(RetryAutomationRun)),
 	and(held(StopAutomationRun)),
