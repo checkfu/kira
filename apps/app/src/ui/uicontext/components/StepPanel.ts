@@ -64,6 +64,7 @@ import {
 	tokenOf,
 } from "./StepPanel.core.ts"
 import type { MapperField, MapperChoice, Stage } from "./StepPanel.core.ts"
+import type { Reader } from "./locale/labels.ts"
 
 const english = stepPanelLabels
 const { t } = labels(english)
@@ -416,7 +417,7 @@ const sideWords = (p: StepPanelProps, value: string, quote: boolean) => {
 	return quote && pills.length === 0 && !/^-?[\d.,]+$/u.test(text) ? `“${text}”` : text
 }
 /** The rules in a sentence, and whether the sample data passes them (undefined when that can't be told). */
-const describeRules = (h: object, m: StepPanelModel, p: StepPanelProps, f: MapperField) => {
+const describeRules = (h: Reader, m: StepPanelModel, p: StepPanelProps, f: MapperField) => {
 	const conditions = shownConditions(m, p, f)
 	const groups = ruleGroups(conditions)
 		.map((g) => g.filter(written))

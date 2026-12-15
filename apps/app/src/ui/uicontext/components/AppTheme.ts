@@ -1,3 +1,4 @@
+import type { VarGroup } from "@stylexjs/stylex"
 import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { shellVars } from "./appShell.stylex.ts"
@@ -150,12 +151,13 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	const colors: Record<string, ColorValue> = { ...roles, ...options.color }
 	const vars: Record<string, string> = {}
 	const write = (
-		group: object,
+		group: VarGroup<Record<never, never>>,
 		values: Readonly<Record<string, ColorValue | undefined>> | undefined,
 		name = "",
 	) => {
+		const variables = new Map<string, unknown>(Object.entries(group))
 		for (const [key, value] of Object.entries(values ?? {})) {
-			const variable: unknown = (group as Readonly<Record<string, unknown>>)[key]
+			const variable = variables.get(key)
 			if (value === undefined || typeof variable !== "string") {
 				continue
 			}

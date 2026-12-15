@@ -107,6 +107,7 @@ import { countLabel, labels, localeOf, localeSource } from "./Locale.ts"
 import { formatBytes } from "./domain/Upload.ts"
 import { editorLabels } from "./locale/en/editor.ts"
 import { editorBlocksLabels } from "./locale/en/editorBlocks.ts"
+import type { Reader } from "./locale/labels.ts"
 
 const english = editorLabels
 const { t } = labels(english)
@@ -412,15 +413,7 @@ const EditorAgent = contract({
 			description:
 				"Select text and run a selection toolbar action on it (see selectionActions), as a person would: whole blocks by id, or `text` found in one block",
 			enabled: (_model, props) => editable(props) && (props.actions ?? []).length > 0,
-			check: (
-				_model,
-				props,
-				message: {
-					readonly action: string
-					readonly blocks: ReadonlyArray<string>
-					readonly text?: string
-				},
-			) => {
+			check: (_model, props, message) => {
 				if (!(props.actions ?? []).some((a) => a.id === message.action)) {
 					return `${message.action} isn't one of the selection actions.`
 				}
@@ -999,7 +992,7 @@ const anchorOf = (
 const colorLabels = blockColorLabels
 
 /** A table cell's menu: a row or column beside it, its row or column taken out, the header row. */
-export const cellMenuEntries = (block: Block, from: object = {}): ReadonlyArray<MenuEntry> => {
+export const cellMenuEntries = (block: Block, from: Reader = {}): ReadonlyArray<MenuEntry> => {
 	const rows = tableRows(block)
 	return [
 		{ _tag: "Item", value: "insert-row-above", label: t(from, "editor.insertRowAbove") },
@@ -1047,7 +1040,7 @@ const present = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>) => {
 export const blockMenuEntries = (
 	props: EditorProps,
 	targets: ReadonlyArray<string>,
-	from: object = {},
+	from: Reader = {},
 ): ReadonlyArray<MenuEntry> => {
 	const chosen = new Set(targets)
 	const blocks = props.blocks.filter((b) => chosen.has(b.id))
@@ -1336,7 +1329,7 @@ const reportToMessage = (report: EditorReport): EditorMessage => {
 }
 
 /** Each file's progress in words ("1.2 MB of 4 MB"), or why it stopped, for the Mount to show. */
-const uploadsOf = (h: object, uploads: EditorProps["uploads"]) => {
+const uploadsOf = (h: Reader, uploads: EditorProps["uploads"]) => {
 	if (uploads === undefined || uploads.length === 0) {
 		return []
 	}

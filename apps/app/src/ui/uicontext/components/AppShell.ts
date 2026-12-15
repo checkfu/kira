@@ -1828,8 +1828,12 @@ export const AppShell = <M, const S extends AppShellSlots<M>>(
 	options: AppShellOptions<M, S>,
 ): View.Child<M, View.Requirements<S[keyof S]>> => {
 	const onEmit = options.onEmit
-	return mountShell(h, {
+	// the component checks its slots as one object and this signature checks each on its own, so what
+	// they need is said here
+	const slots: AppShellSlots<M> = options.slots
+	return AppShellComponent(h, {
 		...options,
+		slots,
 		// a handler for each event the parent named; the rest go unheard
 		onEmit:
 			typeof onEmit === "function"
@@ -1845,15 +1849,8 @@ export const AppShell = <M, const S extends AppShellSlots<M>>(
 				sidebar: isFilled(options.slots.sidebar) || isFilled(options.slots.sidebarHeader),
 			},
 		},
-	})
+	}) as View.Child<M, View.Requirements<S[keyof S]>>
 }
-
-// The one place the slots' types are let go: the component checks them as one inferred object, the
-// signature above checks each on its own, so the runtime value is the same.
-const mountShell: (
-	h: Html.H<any>,
-	options: AppShellOptions<any> & { readonly props: AppShellProps },
-) => any = AppShellComponent as any
 
 // ---------------------------------------------------------------------------
 // Status bar

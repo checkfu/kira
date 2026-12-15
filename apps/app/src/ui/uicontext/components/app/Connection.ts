@@ -53,10 +53,8 @@ export const connection = <A, E, R>(
 		const client = make(
 			sameOrigin(options.path ?? "/api", protocol, options.origin ?? globalThis.location.origin),
 		)
-		return protocol === "ws"
-			? client.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
-			: client
-	}) as Layer.Layer<A, E, Exclude<R, Socket.WebSocketConstructor>>
+		return client.pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+	})
 
 /** Whether the browser can reach the network. */
 export const ConnectionStatus = /* @__PURE__ */ Schema.Literals(["online", "offline"])

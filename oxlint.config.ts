@@ -59,21 +59,10 @@ export default defineConfig({
 			// once the kit keeps it, and none is added.
 			files: ["apps/app/src/ui/uicontext/**"],
 			rules: {
-				"@typescript-eslint/no-unnecessary-type-assertion": "off",
-				"@typescript-eslint/no-explicit-any": "off",
 				"@typescript-eslint/no-non-null-assertion": "off",
-				"@typescript-eslint/no-unsafe-argument": "off",
-				"@typescript-eslint/no-unsafe-assignment": "off",
-				"@typescript-eslint/no-unsafe-call": "off",
-				"@typescript-eslint/no-unsafe-return": "off",
 				"@typescript-eslint/no-unsafe-type-assertion": "off",
-				"effecttsgo/any-unknown-in-error-context": "off",
 				"effecttsgo/schema-number": "off",
-				"effecttsgo/unsafe-effect-type-assertion": "off",
-				"no-console": "off",
 				"quality/no-known-value-widening": "off",
-				"quality/no-object-parameters": "off",
-				"quality/no-unsafe-dictionary-type": "off",
 			},
 		},
 		{
@@ -83,7 +72,7 @@ export default defineConfig({
 		},
 		{
 			// the test that draws the whole app, and the one scene helper: a page's needs are open in
-			// its type, and they say the world meets them through the kit's `closed` (components/app/closed.ts)
+			// its type, and the scene helper's `closed` says the world meets them
 			files: ["apps/app/test/Outsider.test.ts", "apps/app/test/scene.ts"],
 			rules: { "effecttsgo/any-unknown-in-error-context": "off" },
 		},

@@ -75,6 +75,7 @@ import {
 	shownValue,
 } from "./Detail.core.ts"
 import { detailLabels } from "./locale/en/detail.ts"
+import { isList } from "./domain/RecordQuery.ts"
 
 const { t } = labels(detailLabels)
 
@@ -684,7 +685,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 			}
 			if (picksMany(property)) {
 				const current = shownValue(model, props, key)
-				const list = Array.isArray(current) ? current : []
+				const list = isList(current) ? current : []
 				const next =
 					checked === false
 						? list.filter((v) => v !== value)
@@ -1136,7 +1137,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 													...sx(styles.check),
 												})
 												.checked(value === true)
-										: Array.isArray(value) &&
+										: isList(value) &&
 											  value.length > 1 &&
 											  (property.kind === "relation" ||
 													property.kind === "attachment" ||

@@ -93,15 +93,19 @@ const cell = stylex.create({
 // with its class, so every `.attrs`, `.on` and `.children` after `labelCell` keeps it.
 const textCell = new Html.Element<never>("span").attrs(sx(cell.text))
 
-class LabelCell extends Html.Element<any, any, any, any, any> {
-	override children(...inputs: ReadonlyArray<View.Input<any, unknown>>): any {
+class LabelCell<Msg, R, E, Node, Tag extends string> extends Html.Element<Msg, R, E, Node, Tag> {
+	override children<This, const C extends ReadonlyArray<View.Input<Msg, unknown>>>(
+		this: This,
+		...inputs: C
+	): View.WithRequirements<This, View.Requirements<C[number]>> {
+		// a cell asks for what its text does, nothing: what the children need is what was given
 		return super.children(
 			...inputs.map((input) =>
 				typeof input === "string" || typeof input === "number"
 					? textCell.children(String(input))
 					: input,
 			),
-		)
+		) as View.WithRequirements<This, View.Requirements<C[number]>>
 	}
 }
 
@@ -109,5 +113,5 @@ class LabelCell extends Html.Element<any, any, any, any, any> {
  * The builder, with its text children each in a cell that ends in "…" when the element has less room
  * than its text (a button, a badge). The text stays whole in the element's name, and shows on hover.
  */
-export const labelCell = <B extends Html.Element<any, any, any, any, any>>(builder: B): B =>
+export const labelCell = <B extends object>(builder: B): B =>
 	Object.assign(Object.create(LabelCell.prototype) as B, builder)

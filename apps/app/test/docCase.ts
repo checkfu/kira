@@ -6,7 +6,7 @@ import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
 import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
 import type { Block, Inline } from "../src/ui/uicontext/components/Blocks.ts"
-import { closedComponent } from "../src/ui/uicontext/components/app/closed.ts"
+import { closedComponent } from "./scene.ts"
 import { BEA } from "./world.ts"
 
 // The doc page as a test opens it mid-typing, for every doc test that starts there: one place

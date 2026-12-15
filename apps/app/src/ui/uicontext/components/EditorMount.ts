@@ -134,29 +134,28 @@ import { isHtmlElement, isNode, isTag } from "./Nodes.ts"
 
 export { EditorChangeToken, EditorSync, Trigger }
 
+/** A value with named parts, as JSON has them: not a list. */
+const isFields = (value: unknown): value is { readonly [key: string]: Schema.Json | undefined } =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
 /** Two JSON values alike, walked in place: no strings built, so nothing for the collector to sweep. A missing key equals undefined. */
 const sameJson = (a: unknown, b: unknown): boolean => {
 	if (a === b) {
 		return true
 	}
-	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
-		return false
-	}
 	if (Array.isArray(a)) {
 		return Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]))
 	}
-	if (Array.isArray(b)) {
+	if (!isFields(a) || !isFields(b)) {
 		return false
 	}
-	const x = a as Record<string, unknown>
-	const y = b as Record<string, unknown>
-	for (const key in x) {
-		if (!sameJson(x[key], y[key])) {
+	for (const key in a) {
+		if (!sameJson(a[key], b[key])) {
 			return false
 		}
 	}
-	for (const key in y) {
-		if (!(key in x) && y[key] !== undefined) {
+	for (const key in b) {
+		if (!(key in a) && b[key] !== undefined) {
 			return false
 		}
 	}
@@ -6206,7 +6205,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		for (const [id, { el: node }] of nodes) {
 			node.id = blockElementId(id)
 		}
-		const early = (globalThis as Record<string, unknown>)[EARLY_INPUT] as EarlyInput | undefined
+		const page: typeof globalThis & { readonly [EARLY_INPUT]?: EarlyInput } = globalThis
+		const early = page[EARLY_INPUT]
 		if (early === undefined || early.taken || early.editor !== root.dataset.editor) {
 			return
 		}

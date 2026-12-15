@@ -1,3 +1,4 @@
+import type { Schema } from "effect"
 import { BOARD_FONTS } from "./BoardPaste.ts"
 import type { BoardExtra } from "./BoardPaste.ts"
 import { parseHex, toHex } from "./Color.ts"
@@ -11,6 +12,9 @@ import { ancestorsOf, indexScene, isConnector, isHidden, isLocked } from "./Scen
 import type { ArrowHead, Paint, SceneIndex, Shape, TextStyle } from "./Scene.ts"
 import { SKETCH_LEADING, sketchFonts } from "./Sketch.ts"
 import { textBoxOf, textLines } from "./TextBox.ts"
+
+/** What one kind of element has beyond the others. */
+type BoardFields = Readonly<Record<string, Schema.Json | undefined>>
 
 // A whiteboard as a file: the layout of `elements` BoardPaste.ts reads, written. A shape is one
 // element; its words, a note's and a line's are another, bound to it; a group is an id its members
@@ -122,7 +126,7 @@ export const boardFile = (
 	}
 
 	/** An element with what each has, and its own after. */
-	const element = (s: Shape, type: string, own: object, extra: BoardExtra = {}, id = s.id) => {
+	const element = (s: Shape, type: string, own: BoardFields, extra: BoardExtra = {}, id = s.id) => {
 		const hidden = isHidden(index, s)
 		const held = labelOf(index, index.byId.get(s.parent ?? "") ?? s)?.id === s.id
 		// a group's fade and a shape's reach what is in them; the file says each element's own
@@ -172,7 +176,7 @@ export const boardFile = (
 		text: string,
 		lines: ReadonlyArray<string>,
 		containerId: string | null,
-		own: object = {},
+		own: BoardFields = {},
 		id = s.id,
 	) => {
 		const font = s.font

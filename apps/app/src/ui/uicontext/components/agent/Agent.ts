@@ -1,6 +1,6 @@
 import { Subscription } from "effect/ui"
 import type { Duration } from "effect"
-import { Context, Data, Effect, Schedule, Schema } from "effect"
+import { Console, Context, Data, Effect, Schedule, Schema } from "effect"
 
 // The agent contract: what a component tells browser agents about itself, next to its definition.
 //
@@ -129,7 +129,7 @@ export const makeRegistry = (
 	/** a suffixed id that was given its plain id back → the id it has now */
 	const aliases = new Map<string, string>()
 	const warned = new Set<string>()
-	const warn = options.warn ?? ((message: string) => console.warn(message))
+	const warn = options.warn ?? ((message: string) => Effect.runSync(Console.warn(message)))
 	const settle = options.settle ?? ((check: () => void) => void setTimeout(check, 100))
 	const free = (id: string) => {
 		if (!slots.has(id)) {
@@ -200,35 +200,35 @@ export const makeRegistry = (
 	}
 }
 
-type MessageSchema<Msg> = Schema.Codec<Msg, any> & {
+type MessageSchema<Msg> = Schema.Codec<Msg, unknown> & {
 	readonly cases: Record<string, { readonly fields: Schema.Struct.Fields }>
 }
 
-export interface ActionSpec<Model, Props> {
+export interface ActionSpec<Model, Props, Msg> {
 	readonly description: string
 	/** Use the app's action label when the generic description covers several input choices. */
-	readonly confirmationTitle?: (model: Model, props: Props, message: any) => string | undefined
+	readonly confirmationTitle?: (model: Model, props: Props, message: Msg) => string | undefined
 	/** hidden from agents while false */
 	readonly enabled?: (model: Model, props: Props) => boolean
 	/** checks the decoded input against the current state; return why it's wrong, or undefined */
-	readonly check?: (model: Model, props: Props, message: any) => string | undefined
+	readonly check?: (model: Model, props: Props, message: Msg) => string | undefined
 	/**
 	 * For async work, or a value the parent owns (a controlled component): `act` waits until this
 	 * holds, up to `timeout`, so it returns only once the Model shows the change.
 	 */
-	readonly settled?: (model: Model, props: Props, message: any) => boolean
+	readonly settled?: (model: Model, props: Props, message: Msg) => boolean
 	/**
 	 * Destructive or irreversible: the agent names its target, and a person confirms. A function of the
 	 * decoded input when only some inputs are (a bulk action whose "Delete" is and "Label" isn't).
 	 */
-	readonly consequential?: boolean | ((model: Model, props: Props, message: any) => boolean)
+	readonly consequential?: boolean | ((model: Model, props: Props, message: Msg) => boolean)
 	/** for consequential actions: the exact state the action applies to. The agent must name it back. */
 	readonly target?: (model: Model, props: Props) => Json
 	/**
 	 * In place of `target`, for an action on one of many things (a row, by id): the state of the thing
 	 * this input names, as the snapshot or `choices` show it. Agents see `target: "per input"`.
 	 */
-	readonly targetOf?: (model: Model, props: Props, message: any) => Json
+	readonly targetOf?: (model: Model, props: Props, message: Msg) => Json
 	/**
 	 * A consequential action that can be undone (archive, which restores; a change of owner): a
 	 * person may let agents do it for the rest of the session without asking. Leave it out for
@@ -254,7 +254,9 @@ export interface ContractSpec<Model, Props, Msg extends { readonly _tag: string 
 		props: Props,
 	) => ReadonlyArray<{ readonly value: string; readonly label: string }>
 	/** the Messages an agent may send, by tag */
-	readonly actions: { readonly [Tag in Msg["_tag"]]?: ActionSpec<Model, Props> }
+	readonly actions: {
+		readonly [Tag in Msg["_tag"]]?: ActionSpec<Model, Props, Extract<Msg, { readonly _tag: Tag }>>
+	}
 	/** how long `act` waits for `settled` */
 	readonly timeout?: Duration.Input
 }
@@ -282,6 +284,9 @@ const inputSchemaOf = (message: MessageSchema<unknown>, tag: string): Json => {
 	return jsonSchemaOf(Schema.Struct(fields))
 }
 
+// `Array.isArray` doesn't narrow a readonly array out of a union
+const isList = (value: Json): value is ReadonlyArray<Json> => Array.isArray(value)
+
 const same = (a: Json | undefined, b: Json | undefined): boolean => {
 	if (a === b) {
 		return true
@@ -296,15 +301,12 @@ const same = (a: Json | undefined, b: Json | undefined): boolean => {
 	) {
 		return false
 	}
-	if (Array.isArray(a) || Array.isArray(b)) {
+	if (isList(a) || isList(b)) {
 		return (
-			Array.isArray(a) &&
-			Array.isArray(b) &&
-			a.length === b.length &&
-			a.every((value, i) => same(value, b[i]))
+			isList(a) && isList(b) && a.length === b.length && a.every((value, i) => same(value, b[i]))
 		)
 	}
-	const right = b as { readonly [key: string]: Json }
+	const right = b
 	const entries = Object.entries(a)
 	return (
 		entries.length === Object.keys(right).length &&
@@ -351,7 +353,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 						: encodeSnapshot(spec.snapshot.from(state.model, state.props))
 				}
 				const specOf = (action: string) =>
-					(spec.actions as Record<string, ActionSpec<Model, Props> | undefined>)[action]
+					(spec.actions as Record<string, ActionSpec<Model, Props, Msg> | undefined>)[action]
 				const prepare = (action: string, input: unknown, target: Json | undefined) =>
 					Effect.gen(function* () {
 						const actionSpec = specOf(action)
@@ -497,7 +499,7 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 							return []
 						}
 						return Object.entries(
-							spec.actions as Record<string, ActionSpec<Model, Props> | undefined>,
+							spec.actions as Record<string, ActionSpec<Model, Props, Msg> | undefined>,
 						).flatMap(([name, action]) =>
 							action === undefined ||
 							(action.enabled !== undefined && !action.enabled(state.model, state.props))
@@ -532,7 +534,9 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 				try {
 					return Context.get(context, AgentRegistry).register(entry)
 				} catch (error) {
-					console.warn(`${spec.component} "${id}" isn't available to agents.`, error)
+					Effect.runSync(
+						Console.warn(`${spec.component} "${id}" isn't available to agents.`, error),
+					)
 					return () => {}
 				}
 			},

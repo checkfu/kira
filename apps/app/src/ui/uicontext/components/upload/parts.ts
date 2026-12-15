@@ -11,12 +11,13 @@ import { iconStroke } from "../IconStroke.ts"
 import { countLabel, labels } from "../Locale.ts"
 import { partsLabels } from "../locale/en/parts.ts"
 import { uploadLabels } from "../locale/en/upload.ts"
+import type { Reader } from "../locale/labels.ts"
 
 const { t } = labels(partsLabels)
 const words = labels(uploadLabels)
 
 /** The upload sentences (hints, refusals, totals) in the reader's language, for the helpers in `domain/Upload.ts`. */
-export const uploadWords = (from: object, locale?: string): UploadWords => ({
+export const uploadWords = (from: Reader, locale?: string): UploadWords => ({
 	say: (key, vars) => words.t(from, key, vars),
 	files: (n) => countLabel(from, n, "file", locale),
 })

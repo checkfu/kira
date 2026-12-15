@@ -4763,25 +4763,21 @@ const textChange = (
 	return JSON.stringify(rebuilt) === JSON.stringify(normalize(next)) ? change : null
 }
 
+type BlockPart = Block[keyof Block]
+const partsOf = (block: Block) => new Map<string, BlockPart>(Object.entries(block))
+
 /**
  * Both sides changed one block's text: keep both when they touched different stretches ("fix the
  * typo" here, "add a sentence" there), else mine. Its other parts (checked, color, indent) merge one
  * by one.
  */
 const mergeBlock = (base: Block, mine: Block, theirs: Block): Block => {
-	const parts = new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])
-	const out: Record<string, unknown> = {}
-	for (const part of parts) {
-		if (part === "content") {
-			continue
-		}
-		const value = mergeValue(
-			(base as Record<string, unknown>)[part],
-			(mine as Record<string, unknown>)[part],
-			(theirs as Record<string, unknown>)[part],
-		)
-		if (value !== undefined) {
-			out[part] = value
+	const [was, left, right] = [partsOf(base), partsOf(mine), partsOf(theirs)]
+	const out = new Map<string, BlockPart>()
+	for (const part of new Set([...was.keys(), ...left.keys(), ...right.keys()])) {
+		const value = mergeValue(was.get(part), left.get(part), right.get(part))
+		if (part !== "content" && value !== undefined) {
+			out.set(part, value)
 		}
 	}
 	const content = (() => {
@@ -4816,7 +4812,7 @@ const mergeBlock = (base: Block, mine: Block, theirs: Block): Block => {
 			...kept(second.to, Number.POSITIVE_INFINITY),
 		])
 	})()
-	return { ...(out as Omit<Block, "content">), content }
+	return { ...(Object.fromEntries(out) as Omit<Block, "content">), content }
 }
 
 /**

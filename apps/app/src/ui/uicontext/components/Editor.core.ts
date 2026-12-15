@@ -37,6 +37,7 @@ import type { IconName } from "./icons/paths.ts"
 import { dateMentions } from "./domain/DateWords.ts"
 import { labels } from "./locale/labels.ts"
 import { editorLabels } from "./locale/en/editor.ts"
+import type { Reader } from "./locale/labels.ts"
 
 // The block editor's core, shared by the browser's Editor and the native one: what an editor takes
 // and reports, the `/` menu's items and ranking, and what picking one does to the blocks. Blocks.ts
@@ -585,7 +586,7 @@ export const fileItem: BlockItem = {
 }
 
 /** The block types with their names and descriptions in the reader's language. */
-export const localBlockItems = (from: object): ReadonlyArray<BlockItem> =>
+export const localBlockItems = (from: Reader): ReadonlyArray<BlockItem> =>
 	blockItems.map((item) => {
 		const words = blockWords[itemKey(item)]
 		return words === undefined
@@ -773,7 +774,7 @@ export const menuItems = (
 	props: EditorProps,
 	trigger: Trigger | null,
 	recent: ReadonlyArray<string> = [],
-	from: object = {},
+	from: Reader = {},
 	/** offer File too (`fileItem`) */
 	files = false,
 ): ReadonlyArray<MenuItem> => {
@@ -1249,7 +1250,7 @@ export const fieldMenuItems = (
 	props: EditorProps,
 	trigger: Trigger,
 	recent: ReadonlyArray<string> = [],
-	from: object = {},
+	from: Reader = {},
 ) => {
 	const items = menuItems(props, trigger, recent, from, props.files === true)
 	return props.files === true

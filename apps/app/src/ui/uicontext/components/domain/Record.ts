@@ -493,13 +493,11 @@ const ViewJson = /* @__PURE__ */ Schema.fromJsonString(View)
 /** A view as text, for a URL's search or for storage. Keys come out in one order, so equal views encode alike. */
 export const encodeView = (view: View): string => {
 	const whole = viewOf(view)
-	const canonical: Record<string, unknown> = {}
-	for (const key of Object.keys(whole).sort()) {
-		const value = (whole as Record<string, unknown>)[key]
-		if (value !== undefined) {
-			canonical[key] = value
-		}
-	}
+	const canonical = Object.fromEntries(
+		Object.entries(whole)
+			.filter(([, value]) => value !== undefined)
+			.sort(([a], [b]) => (a < b ? -1 : 1)),
+	)
 	return Schema.encodeSync(ViewJson)(canonical as View)
 }
 

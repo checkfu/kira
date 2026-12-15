@@ -284,36 +284,15 @@ export const createApp = <
 	)
 	const App = Root.pipe(Component.provide(session))
 
-	/**
-	 * What the pages and the shell ask for that this entry does not give them: the app provides
-	 * these to `layer`, and the compiler says when one is missing.
-	 */
-	type Needs = Exclude<
-		View.Requirements<P> | View.Requirements<S>,
-		| Html.Host
-		| Component.Shared.Any
-		| Layer.Success<ReturnType<typeof BrowserRouter.layer>>
-		| Layer.Success<typeof FetchHttpClient.layer>
-		| Layer.Success<typeof FollowLink.layer>
-		| Layer.Success<typeof BackOr.layer>
-		| Layer.Success<typeof session>
-	>
-
 	/** The browser entry as a Layer: the router, fetch and (with `agent`) the page's agent tools. */
-	const layer = (root: Element): Layer.Layer<never, never, Needs> => {
-		// the root's own type cannot carry the pages' needs through the sign-in gate, so they are
-		// named above from what `page` and `shell` return
-		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<
-			never,
-			never,
-			any
-		>
+	const layer = (root: Element) => {
+		const mounted = BrowserHost.mount(App, Router.props(routes), root)
 		const platform = mounted.pipe(
 			Layer.provide([FollowLink.layer, BackOr.layer]),
 			Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]),
 		)
 		if (agent === undefined) {
-			return platform as Layer.Layer<never, never, Needs>
+			return platform
 		}
 		return platform.pipe(
 			Layer.provide(
@@ -328,8 +307,14 @@ export const createApp = <
 					agent.confirmTimeout === undefined ? {} : { timeout: agent.confirmTimeout },
 				),
 			),
-		) as Layer.Layer<never, never, Needs>
+		)
 	}
+
+	/**
+	 * What the pages and the shell ask for that this entry does not give them: the app provides
+	 * these to `layer`, and the compiler says when one is missing.
+	 */
+	type Needs = Layer.Services<ReturnType<typeof layer>>
 
 	/**
 	 * Mounts the app into `#app` (or `root`) and runs it for the life of the page, with the

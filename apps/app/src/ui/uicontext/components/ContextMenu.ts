@@ -9,7 +9,7 @@ import { eventOf, itemsOf, menuPopupStyle, menuRows } from "./Menu.ts"
 import type { MenuEntry, MenuEvents } from "./Menu.ts"
 import { motionStyles } from "./Motion.ts"
 import { sx } from "./Sx.ts"
-import type { Style } from "./Sx.ts"
+import type { Style, SxAttrs } from "./Sx.ts"
 import { color, stroke } from "./tokens.stylex.ts"
 import { only } from "./Emit.ts"
 import { isElement } from "./Nodes.ts"
@@ -95,14 +95,16 @@ const ContextKeys = /* @__PURE__ */ Mount.makeStream("ContextMenu.Keys", {}, (no
 	),
 )
 
-/** Makes a `div` builder an area that opens the menu, with the id `state.target` will hold. */
-export type ContextMenuArea = <B extends View.PartTarget<"div">>(
-	builder: B,
-	id?: string,
-	style?: Style,
-) => ReturnType<B["attr"]>
+/** What an area can be put on: a builder of the box it covers. */
+interface AreaTarget extends View.PartTarget<"div"> {
+	readonly attr: (name: string, value: string) => AreaTarget
+	readonly attrs: (attrs: SxAttrs) => AreaTarget
+}
 
-export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
+/** Makes a `div` builder an area that opens the menu, with the id `state.target` will hold. */
+export type ContextMenuArea = <B extends AreaTarget>(builder: B, id?: string, style?: Style) => B
+
+export interface ContextMenuOptions<M, C extends View.Content<M, unknown>> {
 	/** Names the menu among others in the same view; needed for more than one. */
 	readonly key?: string
 	/** Whether it's open, for which area, and which submenu: the app keeps it. */
@@ -123,7 +125,7 @@ export interface ContextMenuOptions<M, C extends View.Content<M, any>> {
 }
 
 /** A right-click menu over the areas `view` marks. */
-export const ContextMenu = <M, C extends View.Content<M, any>>(
+export const ContextMenu = <M, C extends View.Content<M, unknown>>(
 	h: Html.H<M>,
 	options: ContextMenuOptions<M, C>,
 ) => {
@@ -148,8 +150,10 @@ export const ContextMenu = <M, C extends View.Content<M, any>>(
 			const area: ContextMenuArea = (builder, id, style) =>
 				// the id goes on first: the kit reads it to name the area in `RequestedOpen`
 				contextMenu
-					.trigger((id === undefined ? builder : builder.attr("id", id)) as typeof builder)
-					.attrs(sx(styles.area, state.open && state.target === (id ?? null) && styles.open, style))
+					.trigger(id === undefined ? builder : builder.attr("id", id))
+					.attrs(
+						sx(styles.area, state.open && state.target === (id ?? null) && styles.open, style),
+					) as typeof builder
 			return h.div
 				.attrs(sx(styles.contents))
 				.onMount(ContextKeys({}))

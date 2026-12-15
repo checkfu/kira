@@ -99,6 +99,7 @@ import { paintImage } from "./Paint.ts"
 import { outlinesData, outlinesOf, pathData } from "./Path.ts"
 import { countLabel, labels, withNotes } from "../Locale.ts"
 import { viewportLabels } from "../locale/en/viewport.ts"
+import type { Reader } from "../locale/labels.ts"
 
 const { t } = labels(viewportLabels)
 
@@ -4245,7 +4246,7 @@ export const framePresets = [
 ] as const
 
 /** A size preset's name in the reader's language: "Phone", or "Telefon" under German labels. */
-export const framePresetLabel = (from: object, preset: (typeof framePresets)[number]) =>
+export const framePresetLabel = (from: Reader, preset: (typeof framePresets)[number]) =>
 	t(from, `viewport.device.${preset.value}`)
 
 export {

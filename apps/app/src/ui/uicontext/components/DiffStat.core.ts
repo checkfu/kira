@@ -1,6 +1,7 @@
 import { formatNumber } from "./domain/Format.ts"
 import { countLabel, labels } from "./locale/labels.ts"
 import { diffStatLabels } from "./locale/en/diffStat.ts"
+import type { Reader } from "./locale/labels.ts"
 
 const { t } = labels(diffStatLabels)
 
@@ -11,7 +12,7 @@ export const diffStatText = (
 	additions: number,
 	deletions: number,
 	locale?: string,
-	from: object = {},
+	from: Reader = {},
 ) => {
 	const lines = (n: number) => countLabel(from, n, "line", locale)
 	if (additions === 0 && deletions === 0) {
