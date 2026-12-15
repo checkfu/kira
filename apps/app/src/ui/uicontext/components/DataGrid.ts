@@ -3199,7 +3199,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						shown._tag === "Pending" && styles.tdPending,
 						shown._tag === "Refused" && styles.tdRefused,
 						state?.changed !== undefined && styles.tdChanged,
-						locked !== undefined && !isTitle && !isComputedKind(property.kind) && styles.tdLocked,
+						// a locked row (an archived one) is dim to its name; a title edited elsewhere is not
+						locked !== undefined && (!isTitle || item.locked !== undefined) && !isComputedKind(property.kind) && styles.tdLocked,
 					),
 				})
 				.on("focusin", DataGridMessage.FocusedCell({ item: item.id, key }))
