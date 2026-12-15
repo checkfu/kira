@@ -34,6 +34,8 @@ export interface Typed {
 	readonly shaped?: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block>
 	/** the digests of the doc's text the page has seen; its body as the board has it by default */
 	readonly known?: ReadonlyArray<string>
+	/** typed before the page's first read of the doc's items came back: it holds none yet */
+	readonly unread?: true
 }
 
 /** Doc "d"'s page with block `index` retyped to `words` and not yet sent: what typing leaves. */
@@ -72,7 +74,7 @@ export const typing = (
 				]),
 				mentionQuery: "",
 				leave: "alone" as const,
-				held,
+				held: typed.unread === true ? null : held,
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
 				known: typed.known ?? [doc?.body ?? ""],
