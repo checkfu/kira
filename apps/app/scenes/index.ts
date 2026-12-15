@@ -1,0 +1,33 @@
+import type { Board } from "@kira/board/Board"
+import * as designs from "./designs.ts"
+import * as pages from "./pages.ts"
+import { bea, BEA } from "./scene.ts"
+import type { Scene } from "./scene.ts"
+
+// What `bun run look` can put on an empty workspace before it opens a page.
+
+/** The designs whose pictures are kept and compared. */
+export const DESIGNS = {
+	"design-basic": designs.basic,
+	"design-placed": designs.placed,
+	"design-looks": designs.looks,
+	"design-grid": designs.grid,
+	"design-vector": designs.vector,
+} as const
+
+export const SCENES: ReadonlyMap<string, Scene> = new Map<string, Scene>([
+	...Object.entries(DESIGNS),
+	["issues", pages.issues],
+	["automation", pages.automation],
+	["table", pages.table],
+	["chat", pages.chat],
+])
+
+/** Scenes on a board that holds nothing yet: each has ids of its own, so one board may hold many. */
+export const seeded = (board: Board, scenes: ReadonlyArray<Scene>): Board => {
+	board.people.join(BEA, "Bea", bea(0))
+	for (const scene of scenes) {
+		scene.seed(board)
+	}
+	return board
+}
