@@ -140,4 +140,30 @@ describe("an automation by a record's date", () => {
 			["It starts before its record is made or changed, which can't be known: make it after."],
 		)
 	})
+
+	// KIR-325: a date is not a change: nothing says what it was or who made it
+	it("says a condition on what it was, or who made it, can never start a date's run", () => {
+		const made = board()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			withTrigger({
+				...DUE_SOON,
+				conditions: [
+					{ field: "was.status", is: "todo" },
+					{ field: "by_kind", is: "person" },
+					{ field: "status", is: "todo" },
+				],
+			}),
+			ada(),
+			"d1",
+		)
+		assert.deepStrictEqual(
+			saved.problems.map((problem) => problem.why),
+			[
+				"Its trigger asks about was.status, but a date is not a change: nothing says what it was or who made it, so it never starts.",
+				"Its trigger asks about by_kind, but a date is not a change: nothing says what it was or who made it, so it never starts.",
+			],
+		)
+	})
 })

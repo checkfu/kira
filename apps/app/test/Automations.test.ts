@@ -1892,6 +1892,43 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// KIR-325: a condition's operator is picked in the builder: words are contained, a number is
+	// compared, and "is empty" has no value to type
+	it("picks a condition's operator in the builder: contains on words, and is empty with no value", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Login bugs" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which event"), "issue.created")
+			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
+			yield* page.change(HtmlLocator.label("Field for condition 1"), "title")
+			yield* page.change(HtmlLocator.label("How condition 1 compares"), "contains")
+			yield* page.type(HtmlLocator.label("Value for condition 1"), "login")
+			yield* page.click(HtmlLocator.role("button", { name: "And only if…" }))
+			yield* page.change(HtmlLocator.label("Field for condition 2"), "assignee")
+			yield* page.change(HtmlLocator.label("How condition 2 compares"), "isEmpty")
+			// nothing to compare an empty with: its value is not asked
+			yield* page.expect(HtmlLocator.label("Value for condition 2")).toBeAbsent()
+			yield* inStep(
+				page,
+				"Ask a bot",
+				page.type(HtmlLocator.label("What its bot is asked"), "Say what this is about."),
+			)
+			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			const trigger = board.automations.versions("a1")[0]?.definition.trigger
+			assert.deepStrictEqual(trigger?.kind === "event" ? trigger.conditions : null, [
+				{ field: "title", contains: "login" },
+				{ field: "assignee", isEmpty: true },
+			])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("writes a first draft in the builder: an issue filed with a label, a step taking the one before's words", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

@@ -1,4 +1,4 @@
-import type { Definition } from "@kira/board/Automations"
+import type { Definition, EventCondition } from "@kira/board/Automations"
 import { assert, describe, it } from "vitest"
 import type { Form, FormEdit } from "../src/AutomationForm.ts"
 import {
@@ -577,5 +577,44 @@ describe("a schedule picked by name", () => {
 		assert.strictEqual(cronPicked("monday", "0 * * * *"), "0 9 * * 1")
 		assert.strictEqual(cronPicked("quarter", "52 16 * * *"), "*/15 * * * *")
 		assert.strictEqual(cronPicked("", "30 7 * * 2"), "30 7 * * 2")
+	})
+})
+
+// KIR-325: the builder holds every operator of a condition, as the engine does: what is read from a
+// saved trigger is written back as it was, and one the builder did not offer before is not turned to text.
+describe("the builder's conditions, every operator", () => {
+	const eventOn = (conditions: ReadonlyArray<EventCondition>): Definition => ({
+		...held(0),
+		trigger: { kind: "event", on: "issue", conditions },
+	})
+	const every: ReadonlyArray<EventCondition> = [
+		{ field: "status", is: "done" },
+		{ field: "status", isNot: "done" },
+		{ field: "labels", has: "l_bug" },
+		{ field: "labels", hasNot: "l_bug" },
+		{ field: "title", contains: "login" },
+		{ field: "title", notContains: "login" },
+		{ field: "title", startsWith: "Fix" },
+		{ field: "priority", gt: 2 },
+		{ field: "priority", gte: 2 },
+		{ field: "priority", lt: 2 },
+		{ field: "priority", lte: 2 },
+		{ field: "assignee", isEmpty: true },
+		{ field: "assignee", isNotEmpty: true },
+		{ field: "status", in: ["todo", "done"] },
+		{ field: "was.status", is: "todo" },
+		{ field: "by_kind", is: "person" },
+	]
+
+	it("shows each in the builder and writes it back as it was", () => {
+		const shown = formOf(eventOn(every))
+		assert.isTrue("form" in shown)
+		if ("form" in shown) {
+			const written = definitionOf(shown.form)
+			assert.isTrue("definition" in written)
+			if ("definition" in written && written.definition.trigger.kind === "event") {
+				assert.deepStrictEqual(written.definition.trigger.conditions, every)
+			}
+		}
 	})
 })

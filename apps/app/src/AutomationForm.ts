@@ -1,3 +1,4 @@
+import { OPERATORS, operatorOf, valueAsKept } from "@kira/board/Conditions"
 import { pickApp, pickEvent, whenOf } from "./AutomationEventPick.ts"
 import { EVENT_BESIDES, EventOn } from "@kira/board/AutomationEvents"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
@@ -83,7 +84,7 @@ export type FormStep = typeof FormStep.Type
 
 const TRIGGER_KINDS = ["manual", "schedule", "event", "date", "webhook", "email"] as const
 const WHEN = ["any", "created", "changed", "happens"] as const
-const OPS = ["is", "has", "hasNot"] as const
+const OPS = OPERATORS
 
 /** A condition: the field, how it's compared, and the value, kept as its type. */
 export const FormCondition = Schema.Struct({
@@ -195,25 +196,17 @@ const nextOf = (step: Step): string | null =>
 	"next" in step && typeof step.next === "string" ? step.next : null
 
 /**
- * A trigger's conditions as the builder holds them: is, has and has not. None where one of them says
- * more than that (is more than, contains, was, by...): the builder has no field for it, so the
- * automation is written as text.
+ * A trigger's conditions as the builder holds them: the field, the operator, and what it is
+ * compared with as one value (an "is one of" as its values, joined by commas; an "is empty" as none).
  */
 const formConditions = (
 	trigger: Parameters<typeof conditionsOf>[0],
-): ReadonlyArray<FormCondition> | null => {
-	const all = conditionsOf(trigger)
-	const held = all.flatMap((condition): ReadonlyArray<FormCondition> =>
-		"is" in condition
-			? [{ field: condition.field, op: "is", value: condition.is }]
-			: "has" in condition
-				? [{ field: condition.field, op: "has", value: condition.has }]
-				: "hasNot" in condition
-					? [{ field: condition.field, op: "hasNot", value: condition.hasNot }]
-					: [],
-	)
-	return held.length === all.length ? held : null
-}
+): ReadonlyArray<FormCondition> =>
+	conditionsOf(trigger).map((condition): FormCondition => ({
+		field: condition.field,
+		op: operatorOf(condition),
+		value: valueAsKept(condition),
+	}))
 
 const formTrigger = (trigger: Trigger): FormTrigger | null => {
 	switch (trigger.kind) {
@@ -225,9 +218,6 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 			return { ...BLANK_TRIGGER, kind: "schedule", cron: trigger.cron, timezone: trigger.timezone }
 		case "event": {
 			const conditions = formConditions(trigger)
-			if (conditions === null) {
-				return null
-			}
 			return {
 				...BLANK_TRIGGER,
 				kind: "event",
@@ -245,9 +235,6 @@ const formTrigger = (trigger: Trigger): FormTrigger | null => {
 		}
 		case "date": {
 			const conditions = formConditions(trigger)
-			if (conditions === null) {
-				return null
-			}
 			return {
 				...BLANK_TRIGGER,
 				kind: "date",
@@ -271,7 +258,7 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 	const trigger = formTrigger(definition.trigger)
 	if (trigger === null) {
 		return {
-			why: "It starts from a queue of records, or from a condition the builder has no field for, which is written as text.",
+			why: "It starts from a queue of records, which is written as text.",
 		}
 	}
 	const steps: Array<FormStep> = []
@@ -307,12 +294,53 @@ export const formOf = (definition: Definition): { form: Form } | { why: string }
 	}
 }
 
-const writeCondition = (condition: FormCondition): EventCondition =>
-	condition.op === "is"
-		? { field: condition.field, is: condition.value }
-		: condition.op === "has"
-			? { field: condition.field, has: String(condition.value ?? "") }
-			: { field: condition.field, hasNot: String(condition.value ?? "") }
+/** What an "is more than" is compared with: a number where it is one, else the words as typed. */
+const quantityOf = (value: typeof EventValue.Type): number | string => {
+	const text = String(value ?? "").trim()
+	return text !== "" && Number.isFinite(Number(text)) ? Number(text) : text
+}
+
+/** The values of an "is one of", as typed: split by commas, numbers where every one is a number. */
+const valuesOf = (value: typeof EventValue.Type): ReadonlyArray<string | number> => {
+	const each = String(value ?? "")
+		.split(",")
+		.map((part) => part.trim())
+		.filter((part) => part !== "")
+	return each.every((part) => Number.isFinite(Number(part))) ? each.map(Number) : each
+}
+
+const writeCondition = ({ field, op, value }: FormCondition): EventCondition => {
+	switch (op) {
+		case "is":
+			return { field, is: value }
+		case "isNot":
+			return { field, isNot: value }
+		case "has":
+			return { field, has: String(value ?? "") }
+		case "hasNot":
+			return { field, hasNot: String(value ?? "") }
+		case "contains":
+			return { field, contains: String(value ?? "") }
+		case "notContains":
+			return { field, notContains: String(value ?? "") }
+		case "startsWith":
+			return { field, startsWith: String(value ?? "") }
+		case "gt":
+			return { field, gt: quantityOf(value) }
+		case "gte":
+			return { field, gte: quantityOf(value) }
+		case "lt":
+			return { field, lt: quantityOf(value) }
+		case "lte":
+			return { field, lte: quantityOf(value) }
+		case "isEmpty":
+			return { field, isEmpty: true }
+		case "isNotEmpty":
+			return { field, isNotEmpty: true }
+		case "in":
+			return { field, in: valuesOf(value) }
+	}
+}
 
 const writeTrigger = (trigger: FormTrigger): Trigger => {
 	switch (trigger.kind) {
