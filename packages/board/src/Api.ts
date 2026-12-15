@@ -1098,13 +1098,16 @@ export class Undo extends Rpc.make("Undo", {
 	error: Refused,
 }) {}
 
+/** What undo keeps to when it is asked for inside one thing: a doc is a design or a whiteboard too. */
+export const UndoInside = Schema.Struct({ type: Schema.Literals(["doc"]), id: Id })
+
 /**
  * Ctrl+Z: puts back the person's own latest change, made on a screen since
- * `since` (when the page opened), that nothing has put back yet. With `doc`, the latest they made
- * to that doc, design or whiteboard itself, never one made elsewhere. People only.
+ * `since` (when the page opened), that nothing has put back yet. With `inside`, the latest they
+ * made to that one thing, never one made elsewhere. People only.
  */
 export class UndoLast extends Rpc.make("UndoLast", {
-	payload: { since: Schema.Int, doc: Schema.optional(Id), key: Key },
+	payload: { since: Schema.Int, inside: Schema.optional(UndoInside), key: Key },
 	success: Undone,
 	error: Refused,
 }) {}

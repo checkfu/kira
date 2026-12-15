@@ -144,6 +144,12 @@ export const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
  */
 export const postedWith = ":file:"
 
+/** The one thing an undo asked for inside it keeps to. */
+export interface Inside {
+	readonly type: "doc"
+	readonly id: string
+}
+
 const Present = Schema.Struct({ id: Schema.String })
 
 export const makeRecords = (
@@ -657,10 +663,10 @@ export const makeRecords = (
 		 * returns them; taken one file at a press, the first press left the message standing with a
 		 * file gone. Such a file's line is known by its key (`postedWith`).
 		 *
-		 * With `doc`, only a change to that record of docs counts, and not its making or its
-		 * archiving: undo inside a design never takes the design itself away.
+		 * With `inside`, only a change to that record counts, and not its making or its archiving:
+		 * undo inside a design never takes the design itself away.
 		 */
-		lastOwn: (by: string, since: number, doc?: string | undefined): Change | undefined =>
+		lastOwn: (by: string, since: number, inside?: Inside | undefined): Change | undefined =>
 			rows(
 				sql,
 				ChangeRow,
@@ -668,7 +674,7 @@ export const makeRecords = (
 				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
 				   AND undoes IS NULL AND field != 'purged'
 				   AND (? IS NULL OR (
-				     c.type = 'doc' AND c.record = ? AND c.field NOT IN ('created', 'archived')
+				     c.type = ? AND c.record = ? AND c.field NOT IN ('created', 'archived')
 				   ))
 				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 				   AND NOT (
@@ -682,8 +688,9 @@ export const makeRecords = (
 				 ORDER BY seq DESC LIMIT 1`,
 				by,
 				since,
-				doc ?? null,
-				doc ?? null,
+				inside?.type ?? null,
+				inside?.type ?? null,
+				inside?.id ?? null,
 				postedWith,
 				postedWith,
 			)[0],
