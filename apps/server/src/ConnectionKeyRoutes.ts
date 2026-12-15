@@ -8,11 +8,15 @@ import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { HttpApiBuilder } from "effect/http-api"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
 import * as Layer from "effect/Layer"
 import type * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
+import { ConnectionApi } from "@kira/wire/ConnectionApi"
 import { Answered, askBoard } from "./Answered.ts"
+import { declared, unkeptAnswer } from "./CodeDeclared.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
@@ -146,11 +150,20 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 			}
 		})
 
-	const read = (id: string): Answer =>
+	const readState = (id: string) =>
 		Effect.gen(function* () {
 			const found = yield* mine(id)
-			return shown((yield* state(found.vault, found.connection.server)).shown)
+			return (yield* state(found.vault, found.connection.server)).shown
 		})
+
+	const keyGroup = HttpApiBuilder.group(ConnectionApi, "key", (handlers) =>
+		handlers.handle("state", ({ params }) =>
+			Effect.andThen(
+				unkeptAnswer,
+				declared(readState(params.id), "connections: keeping a key failed"),
+			),
+		),
+	)
 
 	/**
 	 * Sets a connection's key, or a new value for the one it has: in its bot's own vault, bound to
@@ -234,7 +247,10 @@ export const makeConnectionKeyRoutes = (board: Board, checkfu: Checkfu | undefin
 		})
 
 	const routes = Layer.mergeAll(
-		HttpRouter.add("GET", `${KEY_PATH}/:id/key`, ofConnection(read)),
+		HttpApiBuilder.layer(ConnectionApi).pipe(
+			Layer.provide(keyGroup),
+			Layer.provide(HttpServer.layerServices),
+		),
 		HttpRouter.add("POST", `${KEY_PATH}/:id/key`, ofConnection(give)),
 		HttpRouter.add("DELETE", `${KEY_PATH}/:id/key`, ofConnection(remove)),
 	)

@@ -40,7 +40,11 @@ export const declared = <A, R>(
 									? Effect.fail(new CodeBadInput(said))
 									: refused.status === 409
 										? Effect.fail(new CodeConflict(said))
-										: Effect.die(refused)
+										: refused.status === 501
+											? Effect.fail(new CodeHostOlder(said))
+											: refused.status === 502
+												? Effect.fail(new CodeHostFailed(said))
+												: Effect.die(refused)
 				},
 				CheckfuError: (failed) => {
 					const { status, body } = passedOn(failed)
