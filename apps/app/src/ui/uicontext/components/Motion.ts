@@ -1,5 +1,4 @@
 import * as stylex from "@stylexjs/stylex"
-import type { Style } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, motion } from "./tokens.stylex.ts"
 
@@ -96,11 +95,10 @@ const bands = stylex.create({
 	},
 })
 
-// StyleX types a style with a condition inside a pseudo-element as no style at all, though stylex.attrs applies it
 /** A placeholder bar that's loading: a light band crosses it. */
-export const shimmer = bands.shimmer as unknown as Style
+export const shimmer = bands.shimmer
 /** A faint band of light crossing whatever is under it; put it on an overlay that fills a loading box. */
-export const sheen = bands.sheen as unknown as Style
+export const sheen = bands.sheen
 
 // EnterNew has no styles of its own: it lives apart, so a chart that uses it ships none of these
 export { EnterNew } from "./EnterNew.ts"
