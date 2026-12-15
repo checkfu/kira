@@ -1,11 +1,13 @@
 import { cellSaid, choicesIn } from "@kira/board/DataTables"
 import type { CellValue, DataRow, TableField } from "@kira/board/DataTables"
-import { linkSaid } from "@kira/board/RowsAsked"
+import { linkSaid, passesFilters, rowOrder } from "@kira/board/RowsAsked"
+import type { TableView } from "@kira/board/TableViews"
+import { Subscription, UiSchema } from "effect/ui"
 import { linkWord } from "./TableLinks.ts"
 import type { LinkWords } from "./TableLinks.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	GetMe,
@@ -21,10 +23,13 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { choicePills, holdsChoices } from "./table/Choices.ts"
+import { columnsShown, shownView } from "./table/Columns.ts"
+import { readingOf, readingWords, readsOn, rowsRead } from "./table/Reading.ts"
 
-// A table in a doc, drawn over its block: the table's first rows as they are now, under its live
-// fields. The doc keeps only the line that links the table, never a row; the heading and the last
-// line open the table's own page, where its rows are written.
+// A table in a doc, drawn over its block: the first rows of one of its views as they are now, with
+// the view's filters, its order and the columns it shows. A board is drawn as its rows. The doc
+// keeps only the line that links the table, never a row; the heading and the last line open the
+// table's own page, where its rows are written.
 
 /** How many rows a doc shows: the rest are on the table's page. */
 export const TABLE_ROWS_SHOWN = 10
@@ -102,6 +107,14 @@ const words = (
 				? (names.get(value) ?? value)
 				: cellSaid(value, field.kind)
 
+const DocTableMessage = UiSchema.TaggedEnum({
+	/** the next page of rows, for a view that answers for the whole table */
+	AskedMore: {},
+})
+
+/** Whether a view's first rows can only be known from all of them. */
+const answersForAll = (view: TableView) => view.filters.length > 0 || view.sort.length > 0
+
 export const DocTable = Html.component({
 	name: "DocTable",
 	props: Schema.Struct({
@@ -112,9 +125,11 @@ export const DocTable = Html.component({
 		/** the table's own address */
 		href: Schema.String,
 		table: Schema.String,
+		/** the view the line names; null for the table's first */
+		view: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({}),
-	message: Schema.Never,
+	message: DocTableMessage,
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.table }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.table }) },
@@ -123,27 +138,72 @@ export const DocTable = Html.component({
 	},
 }).make({
 	init: () => ({}),
-	update: ($) => $.model,
+	update: ($, message) =>
+		DocTableMessage.match(message, {
+			AskedMore: () => $.set($.model).loadMore("rows"),
+		}),
+	subscriptions: ($) => {
+		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
+		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
+		return [
+			table !== undefined &&
+				rows !== undefined &&
+				answersForAll(shownView(table, $.props.view ?? undefined)) &&
+				readsOn(rowsRead(rows)) &&
+				Subscription.make("read-on", String(rows.pages.length), () =>
+					Stream.succeed(DocTableMessage.AskedMore()),
+				),
+		]
+	},
 	view: (h) => {
 		const table = Option.getOrUndefined(AsyncResult.value(h.queries.table))
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
 		const rows: ReadonlyArray<DataRow> = loaded?.items ?? []
-		const live = table?.fields.filter((field) => !field.retired) ?? []
-		const title = live.find((field) => field.kind === "text")
+		const view = table === undefined ? undefined : shownView(table, h.props.view ?? undefined)
+		const all = table?.fields ?? []
+		const title = all.find((field) => !field.retired && field.kind === "text")
 		const fields = [
 			...(title === undefined ? [] : [title]),
-			...live.filter((field) => field !== title),
+			...(view === undefined ? [] : columnsShown(view, all)).filter((field) => field !== title),
 		].slice(0, 1 + FIELDS_SHOWN)
 		const names = new Map(peopleOf(h.queries.people).map((person) => [person.email, person.name]))
-		const shown = rows.slice(0, TABLE_ROWS_SHOWN)
-		const more = (table?.rows ?? rows.length) - shown.length
+		const prefix = prefixShown(h.queries.me)
+		const passes = passesFilters(all, view?.filters ?? [])
+		const left = rows.filter((row) => passes(row.cells))
+		const called = { person: (email: string) => names.get(email) ?? email, prefix }
+		const inOrder =
+			view === undefined || view.sort.length === 0
+				? left
+				: left.toSorted(rowOrder(all, view.sort, called))
+		const shown = inOrder.slice(0, TABLE_ROWS_SHOWN)
+		// a view that answers for the whole table says how far it has read until it has read it all
+		const reading =
+			view !== undefined && loaded !== undefined && answersForAll(view)
+				? readingOf([rowsRead(loaded)])
+				: null
+		const unread =
+			reading === null || reading._tag === "Whole"
+				? null
+				: readingWords(
+						reading,
+						view === undefined || view.filters.length === 0 ? null : left.length,
+					)
+		const more =
+			(view === undefined || view.filters.length === 0
+				? (table?.rows ?? rows.length)
+				: left.length) - shown.length
 		const label = table?.title ?? h.props.label
+		// a view other people named is said beside the table's name
+		const named =
+			h.props.view !== null && view !== undefined && view.name !== ""
+				? `${label}: ${view.name}`
+				: label
 		return h.section
-			.attrs({ "data-database-for": h.props.block, "aria-label": label, ...sx(styles.root) })
+			.attrs({ "data-database-for": h.props.block, "aria-label": named, ...sx(styles.root) })
 			.children(
 				h.a
 					.attrs({ href: h.props.href, ...sx(styles.heading) })
-					.children(FrameIcon(h, "grid", 14), label),
+					.children(FrameIcon(h, "grid", 14), named),
 				refusedAs(h.queries.table, "NotFound")
 					? h.p.attrs(sx(styles.note)).children("This table is gone.")
 					: readFailed(h.queries.table) || readFailed(h.queries.rows)
@@ -153,7 +213,13 @@ export const DocTable = Html.component({
 						: table === undefined || loaded === undefined
 							? null
 							: shown.length === 0
-								? h.p.attrs(sx(styles.note)).children("No rows yet.")
+								? h.p
+										.attrs(sx(styles.note))
+										.children(
+											view !== undefined && view.filters.length > 0 && rows.length > 0
+												? "No rows match this view."
+												: "No rows yet.",
+										)
 								: h.table.attrs(sx(styles.table)).children(
 										h.thead.children(
 											h.tr.children(
@@ -179,7 +245,7 @@ export const DocTable = Html.component({
 																holdsChoices(field.kind)
 																	? choicePills(h, field.choices, choicesIn(row.cells[field.id]))
 																	: words(row.cells[field.id], field, names, (link) =>
-																			linkSaid(link, row.links, prefixShown(h.queries.me)),
+																			linkSaid(link, row.links, prefix),
 																		),
 															),
 													),
@@ -187,6 +253,7 @@ export const DocTable = Html.component({
 											),
 										),
 									),
+				unread !== null && h.p.attrs({ role: "status", ...sx(styles.note) }).children(unread),
 				more > 0 && h.a.attrs({ href: h.props.href, ...sx(styles.more) }).children(`${more} more`),
 			)
 	},
