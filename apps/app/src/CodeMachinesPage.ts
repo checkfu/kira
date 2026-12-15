@@ -4,7 +4,10 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
+import { bytesWords } from "./CodeFiles.ts"
+import { ArchiveConfirm, closesWhenArchived } from "./MachineTerminals.ts"
 import {
+	EditCode,
 	failureText,
 	GetMe,
 	liveProjectsOf,
@@ -94,8 +97,10 @@ const styles = stylex.create({
 		minWidth: 0,
 	},
 	meta: { fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
+	worktree: { minWidth: 0, overflowWrap: "anywhere", whiteSpace: "normal" },
 	naming: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	grow: { flexGrow: 1 },
+	end: { marginInlineStart: "auto" },
 	tools: { display: "inline-flex", alignItems: "center", gap: space.sm, marginInlineStart: "auto" },
 	dot: {
 		inlineSize: 8,
@@ -113,10 +118,13 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.xs,
 	},
+	line: { display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: space.sm },
 	session: {
 		display: "flex",
-		gap: space.sm,
+		flexWrap: "wrap",
+		columnGap: space.sm,
 		alignItems: "baseline",
+		minWidth: 0,
 		fontSize: font.sm,
 		color: color.fg,
 		textDecoration: "none",
@@ -170,6 +178,10 @@ const MachinesMessage = UiSchema.TaggedEnum({
 	CanceledRename: {},
 	SubmittedName: {},
 	Renamed: { error: Schema.NullOr(Schema.String) },
+	ClickedArchive: { id: Schema.String },
+	CanceledArchive: {},
+	ConfirmedArchive: {},
+	Archived: { error: Schema.NullOr(Schema.String) },
 })
 
 export const CodeMachinesPage = Html.component({
@@ -179,6 +191,8 @@ export const CodeMachinesPage = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** the machine being renamed, and the name as typed so far */
 		naming: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+		/** the session asked about before it is archived: its terminals are open */
+		archiving: Schema.NullOr(Schema.String),
 	}),
 	message: MachinesMessage,
 	reads: { now: nowSource },
@@ -191,9 +205,31 @@ export const CodeMachinesPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null, naming: null }),
-		update: ($, message) =>
-			MachinesMessage.match(message, {
+		init: () => ({ error: null, naming: null, archiving: null }),
+		update: ($, message) => {
+			const archive = (id: string) =>
+				$.evolve({ error: null, archiving: null }).run(
+					EditCode.make({ id, field: "archived", was: false, to: true }).pipe(
+						Command.match({
+							onSuccess: () => MachinesMessage.Archived({ error: null }),
+							onFailure: (failure: typeof Failure.Type) =>
+								MachinesMessage.Archived({ error: failureText(failure) }),
+						}),
+					),
+				)
+			return MachinesMessage.match(message, {
+				ClickedArchive: ({ id }) => {
+					const asked = Option.getOrElse(
+						AsyncResult.value($.queries.sessions),
+						(): ReadonlyArray<CodeSessionListed> => [],
+					).find((each) => each.id === id)
+					return asked !== undefined && closesWhenArchived(asked)
+						? $.evolve({ error: null, archiving: id })
+						: archive(id)
+				},
+				CanceledArchive: () => $.evolve({ archiving: null }),
+				ConfirmedArchive: () => ($.model.archiving === null ? $.model : archive($.model.archiving)),
+				Archived: ({ error }) => $.evolve({ error }),
 				ClickedDisconnect: ({ id }) =>
 					$.evolve({ error: null }).run(
 						RevokeMachine.make({ id }).pipe(
@@ -233,7 +269,8 @@ export const CodeMachinesPage = Html.component({
 					)
 				},
 				Renamed: ({ error }) => $.evolve({ error }),
-			}),
+			})
+		},
 		head: () => [Head.title("Machines")],
 		view: (h, model) => {
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
@@ -321,27 +358,44 @@ export const CodeMachinesPage = Html.component({
 								),
 								here.length === 0
 									? h.p.attrs(sx(styles.note)).children("No sessions here.")
-									: h.ul
-											.attrs(sx(styles.sessions))
-											.children(
-												here.map((session) =>
-													h.li
-														.key(session.id)
-														.children(
-															h.a
-																.attrs({ href: codeSessionHref(session.id), ...sx(styles.session) })
+									: h.ul.attrs(sx(styles.sessions)).children(
+											here.map((session) =>
+												h.li
+													.key(session.id)
+													.attrs(sx(styles.line))
+													.children(
+														h.a
+															.attrs({ href: codeSessionHref(session.id), ...sx(styles.session) })
+															.children(
+																session.title || "Session",
+																h.span
+																	.attrs(sx(styles.meta))
+																	.children(
+																		`${harnessLabel(session.harness)} · ${ageOf(session.updatedAt, now)}`,
+																	),
+															),
+														session.place?._tag === "Worktree" &&
+															h.span
+																.attrs(sx(styles.meta, styles.worktree))
 																.children(
-																	session.title || "Session",
-																	h.span
-																		.attrs(sx(styles.meta))
-																		.children(
-																			`${harnessLabel(session.harness)} · ${ageOf(session.updatedAt, now)}`,
-																		),
+																	`Worktree on ${session.place.branch}${session.place.size === undefined ? "" : `, ${bytesWords(session.place.size)}`}`,
 																),
-														),
-												),
+														// it saves the work and removes the worktree, so its owner gets the space back
+														session.owner === me?.email &&
+															Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
+																.attrs({ "aria-label": `Archive ${session.title || "session"}` })
+																.on("click", MachinesMessage.ClickedArchive({ id: session.id }))
+																.children("Archive"),
+													),
 											),
+										),
 							)
+					}),
+					ArchiveConfirm(h, {
+						session: sessions.find((each) => each.id === model.archiving),
+						machines,
+						onCancel: MachinesMessage.CanceledArchive(),
+						onConfirm: MachinesMessage.ConfirmedArchive(),
 					}),
 					ConnectMachine(h, {
 						key: "connect",

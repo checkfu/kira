@@ -475,7 +475,7 @@ describe.skipIf(!installed)("the bridge", () => {
 				sessions.push(...live.map((each) => ({ ...each, terminal: "t0", state: "ended" as const })))
 				yield* bridge.reconcile
 				expect(readFileSync(join(worktree, "new.txt"), "utf8")).toBe("only here\n")
-				expect(housed.get(id)).toEqual(place)
+				expect(housed.get(id)).toMatchObject(place ?? {})
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
@@ -517,7 +517,7 @@ describe.skipIf(!installed)("the bridge", () => {
 			)
 			yield* bridge.reconcile
 			expect(housed.get(idle)).toEqual({ _tag: "Cleared", branch: `kira/${idle}` })
-			expect(housed.get(busy)).toEqual(worked)
+			expect(housed.get(busy)).toMatchObject(worked ?? {})
 			expect(existsSync(join(worked?._tag === "Worktree" ? worked.path : "", "made.txt"))).toBe(
 				true,
 			)
@@ -777,7 +777,7 @@ describe.skipIf(!installed)("the bridge", () => {
 				expect(worked.get(id)?.files.map((file) => file.path)).toEqual(["first.txt", "said.txt"])
 				expect(shown.get(id)).toContain("stand-in heard: and the logout one")
 				expect(shown.get(id)).toContain("stand-in done")
-				expect(housed.get(id)).toEqual(place)
+				expect(housed.get(id)).toMatchObject(place ?? {})
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
