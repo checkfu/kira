@@ -366,3 +366,16 @@ describe("how a saved view shows what it holds", () => {
 		assert.deepStrictEqual(made.views.of(ADA)[0]?.display, PLAIN_DISPLAY)
 	})
 })
+
+describe("a view's layout", () => {
+	it("may be the list, the board or the calendar", () => {
+		const made = makeBoard(memory())
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.views.save(view("v1", { layout: "calendar" }), person(ADA, 10))
+		made.views.save(view("v2", { layout: "board" }), person(ADA, 11))
+		assert.deepStrictEqual(
+			made.views.of(ADA).map((each) => each.layout),
+			["calendar", "board"],
+		)
+	})
+})

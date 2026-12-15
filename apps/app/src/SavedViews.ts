@@ -6,6 +6,7 @@ import {
 	ViewGrouping,
 	ViewOrdering,
 } from "@kira/board/Views"
+import { ViewLayout } from "@kira/board/IssueLayouts"
 import type { View as SavedView } from "@kira/board/Views"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -162,7 +163,7 @@ export const SavedViews = Html.component({
 		/** how the list stands now: what "Save view" keeps */
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		chosen: Chosen,
-		layout: Schema.Literals(["list", "board"]),
+		layout: ViewLayout,
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
 		/** the properties pressed off, a second grouping, sub-issues, empty groups */

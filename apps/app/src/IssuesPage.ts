@@ -32,6 +32,8 @@ import {
 	picked,
 } from "./FilterBar.ts"
 import { BOARD_COLUMNS, IssueBoard } from "./IssueBoard.ts"
+import { IssueCalendar } from "./IssueCalendar.ts"
+import { LAYOUTS_IN_ADDRESS, ViewLayout } from "@kira/board/IssueLayouts"
 import { OpenRows } from "./OpenRows.ts"
 import { changeOf, listFields, ISSUE_KEYS, toItem, today } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
@@ -203,7 +205,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	RemovedFilter: { field: FilterField },
 	/** every filter taken off at once: the way back from a list they leave empty */
 	ClearedFilters: {},
-	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
+	ChoseLayout: { layout: ViewLayout },
 	ChoseGrouping: { value: Schema.String },
 	ChoseOrdering: { value: Schema.String },
 	ChoseSubGrouping: { value: Schema.String },
@@ -296,8 +298,11 @@ const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 ]
 
 /** Whether the page shows a board: Triage is always a list. */
-const onBoard = (list: IssueList, layout: "list" | "board") =>
-	layout === "board" && list !== "triage"
+const onBoard = (list: IssueList, layout: ViewLayout) => layout === "board" && list !== "triage"
+
+/** Whether the page shows a month by due day: Triage is always a list. */
+const onCalendar = (list: IssueList, layout: ViewLayout) =>
+	layout === "calendar" && list !== "triage"
 
 /** Which issues the page lists: a project's, or every one. */
 const within = (project: string | null) => (project === null ? {} : { project })
@@ -421,7 +426,7 @@ const IssuesPageShown = Html.component({
 		/** from the address (`?tab=created`): which of the personal page's pills is lit; Assigned when left out */
 		mine: Schema.optional(Schema.Literals(MINE_TABS)),
 		/** from the address (`?view=board`), so a link and a reload keep it */
-		layout: Schema.Literals(["list", "board"]),
+		layout: ViewLayout,
 		/** the tab's title of what is open over this list by its own address, as Settings is */
 		over: Schema.optional(Schema.String),
 		/** the filter in the address (`?status=todo`): the list starts with it */
@@ -489,7 +494,9 @@ const IssuesPageShown = Html.component({
 							? tab
 							: tab.filter((status) => filter.statuses?.includes(status))
 				// the board reads its own columns
-				return filter === undefined || onBoard(props.list, props.layout)
+				return filter === undefined ||
+					onBoard(props.list, props.layout) ||
+					onCalendar(props.list, props.layout)
 					? undefined
 					: {
 							...(props.list === "triage"
@@ -649,9 +656,12 @@ const IssuesPageShown = Html.component({
 		 * pushed, so choosing filters leaves one step in the history. A saved view keeps its own
 		 * address, with only the layout riding on it.
 		 */
-		const addressed = (layout: "list" | "board", chosen: Chosen) => {
-			const search: ListSearch & { readonly view?: "board"; readonly tab?: MineTab } = {
-				...(layout === "board" ? { view: "board" as const } : {}),
+		const addressed = (layout: ViewLayout, chosen: Chosen) => {
+			const search: ListSearch & {
+				readonly view?: (typeof LAYOUTS_IN_ADDRESS)[number]
+				readonly tab?: MineTab
+			} = {
+				...(layout === "list" ? {} : { view: layout }),
 				...($.props.mine !== undefined && $.props.mine !== "assigned" ? { tab: $.props.mine } : {}),
 				...searchOf(chosen),
 			}
@@ -669,7 +679,7 @@ const IssuesPageShown = Html.component({
 								: AppRoute.Issues({ search }),
 			).pipe(Command.as(IssuesPageMessage.Went()))
 		}
-		const readdress = (layout: "list" | "board", chosen: Chosen) => $.run(addressed(layout, chosen))
+		const readdress = (layout: ViewLayout, chosen: Chosen) => $.run(addressed(layout, chosen))
 		// a Display choice, kept by this browser for every list
 		const kept = (change: Partial<DisplayKept>) => {
 			const next = {
@@ -1019,7 +1029,8 @@ const IssuesPageShown = Html.component({
 								{ key: "subIssues", label: "Sub-issues", on: model.subIssues, starts: true },
 								{ key: "emptyGroups", label: "Empty groups", on: model.emptyGroups, starts: false },
 							],
-							groups: !onBoard(h.props.list, h.props.layout),
+							groups:
+								!onBoard(h.props.list, h.props.layout) && !onCalendar(h.props.list, h.props.layout),
 							properties: ISSUE_PROPERTIES,
 							hidden: model.hidden,
 						},
@@ -1027,7 +1038,7 @@ const IssuesPageShown = Html.component({
 							ChoseDisplay: ({ choice, value }) =>
 								choice === "layout"
 									? IssuesPageMessage.ChoseLayout({
-											layout: value === "board" ? "board" : "list",
+											layout: LAYOUTS.find((each) => each.value === value)?.value ?? "list",
 										})
 									: choice === "grouping"
 										? IssuesPageMessage.ChoseGrouping({ value })
@@ -1164,98 +1175,102 @@ const IssuesPageShown = Html.component({
 								),
 							},
 						})
-				: h.div.attrs(sx(styles.list)).children(
-						bulkRefusal(model.outcomes) !== null &&
-							InlineNotice(h, { tone: "danger", text: bulkRefusal(model.outcomes) ?? "" }),
-						RecordList(h, {
-							props: {
-								pageKeys: true,
-								rowHeight: LIST_ROW,
-								label: "Issues",
-								records: issues.map(toItem(prefixShown(h.queries.me), today(), nowOf(h))),
-								more: hasMoreIssues(h.queries.issues),
-								// the counts are by status: they head a group only when the groups are statuses
-								...(countsOf(h.queries.counts) === undefined ||
-								shownOf(model.grouping, model.ordering).groupBy !== "status" ||
-								h.props.list === "triage"
-									? {}
-									: { totals: countsOf(h.queries.counts) }),
-								loading: AsyncResult.isInitial(h.queries.issues),
-								fields: listFields(
-									peopleOf(h.queries.people),
-									projectsOf(h.queries.projects),
-									botsOf(h.queries.bots),
-									AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-									issues,
-								),
-								view:
+				: onCalendar(h.props.list, h.props.layout)
+					? boardFilter === undefined
+						? null
+						: IssueCalendar(h, { props: { filter: boardFilter } })
+					: h.div.attrs(sx(styles.list)).children(
+							bulkRefusal(model.outcomes) !== null &&
+								InlineNotice(h, { tone: "danger", text: bulkRefusal(model.outcomes) ?? "" }),
+							RecordList(h, {
+								props: {
+									pageKeys: true,
+									rowHeight: LIST_ROW,
+									label: "Issues",
+									records: issues.map(toItem(prefixShown(h.queries.me), today(), nowOf(h))),
+									more: hasMoreIssues(h.queries.issues),
+									// the counts are by status: they head a group only when the groups are statuses
+									...(countsOf(h.queries.counts) === undefined ||
+									shownOf(model.grouping, model.ordering).groupBy !== "status" ||
 									h.props.list === "triage"
-										? { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] }
-										: shownOf(model.grouping, model.ordering, model),
-								columns: columnsShown(model.hidden, [
-									{ key: "priority", at: "start", iconOnly: true },
-									{ key: "status", at: "start", iconOnly: true },
-									// each label a dot and its name, as wide as they are; on a phone, as many as fit
-									// the second line's start, then "+N"
-									{ key: "labels", own: true },
-									// the cells a row often leaves empty come before the project, so what ends a wide row
-									// is the same four things in the same order: label(s), the project (left out in a
-									// project's own list), the assignee, the dates
-									{ key: "subIssues" },
-									{ key: "delegate", iconOnly: true },
-									...(inProject === null ? [{ key: "project", own: true }] : []),
-									{ key: "assignee", iconOnly: true },
-									// the time an SLA leaves it, while one does
-									{ key: "sla", glyph: "clock" },
-									// a calendar tells the due day from the day it was filed; on a phone both dates end
-									// the second line, just before the people
-									{ key: "due", glyph: "calendar", trail: true },
-									// the day it was filed ends the row, beside the due day; on a phone only where
-									// there is no due day
-									{ key: "created", trail: true, narrowYieldsTo: "due" },
-								]),
-								shortcuts: ISSUE_KEYS,
-								actions: [{ id: "actions", label: "Actions" }],
-								menu: rowMenu(
-									issues.filter((issue) => model.menuFor.includes(issue.id)),
-									starredIssues(h.queries.stars),
-								),
-								barFields: false,
-								prefixAt: 1,
-								noPeekButton: true,
-								create: "New issue",
-								noun: { one: "issue", other: "issues" },
-								empty: readFailed(h.queries.issues)
-									? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
-									: { ...EMPTY[empty], art: "statuses" },
-								fresh: model.fresh,
-								outcomes: model.outcomes,
-							},
-							slots: {
-								empty: readFailed(h.queries.issues)
-									? NotLoaded(h, { key: "not-loaded", props: { what: "the issues" } })
-									: empty === "filtered"
-										? EmptyState(h, {
-												title: EMPTY.filtered.title,
-												density: "compact",
-												actions: Button(h, { size: "sm" })
-													.on("click", IssuesPageMessage.ClearedFilters())
-													.children("Clear filters"),
-											})
-										: null,
-							},
-							onEmit: only({
-								RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
-								RequestedAction: ({ action, items }) =>
-									IssuesPageMessage.RequestedAction({ action, items }),
-								OpenedMenu: ({ items }) => IssuesPageMessage.OpenedRowMenu({ items }),
-								RequestedMore: () => IssuesPageMessage.RequestedMore(),
-								Opened: (opened) => IssuesPageMessage.OpenedIssue(opened),
-								RequestedCreate: ({ group }) =>
-									IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
+										? {}
+										: { totals: countsOf(h.queries.counts) }),
+									loading: AsyncResult.isInitial(h.queries.issues),
+									fields: listFields(
+										peopleOf(h.queries.people),
+										projectsOf(h.queries.projects),
+										botsOf(h.queries.bots),
+										AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+										issues,
+									),
+									view:
+										h.props.list === "triage"
+											? { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] }
+											: shownOf(model.grouping, model.ordering, model),
+									columns: columnsShown(model.hidden, [
+										{ key: "priority", at: "start", iconOnly: true },
+										{ key: "status", at: "start", iconOnly: true },
+										// each label a dot and its name, as wide as they are; on a phone, as many as fit
+										// the second line's start, then "+N"
+										{ key: "labels", own: true },
+										// the cells a row often leaves empty come before the project, so what ends a wide row
+										// is the same four things in the same order: label(s), the project (left out in a
+										// project's own list), the assignee, the dates
+										{ key: "subIssues" },
+										{ key: "delegate", iconOnly: true },
+										...(inProject === null ? [{ key: "project", own: true }] : []),
+										{ key: "assignee", iconOnly: true },
+										// the time an SLA leaves it, while one does
+										{ key: "sla", glyph: "clock" },
+										// a calendar tells the due day from the day it was filed; on a phone both dates end
+										// the second line, just before the people
+										{ key: "due", glyph: "calendar", trail: true },
+										// the day it was filed ends the row, beside the due day; on a phone only where
+										// there is no due day
+										{ key: "created", trail: true, narrowYieldsTo: "due" },
+									]),
+									shortcuts: ISSUE_KEYS,
+									actions: [{ id: "actions", label: "Actions" }],
+									menu: rowMenu(
+										issues.filter((issue) => model.menuFor.includes(issue.id)),
+										starredIssues(h.queries.stars),
+									),
+									barFields: false,
+									prefixAt: 1,
+									noPeekButton: true,
+									create: "New issue",
+									noun: { one: "issue", other: "issues" },
+									empty: readFailed(h.queries.issues)
+										? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
+										: { ...EMPTY[empty], art: "statuses" },
+									fresh: model.fresh,
+									outcomes: model.outcomes,
+								},
+								slots: {
+									empty: readFailed(h.queries.issues)
+										? NotLoaded(h, { key: "not-loaded", props: { what: "the issues" } })
+										: empty === "filtered"
+											? EmptyState(h, {
+													title: EMPTY.filtered.title,
+													density: "compact",
+													actions: Button(h, { size: "sm" })
+														.on("click", IssuesPageMessage.ClearedFilters())
+														.children("Clear filters"),
+												})
+											: null,
+								},
+								onEmit: only({
+									RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
+									RequestedAction: ({ action, items }) =>
+										IssuesPageMessage.RequestedAction({ action, items }),
+									OpenedMenu: ({ items }) => IssuesPageMessage.OpenedRowMenu({ items }),
+									RequestedMore: () => IssuesPageMessage.RequestedMore(),
+									Opened: (opened) => IssuesPageMessage.OpenedIssue(opened),
+									RequestedCreate: ({ group }) =>
+										IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
+								}),
 							}),
-						}),
-					),
+						),
 			// open work is one place: the rows assigned to the person follow their issues
 			h.props.list === "mine" && h.props.project === null
 				? OpenRows(h, { key: "open-rows", props: {} })

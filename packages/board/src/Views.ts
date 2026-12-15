@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { ViewGrouping, ViewGroupingRead } from "./IssueGroups.ts"
+import { ViewLayout } from "./IssueLayouts.ts"
 import { ViewOrdering } from "./IssueOrders.ts"
 import { personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -72,7 +73,8 @@ export const chosenText = (chosen: ViewChosen): string =>
 	})
 
 export const ViewTab = Schema.Literals(["all", "active", "backlog"])
-export const ViewLayout = Schema.Literals(["list", "board"])
+// How a list is laid out: the table is IssueLayouts.ts.
+export { ViewLayout } from "./IssueLayouts.ts"
 // What a list's rows are grouped by: null is the list's own (by status). The table is IssueGroups.ts.
 export { ViewGrouping } from "./IssueGroups.ts"
 // The order of a list's rows: null is the list's own (by priority, then number). The table is IssueOrders.ts.
