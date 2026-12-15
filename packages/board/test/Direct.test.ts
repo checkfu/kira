@@ -120,6 +120,9 @@ const ROWS = {
 	IssuePlace: { none: "issues' titles and numbers" },
 	IssueCounts: { none: "counts of issues" },
 	IssueGet: { none: "an issue and its own thread" },
+	IssueDelegation: {
+		none: "which bot works on an issue, and how far it has got: an issue is no conversation",
+	},
 	ProjectList: { none: "projects" },
 	ProjectGet: { none: "a project and its thread" },
 	DocList: { none: "docs" },

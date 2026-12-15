@@ -364,6 +364,7 @@ export {
 	RemoveHostedBot,
 	RetryHostedBot,
 	StartBotChat,
+	IssueDelegationOf,
 	RetryBotChat,
 	EditBotChat,
 	BotTasks,

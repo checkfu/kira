@@ -48,6 +48,7 @@ export const REACH = {
 	IssuePlace: "read",
 	IssueCounts: "read",
 	IssueGet: "read",
+	IssueDelegation: "read",
 	ProjectList: "read",
 	ProjectGet: "read",
 	DocList: "read",

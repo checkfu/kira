@@ -15,6 +15,7 @@ import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { DelegationState } from "./BotDelegations.ts"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Approval, Asked } from "./Approvals.ts"
 import {
@@ -444,6 +445,13 @@ export class IssuePlace extends Rpc.make("IssuePlace", {
 export class IssueCounts extends Rpc.make("IssueCounts", {
 	payload: { filter: IssueFilter },
 	success: Schema.Record(Schema.String, Schema.Int),
+	error: Refused,
+}) {}
+
+/** Where the work on an issue given to a bot stands: null where no bot works on it in a chat. */
+export class IssueDelegation extends Rpc.make("IssueDelegation", {
+	payload: { id: Id },
+	success: Schema.NullOr(DelegationState),
 	error: Refused,
 }) {}
 
@@ -2373,6 +2381,7 @@ export const Api = RpcGroup.make(
 	IssuePlace,
 	IssueCounts,
 	IssueGet,
+	IssueDelegation,
 	IssueFile,
 	IssueCopy,
 	IssueReorder,
