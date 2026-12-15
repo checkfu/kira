@@ -17,6 +17,9 @@ import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/desi
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { colourFault, NOT_COLOUR_DRAWN } from "../src/design/InspectorColor.ts"
+import type { Places } from "../src/design/ViewKept.ts"
+import type { Box as StageBox } from "../src/design/Stage.ts"
+import { boardBox, ReadPlaces, stillOnPage, withPlace } from "../src/design/ViewKept.ts"
 import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { ComputerFontsTold, ListComputerFonts } from "../src/kira/ComputerFonts.ts"
@@ -3667,6 +3670,81 @@ describe("a design file's page", () => {
 			yield* page.expect(zoomLevel("100%")).toExist()
 			yield* page.expect(zoomLevel("150%")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts a page back where its person left it, in this browser, unless nothing of it is there", async () => {
+		const place = { x: 40, y: 60, zoom: 2 }
+		const camera = async (kept: Places, all: StageBox, level: string) => {
+			const { layer } = seeded()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(Locator.text("Hello there")).toExist()
+				yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all })
+				// what this browser kept, as the page's reading of it answers
+				yield* page.mounted(ReadPlaces, kept)
+				yield* TestHost.settle
+				yield* page.expect(zoomLevel(level)).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
+		const frames = { x: 100, y: 100, width: 400, height: 300 }
+		// SEEN by a newcomer: a reload went back to the start, whatever zoom and pan had been left
+		await camera({ [FIRST_PAGE]: place }, frames, "200%")
+		// nothing kept, or kept for another page: brought in as before
+		await camera({}, frames, "100%")
+		await camera({ elsewhere: place }, frames, "100%")
+		// what was in view is gone from the page: the page is fitted, not opened on nothing
+		await camera({ [FIRST_PAGE]: { x: 9000, y: 9000, zoom: 2 } }, frames, "100%")
+	})
+
+	it("keeps a page's place by itself, and takes it away where it is only where the page was put", () => {
+		const fitted = { x: 0, y: 0, zoom: 1 }
+		const moved = { x: 40, y: 60, zoom: 2 }
+		assert.deepStrictEqual(withPlace({ other: fitted }, "p", moved, fitted), {
+			other: fitted,
+			p: moved,
+		})
+		// back where the page was brought in to: no place of its person's any more
+		assert.deepStrictEqual(withPlace({ other: moved, p: moved }, "p", fitted, fitted), {
+			other: moved,
+		})
+	})
+
+	it("keeps where a person looked, and nothing else, as the view rests", () => {
+		const first = { x: 0, y: 0, zoom: 1 }
+		const moved = { x: 40, y: 60, zoom: 2 }
+		assert.isTrue(
+			stillOnPage(moved, { x: 50, y: 70, width: 100, height: 100 }, { width: 1000, height: 800 }),
+		)
+		assert.isFalse(
+			stillOnPage(
+				moved,
+				{ x: 9000, y: 9000, width: 100, height: 100 },
+				{ width: 1000, height: 800 },
+			),
+		)
+		assert.isFalse(
+			stillOnPage(
+				{ ...moved, zoom: 0 },
+				{ x: 0, y: 0, width: 10, height: 10 },
+				{ width: 1000, height: 800 },
+			),
+		)
+		// the stage's own pixels, as the page lies under the camera it was measured with
+		assert.deepStrictEqual(
+			boardBox({ x: 10, y: 20, zoom: 2 }, { x: 100, y: 100, width: 400, height: 300 }),
+			{
+				x: 60,
+				y: 70,
+				width: 200,
+				height: 150,
+			},
+		)
+		assert.deepStrictEqual(boardBox(first, { x: 5, y: 5, width: 5 }), {
+			x: 5,
+			y: 5,
+			width: 5,
+			height: 0,
+		})
 	})
 
 	it("hides a layer from the canvas and locks it, from its row in the list", async () => {
