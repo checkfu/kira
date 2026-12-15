@@ -20,11 +20,12 @@ import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./L
 import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
 import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
 import { hintOf } from "./Hints.ts"
+import { headedLine } from "./Heads.ts"
 import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
 import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
-import { BOARD_FRAME, dashArray, headPath, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
+import { BOARD_FRAME, dashArray, inkOutline, inkSize, labelBox, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
 	canEdit, CanvasViewportLogic, CanvasViewportMessage, creatingBox, creatingEnds, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
@@ -908,12 +909,8 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		const width = s.strokeWidth ?? 2
 		const ink = css(stroke === undefined ? defaultInk : stroke.color, stroke?.opacity ?? 1)
 		const via = connectorVia(s)?.map((p) => ({ x: p.x - ox, y: p.y - oy }))
-		const path = routePath(a, b, s.route, via)
+		const { path, heads, ink: drawn } = headedLine(s, a, b, via, width)
 		const dash = dashArray(s.dash, width)
-		const heads = [
-			headPath(s.startHead ?? "none", path.after, a, width),
-			headPath(s.endHead ?? (s.kind === "arrow" ? "arrow" : "none"), path.before, b, width),
-		].filter((head) => head.d !== "")
 		const text = editing === s.id ? "" : s.text ?? ""
 		const size = s.font?.size ?? 16
 		// a line that goes all the way round has an inside, filled as a box's is
@@ -929,7 +926,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 				h.path.attrs({ d: hatch, transform: `translate(${round(s.x - ox)} ${round(s.y - oy)})`, fill: "none", stroke: fillCss ?? "none", "stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))), "stroke-linecap": "round" }),
 			),
 			h.path.attrs({ d: path.d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 10)), ...sx(styles.hit) }),
-			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
+			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, drawn.a, drawn.b, drawn.route, s.roughness ?? 1, drawn.via) : routePath(drawn.a, drawn.b, drawn.route, drawn.via).d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
 			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
 			label !== null && h.g.key("label").children(
 				h.rect.attrs({ x: String(round(path.mid.x - label.w / 2)), y: String(round(path.mid.y - label.h / 2)), width: String(round(label.w)), height: String(round(label.h)), rx: "4", ...(ground === null ? sx(board ? styles.labelSheet : styles.labelHalo) : { fill: ground, ...sx(styles.labelHit) }) }),
