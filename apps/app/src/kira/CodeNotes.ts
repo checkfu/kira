@@ -1,9 +1,9 @@
 import { Api } from "@kira/board/Api"
-import { CodeComment, CodeCommentField, NewCodeComment, ViewedMark } from "@kira/board/CodeComments"
+import { CodeComment, CodeCommentField, NewCodeComment } from "@kira/board/CodeComments"
 import { CodeSession } from "@kira/board/CodeSessions"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { CodeListed, CodeSessions, TeamCodeSessions } from "./Code.ts"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
@@ -84,16 +84,12 @@ export class EditCodeComment extends Command.Service<EditCodeComment>()("kira/Ed
 }
 
 /** The reader looked at this version of a file; with no mark, they are to look again. */
-export class SetCodeViewed extends Command.Service<SetCodeViewed>()("kira/SetCodeViewed", {
-	args: { session: Id, path: Schema.String, mark: Schema.NullOr(ViewedMark) },
-	success: Schema.Void,
-	error: Failure,
+export class SetCodeViewed extends UiRpc.CommandService<SetCodeViewed>()("kira/SetCodeViewed", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodeViewed",
 	invalidates: () => [CodeNotesOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient((client) => (viewed) => UiRpc.wrap(client.CodeViewed(viewed))),
-	)
-}
+}) {}
 
 export const CodeNotesData = together(
 	// read again by a refresh

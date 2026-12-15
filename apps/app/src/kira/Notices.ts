@@ -1,6 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { NoticeState } from "@kira/board/Notices"
-import { Approval, ApprovalState } from "@kira/board/Approvals"
+import { ApprovalState } from "@kira/board/Approvals"
 import { Data, Effect, Schema } from "effect"
 import { Command, UiRpc, UiSchema } from "effect/ui"
 import { KiraClient, withClient, Failure, together, held, refreshed } from "./Client.ts"
@@ -36,23 +36,15 @@ export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice",
 }
 
 /** Marks what an automation told the signed-in person read, unread or done. */
-export class MarkAutomationNotice extends Command.Service<MarkAutomationNotice>()(
+export class MarkAutomationNotice extends UiRpc.CommandService<MarkAutomationNotice>()(
 	"kira/MarkAutomationNotice",
 	{
-		args: { id: Schema.Int, state: NoticeState },
-		success: Schema.Void,
-		error: Failure,
+		group: Api,
+		client: KiraClient,
+		tag: "AutomationNoticeMark",
 		invalidates: () => [InboxOf],
 	},
-) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, state }) =>
-					UiRpc.wrap(client.AutomationNoticeMark({ id, state })),
-		),
-	)
-}
+) {}
 
 /** How the signed-in person hears of things: a browser notice while Kira is in another tab. */
 export class NotifySettingsOf extends UiRpc.QueryService<NotifySettingsOf>()(
@@ -228,20 +220,12 @@ export class ApprovalsPastOf extends UiRpc.QueryService<ApprovalsPastOf>()("kira
 }) {}
 
 /** Answers a held command: on a yes it runs as the bot, and the settled approval says what became of it. */
-export class AnswerApproval extends Command.Service<AnswerApproval>()("kira/AnswerApproval", {
-	args: { id: Schema.String, yes: Schema.Boolean },
-	success: Approval,
-	error: Failure,
+export class AnswerApproval extends UiRpc.CommandService<AnswerApproval>()("kira/AnswerApproval", {
+	group: Api,
+	client: KiraClient,
+	tag: "ApprovalAnswer",
 	invalidates: () => [ApprovalsOf, ApprovalsPastOf],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, yes }) =>
-					UiRpc.wrap(client.ApprovalAnswer({ id, yes })),
-		),
-	)
-}
+}) {}
 
 /** What one of several answers came to: the command's end, or why the answer was not taken. */
 export const ApprovalAnswered = UiSchema.TaggedEnum({

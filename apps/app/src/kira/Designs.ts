@@ -87,20 +87,12 @@ export class CanvasAgentEdits extends UiRpc.QueryService<CanvasAgentEdits>()(
 ) {}
 
 /** Marks a canvas's bot edits seen up to the newest one shown: they leave this person's list. */
-export class SeeAgentEdits extends Command.Service<SeeAgentEdits>()("kira/SeeAgentEdits", {
-	args: { id: Id, at: Schema.Int },
-	success: Schema.Void,
-	error: Failure,
+export class SeeAgentEdits extends UiRpc.CommandService<SeeAgentEdits>()("kira/SeeAgentEdits", {
+	group: Api,
+	client: KiraClient,
+	tag: "DesignAgentEditsSeen",
 	invalidates: ({ id }) => [CanvasAgentEdits.entry({ id })],
-}) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client) =>
-				({ id, at }) =>
-					UiRpc.wrap(client.DesignAgentEditsSeen({ id, at })),
-		),
-	)
-}
+}) {}
 
 const whole = (id: string) => Canvas.entry({ id })
 /** What an edit of a canvas makes stale: the canvas and its list of versions. */
