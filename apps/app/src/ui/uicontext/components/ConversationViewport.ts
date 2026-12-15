@@ -416,11 +416,14 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 			measureUnread()
 		},
 		setOpenAt: (next: string | undefined) => {
-			openAt = next
-			if (next !== undefined && next !== openedAt) {
-				opening = true
-				openAtRow()
+			// named no longer, it moves nobody; and a view not shown yet (a thread covers it on a phone)
+			// still opens there once it is
+			if (next === undefined || next === openedAt) {
+				return
 			}
+			openAt = next
+			opening = true
+			openAtRow()
 		},
 		setUnfinished: (next: boolean) => {
 			unfinished = next
