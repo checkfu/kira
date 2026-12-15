@@ -80,6 +80,7 @@ const MOVED_BY = ["attach", "fail", "retry", "stood", "finished", "say", "sayabl
 const MOVED_BY_A_MACHINE = ["placed", "told", "steered", "askEnd"] as const
 const NOT_MOVES = {
 	host: "makes a session: its first state, Starting, is where this table begins",
+	fork: "makes a session from another's turn: it begins as one made for the host does, and the first is not touched",
 	start:
 		"makes a session on a machine: its first state, Starting, is where the second table begins",
 	terminalOf: "a read: how to reach a session's terminal",
